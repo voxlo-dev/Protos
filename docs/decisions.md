@@ -12,6 +12,20 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0005 — `tok` gains a `TNL` newline pseudo-token
+
+- **Status:** accepted · 2026-07-17
+- **Context:** spec §3 introduces "Newline als Pseudo-Token für die Segmentierung", but §1 types
+  `tok = TNum | TWord` with no newline. Segmentation must stay grammar-free (konzept §1.3), so
+  expression units are bounded by end-of-line, not by parsing. Macro bodies are segmented
+  *lazily* at first activation (§5), so a raw `macro.toks` must still carry its line boundaries.
+- **Decision:** add `TNL` to `tok`. `Lex.tokenize` emits it per source newline; `Lex.segment`
+  drops it from single-line units but keeps it *inside* `_macro`/`_pattern` blocks, so the raw
+  body slice stored in `macro.toks` retains the newlines its later segmentation needs.
+- **Consequences:** `parse.ml` only ever sees TNL-free unit token arrays (segmentation already
+  stripped them, except inside meta blocks that are handled as raw `UMeta`), so no downstream
+  module special-cases TNL beyond segmentation and body extraction.
+
 ## 0004 — Spec §1 ADT sketch reconciled with the §2/§4/§6 prose
 
 - **Status:** accepted · 2026-07-17

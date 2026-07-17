@@ -11,8 +11,19 @@ type num = Int of int | Flt of float   (* uint32-packing is out of scope, §11 *
 type gv = int                          (* grammar version number *)
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
 
-(* Lexer token (§3). Lives here, not in lex.ml, because [macro] holds a raw [tok list]. *)
-type tok = TNum of num | TWord of string
+(* Lexer token (§3). Lives here, not in lex.ml, because [macro] holds a raw [tok list].
+   [TNL] is the newline pseudo-token (§3): needed because macro bodies are segmented lazily
+   (§5) and expression units run "to end of line", so a raw [macro.toks] must keep line
+   boundaries. Segmentation strips TNL from each per-unit [tok array]; only raw bodies keep it. *)
+type tok = TNum of num | TWord of string | TNL
+
+(* Error taxonomy (§10). Each carries a preformatted message with its context column:
+   LexError = source position; ParseError = unit-index + gv; BuildError = unit-index;
+   RunError = frame-chain (body_id stack) + ip. Kept here (not a new module) as type-level decls. *)
+exception LexError of string
+exception ParseError of string
+exception BuildError of string
+exception RunError of string
 
 type role = Nud | Led
 
