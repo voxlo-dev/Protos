@@ -155,4 +155,40 @@ let grammar_suite =
   ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
   ]
 
-let () = Alcotest.run "protos" [ ("lex", lex_suite); ("grammar", grammar_suite) ]
+(* --- cache: top-level unit cache ------------------------------------------- *)
+
+let up_name = function
+  | Some (ULabel s) -> "L:" ^ s
+  | Some _ -> "other"
+  | None -> "miss"
+
+let t_cache_miss () =
+  let c = Cache.create () in
+  Alcotest.(check string) "empty ⇒ miss" "miss" (up_name (Cache.find c 3 5))
+
+let t_cache_hit_same_gv () =
+  let c = Cache.create () in
+  Cache.store c 3 5 (ULabel "A");
+  Alcotest.(check string) "same gv ⇒ hit" "L:A" (up_name (Cache.find c 3 5))
+
+let t_cache_gv_mismatch () =
+  let c = Cache.create () in
+  Cache.store c 3 5 (ULabel "A");
+  Alcotest.(check string) "different gv ⇒ miss (re-parse)" "miss" (up_name (Cache.find c 3 6))
+
+let t_cache_overwrite () =
+  let c = Cache.create () in
+  Cache.store c 3 5 (ULabel "A");
+  Cache.store c 3 6 (ULabel "B");
+  Alcotest.(check string) "re-store at new gv wins" "L:B" (up_name (Cache.find c 3 6))
+
+let cache_suite =
+  [ Alcotest.test_case "miss" `Quick t_cache_miss
+  ; Alcotest.test_case "hit same gv" `Quick t_cache_hit_same_gv
+  ; Alcotest.test_case "gv mismatch" `Quick t_cache_gv_mismatch
+  ; Alcotest.test_case "overwrite" `Quick t_cache_overwrite
+  ]
+
+let () =
+  Alcotest.run "protos"
+    [ ("lex", lex_suite); ("grammar", grammar_suite); ("cache", cache_suite) ]
