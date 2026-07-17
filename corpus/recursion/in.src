@@ -1,0 +1,9 @@
+_store N 4
+COUNT_M = _macro
+_brz N DONE_L
+_sub N 1
+_print N
+_exec COUNT_M
+_label DONE_L
+_end
+_exec COUNT_M

@@ -1,0 +1,1 @@
+§9: top-level backward jump over an _expr unit (cache re-parse path). The '_expr ... plus' install sits inside the loop, so the second pass re-installs 'plus' (gv bumps) and the '3 plus 4' unit misses its gv-keyed cache entry and re-parses at the new gv. trace 7,7,0.

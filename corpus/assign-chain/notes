@@ -1,0 +1,1 @@
+§9: chained assign writes through both keys (right-assoc), then a+b via bind-deref of both paths. trace 5,5,10.

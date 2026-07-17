@@ -1,0 +1,5 @@
+NIL : nil
+NIL_KEY : key = NIL
+msg : value = 99
+n : value = -1
+zero : value = 0

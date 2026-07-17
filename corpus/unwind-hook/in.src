@@ -1,0 +1,9 @@
+JUMPER_M = _macro
+_print 1
+#jmp DEST
+_print 2
+_end
+_exec JUMPER_M
+_print 3
+_label DEST
+_print 4

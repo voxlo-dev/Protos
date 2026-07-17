@@ -1,0 +1,10 @@
+_store n 5
+_label loop
+_print n
+_sub n 1
+_brlz n end
+_store zero 0
+_brz zero loop
+_label end
+_store msg 99
+_print msg

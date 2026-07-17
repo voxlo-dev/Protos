@@ -1,0 +1,1 @@
+§9: two macros with an identically-named END_L, nested activation. Each frame carries its own label table (§5), so INNER's branch to END_L cannot leak into OUTER. trace 1,222,2.

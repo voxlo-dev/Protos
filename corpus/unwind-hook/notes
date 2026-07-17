@@ -1,0 +1,1 @@
+§9: unwind hook. --test-lbl DEST injects Lbl(top-level, DEST) into key DEST (stands in for the missing _lblof, §6.4/§11). #jmp DEST from inside JUMPER_M unwinds past two frames back to the top-level DEST label. _print 2 (post-jmp) and _print 3 (jumped over) are skipped. trace 1,4.

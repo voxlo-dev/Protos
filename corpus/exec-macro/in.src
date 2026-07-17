@@ -1,0 +1,4 @@
+_store ACC 10
+_store OP 5
+_exec ADD_M
+_print ACC

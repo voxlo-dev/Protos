@@ -1,0 +1,13 @@
+_store ACC 0
+_store OP 0
+PLUS_M = _macro _add ACC OP _end
+_expr 60 _pattern _nt ACC _t # _nt OP _end PLUS_M
+USER_M = _macro
+3 # 4
+_print ACC
+_end
+TIMES_M = _macro _mul ACC OP _end
+_expr 60 _pattern _nt ACC _t # _nt OP _end TIMES_M
+_exec USER_M
+5 # 6
+_print ACC

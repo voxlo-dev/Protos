@@ -1,0 +1,10 @@
+; Corpus acceptance suite (§9): run every case under corpus/ against the prelude and diff
+; each out.dict/out.trace/out.error. Part of `dune test`; regenerate expected files with
+;   dune exec bin/main.exe -- --corpus corpus --prelude prelude/prelude.txt --bless
+(rule
+ (alias runtest)
+ (deps
+  (source_tree corpus)
+  prelude/prelude.txt)
+ (action
+  (run %{exe:bin/main.exe} --corpus corpus --prelude prelude/prelude.txt)))

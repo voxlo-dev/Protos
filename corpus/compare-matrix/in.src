@@ -1,0 +1,12 @@
+1.5 < 2
+_print ACC
+3 > 3
+_print ACC
+3 >= 3
+_print ACC
+5 != 2
+_print ACC
+4 <= 4
+_print ACC
+3 == 3
+_print ACC

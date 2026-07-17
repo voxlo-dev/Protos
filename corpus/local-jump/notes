@@ -1,0 +1,1 @@
+migrated projekt/corpus/jump-indirect. v3 has no fillable #jmp at top level (needs an lbl value; _lblof out of scope, §11), so the prototype's indirect skip becomes the unconditional-local-jump idiom _brz ZERO <label>. Jumps over _store x 99, so x stays 1. trace 1.

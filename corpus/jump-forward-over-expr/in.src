@@ -1,0 +1,9 @@
+_store ACC 0
+_store OP 0
+_store ZERO 0
+PLUS_M = _macro _add ACC OP _end
+_brz ZERO skip
+_expr 60 _pattern _nt ACC _t plus _nt OP _end PLUS_M
+_label skip
+3 plus 4
+_print ACC

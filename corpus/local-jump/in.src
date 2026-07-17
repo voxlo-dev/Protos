@@ -1,0 +1,6 @@
+_store x 1
+_store ZERO 0
+_brz ZERO skip
+_store x 99
+_label skip
+_print x

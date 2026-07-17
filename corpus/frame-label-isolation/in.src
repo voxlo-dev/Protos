@@ -1,0 +1,16 @@
+_store X 0
+INNER_M = _macro
+_brz X END_L
+_print 111
+_label END_L
+_print 222
+_end
+OUTER_M = _macro
+_print 1
+_exec INNER_M
+_brz X END_L
+_print 999
+_label END_L
+_print 2
+_end
+_exec OUTER_M
