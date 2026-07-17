@@ -112,4 +112,47 @@ let lex_suite =
   ; Alcotest.test_case "two core units one line" `Quick t_two_core_units_one_line
   ]
 
-let () = Alcotest.run "protos" [ ("lex", lex_suite) ]
+(* --- grammar: install, lookup, slot precedence ----------------------------- *)
+
+let mk_rule ?(prec = 50) ?(right = false) ~role ~head () : rule =
+  { prec; right; role; head; pattern = [ PTerm head ]; macro = Nil }
+
+let t_install_bumps_version () =
+  Alcotest.(check int) "empty is v0" 0 Grammar.empty.v;
+  let g = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
+  Alcotest.(check int) "install ⇒ v+1" 1 g.v
+
+let t_redefine_prepends () =
+  let r1 = mk_rule ~role:Led ~head:"+" ~prec:60 () in
+  let r2 = mk_rule ~role:Led ~head:"+" ~prec:99 () in
+  let g = Grammar.install (Grammar.install Grammar.empty r1) r2 in
+  match Grammar.find_led g "+" with
+  | first :: _ -> Alcotest.(check int) "youngest wins (prepended)" 99 first.prec
+  | [] -> Alcotest.fail "expected a led rule for +"
+
+let t_lookup_miss () =
+  Alcotest.(check int) "no nud for unknown head" 0
+    (List.length (Grammar.find_nud Grammar.empty "nope"))
+
+let t_nud_led_separate () =
+  let g = Grammar.install Grammar.empty (mk_rule ~role:Nud ~head:"-" ()) in
+  Alcotest.(check int) "nud has it" 1 (List.length (Grammar.find_nud g "-"));
+  Alcotest.(check int) "led does not" 0 (List.length (Grammar.find_led g "-"))
+
+let t_slot_prec () =
+  Alcotest.(check int) "followed by terminal ⇒ 0" 0
+    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:true);
+  Alcotest.(check int) "left-assoc ⇒ prec" 60
+    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:false);
+  Alcotest.(check int) "right-assoc ⇒ prec-1" 59
+    (Grammar.slot_prec ~prec:60 ~right:true ~next_is_term:false)
+
+let grammar_suite =
+  [ Alcotest.test_case "install bumps version" `Quick t_install_bumps_version
+  ; Alcotest.test_case "redefine prepends" `Quick t_redefine_prepends
+  ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
+  ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
+  ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
+  ]
+
+let () = Alcotest.run "protos" [ ("lex", lex_suite); ("grammar", grammar_suite) ]
