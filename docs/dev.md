@@ -29,10 +29,27 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test`
-- Run: `dune exec bin/main.exe`
-- Corpus/oracle runner (spec §8/§9) is invoked via `main.ml` CLI flags once implemented
-  (`--parse-dump`, `--max-depth`, `--test-lbl`) — not yet built.
+- Test: `dune test` — runs both the Alcotest unit suite (57 cases) and the corpus gate (17 cases).
+- Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
+  (and `out.parse` with `--parse-dump`) to stdout. Surface-syntax programs need the prelude:
+  `dune exec bin/main.exe -- --prelude prelude/prelude.txt FILE`.
+
+### CLI flags (`bin/main.ml`, spec §9)
+
+- `--prelude P` — prepend prelude source `P` before the program (the self-extension bootstrap).
+- `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8).
+- `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
+- `--test-lbl K` — inject `Lbl(top-level, label K)` into dict key `K` before the run. Stands in
+  for the not-yet-implemented `_lblof` so `#jmp` can be exercised (spec §6.4/§11).
+
+### Corpus runner (spec §9)
+
+- Run: `dune exec bin/main.exe -- --corpus corpus --prelude prelude/prelude.txt`
+- Regenerate expected files after an intended semantics change: add `--bless` (then hand-review
+  the diff before committing — the corpus is a hand-approved oracle, spec §9).
+- A case is a dir with `in.src`; expected `out.dict`/`out.trace`, or `out.error` (first token =
+  error class) for negative cases; optional `args` (extra per-case flags) and a `+prelude`
+  marker to opt into the prelude. Comparison is CRLF-agnostic (Windows checkout-safe).
 
 ## External dependencies
 
@@ -41,6 +58,6 @@
 
 ## API reference
 
-No code implemented yet — module stubs only (`lib/*.ml` are empty placeholders per
-`docs/architecture.md`'s module map). Once implemented, prefer `codegraph` (after
-`codegraph init`) over hand-copied signatures here.
+Prefer `codegraph` (after `codegraph init`) over hand-copied signatures. Module contract:
+`artefacts/spec-interpreter1.md` §12; structure map: `docs/architecture.md`. Key deviations
+from the §1 spec sketch are logged as decisions 0004–0008 (`docs/decisions.md`).

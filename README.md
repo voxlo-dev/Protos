@@ -20,11 +20,20 @@ See [docs/dev.md](docs/dev.md) for Windows-specific PATH setup.
 
 ## Usage
 
+Run a Protos source file. Programs that use the surface syntax (arithmetic, comparisons,
+logic) need the bootstrap prelude prepended:
+
 ```sh
-dune exec bin/main.exe
+dune exec bin/main.exe -- --prelude prelude/prelude.txt path/to/program.txt
 ```
 
-Not yet implemented — module stubs only, see [docs/architecture.md](docs/architecture.md).
+This prints the final dictionary (`out.dict`) and the `_print` trace (`out.trace`). Add
+`--parse-dump` for the per-unit parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags
+and the corpus runner.
+
+```sh
+dune test   # 57 unit tests + a 17-case acceptance corpus
+```
 
 ## Contributing
 

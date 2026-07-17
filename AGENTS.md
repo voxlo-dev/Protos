@@ -17,7 +17,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 - Interpreter implementation spec: `artefacts/spec-interpreter1.md`
 - Bootstrap prelude source: `prelude/prelude.txt`
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — currently empty stubs, no implementation yet)
+  module map — implemented; 57 unit tests + a 17-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -54,6 +54,7 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 | `docs/decisions.md` | durable | agent · developer | append-only ledger | ADR-lite decision log |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
+| `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/spec-interpreter1.md` | ephemeral (frozen spec) | agent · developer | single | Interpreter #1 implementation spec, referenced by architecture.md |
 | `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | future workflow run artifacts (plan/spec/e2e/impl-report/…), bound to their sprint |
 

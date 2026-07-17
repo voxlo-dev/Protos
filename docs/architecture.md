@@ -18,7 +18,7 @@
   - SPLIT at ~300–500 lines → one file per subsystem under `architecture/`, keep this as the index.
 -->
 
-**Status:** draft
+**Status:** current
 
 ## Overview / System context
 
@@ -43,12 +43,18 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/cache.ml` | Top-level unit cache (grammar-version-keyed); macro-body cache lives in the macro value itself | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
+| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/`#jmp`) from the core, layered by capture dependency (ADR 0007) | — |
+| `corpus/` | §9 acceptance suite (17 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+
+Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and
+body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame stack in
+`frame.ml`, and the `_print`/parse-dump logs in `eval.ml`.
 
 ## Subsystems
 
 ### Lexer & pre-scan
 
-- **Status:** planned
+- **Status:** implemented
 - **Purpose:** turn the whole source into tokens once, then locate unit boundaries and
   top-level labels without any grammar (spec §3).
 - **Interface:** consumed by the top-level frame (lazy per-unit parse) and by macro-body parse
@@ -58,7 +64,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 ### Grammar
 
-- **Status:** planned
+- **Status:** implemented
 - **Purpose:** persistent, versioned nud/led rule map; `_expr`/`_exprright` installs a new
   version effective from the next unit (spec §2, §3.1).
 - **Interface:** `install`, rule lookup by head; macro values capture a grammar snapshot at
@@ -67,7 +73,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 ### Parser
 
-- **Status:** planned
+- **Status:** implemented
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
   tree (spec §4).
 - **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`/`ULabel`).
@@ -75,7 +81,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 ### Frames & activation
 
-- **Status:** planned
+- **Status:** implemented
 - **Purpose:** frame stack for control state (macro activation, top-level growth), label
   tables, and computed-jump unwind across frames (spec §5, §6).
 - **Interface:** push/pop on `_exec`, `_brz`/`_brlz` local vs. `lbl`-value unwind.
@@ -83,7 +89,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 ### Evaluator
 
-- **Status:** planned
+- **Status:** implemented
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
   instructions, `_exec`/`_get` (spec §6).
 - **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
@@ -91,11 +97,13 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 ### Oracle / corpus runner
 
-- **Status:** planned
+- **Status:** implemented
 - **Purpose:** deterministic conformance artifacts (`out.dict`, `out.trace`, optional
   `out.parse`) for the test corpus (spec §8, §9).
-- **Interface:** invoked from `main.ml`'s corpus runner and from Alcotest-wrapped unit tests.
-- **Depends on:** `eval.ml`.
+- **Interface:** invoked from `main.ml`'s corpus runner (`--corpus DIR [--bless]`, prepends the
+  prelude to cases carrying a `+prelude` marker) and formats `Eval.parse_log` for `out.parse`.
+  The runner is a `dune test` gate; unit tests run through Alcotest.
+- **Depends on:** `build.ml` (dict), `eval.ml` (print + parse logs).
 
 ## Structural data flow
 
