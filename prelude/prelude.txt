@@ -4,6 +4,13 @@
 ; custom Instructions #inst. Kommentar ausschliesslich `;`.
 ; and/or sind STRIKT (beide Operanden werden evaluiert) —
 ; short-circuit braucht _ntdefer (v4).
+;
+; SCHICHTUNG (wichtig): Makros frieren die Grammatik zum
+; DEFINITIONSzeitpunkt ein (§5.1 capture-at-definition). Ein
+; Makro, dessen Rumpf Oberflaechensyntax nutzt, muss also NACH
+; der Regel stehen, die diese Syntax installiert. Reihenfolge
+; daher: Kern-Makros -> Arithmetik-Regeln -> Vergleichs-Makros
+; (nutzen `-`/`=`) -> Vergleichs-Regeln -> Logik -> Jump.
 ; ============================================================
 
 ; --- Bootstrap: hier ist nur _store verfuegbar -------------
@@ -26,7 +33,7 @@ OP  = 0
 ; --- NOP ----------------------------------------------------
 #nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
 
-; --- Bool-Primitive -----------------------------------------
+; --- Bool-Primitive (brauchen nur `=`) ----------------------
 ; ISZERO_M:  ACC <- (ACC == 0)   — zugleich das logische NOT
 ; ISNEG_M:   ACC <- (ACC <  0)
 ; unbedingter lokaler Sprung = _brz ZERO <label> (§6.1)
@@ -48,7 +55,7 @@ ISNEG_M = _macro
 _end
 NOT_M = ISZERO_M                    ; logisches NOT: 0->1, sonst->0 (kanonisiert mit)
 
-; --- Arithmetik / Bitwise: Makros ---------------------------
+; --- Arithmetik / Bitwise: Makros (reiner Kern) -------------
 IDENT_M   = _macro ACC _end         ; Identitaet, reduziert zu ACC
 ADD_M     = _macro _add ACC OP _end
 SUB_M     = _macro _sub ACC OP _end
@@ -61,7 +68,24 @@ BOR_M     = _macro _or  ACC OP _end
 BXOR_M    = _macro _xor ACC OP _end
 BNOT_M    = _macro _xor ACC NEGONE _end   ; x ^ -1 = ~x (Zweierkomplement)
 
-; --- Vergleiche: Makros -------------------------------------
+; --- Arithmetik-/Bitwise-Regeln (VOR den Vergleichen!) ------
+; hoehere prec bindet staerker:
+; 90 Klammern | 81 ~  80 -(prefix) | 72 & 71 ^ 70 | | 61 * / %  60 + -
+; Bitwise UEBER Arithmetik (bewusst un-C-artig; vermeidet die
+; C-Warze `a & 3 == 1`).
+_expr 90   _pattern _t ( _nt ACC _t ) _end       IDENT_M
+_expr 81   _pattern _t ~ _nt ACC _end            BNOT_M
+_expr 80   _pattern _t - _nt ACC _end            NEG_M
+_expr 72   _pattern _nt ACC _t & _nt OP _end     BAND_M
+_expr 71   _pattern _nt ACC _t ^ _nt OP _end     BXOR_M
+_expr 70   _pattern _nt ACC _t | _nt OP _end     BOR_M
+_expr 61   _pattern _nt ACC _t * _nt OP _end     MUL_M
+_expr 61   _pattern _nt ACC _t / _nt OP _end     DIV_M
+_expr 61   _pattern _nt ACC _t % _nt OP _end     MOD_M
+_expr 60   _pattern _nt ACC _t + _nt OP _end     ADD_M
+_expr 60   _pattern _nt ACC _t - _nt OP _end     SUB_M
+
+; --- Vergleiche: Makros (nutzen `-` und `=`) ----------------
 ; float-sicher ohne ±1-Trick, via Operandentausch:
 ;   a <  b  <=>  a-b < 0        a >  b  <=>  b-a < 0
 ;   a >= b  <=>  !(a < b)       a <= b  <=>  !(a > b)
@@ -93,7 +117,15 @@ LE_M = _macro
     _exec NOT_M
 _end
 
-; --- Logik: Makros (kanonisierend, strikt) ------------------
+; --- Vergleichs-Regeln --------------------------------------
+_expr 50   _pattern _nt ACC _t ==  _nt OP _end   EQ_M
+_expr 50   _pattern _nt ACC _t !=  _nt OP _end   NE_M
+_expr 50   _pattern _nt ACC _t <   _nt OP _end   LT_M
+_expr 50   _pattern _nt ACC _t >   _nt OP _end   GT_M
+_expr 50   _pattern _nt ACC _t <=  _nt OP _end   LE_M
+_expr 50   _pattern _nt ACC _t >=  _nt OP _end   GE_M
+
+; --- Logik: Makros (kanonisierend, strikt; brauchen nur `=`) -
 ; arbeiten auf beliebigen Werten (nonzero = wahr), Ergebnis kanonisch 0/1
 AND_M = _macro
     _brz ACC FALSE_L
@@ -117,28 +149,7 @@ OR_M = _macro
     _label END_L
 _end
 
-; --- Regeln (hoehere prec bindet staerker) -------------------
-; 90 Klammern | 81 ~  80 -(prefix) | 72 & 71 ^ 70 |
-; 61 * / %  60 + -  | 50 Vergleiche | 32 not 31 and 30 or | 0 =
-; Bitwise UEBER Arithmetik (bewusst un-C-artig; vermeidet die
-; C-Warze `a & 3 == 1`).
-_expr 90   _pattern _t ( _nt ACC _t ) _end       IDENT_M
-_expr 81   _pattern _t ~ _nt ACC _end            BNOT_M
-_expr 80   _pattern _t - _nt ACC _end            NEG_M
-_expr 72   _pattern _nt ACC _t & _nt OP _end     BAND_M
-_expr 71   _pattern _nt ACC _t ^ _nt OP _end     BXOR_M
-_expr 70   _pattern _nt ACC _t | _nt OP _end     BOR_M
-_expr 61   _pattern _nt ACC _t * _nt OP _end     MUL_M
-_expr 61   _pattern _nt ACC _t / _nt OP _end     DIV_M
-_expr 61   _pattern _nt ACC _t % _nt OP _end     MOD_M
-_expr 60   _pattern _nt ACC _t + _nt OP _end     ADD_M
-_expr 60   _pattern _nt ACC _t - _nt OP _end     SUB_M
-_expr 50   _pattern _nt ACC _t ==  _nt OP _end   EQ_M
-_expr 50   _pattern _nt ACC _t !=  _nt OP _end   NE_M
-_expr 50   _pattern _nt ACC _t <   _nt OP _end   LT_M
-_expr 50   _pattern _nt ACC _t >   _nt OP _end   GT_M
-_expr 50   _pattern _nt ACC _t <=  _nt OP _end   LE_M
-_expr 50   _pattern _nt ACC _t >=  _nt OP _end   GE_M
+; --- Logik-Regeln (32 not 31 and 30 or) ---------------------
 _expr 32   _pattern _t not _nt ACC _end          NOT_M
 _expr 31   _pattern _nt ACC _t and _nt OP _end   AND_M
 _expr 30   _pattern _nt ACC _t or  _nt OP _end   OR_M

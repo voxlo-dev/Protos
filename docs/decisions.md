@@ -12,6 +12,47 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0008 — Legacy corpus migration under v3 semantics
+
+- **Status:** accepted · 2026-07-17
+- **Context:** the prototype corpus (`../projekt/corpus`, 12 cases) is the §9 migration source
+  ("`in.src` unverändert, `out.buffer` gelöscht, `out.dict`/`out.trace` neu, von Hand abgenommen,
+  Abweichungen je Fall dokumentieren"). Several inputs use prototype-only machinery that v3
+  deliberately dropped (ADR 0001): `RES` (v3 canonicalises comparison/logic results into `ACC`),
+  `#mov`/`MOVTO`/`TEMP`, and gensym-sealed labels (`T$0…`, replaced by frame-local label tables,
+  §5). None of `RES`/`#mov` appear in `docs/konzept.md` v3.
+- **Decision:** migrate the *behaviours*, not the prototype-isms. Each legacy input is carried
+  into `corpus/` verbatim **except** for two documented substitutions: `_print RES` → `_print ACC`
+  (result canonicalisation) and `#jmp <label>` top-level indirection → `_brz ZERO <label>` (the v3
+  unconditional-local-jump idiom, since `#jmp` needs an lbl value and `_lblof` is out of scope,
+  §6.4/§11). The `move` case (`#mov`) is dropped — it has no v3 konzept counterpart. Every case
+  carries a `notes` file stating its origin and any deviation. The §9 mandatory new cases are
+  authored fresh against `prelude/prelude.txt`.
+- **Consequences:** `out.dict` includes the whole prelude macro table (~35 lines) per case —
+  deterministic (body_id in allocation order, ADR 0004/§8) and constant across cases, so diffs
+  stay readable; the case-specific signal is `out.trace` plus a few keys. Expected files are
+  `--bless`-generated then hand-approved.
+
+## 0007 — Prelude reordered into self-extension dependency layers
+
+- **Status:** accepted · 2026-07-17
+- **Context:** `prelude/prelude.txt` was grouped by category (all bool/arith/comparison/logic
+  macros first, then all `_expr` rules). The comparison macros (`EQ_M`…`LE_M`) use surface syntax
+  in their bodies (`ACC = ACC - OP`), but a macro freezes the grammar at **definition** time
+  (§5.1 capture-at-definition, ADR 0004; mandated by the §9 "grammar-capture" case). Grouped that
+  way, `-` is not yet installed when the comparison macros are defined, so their lazy body-parse at
+  first activation raised `ParseError: trailing tokens after expression unit`. The prelude never
+  actually ran end-to-end before this sprint (no interpreter existed).
+- **Decision:** reorder into strict dependency layers — core-op macros → arithmetic/bitwise rules
+  → comparison macros (now `-`/`=` are installed) → comparison rules → logic macros → logic rules
+  → jump. Only the arithmetic/bitwise `_expr` block moved (up, ahead of the comparison macros); no
+  macro body or rule changed. This is a prelude-authoring fix, not a semantics change: the
+  interpreter's capture-at-definition rule is correct and unchanged.
+- **Consequences:** comparison macros now capture `cap=v12` (grammar after the arithmetic rules)
+  instead of `v1`; verified by the full prelude loading clean and the arithmetic/comparison/logic
+  surface computing correctly (`3*(28/7)-10+2`=4, `-2*3`=-6, `1.5<2`=1, `not 5`=0, …). The layered
+  order also documents the intended bottom-up growth of the language for future readers.
+
 ## 0006 — Meta-unit boundary and global-state placement
 
 - **Status:** accepted · 2026-07-17
