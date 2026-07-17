@@ -31,8 +31,14 @@ This prints the final dictionary (`out.dict`) and the `_print` trace (`out.trace
 `--parse-dump` for the per-unit parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags
 and the corpus runner.
 
+Or start an interactive session (state persists across inputs):
+
 ```sh
-dune test   # 57 unit tests + a 17-case acceptance corpus
+dune exec bin/main.exe -- --repl --prelude prelude/prelude.txt
+```
+
+```sh
+dune test   # 58 unit tests + a 17-case acceptance corpus
 ```
 
 ## Contributing

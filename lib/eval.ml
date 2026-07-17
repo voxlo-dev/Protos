@@ -232,7 +232,11 @@ let toplevel_unit units_toks ip =
       if !log_parses then parse_log := (ip, g.v, up) :: !parse_log;
       up
 
-let run_toplevel (units_toks : tok array array) (labels : int StrMap.t) =
+(* Run a batch of units under a fresh top-level frame 0 against the *current* global state,
+   returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL
+   can drive it repeatedly on the persisting state (resetting only Frame + Cache between calls,
+   since unit indices restart each input). *)
+let drive_frame0 (units_toks : tok array array) (labels : int StrMap.t) : value =
   let n = Array.length units_toks in
   let f0 = { fid = 0; body = { units = [||]; labels }; ip = 0; result = Nil } in
   Frame.push f0;
@@ -244,7 +248,10 @@ let run_toplevel (units_toks : tok array array) (labels : int StrMap.t) =
        if f0.ip = ip0 then f0.ip <- ip0 + 1
      with Frame.Unwind (bid, idx) when bid = 0 -> f0.ip <- idx)
   done;
-  Frame.pop ()
+  Frame.pop ();
+  f0.result
+
+let run_toplevel units_toks labels = ignore (drive_frame0 units_toks labels)
 
 (* --- run setup ------------------------------------------------------------- *)
 

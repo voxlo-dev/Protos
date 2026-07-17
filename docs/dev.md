@@ -34,6 +34,15 @@
   (and `out.parse` with `--parse-dump`) to stdout. Surface-syntax programs need the prelude:
   `dune exec bin/main.exe -- --prelude prelude/prelude.txt FILE`.
 
+### REPL
+
+`dune exec bin/main.exe -- --repl [--prelude prelude/prelude.txt]` starts an interactive
+read-eval-print loop. The dict, grammar and body-id counter persist across inputs (only the
+frame stack and unit cache reset each input); a `_macro`/`_pattern` block spanning lines keeps
+reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
+then `=> <result>` (the result register, suppressed when nil). Protos errors are reported and
+the session continues. `--prelude` loads a bootstrap once at startup. Exit with Ctrl-D/Ctrl-Z.
+
 ### CLI flags (`bin/main.ml`, spec §9)
 
 - `--prelude P` — prepend prelude source `P` before the program (the self-extension bootstrap).

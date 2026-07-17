@@ -509,6 +509,17 @@ let t_depth_limit () =
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
 
+(* The REPL foundation: drive_frame0 evaluates a batch against persisting state and returns the
+   result register; a later batch (no Eval.reset) sees the earlier dict. *)
+let t_drive_persistence () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let run s = Cache.reset (); let u, l = Lex.segment (Lex.tokenize s) in Eval.drive_frame0 u l in
+  ignore (run "_store x 10");
+  let r = run "_add x 5" in
+  Alcotest.(check string) "dict persists across batches" "int:15" (val_str (memv "x"));
+  Alcotest.(check string) "drive_frame0 returns the result register" "int:15" (val_str r)
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "assignment through key" `Quick t_assign
@@ -517,6 +528,7 @@ let eval_suite =
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
   ; Alcotest.test_case "recursion + local labels" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
+  ; Alcotest.test_case "drive_frame0 persistence (REPL core)" `Quick t_drive_persistence
   ]
 
 (* --- oracle: dict / trace / parse dumps (§8) ------------------------------- *)

@@ -33,7 +33,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--parse-dump`, `--max-depth`, `--test-lbl`), corpus runner | `main` |
+| `bin/main.ml` | CLI (`--prelude`, `--parse-dump`, `--max-depth`, `--test-lbl`), corpus runner, `--repl` interactive loop | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs | type defs only |
 | `lib/lex.ml` | Tokenizer, unit segmentation, pre-scan (unit boundaries, top-level labels) | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |

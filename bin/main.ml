@@ -144,10 +144,76 @@ let run_corpus ~bless ~global ~prelude root =
   Printf.printf "\n%d/%d passed\n" (List.length results - List.length failed) (List.length results);
   if failed <> [] then exit 1
 
+(* --- REPL ------------------------------------------------------------------ *)
+
+(* An input is incomplete while a _macro/_pattern block is still open (unbalanced _end), so the
+   REPL keeps reading continuation lines until the block closes. *)
+let block_balance src =
+  Lex.tokenize src
+  |> Array.fold_left
+       (fun bal -> function
+         | TWord ("_macro" | "_pattern") -> bal + 1
+         | TWord "_end" -> bal - 1
+         | _ -> bal)
+       0
+
+(* Evaluate one complete input against the *persisting* dict/grammar, returning its result.
+   Frame + Cache reset each input (fresh control state; unit indices restart), while the dict,
+   grammar and body-id counter carry over — that persistence is what makes it a REPL. *)
+let eval_input src =
+  Frame.reset ();
+  Cache.reset ();
+  let units, labels = Lex.segment (Lex.tokenize src) in
+  Eval.drive_frame0 units labels
+
+let run_repl ~prelude =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  if prelude <> "" then (
+    try ignore (eval_input prelude)
+    with LexError m | ParseError m | BuildError m | RunError m ->
+      Printf.eprintf "prelude failed to load: %s\n" m; exit 1);
+  print_endline "protos REPL — Strg-D (bzw. Strg-Z) beendet.";
+  let buf = Buffer.create 64 in
+  let prompt () =
+    print_string (if Buffer.length buf = 0 then "protos> " else "   ...> ");
+    flush stdout
+  in
+  (* show newly-printed values (Eval.printed is newest-first) then the result register *)
+  let show src =
+    let base = List.length !Eval.printed in
+    match eval_input src with
+    | exception LexError m -> Printf.printf "! LexError: %s\n" m
+    | exception ParseError m -> Printf.printf "! ParseError: %s\n" m
+    | exception BuildError m -> Printf.printf "! BuildError: %s\n" m
+    | exception RunError m -> Printf.printf "! RunError: %s\n" m
+    | result ->
+        let now = !Eval.printed in
+        let fresh = List.filteri (fun i _ -> i < List.length now - base) now |> List.rev in
+        List.iter (fun v -> print_endline (Oracle.trace_line v)) fresh;
+        if not (Eval.is_nil result) then Printf.printf "=> %s\n" (Oracle.trace_line result)
+  in
+  prompt ();
+  (try
+     while true do
+       let line = input_line stdin in
+       if Buffer.length buf > 0 then Buffer.add_char buf '\n';
+       Buffer.add_string buf line;
+       let src = Buffer.contents buf in
+       (* an unterminated block waits for more; a tokenizer error is surfaced by eval below *)
+       if (try block_balance src <= 0 with LexError _ -> true) then begin
+         if String.trim src <> "" then show src;
+         Buffer.clear buf
+       end;
+       prompt ()
+     done
+   with End_of_file -> print_newline ())
+
 (* --- entry ----------------------------------------------------------------- *)
 
 let usage () =
   prerr_endline "usage: protos [--prelude P] [--parse-dump] [--max-depth N] [--test-lbl K] FILE";
+  prerr_endline "       protos --repl [--prelude P]";
   prerr_endline "       protos --corpus DIR [--prelude P] [--bless] [flags]";
   exit 2
 
@@ -160,12 +226,15 @@ let rec take_prelude acc = function
 let () =
   let args = Array.to_list Sys.argv |> List.tl in
   let bless = List.mem "--bless" args in
-  let args = List.filter (( <> ) "--bless") args in
+  let repl = List.mem "--repl" args in
+  let args = List.filter (fun a -> a <> "--bless" && a <> "--repl") args in
   let prelude, args = take_prelude [] args in
-  match args with
-  | "--corpus" :: dir :: rest ->
-      let global, _ = parse_flags ~init:default_flags rest in
-      run_corpus ~bless ~global ~prelude dir
-  | _ ->
-      let flags, files = parse_flags ~init:default_flags args in
-      (match files with [ f ] -> run_file ~prelude flags f | _ -> usage ())
+  if repl then run_repl ~prelude
+  else
+    match args with
+    | "--corpus" :: dir :: rest ->
+        let global, _ = parse_flags ~init:default_flags rest in
+        run_corpus ~bless ~global ~prelude dir
+    | _ ->
+        let flags, files = parse_flags ~init:default_flags args in
+        (match files with [ f ] -> run_file ~prelude flags f | _ -> usage ())
