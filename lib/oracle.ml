@@ -1,1 +1,101 @@
-(* Dict-/Trace-/Parse-Dump — spec-interpreter1.md §8 *)
+(* Dict-/Trace-/Parse-Dump — spec-interpreter1.md §8.
+   Three deterministic artifacts: out.dict (end dict, keys sorted), out.trace (_print outputs
+   one per line, in order), out.parse (optional per-unit node dump — a parser regression net,
+   not a conformance criterion). Reads the one dict (Build.mem) and the print log (Eval.printed).
+   Macro identities (body_id) are run-deterministic in allocation order, so all dumps diff. *)
+
+open Types
+
+(* --- shared value formatting ---------------------------------------------- *)
+
+(* A float always shows a decimal marker so it can't be mistaken for an int in a diff. *)
+let num_str = function
+  | Int i -> string_of_int i
+  | Flt f ->
+      let s = Printf.sprintf "%g" f in
+      if String.contains s '.' || String.contains s 'e'
+         || String.contains s 'n' (* nan *) || String.contains s 'i' (* inf *)
+      then s
+      else s ^ ".0"
+
+let ttag_str = function
+  | TNil -> "nil" | TValue -> "value" | TKey -> "key" | TMacro -> "macro"
+  | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TLbl -> "lbl"
+
+let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
+
+let rec pelem_str = function
+  | PTerm t -> Printf.sprintf "_t %s" t
+  | PSlot s -> Printf.sprintf "_nt %s" (slot_str s)
+  | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
+  | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
+and pat_str ps = String.concat " " (List.map pelem_str ps)
+
+(* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
+   value prints "<type> = <repr>", except Nil which has no payload. *)
+let value_str = function
+  | Nil -> "nil"
+  | Val n -> Printf.sprintf "value = %s" (num_str n)
+  | Key k -> Printf.sprintf "key = %s" k
+  | Term t -> Printf.sprintf "term = %s" t
+  | NT s -> Printf.sprintf "nt = %s" (slot_str s)
+  | Pat ps -> Printf.sprintf "pattern = [ %s ]" (pat_str ps)
+  | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
+  | Lbl (bid, idx) -> Printf.sprintf "lbl = #%d@%d" bid idx
+
+(* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
+
+let dump_dict () =
+  Hashtbl.fold (fun k v acc -> (k, v) :: acc) Build.mem []
+  |> List.sort (fun (a, _) (b, _) -> String.compare a b)
+  |> List.map (fun (k, v) -> Printf.sprintf "%s : %s" k (value_str v))
+  |> String.concat "\n"
+
+(* --- out.trace: _print log in emission order (§8) ------------------------- *)
+
+(* A trace line is the bare payload — a printed number is just the number, not "value = n". *)
+let trace_line = function
+  | Val n -> num_str n
+  | Nil -> "nil"
+  | Key k -> k
+  | v -> value_str v
+
+let dump_trace () =
+  !Eval.printed |> List.rev |> List.map trace_line |> String.concat "\n"
+
+(* --- out.parse: optional node dump (§8) ----------------------------------- *)
+
+let rec node_str = function
+  | NLit (Val n) -> Printf.sprintf "(lit %s)" (num_str n)
+  | NLit v -> Printf.sprintf "(lit %s)" (value_str v)
+  | NKey k -> Printf.sprintf "(key %s)" k
+  | NRule (r, ch) ->
+      let cs = List.map node_str ch in
+      Printf.sprintf "(rule %s%s)" r.head
+        (if cs = [] then "" else " " ^ String.concat " " cs)
+
+let arg_str = function
+  | AName k -> k
+  | ADeref k -> Printf.sprintf "_get %s" k
+  | ALit n -> num_str n
+
+let opcode_str = function
+  | Store -> "_store" | Delete -> "_delete"
+  | Add -> "_add" | Addf -> "_addf" | Sub -> "_sub" | Subf -> "_subf"
+  | Mul -> "_mul" | Mulf -> "_mulf" | Div -> "_div" | Divf -> "_divf" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Brz -> "_brz" | Brlz -> "_brlz"
+  | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
+
+let unit_parse_str = function
+  | UCore c ->
+      let a = List.map arg_str c.args in
+      Printf.sprintf "(core %s%s)" (opcode_str c.op)
+        (if a = [] then "" else " " ^ String.concat " " a)
+  | UMeta _ -> "(meta ...)"
+  | UExpr n -> node_str n
+  | ULabel l -> Printf.sprintf "(label %s)" l
+
+(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
+let parse_line ~idx ~gv up =
+  Printf.sprintf "(unit %d gv=%d %s)" idx gv (unit_parse_str up)

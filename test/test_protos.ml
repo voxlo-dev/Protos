@@ -519,6 +519,66 @@ let eval_suite =
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
   ]
 
+(* --- oracle: dict / trace / parse dumps (§8) ------------------------------- *)
+
+let t_dict_sorted_typed () =
+  Eval.reset ();
+  Eval.store "ACC" (Val (Int 4));
+  Eval.store "K" (Key "ACC");
+  Eval.store "NIL" Nil;
+  Alcotest.(check string) "keys sorted, value/key/nil typed"
+    "ACC : value = 4\nK : key = ACC\nNIL : nil"
+    (Oracle.dump_dict ())
+
+let t_dict_float () =
+  Eval.reset ();
+  Eval.store "F" (Val (Flt 1.5));
+  Eval.store "G" (Val (Flt 2.0));
+  Alcotest.(check string) "float keeps a decimal marker (2.0 not 2)"
+    "F : value = 1.5\nG : value = 2.0"
+    (Oracle.dump_dict ())
+
+let t_dict_macro () =
+  Eval.reset ();
+  let g = { v = 7; nud = StrMap.empty; led = StrMap.empty } in
+  Eval.store "ADD_M" (Macro { id = 3; toks = []; cap = g; parse = None });
+  Alcotest.(check string) "macro identity form (§8)"
+    "ADD_M : macro#3 cap=v7"
+    (Oracle.dump_dict ())
+
+let t_trace_order () =
+  let countdown =
+    String.concat "\n"
+      [ "_store N 3"
+      ; "COUNT_M = _macro"
+      ; "_brz N DONE_L"
+      ; "_sub N 1"
+      ; "_print N"
+      ; "_exec COUNT_M"
+      ; "_label DONE_L"
+      ; "_end"
+      ; "_exec COUNT_M"
+      ]
+  in
+  run_src countdown;
+  Alcotest.(check string) "trace is print order, one per line" "2\n1\n0" (Oracle.dump_trace ())
+
+let t_node_str () =
+  Alcotest.(check string) "lit/key/rule node dump"
+    "(rule + (lit 3) (key a))"
+    (Oracle.node_str
+       (NRule
+          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; macro = Nil }
+          , [ NLit (Val (Int 3)); NKey "a" ] )))
+
+let oracle_suite =
+  [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
+  ; Alcotest.test_case "dict float marker" `Quick t_dict_float
+  ; Alcotest.test_case "dict macro identity" `Quick t_dict_macro
+  ; Alcotest.test_case "trace emission order" `Quick t_trace_order
+  ; Alcotest.test_case "node dump" `Quick t_node_str
+  ]
+
 let () =
   Alcotest.run "protos"
     [ ("lex", lex_suite)
@@ -528,4 +588,5 @@ let () =
     ; ("build", build_suite)
     ; ("frame", frame_suite)
     ; ("eval", eval_suite)
+    ; ("oracle", oracle_suite)
     ]
