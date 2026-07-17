@@ -99,3 +99,10 @@ let unit_parse_str = function
 (* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
 let parse_line ~idx ~gv up =
   Printf.sprintf "(unit %d gv=%d %s)" idx gv (unit_parse_str up)
+
+(* out.parse: every logged top-level parse event, in run order (Eval.parse_log is newest-first). *)
+let dump_parse () =
+  !Eval.parse_log
+  |> List.rev
+  |> List.map (fun (idx, gv, up) -> parse_line ~idx ~gv up)
+  |> String.concat "\n"

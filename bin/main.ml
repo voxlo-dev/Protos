@@ -1,3 +1,160 @@
-(* CLI (--parse-dump, --max-depth, --test-lbl), Korpus-Runner — spec-interpreter1.md §9, §12 *)
+(* CLI + corpus runner — spec-interpreter1.md §9, §12.
+   Two modes:
+     protos [flags] FILE        run one source, dump out.dict/out.trace (+out.parse) to stdout
+     protos --corpus DIR [...]  run every case under DIR, diff against its expected files
+   Flags: --parse-dump  emit/check out.parse (the optional node dump, §8)
+          --max-depth N  stack-depth ceiling (§5, runaway-recursion guard)
+          --test-lbl K   inject Lbl(top-level, label K) into dict key K before the run (§6.4/§9,
+                         the unwind hook standing in for the not-yet-implemented _lblof)
+          --bless        corpus mode only: (re)write each case's expected files from the actual run
 
-let () = print_endline "protos: not yet implemented"
+   Corpus case = a directory with `in.src`. Optional `args` file holds extra per-case flags.
+   Expected outputs: `out.dict`, `out.trace`, optional `out.parse`, optional `out.error`
+   (its first token is the expected error class: LexError|ParseError|BuildError|RunError). *)
+
+open Protos
+open Types
+
+(* --- file io --------------------------------------------------------------- *)
+
+let read_file path =
+  let ic = open_in_bin path in
+  Fun.protect ~finally:(fun () -> close_in ic) (fun () ->
+      really_input_string ic (in_channel_length ic))
+
+let write_file path s =
+  let oc = open_out_bin path in
+  Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
+
+(* newline-agnostic comparison: corpus files may be checked out CRLF on Windows (§ dev.md) *)
+let norm s = String.concat "\n" (String.split_on_char '\r' s |> List.filter (fun x -> x <> "")) |> String.trim
+let same a b = String.equal (norm a) (norm b)
+
+(* --- per-run flags --------------------------------------------------------- *)
+
+type flags = { parse_dump : bool; max_depth : int; test_lbl : string option }
+let default_flags = { parse_dump = false; max_depth = 10000; test_lbl = None }
+
+let parse_flags ~init args =
+  let f = ref init and files = ref [] in
+  let rec go = function
+    | [] -> ()
+    | "--parse-dump" :: r -> f := { !f with parse_dump = true }; go r
+    | "--max-depth" :: n :: r -> f := { !f with max_depth = int_of_string n }; go r
+    | "--test-lbl" :: k :: r -> f := { !f with test_lbl = Some k }; go r
+    | x :: r -> files := x :: !files; go r
+  in
+  go args;
+  (!f, List.rev !files)
+
+(* --- a single run ---------------------------------------------------------- *)
+
+(* [`Ok (dict, trace, parse)] or [`Err (class, message)]; parse is "" unless --parse-dump. *)
+let run_source flags src =
+  Eval.reset ();
+  Frame.max_depth := flags.max_depth;
+  Eval.log_parses := flags.parse_dump;
+  try
+    Eval.preload_defaults ();
+    let units, labels = Lex.segment (Lex.tokenize src) in
+    (match flags.test_lbl with
+     | Some name -> (
+         match StrMap.find_opt name labels with
+         | Some idx -> Eval.store name (Lbl (0, idx))
+         | None -> raise (RunError (Printf.sprintf "--test-lbl: no top-level label %S" name)))
+     | None -> ());
+    Eval.run_toplevel units labels;
+    `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
+         if flags.parse_dump then Oracle.dump_parse () else "")
+  with
+  | LexError m -> `Err ("LexError", m)
+  | ParseError m -> `Err ("ParseError", m)
+  | BuildError m -> `Err ("BuildError", m)
+  | RunError m -> `Err ("RunError", m)
+
+(* --- single-file mode ------------------------------------------------------ *)
+
+let run_file flags path =
+  let section name body = Printf.printf "=== %s ===\n%s\n" name body in
+  match run_source flags (read_file path) with
+  | `Ok (d, t, p) ->
+      section "out.dict" d;
+      section "out.trace" t;
+      if flags.parse_dump then section "out.parse" p
+  | `Err (cls, m) -> Printf.eprintf "%s: %s\n" cls m; exit 1
+
+(* --- corpus mode ----------------------------------------------------------- *)
+
+let error_class s = match String.split_on_char ':' (String.trim s) with c :: _ -> String.trim c | [] -> ""
+
+(* Run one case dir; return (pass?, one-line report). In --bless mode, (re)write expected files. *)
+let run_case ~bless ~global dir =
+  let path f = Filename.concat dir f in
+  let case_args =
+    if Sys.file_exists (path "args")
+    then String.split_on_char ' ' (String.trim (read_file (path "args"))) |> List.filter (( <> ) "")
+    else []
+  in
+  let flags, _ = parse_flags ~init:global case_args in
+  let name = Filename.basename dir in
+  let want_parse = flags.parse_dump || Sys.file_exists (path "out.parse") in
+  let flags = { flags with parse_dump = want_parse } in
+  match run_source flags (read_file (path "in.src")) with
+  | `Err (cls, m) ->
+      if bless then (write_file (path "out.error") (cls ^ "\n"); (true, Printf.sprintf "BLESS %s (%s)" name cls))
+      else if Sys.file_exists (path "out.error") && error_class (read_file (path "out.error")) = cls
+      then (true, Printf.sprintf "PASS  %s (%s)" name cls)
+      else (false, Printf.sprintf "FAIL  %s: unexpected %s: %s" name cls m)
+  | `Ok (d, t, p) ->
+      if bless then begin
+        write_file (path "out.dict") (d ^ "\n");
+        write_file (path "out.trace") (t ^ "\n");
+        if want_parse then write_file (path "out.parse") (p ^ "\n");
+        if Sys.file_exists (path "out.error") then Sys.remove (path "out.error");
+        (true, Printf.sprintf "BLESS %s" name)
+      end
+      else if Sys.file_exists (path "out.error") then
+        (false, Printf.sprintf "FAIL  %s: expected %s, run succeeded" name (error_class (read_file (path "out.error"))))
+      else
+        let checks =
+          [ ("out.dict", d, true); ("out.trace", t, true); ("out.parse", p, want_parse) ]
+          |> List.filter (fun (_, _, on) -> on)
+          |> List.filter_map (fun (f, actual, _) ->
+                 if not (Sys.file_exists (path f)) then Some (Printf.sprintf "%s missing" f)
+                 else if same (read_file (path f)) actual then None
+                 else Some (Printf.sprintf "%s differs" f))
+        in
+        if checks = [] then (true, Printf.sprintf "PASS  %s" name)
+        else (false, Printf.sprintf "FAIL  %s: %s" name (String.concat ", " checks))
+
+let run_corpus ~bless ~global root =
+  let cases =
+    Sys.readdir root |> Array.to_list |> List.sort String.compare
+    |> List.map (Filename.concat root)
+    |> List.filter (fun d -> Sys.is_directory d && Sys.file_exists (Filename.concat d "in.src"))
+  in
+  if cases = [] then (Printf.eprintf "no corpus cases (dirs with in.src) under %s\n" root; exit 1);
+  let results = List.map (run_case ~bless ~global) cases in
+  List.iter (fun (_, msg) -> print_endline msg) results;
+  let failed = List.filter (fun (ok, _) -> not ok) results in
+  Printf.printf "\n%d/%d passed\n" (List.length results - List.length failed) (List.length results);
+  if failed <> [] then exit 1
+
+(* --- entry ----------------------------------------------------------------- *)
+
+let usage () =
+  prerr_endline "usage: protos [--parse-dump] [--max-depth N] [--test-lbl K] FILE";
+  prerr_endline "       protos --corpus DIR [--bless] [flags]";
+  exit 2
+
+let () =
+  let args = Array.to_list Sys.argv |> List.tl in
+  let bless = List.mem "--bless" args in
+  let args = List.filter (( <> ) "--bless") args in
+  match args with
+  | "--corpus" :: dir :: rest ->
+      let global, _ = parse_flags ~init:default_flags rest in
+      run_corpus ~bless ~global dir
+  | _ ->
+      let flags, files = parse_flags ~init:default_flags args in
+      (match files with [ f ] -> run_file flags f | _ -> usage ())

@@ -13,6 +13,12 @@ let is_nil = function Nil -> true | _ -> false
 (* _print outputs, collected in order for the trace (§8); oracle formats them. *)
 let printed : value list ref = ref []
 
+(* out.parse log (§8): each top-level parse event (idx, gv-at-parse, result), newest-first.
+   Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
+   A backward jump over a bumped gv re-parses and logs again — that is the intended regression net. *)
+let log_parses = ref false
+let parse_log : (int * gv * unit_parse) list ref = ref []
+
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
 
@@ -223,6 +229,7 @@ let toplevel_unit units_toks ip =
   | None ->
       let up = Parse.parse_unit g units_toks.(ip) in
       Cache.store Cache.top ip g.v up;
+      if !log_parses then parse_log := (ip, g.v, up) :: !parse_log;
       up
 
 let run_toplevel (units_toks : tok array array) (labels : int StrMap.t) =
@@ -251,4 +258,5 @@ let reset () =
   Grammar.current := Grammar.empty;
   Frame.reset ();
   Cache.reset ();
-  printed := []
+  printed := [];
+  parse_log := []
