@@ -378,6 +378,60 @@ let build_suite =
   ; Alcotest.test_case "grammar capture" `Quick t_capture_grammar
   ]
 
+(* --- frame: stack, depth limit, unwind ------------------------------------- *)
+
+let mk_frame fid : frame =
+  { fid; body = { units = [||]; labels = StrMap.empty }; ip = 0; result = Nil }
+
+let expect_run f = try ignore (f ()); Alcotest.fail "expected RunError" with RunError _ -> ()
+
+let t_push_pop () =
+  Frame.reset ();
+  Frame.push (mk_frame 0);
+  Frame.push (mk_frame 5);
+  Alcotest.(check int) "current is the top frame" 5 (Frame.current ()).fid;
+  Alcotest.(check int) "depth 2" 2 !Frame.depth;
+  Frame.pop ();
+  Alcotest.(check int) "back to frame 0" 0 (Frame.current ()).fid
+
+let t_depth_limit () =
+  Frame.reset ();
+  Frame.max_depth := 3;
+  Frame.push (mk_frame 0);
+  Frame.push (mk_frame 1);
+  Frame.push (mk_frame 2);
+  expect_run (fun () -> Frame.push (mk_frame 3));
+  Frame.max_depth := 10000
+
+let t_unwind_local () =
+  Frame.reset ();
+  Frame.push (mk_frame 0);
+  Frame.push (mk_frame 9);
+  Frame.unwind_to 9 3;
+  Alcotest.(check int) "jump to current frame sets its ip, no unwind" 3 (Frame.current ()).ip
+
+let t_unwind_ancestor () =
+  Frame.reset ();
+  Frame.push (mk_frame 0);
+  Frame.push (mk_frame 5);
+  Frame.push (mk_frame 9);
+  (try Frame.unwind_to 5 2; Alcotest.fail "expected Unwind"
+   with Frame.Unwind (bid, idx) ->
+     Alcotest.(check (pair int int)) "unwind carries target" (5, 2) (bid, idx))
+
+let t_unwind_missing () =
+  Frame.reset ();
+  Frame.push (mk_frame 0);
+  expect_run (fun () -> Frame.unwind_to 7 0)
+
+let frame_suite =
+  [ Alcotest.test_case "push/pop" `Quick t_push_pop
+  ; Alcotest.test_case "depth limit" `Quick t_depth_limit
+  ; Alcotest.test_case "unwind local" `Quick t_unwind_local
+  ; Alcotest.test_case "unwind ancestor" `Quick t_unwind_ancestor
+  ; Alcotest.test_case "unwind missing" `Quick t_unwind_missing
+  ]
+
 let () =
   Alcotest.run "protos"
     [ ("lex", lex_suite)
@@ -385,4 +439,5 @@ let () =
     ; ("cache", cache_suite)
     ; ("parse", parse_suite)
     ; ("build", build_suite)
+    ; ("frame", frame_suite)
     ]
