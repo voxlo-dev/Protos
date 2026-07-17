@@ -1,0 +1,115 @@
+# Architecture — Protos
+
+<!-- CONTRACT (binding — the STATUS mechanic is protocol between skills, keep it exact; the
+     section layout is only a suggestion):
+  - PURPOSE: the planned/implemented software *structure* — where things live and how the
+    pieces connect. Optimised as agent context: "where does X live", boundaries, entry points.
+  - WHO WRITES: seeded as `draft` by `project-initialiser`; `maintain-docs` fills subsystems
+    from real code as they're built.
+  - BOUNDARIES — keep these OUT: product behaviour/rules → `docs/konzept.md` (fills the role
+    of behaviour.md for this project — it is the language-semantics rulebook); the *why* of a
+    choice → `decisions.md`; api signatures, setup, gotchas → `dev.md`. This doc answers
+    only *structure*.
+  - STATUS (exact): doc top = `draft → partial → current`; each subsystem = `planned → implemented`.
+    Never mark `implemented` from a plan alone — only from shipped code.
+  - STRUCTURE: scale to the project. Sections below are suggestions; drop what you don't use,
+    never leave them empty. Diagrams are OPTIONAL — in an indexed repo codegraph is the live
+    structure; keep any diagram here only if it earns its upkeep.
+  - SPLIT at ~300–500 lines → one file per subsystem under `architecture/`, keep this as the index.
+-->
+
+**Status:** draft
+
+## Overview / System context
+
+Protos is a self-extending rewriting language: a minimal dictionary-based core, grown at
+runtime through a meta layer (`_t`/`_nt`/`_pattern`/`_macro`/`_expr`) into a user-extensible
+surface syntax. Interpreter #1 (this repo) is a from-scratch OCaml implementation — a CLI that
+reads a `.txt` source (see `prelude/prelude.txt`), tokenizes, incrementally parses and
+evaluates it. No external services; state lives entirely in an in-process dict + frame stack.
+Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-interpreter1.md` §12.
+
+## Module map
+
+| Module / path | Responsibility | Entry point |
+| --- | --- | --- |
+| `bin/main.ml` | CLI (`--parse-dump`, `--max-depth`, `--test-lbl`), corpus runner | `main` |
+| `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs | type defs only |
+| `lib/lex.ml` | Tokenizer, unit segmentation, pre-scan (unit boundaries, top-level labels) | — |
+| `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
+| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`) | — |
+| `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
+| `lib/frame.ml` | Frame stack, label tables, computed-jump unwind, depth limit | — |
+| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
+| `lib/cache.ml` | Top-level unit cache (grammar-version-keyed); macro-body cache lives in the macro value itself | — |
+| `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
+
+## Subsystems
+
+### Lexer & pre-scan
+
+- **Status:** planned
+- **Purpose:** turn the whole source into tokens once, then locate unit boundaries and
+  top-level labels without any grammar (spec §3).
+- **Interface:** consumed by the top-level frame (lazy per-unit parse) and by macro-body parse
+  (same segmentation function, two callers).
+- **Depends on:** nothing (pure, grammar-independent).
+- **Notes:** newline-separated units at zero `_end` balance; fixed-arity core ops self-segment.
+
+### Grammar
+
+- **Status:** planned
+- **Purpose:** persistent, versioned nud/led rule map; `_expr`/`_exprright` installs a new
+  version effective from the next unit (spec §2, §3.1).
+- **Interface:** `install`, rule lookup by head; macro values capture a grammar snapshot at
+  definition time (closure-over-grammar semantics).
+- **Depends on:** `types.ml`.
+
+### Parser
+
+- **Status:** planned
+- **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
+  tree (spec §4).
+- **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`/`ULabel`).
+- **Depends on:** `lex.ml`, `grammar.ml`.
+
+### Frames & activation
+
+- **Status:** planned
+- **Purpose:** frame stack for control state (macro activation, top-level growth), label
+  tables, and computed-jump unwind across frames (spec §5, §6).
+- **Interface:** push/pop on `_exec`, `_brz`/`_brlz` local vs. `lbl`-value unwind.
+- **Depends on:** `types.ml`, `cache.ml`.
+
+### Evaluator
+
+- **Status:** planned
+- **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
+  instructions, `_exec`/`_get` (spec §6).
+- **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
+- **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.
+
+### Oracle / corpus runner
+
+- **Status:** planned
+- **Purpose:** deterministic conformance artifacts (`out.dict`, `out.trace`, optional
+  `out.parse`) for the test corpus (spec §8, §9).
+- **Interface:** invoked from `main.ml`'s corpus runner and from Alcotest-wrapped unit tests.
+- **Depends on:** `eval.ml`.
+
+## Structural data flow
+
+1. `main.ml` reads the source file, hands it to `lex.ml` (tokenize + pre-scan).
+2. Top-level frame (frame 0) grows lazily: for each reached unit, parse with the current
+   grammar version (`parse.ml` + `grammar.ml`), then evaluate (`eval.ml`).
+3. Meta units (`_macro`, `_expr`, …) mutate the grammar or dict as a side effect of eval
+   (`build.ml`); this is visible to units parsed *after* them, never the current one.
+4. `_exec` activates a macro: push a frame (parsing its body lazily, cached in the macro
+   value itself), run its units, pop, propagate the frame's result register.
+5. Branches resolve local labels via the frame's label table, or unwind frames on a `Lbl`
+   value (`frame.ml`).
+
+## Boundaries & cross-cutting
+
+- Error taxonomy (Lex/Parse/Build/Run) and where each is raised: spec §10 — not duplicated here.
+- No I/O beyond `_print`/`_read` and the CLI's file read; no external services.

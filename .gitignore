@@ -1,0 +1,29 @@
+# OS cruft
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor / IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# Environment / secrets
+.env
+.env.local
+*.local
+
+# Logs
+*.log
+
+# Headroom
+.tokensave
+
+# OCaml / dune
+_build/
+*.install
+.merlin
+*.merlin
+.opam-switch/

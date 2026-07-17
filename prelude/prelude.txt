@@ -1,0 +1,156 @@
+; ============================================================
+; Prelude v3
+; Konventionen: interne Keys GROSS, Makros X_M, Labels X_L,
+; custom Instructions #inst. Kommentar ausschliesslich `;`.
+; and/or sind STRIKT (beide Operanden werden evaluiert) —
+; short-circuit braucht _ntdefer (v4).
+; ============================================================
+
+; --- Bootstrap: hier ist nur _store verfuegbar -------------
+_store VAR NIL_KEY                  ; key-typisiert -> lvalue, bindet roh (§4.4)
+_store VAL NIL                      ; nil-typisiert -> rvalue-Default (Deref bei Key-Atomen)
+_store ASSIGN_M _macro _store _get VAR VAL VAL _end   ; Durchschreiben + bare VAL = Ergebnis
+_exprright 0 _pattern _nt VAR _t = _nt VAL _end   ASSIGN_M
+
+; --- Konstanten --------------------------------------------
+ZERO = 0                            ; Invariante: bleibt IMMER 0 (unbedingter _brz)
+true = 1
+false = 0
+NEGONE = 0
+_sub NEGONE 1                       ; in-place: NEGONE = -1; klobbert kein ZERO
+
+; --- Slot-Keys (Typ-Snapshot fuer _nt) ----------------------
+ACC = 0
+OP  = 0
+
+; --- NOP ----------------------------------------------------
+#nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
+
+; --- Bool-Primitive -----------------------------------------
+; ISZERO_M:  ACC <- (ACC == 0)   — zugleich das logische NOT
+; ISNEG_M:   ACC <- (ACC <  0)
+; unbedingter lokaler Sprung = _brz ZERO <label> (§6.1)
+ISZERO_M = _macro
+    _brz ACC ZERO_L
+    ACC = false
+    _brz ZERO END_L
+    _label ZERO_L
+    ACC = true
+    _label END_L
+_end
+ISNEG_M = _macro
+    _brlz ACC NEG_L
+    ACC = false
+    _brz ZERO END_L
+    _label NEG_L
+    ACC = true
+    _label END_L
+_end
+NOT_M = ISZERO_M                    ; logisches NOT: 0->1, sonst->0 (kanonisiert mit)
+
+; --- Arithmetik / Bitwise: Makros ---------------------------
+IDENT_M   = _macro ACC _end         ; Identitaet, reduziert zu ACC
+ADD_M     = _macro _add ACC OP _end
+SUB_M     = _macro _sub ACC OP _end
+MUL_M     = _macro _mul ACC OP _end
+DIV_M     = _macro _div ACC OP _end
+MOD_M     = _macro _mod ACC OP _end
+NEG_M     = _macro _mul ACC NEGONE _end
+BAND_M    = _macro _and ACC OP _end
+BOR_M     = _macro _or  ACC OP _end
+BXOR_M    = _macro _xor ACC OP _end
+BNOT_M    = _macro _xor ACC NEGONE _end   ; x ^ -1 = ~x (Zweierkomplement)
+
+; --- Vergleiche: Makros -------------------------------------
+; float-sicher ohne ±1-Trick, via Operandentausch:
+;   a <  b  <=>  a-b < 0        a >  b  <=>  b-a < 0
+;   a >= b  <=>  !(a < b)       a <= b  <=>  !(a > b)
+EQ_M = _macro
+    ACC = ACC - OP
+    _exec ISZERO_M
+_end
+NE_M = _macro
+    ACC = ACC - OP
+    _exec ISZERO_M
+    _exec NOT_M
+_end
+LT_M = _macro
+    ACC = ACC - OP
+    _exec ISNEG_M
+_end
+GE_M = _macro
+    ACC = ACC - OP
+    _exec ISNEG_M
+    _exec NOT_M
+_end
+GT_M = _macro
+    ACC = OP - ACC
+    _exec ISNEG_M
+_end
+LE_M = _macro
+    ACC = OP - ACC
+    _exec ISNEG_M
+    _exec NOT_M
+_end
+
+; --- Logik: Makros (kanonisierend, strikt) ------------------
+; arbeiten auf beliebigen Werten (nonzero = wahr), Ergebnis kanonisch 0/1
+AND_M = _macro
+    _brz ACC FALSE_L
+    _brz OP  FALSE_L
+    ACC = true
+    _brz ZERO END_L
+    _label FALSE_L
+    ACC = false
+    _label END_L
+_end
+OR_M = _macro
+    _brz ACC TRYOP_L
+    ACC = true
+    _brz ZERO END_L
+    _label TRYOP_L
+    _brz OP FALSE_L
+    ACC = true
+    _brz ZERO END_L
+    _label FALSE_L
+    ACC = false
+    _label END_L
+_end
+
+; --- Regeln (hoehere prec bindet staerker) -------------------
+; 90 Klammern | 81 ~  80 -(prefix) | 72 & 71 ^ 70 |
+; 61 * / %  60 + -  | 50 Vergleiche | 32 not 31 and 30 or | 0 =
+; Bitwise UEBER Arithmetik (bewusst un-C-artig; vermeidet die
+; C-Warze `a & 3 == 1`).
+_expr 90   _pattern _t ( _nt ACC _t ) _end       IDENT_M
+_expr 81   _pattern _t ~ _nt ACC _end            BNOT_M
+_expr 80   _pattern _t - _nt ACC _end            NEG_M
+_expr 72   _pattern _nt ACC _t & _nt OP _end     BAND_M
+_expr 71   _pattern _nt ACC _t ^ _nt OP _end     BXOR_M
+_expr 70   _pattern _nt ACC _t | _nt OP _end     BOR_M
+_expr 61   _pattern _nt ACC _t * _nt OP _end     MUL_M
+_expr 61   _pattern _nt ACC _t / _nt OP _end     DIV_M
+_expr 61   _pattern _nt ACC _t % _nt OP _end     MOD_M
+_expr 60   _pattern _nt ACC _t + _nt OP _end     ADD_M
+_expr 60   _pattern _nt ACC _t - _nt OP _end     SUB_M
+_expr 50   _pattern _nt ACC _t ==  _nt OP _end   EQ_M
+_expr 50   _pattern _nt ACC _t !=  _nt OP _end   NE_M
+_expr 50   _pattern _nt ACC _t <   _nt OP _end   LT_M
+_expr 50   _pattern _nt ACC _t >   _nt OP _end   GT_M
+_expr 50   _pattern _nt ACC _t <=  _nt OP _end   LE_M
+_expr 50   _pattern _nt ACC _t >=  _nt OP _end   GE_M
+_expr 32   _pattern _t not _nt ACC _end          NOT_M
+_expr 31   _pattern _nt ACC _t and _nt OP _end   AND_M
+_expr 30   _pattern _nt ACC _t or  _nt OP _end   OR_M
+
+; --- Jump (computed, §6.2) ----------------------------------
+JMPTO = NIL                         ; haelt einen lbl-Wert
+JMP_M = _macro _brz ZERO JMPTO _end
+_expr 0   _pattern _t #jmp _nt JMPTO _end   JMP_M
+; TODO(_lblof): Instruktion zur Erzeugung eines lbl-Werts aus
+;   einem Label-Namen fehlt im Konzept — bis dahin ist #jmp
+;   nicht befuellbar; lokale Spruenge via _brz ZERO <label>.
+
+; --- TODOs --------------------------------------------------
+; TODO(tokenizer): `<--`-artige Pfeil-Kommentare; derzeit nur `;`
+; TODO(v4): _ntdefer fuer short-circuit and/or und if
