@@ -189,6 +189,120 @@ let cache_suite =
   ; Alcotest.test_case "overwrite" `Quick t_cache_overwrite
   ]
 
+(* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
+
+let sl typ dst = PSlot { typ; dst; collect = false }
+let mk ~prec ~right ~role ~head ~pattern : rule = { prec; right; role; head; pattern; macro = Nil }
+
+(* a small prelude-like grammar for parser tests *)
+let g_test =
+  let open Grammar in
+  List.fold_left install empty
+    [ mk ~prec:60 ~right:false ~role:Led ~head:"+" ~pattern:[ sl TValue "ACC"; PTerm "+"; sl TValue "OP" ]
+    ; mk ~prec:61 ~right:false ~role:Led ~head:"*" ~pattern:[ sl TValue "ACC"; PTerm "*"; sl TValue "OP" ]
+    ; mk ~prec:80 ~right:false ~role:Nud ~head:"-" ~pattern:[ PTerm "-"; sl TValue "ACC" ]
+    ; mk ~prec:90 ~right:false ~role:Nud ~head:"(" ~pattern:[ PTerm "("; sl TValue "ACC"; PTerm ")" ]
+    ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TKey "VAR"; PTerm "="; sl TNil "VAL" ]
+    ]
+
+let rec node_str = function
+  | NLit (Val (Int i)) -> string_of_int i
+  | NLit (Val (Flt f)) -> Printf.sprintf "%g" f
+  | NLit _ -> "lit?"
+  | NKey k -> k
+  | NRule (r, ch) -> "(" ^ String.concat " " (r.head :: List.map node_str ch) ^ ")"
+
+let pe s = node_str (Parse.parse_expr g_test (Lex.tokenize s))
+
+let t_atoms () =
+  Alcotest.(check string) "number literal" "42" (pe "42");
+  Alcotest.(check string) "bare identifier ⇒ key atom" "ACC" (pe "ACC");
+  Alcotest.(check string) "float literal" "1.5" (pe "1.5")
+
+let t_precedence () =
+  Alcotest.(check string) "flat" "(+ 3 4)" (pe "3 + 4");
+  Alcotest.(check string) "* binds tighter than +" "(+ 3 (* 4 5))" (pe "3 + 4 * 5");
+  Alcotest.(check string) "left operand grouped" "(+ (* 3 4) 5)" (pe "3 * 4 + 5")
+
+let t_left_assoc () =
+  Alcotest.(check string) "- is left-associative" "(+ (+ 1 2) 3)" (pe "1 + 2 + 3")
+
+let t_prefix_and_parens () =
+  Alcotest.(check string) "prefix minus" "(- 3)" (pe "- 3");
+  Alcotest.(check string) "prefix binds tighter than +" "(+ (- 3) 4)" (pe "- 3 + 4");
+  (* parens override precedence: root becomes * over the ( ) group *)
+  Alcotest.(check bool) "parens re-root at *" true
+    (String.length (pe "( 3 + 4 ) * 5") >= 3 && String.sub (pe "( 3 + 4 ) * 5") 0 2 = "(*")
+
+let t_right_assoc () =
+  Alcotest.(check string) "assign is right-associative" "(= a (= b 5))" (pe "a = b = 5");
+  Alcotest.(check string) "assign binds loosest" "(= a (+ 1 2))" (pe "a = 1 + 2")
+
+let t_type_guard () =
+  (* NLit 5 cannot bind to the TKey VAR slot *)
+  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "5 = 3"))
+
+let t_trailing_tokens () =
+  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
+
+(* dispatch *)
+let op_str = function
+  | Store -> "_store" | Delete -> "_delete" | Add -> "_add" | Addf -> "_addf"
+  | Sub -> "_sub" | Subf -> "_subf" | Mul -> "_mul" | Mulf -> "_mulf" | Div -> "_div"
+  | Divf -> "_divf" | Mod -> "_mod" | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Brz -> "_brz" | Brlz -> "_brlz" | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
+
+let arg_str = function
+  | AName k -> k
+  | ADeref k -> "*" ^ k
+  | ALit (Int i) -> string_of_int i
+  | ALit (Flt f) -> Printf.sprintf "%g" f
+
+let ustr = function
+  | UCore { op; args } -> "core:" ^ op_str op ^ ":" ^ String.concat "," (List.map arg_str args)
+  | UMeta _ -> "meta"
+  | UExpr _ -> "expr"
+  | ULabel s -> "label:" ^ s
+
+let du s = ustr (Parse.parse_unit g_test (Lex.tokenize s))
+
+let t_dispatch_core () =
+  Alcotest.(check string) "store simple" "core:_store:ACC,0" (du "_store ACC 0");
+  Alcotest.(check string) "store through _get" "core:_store:*VAR,VAL" (du "_store _get VAR VAL");
+  Alcotest.(check string) "branch" "core:_brz:ACC,ZERO_L" (du "_brz ACC ZERO_L");
+  Alcotest.(check string) "exec" "core:_exec:ISZERO_M" (du "_exec ISZERO_M")
+
+let t_dispatch_label () = Alcotest.(check string) "label" "label:FOO" (du "_label FOO")
+
+let t_dispatch_meta () =
+  Alcotest.(check string) "meta head" "meta" (du "_macro _add ACC OP _end");
+  Alcotest.(check string) "_expr line" "meta" (du "_expr 60 _pattern _t + _end ADD_M");
+  Alcotest.(check string) "store of a macro is meta" "meta"
+    (du "_store ASSIGN_M _macro _add ACC OP _end");
+  Alcotest.(check string) "= binding a macro is meta" "meta" (du "M = _macro _add ACC OP _end")
+
+let t_dispatch_expr () =
+  Alcotest.(check string) "assignment expression" "expr" (du "ACC = 5");
+  Alcotest.(check string) "arithmetic expression" "expr" (du "3 + 4")
+
+let parse_suite =
+  [ Alcotest.test_case "atoms" `Quick t_atoms
+  ; Alcotest.test_case "precedence" `Quick t_precedence
+  ; Alcotest.test_case "left associativity" `Quick t_left_assoc
+  ; Alcotest.test_case "prefix and parens" `Quick t_prefix_and_parens
+  ; Alcotest.test_case "right associativity" `Quick t_right_assoc
+  ; Alcotest.test_case "type guard" `Quick t_type_guard
+  ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "dispatch core" `Quick t_dispatch_core
+  ; Alcotest.test_case "dispatch label" `Quick t_dispatch_label
+  ; Alcotest.test_case "dispatch meta" `Quick t_dispatch_meta
+  ; Alcotest.test_case "dispatch expr" `Quick t_dispatch_expr
+  ]
+
 let () =
   Alcotest.run "protos"
-    [ ("lex", lex_suite); ("grammar", grammar_suite); ("cache", cache_suite) ]
+    [ ("lex", lex_suite)
+    ; ("grammar", grammar_suite)
+    ; ("cache", cache_suite)
+    ; ("parse", parse_suite)
+    ]

@@ -1,1 +1,141 @@
-(* Pratt, match (seiteneffektfrei), Unit-Dispatch — spec-interpreter1.md §4 *)
+(* Pratt, match (seiteneffektfrei), Unit-Dispatch — spec-interpreter1.md §4.
+   A unit's parse is pure: the pattern match binds nothing in the dict, evaluates nothing, and
+   touches no discarded branch (§4.1 invariant). Bare identifiers become NKey atoms with no
+   lookup (§4.2, §7.1) — the type behind a key is a runtime question, resolved at bind
+   coercion (§6.2), so the parse cannot know it. *)
+
+open Types
+
+(* --- Pratt parser + side-effect-free pattern match (§4.2) ------------------ *)
+
+type pstate = { toks : tok array; mutable pos : int; g : grammar }
+
+let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else None
+let advance st = st.pos <- st.pos + 1
+
+(* parse a sub-expression binding no looser than [min_prec]; then greedily fold led operators
+   whose precedence exceeds [min_prec]. Top-level starts at -1 so precedence-0 operators
+   (ASSIGN, #jmp) still bind. *)
+let rec parse st min_prec =
+  let left = nud st in
+  led_loop st min_prec left
+
+and led_loop st min_prec left =
+  match peek st with
+  | Some (TWord w) -> (
+      match Grammar.find_led st.g w with
+      | r :: _ when r.prec > min_prec -> led_loop st min_prec (apply_led st r left)
+      | _ -> left)
+  | _ -> left
+
+(* nud position: a number is a value literal; a word with a nud rule applies it; any other word
+   is a bare identifier atom (NKey), coerced only at bind time. *)
+and nud st =
+  match peek st with
+  | Some (TNum n) -> advance st; NLit (Val n)
+  | Some (TWord w) -> (
+      match Grammar.find_nud st.g w with
+      | r :: _ -> apply_nud st r
+      | [] -> advance st; NKey w)
+  | Some TNL -> raise (ParseError "unexpected newline inside an expression unit")
+  | None -> raise (ParseError "unexpected end of expression unit")
+
+and apply_nud st r =
+  (* pattern[0] is the head terminal; [walk] consumes it and the rest *)
+  NRule (r, walk st r r.pattern [])
+
+and apply_led st r left =
+  (* pattern[0] is the leading slot, already parsed as [left]; the rest starts with the head
+     terminal (the operator token peeked by led_loop, not yet consumed) *)
+  match r.pattern with
+  | PSlot lead :: rest ->
+      guard lead left;
+      NRule (r, left :: walk st r rest [])
+  | _ -> raise (ParseError "led rule pattern must begin with a slot")
+
+(* Walk the remaining pelems: match terminals literally, parse slots at their slot precedence
+   (§2), and type-guard each bound node. Returns the bound slot nodes in pattern order. *)
+and walk st r pels acc =
+  match pels with
+  | [] -> List.rev acc
+  | PTerm t :: rest -> (
+      match peek st with
+      | Some (TWord w) when String.equal w t -> advance st; walk st r rest acc
+      | _ -> raise (ParseError (Printf.sprintf "expected terminal %S" t)))
+  | PSlot slot :: rest ->
+      let next_is_term = match rest with PTerm _ :: _ -> true | _ -> false in
+      let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term in
+      let node = parse st sp in
+      guard slot node;
+      walk st r rest (node :: acc)
+  | POpt _ :: _ | PRep _ :: _ ->
+      raise (ParseError "_opt/_rep patterns are out of scope for interpreter #1 (v4)")
+
+(* Static type guard (§4.2): only what is checkable without eval. NKey always matches (the
+   deref's type is a runtime question → coercion, §6.2); a value expression (NLit/NRule) binds
+   only to a value or nil slot. *)
+and guard slot node =
+  match node with
+  | NKey _ -> ()
+  | NLit _ | NRule _ -> (
+      match slot.typ with
+      | TValue | TNil -> ()
+      | TKey | TMacro | TPattern | TTerm | TNT | TLbl ->
+          raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
+
+let parse_expr (g : grammar) (u : tok array) : node =
+  let st = { toks = u; pos = 0; g } in
+  let node = parse st (-1) in
+  if st.pos <> Array.length u then raise (ParseError "trailing tokens after expression unit");
+  node
+
+(* --- unit dispatch (§4.1) -------------------------------------------------- *)
+
+let opcode_of = function
+  | "_store" -> Store | "_delete" -> Delete
+  | "_add" -> Add | "_addf" -> Addf | "_sub" -> Sub | "_subf" -> Subf
+  | "_mul" -> Mul | "_mulf" -> Mulf | "_div" -> Div | "_divf" -> Divf | "_mod" -> Mod
+  | "_and" -> And | "_or" -> Or | "_xor" -> Xor
+  | "_brz" -> Brz | "_brlz" -> Brlz
+  | "_exec" -> Exec | "_print" -> Print | "_read" -> Read
+  | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
+
+let is_meta_head = function
+  | "_macro" | "_pattern" | "_t" | "_nt" | "_expr" | "_exprright" -> true
+  | _ -> false
+
+let has_meta_block (u : tok array) =
+  Array.exists (function TWord ("_macro" | "_pattern") -> true | _ -> false) u
+
+(* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
+   a bare word is an AName, a number an ALit. *)
+let parse_core (u : tok array) : coreop =
+  let op = match u.(0) with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
+  let n = Array.length u in
+  let args = ref [] and i = ref 1 in
+  while !i < n do
+    (match u.(!i) with
+     | TWord "_get" -> (
+         match if !i + 1 < n then Some u.(!i + 1) else None with
+         | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
+         | _ -> raise (ParseError "_get expects a key"))
+     | TWord k -> args := AName k :: !args; incr i
+     | TNum num -> args := ALit num :: !args; incr i
+     | TNL -> incr i)
+  done;
+  { op; args = List.rev !args }
+
+(* Dispatch one segmented unit. Order matters: a macro/pattern-building store (`_store K
+   _macro…`, `K = _macro…`) is UMeta even though its head is `_store`/a word — its value is
+   built by eval_build at runtime, so it must not go through UCore or the Pratt parser. *)
+let parse_unit (g : grammar) (u : tok array) : unit_parse =
+  if Array.length u = 0 then raise (ParseError "empty unit");
+  match u.(0) with
+  | TWord "_label" -> (
+      match if Array.length u > 1 then Some u.(1) else None with
+      | Some (TWord name) -> ULabel name
+      | _ -> raise (ParseError "_label expects a name"))
+  | TWord w when is_meta_head w -> UMeta (Array.to_list u)
+  | _ when has_meta_block u -> UMeta (Array.to_list u)
+  | TWord w when Lex.core_arity w <> None -> UCore (parse_core u)
+  | _ -> UExpr (parse_expr g u)
