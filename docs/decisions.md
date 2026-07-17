@@ -12,6 +12,28 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0004 — Spec §1 ADT sketch reconciled with the §2/§4/§6 prose
+
+- **Status:** accepted · 2026-07-17
+- **Context:** the `artefacts/spec-interpreter1.md` §1 value-model sketch is an early draft that
+  the later prose refines in three places; transcribing §1 verbatim would contradict §2/§6.
+- **Decision:**
+  1. **`macro.cap` is a `grammar`, not a `gv`.** §1 writes `cap: gv`, but §2 ("Makro-Werte
+     halten ihre Capture-`grammar`, nicht nur die Nummer") and §7 (`cap = !current`, where
+     `current : grammar ref`) require the whole captured grammar to re-parse the body with the
+     frozen closure grammar (§5.1). The gv number for cache-keys/dumps is recovered as `cap.v`.
+  2. **`_label X` dispatches to `ULabel`, not `UCore`.** §4.1, §5 and §3 all build the label
+     table from `ULabel` units; the §6.1 table loosely lists `_label` in the `UCore` "→ Nil" row,
+     but that is a grouping-by-result artifact, not a dispatch claim. `opcode` therefore has no
+     `_label`.
+  3. **Arithmetic opcodes: non-`f` promote, `f` force float.** konzept §1.4 lists both `_add`
+     and `_addf`. The §9 test `1.5 < 2` flows through `_sub` (`SUB_M`), so `_sub` et al. must
+     accept float operands — the non-`f` ops promote (Int op Int = Int; any Flt ⇒ Flt), the `f`
+     variants force float. `_mod/_and/_or/_xor` stay integer-only. The `f` variants are unused by
+     the prelude but kept in `opcode` for an exhaustive, honest core.
+- **Consequences:** `types.ml` deviates from the §1 sketch as above; the §1 text stays as the
+  historical sketch. No behavioural surprise downstream — the prose was already the contract.
+
 ## 0003 — Test framework: Alcotest
 
 - **Status:** accepted · 2026-07-17

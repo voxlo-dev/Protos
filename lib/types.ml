@@ -1,1 +1,93 @@
-(* value/macro/slot/pelem/ttag/rule/grammar/node/unit_parse/frame — spec-interpreter1.md §1 *)
+(* value/macro/slot/pelem/ttag/rule/grammar/node/unit_parse/frame — spec-interpreter1.md §1,§2,§4.1,§5.
+   Type definitions only (no functions): the whole point of the ADT-heavy design is that
+   missing element×role×type combinations become compile errors (AGENTS.md code style). *)
+
+(* Persistent string-keyed map (spec §2, §3.1): O(1) snapshot, structural sharing. *)
+module StrMap = Map.Make (String)
+
+(* --- leaf types (no cycles) ------------------------------------------------ *)
+
+type num = Int of int | Flt of float   (* uint32-packing is out of scope, §11 *)
+type gv = int                          (* grammar version number *)
+type body_id = int                     (* unique per _macro construction; 0 = top-level *)
+
+(* Lexer token (§3). Lives here, not in lex.ml, because [macro] holds a raw [tok list]. *)
+type tok = TNum of num | TWord of string
+
+type role = Nud | Led
+
+(* Type tag: the bind-guard/coercion target (§4.4, §6.2). *)
+type ttag = TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TLbl
+
+(* Core opcodes (§1.4). [_label] is *not* here — it dispatches to [ULabel] (§4.1, §5);
+   the meta heads (_macro/_pattern/_t/_nt/_expr/_exprright) are not opcodes either (they
+   dispatch to [UMeta] and are handled by eval_build, §7). The non-`f` arithmetic ops
+   promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`);
+   the `f` variants force float. See decisions 0004. *)
+type opcode =
+  | Store | Delete
+  | Add | Addf | Sub | Subf | Mul | Mulf | Div | Divf | Mod
+  | And | Or | Xor
+  | Brz | Brlz
+  | Exec
+  | Print | Read
+
+(* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
+
+type value =
+  | Nil
+  | Val of num                       (* active: _get, key atoms (§4.4) *)
+  | Key of string
+  | Term of string
+  | NT of slot
+  | Pat of pelem list
+  | Macro of macro
+  | Lbl of body_id * int             (* body identity × unit index (§6.2) *)
+
+and macro = {
+  id : body_id;                      (* Cache key AND Lbl body identity (§1, §5.2) *)
+  toks : tok list;                   (* raw, unevaluated body tokens *)
+  cap : grammar;                     (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number *)
+  mutable parse : body option;       (* lazy body parse (§5), cache lives IN the value *)
+}
+
+and slot = { typ : ttag; dst : string; collect : bool }   (* collect: dead field, v4 *)
+
+and pelem =
+  | PTerm of string
+  | PSlot of slot
+  | POpt of pelem list               (* dead but typed branch (§4.2) *)
+  | PRep of pelem list               (* dead but typed branch (§4.2) *)
+
+and grammar = { v : gv; nud : rule list StrMap.t; led : rule list StrMap.t }
+
+and rule = {
+  prec : int;
+  right : bool;
+  role : role;
+  head : string;
+  pattern : pelem list;
+  macro : value;                     (* the macro VALUE, snapshot at install time (§3.2) *)
+}
+
+and node =
+  | NLit of value                    (* number literal *)
+  | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
+  | NRule of rule * node list        (* bound slots in pattern order *)
+
+and unit_parse =
+  | UCore of coreop                  (* fixed arity, operands resolved as [arg] *)
+  | UMeta of tok list                (* head ∈ meta: raw, eval_build at runtime (§7) *)
+  | UExpr of node                    (* Pratt parse *)
+  | ULabel of string                 (* table entry only, eval = Nil *)
+
+and coreop = { op : opcode; args : arg list }
+
+and arg =
+  | AName of string
+  | ADeref of string                 (* _get X *)
+  | ALit of num
+
+and body = { units : unit_parse array; labels : int StrMap.t }
+
+and frame = { fid : body_id; body : body; mutable ip : int; mutable result : value }
