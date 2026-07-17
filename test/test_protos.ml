@@ -299,10 +299,90 @@ let parse_suite =
   ; Alcotest.test_case "dispatch expr" `Quick t_dispatch_expr
   ]
 
+(* --- build: eval_build meta layer ------------------------------------------ *)
+
+let val_str = function
+  | Nil -> "nil"
+  | Val (Int i) -> "int:" ^ string_of_int i
+  | Val (Flt f) -> "flt:" ^ Printf.sprintf "%g" f
+  | Key k -> "key:" ^ k
+  | Term t -> "term:" ^ t
+  | NT s -> "nt:" ^ s.dst
+  | Pat _ -> "pat"
+  | Macro m -> Printf.sprintf "macro#%d" m.id
+  | Lbl (b, i) -> Printf.sprintf "lbl:%d:%d" b i
+
+let eb s = Build.eval_build (Array.to_list (Lex.tokenize s))
+let fresh () = Build.reset (); Grammar.current := Grammar.empty
+let find k = Hashtbl.find Build.mem k
+
+let expect_build f =
+  try ignore (f ()); Alcotest.fail "expected BuildError" with BuildError _ -> ()
+
+let t_build_store () =
+  fresh ();
+  ignore (eb "_store X 5");
+  Alcotest.(check string) "store binds a value" "int:5" (val_str (find "X"))
+
+let t_build_macro () =
+  fresh ();
+  ignore (eb "ADD_M = _macro _add ACC OP _end");
+  match find "ADD_M" with
+  | Macro m ->
+      Alcotest.(check (list string)) "raw body tokens"
+        [ "_add"; "ACC"; "OP" ] (List.map tok_str m.toks);
+      Alcotest.(check bool) "body parse deferred" true (m.parse = None)
+  | _ -> Alcotest.fail "ADD_M should be a macro"
+
+let t_body_id_increments () =
+  fresh ();
+  ignore (eb "A = _macro _end");
+  ignore (eb "B = _macro _end");
+  let idof k = match find k with Macro m -> m.id | _ -> -1 in
+  Alcotest.(check bool) "each _macro gets a fresh, increasing id" true (idof "B" = idof "A" + 1)
+
+let t_nt_snapshot_and_install () =
+  fresh ();
+  ignore (eb "_store ACC 0");
+  ignore (eb "_store OP 0");
+  ignore (eb "ADD_M = _macro _add ACC OP _end");
+  let before = !Grammar.current in
+  ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end ADD_M");
+  let after = !Grammar.current in
+  Alcotest.(check int) "install bumps version" (before.v + 1) after.v;
+  Alcotest.(check int) "led rule for + installed" 1 (List.length (Grammar.find_led after "+"));
+  match Grammar.find_led after "+" with
+  | { pattern = PSlot s :: _; _ } :: _ ->
+      Alcotest.(check bool) "ACC slot snapshotted as TValue" true (s.typ = TValue)
+  | _ -> Alcotest.fail "expected a led rule with a leading slot"
+
+let t_nt_undefined () = fresh (); expect_build (fun () -> eb "_nt UNDEF")
+
+let t_capture_grammar () =
+  fresh ();
+  ignore (eb "_store ACC 0");
+  ignore (eb "_store OP 0");
+  ignore (eb "M1 = _macro _add ACC OP _end");
+  ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end M1");
+  ignore (eb "M2 = _macro _add ACC OP _end");
+  let capv k = match find k with Macro m -> m.cap.v | _ -> -99 in
+  Alcotest.(check int) "M1 captured the pre-rule grammar (v0)" 0 (capv "M1");
+  Alcotest.(check int) "M2 captured the post-rule grammar (v1)" 1 (capv "M2")
+
+let build_suite =
+  [ Alcotest.test_case "store" `Quick t_build_store
+  ; Alcotest.test_case "macro value" `Quick t_build_macro
+  ; Alcotest.test_case "body id increments" `Quick t_body_id_increments
+  ; Alcotest.test_case "nt snapshot + install" `Quick t_nt_snapshot_and_install
+  ; Alcotest.test_case "nt undefined" `Quick t_nt_undefined
+  ; Alcotest.test_case "grammar capture" `Quick t_capture_grammar
+  ]
+
 let () =
   Alcotest.run "protos"
     [ ("lex", lex_suite)
     ; ("grammar", grammar_suite)
     ; ("cache", cache_suite)
     ; ("parse", parse_suite)
+    ; ("build", build_suite)
     ]

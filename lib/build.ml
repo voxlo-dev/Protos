@@ -1,1 +1,155 @@
-(* eval_build, _macro-Identitaeten, _expr — spec-interpreter1.md §7 *)
+(* eval_build, _macro-Identitaeten, _expr — spec-interpreter1.md §7.
+   The meta layer: a small recursive-descent evaluator over the bootstrap sub-language. It
+   builds first-class meta values (_macro/_pattern/_t/_nt), handles the binding forms
+   (`_store KEY V`, `KEY = V`) and installs grammar rules (`_expr`/`_exprright`). Lookups go
+   against the one dict (no B/D split, §7a). This module also owns the global program state that
+   §12 leaves no other home for: the dict [mem] and the body-id counter (§12 keeps [current] in
+   grammar.ml). *)
+
+open Types
+
+(* --- global program state -------------------------------------------------- *)
+
+let mem : (string, value) Hashtbl.t = Hashtbl.create 256
+let next_body_id = ref 1 (* 0 is reserved for the top-level frame *)
+let fresh_body_id () = let i = !next_body_id in incr next_body_id; i
+
+(* clear program state (dict + body-id counter) — for a fresh run / test isolation *)
+let reset () = Hashtbl.reset mem; next_body_id := 1
+
+let type_of = function
+  | Nil -> TNil | Val _ -> TValue | Key _ -> TKey | Term _ -> TTerm
+  | NT _ -> TNT | Pat _ -> TPattern | Macro _ -> TMacro | Lbl _ -> TLbl
+
+(* `_nt k` snapshots the slot type from the current dict type of k (§3.3, §7b). *)
+let nt_slot k =
+  match Hashtbl.find_opt mem k with
+  | Some v -> { typ = type_of v; dst = k; collect = false }
+  | None -> raise (BuildError (Printf.sprintf "_nt %s: key is undefined; preload it in the prelude" k))
+
+(* --- cursor over a meta token stream --------------------------------------- *)
+
+type bstate = { toks : tok array; mutable pos : int }
+
+let bpeek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else None
+let badv st = st.pos <- st.pos + 1
+let skip_nl st = while (match bpeek st with Some TNL -> true | _ -> false) do badv st done
+
+let read_name st =
+  skip_nl st;
+  match bpeek st with
+  | Some (TWord w) -> badv st; w
+  | _ -> raise (BuildError "expected a name")
+
+let read_int st =
+  skip_nl st;
+  match bpeek st with
+  | Some (TNum (Int i)) -> badv st; i
+  | _ -> raise (BuildError "expected an integer precedence")
+
+let expect st w =
+  skip_nl st;
+  match bpeek st with
+  | Some (TWord x) when String.equal x w -> badv st
+  | _ -> raise (BuildError (Printf.sprintf "expected %S" w))
+
+(* --- value building + rule install ----------------------------------------- *)
+
+let rec build st : value =
+  skip_nl st;
+  match bpeek st with
+  | Some (TNum n) -> badv st; Val n
+  | Some (TWord "_macro") -> build_macro st
+  | Some (TWord "_pattern") -> Pat (build_pattern st)
+  | Some (TWord "_t") -> badv st; Term (read_name st)
+  | Some (TWord "_nt") -> badv st; NT (nt_slot (read_name st))
+  | Some (TWord "_get") ->
+      (* value position ⇒ two derefs, mem[mem[X]] (§1.4) *)
+      badv st;
+      let k = read_name st in
+      (match Hashtbl.find_opt mem k with
+       | Some (Key k2) -> (
+           match Hashtbl.find_opt mem k2 with
+           | Some v -> v
+           | None -> raise (BuildError (Printf.sprintf "_get %s: %s is undefined" k k2)))
+       | Some _ -> raise (BuildError (Printf.sprintf "_get %s: not a key" k))
+       | None -> raise (BuildError (Printf.sprintf "_get %s: undefined" k)))
+  | Some (TWord name) ->
+      badv st;
+      (match Hashtbl.find_opt mem name with
+       | Some v -> v
+       | None -> raise (BuildError (Printf.sprintf "%s: undefined key" name)))
+  | Some TNL -> raise (BuildError "unexpected newline building a value")
+  | None -> raise (BuildError "unexpected end of meta unit")
+
+(* `_macro`: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5, §7c).
+   The raw body slice keeps its internal TNL for lazy segmentation at first activation. *)
+and build_macro st =
+  badv st (* past _macro *);
+  let start = st.pos in
+  let bal = ref 1 in
+  while !bal > 0 do
+    match bpeek st with
+    | None -> raise (BuildError "unterminated _macro")
+    | Some (TWord ("_macro" | "_pattern")) -> incr bal; badv st
+    | Some (TWord "_end") -> decr bal; badv st
+    | Some _ -> badv st
+  done;
+  let body = Array.sub st.toks start (st.pos - 1 - start) (* excludes the closing _end *) in
+  Macro { id = fresh_body_id (); toks = Array.to_list body; cap = !Grammar.current; parse = None }
+
+and build_pattern st =
+  badv st (* past _pattern *);
+  let pels = ref [] and stop = ref false in
+  while not !stop do
+    skip_nl st;
+    match bpeek st with
+    | Some (TWord "_end") -> badv st; stop := true
+    | Some (TWord "_t") -> badv st; pels := PTerm (read_name st) :: !pels
+    | Some (TWord "_nt") -> badv st; pels := PSlot (nt_slot (read_name st)) :: !pels
+    | Some (TWord ("_opt" | "_rep")) -> raise (BuildError "_opt/_rep patterns are out of scope (v4)")
+    | Some _ -> raise (BuildError "unexpected token in _pattern")
+    | None -> raise (BuildError "unterminated _pattern")
+  done;
+  List.rev !pels
+
+(* `_expr <prec> _pattern … _end <macro>`: resolve the macro argument NOW (snapshot into the
+   rule, §3.2), derive nud/led + head from pattern[0], and install (§7). *)
+and install_rule st ~right =
+  badv st (* past _expr/_exprright *);
+  let prec = read_int st in
+  let pattern =
+    skip_nl st;
+    match bpeek st with
+    | Some (TWord "_pattern") -> build_pattern st
+    | _ -> raise (BuildError "_expr expects a _pattern")
+  in
+  let macro_val = build st in
+  (match macro_val with Macro _ -> () | _ -> raise (BuildError "_expr argument is not a macro"));
+  let role, head =
+    match pattern with
+    | PTerm t :: _ -> (Nud, t)
+    | PSlot _ :: PTerm t :: _ -> (Led, t)
+    | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
+  in
+  Grammar.current :=
+    Grammar.install !Grammar.current { prec; right; role; head; pattern; macro = macro_val }
+
+(* Evaluate one UMeta unit's tokens: perform its side effect (bind / install), return its value
+   (Nil for bindings and installs, §6.1; the built value for a bare value form). *)
+let eval_build (toks : tok list) : value =
+  let st = { toks = Array.of_list toks; pos = 0 } in
+  skip_nl st;
+  match bpeek st with
+  | None -> raise (BuildError "empty meta unit")
+  | Some (TWord "_store") ->
+      badv st; let k = read_name st in let v = build st in Hashtbl.replace mem k v; Nil
+  | Some (TWord "_delete") -> badv st; let k = read_name st in Hashtbl.remove mem k; Nil
+  | Some (TWord "_expr") -> install_rule st ~right:false; Nil
+  | Some (TWord "_exprright") -> install_rule st ~right:true; Nil
+  | Some (TWord ("_macro" | "_pattern" | "_t" | "_nt" | "_get")) -> build st
+  | Some (TNum _) -> build st
+  | Some (TWord _) ->
+      (* KEY = VALUE binding form *)
+      let k = read_name st in expect st "="; let v = build st in Hashtbl.replace mem k v; Nil
+  | Some TNL -> raise (BuildError "unreachable: leading newlines already skipped")

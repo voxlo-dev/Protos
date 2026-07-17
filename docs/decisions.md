@@ -12,6 +12,31 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0006 — Meta-unit boundary and global-state placement
+
+- **Status:** accepted · 2026-07-17
+- **Context:** the spec underspecifies the UCore/UMeta split. §4.1 says UMeta is for a "Kopf ∈
+  Meta" head, yet the prelude binds macros with `_store KEY _macro…` and `KEY = _macro…`, whose
+  heads are `_store`/a user name. §6.1 acknowledges this ("UMeta … nur in `_store`/`=`-Form
+  sinnvoll"). Also, §12 gives the global dict `mem` and the body-id counter no module home.
+- **Decision:**
+  1. **Dispatch (`parse.ml`): a unit that contains a `_macro`/`_pattern` block is UMeta**, even
+     when its head is `_store` or a bare name. Its value is built by `eval_build` at runtime, so
+     it must not go through `UCore` (whose `arg` cannot hold a macro) or the Pratt parser (which
+     has no nud for `_macro`). Order: label → meta-head → contains-meta-block → core → expr.
+  2. **`eval_build` is the bootstrap meta-language evaluator** and itself handles the two binding
+     forms `_store KEY V` and `KEY = V` (the `=` here is interpreted directly, not via the
+     grammar's ASSIGN rule, since these units never reach the Pratt parser). It returns Nil for
+     bindings/installs and the built value for a bare value form (§6.1).
+  3. **Global program state lives in `build.ml`:** the dict `mem` and the `body_id` counter.
+     `mem` must sit at or below `build` (build both reads it, for `_nt` type snapshots and macro
+     args, and writes it, for bindings) while `eval` depends on `build` — so it cannot live in
+     `eval` without a cycle, and a separate state module would be one more than §12 allows.
+     `current` stays in `grammar.ml` (ADR-implicit, natural owner of grammar state).
+- **Consequences:** `_store`/`=` exist in two evaluators — `eval.ml`'s runtime `UCore Store` (for
+  macro bodies and simple top-level stores) and `build.ml`'s meta-layer binding — but they share
+  the one `mem`, so there is no state duplication, only a small amount of parsing logic.
+
 ## 0005 — `tok` gains a `TNL` newline pseudo-token
 
 - **Status:** accepted · 2026-07-17
