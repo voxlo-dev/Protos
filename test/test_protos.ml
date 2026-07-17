@@ -432,6 +432,93 @@ let frame_suite =
   ; Alcotest.test_case "unwind missing" `Quick t_unwind_missing
   ]
 
+(* --- eval: end-to-end integration ------------------------------------------ *)
+
+let mini_prelude =
+  String.concat "\n"
+    [ "_store ACC 0"
+    ; "_store OP 0"
+    ; "_store VAR NIL_KEY"
+    ; "_store VAL NIL"
+    ; "ADD_M = _macro _add ACC OP _end"
+    ; "MUL_M = _macro _mul ACC OP _end"
+    ; "ASSIGN_M = _macro _store _get VAR VAL VAL _end"
+    ; "_exprright 0 _pattern _nt VAR _t = _nt VAL _end ASSIGN_M"
+    ; "_expr 60 _pattern _nt ACC _t + _nt OP _end ADD_M"
+    ; "_expr 61 _pattern _nt ACC _t * _nt OP _end MUL_M"
+    ; ""
+    ]
+
+let run_src extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let toks = Lex.tokenize (mini_prelude ^ extra) in
+  let units, labels = Lex.segment toks in
+  Eval.run_toplevel units labels
+
+let memv k = match Hashtbl.find_opt Build.mem k with Some v -> v | None -> Nil
+let printed_ints () = List.rev_map (function Val (Int i) -> i | _ -> -999) !Eval.printed
+
+let t_coerce () =
+  Eval.reset ();
+  Eval.store "x" (Val (Int 7));
+  Alcotest.(check string) "TKey keeps a key raw" "key:a" (val_str (Eval.coerce TKey (Key "a")));
+  Alcotest.(check string) "TValue derefs a key to its value" "int:7" (val_str (Eval.coerce TValue (Key "x")));
+  Alcotest.(check string) "TNil rvalue-derefs a key" "int:7" (val_str (Eval.coerce TNil (Key "x")));
+  Alcotest.(check string) "TNil keeps a non-key raw" "int:5" (val_str (Eval.coerce TNil (Val (Int 5))));
+  expect_run (fun () -> Eval.coerce TKey (Val (Int 5)))
+
+let t_assign () =
+  run_src "a = 5";
+  Alcotest.(check string) "a bound through the key" "int:5" (val_str (memv "a"))
+
+let t_assign_chain () =
+  run_src "a = b = 5";
+  Alcotest.(check string) "chained assign writes both (right-assoc)" "int:5" (val_str (memv "a"));
+  Alcotest.(check string) "inner target too" "int:5" (val_str (memv "b"))
+
+let t_arith () =
+  run_src "x = 3 + 4";
+  Alcotest.(check string) "3 + 4" "int:7" (val_str (memv "x"))
+
+let t_precedence_eval () =
+  run_src "y = 3 * 4 + 5";
+  Alcotest.(check string) "post-order aliasing: (3*4)+5" "int:17" (val_str (memv "y"))
+
+let t_recursion () =
+  let countdown =
+    String.concat "\n"
+      [ "_store N 3"
+      ; "COUNT_M = _macro"
+      ; "_brz N DONE_L"
+      ; "_sub N 1"
+      ; "_print N"
+      ; "_exec COUNT_M"
+      ; "_label DONE_L"
+      ; "_end"
+      ; "_exec COUNT_M"
+      ]
+  in
+  run_src countdown;
+  Alcotest.(check (list int)) "countdown prints 2,1,0" [ 2; 1; 0 ] (printed_ints ());
+  Alcotest.(check string) "N reaches 0" "int:0" (val_str (memv "N"))
+
+let t_depth_limit () =
+  Frame.max_depth := 50;
+  let loop = "LOOP_M = _macro _exec LOOP_M _end\n_exec LOOP_M" in
+  expect_run (fun () -> run_src loop);
+  Frame.max_depth := 10000
+
+let eval_suite =
+  [ Alcotest.test_case "coerce table" `Quick t_coerce
+  ; Alcotest.test_case "assignment through key" `Quick t_assign
+  ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
+  ; Alcotest.test_case "arithmetic" `Quick t_arith
+  ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
+  ; Alcotest.test_case "recursion + local labels" `Quick t_recursion
+  ; Alcotest.test_case "depth limit" `Quick t_depth_limit
+  ]
+
 let () =
   Alcotest.run "protos"
     [ ("lex", lex_suite)
@@ -440,4 +527,5 @@ let () =
     ; ("parse", parse_suite)
     ; ("build", build_suite)
     ; ("frame", frame_suite)
+    ; ("eval", eval_suite)
     ]
