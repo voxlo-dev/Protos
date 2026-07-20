@@ -53,6 +53,88 @@
   surface computing correctly (`3*(28/7)-10+2`=4, `-2*3`=-6, `1.5<2`=1, `not 5`=0, …). The layered
   order also documents the intended bottom-up growth of the language for future readers.
 
+## 0012 — Quirk 3 (multiple expression-units per line) stays in backlog
+
+- **Status:** proposed · 2026-07-20
+- **Context:** an expression-headed unit runs to end-of-line (`consume_to_eol`, spec §3) because
+  segmentation is grammar-free — an expression cannot know its own end without the grammar. So
+  `i = i - 1 _print i` on one line becomes one unit; the Pratt parser then rejects the trailing
+  `_print i` ("trailing tokens after expression unit"). Core ops self-segment by fixed arity and
+  *can* share a line; only expression units cannot. Diagnosed and reproduced this session.
+- **Decision:** leave it. Newline separates expression statements — working-as-designed. A real
+  fix would add an explicit statement-separator token that `consume_to_eol` treats as a boundary;
+  that is a language/spec addition, not a bug fix, and is **not** scoped into `patterns-inline`.
+- **Consequences:** multi-line macro bodies stay the idiom; revisit if a separator token earns its
+  place. Kept `proposed` as a live backlog item.
+
+## 0011 — Dispatch revision: expression-with-macro-operand is UExpr (revises 0006)
+
+- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-4)
+- **Context:** ADR 0006's `has_meta_block` routes *any* unit containing a `_macro`/`_pattern`
+  block to `UMeta`. With inline macros (0010) an expression like `if 1<2 then _macro…_end` must
+  reach the Pratt parser, not `eval_build` (today it errors "expected =").
+- **Decision:** route to `UMeta` only for (a) a genuine meta head; (b) `_store`/`_delete` whose
+  value is a meta block (a `UCore` `arg` cannot hold a macro); (c) a `KEY = <meta-block>` binding
+  **while `=` is not yet a grammar rule** (bootstrap, before ASSIGN_M installs). Otherwise `UExpr`,
+  and the Pratt parser emits `NBuild` (0010) for inline `_macro`/`_pattern`. The grammar-dependent
+  clause (c) keeps early prelude bindings on `eval_build` and later `K = _macro` on the ASSIGN path.
+- **Consequences:** the exact dispatch predicate is `spec-design`'s to finalise; `parse.ml`'s
+  `has_meta_block`/`parse_unit` change. Supersedes 0006's blanket rule for the expression case;
+  0006's `_store`/`=`-bootstrap handling survives as clauses (b)/(c).
+
+## 0010 — Inline macros as a memoised NBuild node (deliberate §4.1 deviation)
+
+- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-3)
+- **Context:** parsing is side-effect-free (spec §4.1), so there is no nud for `_macro` — building
+  a macro allocates a `body_id` and freezes `cap`, a build-time act. Inlining a macro into an
+  expression (operand or assignment RHS) therefore has no path today.
+- **Decision:** add a `node` branch `NBuild of tok list * value option ref`. The Pratt nud for
+  `_macro`/`_pattern` captures only the raw body tokens + an empty memo cell (parse stays pure);
+  `eval_node` builds the value on first reach and memoises it in the cell (build-once). This is
+  **general** — it also covers `a = _macro…` (the ASSIGN RHS is an `NBuild`). **Deliberately
+  deviates from §4.1** ("re-evaluated `_macro` = new identity, cold cache"): an inline *literal*
+  has exactly one identity across all activations, which is the point of the memo (warm body-parse
+  cache in loops). Grammar capture freezes at first eval — accepted, documented limitation.
+- **Consequences:** `types.ml` (NBuild), `parse.ml` (nud + dispatch, see 0011), `eval.ml` (build +
+  memo). Corpus must include an inline macro re-activated in a loop to pin the build-once identity.
+
+## 0009 — `_opt` absence sets its slots to Nil
+
+- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-2)
+- **Context:** a non-matched `_opt` sub-pattern leaves its slots unwritten. Slot keys are global
+  scratch, so an unwritten slot would retain a stale value (the ACC/OP aliasing hazard, konzept
+  §4.2 caveat) — the macro could not reliably detect absence.
+- **Decision:** a non-matched `_opt` explicitly sets its slots to `Nil`; the macro tests absence
+  via `_brz`/comparison. No new value or presence-flag type. This is how `if…then…else` and
+  `if…then` coexist in one rule (resolving Quirk 1).
+- **Consequences:** `parse.ml` walk + `eval.ml` bind must zero the opt's slots on the skip path.
+
+## 0008 — Pattern engine: `_opt`/`_rep`/`_ntcollect` go live
+
+- **Status:** proposed · 2026-07-20 · sprint `patterns-inline`
+- **Context:** `pelem = … | POpt | PRep` and `slot.collect` are typed but dead (parse/build raise
+  "out of scope v4"). Spec §11 / konzept §11 defer them; this sprint promotes them.
+- **Decision:** implement `_opt` (optional sub-pattern), `_rep` (zero-or-more repetition) and
+  `_ntcollect` (a slot that accumulates each `_rep` iteration into a `listofvalue`, see 0007).
+  Grammar-free segmentation and the side-effect-free match invariant (§4.1) are preserved — the
+  match still binds no dict and evaluates nothing in skipped/repeated branches.
+- **Consequences:** `parse.ml` (walk handles POpt/PRep), `build.ml` (`build_pattern` stops raising
+  on `_opt`/`_rep`, honours `collect`). Element-type-vs-list-tag interaction finalised in spec-design.
+
+## 0007 — `listofvalue` value type (`VList`/`TList`), build + collection only
+
+- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-1)
+- **Context:** `_rep`/`_ntcollect` need a real list value. konzept lists `list` as v4 (needs base
+  instructions). This sprint adds the *type* and its *construction*, deferring consumption ops.
+- **Decision:** add `value` branch `VList of value list` and `ttag TList`; thread through `type_of`,
+  `coerce` (§6.2: `TList` ← key-deref+tag-check, raw `VList` kept, else error), `tag_ok`,
+  `oracle.value_str`, `eval_node`. Exhaustive matching (AGENTS.md) forces every central match site
+  to handle it. **Scope: build + collection only** — the list is bindable, comparable and printable
+  as a whole; consumption ops (`_len`/`_nth`/`_head`/`_tail`/iteration) are a **second plan within
+  this same sprint**, once part 1 is tested (not v4).
+- **Consequences:** `types.ml`, `eval.ml`, `build.ml`, `oracle.ml` touched. List `==` (structural
+  equality over `value list`, float/NaN handling) is an open detail for spec-design.
+
 ## 0006 — Meta-unit boundary and global-state placement
 
 - **Status:** accepted · 2026-07-17
