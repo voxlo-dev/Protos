@@ -1,1 +1,3 @@
-§9: comparison matrix incl. float 1.5<2 and equality edges. trace 1,0,1,1,1,1.
+§9: comparison matrix incl. float 1.5<2 and equality edges. trace 1,0,1,1,1,1,1,0.
+Last two (2>1 → true, 2<=1 → false) are the asymmetric GT/LE cases that regressed before the
+prelude's ACC-as-OP aliasing fix (GT_M/LE_M now rescue ACC into TEMP; see konzept §4.2 caveat).

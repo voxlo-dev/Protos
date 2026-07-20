@@ -29,6 +29,7 @@ NOT_M : macro#3 cap=v1
 OP : value = 7
 OR_M : macro#23 cap=v18
 SUB_M : macro#7 cap=v1
+TEMP : value = 0
 VAL : value = 0
 VAR : key = ACC
 ZERO : value = 0

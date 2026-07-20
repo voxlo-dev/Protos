@@ -131,6 +131,16 @@ eval(node):
 
 Weil jedes Kind vollständig evaluiert **bevor** der Elternknoten seine Slot-Keys schreibt, sind `ACC`/`OP` reines Scratch — dieselbe Post-Order-Disziplin wie v2, aber die Ergebnisse fließen als Werte über die Eval-Rekursion statt über gensym-Temps im Dict. `T$`-Temps, Snapshot-Stores und der Buffer entfallen. Trace `3 * ( 28 / 7 )`: DIV-Knoten evaluiert komplett zu 4 (ACC/OP dabei beliebig verwüstet), *dann* schreibt MUL `ACC=3, OP=4` → 12. ✓
 
+> **Caveat — die Invariante deckt nur *geflossene* Werte, nicht bare Key-Operanden.** Ein
+> nackter Bezeichner als Operand evaluiert zu `Key k` (verzögerter Deref, §4.4); der Deref
+> passiert erst beim Bind, verschränkt mit den Slot-Stores der Geschwister. Ist dieser Key
+> selbst ein Slot-Key, klobbert ein früherer Geschwister-Bind ihn vorher. Konkret: `x + ACC`
+> bindet den linken Slot `ACC ← x`, *dann* dereferenziert es den rechten Operanden `ACC` — der
+> jetzt `x` ist. **Regel für Prelude/Makro-Autoren: `ACC`/`OP` (die Slot-Keys) dürfen nicht
+> selbst als Operand in einer Expression auftauchen, die sie bindet.** Muss ein Makro den alten
+> `ACC` als Operand nutzen (z. B. `GT_M`/`LE_M`: `OP - ACC`), rettet es ihn erst in einen
+> Hilfs-Key: `TEMP = ACC` · `ACC = OP - TEMP`. Echte gensym-Hygiene für Slot-Namen bleibt v4 (§11).
+
 ### 4.3 Ergebnis-Semantik: letzter Nicht-nil-Wert, jetzt dynamisch
 
 Die v2-Regel „das Substitut ist das Reduktionsergebnis des Rumpfs, Effekt-Instruktionen ergeben nil" bleibt — aber statt der statischen `result_key`-Approximation der Spec (zur Installationszeit aus dem letzten Rumpf-Element geraten) gilt sie jetzt **wörtlich zur Laufzeit**: jeder Frame führt ein Result-Register, das jede Nicht-nil-Unit-Auswertung überschreibt; der Frame-Rückgabewert ist sein Endstand. Damit funktioniert die Semantik auch bei Rümpfen mit Branches (der statische Ansatz konnte nur das textuell letzte Element raten). `ASSIGN_M`-Trick (nachgestelltes bare Atom) bleibt gültig.

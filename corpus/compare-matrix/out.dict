@@ -1,5 +1,5 @@
 #nop : macro#2 cap=v1
-ACC : value = 1
+ACC : value = 0
 ADD_M : macro#6 cap=v1
 AND_M : macro#22 cap=v18
 ASSIGN_M : macro#1 cap=v0
@@ -26,10 +26,11 @@ NE_M : macro#17 cap=v12
 NIL : nil
 NIL_KEY : key = NIL
 NOT_M : macro#3 cap=v1
-OP : value = 3
+OP : value = 2
 OR_M : macro#23 cap=v18
 SUB_M : macro#7 cap=v1
-VAL : value = 1
+TEMP : value = 2
+VAL : value = 0
 VAR : key = ACC
 ZERO : value = 0
 false : value = 0

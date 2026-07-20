@@ -29,6 +29,7 @@ _sub NEGONE 1                       ; in-place: NEGONE = -1; klobbert kein ZERO
 ; --- Slot-Keys (Typ-Snapshot fuer _nt) ----------------------
 ACC = 0
 OP  = 0
+TEMP = 0
 
 ; --- NOP ----------------------------------------------------
 #nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
@@ -90,29 +91,31 @@ _expr 60   _pattern _nt ACC _t - _nt OP _end     SUB_M
 ;   a <  b  <=>  a-b < 0        a >  b  <=>  b-a < 0
 ;   a >= b  <=>  !(a < b)       a <= b  <=>  !(a > b)
 EQ_M = _macro
-    ACC = ACC - OP
+    ACC - OP ; keine Zuweisung nötig da ACC sowieso belegt wird
     _exec ISZERO_M
 _end
 NE_M = _macro
-    ACC = ACC - OP
+    ACC - OP 
     _exec ISZERO_M
     _exec NOT_M
 _end
 LT_M = _macro
-    ACC = ACC - OP
+    ACC - OP
     _exec ISNEG_M
 _end
 GE_M = _macro
-    ACC = ACC - OP
+    ACC - OP
     _exec ISNEG_M
     _exec NOT_M
 _end
 GT_M = _macro
-    ACC = OP - ACC
+    TEMP = ACC   ; ACC darf nicht selbst in Expressions als OP auftauchen!!
+    ACC = OP - TEMP
     _exec ISNEG_M
 _end
 LE_M = _macro
-    ACC = OP - ACC
+    TEMP = ACC
+    ACC = OP - TEMP
     _exec ISNEG_M
     _exec NOT_M
 _end
@@ -161,7 +164,3 @@ _expr 0   _pattern _t #jmp _nt JMPTO _end   JMP_M
 ; TODO(_lblof): Instruktion zur Erzeugung eines lbl-Werts aus
 ;   einem Label-Namen fehlt im Konzept — bis dahin ist #jmp
 ;   nicht befuellbar; lokale Spruenge via _brz ZERO <label>.
-
-; --- TODOs --------------------------------------------------
-; TODO(tokenizer): `<--`-artige Pfeil-Kommentare; derzeit nur `;`
-; TODO(v4): _ntdefer fuer short-circuit and/or und if

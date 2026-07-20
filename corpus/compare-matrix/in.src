@@ -10,3 +10,7 @@ _print ACC
 _print ACC
 3 == 3
 _print ACC
+2 > 1
+_print ACC
+2 <= 1
+_print ACC
