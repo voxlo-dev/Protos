@@ -157,10 +157,39 @@ _expr 32   _pattern _t not _nt ACC _end          NOT_M
 _expr 31   _pattern _nt ACC _t and _nt OP _end   AND_M
 _expr 30   _pattern _nt ACC _t or  _nt OP _end   OR_M
 
+; --- Conditionals
+
+IFMACRO = #nop
+ELSEMACRO = #nop
+
+IF_M = _macro 
+    _brz ACC END_L
+    _exec IFMACRO
+    _label END_L  
+_end
+
+IFELSE_M = _macro 
+    _brz ACC ELSE_L
+    _exec IFMACRO
+    _brz ZERO END_L
+    _label ELSE_L
+    _exec ELSEMACRO
+    _label END_L
+_end
+
+WHILE_M = _macro
+    _label LOOP_L
+    _brz ACC END_L
+    _exec IFMACRO
+    _brz ZERO LOOP_L
+    _label END_L
+_end
+
+_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _t else _nt ELSEMACRO _end IFELSE_M
+_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _end IF_M
+_expr 100 _pattern _t while _nt ACC _t do _nt IFMACRO _end WHILE_M
+
 ; --- Jump (computed, §6.2) ----------------------------------
 JMPTO = NIL                         ; haelt einen lbl-Wert
 JMP_M = _macro _brz ZERO JMPTO _end
 _expr 0   _pattern _t #jmp _nt JMPTO _end   JMP_M
-; TODO(_lblof): Instruktion zur Erzeugung eines lbl-Werts aus
-;   einem Label-Namen fehlt im Konzept — bis dahin ist #jmp
-;   nicht befuellbar; lokale Spruenge via _brz ZERO <label>.
