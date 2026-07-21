@@ -92,7 +92,7 @@ and build_macro st =
   while !bal > 0 do
     match bpeek st with
     | None -> raise (BuildError "unterminated _macro")
-    | Some (TWord ("_macro" | "_pattern")) -> incr bal; badv st
+    | Some (TWord w) when Lex.is_end_opener w -> incr bal; badv st
     | Some (TWord "_end") -> decr bal; badv st
     | Some _ -> badv st
   done;
@@ -101,16 +101,37 @@ and build_macro st =
 
 and build_pattern st =
   badv st (* past _pattern *);
+  read_pelems st ~in_rep:false
+
+(* Read a pelem sequence up to its `_end`. `_opt`/`_rep` are `_end`-closed sub-patterns, read by
+   recursion (each consumes its own `_end`), analogous to `_pattern … _end` — keeping `[`/`]`
+   free as surface terminals. Gating (§ spec, LL(1)): `_opt` must be terminal-led; `_ntcollect`
+   only inside `_rep`; a plain `_nt` not inside `_rep`. `_rep` itself arrives in P3. *)
+and read_pelems st ~in_rep =
   let pels = ref [] and stop = ref false in
   while not !stop do
     skip_nl st;
     match bpeek st with
     | Some (TWord "_end") -> badv st; stop := true
     | Some (TWord "_t") -> badv st; pels := PTerm (read_name st) :: !pels
-    | Some (TWord "_nt") -> badv st; pels := PSlot (nt_slot (read_name st)) :: !pels
-    | Some (TWord ("_opt" | "_rep")) -> raise (BuildError "_opt/_rep patterns are out of scope (v4)")
+    | Some (TWord "_nt") ->
+        badv st;
+        if in_rep then raise (BuildError "a plain _nt inside _rep must be _ntcollect");
+        pels := PSlot (nt_slot (read_name st)) :: !pels
+    | Some (TWord "_ntcollect") ->
+        badv st;
+        if not in_rep then raise (BuildError "_ntcollect is only valid inside a _rep block");
+        pels := PSlot { (nt_slot (read_name st)) with collect = true } :: !pels
+    | Some (TWord "_opt") ->
+        badv st;
+        let sub = read_pelems st ~in_rep:false in
+        (match sub with
+         | PTerm _ :: _ -> ()
+         | _ -> raise (BuildError "_opt sub-pattern must be terminal-led"));
+        pels := POpt sub :: !pels
+    | Some (TWord "_rep") -> raise (BuildError "_rep is not implemented yet (P3)")
     | Some _ -> raise (BuildError "unexpected token in _pattern")
-    | None -> raise (BuildError "unterminated _pattern")
+    | None -> raise (BuildError "unterminated _pattern/_opt/_rep (missing _end)")
   done;
   List.rev !pels
 

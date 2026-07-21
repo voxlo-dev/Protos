@@ -146,17 +146,28 @@ let ensure_body macro =
       macro.parse <- Some body;
       body
 
-let pattern_slots pattern = List.filter_map (function PSlot s -> Some s | _ -> None) pattern
-
 (* --- the evaluation cluster ------------------------------------------------ *)
 
 let rec eval_node = function
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
-  | NRule (r, ch) ->
-      let slots = pattern_slots r.pattern in
-      let vals = List.map eval_node ch (* children fully first — the aliasing invariant (§6.3) *) in
-      List.iter2 (fun slot v -> store slot.dst (coerce slot.typ v)) slots vals;
+  | NRule (r, bs) ->
+      (* §6.3 aliasing invariant: evaluate ALL slot nodes before binding ANY slot. Phase 1
+         resolves each binding to its value(s); phase 2 writes the coerced results to the dict. *)
+      let resolved =
+        List.map
+          (function
+            | BVal (s, n) -> `Val (s, eval_node n)
+            | BNil s -> `Nil s
+            | BCollect (s, ns) -> `Collect (s, List.map eval_node ns))
+          bs
+      in
+      List.iter
+        (function
+          | `Val (s, v) -> store s.dst (coerce s.typ v)
+          | `Nil s -> store s.dst Nil
+          | `Collect (s, vs) -> store s.dst (VList (List.map (coerce s.typ) vs)))
+        resolved;
       activate_value r.macro
 
 and activate_value = function

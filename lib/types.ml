@@ -69,8 +69,8 @@ and slot = { typ : ttag; dst : string; collect : bool }   (* collect: dead field
 and pelem =
   | PTerm of string
   | PSlot of slot
-  | POpt of pelem list               (* dead but typed branch (§4.2) *)
-  | PRep of pelem list               (* dead but typed branch (§4.2) *)
+  | POpt of pelem list               (* optional sub-pattern (terminal-gated); absent → slots Nil *)
+  | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
 
 and grammar = { v : gv; nud : rule list StrMap.t; led : rule list StrMap.t }
 
@@ -86,7 +86,15 @@ and rule = {
 and node =
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
-  | NRule of rule * node list        (* bound slots in pattern order *)
+  | NRule of rule * binding list     (* one binding per slot, in pattern order *)
+
+(* A rule's match result per slot (§6.3): variable-arity, so a plain node list no longer fits.
+   [BVal] = a normal / present-_opt slot; [BNil] = an absent _opt slot → binds Nil (no eval);
+   [BCollect] = an _ntcollect slot → binds a VList of the coerced element nodes (P3). *)
+and binding =
+  | BVal of slot * node
+  | BNil of slot
+  | BCollect of slot * node list
 
 and unit_parse =
   | UCore of coreop                  (* fixed arity, operands resolved as [arg] *)

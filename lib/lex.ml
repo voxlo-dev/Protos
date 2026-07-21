@@ -24,6 +24,11 @@ let is_operand_kw = function "_get" | "_nt" | "_t" -> true | _ -> false
 (* Heads that open an _end-balanced block (§1.4). *)
 let is_block_opener = function "_macro" | "_pattern" -> true | _ -> false
 
+(* Heads whose `_end` must be balanced when scanning for a block's extent. Superset of
+   [is_block_opener]: `_opt`/`_rep` are pattern-internal `_end`-closed sub-patterns (not
+   standalone values/units), so segmentation must count them to find the enclosing `_end`. *)
+let is_end_opener = function "_macro" | "_pattern" | "_opt" | "_rep" -> true | _ -> false
+
 (* --- tokenizer ------------------------------------------------------------- *)
 
 let is_digit c = c >= '0' && c <= '9'
@@ -95,7 +100,7 @@ let segment (toks : tok array) : tok array array * int StrMap.t =
     let stop = ref false in
     while (not !stop) && !k < n do
       (match toks.(!k) with
-       | TWord ("_macro" | "_pattern") -> incr bal
+       | TWord w when is_end_opener w -> incr bal
        | TWord "_end" -> decr bal
        | _ -> ());
       incr k;
@@ -121,7 +126,7 @@ let segment (toks : tok array) : tok array array * int StrMap.t =
       (match toks.(!k) with
        | TNL when !bal = 0 -> stop := true
        | TNL -> incr k
-       | TWord ("_macro" | "_pattern") -> incr bal; incr k
+       | TWord w when is_end_opener w -> incr bal; incr k
        | TWord "_end" -> decr bal; incr k
        | _ -> incr k)
     done;

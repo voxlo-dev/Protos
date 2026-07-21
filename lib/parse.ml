@@ -50,11 +50,12 @@ and apply_led st r left =
   match r.pattern with
   | PSlot lead :: rest ->
       guard lead left;
-      NRule (r, left :: walk st r rest [])
+      NRule (r, BVal (lead, left) :: walk st r rest [])
   | _ -> raise (ParseError "led rule pattern must begin with a slot")
 
-(* Walk the remaining pelems: match terminals literally, parse slots at their slot precedence
-   (§2), and type-guard each bound node. Returns the bound slot nodes in pattern order. *)
+(* Walk the remaining pelems into one binding per slot (§6.3): match terminals literally, parse
+   slots at their slot precedence (§2) and type-guard each, descend into `_opt` (terminal-gated).
+   [acc] is reverse-accumulated. *)
 and walk st r pels acc =
   match pels with
   | [] -> List.rev acc
@@ -63,13 +64,32 @@ and walk st r pels acc =
       | Some (TWord w) when String.equal w t -> advance st; walk st r rest acc
       | _ -> raise (ParseError (Printf.sprintf "expected terminal %S" t)))
   | PSlot slot :: rest ->
-      let next_is_term = match rest with PTerm _ :: _ -> true | _ -> false in
+      let next_is_term = match rest with PTerm _ :: _ | POpt _ :: _ -> true | _ -> false in
       let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term in
       let node = parse st sp in
       guard slot node;
-      walk st r rest (node :: acc)
-  | POpt _ :: _ | PRep _ :: _ ->
-      raise (ParseError "_opt/_rep patterns are out of scope for interpreter #1 (v4)")
+      walk st r rest (BVal (slot, node) :: acc)
+  | POpt sub :: rest ->
+      walk st r rest (List.rev_append (walk_opt st r sub) acc)
+  | PRep _ :: _ ->
+      raise (ParseError "_rep is not implemented yet (P3)")
+
+(* An `_opt[ t … ]` sub-pattern (build_pattern guarantees it is terminal-led). Enter iff the next
+   token is the lead terminal [t]; then bind its inner slots as normal. Absent → each inner slot
+   binds Nil (BNil), consuming nothing (§ spec, AD-2). No backtracking (LL(1)). *)
+and walk_opt st r sub =
+  match sub with
+  | PTerm t :: subrest -> (
+      match peek st with
+      | Some (TWord w) when String.equal w t -> advance st; walk st r subrest []
+      | _ -> List.map (fun s -> BNil s) (opt_slots sub))
+  | _ -> raise (ParseError "malformed _opt sub-pattern (not terminal-led)")
+
+(* All slots reachable inside a sub-pattern (for the absent-_opt Nil binding). *)
+and opt_slots pels =
+  List.concat_map
+    (function PSlot s -> [ s ] | POpt sub | PRep sub -> opt_slots sub | PTerm _ -> [])
+    pels
 
 (* Static type guard (§4.2): only what is checkable without eval. NKey always matches (the
    deref's type is a runtime question → coercion, §6.2); a value expression (NLit/NRule) binds

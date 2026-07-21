@@ -210,7 +210,12 @@ let rec node_str = function
   | NLit (Val (Flt f)) -> Printf.sprintf "%g" f
   | NLit _ -> "lit?"
   | NKey k -> k
-  | NRule (r, ch) -> "(" ^ String.concat " " (r.head :: List.map node_str ch) ^ ")"
+  | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
+
+and bnode_str = function
+  | BVal (_, n) -> node_str n
+  | BNil _ -> "nil"
+  | BCollect (_, ns) -> "[" ^ String.concat " " (List.map node_str ns) ^ "]"
 
 let pe s = node_str (Parse.parse_expr g_test (Lex.tokenize s))
 
@@ -370,6 +375,30 @@ let t_capture_grammar () =
   Alcotest.(check int) "M1 captured the pre-rule grammar (v0)" 0 (capv "M1");
   Alcotest.(check int) "M2 captured the post-rule grammar (v1)" 1 (capv "M2")
 
+(* build_pattern parses an `_opt [ … ]` sub-pattern into a POpt pelem. *)
+let install_opt_rule () =
+  fresh ();
+  ignore (eb "_store A 0");
+  ignore (eb "_store B 0");
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M")
+
+let t_opt_build () =
+  install_opt_rule ();
+  match Grammar.find_nud !Grammar.current "mark" with
+  | { pattern; _ } :: _ ->
+      Alcotest.(check bool) "pattern carries a POpt" true
+        (List.exists (function POpt _ -> true | _ -> false) pattern)
+  | [] -> Alcotest.fail "mark rule not installed"
+
+let t_opt_gating () =
+  fresh ();
+  ignore (eb "_store A 0");
+  ignore (eb "_store B 0");
+  ignore (eb "NOOP_M = _macro _end");
+  (* _opt must be terminal-led — a slot-led sub-pattern is a BuildError *)
+  expect_build (fun () -> eb "_expr 10 _pattern _t mark _nt A _opt _nt B _end _end NOOP_M")
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "macro value" `Quick t_build_macro
@@ -377,6 +406,8 @@ let build_suite =
   ; Alcotest.test_case "nt snapshot + install" `Quick t_nt_snapshot_and_install
   ; Alcotest.test_case "nt undefined" `Quick t_nt_undefined
   ; Alcotest.test_case "grammar capture" `Quick t_capture_grammar
+  ; Alcotest.test_case "opt sub-pattern builds (POpt)" `Quick t_opt_build
+  ; Alcotest.test_case "opt terminal-led gating" `Quick t_opt_gating
   ]
 
 (* --- frame: stack, depth limit, unwind ------------------------------------- *)
@@ -531,9 +562,39 @@ let t_drive_persistence () =
   Alcotest.(check string) "dict persists across batches" "int:15" (val_str (memv "x"));
   Alcotest.(check string) "drive_frame0 returns the result register" "int:15" (val_str r)
 
+(* A one-rule nud with an `_opt [ plus _nt B ]` tail, both slots observable in the dict:
+   present ⇒ B binds the value, absent ⇒ B binds Nil (AD-2). NOOP_M is a no-op body — the
+   binding happens before activation. *)
+let opt_prelude =
+  String.concat "\n"
+    [ "_store A 0"
+    ; "_store B 0"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M"
+    ; ""
+    ]
+
+let run_opt extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let units, labels = Lex.segment (Lex.tokenize (opt_prelude ^ extra)) in
+  Eval.run_toplevel units labels
+
+let t_opt_present () =
+  run_opt "mark 5 plus 7";
+  Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "A"));
+  Alcotest.(check string) "opt present ⇒ B bound" "int:7" (val_str (memv "B"))
+
+let t_opt_absent () =
+  run_opt "mark 5";
+  Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "A"));
+  Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "B"))
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "coerce/tag list (TList)" `Quick t_coerce_list
+  ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
+  ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
@@ -602,9 +663,10 @@ let t_node_str () =
   Alcotest.(check string) "lit/key/rule node dump"
     "(rule + (lit 3) (key a))"
     (Oracle.node_str
-       (NRule
+       (let s t = { typ = t; dst = "x"; collect = false } in
+        NRule
           ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; macro = Nil }
-          , [ NLit (Val (Int 3)); NKey "a" ] )))
+          , [ BVal (s TValue, NLit (Val (Int 3))); BVal (s TValue, NKey "a") ] )))
 
 let oracle_suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed

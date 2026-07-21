@@ -80,10 +80,15 @@ let rec node_str = function
   | NLit (Val n) -> Printf.sprintf "(lit %s)" (num_str n)
   | NLit v -> Printf.sprintf "(lit %s)" (value_str v)
   | NKey k -> Printf.sprintf "(key %s)" k
-  | NRule (r, ch) ->
-      let cs = List.map node_str ch in
+  | NRule (r, bs) ->
+      let cs = List.map binding_str bs in
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
+
+and binding_str = function
+  | BVal (_, n) -> node_str n
+  | BNil _ -> "(opt-absent)"
+  | BCollect (_, ns) -> Printf.sprintf "(collect %s)" (String.concat " " (List.map node_str ns))
 
 let arg_str = function
   | AName k -> k
