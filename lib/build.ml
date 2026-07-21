@@ -124,16 +124,34 @@ and read_pelems st ~in_rep =
         pels := PSlot { (nt_slot (read_name st)) with collect = true } :: !pels
     | Some (TWord "_opt") ->
         badv st;
+        if in_rep then raise (BuildError "_opt is not allowed inside _rep (rep bodies are flat)");
         let sub = read_pelems st ~in_rep:false in
         (match sub with
          | PTerm _ :: _ -> ()
          | _ -> raise (BuildError "_opt sub-pattern must be terminal-led"));
         pels := POpt sub :: !pels
-    | Some (TWord "_rep") -> raise (BuildError "_rep is not implemented yet (P3)")
+    | Some (TWord "_rep") ->
+        badv st;
+        if in_rep then raise (BuildError "nested _rep is out of scope");
+        let sub = read_pelems st ~in_rep:true in
+        (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress *)
+        if not (List.exists (function PSlot _ -> true | _ -> false) sub) then
+          raise (BuildError "_rep body must contain at least one _ntcollect slot");
+        pels := PRep sub :: !pels
     | Some _ -> raise (BuildError "unexpected token in _pattern")
     | None -> raise (BuildError "unterminated _pattern/_opt/_rep (missing _end)")
   done;
-  List.rev !pels
+  let ordered = List.rev !pels in
+  check_rep_stops ordered;
+  ordered
+
+(* LL(1) gating: a `_rep` block must be immediately followed by a *stop terminal* in its
+   enclosing pattern — the match repeats until it sees that terminal (no backtracking). *)
+and check_rep_stops = function
+  | PRep _ :: (PTerm _ :: _ as rest) -> check_rep_stops rest
+  | PRep _ :: _ -> raise (BuildError "_rep must be immediately followed by a stop terminal")
+  | _ :: rest -> check_rep_stops rest
+  | [] -> ()
 
 (* `_expr <prec> _pattern … _end <macro>`: resolve the macro argument NOW (snapshot into the
    rule, §3.2), derive nud/led + head from pattern[0], and install (§7). *)

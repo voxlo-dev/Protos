@@ -399,6 +399,31 @@ let t_opt_gating () =
   (* _opt must be terminal-led — a slot-led sub-pattern is a BuildError *)
   expect_build (fun () -> eb "_expr 10 _pattern _t mark _nt A _opt _nt B _end _end NOOP_M")
 
+(* build_pattern parses a `_rep _ntcollect … _end` into a PRep with a collect slot. *)
+let t_rep_build () =
+  fresh ();
+  ignore (eb "_store E 0");
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "[" with
+  | { pattern; _ } :: _ -> (
+      match List.find_opt (function PRep _ -> true | _ -> false) pattern with
+      | Some (PRep [ PSlot s ]) -> Alcotest.(check bool) "PRep holds a collect slot" true s.collect
+      | _ -> Alcotest.fail "expected a PRep with one collect slot")
+  | [] -> Alcotest.fail "[ rule not installed"
+
+let t_rep_gating () =
+  let setup () = fresh (); ignore (eb "_store E 0"); ignore (eb "NOOP_M = _macro _end") in
+  (* _ntcollect outside _rep *)
+  setup ();
+  expect_build (fun () -> eb "_expr 90 _pattern _t x _ntcollect E _end NOOP_M");
+  (* plain _nt inside _rep *)
+  setup ();
+  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _nt E _end _t ] _end NOOP_M");
+  (* _rep not followed by a stop terminal *)
+  setup ();
+  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _end NOOP_M")
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "macro value" `Quick t_build_macro
@@ -408,6 +433,8 @@ let build_suite =
   ; Alcotest.test_case "grammar capture" `Quick t_capture_grammar
   ; Alcotest.test_case "opt sub-pattern builds (POpt)" `Quick t_opt_build
   ; Alcotest.test_case "opt terminal-led gating" `Quick t_opt_gating
+  ; Alcotest.test_case "rep sub-pattern builds (PRep)" `Quick t_rep_build
+  ; Alcotest.test_case "rep gating errors" `Quick t_rep_gating
   ]
 
 (* --- frame: stack, depth limit, unwind ------------------------------------- *)
@@ -590,11 +617,42 @@ let t_opt_absent () =
   Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "A"));
   Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "B"))
 
+(* A `[ … ]` list literal via `_rep _ntcollect E _end`: the collect slot E binds a VList of the
+   space-separated element values (empty for `[ ]`). *)
+let rep_prelude =
+  String.concat "\n"
+    [ "_store E 0"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M"
+    ; ""
+    ]
+
+let run_rep extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let units, labels = Lex.segment (Lex.tokenize (rep_prelude ^ extra)) in
+  Eval.run_toplevel units labels
+
+let t_rep_many () =
+  run_rep "[ 1 2 3 ]";
+  Alcotest.(check string) "3 elements ⇒ VList of length 3" "list = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
+
+let t_rep_one () =
+  run_rep "[ 5 ]";
+  Alcotest.(check string) "1 element" "list = [ 5 ]" (Oracle.value_str (memv "E"))
+
+let t_rep_empty () =
+  run_rep "[ ]";
+  Alcotest.(check string) "0 elements ⇒ empty VList" "list = [  ]" (Oracle.value_str (memv "E"))
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "coerce/tag list (TList)" `Quick t_coerce_list
   ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
   ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
+  ; Alcotest.test_case "rep collects N elements" `Quick t_rep_many
+  ; Alcotest.test_case "rep collects 1 element" `Quick t_rep_one
+  ; Alcotest.test_case "rep empty list" `Quick t_rep_empty
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith

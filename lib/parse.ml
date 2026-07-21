@@ -71,8 +71,11 @@ and walk st r pels acc =
       walk st r rest (BVal (slot, node) :: acc)
   | POpt sub :: rest ->
       walk st r rest (List.rev_append (walk_opt st r sub) acc)
-  | PRep _ :: _ ->
-      raise (ParseError "_rep is not implemented yet (P3)")
+  | PRep sub :: rest ->
+      let stop = match rest with
+        | PTerm t :: _ -> t
+        | _ -> raise (ParseError "_rep must be followed by a stop terminal") in
+      walk st r rest (List.rev_append (walk_rep st r sub ~stop) acc)
 
 (* An `_opt[ t … ]` sub-pattern (build_pattern guarantees it is terminal-led). Enter iff the next
    token is the lead terminal [t]; then bind its inner slots as normal. Absent → each inner slot
@@ -90,6 +93,28 @@ and opt_slots pels =
   List.concat_map
     (function PSlot s -> [ s ] | POpt sub | PRep sub -> opt_slots sub | PTerm _ -> [])
     pels
+
+(* A `_rep … _end` block (build_pattern guarantees ≥1 collect slot, a flat body, and a following
+   stop terminal [stop]). Match the sub-pattern repeatedly until the next token is [stop] (or
+   end-of-unit), each collect slot gathering its per-iteration node across iterations into a VList
+   (BCollect). Zero iterations ⇒ every collect slot binds an empty list. LL(1), no backtracking. *)
+and walk_rep st r sub ~stop =
+  let cslots = Array.of_list (opt_slots sub) in
+  let bufs = Array.make (Array.length cslots) [] in
+  let go = ref true in
+  while !go do
+    match peek st with
+    | Some (TWord w) when String.equal w stop -> go := false
+    | None -> go := false
+    | _ ->
+        List.iteri
+          (fun i b ->
+            match b with
+            | BVal (_, n) -> bufs.(i) <- n :: bufs.(i)
+            | BNil _ | BCollect _ -> raise (ParseError "unexpected nested binding inside _rep"))
+          (walk st r sub [])
+  done;
+  Array.to_list (Array.mapi (fun i s -> BCollect (s, List.rev bufs.(i))) cslots)
 
 (* Static type guard (§4.2): only what is checkable without eval. NKey always matches (the
    deref's type is a runtime question → coercion, §6.2); a value expression (NLit/NRule) binds
