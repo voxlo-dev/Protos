@@ -20,6 +20,7 @@ let reset () = Hashtbl.reset mem; next_body_id := 1
 let type_of = function
   | Nil -> TNil | Val _ -> TValue | Key _ -> TKey | Term _ -> TTerm
   | NT _ -> TNT | Pat _ -> TPattern | Macro _ -> TMacro | Lbl _ -> TLbl
+  | VList _ -> TList
 
 (* `_nt k` snapshots the slot type from the current dict type of k (§3.3, §7b). *)
 let nt_slot k =

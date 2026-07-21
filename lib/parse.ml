@@ -80,7 +80,7 @@ and guard slot node =
   | NLit _ | NRule _ -> (
       match slot.typ with
       | TValue | TNil -> ()
-      | TKey | TMacro | TPattern | TTerm | TNT | TLbl ->
+      | TKey | TMacro | TPattern | TTerm | TNT | TLbl | TList ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
 
 let parse_expr (g : grammar) (u : tok array) : node =

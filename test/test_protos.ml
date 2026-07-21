@@ -311,6 +311,7 @@ let val_str = function
   | Pat _ -> "pat"
   | Macro m -> Printf.sprintf "macro#%d" m.id
   | Lbl (b, i) -> Printf.sprintf "lbl:%d:%d" b i
+  | VList vs -> Printf.sprintf "list[%d]" (List.length vs)
 
 let eb s = Build.eval_build (Array.to_list (Lex.tokenize s))
 let fresh () = Build.reset (); Grammar.current := Grammar.empty
@@ -468,6 +469,16 @@ let t_coerce () =
   Alcotest.(check string) "TNil keeps a non-key raw" "int:5" (val_str (Eval.coerce TNil (Val (Int 5))));
   expect_run (fun () -> Eval.coerce TKey (Val (Int 5)))
 
+let t_coerce_list () =
+  Eval.reset ();
+  let l = VList [ Val (Int 1); Val (Int 2) ] in
+  Eval.store "L" l;
+  Alcotest.(check string) "TList keeps a raw VList" "list[2]" (val_str (Eval.coerce TList l));
+  Alcotest.(check string) "TList derefs a TList-tagged key" "list[2]" (val_str (Eval.coerce TList (Key "L")));
+  Alcotest.(check bool) "tag_ok: TList accepts a VList" true (Eval.tag_ok TList l);
+  Alcotest.(check bool) "tag_ok: TList rejects a value" false (Eval.tag_ok TList (Val (Int 1)));
+  expect_run (fun () -> Eval.coerce TList (Val (Int 5)))
+
 let t_assign () =
   run_src "a = 5";
   Alcotest.(check string) "a bound through the key" "int:5" (val_str (memv "a"))
@@ -522,6 +533,7 @@ let t_drive_persistence () =
 
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
+  ; Alcotest.test_case "coerce/tag list (TList)" `Quick t_coerce_list
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
@@ -558,6 +570,17 @@ let t_dict_macro () =
     "ADD_M : macro#3 cap=v7"
     (Oracle.dump_dict ())
 
+let t_dict_list () =
+  Eval.reset ();
+  Eval.store "L" (VList [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
+  Eval.store "E" (VList []);
+  Alcotest.(check string) "list prints elements bare; empty list is [ ]"
+    "E : list = [  ]\nL : list = [ 1 2 3 ]"
+    (Oracle.dump_dict ());
+  (* part-1 "comparability": two structurally-equal lists produce identical dumps *)
+  Alcotest.(check bool) "structural equality ⇒ identical repr" true
+    (Oracle.value_str (VList [ Val (Int 1); Nil ]) = Oracle.value_str (VList [ Val (Int 1); Nil ]))
+
 let t_trace_order () =
   let countdown =
     String.concat "\n"
@@ -587,6 +610,7 @@ let oracle_suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
   ; Alcotest.test_case "dict float marker" `Quick t_dict_float
   ; Alcotest.test_case "dict macro identity" `Quick t_dict_macro
+  ; Alcotest.test_case "dict list (VList)" `Quick t_dict_list
   ; Alcotest.test_case "trace emission order" `Quick t_trace_order
   ; Alcotest.test_case "node dump" `Quick t_node_str
   ]

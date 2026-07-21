@@ -27,8 +27,9 @@ exception RunError of string
 
 type role = Nud | Led
 
-(* Type tag: the bind-guard/coercion target (§4.4, §6.2). *)
-type ttag = TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TLbl
+(* Type tag: the bind-guard/coercion target (§4.4, §6.2). [TList] tags a [listofvalue]
+   ([VList]); built/collected by `_rep`/`_ntcollect`, consumed only in part 2 (sprint plan). *)
+type ttag = TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TLbl | TList
 
 (* Core opcodes (§1.4). [_label] is *not* here — it dispatches to [ULabel] (§4.1, §5);
    the meta heads (_macro/_pattern/_t/_nt/_expr/_exprright) are not opcodes either (they
@@ -54,6 +55,7 @@ type value =
   | Pat of pelem list
   | Macro of macro
   | Lbl of body_id * int             (* body identity × unit index (§6.2) *)
+  | VList of value list              (* listofvalue: built/collected by _rep/_ntcollect (§11 → this sprint) *)
 
 and macro = {
   id : body_id;                      (* Cache key AND Lbl body identity (§1, §5.2) *)

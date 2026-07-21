@@ -20,7 +20,7 @@ let num_str = function
 
 let ttag_str = function
   | TNil -> "nil" | TValue -> "value" | TKey -> "key" | TMacro -> "macro"
-  | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TLbl -> "lbl"
+  | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TLbl -> "lbl" | TList -> "list"
 
 let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
@@ -32,8 +32,9 @@ let rec pelem_str = function
 and pat_str ps = String.concat " " (List.map pelem_str ps)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
-   value prints "<type> = <repr>", except Nil which has no payload. *)
-let value_str = function
+   value prints "<type> = <repr>", except Nil which has no payload. A list prints its elements in
+   their bare form ([elem_str]) so a whole list stays readable and deterministic. *)
+let rec value_str = function
   | Nil -> "nil"
   | Val n -> Printf.sprintf "value = %s" (num_str n)
   | Key k -> Printf.sprintf "key = %s" k
@@ -42,6 +43,16 @@ let value_str = function
   | Pat ps -> Printf.sprintf "pattern = [ %s ]" (pat_str ps)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | Lbl (bid, idx) -> Printf.sprintf "lbl = #%d@%d" bid idx
+  | VList vs -> Printf.sprintf "list = [ %s ]" (String.concat " " (List.map elem_str vs))
+
+(* An element inside a list dump: bare (a number is just the number), so `[ 1 2 3 ]` not
+   `[ value = 1 … ]`. Non-leaf element types fall back to the full [value_str] form. *)
+and elem_str = function
+  | Val n -> num_str n
+  | Nil -> "nil"
+  | Key k -> k
+  | VList vs -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str vs))
+  | (Term _ | NT _ | Pat _ | Macro _ | Lbl _) as v -> value_str v
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
