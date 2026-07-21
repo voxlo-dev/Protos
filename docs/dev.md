@@ -24,6 +24,18 @@
   export PATH="/c/Users/<user>/AppData/Local/opam/proto/bin:/c/Users/<user>/AppData/Local/opam/.cygwin/root/bin:$PATH"
   ```
   Without the `.cygwin/root/bin` entry, `dune build` fails with `x86_64-w64-mingw32-ar` not found.
+- **PATH-shadowing trap (`ERROR_BAD_EXE_FORMAT`):** OCaml/flexlink invoke
+  `x86_64-w64-mingw32-gcc` **unqualified** (`ocamlopt -config` → `c_compiler`), so PATH order
+  picks the linker. If a second, older mingw is earlier on PATH — notably **Strawberry Perl's
+  `C:\perl\c\bin`** (gcc 8.3.0 / binutils 2.32) — it links the 64-bit exe with a 32-bit
+  ImageBase (`0x400000`) and Windows refuses to load it: `dune build` still exits 0, but the
+  exe won't run ("keine gültige Anwendung…" / bash "cannot execute binary file: Exec format
+  error") and `dune test` dies at the `runtest` alias. Diagnose with
+  `objdump -p _build/default/bin/main.exe` — a broken build shows `MinorLinkerVersion 32` and
+  `ImageBase 0x400000`; a good one `~46` / `0x1_00400000`. **Fix:** remove `C:\perl\c\bin`
+  from PATH (Perl itself keeps working; `c\bin` is only for building XS modules), or ensure
+  the opam `.cygwin/root/bin` mingw resolves first. dune's build cache can keep serving a
+  previously-broken exe — `rm -rf _build` to force a clean relink after fixing PATH.
 - Test framework: Alcotest (`opam install alcotest`).
 
 ## Build / debug workflows
