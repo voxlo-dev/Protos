@@ -43,8 +43,8 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/cache.ml` | Top-level unit cache (grammar-version-keyed); macro-body cache lives in the macro value itself | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/`#jmp`) from the core, layered by capture dependency (ADR 0007) | — |
-| `corpus/` | §9 acceptance suite (17 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/`#jmp`) from the core, layered by capture dependency (ADR 0007) | — |
+| `corpus/` | §9 acceptance suite (20 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and
 body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame stack in
@@ -75,8 +75,11 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 
 - **Status:** implemented
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
-  tree (spec §4).
-- **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`/`ULabel`).
+  tree (spec §4); a match now yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
+  `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
+- **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`/`ULabel`, ADR 0011).
+  The nud for `_macro`/`_pattern` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) —
+  built once and memoised on first `eval_node` reach, not at parse time.
 - **Depends on:** `lex.ml`, `grammar.ml`.
 
 ### Frames & activation
@@ -93,6 +96,8 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
   instructions, `_exec`/`_get` (spec §6).
 - **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
+  `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
+  invariant), builds an `NBuild` node once and memoises it. `_exec` on `Nil` is a no-op (ADR 0015).
 - **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.
 
 ### Oracle / corpus runner

@@ -82,7 +82,7 @@ Die v2-Unterscheidung „abstrakte Typen leben nur in `B`" entfällt ersatzlos: 
 | `nil` | aktiv | Default; steht bei `_nt` für „beliebig" |
 | `value` | aktiv | int/float; uint32-Packing bleibt Repr-Frage |
 | `key` | **aktiv** | via `_get`; bare Identifier parsen als `key`-Atom (§4.4) |
-| `list` | zukünftig | braucht Base-Instruktionen (v4) |
+| `list` | **aktiv (Teil 1)** | `listofvalue` (`VList`); bindbar, ganz-druckbar, strukturell vergleichbar — Bau via `_rep`/`_ntcollect` (§3.4). Konsum (`_len`/`_nth`/Iteration, surface `==`) bleibt v4 (§11) |
 | `struct` | zukünftig | v4 |
 | `macro` | aktiv | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
 | `pattern` | aktiv | first-class |
@@ -108,6 +108,45 @@ Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unverä
 ### 3.3 `_nt`-Typ-Snapshot aus dem Live-Dict
 
 `_nt <key>` liest den erwarteten Typ aus dem aktuellen Dict-Typ des Keys (Vorbelegung bleibt Pflicht, §9.1). Da Interpretation inkrementell ist, ist das Dict zur Pattern-Bauzeit immer live — die `B`-Sonderbuchführung der Spec entfällt.
+
+### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_ntcollect`)
+
+Zwei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das
+hielte `[`/`]` als Oberflächen-Terminals nicht frei):
+
+- **`_opt _t <term> … _end`** — optionales, terminal-geführtes Sub-Pattern (LL(1), kein
+  Backtracking): steht als nächstes Token genau `<term>`, wird das Sub-Pattern normal
+  gematcht; sonst bindet **jeder** Slot darin `Nil`, ohne ein Token zu konsumieren. Löst Quirk 1
+  (`if…then…else` und `if…then` koexistierten nicht in einer Regel, „youngest-wins" auf zwei
+  Regeln) — eine Regel mit `_opt[ else … ]` deckt beide Formen ab.
+- **`_rep _ntcollect <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern
+  wiederholt, bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_ntcollect`-Slot sammelt
+  seinen Wert über die Iterationen zu einer `listofvalue` (`VList`, 0 Iterationen → leere Liste).
+  Gating: der Rumpf ist flach (kein verschachteltes `_opt`/`_rep`), braucht ≥1 Collect-Slot (jede
+  Iteration muss mind. ein Token konsumieren — sonst Endlosschleife) und ein plain `_nt` ist darin
+  verboten (nur `_ntcollect`). Macht Variable-Length-Konstrukte wie ein Listen-Literal
+  `[ a b c ]` ausdrückbar.
+
+Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zweig und jede
+`_rep`-Iteration evaluieren und binden erst beim nachfolgenden `eval`. Da ein Match nun
+variable Arität pro Regel hat (0 Kinder bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum
+statt einer festen Kindliste eine **binding**-Liste pro Slot: `BVal` (normal/present), `BNil`
+(abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect` (ein
+`_ntcollect`-Slot → `eval` bindet die coerced Elementliste als `VList`).
+
+### 3.5 Inline `_macro`/`_pattern` als Operand
+
+Ein `_macro`/`_pattern` konnte bisher nicht direkt als Operand/Zuweisungs-RHS stehen — Bauen ist
+ein Build-Zeit-Akt (`body_id`-Vergabe, Grammatik-Freeze), das reine, seiteneffektfreie Parsing
+(§4.1) hat dafür keine nud. Fix: die Pratt-nud für `_macro`/`_pattern` erfasst nur den rohen
+`… _end`-Token-Slice (inkl. Wrapper) plus eine leere Memo-Zelle — Parsing bleibt rein. `eval`
+baut den Wert beim ersten Erreichen und **merkt sich ihn** (build-once): jede weitere Aktivierung
+desselben Parse-Baum-Knotens (z. B. über eine Rückwärts-Schleife) liefert **dieselbe** Makro-
+Identität, statt wie ein benannter `_macro` bei jeder Neuauswertung eine neue zu prägen — eine
+bewusste, dokumentierte Abweichung von §4.1 (warmer Rumpf-Parse-Cache in Schleifen). Die
+Grammatik-Erfassung friert dabei beim ersten `eval` ein, nicht bei der Textstelle.
+
+Ermöglicht `a = _macro … _end` und `if c then _macro … _end` ohne Vorbindung an einen Key.
 
 ---
 
@@ -282,7 +321,34 @@ _store ASSIGN_M _macro _store _get VAR VAL VAL _end   ; Durchschreiben (§4.4), 
 _exprright 0 _pattern _nt VAR _t = _nt VAL _end       ASSIGN_M
 ```
 
-Die Bool-Algebra-Regeln aus dem Sprint (`aadff83`) bleiben mechanisch unverändert gültig — sie sind gewöhnliche `_expr`-Regeln und profitieren nur davon, dass Rumpf-Grammatikbewusstsein jetzt Normalfall ist. Listen-Literal/`_ntcollect` weiterhin out (v4).
+Die Bool-Algebra-Regeln aus dem Sprint (`aadff83`) bleiben mechanisch unverändert gültig — sie sind gewöhnliche `_expr`-Regeln und profitieren nur davon, dass Rumpf-Grammatikbewusstsein jetzt Normalfall ist.
+
+Conditionals sind **eine** Regel (§3.4 löst Quirk 1), `then`/`else` nehmen inline `_macro`-Operanden (§3.5):
+
+```
+IFELSE_M = _macro
+    _brz ACC ELSE_L
+    _exec IFMACRO
+    _brz ZERO END_L
+    _label ELSE_L
+    _exec ELSEMACRO        ; abwesend (_opt) -> Nil -> _exec Nil = No-op
+    _label END_L
+_end
+_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _opt _t else _nt ELSEMACRO _end _end IFELSE_M
+```
+
+`_exec` auf `Nil` ist ein No-op (statt Fehler): `_brz`/Vergleich können auf einem Makro-Slot nicht
+prüfen, ob `_opt` ihn abwesend auf `Nil` gesetzt hat (sie brauchen eine Zahl) — der No-op macht
+das unbedingte `_exec ELSEMACRO` für beide Formen sicher.
+
+Listen-Literal via `_rep`/`_ntcollect` (§3.4):
+
+```
+LIST_M = _macro _end
+_expr 90 _pattern _t [ _rep _ntcollect LIST _end _t ] _end LIST_M
+```
+
+`[ 1 2 3 ]` bindet `LIST` als `VList [1; 2; 3]`, `[ ]` als leere Liste.
 
 ### 9.3 Jump
 
@@ -313,7 +379,9 @@ Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×
 
 ## 11. Offene Punkte / v4
 
-- **Listen / `_ntcollect` / Listen-Literal**, parametrisierter Element-Typ, `string`; List-Base-Instruktionen.
+- **Listen-Konsum**: `_len`/`_nth`/`_head`/`_tail`/Iteration und surface `==` auf `listofvalue`
+  (Bau via `_rep`/`_ntcollect` ist aktiv, §3.4/§2 — Konsum ist Teil 2 desselben Sprints).
+  Parametrisierter Element-Typ, `string`.
 - **`_struct` / PEG**: geordnete Wahl mit Backtracking; Fallstricke wie v2 §3.7 (Verdeckung, Linksrekursion, beobachtbares Backtracking — Match-Seiteneffektfreiheit §4.1 ist die Vorbereitung).
 - **Continuations**: Wiedereintritt über das Entroll-Modell (§6.2) hinaus; würde `lbl` zu einer First-class-Fortsetzung verallgemeinern.
 - **Statisches Slot-Typsystem** (`_type`, declare-once statt last-write-wins) — eigener Sprint, wie geplant.
