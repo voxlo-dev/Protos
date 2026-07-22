@@ -41,7 +41,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (57 cases) and the corpus gate (17 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (75 cases) and the corpus gate (21 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. Surface-syntax programs need the prelude:
   `dune exec bin/main.exe -- --prelude prelude/prelude.txt FILE`.

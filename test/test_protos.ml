@@ -441,7 +441,13 @@ let t_rep_gating () =
   expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _nt E _end _t ] _end NOOP_M");
   (* _rep not followed by a stop terminal *)
   setup ();
-  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _end NOOP_M")
+  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _end NOOP_M");
+  (* an _opt with a terminal-only body IS allowed inside _rep (optional separator, e.g. comma) *)
+  setup ();
+  ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _end _end _t ] _end NOOP_M");
+  (* but an _opt that introduces a slot inside _rep breaks the flat rep body -> BuildError *)
+  setup ();
+  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _nt E _end _end _t ] _end NOOP_M")
 
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
@@ -664,6 +670,28 @@ let t_rep_empty () =
   run_rep "[ ]";
   Alcotest.(check string) "0 elements ⇒ empty VList" "list = [  ]" (Oracle.value_str (memv "E"))
 
+(* Comma as an optional in-rep separator (Weg A): `_opt _t , _end` inside the rep body makes the
+   comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
+let comma_prelude =
+  String.concat "\n"
+    [ "_store E 0"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _end _end _t ] _end NOOP_M"
+    ; ""
+    ]
+
+let run_comma extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let units, labels = Lex.segment (Lex.tokenize (comma_prelude ^ extra)) in
+  Eval.run_toplevel units labels
+
+let t_rep_comma () =
+  run_comma "[ 1 , 2 , 3 ]";
+  Alcotest.(check string) "comma-separated ⇒ VList of length 3" "list = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
+  run_comma "[ 7 , 8 , ]";
+  Alcotest.(check string) "trailing comma tolerated" "list = [ 7 8 ]" (Oracle.value_str (memv "E"))
+
 (* Inline `_macro` (P4): a bootstrap with `=` installed, so `M = _macro …` reaches the Pratt
    parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
 let inline_prelude =
@@ -718,6 +746,7 @@ let eval_suite =
   ; Alcotest.test_case "rep collects N elements" `Quick t_rep_many
   ; Alcotest.test_case "rep collects 1 element" `Quick t_rep_one
   ; Alcotest.test_case "rep empty list" `Quick t_rep_empty
+  ; Alcotest.test_case "rep comma separator (optional)" `Quick t_rep_comma
   ; Alcotest.test_case "inline macro RHS (no pre-binding)" `Quick t_inline_assign_rhs
   ; Alcotest.test_case "inline macro build-once identity" `Quick t_inline_build_once
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop

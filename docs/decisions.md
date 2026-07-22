@@ -12,6 +12,28 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0016 — Strict separated-list syntax stays in backlog (comma is optional-separator sugar for now)
+
+- **Status:** proposed · 2026-07-22 · sprint `patterns-inline`
+- **Context:** the desired list grammar is strict `[ (value (`,` value)*)? ]`. Encoding it needs an
+  **optional leading value** — a sub-pattern gated by "a value follows" (FIRST/FOLLOW), not by a
+  single lead terminal. Our `_opt` is deliberately terminal-gated for LL(1) (ADR 0014), so it cannot
+  express that. A strict encoding would additionally need (a) a new negative/FIRST-gated sub-pattern
+  construct (`_end`-closed, per project convention), (b) concatenation of multiple `_ntcollect` slots
+  sharing one `dst` (`eval.ml` currently lets the last write win), and (c) absent-`_opt` collect slots
+  binding an empty `VList` instead of `Nil`. That is a feature of its own, beyond "make typed-but-dead
+  v4 features real".
+- **Decision:** ship the **permissive** form instead — the comma is optional separator *sugar* inside
+  the existing `_rep`: `[ _rep _ntcollect LIST _opt _t , _end _end _t ]`. `_opt` is now allowed inside
+  `_rep` **iff its body is terminal-only** (no slots), which keeps `walk_rep`'s flat one-value-per-
+  iteration contract intact. Accepts `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]`, `[ ]` alike — a
+  superset of the prior space-only literal, so no existing behaviour changes. Strict validation
+  (reject `[ a b ]` / double comma) is **backlogged** as the new-construct work above.
+- **Consequences:** one relaxed guard in `build.ml` (`pattern_has_slot` check on `_opt`-in-`_rep`),
+  the reworked `LIST` prelude rule, a `comma-list` corpus case, and unit coverage (`rep comma
+  separator`, plus the in-rep `_opt` gating boundary). Concatenation (b) and empty-list-on-absent (c)
+  remain unbuilt — they are only needed by the strict encoding, which this defers.
+
 ## 0015 — `_exec` on Nil is a no-op
 
 - **Status:** accepted · 2026-07-22 · sprint `patterns-inline`

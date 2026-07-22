@@ -54,6 +54,14 @@ let expect st w =
   | Some (TWord x) when String.equal x w -> badv st
   | _ -> raise (BuildError (Printf.sprintf "expected %S" w))
 
+(* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
+   rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
+let rec pattern_has_slot = function
+  | [] -> false
+  | PSlot _ :: _ -> true
+  | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
+  | PTerm _ :: rest -> pattern_has_slot rest
+
 (* --- value building + rule install ----------------------------------------- *)
 
 let rec build st : value =
@@ -124,11 +132,14 @@ and read_pelems st ~in_rep =
         pels := PSlot { (nt_slot (read_name st)) with collect = true } :: !pels
     | Some (TWord "_opt") ->
         badv st;
-        if in_rep then raise (BuildError "_opt is not allowed inside _rep (rep bodies are flat)");
         let sub = read_pelems st ~in_rep:false in
         (match sub with
          | PTerm _ :: _ -> ()
          | _ -> raise (BuildError "_opt sub-pattern must be terminal-led"));
+        (* inside _rep an _opt may only gate terminals (e.g. an optional separator), else its
+           slot bindings would break walk_rep's flat one-value-per-iteration contract *)
+        if in_rep && pattern_has_slot sub then
+          raise (BuildError "_opt inside _rep may only contain terminals (no slots)");
         pels := POpt sub :: !pels
     | Some (TWord "_rep") ->
         badv st;

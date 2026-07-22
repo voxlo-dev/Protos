@@ -182,15 +182,27 @@ WHILE_M = _macro
     _label END_L
 _end
 
-_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _opt _t else _nt ELSEMACRO _end _end IFELSE_M
-_expr 100 _pattern _t while _nt ACC _t do _nt IFMACRO _end WHILE_M
+_expr 100 _pattern 
+    _t if _nt ACC _t then _nt IFMACRO _opt 
+        _t else _nt ELSEMACRO 
+    _end 
+_end IFELSE_M
+
+_expr 100 _pattern 
+    _t while _nt ACC _t do _nt IFMACRO 
+_end WHILE_M
 
 ; --- Listen-Literal ------------------------------------------------------------
-; `[ a b c ]` sammelt eine variable Zahl Werte via _rep/_ntcollect in ein listofvalue
-; (VList) und legt es in LIST ab. `[ ]` -> leere Liste. LIST ist der Ziel-/Typ-Snapshot.
+; `[ a , b , c ]` sammelt eine variable Zahl Werte via _rep/_ntcollect in ein listofvalue
+; (VList) und legt es in LIST ab. Das Komma ist optionaler Trenner-Zucker (`_opt _t , _end`
+; im _rep-Rumpf) — `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` sind alle gueltig; `[ ]` -> leer.
 LIST = 0
 LIST_M = _macro _end
-_expr 90 _pattern _t [ _rep _ntcollect LIST _end _t ] _end LIST_M
+_expr 90 _pattern
+    _t [ _rep
+        _ntcollect LIST _opt _t , _end
+    _end _t ]
+_end LIST_M
 
 ; --- Jump (computed, §6.2) ----------------------------------
 JMPTO = NIL                         ; haelt einen lbl-Wert
