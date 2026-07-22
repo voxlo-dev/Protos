@@ -1,0 +1,13 @@
+; Ein inline _macro als Zuweisungs-RHS, in einer Rueckwaerts-Schleife reaktiviert.
+; Die Unit ist gv-gecacht -> pro Durchlauf DERSELBE NBuild-Knoten -> build-once (ADR 0010):
+; das Makro traegt eine stabile Identitaet, wird aber viermal ausgefuehrt.
+_store N 3
+_store SUM 0
+_label TOP
+STEP = _macro _add SUM N _end
+_exec STEP
+_sub N 1
+_brlz N DONE
+_brz ZERO TOP
+_label DONE
+_print SUM

@@ -1,0 +1,2 @@
+build-once/Warm-Cache: der inline-_macro-Operand wird aus einem einzigen, gv-gecachten
+NBuild-Knoten gebaut und ueber den Rueckwaerts-Sprung mehrfach reaktiviert. Summe 3+2+1+0=6.

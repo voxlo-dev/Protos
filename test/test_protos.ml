@@ -703,6 +703,13 @@ let t_inline_build_once () =
   Alcotest.(check bool) "a distinct NBuild node ⇒ a fresh identity" true
     (idof (Eval.eval_node other) <> id1)
 
+(* _exec on a Nil-valued key is a no-op (ADR 0015): no error, execution continues. This is what
+   lets a single if-rule `_exec` an absent (_opt → Nil) else-branch unconditionally. *)
+let t_exec_nil_noop () =
+  run_src (String.concat "\n" [ "_store E NIL"; "_exec E"; "_store DONE 1"; "" ]);
+  Alcotest.(check string) "_exec Nil does nothing and does not abort the run"
+    "int:1" (val_str (memv "DONE"))
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "coerce/tag list (TList)" `Quick t_coerce_list
@@ -713,6 +720,7 @@ let eval_suite =
   ; Alcotest.test_case "rep empty list" `Quick t_rep_empty
   ; Alcotest.test_case "inline macro RHS (no pre-binding)" `Quick t_inline_assign_rhs
   ; Alcotest.test_case "inline macro build-once identity" `Quick t_inline_build_once
+  ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith

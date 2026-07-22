@@ -157,18 +157,15 @@ _expr 32   _pattern _t not _nt ACC _end          NOT_M
 _expr 31   _pattern _nt ACC _t and _nt OP _end   AND_M
 _expr 30   _pattern _nt ACC _t or  _nt OP _end   OR_M
 
-; --- Conditionals
-
+; --- Conditionals -------------------------------------------------------------
+; EINE if-Regel deckt beide Formen ab (Quirk 1 aufgeloest): der else-Zweig ist ein
+; _opt-Sub-Pattern. Fehlt `else`, bindet _opt ELSEMACRO = Nil -> `_exec Nil` ist
+; No-op (ADR 0015), also laeuft dasselbe IFELSE_M korrekt fuer beide Formen.
+; then/else nehmen inline `_macro … _end` direkt (ADR 0010), kein Pre-Binding noetig.
 IFMACRO = #nop
 ELSEMACRO = #nop
 
-IF_M = _macro 
-    _brz ACC END_L
-    _exec IFMACRO
-    _label END_L  
-_end
-
-IFELSE_M = _macro 
+IFELSE_M = _macro
     _brz ACC ELSE_L
     _exec IFMACRO
     _brz ZERO END_L
@@ -185,9 +182,15 @@ WHILE_M = _macro
     _label END_L
 _end
 
-_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _t else _nt ELSEMACRO _end IFELSE_M
-_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _end IF_M
+_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _opt _t else _nt ELSEMACRO _end _end IFELSE_M
 _expr 100 _pattern _t while _nt ACC _t do _nt IFMACRO _end WHILE_M
+
+; --- Listen-Literal ------------------------------------------------------------
+; `[ a b c ]` sammelt eine variable Zahl Werte via _rep/_ntcollect in ein listofvalue
+; (VList) und legt es in LIST ab. `[ ]` -> leere Liste. LIST ist der Ziel-/Typ-Snapshot.
+LIST = 0
+LIST_M = _macro _end
+_expr 90 _pattern _t [ _rep _ntcollect LIST _end _t ] _end LIST_M
 
 ; --- Jump (computed, §6.2) ----------------------------------
 JMPTO = NIL                         ; haelt einen lbl-Wert

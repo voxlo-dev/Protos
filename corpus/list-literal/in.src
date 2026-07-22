@@ -1,0 +1,7 @@
+; `[ a b c ]` sammelt via _rep/_ntcollect ein listofvalue (VList) in LIST.
+[ 1 2 3 ]
+_print LIST
+[ ]
+_print LIST
+[ 7 8 ]
+_print LIST

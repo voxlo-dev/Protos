@@ -12,6 +12,23 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0015 — `_exec` on Nil is a no-op
+
+- **Status:** accepted · 2026-07-22 · sprint `patterns-inline`
+- **Context:** the single if-rule (Quirk 1, ADR 0009) makes the `else` branch an `_opt` sub-pattern.
+  When `else` is absent, `_opt` binds `ELSEMACRO = Nil`; the one macro `IFELSE_M` then `_exec`s
+  that slot unconditionally. But `_exec Nil` raised `RunError`, and there is **no** pure-prelude way
+  to detect the absence first: `_brz`/comparison need a *number* (`as_num`), so they reject both a
+  Nil and a real `Macro` slot alike — the "detect via `_brz`" clause in ADR 0009 does not apply to a
+  macro-typed slot. Without a core enabler a single if/else rule is unbuildable.
+- **Decision:** `_exec Nil` is a **no-op** (returns Nil, activates nothing) instead of erroring.
+  Semantically clean — "executing the empty/absent macro does nothing" — and it makes an absent
+  `_opt` sub-macro safe to `_exec` unconditionally, which is exactly what one if/else rule needs.
+  Non-macro, non-Nil `_exec` targets still error.
+- **Consequences:** one branch in `eval.ml`'s `exec` (both the direct and `_get` paths). Enables the
+  unified `IFELSE_M` rule in `prelude/prelude.txt`; unit-tested (`_exec Nil` no-op) and covered by
+  the `cond-inline` corpus case (missing-else path). Completes Quirk 1's resolution alongside 0009.
+
 ## 0008 — Legacy corpus migration under v3 semantics
 
 - **Status:** accepted · 2026-07-17
@@ -69,7 +86,7 @@
 
 ## 0011 — Dispatch revision: expression-with-macro-operand is UExpr (revises 0006)
 
-- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-4)
+- **Status:** accepted · 2026-07-22 (proposed 2026-07-20) · sprint `patterns-inline` (AD-4)
 - **Context:** ADR 0006's `has_meta_block` routes *any* unit containing a `_macro`/`_pattern`
   block to `UMeta`. With inline macros (0010) an expression like `if 1<2 then _macro…_end` must
   reach the Pratt parser, not `eval_build` (today it errors "expected =").
@@ -84,7 +101,7 @@
 
 ## 0010 — Inline macros as a memoised NBuild node (deliberate §4.1 deviation)
 
-- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-3)
+- **Status:** accepted · 2026-07-22 (proposed 2026-07-20) · sprint `patterns-inline` (AD-3)
 - **Context:** parsing is side-effect-free (spec §4.1), so there is no nud for `_macro` — building
   a macro allocates a `body_id` and freezes `cap`, a build-time act. Inlining a macro into an
   expression (operand or assignment RHS) therefore has no path today.
@@ -100,7 +117,7 @@
 
 ## 0009 — `_opt` absence sets its slots to Nil
 
-- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-2)
+- **Status:** accepted · 2026-07-22 (proposed 2026-07-20) · sprint `patterns-inline` (AD-2)
 - **Context:** a non-matched `_opt` sub-pattern leaves its slots unwritten. Slot keys are global
   scratch, so an unwritten slot would retain a stale value (the ACC/OP aliasing hazard, konzept
   §4.2 caveat) — the macro could not reliably detect absence.
@@ -108,22 +125,29 @@
   via `_brz`/comparison. No new value or presence-flag type. This is how `if…then…else` and
   `if…then` coexist in one rule (resolving Quirk 1).
 - **Consequences:** `parse.ml` walk + `eval.ml` bind must zero the opt's slots on the skip path.
+- **Graduation note (2026-07-22):** the "`_brz`/comparison detects absence" claim holds only for a
+  **value**-typed opt slot. A **macro**-typed slot (the `else` branch) is Nil-or-Macro, and both
+  reject `as_num` — so absence there is handled by making `_exec Nil` a no-op instead (ADR 0015).
 
-## 0008 — Pattern engine: `_opt`/`_rep`/`_ntcollect` go live
+## 0014 — Pattern engine: `_opt`/`_rep`/`_ntcollect` go live
 
-- **Status:** proposed · 2026-07-20 · sprint `patterns-inline`
+- **Status:** accepted · 2026-07-22 (proposed 2026-07-20) · sprint `patterns-inline`
+- **Note:** renumbered from a duplicate `0008` (collided with the accepted "Legacy corpus
+  migration" 0008); the sprint's `patterns-inline` entries are 0009–0011 + 0013/0014 + 0015.
 - **Context:** `pelem = … | POpt | PRep` and `slot.collect` are typed but dead (parse/build raise
   "out of scope v4"). Spec §11 / konzept §11 defer them; this sprint promotes them.
 - **Decision:** implement `_opt` (optional sub-pattern), `_rep` (zero-or-more repetition) and
-  `_ntcollect` (a slot that accumulates each `_rep` iteration into a `listofvalue`, see 0007).
+  `_ntcollect` (a slot that accumulates each `_rep` iteration into a `listofvalue`, see 0013).
   Grammar-free segmentation and the side-effect-free match invariant (§4.1) are preserved — the
   match still binds no dict and evaluates nothing in skipped/repeated branches.
 - **Consequences:** `parse.ml` (walk handles POpt/PRep), `build.ml` (`build_pattern` stops raising
   on `_opt`/`_rep`, honours `collect`). Element-type-vs-list-tag interaction finalised in spec-design.
 
-## 0007 — `listofvalue` value type (`VList`/`TList`), build + collection only
+## 0013 — `listofvalue` value type (`VList`/`TList`), build + collection only
 
-- **Status:** proposed · 2026-07-20 · sprint `patterns-inline` (AD-1)
+- **Status:** accepted · 2026-07-22 (proposed 2026-07-20) · sprint `patterns-inline` (AD-1)
+- **Note:** renumbered from a duplicate `0007` (collided with the accepted "Prelude reordered"
+  0007) to resolve the ID clash; referenced as 0013 by ADR 0014.
 - **Context:** `_rep`/`_ntcollect` need a real list value. konzept lists `list` as v4 (needs base
   instructions). This sprint adds the *type* and its *construction*, deferring consumption ops.
 - **Decision:** add `value` branch `VList of value list` and `ttag TList`; thread through `type_of`,

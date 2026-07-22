@@ -229,13 +229,15 @@ and eval_core frame c =
           store (arg_target t) (Val n); Val n
       | _ -> raise (RunError "_read takes one operand"))
 
-(* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding. *)
+(* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
+   Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can
+   `_exec` an optional sub-macro unconditionally — the empty/absent macro simply does nothing. *)
 and exec args =
   match args with
-  | [ AName k ] -> (match deref1 k with Macro m -> activate m | _ -> raise (RunError (Printf.sprintf "%s: _exec on a non-macro" k)))
+  | [ AName k ] -> (match deref1 k with Macro m -> activate m | Nil -> Nil | _ -> raise (RunError (Printf.sprintf "%s: _exec on a non-macro" k)))
   | [ ADeref k ] -> (
       match deref1 k with
-      | Key k2 -> (match deref1 k2 with Macro m -> activate m | _ -> raise (RunError "_exec _get: not a macro"))
+      | Key k2 -> (match deref1 k2 with Macro m -> activate m | Nil -> Nil | _ -> raise (RunError "_exec _get: not a macro"))
       | _ -> raise (RunError (Printf.sprintf "_exec _get %s: not a key" k)))
   | [ ALit _ ] -> raise (RunError "_exec on a literal")
   | _ -> raise (RunError "_exec takes one operand")
