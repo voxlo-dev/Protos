@@ -151,6 +151,13 @@ let ensure_body macro =
 let rec eval_node = function
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
+  | NBuild (_, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
+  | NBuild (toks, memo) ->
+      (* first eval: build via the meta evaluator (allocates body_id, freezes cap = current
+         grammar HERE), then memoise — the deliberate §4.1 deviation for inline macros. *)
+      let v = Build.build_one toks in
+      memo := Some v;
+      v
   | NRule (r, bs) ->
       (* §6.3 aliasing invariant: evaluate ALL slot nodes before binding ANY slot. Phase 1
          resolves each binding to its value(s); phase 2 writes the coerced results to the dict. *)

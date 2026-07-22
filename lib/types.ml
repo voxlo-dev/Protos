@@ -87,6 +87,7 @@ and node =
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
+  | NBuild of tok list * value option ref  (* inline _macro/_pattern: raw slice, built once (§7c) *)
 
 (* A rule's match result per slot (§6.3): variable-arity, so a plain node list no longer fits.
    [BVal] = a normal / present-_opt slot; [BNil] = an absent _opt slot → binds Nil (no eval);

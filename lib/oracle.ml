@@ -84,6 +84,9 @@ let rec node_str = function
       let cs = List.map binding_str bs in
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
+  | NBuild (toks, _) ->
+      let kind = match toks with TWord w :: _ -> w | _ -> "?" in
+      Printf.sprintf "(build %s)" kind
 
 and binding_str = function
   | BVal (_, n) -> node_str n

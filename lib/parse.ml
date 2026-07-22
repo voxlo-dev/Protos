@@ -33,12 +33,29 @@ and led_loop st min_prec left =
 and nud st =
   match peek st with
   | Some (TNum n) -> advance st; NLit (Val n)
+  | Some (TWord ("_macro" | "_pattern")) -> capture_build st
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
       | r :: _ -> apply_nud st r
       | [] -> advance st; NKey w)
   | Some TNL -> raise (ParseError "unexpected newline inside an expression unit")
   | None -> raise (ParseError "unexpected end of expression unit")
+
+(* Inline `_macro`/`_pattern` operand (§7c, ADR 0010): capture the raw `… _end` slice *including*
+   the wrapper tokens, balancing `_end` like [build_macro]. Parse stays pure — nothing is built
+   here; [eval_node] builds it once (memoised). *)
+and capture_build st =
+  let start = st.pos in
+  advance st (* past the _macro/_pattern opener *);
+  let bal = ref 1 in
+  while !bal > 0 do
+    match peek st with
+    | None -> raise (ParseError "unterminated inline _macro/_pattern (missing _end)")
+    | Some (TWord w) when Lex.is_end_opener w -> advance st; incr bal
+    | Some (TWord "_end") -> advance st; decr bal
+    | Some _ -> advance st
+  done;
+  NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), ref None)
 
 and apply_nud st r =
   (* pattern[0] is the head terminal; [walk] consumes it and the rest *)
@@ -127,6 +144,20 @@ and guard slot node =
       | TValue | TNil -> ()
       | TKey | TMacro | TPattern | TTerm | TNT | TLbl | TList ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
+  | NBuild (toks, _) -> (
+      (* produced type is static: the leading token decides it (§7c) *)
+      match toks with
+      | TWord "_macro" :: _ -> (
+          match slot.typ with
+          | TMacro | TNil -> ()
+          | TValue | TKey | TPattern | TTerm | TNT | TLbl | TList ->
+              raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
+      | TWord "_pattern" :: _ -> (
+          match slot.typ with
+          | TPattern | TNil -> ()
+          | TValue | TKey | TMacro | TTerm | TNT | TLbl | TList ->
+              raise (ParseError "type guard: an inline _pattern binds only to a pattern/nil slot"))
+      | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
 
 let parse_expr (g : grammar) (u : tok array) : node =
   let st = { toks = u; pos = 0; g } in
@@ -152,6 +183,14 @@ let is_meta_head = function
 let has_meta_block (u : tok array) =
   Array.exists (function TWord ("_macro" | "_pattern") -> true | _ -> false) u
 
+(* Bootstrap-only assignment form `KEY = <meta-block>`, valid to route to eval_build ONLY while
+   `=` is not yet a grammar rule (before ASSIGN_M installs it). Once `=` is a led rule the Pratt
+   parser owns it and the RHS macro becomes an inline NBuild (ADR 0011, case c). *)
+let is_assign_bootstrap (g : grammar) (u : tok array) =
+  Array.length u >= 2
+  && (match u.(1) with TWord "=" -> true | _ -> false)
+  && (match Grammar.find_led g "=" with [] -> true | _ :: _ -> false)
+
 (* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
    a bare word is an AName, a number an ALit. *)
 let parse_core (u : tok array) : coreop =
@@ -170,9 +209,11 @@ let parse_core (u : tok array) : coreop =
   done;
   { op; args = List.rev !args }
 
-(* Dispatch one segmented unit. Order matters: a macro/pattern-building store (`_store K
-   _macro…`, `K = _macro…`) is UMeta even though its head is `_store`/a word — its value is
-   built by eval_build at runtime, so it must not go through UCore or the Pratt parser. *)
+(* Dispatch one segmented unit (ADR 0011). Route to UMeta only where eval_build genuinely owns the
+   unit: a meta head; a `_store`/`_delete` carrying a meta block (a UCore arg can't hold a macro);
+   or the bootstrap `KEY = <meta-block>` while `=` is not yet a grammar rule. Everything else —
+   including an expression whose operand is an inline `_macro`/`_pattern` — goes to the Pratt
+   parser, which emits an NBuild for that operand. Predicate order is load-bearing. *)
 let parse_unit (g : grammar) (u : tok array) : unit_parse =
   if Array.length u = 0 then raise (ParseError "empty unit");
   match u.(0) with
@@ -181,6 +222,7 @@ let parse_unit (g : grammar) (u : tok array) : unit_parse =
       | Some (TWord name) -> ULabel name
       | _ -> raise (ParseError "_label expects a name"))
   | TWord w when is_meta_head w -> UMeta (Array.to_list u)
-  | _ when has_meta_block u -> UMeta (Array.to_list u)
+  | TWord ("_store" | "_delete") when has_meta_block u -> UMeta (Array.to_list u)
+  | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)
   | TWord w when Lex.core_arity w <> None -> UCore (parse_core u)
   | _ -> UExpr (parse_expr g u)

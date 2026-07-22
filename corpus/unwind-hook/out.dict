@@ -36,8 +36,8 @@ OP : value = 0
 OR_M : macro#23 cap=v18
 SUB_M : macro#7 cap=v1
 TEMP : value = 0
-VAL : nil
-VAR : key = JMPTO
+VAL : macro#28 cap=v25
+VAR : key = JUMPER_M
 WHILE_M : macro#26 cap=v21
 ZERO : value = 0
 false : value = 0

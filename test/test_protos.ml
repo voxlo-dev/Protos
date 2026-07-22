@@ -211,6 +211,7 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
+  | NBuild (toks, _) -> (match toks with TWord w :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
 
 and bnode_str = function
   | BVal (_, n) -> node_str n
@@ -250,6 +251,17 @@ let t_type_guard () =
 let t_trailing_tokens () =
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
 
+(* inline _macro/_pattern operand → NBuild node, wrapper tokens and all (ADR 0010) *)
+let t_inline_nud () =
+  Alcotest.(check string) "inline _macro as an operand parses to an NBuild node"
+    "<_macro>" (pe "_macro _add ACC OP _end");
+  Alcotest.(check string) "the `(...)` value-slot rule still parses a plain value"
+    "(( 5)" (pe "( 5 )")
+
+let t_inline_guard () =
+  (* the `(...)` rule's ACC slot is TValue; an inline _macro is Macro-typed ⇒ guard rejects it *)
+  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "( _macro _end )"))
+
 (* dispatch *)
 let op_str = function
   | Store -> "_store" | Delete -> "_delete" | Add -> "_add" | Addf -> "_addf"
@@ -284,11 +296,16 @@ let t_dispatch_meta () =
   Alcotest.(check string) "_expr line" "meta" (du "_expr 60 _pattern _t + _end ADD_M");
   Alcotest.(check string) "store of a macro is meta" "meta"
     (du "_store ASSIGN_M _macro _add ACC OP _end");
-  Alcotest.(check string) "= binding a macro is meta" "meta" (du "M = _macro _add ACC OP _end")
+  (* bootstrap: `=` not yet a grammar rule ⇒ `K = _macro…` still routes to eval_build (ADR 0011c) *)
+  Alcotest.(check string) "= binding a macro is meta pre-ASSIGN" "meta"
+    (ustr (Parse.parse_unit Grammar.empty (Lex.tokenize "M = _macro _add ACC OP _end")))
 
 let t_dispatch_expr () =
   Alcotest.(check string) "assignment expression" "expr" (du "ACC = 5");
-  Alcotest.(check string) "arithmetic expression" "expr" (du "3 + 4")
+  Alcotest.(check string) "arithmetic expression" "expr" (du "3 + 4");
+  (* ADR 0011: once `=` is installed, an inline _macro RHS is a Pratt NBuild operand, not meta *)
+  Alcotest.(check string) "= binding a macro is expr post-ASSIGN" "expr"
+    (du "M = _macro _add ACC OP _end")
 
 let parse_suite =
   [ Alcotest.test_case "atoms" `Quick t_atoms
@@ -298,6 +315,8 @@ let parse_suite =
   ; Alcotest.test_case "right associativity" `Quick t_right_assoc
   ; Alcotest.test_case "type guard" `Quick t_type_guard
   ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
+  ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
   ; Alcotest.test_case "dispatch core" `Quick t_dispatch_core
   ; Alcotest.test_case "dispatch label" `Quick t_dispatch_label
   ; Alcotest.test_case "dispatch meta" `Quick t_dispatch_meta
@@ -645,6 +664,45 @@ let t_rep_empty () =
   run_rep "[ ]";
   Alcotest.(check string) "0 elements ⇒ empty VList" "list = [  ]" (Oracle.value_str (memv "E"))
 
+(* Inline `_macro` (P4): a bootstrap with `=` installed, so `M = _macro …` reaches the Pratt
+   parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
+let inline_prelude =
+  String.concat "\n"
+    [ "_store VAR NIL_KEY"
+    ; "_store VAL NIL"
+    ; "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
+    ; "_exprright 0 _pattern _nt VAR _t = _nt VAL _end ASSIGN_M"
+    ; "_store ACC 0"
+    ; ""
+    ]
+
+let run_inline extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let units, labels = Lex.segment (Lex.tokenize (inline_prelude ^ extra)) in
+  Eval.run_toplevel units labels
+
+let t_inline_assign_rhs () =
+  run_inline (String.concat "\n" [ "M = _macro _store ACC 42 _end"; "_exec M"; "" ]);
+  (match memv "M" with Macro _ -> () | v -> Alcotest.failf "M should be a macro, got %s" (val_str v));
+  Alcotest.(check string) "inline macro RHS bound without pre-binding, then executable"
+    "int:42" (val_str (memv "ACC"))
+
+(* Build-once: the SAME NBuild node keeps one identity across activations (warm cache); two
+   DISTINCT nodes over the same source get distinct identities (ADR 0010). *)
+let t_inline_build_once () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let idof = function Macro m -> m.id | _ -> -1 in
+  let node = Parse.parse_expr Grammar.empty (Lex.tokenize "_macro _end") in
+  let id1 = idof (Eval.eval_node node) in
+  let id2 = idof (Eval.eval_node node) in
+  Alcotest.(check int) "same NBuild node ⇒ same identity (build-once)" id1 id2;
+  let other = Parse.parse_expr Grammar.empty (Lex.tokenize "_macro _end") in
+  Alcotest.(check bool) "a distinct NBuild node ⇒ a fresh identity" true
+    (idof (Eval.eval_node other) <> id1)
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "coerce/tag list (TList)" `Quick t_coerce_list
@@ -653,6 +711,8 @@ let eval_suite =
   ; Alcotest.test_case "rep collects N elements" `Quick t_rep_many
   ; Alcotest.test_case "rep collects 1 element" `Quick t_rep_one
   ; Alcotest.test_case "rep empty list" `Quick t_rep_empty
+  ; Alcotest.test_case "inline macro RHS (no pre-binding)" `Quick t_inline_assign_rhs
+  ; Alcotest.test_case "inline macro build-once identity" `Quick t_inline_build_once
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith

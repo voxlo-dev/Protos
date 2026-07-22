@@ -175,6 +175,16 @@ and install_rule st ~right =
   Grammar.current :=
     Grammar.install !Grammar.current { prec; right; role; head; pattern; macro = macro_val }
 
+(* Build one first-class value from a raw token slice (an inline `_macro … _end` / `_pattern … _end`
+   captured by the Pratt parser, §7c). A fresh cursor reuses [build] verbatim, so the inline form
+   allocates its body_id and freezes [cap] exactly like a named one — just at first eval, not install. *)
+let build_one (toks : tok list) : value =
+  let st = { toks = Array.of_list toks; pos = 0 } in
+  let v = build st in
+  skip_nl st;
+  if st.pos <> Array.length st.toks then raise (BuildError "trailing tokens after inline meta value");
+  v
+
 (* Evaluate one UMeta unit's tokens: perform its side effect (bind / install), return its value
    (Nil for bindings and installs, §6.1; the built value for a bare value form). *)
 let eval_build (toks : tok list) : value =
