@@ -12,6 +12,30 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0017 — Increment/Decrement: lvalue key-slot, immediate (non-deferred) write-back
+
+- **Status:** accepted · 2026-07-22 · sprint `patterns-inline`
+- **Context:** `++`/`--` need the *lvalue* (the key) to write back in place, so the operand slot must be
+  `_nt VAR` (key-typed → binds raw, §4.4), not a value slot. Two failure modes surfaced in the
+  experimental prelude: (a) a **value** lead-slot (`_nt ACC`) with an unbound `VAR` in the body
+  incremented a stray global instead of the operand; (b) **low** parse-prec (20) made postfix bind
+  loosely — `a + b++` parsed as `(a+b)++`, which also fails the key-guard on the composite lead. A
+  separate question was whether post-inc's "return old value" needs the planned `_ntdefer`
+  (short-circuit) mechanism, i.e. whether the write must be *deferred* to a C-style sequence point.
+- **Decision:** postfix binds at **prec 91** (same as prefix) with a **key lead-slot**; the macro saves
+  the old value (`_store TEMP _get VAR`), increments in place, and returns `TEMP` (post) or the new
+  value (pre). High prec is *required*, not cosmetic: the key-guard (§4.2) only accepts a bare atom as
+  lead, so `++` must bind directly to the identifier. Prefix (nud) and postfix (led) share token `++`
+  via the `pattern[0]` role split — no conflict. The write-back is **immediate** (post-order,
+  left→right), **not** deferred to a sequence point: `a++ * a` with `a=5` yields `5*6=30`, not `25`.
+  Chosen deliberately — well-defined beats C's UB — and it is **orthogonal to `_ntdefer`**, which
+  defers operand *reads* for short-circuit, not a pending *write*. Post-inc therefore needs no v4 work.
+- **Consequences:** prelude-only change (`PRE_INC_M`/`PRE_DEC_M`/`POST_INC_M`/`POST_DEC_M` + four
+  prec-91 rules), zero engine change. New `increment` corpus case (all four ops + the `30`/tight-
+  binding edge cases); the whole corpus re-blessed for the +4 body-id/cap-version shift (no `out.trace`
+  changed → semantics intact). Documented in konzept.md §9.2. Sequence-point/deferred-write semantics
+  are explicitly out of scope (would need a pending-write queue flushed at a statement boundary).
+
 ## 0016 — Strict separated-list syntax stays in backlog (comma is optional-separator sugar for now)
 
 - **Status:** proposed · 2026-07-22 · sprint `patterns-inline`

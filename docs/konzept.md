@@ -350,6 +350,27 @@ _expr 90 _pattern _t [ _rep _ntcollect LIST _end _t ] _end LIST_M
 
 `[ 1 2 3 ]` bindet `LIST` als `VList [1; 2; 3]`, `[ ]` als leere Liste.
 
+Increment/Decrement operieren auf einem lvalue (`_nt VAR`, key-typisiert → bindet roh, §4.4).
+Pre gibt den neuen, Post den alten Wert zurück:
+
+```
+PRE_INC_M  = _macro _add _get VAR 1 _end                           ; ++x -> neuer Wert
+POST_INC_M = _macro _store TEMP _get VAR   _add _get VAR 1   TEMP _end   ; x++ -> alter Wert
+_expr 91 _pattern _t ++ _nt VAR _end   PRE_INC_M                   ; prefix (nud)
+_expr 91 _pattern _nt VAR _t ++ _end   POST_INC_M                  ; postfix (led)
+```
+
+Post braucht **hohe** Parse-prec (91): der Key-Guard (§4.2) akzeptiert als lead-slot nur ein
+nacktes Atom, also muss `++` direkt an den Bezeichner binden. Prefix (nud) und Postfix (led)
+teilen sich den Token `++` konfliktfrei — die nud/led-Rolle folgt aus `pattern[0]`.
+
+Das Zurückschreiben geschieht **sofort** bei Auswertung des Teilbaums (Post-Order, links→rechts),
+nicht deferred bis zu einem sequence-point wie in C. Beobachtbar bei Mehrfachreferenz:
+`a++ * a` mit `a=5` liefert `5 * 6 = 30` (das zweite `a` liest bereits den erhöhten Wert), nicht
+`25`. Das ist bewusst gewählt (wohldefiniert statt C-UB) und **unabhängig** von `_ntdefer`
+(v4, short-circuit): `_ntdefer` verzögert Operanden-*Reads*, hier geht es um Write-Ordering.
+Siehe decisions.md 0017.
+
 ### 9.3 Jump
 
 ```

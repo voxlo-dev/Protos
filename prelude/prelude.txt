@@ -69,11 +69,27 @@ BOR_M     = _macro _or  ACC OP _end
 BXOR_M    = _macro _xor ACC OP _end
 BNOT_M    = _macro _xor ACC NEGONE _end   ; x ^ -1 = ~x (Zweierkomplement)
 
+; --- Increment/Decrement (lvalue, in-place) -----------------
+; Pre  (++x): +1 in-place, NEUER Wert = Ergebnis.
+; Post (x++): alten Wert retten (TEMP), +1 in-place, ALTER Wert = Ergebnis.
+; Beide binden VAR (key-typisiert -> lvalue, §4.4); Post braucht deshalb hohe
+; Parse-prec (bindet direkt an den nackten Bezeichner), sonst greift der Key-Guard.
+; Schreiben passiert SOFORT bei Auswertung (links->rechts), nicht deferred — siehe
+; docs/decisions.md 0016 (`a++ * a` liest das zweite `a` bereits erhoeht).
+PRE_INC_M  = _macro _add _get VAR 1 _end
+PRE_DEC_M  = _macro _sub _get VAR 1 _end
+POST_INC_M = _macro _store TEMP _get VAR   _add _get VAR 1   TEMP _end
+POST_DEC_M = _macro _store TEMP _get VAR   _sub _get VAR 1   TEMP _end
+
 ; --- Arithmetik-/Bitwise-Regeln (VOR den Vergleichen!) ------
 ; hoehere prec bindet staerker:
-; 90 Klammern | 81 ~  80 -(prefix) | 72 & 71 ^ 70 | | 61 * / %  60 + -
+; 91 ++ -- (pre/post) | 90 Klammern | 81 ~  80 -(prefix) | 72 & 71 ^ 70 | | 61 * / %  60 + -
 ; Bitwise UEBER Arithmetik (bewusst un-C-artig; vermeidet die
 ; C-Warze `a & 3 == 1`).
+_expr 91   _pattern _t ++ _nt VAR _end           PRE_INC_M    ; ++x (prefix, nud)
+_expr 91   _pattern _t -- _nt VAR _end           PRE_DEC_M
+_expr 91   _pattern _nt VAR _t ++ _end           POST_INC_M   ; x++ (postfix, led)
+_expr 91   _pattern _nt VAR _t -- _end           POST_DEC_M
 _expr 90   _pattern _t ( _nt ACC _t ) _end       IDENT_M
 _expr 81   _pattern _t ~ _nt ACC _end            BNOT_M
 _expr 80   _pattern _t - _nt ACC _end            NEG_M

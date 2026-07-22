@@ -1,0 +1,4 @@
+Pre/Post Increment & Decrement (lvalue, in-place). Prelude-Makros PRE_INC_M/…/POST_DEC_M,
+Regeln bei prec 91. Deckt ab: post-inc gibt alten Wert (y=5, x=6), pre-inc neuen (w=11),
+post-/pre-dec analog. Grenzfall b: sofortiges links->rechts-Zurueckschreiben (kein
+sequence-point) -> a++ * a = 5*6 = 30 (decisions.md 0016). Enge Bindung d: (c++)+1 = 11.
