@@ -1,0 +1,3 @@
+exec-Operator (ADR 0018): hebt das Ergebnis-Register eines Makros in Ausdrucksposition,
+sodass `x = exec inc` ein Makro-Resultat speichern kann. Prelude-only (RUNMACRO/RUN_M,
+prec 95). Deckt ab: Speichern (x=0), Wiederholung (y=1), Einbettung in Arithmetik (z=102).

@@ -1,0 +1,12 @@
+; while: Bedingung als _macro (pro Iteration neu ausgewertet via `exec`, ADR 0018);
+; Rumpf als inline _macro. Countdown, dann Count-up mit post-inc.
+i = 10
+while _macro i > 0 _end do _macro
+    -- i
+    _print i
+_end
+i = 0
+while _macro i < 10 _end do _macro
+    i ++
+    _print i
+_end

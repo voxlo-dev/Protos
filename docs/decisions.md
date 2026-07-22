@@ -12,6 +12,29 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0018 — Capturing a macro's result via a surface `exec` operator, not a core change
+
+- **Status:** accepted · 2026-07-22 · sprint `patterns-inline`
+- **Context:** there was no way to store a macro's result value. `x = _exec inc` fails (ParseError:
+  `_exec` is a core-op head, not an expression operand → `inc` is a trailing token); `_store x _exec
+  inc` fails too (`_store` has arity 2, so segmentation grabs `x`+`_exec` as its two operands and
+  `_store x _exec` derefs the undefined key `_exec`). Yet `_exec` *already* reduces to its result (the
+  activation result flows to the frame result register — `_exec inc` as a bare unit prints `=> …`). The
+  gap is **composition**: core-op operands are flat (`AName`/`ADeref`/`ALit`), so no core op can nest
+  another. Considered making `_exec` an operand (`AExec` arg + `lex`/`parse`/`eval` changes, ~4 modules):
+  it only fixes the `_store` form, not the surface `=` form (still needs a grammar rule), and pushes
+  composition into the core the flat-`arg` design deliberately keeps out.
+- **Decision:** add a prelude-only surface operator `exec` — a prefix rule binding a macro-typed slot
+  and activating it, reducing to its result, exactly as `a + b` captures `ADD_M`'s result:
+  `RUNMACRO = #nop` · `RUN_M = _macro _exec RUNMACRO _end` · `_expr 95 _pattern _t exec _nt RUNMACRO
+  _end RUN_M`. Now `x = exec inc` works, and `exec` composes in expressions (`exec inc + 100`) and in
+  macro bodies (captured-at-definition). Zero engine change. Token `exec` (plain word) over `#exec`/`$`
+  — reads as a keyword, chosen by the user. High prec (95) so it binds as a primary expression.
+- **Consequences:** prelude-only (`RUNMACRO`/`RUN_M` + one prec-95 rule), no engine change. New
+  `macro-result` corpus case; corpus re-blessed for the +1 body-id shift (`RUN_M`; no `out.trace`
+  changed). Documented in konzept.md §9.2. Establishes the principle: **operand composition lives at the
+  grammar layer, not the core** — the general "any core op as an operand" nesting stays out of scope.
+
 ## 0017 — Increment/Decrement: lvalue key-slot, immediate (non-deferred) write-back
 
 - **Status:** accepted · 2026-07-22 · sprint `patterns-inline`

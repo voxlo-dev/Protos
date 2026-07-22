@@ -1,0 +1,3 @@
+while-Schleife: Bedingungs-Slot ist macro-typisiert (_nt WHILEEXPR_M), pro Iteration via
+`exec` neu ausgewertet (ADR 0018) — deshalb muss die Bedingung als _macro uebergeben werden
+(Inline-Bedingung ohne _macro-Wrap bleibt v4/_ntdefer). Countdown 9..0, dann Count-up 1..10.

@@ -371,6 +371,21 @@ nicht deferred bis zu einem sequence-point wie in C. Beobachtbar bei Mehrfachref
 (v4, short-circuit): `_ntdefer` verzögert Operanden-*Reads*, hier geht es um Write-Ordering.
 Siehe decisions.md 0017.
 
+`exec` hebt das **Ergebnis-Register eines Makros in Ausdrucksposition** — so wird ein
+Makro-Resultat speicherbar (`x = exec inc`):
+
+```
+RUNMACRO = #nop                                  ; macro-typisiert -> _nt bindet ein Makro
+RUN_M = _macro _exec RUNMACRO _end
+_expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
+```
+
+Nötig, weil `_exec` ein Core-Op ist: es *reduziert* zwar bereits zu seinem Ergebnis (Result-
+Register), aber Core-Op-Operanden sind flach (`AName`/`ADeref`/`ALit`) und komponieren nicht —
+`_store x _exec inc` und `x = _exec inc` sind beide keine gültige Syntax. Der `exec`-Operator
+fängt das Ergebnis so ein, wie `a + b` das von `ADD_M` einfängt (Aktivierung → Result-Register).
+Komposition ist damit bewusst Aufgabe der Grammatik-Schicht, nicht des Kerns. Siehe decisions.md 0018.
+
 ### 9.3 Jump
 
 ```
