@@ -1,0 +1,6 @@
+Nagelt die bekannte Grenze von ADR 0021 fest: `:` trennt, terminiert nicht.
+
+`x = 1 : x = 2 :` -> ParseError ("unexpected end of expression unit"), weil der
+rechte Slot der infix-Regel fehlt. Faellt die Grenze spaeter (optionaler rechter
+Operand), muss dieser Fall bewusst neu geblesst werden — er ist der Waechter
+dafuer, dass die Aenderung nicht unbemerkt passiert.

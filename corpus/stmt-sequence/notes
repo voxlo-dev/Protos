@@ -1,0 +1,16 @@
+Statement-Trenner `:` (ADR 0021).
+
+Sichert drei Eigenschaften:
+
+1. Reihung + Ergebnis — `x = 1 : print 5 : x = x + 41` laeuft links nach rechts,
+   x = 42; `r = ( 7 : 8 : 9 )` reduziert auf 9 (SEQ_M gibt den rechten Operanden
+   zurueck, wie Cs Komma).
+2. Praezedenz — `=` liegt auf 10, `:` auf 0. Waere `=` weiter auf 0, parste es
+   seinen rechten Slot bei loosest (-1) und schluckte das `:`: `x = ( 1 : … )`
+   und x wuerde nil. Genau dieser Fall ist in Zeile "r = ( 7 : 8 : 9 )" und im
+   ersten Block abgedeckt.
+3. Blockrumpf — `{ i ++ : print i : i ++ }` ist der Grund fuer die Regel: ein
+   `{ }`-Slice kommt aus einer bereits EOL-begrenzten Unit und kann deshalb nie
+   ein Newline enthalten. Ohne Trenner ist ein Block auf einen Ausdruck begrenzt.
+
+Trace: 5 42 9 | 1 3 (zwei exec-Laeufe von blk) | 4

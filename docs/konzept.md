@@ -194,6 +194,35 @@ keine Ausdrücke; und ein mehrzeiliges `{ … }` überlebt die **Segmentierung**
 lexikalisch ist (§1.3) und `_macro`/`_pattern`/`_opt`/`_rep` als Block-Öffner fest kennt. Für
 Statement-Rümpfe bleibt `_macro … _end` die Form. Siehe decisions.md 0020.
 
+### 3.4d Statement-Trenner `:`
+
+EOL ist in Protos nicht das Ende eines *Ausdrucks*, sondern die **Instruktionsgrenze**: die
+Unit-Folge ist der Instruktionsstrom, `_label` trägt einen **Unit-Index** ein, und `_brz`/`#jmp`
+setzen den Instruction Pointer auf genau diesen Index. EOL als Terminator zu entfernen würde
+jede Datei zu einer einzigen Unit machen und damit sämtliche Sprungziele auflösen — die
+rein lexikalische Segmentierung (§1.3) trägt den Kontrollfluss.
+
+Ein Trenner *innerhalb* einer Unit ist davon unberührt und als Regel definierbar:
+
+```
+STMT     = NIL
+STMTREST = NIL
+SEQ_M = _macro STMTREST _end
+_exprright 0 _pattern _nt STMT _t : _nt STMTREST _end   SEQ_M
+```
+
+Zwei Eigenschaften sind erzwungen, nicht gewählt. **Infix, nicht postfix:** eine Postfix-Regel
+(`_nt STMT _t :`) endet nach dem `:`; `led_loop` sieht dann eine nud-Regel, bricht die Faltung ab,
+und `parse_expr` meldet Resttokens — Verkettung ist so unmöglich. **Präzedenz 0:** der Trenner muss
+loser binden als alles andere, sonst wird er in den Operanden der umgebenden Regel gezogen. Deshalb
+sind `=` und `#jmp` in der Prelude auf 10 gerückt; läge `=` weiter auf 0, parste es seinen rechten
+Slot beim `loosest` floor und läse `x = ( 1 : … )`.
+
+Der Gewinn liegt dort, wo kein Newline hinkann — vor allem in `{ … }` (§3.4c), dessen Slice aus
+einer bereits EOL-begrenzten Unit stammt und deshalb nie eines enthalten kann:
+`{ i ++ : print i : i ++ }`. Grenze: `:` **trennt, terminiert nicht** — `a : b :` ist ein
+ParseError, weil der rechte Operand Pflicht ist. Siehe decisions.md 0021.
+
 ### 3.5 Inline `_macro`/`_pattern` als Operand
 
 Ein `_macro`/`_pattern` konnte bisher nicht direkt als Operand/Zuweisungs-RHS stehen — Bauen ist

@@ -12,6 +12,46 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0021 — Statements are a grammar rule, not an engine feature: infix `:` at prec 0, `=`/`#jmp` moved to 10
+
+- **Status:** accepted · 2026-07-26 · sprint `patterns-inline`
+- **Context:** an experiment (`_expr 80 _pattern _nt STMT _t : _end #nop`) tried to introduce
+  statements and failed three ways: `print 10 :` → `RunError: expected a value`, `i ++ : print 10 :`
+  → `ParseError: trailing tokens`. The proposal on the table was to drop EOL as an expression
+  terminator entirely and add an `_exprstmt` **core instruction** to mark a unit as continuable.
+- **Decision:** neither. Statements need **no engine change** — the failures were a precedence bug
+  and a shape bug in the rule, both fixable in the prelude.
+  - **EOL cannot be dropped.** It is not an expression terminator but the *instruction boundary*:
+    `segment` returns units plus a label table of **unit indices**, `Lbl (frame, idx)` holds one,
+    and `_brz`/`#jmp` set the instruction pointer to `units_toks.(ip)`. Without EOL a file is one
+    unit and every jump target disappears — the entire control-flow layer (`while`, `if`, `and`/`or`)
+    rests on it. This is also *why* segmentation must stay purely lexical (konzept §1.3): it runs
+    before any grammar exists.
+  - **A separator is structurally infix.** A postfix rule ends after the `:`; `led_loop` then sees a
+    nud rule, stops folding, and `parse_expr` reports trailing tokens. Hence
+    `_exprright 0 _pattern _nt STMT _t : _nt STMTREST _end SEQ_M`, right-associative so
+    `a : b : c` = `a : (b : c)` and `SEQ_M = _macro STMTREST _end` reduces to the last expression
+    (C's comma operator).
+  - **Prec 0 is the only correct level, so `=` and `#jmp` move to 10.** The `RunError` came from
+    prec 80 binding *tighter* than `print` (40), pulling `:` into its operand: `print (10 :)` → `#nop`
+    → Nil → value-typed slot rejects it. A separator must bind looser than everything. Prec 0 was
+    occupied by `=` (`_exprright 0`) and `#jmp`; because `=` parses its RHS at `loosest` (ADR 0020),
+    it swallowed the separator — measured: `x = 1 : print 5` left **x nil**. All other prelude rules
+    sit at ≥ 30, so the renumbering is collision-free.
+- **Consequences:**
+  - `x = 1 : print 5 : x = x + 41` → x = 42; `( 7 : 8 : 9 )` → 9. Corpus `stmt-sequence`.
+  - The real payoff is `{ … }`: a block slice comes from an already-EOL-bounded unit and can
+    therefore never contain a newline, so without a joiner a block held exactly one expression.
+    `{ i ++ : print i : i ++ }` now works and stays repeatedly activatable.
+  - Behaviour-neutral for existing code: across the corpus **no `out.trace` changed** (only
+    `out.dict`, from the three new prelude keys).
+  - **Known limit — `:` separates, it does not terminate.** `a : b :` is a ParseError; the infix
+    rule's right operand is mandatory. An optional right slot would need `_nt STMT _opt _t : … _end`,
+    which `build` rejects: a led rule requires a terminal *directly* after the lead slot
+    (`PSlot :: PTerm`), not an `_opt`. Fixing that is a real (small) engine change, deliberately
+    deferred. Corpus `stmt-sequence-trailing` is the guard that it cannot change unnoticed.
+  - EOL therefore remains the statement terminator; `:` only fills in where no newline can go.
+
 ## 0020 — `slotPrec`'s terminal-followed floor is `loosest` (−1), not 0; `{ … }` is an expression block
 
 - **Status:** accepted · 2026-07-26 · sprint `patterns-inline`

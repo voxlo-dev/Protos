@@ -1,0 +1,20 @@
+; Statement-Trenner `:` — mehrere Ausdruecke in EINER Unit (ADR 0021).
+x = 0
+i = 0
+
+; reiht Zuweisungen und Ausdruecke; das Ergebnis ist der letzte Ausdruck
+x = 1 : print 5 : x = x + 41
+_print x
+
+; `=` (prec 10) bindet fester als `:` (prec 0) — sonst wuerde `x = ( 1 : … )` gelesen
+; und x waere nil. Das ist der Grund fuer die Umnummerierung.
+r = ( 7 : 8 : 9 )
+_print r
+
+; rechtsassoziativ: `a : b : c` = `a : ( b : c )`
+; der eigentliche Gewinn — mehrere Statements in einem einzeiligen Block,
+; wo kein EOL hinkann (ein `{ }`-Slice stammt aus einer EOL-begrenzten Unit)
+blk = { i ++ : print i : i ++ }
+exec blk
+exec blk
+_print i
