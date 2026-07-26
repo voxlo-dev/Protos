@@ -1,6 +1,6 @@
 # Spec — Pattern-Engine (opt/rep/collect + listofvalue) + Inline-Makro
 
-Date: 2026-07-21 · Status: approved · Plan: [sprint-plan.md](sprint-plan.md)
+Date: 2026-07-21 · Status: done (closed 2026-07-26) · Plan: [sprint-plan.md](sprint-plan.md)
 
 Feature spec for `dynamic-workflow` — the *Pflichtenheft*. Comes out of `spec-design`.
 Throwaway artifact: durable truth graduates at the docs step (semantics → `docs/konzept.md`,

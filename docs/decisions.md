@@ -12,6 +12,46 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0023 — Quirk 3 is only half-solved: core ops are units, expressions are not (supersedes 0012)
+
+- **Status:** proposed · 2026-07-26 · sprint `patterns-inline`
+- **Context:** ADR 0012 backlogged "multiple expression units per line" and predicted the fix would be
+  "an explicit statement-separator token that `consume_to_eol` treats as a boundary". This sprint
+  shipped a separator (0021) — but at the **grammar** layer, not the segmentation layer, so 0012's
+  prediction was wrong about the mechanism and its Status is now misleading. Measured after 0021:
+  `x = 1 : print 5` works, but 0012's original case `i = i - 1 : _print i` is **still** a ParseError.
+- **Decision:** close 0012 as superseded and restate what actually remains. The residual is *not*
+  about separators at all — it is that **core ops are units and expressions are expressions**, two
+  disjoint syntactic categories. `_print i` is dispatched by `parse_unit` via `Lex.core_arity`
+  self-segmentation and never reaches the Pratt parser; the `:` rule can only sequence things the
+  Pratt parser can produce. Bridging the two (so a unit can appear in expression position, or a
+  block can hold units) is the same underlying gap as the multi-line `{ … }` limit in 0020.
+- **Consequences:**
+  - Expression-only sequencing is done and shipped; no separator work is outstanding.
+  - The remaining gap is a **category** problem, not a syntax problem, and is entangled with the
+    segmentation question in 0020. Both should be decided together, not piecemeal.
+  - Kept `proposed` as a live backlog item, replacing 0012 in that role.
+
+## 0022 — List consumption and strings become their own sprint; the instruction set is not fixed
+
+- **Status:** proposed · 2026-07-26 · sprint `patterns-inline`
+- **Context:** the `patterns-inline` sprint plan scoped list *consumption* (`_len`/`_nth`/`_head`/
+  `_tail`/iteration) as a follow-up plan **inside this sprint**, on top of the build/collect half that
+  shipped. It was never planned or built — lists remain inert (bindable, comparable, printable as a
+  whole). The sprint instead expanded into `_ntdefer`, short-circuit logic, `exec`, increment/
+  decrement, expression blocks and the statement separator.
+- **Decision:** do not stretch this sprint further. Move list consumption into a **sprint of its own**,
+  together with **strings**, which are still missing entirely from the value model. The concrete
+  instruction set is deliberately left open — `_len`/`_nth`/`_head`/`_tail` was a sketch, not a
+  commitment, and strings will likely reshape it (a string is arguably a list of chars, so the two
+  should be designed against one another rather than bolted together afterwards).
+- **Consequences:**
+  - Lists stay inert until that sprint. `corpus/list-literal` and `comma-list` cover build+collect only.
+  - Sequencing matters: the branching rework (structured `_whilez`-style control flow) is planned
+    first, and iteration primitives depend on what control flow ends up looking like — designing list
+    iteration before that would likely be wasted.
+  - ADR 0016 (strict separated-list syntax) stays `proposed` and folds naturally into that sprint.
+
 ## 0021 — Statements are a grammar rule, not an engine feature: infix `:` at prec 0, `=`/`#jmp` moved to 10
 
 - **Status:** accepted · 2026-07-26 · sprint `patterns-inline`
@@ -258,7 +298,7 @@
 
 ## 0012 — Quirk 3 (multiple expression-units per line) stays in backlog
 
-- **Status:** proposed · 2026-07-20
+- **Status:** superseded by 0023 · 2026-07-20
 - **Context:** an expression-headed unit runs to end-of-line (`consume_to_eol`, spec §3) because
   segmentation is grammar-free — an expression cannot know its own end without the grammar. So
   `i = i - 1 _print i` on one line becomes one unit; the Pratt parser then rejects the trailing

@@ -124,3 +124,22 @@ TList) → dann parallel {`_opt`, Inline-NBuild} (beide unabhängig vom Listente
 - **Leere-Liste-Default für einen nicht erreichten `_rep`:** leere `VList` (analog AD-2 `_opt`→Nil).
   Bestätigen in `spec-design`.
 - **Sprint-Slug** `patterns-inline` — ok? (sonst beim Branch-Anlegen in Step 4 ändern.)
+
+## Abschluss (2026-07-26)
+
+Sprint geschlossen. Der Plan beschreibt **nicht mehr**, was rauskam — hier der Abgleich, damit
+spätere Leser nicht dem Scope oben vertrauen:
+
+**Wie geplant geliefert:** `_opt`, `_rep` + `_ntcollect`, `listofvalue` (Bau/Collection),
+Binding-ADT, inline `_macro`/`_pattern` via `NBuild`, Prelude-Demo, Korpus, Docs.
+
+**Zusätzlich geliefert** (stand teils unter „Out (bewusst)"): `exec` als Makro-als-Ausdruck
+(0018), Pre/Post-Inkrement (0017), `_ntdefer` + short-circuit `and`/`or` (0019), Ausdrucks-Block
+`{ … }` + `loosest`-Präzedenzboden (0020), Statement-Trenner `:` (0021).
+
+**Nicht geliefert:** Listen-Konsum-Instruktionen (`_len`/`_nth`/`_head`/`_tail`/Iteration). Waren
+als Folge-Plan *in* diesem Sprint zugesagt, wurden nie geplant. Verschoben in einen eigenen Sprint
+zusammen mit Strings, Instruktionssatz bewusst offen — siehe decisions.md 0022.
+
+**Offene ADRs beim Abschluss:** 0016 (strikte Listen-Syntax), 0022 (Listen + Strings),
+0023 (Rest von Quirk 3: Core-Ops sind Units, keine Ausdrücke). 0012 ist durch 0023 abgelöst.
