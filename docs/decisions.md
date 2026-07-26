@@ -12,6 +12,45 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0020 — `slotPrec`'s terminal-followed floor is `loosest` (−1), not 0; `{ … }` is an expression block
+
+- **Status:** accepted · 2026-07-26 · sprint `patterns-inline`
+- **Context:** an experiment to make `{ … }` a universal replacement for `_macro … _end` surfaced
+  that `( x = 1 )` is a `ParseError` — and so is `{ x = 1 }`. Cause: `slotPrec` returned **0** for a
+  slot immediately followed by a terminal, while `led_loop` folds only rules with `prec > min_prec`.
+  Precedence-0 operators (`=` via `_exprright 0`, `#jmp`) were therefore locked out of *every*
+  terminal-followed slot. The 0 came from the v2 spec (§2) and was never a deliberate cap — −1 was
+  already in use as a real `min_prec` elsewhere (`parse_expr`'s top level, and an `_exprright 0`
+  rule's trailing slot at prec−1).
+- **Decision:** introduce a named `Grammar.loosest = -1` and use it both as `parse_expr`'s top-level
+  floor and as `slotPrec`'s `next_is_term` result. Rule precedences are non-negative by
+  construction — `read_int` accepts only `TNum (Int _)` and the tokenizer classifies a chunk as a
+  number only when it starts with a digit (a sign is a separate token, konzept §1.3), so `_expr -1 …`
+  cannot lex — hence −1 is below all of them. `min_int` was considered and rejected: it buys no
+  additional headroom over a provably-non-negative range, and a sentinel that cannot be used in
+  arithmetic is worse than an ordinary int. Loosening is safe because the following terminal has no
+  led rule of its own and stops the fold regardless of `min_prec`.
+  Separately, the prelude gains `{ e }` as an **expression block** — a `_ntdefer` slot (ADR 0019)
+  binds the slice as a macro and `BLOCKLIT_M = _macro BLOCK_M _end` reduces to exactly that macro,
+  the macro-typed twin of `IDENT_M` for parentheses.
+- **Consequences:**
+  - `( x = 1 )`, `{ x = 1 }` and assignments in any terminal-followed slot now parse. Verified
+    behaviour-neutral otherwise: across the whole corpus **no `out.trace` changed** (only `out.dict`,
+    from body-id renumbering).
+  - `{ e }` is a storable, repeatedly-activatable macro literal: `x = { a ++ }` then `exec x`.
+  - **`{ … }` is explicitly *not* a general `_macro … _end` replacement.** Three separate limits, none
+    of them fixable in `slotPrec` or `_ntdefer`: (i) a deferred slot holds exactly one *expression*,
+    (ii) core ops (`_print 100`) are units, not expressions, and (iii) a multi-line `{ … }` does not
+    survive segmentation, which is purely lexical (konzept §1.3) and hardcodes `_macro`/`_pattern`/
+    `_opt`/`_rep` as its block openers. Making (iii) work needs the *segmenter* to know `{`/`}`;
+    registering them at runtime does not help because `main.ml` segments prelude+source in one pass
+    up front, so a prelude-registered delimiter would arrive too late (it would work in macro bodies
+    and the REPL only — a worse inconsistency). Left open deliberately.
+  - **Known follow-on:** the static bind guard (§4.2) rejects an `NRule` for a non-value slot, so
+    `while … do { … }` is a ParseError — a rule's produced type is not statically known, and the
+    guard assumes rules yield values. `{ … }` therefore composes into expressions but not yet into
+    macro-typed slots. Separate decision.
+
 ## 0019 — `_ntdefer`: a deferred slot is a re-wrapped inline `_macro`, not a new value type
 
 - **Status:** accepted · 2026-07-26 · sprint `patterns-inline`

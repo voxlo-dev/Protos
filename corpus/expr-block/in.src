@@ -1,0 +1,19 @@
+; `{ e }` ist ein Makro-Literal (Zucker fuer `_macro e _end`, ADR 0020): speicherbar,
+; mehrfach ausfuehrbar, und dank des loosest floor nimmt es auch Zuweisungen auf.
+a = 0
+x = { a ++ }
+r1 = exec x            ; post-inc liefert den ALTEN Wert -> 0
+_print r1
+r2 = exec x            ; -> 1
+_print r2
+_print a               ; zweimal erhoeht -> 2
+
+y = { a = 1 + 1 }      ; prec-0 `=` faellt in den terminal-gefolgten Slot (ADR 0020)
+r3 = exec y
+_print r3
+_print a
+
+; derselbe floor macht Zuweisungen in Klammern moeglich
+p = ( a = 7 )
+_print p
+_print a

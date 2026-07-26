@@ -45,6 +45,8 @@ type grammar = { v: gv; nud: rule list StrMap.t; led: rule list StrMap.t }
 - Regelwert ist eine **Liste** pro Head (Vorbereitung PEG-geordnete-Wahl); im Rewrite hat jede Liste Länge 1, spätere Installation gleicher Head+Rolle **prepended** (jüngste gewinnt — dokumentierte Redefinitionssemantik).
 - `result_key` aus der v2-Spec entfällt ersatzlos (dynamisches Result-Register, §4.3).
 - `slotPrec` pro `PSlot` wie v2-Spec §2: folgt direkt ein `PTerm` → 0, sonst `prec` (`right` → `prec−1`).
+  *(Korrigiert in decisions.md 0020: der `PTerm`-Fall ist `loosest` = −1, nicht 0 — sonst fallen
+  prec-0-Operatoren wie `=` aus jedem terminal-gefolgten Slot.)*
 
 ---
 

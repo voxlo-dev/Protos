@@ -29,8 +29,20 @@ let find_nud (g : grammar) (head : string) : rule list =
 let find_led (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.led with Some l -> l | None -> []
 
+(* The loosest possible [min_prec]: strictly below every installable rule precedence, so *every*
+   led rule folds. Rule precedences are non-negative by construction — [Build.read_int] only
+   accepts a [TNum (Int _)], and the tokenizer classifies a chunk as a number only when it starts
+   with a digit (a sign is a separate token, konzept §1.3), so `_expr -1 …` cannot even lex.
+   −1 is therefore already below all of them, and it is a real min_prec value in use: an
+   `_exprright 0` rule (ASSIGN_M) parses its trailing slot at prec−1 = −1. Kept as an ordinary
+   int rather than [min_int] so the value stays reasonable to print and to do arithmetic on. *)
+let loosest = -1
+
 (* Slot precedence for parsing a PSlot's sub-expression (§2, §4.2): a slot immediately followed
-   by a terminal parses at 0 (the terminal re-anchors), otherwise at the rule's precedence
-   (prec−1 for right-associative rules, so the operator to the right binds tighter). *)
+   by a terminal parses at [loosest] — the terminal re-anchors the parse and has no led rule of
+   its own, so it stops the fold regardless; capping at 0 instead would only, arbitrarily, lock
+   precedence-0 operators (`=`, `#jmp`) out of such slots (ADR 0020). Otherwise the slot parses at
+   the rule's precedence (prec−1 for right-associative rules, so the operator to the right binds
+   tighter). *)
 let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) : int =
-  if next_is_term then 0 else if right then prec - 1 else prec
+  if next_is_term then loosest else if right then prec - 1 else prec

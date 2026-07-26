@@ -140,8 +140,11 @@ let t_nud_led_separate () =
   Alcotest.(check int) "led does not" 0 (List.length (Grammar.find_led g "-"))
 
 let t_slot_prec () =
-  Alcotest.(check int) "followed by terminal ⇒ 0" 0
+  (* a terminal re-anchors the slot, so it parses at the loosest floor — low enough that even a
+     precedence-0 operator (`=`) folds inside it, e.g. `( x = 1 )` (ADR 0020) *)
+  Alcotest.(check int) "followed by terminal ⇒ loosest" Grammar.loosest
     (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:true);
+  Alcotest.(check bool) "loosest is below every installable precedence" true (Grammar.loosest < 0);
   Alcotest.(check int) "left-assoc ⇒ prec" 60
     (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:false);
   Alcotest.(check int) "right-assoc ⇒ prec-1" 59

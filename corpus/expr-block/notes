@@ -1,0 +1,8 @@
+Ausdrucks-Block `{ e }` als Makro-Literal: ein `_ntdefer`-Slot (ADR 0019) bindet die Slice als
+Makro, BLOCKLIT_M reduziert zu genau diesem Makro (analog IDENT_M fuer Klammern). Beweist drei
+Dinge: der Block ist ein speicherbarer Wert (x haelt macro#N), er ist mehrfach aktivierbar
+(0, dann 1 — post-inc gibt den alten Wert), und der loosest floor aus ADR 0020 laesst prec-0
+`=` in terminal-gefolgte Slots — sowohl in `{ … }` als auch in `( … )`, was vorher ein
+ParseError war. Trace: 0 1 2 2 2 7 7.
+GRENZE (bewusst nicht abgedeckt): genau ein Ausdruck pro Block; Core-Op-Units und mehrzeilige
+Rumpfe brauchen weiterhin `_macro … _end`.

@@ -97,6 +97,8 @@ Default-Belegung wie v2 (`NIL`, `NIL_LIST`).
 
 §§3.1–3.6 aus v2 gelten unverändert im Mechanismus: reifizierte `_t`/`_nt` (kein Shadowing, kein Quoting-Sonderfall), Pattern-Konstruktoren mit `_end`, `_expr`/`_exprright` mit Integer-Präzedenz, nud/led emergent aus `pattern[0]`, flache Grammatik mit Typ als Bind-Guard, Slot-Präzedenz emergent aus der Position. Drei Präzisierungen:
 
+**Korrektur zu `slotPrec`:** folgt einem Slot direkt ein Terminal, parst er nicht bei `0` (so die v2-Spec), sondern beim **`loosest` floor** (−1). Regel-Präzedenzen sind konstruktionsbedingt nicht-negativ — der Tokenizer klassifiziert einen Chunk nur als Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_expr -1 …` lexed also gar nicht. Der `0`-Boden schloss damit willkürlich prec-0-Operatoren (`=`, `#jmp`) aus jedem terminal-gefolgten Slot aus: `( x = 1 )` war ein ParseError. Das Lockern ist gefahrlos, weil das folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet. Siehe decisions.md 0020.
+
 ### 3.1 Grammatik als persistente, versionierte Map
 
 Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit *Struktur-Sharing*: eine Änderung erzeugt in O(log r) eine neue Version, die den unveränderten Teil mit der alten teilt; alte Versionen bleiben gültig und ein Snapshot kostet O(1) (in OCaml ist `Map` ohnehin persistent). Jede `_expr`-Installation erzeugt Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache-Keys von §8.
@@ -168,7 +170,29 @@ verlassen, dass ein Dict-Key ein `exec` darauf überlebt — `AND_M` schreibt da
 Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Regel-Präzedenz
 (`slotPrec`, §2). Bei einer Statement-Regel mit prec 100 lässt das nichts mehr zu — der
 `else`-Zweig von `if` braucht deshalb weiterhin ein explizites `_macro … _end`. Das ist eine
-Eigenschaft von `slotPrec`, nicht von `_ntdefer`.
+Eigenschaft von `slotPrec`, nicht von `_ntdefer`. Folgt dem Slot dagegen ein **Terminal**, parst
+er beim `loosest` floor (§2) und nimmt auch Zuweisungen auf.
+
+### 3.4c Ausdrucks-Block `{ … }`
+
+Aus `_ntdefer` fällt ein Makro-**Literal** ab: der Slot bindet die Slice als Makro, und ein
+Regel-Makro, das zu genau diesem Slot-Key reduziert, hebt es in Ausdrucksposition — das
+makro-typisierte Gegenstück zu `IDENT_M` bei Klammern.
+
+```
+BLOCK_M = #nop
+BLOCKLIT_M = _macro BLOCK_M _end
+_expr 90 _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
+```
+
+`x = { a ++ }` legt ein Makro ab, `exec x` führt es aus — beliebig oft. Weil `}` als Terminal
+folgt, greift der `loosest` floor: `{ a = 1 + 1 }` ist gültig.
+
+`{ … }` ist aber **kein** allgemeiner Ersatz für `_macro … _end`. Drei unabhängige Grenzen:
+ein aufgeschobener Slot fasst genau **einen Ausdruck**; Core-Ops (`_print 100`) sind **Units**,
+keine Ausdrücke; und ein mehrzeiliges `{ … }` überlebt die **Segmentierung** nicht, die rein
+lexikalisch ist (§1.3) und `_macro`/`_pattern`/`_opt`/`_rep` als Block-Öffner fest kennt. Für
+Statement-Rümpfe bleibt `_macro … _end` die Form. Siehe decisions.md 0020.
 
 ### 3.5 Inline `_macro`/`_pattern` als Operand
 
