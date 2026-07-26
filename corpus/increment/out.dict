@@ -32,6 +32,7 @@ NIL : nil
 NIL_KEY : key = NIL
 NOT_M : macro#4 cap=v2
 OP : value = 1
+OPD : macro#2 cap=v1
 OR_M : macro#28 cap=v23
 POST_DEC_M : macro#20 cap=v2
 POST_INC_M : macro#19 cap=v2

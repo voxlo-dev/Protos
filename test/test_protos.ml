@@ -191,7 +191,7 @@ let cache_suite =
 
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
 
-let sl typ dst = PSlot { typ; dst; collect = false }
+let sl typ dst = PSlot { typ; dst; collect = false; defer = false }
 let mk ~prec ~right ~role ~head ~pattern : rule = { prec; right; role; head; pattern; macro = Nil }
 
 (* a small prelude-like grammar for parser tests *)
@@ -449,6 +449,27 @@ let t_rep_gating () =
   setup ();
   expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _nt E _end _end _t ] _end NOOP_M")
 
+(* `_ntdefer` forces the slot to TMacro regardless of the key's dict type, and marks it deferred. *)
+let t_ntdefer_build () =
+  fresh ();
+  ignore (eb "_store D 0"); (* value-typed key: the slot type must still come out TMacro *)
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "lazily" with
+  | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
+      Alcotest.(check bool) "slot is deferred" true s.defer;
+      Alcotest.(check bool) "deferred slot is macro-typed" true (s.typ = TMacro)
+  | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
+
+let t_ntdefer_gating () =
+  let setup () = fresh (); ignore (eb "_store D 0"); ignore (eb "NOOP_M = _macro _end") in
+  (* a led rule's lead slot is parsed before the rule is known — its extent is unrecoverable *)
+  setup ();
+  expect_build (fun () -> eb "_expr 30 _pattern _ntdefer D _t zz _end NOOP_M");
+  (* deferring inside _rep would break walk_rep's flat one-value-per-iteration contract *)
+  setup ();
+  expect_build (fun () -> eb "_expr 30 _pattern _t qq _rep _ntdefer D _end _t ww _end NOOP_M")
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "macro value" `Quick t_build_macro
@@ -460,6 +481,8 @@ let build_suite =
   ; Alcotest.test_case "opt terminal-led gating" `Quick t_opt_gating
   ; Alcotest.test_case "rep sub-pattern builds (PRep)" `Quick t_rep_build
   ; Alcotest.test_case "rep gating errors" `Quick t_rep_gating
+  ; Alcotest.test_case "ntdefer slot builds (TMacro + defer)" `Quick t_ntdefer_build
+  ; Alcotest.test_case "ntdefer gating errors" `Quick t_ntdefer_gating
   ]
 
 (* --- frame: stack, depth limit, unwind ------------------------------------- *)
@@ -692,6 +715,45 @@ let t_rep_comma () =
   run_comma "[ 7 , 8 , ]";
   Alcotest.(check string) "trailing comma tolerated" "list = [ 7 8 ]" (Oracle.value_str (memv "E"))
 
+(* `_ntdefer` at eval level: the slot binds a *macro* built from the consumed slice rather than
+   the slice's value, so the rule body decides whether to run it. `lazily X` never touches X;
+   `eagerly X` (plain `_nt`) does — and blows up on an undefined key, which is the contrast. *)
+let defer_prelude =
+  String.concat "\n"
+    [ "_store D 0"
+    ; "_store V 0"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M"
+    ; "_expr 30 _pattern _t eagerly _nt V _end NOOP_M"
+    ; ""
+    ]
+
+let run_defer extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let units, labels = Lex.segment (Lex.tokenize (defer_prelude ^ extra)) in
+  Eval.run_toplevel units labels
+
+let t_defer_binds_macro () =
+  run_defer "lazily UNDEFINED_KEY";
+  (* bound without ever dereferencing the operand: a plain _nt slot would have raised here *)
+  Alcotest.(check string) "deferred slot holds a macro" "macro"
+    (match memv "D" with Macro _ -> "macro" | v -> val_str v)
+
+let t_defer_not_evaluated () =
+  Alcotest.check_raises "a strict slot derefs (and fails) where a deferred one does not"
+    (RunError "UNDEFINED_KEY: undefined key")
+    (fun () -> run_defer "eagerly UNDEFINED_KEY")
+
+(* An explicit inline `_macro … _end` passes through a deferred slot untouched (no double wrap),
+   so a deferred slot accepts both the sugared and the explicit form. *)
+let t_defer_explicit_macro_passthrough () =
+  run_defer "lazily _macro 42 _end";
+  match memv "D" with
+  | Macro m -> Alcotest.(check string) "no extra _macro wrapper" "num" (
+      match m.toks with [ TNum _ ] -> "num" | _ -> "wrapped")
+  | v -> Alcotest.fail ("expected a macro, got " ^ val_str v)
+
 (* Inline `_macro` (P4): a bootstrap with `=` installed, so `M = _macro …` reaches the Pratt
    parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
 let inline_prelude =
@@ -747,6 +809,9 @@ let eval_suite =
   ; Alcotest.test_case "rep collects 1 element" `Quick t_rep_one
   ; Alcotest.test_case "rep empty list" `Quick t_rep_empty
   ; Alcotest.test_case "rep comma separator (optional)" `Quick t_rep_comma
+  ; Alcotest.test_case "ntdefer binds a macro, not a value" `Quick t_defer_binds_macro
+  ; Alcotest.test_case "strict slot evaluates (contrast)" `Quick t_defer_not_evaluated
+  ; Alcotest.test_case "ntdefer passes an explicit _macro through" `Quick t_defer_explicit_macro_passthrough
   ; Alcotest.test_case "inline macro RHS (no pre-binding)" `Quick t_inline_assign_rhs
   ; Alcotest.test_case "inline macro build-once identity" `Quick t_inline_build_once
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
@@ -818,7 +883,7 @@ let t_node_str () =
   Alcotest.(check string) "lit/key/rule node dump"
     "(rule + (lit 3) (key a))"
     (Oracle.node_str
-       (let s t = { typ = t; dst = "x"; collect = false } in
+       (let s t = { typ = t; dst = "x"; collect = false; defer = false } in
         NRule
           ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; macro = Nil }
           , [ BVal (s TValue, NLit (Val (Int 3))); BVal (s TValue, NKey "a") ] )))

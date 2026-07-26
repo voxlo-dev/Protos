@@ -64,7 +64,11 @@ and macro = {
   mutable parse : body option;       (* lazy body parse (§5), cache lives IN the value *)
 }
 
-and slot = { typ : ttag; dst : string; collect : bool }   (* collect: dead field, v4 *)
+(* [collect]: dead field, v4. [defer] (`_ntdefer`, §4.5): the slot is parsed normally — precedence
+   still decides its extent — but the consumed token slice is re-wrapped as an inline
+   `_macro … _end` instead of being evaluated, so the rule macro decides *if* and *how often* it
+   runs (short-circuit, loop conditions). A deferred slot therefore always has typ = TMacro. *)
+and slot = { typ : ttag; dst : string; collect : bool; defer : bool }
 
 and pelem =
   | PTerm of string

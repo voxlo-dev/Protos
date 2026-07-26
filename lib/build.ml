@@ -25,7 +25,7 @@ let type_of = function
 (* `_nt k` snapshots the slot type from the current dict type of k (§3.3, §7b). *)
 let nt_slot k =
   match Hashtbl.find_opt mem k with
-  | Some v -> { typ = type_of v; dst = k; collect = false }
+  | Some v -> { typ = type_of v; dst = k; collect = false; defer = false }
   | None -> raise (BuildError (Printf.sprintf "_nt %s: key is undefined; preload it in the prelude" k))
 
 (* --- cursor over a meta token stream --------------------------------------- *)
@@ -114,7 +114,7 @@ and build_pattern st =
 (* Read a pelem sequence up to its `_end`. `_opt`/`_rep` are `_end`-closed sub-patterns, read by
    recursion (each consumes its own `_end`), analogous to `_pattern … _end` — keeping `[`/`]`
    free as surface terminals. Gating (§ spec, LL(1)): `_opt` must be terminal-led; `_ntcollect`
-   only inside `_rep`; a plain `_nt` not inside `_rep`. `_rep` itself arrives in P3. *)
+   only inside `_rep`; a plain `_nt` (like `_ntdefer`) not inside `_rep`. *)
 and read_pelems st ~in_rep =
   let pels = ref [] and stop = ref false in
   while not !stop do
@@ -126,6 +126,12 @@ and read_pelems st ~in_rep =
         badv st;
         if in_rep then raise (BuildError "a plain _nt inside _rep must be _ntcollect");
         pels := PSlot (nt_slot (read_name st)) :: !pels
+    | Some (TWord "_ntdefer") ->
+        badv st;
+        if in_rep then raise (BuildError "_ntdefer inside _rep is out of scope");
+        (* a deferred slot always binds a synthesised macro, so its type is TMacro regardless of
+           the key's current dict type; [nt_slot] still enforces "preload the key" (§7b) *)
+        pels := PSlot { (nt_slot (read_name st)) with typ = TMacro; defer = true } :: !pels
     | Some (TWord "_ntcollect") ->
         badv st;
         if not in_rep then raise (BuildError "_ntcollect is only valid inside a _rep block");
@@ -180,7 +186,11 @@ and install_rule st ~right =
   let role, head =
     match pattern with
     | PTerm t :: _ -> (Nud, t)
-    | PSlot _ :: PTerm t :: _ -> (Led, t)
+    | PSlot s :: PTerm t :: _ ->
+        (* a led rule's lead slot is already parsed by [led_loop] before the rule is even known,
+           so its token extent is unrecoverable — it cannot be deferred *)
+        if s.defer then raise (BuildError "a led rule's leading slot cannot be _ntdefer");
+        (Led, t)
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
   Grammar.current :=

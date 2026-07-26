@@ -12,6 +12,44 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0019 — `_ntdefer`: a deferred slot is a re-wrapped inline `_macro`, not a new value type
+
+- **Status:** accepted · 2026-07-26 · sprint `patterns-inline`
+- **Context:** two features needed an operand that is *parsed* but not *evaluated*: short-circuit
+  `and`/`or` (the right operand must not run when the left already decides), and a `while`
+  condition that re-evaluates per iteration without the caller writing `_macro … _end` by hand.
+  Both were parked as "v4 `_ntdefer`". Three routes were on the table:
+  (a) capture the slot's raw tokens without parsing — rejected, a raw scan cannot know where a
+  trailing operand ends, so `a and b or c` would swallow `or c`;
+  (b) a new `Thunk of node` value — correct, but `value` is matched exhaustively across
+  `type_of`/`tag_ok`/`coerce`/`oracle`/arith (AGENTS.md forbids wildcards), so one variant ripples
+  through the whole interpreter;
+  (c) parse the slot normally, then re-wrap the *consumed token slice* as an inline `_macro … _end`.
+- **Decision:** (c). `_ntdefer K` marks the slot `defer = true` and forces `typ = TMacro`;
+  `Parse.walk` records `st.pos` around the ordinary `parse st sp`, then binds
+  `NBuild (_macro :: slice @ _end)` instead of the parsed node. Precedence is untouched — the real
+  parse still decides the extent — and the existing NBuild machinery (build-once memoisation,
+  the `_macro`-head type guard, `_exec`, `exec`, `coerce`, the oracle dump) carries the rest with
+  no new value type and no `eval.ml` change. An operand that is *already* an explicit inline
+  `_macro … _end` passes through unwrapped, so a deferred slot accepts both forms and the previous
+  `while _macro … _end do …` spelling keeps working.
+- **Consequences:**
+  - `and`/`or` become short-circuit; the prelude binds the right operand to a macro-typed key
+    `OPD` and reads it as `ACC = exec OPD`. Reading the result *after* activation is what makes it
+    nesting-safe: the deferred body may clobber `ACC`/`OP`/`OPD` freely.
+  - The §6.3 aliasing invariant is deliberately widened: a deferred slot's expression runs *after*
+    all sibling slots are already written to the dict (and possibly many times), so it observes
+    them bound. A rule macro must therefore read each deferred slot exactly once, and never rely on
+    a dict key surviving across an `exec` of one.
+  - Two gates, both `BuildError`: a led rule's *leading* slot cannot be deferred (it is parsed by
+    `led_loop` before the rule is known, so its extent is unrecoverable), and `_ntdefer` is
+    rejected inside `_rep` (it would break `walk_rep`'s flat one-value-per-iteration contract).
+  - **Known limitation:** a deferred slot that is the *last* pelem of a high-precedence rule parses
+    at that rule's precedence (`Grammar.slot_prec`), so e.g. the trailing `else` branch of the
+    prec-100 `if` rule cannot take a bare expression — it still needs `_macro … _end`. Deferring
+    `if`/`then`/`else` is therefore left out of this change; making statement-level trailing slots
+    parse loosely is a separate decision about `slot_prec`, not about `_ntdefer`.
+
 ## 0018 — Capturing a macro's result via a surface `exec` operator, not a core change
 
 - **Status:** accepted · 2026-07-22 · sprint `patterns-inline`

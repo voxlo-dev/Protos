@@ -79,7 +79,10 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
   `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
 - **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`/`ULabel`, ADR 0011).
   The nud for `_macro`/`_pattern` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) —
-  built once and memoised on first `eval_node` reach, not at parse time.
+  built once and memoised on first `eval_node` reach, not at parse time. An `_ntdefer` slot reuses
+  exactly that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic
+  inline `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator
+  change.
 - **Depends on:** `lex.ml`, `grammar.ml`.
 
 ### Frames & activation

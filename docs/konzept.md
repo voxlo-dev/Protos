@@ -134,6 +134,42 @@ statt einer festen Kindliste eine **binding**-Liste pro Slot: `BVal` (normal/pre
 (abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect` (ein
 `_ntcollect`-Slot → `eval` bindet die coerced Elementliste als `VList`).
 
+### 3.4b Aufgeschobene Slots (`_ntdefer`)
+
+`_ntdefer <key>` bindet einen Slot **geparst, aber unausgewertet**: der Slot wird ganz normal
+geparst — die Präzedenz bestimmt also wie sonst seine Ausdehnung — aber statt des Ergebnisses
+bindet der Parser die konsumierte Token-Slice als synthetisches `_macro … _end` (ADR 0019). Der
+Slot ist damit immer makro-typisiert, und das Regel-Makro entscheidet, **ob** und **wie oft** der
+Operand läuft. Ein bereits explizit geschriebenes `_macro … _end` wird unverändert
+durchgereicht — ein `_ntdefer`-Slot nimmt also beide Schreibweisen.
+
+Zwei Konstrukte, die ohne ihn nicht ausdrückbar waren:
+
+```
+_expr 31 _pattern _nt ACC _t and _ntdefer OPD _end   AND_M   ; ACC falsch -> OPD läuft nie
+_expr 100 _pattern _t while _ntdefer COND _t do _nt BODY _end   WHILE_M   ; COND pro Iteration neu
+```
+
+`a and b or c` gruppiert dabei weiter korrekt als `(a and b) or c`: der aufgeschobene Slot parst
+bei Regel-Präzedenz 31, `or` (30) bindet ihn also nicht mehr ein. Genau das kann ein roher
+Token-Scan nicht leisten — deshalb wird geparst und erst *danach* verpackt.
+
+Gating (beide `BuildError`): der **führende** Slot einer led-Regel kann nicht aufgeschoben werden
+(er wird vom Pratt-Loop geparst, bevor die Regel überhaupt feststeht — seine Ausdehnung ist nicht
+rekonstruierbar), und `_ntdefer` ist innerhalb `_rep` verboten (bräche den flachen
+Ein-Wert-pro-Iteration-Vertrag von §3.4).
+
+Preis: die §4.1-Aliasing-Reihenfolge wird bewusst aufgeweicht. Ein aufgeschobener Ausdruck läuft
+*nach* dem Binden aller Geschwister-Slots (und ggf. mehrfach), sieht sie also gebunden. Ein
+Regel-Makro muss einen `_ntdefer`-Slot deshalb **genau einmal** lesen und darf sich nicht darauf
+verlassen, dass ein Dict-Key ein `exec` darauf überlebt — `AND_M` schreibt daher
+`ACC = exec OPD` und liest das Ergebnis erst *nach* der Aktivierung.
+
+Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Regel-Präzedenz
+(`slotPrec`, §2). Bei einer Statement-Regel mit prec 100 lässt das nichts mehr zu — der
+`else`-Zweig von `if` braucht deshalb weiterhin ein explizites `_macro … _end`. Das ist eine
+Eigenschaft von `slotPrec`, nicht von `_ntdefer`.
+
 ### 3.5 Inline `_macro`/`_pattern` als Operand
 
 Ein `_macro`/`_pattern` konnte bisher nicht direkt als Operand/Zuweisungs-RHS stehen — Bauen ist
@@ -368,7 +404,7 @@ Das Zurückschreiben geschieht **sofort** bei Auswertung des Teilbaums (Post-Ord
 nicht deferred bis zu einem sequence-point wie in C. Beobachtbar bei Mehrfachreferenz:
 `a++ * a` mit `a=5` liefert `5 * 6 = 30` (das zweite `a` liest bereits den erhöhten Wert), nicht
 `25`. Das ist bewusst gewählt (wohldefiniert statt C-UB) und **unabhängig** von `_ntdefer`
-(v4, short-circuit): `_ntdefer` verzögert Operanden-*Reads*, hier geht es um Write-Ordering.
+(§3.4b): `_ntdefer` verzögert Operanden-*Reads*, hier geht es um Write-Ordering.
 Siehe decisions.md 0017.
 
 `exec` hebt das **Ergebnis-Register eines Makros in Ausdrucksposition** — so wird ein

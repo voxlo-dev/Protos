@@ -83,7 +83,9 @@ and walk st r pels acc =
   | PSlot slot :: rest ->
       let next_is_term = match rest with PTerm _ :: _ | POpt _ :: _ -> true | _ -> false in
       let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term in
+      let start = st.pos in
       let node = parse st sp in
+      let node = if slot.defer then defer_wrap st start node else node in
       guard slot node;
       walk st r rest (BVal (slot, node) :: acc)
   | POpt sub :: rest ->
@@ -93,6 +95,18 @@ and walk st r pels acc =
         | PTerm t :: _ -> t
         | _ -> raise (ParseError "_rep must be followed by a stop terminal") in
       walk st r rest (List.rev_append (walk_rep st r sub ~stop) acc)
+
+(* `_ntdefer` (§4.5): the slot was parsed normally — so precedence, not a raw token scan, decided
+   its extent — but the resulting node is discarded and the consumed slice [start, st.pos) is
+   re-wrapped as an inline `_macro … _end`. The existing NBuild machinery then builds it once
+   (memoised, §7c) and the rule macro `_exec`s it when and as often as it likes. An explicit
+   inline `_macro … _end` passes through untouched, so a deferred slot accepts both forms. *)
+and defer_wrap st start node =
+  match node with
+  | NBuild (TWord "_macro" :: _, _) -> node
+  | NLit _ | NKey _ | NRule _ | NBuild _ ->
+      let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
+      NBuild ((TWord "_macro" :: slice) @ [ TWord "_end" ], ref None)
 
 (* An `_opt[ t … ]` sub-pattern (build_pattern guarantees it is terminal-led). Enter iff the next
    token is the lead terminal [t]; then bind its inner slots as normal. Absent → each inner slot

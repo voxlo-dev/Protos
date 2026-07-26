@@ -2,8 +2,7 @@
 ; Prelude v3
 ; Konventionen: interne Keys GROSS, Makros X_M, Labels X_L,
 ; custom Instructions #inst. Kommentar ausschliesslich `;`.
-; and/or sind STRIKT (beide Operanden werden evaluiert) —
-; short-circuit braucht _ntdefer (v4).
+; and/or sind SHORT-CIRCUIT (rechter Operand via _ntdefer, ADR 0019).
 ;
 ; SCHICHTUNG (wichtig): Makros frieren die Grammatik zum
 ; DEFINITIONSzeitpunkt ein (§5.1 capture-at-definition). Ein
@@ -33,6 +32,11 @@ TEMP = 0
 
 ; --- NOP ----------------------------------------------------
 #nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
+
+; --- Deferred-Slot-Key (_ntdefer) ---------------------------
+; OPD haelt den AUFGESCHOBENEN rechten Operanden von and/or als Makro (§4.5).
+; Muss makro-typisiert vorbelegt sein, damit _nt/_ntdefer den Key aufloesen kann.
+OPD = #nop
 
 ; --- Makro-als-Ausdruck (exec) ------------------------------
 ; Hebt das Ergebnis-Register eines Makros in Ausdrucksposition — analog dazu, wie
@@ -162,11 +166,16 @@ _expr 50   _pattern _nt ACC _t >   _nt OP _end   GT_M
 _expr 50   _pattern _nt ACC _t <=  _nt OP _end   LE_M
 _expr 50   _pattern _nt ACC _t >=  _nt OP _end   GE_M
 
-; --- Logik: Makros (kanonisierend, strikt; brauchen nur `=`) -
-; arbeiten auf beliebigen Werten (nonzero = wahr), Ergebnis kanonisch 0/1
+; --- Logik: Makros (kanonisierend, SHORT-CIRCUIT; brauchen `=` und `exec`) -
+; arbeiten auf beliebigen Werten (nonzero = wahr), Ergebnis kanonisch 0/1.
+; Der rechte Operand kommt via _ntdefer als Makro in OPD an und wird NUR dann
+; ausgefuehrt, wenn der linke das Ergebnis noch offen laesst (ADR 0019).
+; `ACC = exec OPD` liest den Rueckgabewert NACH der Aktivierung — dass das Makro
+; dabei ACC/OP/OPD selbst klobbert, ist deshalb egal (verschachtelungsfest).
 AND_M = _macro
+    _brz ACC FALSE_L                ; links falsch -> OPD wird nie ausgewertet
+    ACC = exec OPD
     _brz ACC FALSE_L
-    _brz OP  FALSE_L
     ACC = true
     _brz ZERO END_L
     _label FALSE_L
@@ -175,10 +184,11 @@ AND_M = _macro
 _end
 OR_M = _macro
     _brz ACC TRYOP_L
-    ACC = true
+    ACC = true                      ; links wahr -> OPD wird nie ausgewertet
     _brz ZERO END_L
     _label TRYOP_L
-    _brz OP FALSE_L
+    ACC = exec OPD
+    _brz ACC FALSE_L
     ACC = true
     _brz ZERO END_L
     _label FALSE_L
@@ -187,9 +197,9 @@ OR_M = _macro
 _end
 
 ; --- Logik-Regeln (32 not 31 and 30 or) ---------------------
-_expr 32   _pattern _t not _nt ACC _end          NOT_M
-_expr 31   _pattern _nt ACC _t and _nt OP _end   AND_M
-_expr 30   _pattern _nt ACC _t or  _nt OP _end   OR_M
+_expr 32   _pattern _t not _nt ACC _end             NOT_M
+_expr 31   _pattern _nt ACC _t and _ntdefer OPD _end   AND_M
+_expr 30   _pattern _nt ACC _t or  _ntdefer OPD _end   OR_M
 
 ; --- Conditionals -------------------------------------------------------------
 ; EINE if-Regel deckt beide Formen ab (Quirk 1 aufgeloest): der else-Zweig ist ein
@@ -224,8 +234,11 @@ _expr 100 _pattern
     _end 
 _end IFELSE_M
 
-_expr 100 _pattern 
-    _t while _nt WHILEEXPR_M _t do _nt IF_M 
+; Die Bedingung ist ein _ntdefer-Slot: `while i < 10 do …` schreibt sie nackt hin, der
+; Parser wickelt die konsumierte Slice in ein `_macro … _end` (ADR 0019) — WHILE_M exect
+; sie so pro Iteration neu. Ein explizites `_macro … _end` wird unveraendert durchgereicht.
+_expr 100 _pattern
+    _t while _ntdefer WHILEEXPR_M _t do _nt IF_M
 _end WHILE_M
 
 ; --- Listen-Literal ------------------------------------------------------------
