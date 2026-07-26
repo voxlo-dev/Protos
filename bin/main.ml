@@ -26,8 +26,10 @@ let write_file path s =
   let oc = open_out_bin path in
   Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
 
-(* newline-agnostic comparison: corpus files may be checked out CRLF on Windows (§ dev.md) *)
-let norm s = String.concat "\n" (String.split_on_char '\r' s |> List.filter (fun x -> x <> "")) |> String.trim
+(* newline-agnostic comparison: corpus files may be checked out CRLF on Windows (§ dev.md).
+   Drop every '\r' and keep the '\n' structure — the earlier split/concat form *inserted* a
+   newline per '\r' instead of removing it, so any multi-line CRLF file compared unequal. *)
+let norm s = String.split_on_char '\r' s |> String.concat "" |> String.trim
 let same a b = String.equal (norm a) (norm b)
 
 (* --- per-run flags --------------------------------------------------------- *)

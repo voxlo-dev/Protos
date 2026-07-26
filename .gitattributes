@@ -1,0 +1,9 @@
+# Keep the working tree on LF. Without this, autocrlf rewrites every text file on a branch
+# switch, which churns the corpus and the prelude for no reason. The corpus runner normalises
+# line endings anyway (bin/main.ml `norm`), but stable diffs matter more.
+* text=auto eol=lf
+
+# Corpus fixtures and the prelude are compared/parsed as text — pin them explicitly so a
+# future attribute change cannot silently flip them.
+corpus/** text eol=lf
+prelude/*.txt text eol=lf
