@@ -1,6 +1,6 @@
 # Spec — Strukturierter Kontrollfluss (`_whilenz`/`_whilelz`)
 
-Date: 2026-07-27 · Status: draft · Plan: `artefacts/structured-control/sprint-plan.md`
+Date: 2026-07-27 · Status: done · Plan: `artefacts/structured-control/sprint-plan.md`
 
 Sprint-weiter Spec (ein Spec für den ganzen Sprint, auf Wunsch). Entscheidungsgrundlage:
 `docs/decisions.md` ADR **0024–0028**. Referenz-Entwurf: `prelude/prelude_whilez.txt`
@@ -129,29 +129,32 @@ Das Projekt hat kein `behaviour.md` — `docs/konzept.md` füllt die Rolle. Die 
 
 ## Acceptance criteria
 
-- [ ] `_label`, `_brz`, `_brlz`, `#jmp`, `--test-lbl` existieren nirgends mehr in `lib/`, `bin/`,
+- [x] `_label`, `_brz`, `_brlz`, `#jmp`, `--test-lbl` existieren nirgends mehr in `lib/`, `bin/`,
       `prelude/`, `corpus/`
-- [ ] `Lbl`, `TLbl`, `ULabel`, `body.labels`, `frame.ip`, `Frame.Unwind`, `Frame.unwind_to` sind
+- [x] `Lbl`, `TLbl`, `ULabel`, `body.labels`, `frame.ip`, `Frame.Unwind`, `Frame.unwind_to` sind
       entfernt; `types.ml` bleibt wildcard-frei (Projekt-Codestyle)
-- [ ] `_whilenz k m` führt `m` 0-mal aus, wenn `k = 0`; n-mal, wenn der Rumpf `k` nach n
+- [x] `_whilenz k m` führt `m` 0-mal aus, wenn `k = 0`; n-mal, wenn der Rumpf `k` nach n
       Iterationen auf 0 setzt
-- [ ] `_whilelz k m` läuft bei `k < 0`, nicht bei `k = 0` und nicht bei `k > 0`
-- [ ] Ein Rumpf, der den Bedingungs-Key setzt, beendet die Schleife sofort nach der laufenden
+- [x] `_whilelz k m` läuft bei `k < 0`, nicht bei `k = 0` und nicht bei `k > 0`
+- [x] Ein Rumpf, der den Bedingungs-Key setzt, beendet die Schleife sofort nach der laufenden
       Iteration (`break`-Idiom)
-- [ ] Verschachtelte Schleifen laufen unabhängig; die innere beendet die äußere nicht
-- [ ] Nicht-numerischer Bedingungs-Key → `RunError`
-- [ ] Rekursion bleibt ausdrückbar: `corpus/recursion` liefert unverändert `3,2,1,0`
-- [ ] `corpus/while-loop` liefert unveränderte Ausgabe gegenüber `main`
-- [ ] Alle Oberflächen-Korpusfälle (`arith-precedence`, `assign-chain`, `canonicalize`,
+- [x] Verschachtelte Schleifen laufen unabhängig; die innere beendet die äußere nicht
+- [x] Nicht-numerischer Bedingungs-Key → `RunError`
+- [x] Rekursion bleibt ausdrückbar: `corpus/recursion` liefert unverändert `3,2,1,0`
+- [x] `corpus/while-loop` liefert unveränderte Ausgabe gegenüber `main`
+- [x] Alle Oberflächen-Korpusfälle (`arith-precedence`, `assign-chain`, `canonicalize`,
       `comma-list`, `compare-matrix`, `cond-inline`, `exec-macro`, `expr-block`, `increment`,
       `list-literal`, `macro-result`, `neg-prefix`, `paren`, `short-circuit`, `stmt-sequence*`,
       `depth-limit`) liefern unveränderte Ausgabe
-- [ ] `dune test` grün (Unit-Suite + Korpus)
+- [x] `dune test` grün (Unit-Suite + Korpus)
 
 ## Open questions
 
-1. **`prelude_whilez.txt` Z. 115 (`ISNEG_M`):** `_whilelz ACC _whilez ACC _macro …` — zwei
-   Schleifenköpfe auf einem Rumpf, so nicht gültig. P2 muss `ISNEG_M` korrekt neu formulieren
-   (Zielsemantik: `ACC <- (ACC < 0)`, kanonisch 0/1) und die Fassung im Bericht festhalten.
-2. **`lib/cache.ml`:** wird in P1 als lebend oder tot festgestellt. Fällt er weg, ist das ein
-   Architektur-Delta für den Docs-Schritt (und ggf. eine ADR).
+1. **`prelude_whilez.txt` Z. 115 (`ISNEG_M`):** ✅ gelöst in P2 — `ISNEG_M` nutzt jetzt
+   `_whilelz`s eigene Testrichtung mit dem Einmal-Schleifen-Break, spiegelbildlich zu `ISZERO_M`.
+2. **`lib/cache.ml`:** ✅ als tot festgestellt und in P1 gelöscht → ADR 0030.
+
+Zusätzlich während der Umsetzung entstanden und entschieden:
+
+3. **Inline-Makro als Core-Operand:** `_whilenz K _macro … _end` war mit dem bestehenden
+   `arg`-Typ nicht darstellbar. Neue Variante `AMacro` → ADR 0029.

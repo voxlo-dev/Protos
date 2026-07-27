@@ -12,6 +12,47 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0030 — The top-level unit cache is dead code and is removed
+
+- **Status:** accepted · 2026-07-27 · sprint `structured-control`
+- **Context:** `lib/cache.ml` held a `(unit index → gv × unit_parse)` cache for frame 0. Its whole
+  purpose was the backward jump (konzept §6.3): re-reaching a unit re-parsed it only if the grammar
+  version had moved on since. Macro bodies never used it — their parse lives in `macro.parse` and
+  never invalidates (§5.2).
+- **Decision:** delete the module. With 0024–0027 there is no backward jump, so every top-level unit
+  is reached exactly once and `Cache.find` can never hit. The driver now parses each unit with the
+  grammar current at that point and evaluates it immediately.
+- **Consequences:**
+  - `corpus/jump-backward-over-expr` (the case that exercised the re-parse path) is deleted rather
+    than migrated — the path it covered no longer exists.
+  - "Unit *i* parses under the grammar unit *i−1* installed" is still the load-bearing property and
+    is still observable via `--parse-dump` (`Eval.parse_log` keeps the gv column).
+  - If lazy segmentation (0028) ever reintroduces re-reachable units, this comes back as a new
+    decision, not as a revert.
+
+## 0029 — A core operand may be an inline `_macro … _end` (`AMacro`)
+
+- **Status:** accepted · 2026-07-27 · sprint `structured-control`
+- **Context:** `_whilenz`/`_whilelz` (0024) take a macro as their second operand, and the prelude
+  writes that body inline: `_whilenz K _macro … _end`. But `arg` only had `AName`/`ADeref`/`ALit` —
+  a `UCore` operand could not hold a macro at all. That is why `_store`/`_delete` carrying a meta
+  block are routed to `UMeta` instead (ADR 0011).
+- **Decision:** add a fourth operand form, `AMacro of tok list * value option ref`. `parse_core`
+  captures the balanced block as a raw slice; `arg_value` builds it via `Build.build_one` on first
+  evaluation and memoises it — the same build-once contract as `NBuild` in expression position
+  (ADR 0010).
+- **Consequences:**
+  - A loop body keeps **one** identity across all iterations. Binding it to a key instead
+    (`BODY = _macro … _end` before the loop) would allocate a fresh `body_id` on every execution of
+    the enclosing macro and clobber that key under nesting — which is why this is a core change and
+    not a prelude idiom.
+  - `_exec` accepts the inline form too, for free.
+  - Routing these units to `UMeta` (the `_store` precedent) was rejected: `eval_build` lives in
+    `build.ml`, which `eval.ml` depends on, so a loop implemented there would invert the module
+    dependency.
+  - `corpus/inline-loop` now pins the build-once property through a loop body rather than through a
+    backward jump.
+
 ## 0028 — Removing forward jumps unlocks lazy segmentation (follow-up sprint)
 
 - **Status:** proposed · 2026-07-27 · sprint `structured-control`

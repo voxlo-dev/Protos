@@ -10,7 +10,7 @@ Wesentliche Änderungen gegenüber v2:
 - **Zwei-Tier-Architektur (immediate/deferred) aufgelöst.** Alles führt sofort aus; Verzögerung existiert nur noch als *Wert* (unausgewerteter Makro-Rumpf). Die tragende Unterscheidung ist jetzt **Definition vs. Aktivierung**.
 - **Makros first-class** mit **Grammatik-Capture an der Definitionsstelle** (Closure-Semantik über der Grammatik). `_exec` ist Aktivierung (Frame-Push), kein Buffer-Splice mehr.
 - **Three-Address-Emission und gensym-Result-Temps entfallen.** Reduktion = Post-Order-Evaluation, Ergebnisse fließen auf dem Interpreter-Stack. Slot-Keys bleiben reines Scratch; die Aliasing-Invariante aus v2 §4.3 überlebt in einfacherer Form.
-- **Label-Sealing (v2 §5.4) ersetzt** durch Frame-lokale Labeltabellen; computed jumps tragen Rumpf-Identität und dürfen den Stack entrollen (§6).
+- **Label-Sealing (v2 §5.4) entfällt** — es gibt keine Labels und keine Sprünge mehr; Kontrollfluss sind zwei strukturierte Schleifen (§6, ADR 0024–0027).
 - **`B`/`D`-Namensraumtrennung der Spec entfällt.** Ohne Phasentrennung gibt es genau ein Dict; abstrakte Werte sind gewöhnliche Dict-Werte.
 - **`_get`** (Pointer-Operandenform, aus dem Prototyp-Sprint) aktiviert den `key`-Typ; Zuweisung schreibt durch echte Variablen.
 - **Direction B** (grammatikbewusste Rümpfe, verschachteltes `_exec`, abgeschwächtes Sealing) ist damit nicht nur zurückgeführt, sondern verallgemeinert: der Sonderfall wird zum Normalfall.
@@ -22,7 +22,7 @@ Wesentliche Änderungen gegenüber v2:
 
 ### 1.1 Zustandsmodell: Dict + Frame-Stack
 
-Ein globales Dictionary `mem: key → value` bleibt der **einzige Datenzustand**. Neu und unvermeidlich für echte Makro-Rekursion: ein **Callstack aus Aktivierungsrahmen** (*Frame* = ein Eintrag pro laufender Makro-Aktivierung bzw. für das Top-Level; hält Instruktionszeiger, Labeltabelle, Result-Register). Der Stack ist **Kontrollzustand des Interpreters**, nicht adressierbar, nicht im Dict sichtbar — die v2-Aussage „sämtlicher Zustand lebt im Dict" wird präzisiert zu: sämtlicher *Programm*zustand lebt im Dict; Kontrollzustand lebt im Stack. Frames tragen bewusst **keine lokalen Variablen** — Kommunikation zwischen Rümpfen läuft weiterhin ausschließlich über das Dict.
+Ein globales Dictionary `mem: key → value` bleibt der **einzige Datenzustand**. Neu und unvermeidlich für echte Makro-Rekursion: ein **Callstack aus Aktivierungsrahmen** (*Frame* = ein Eintrag pro laufender Makro-Aktivierung bzw. für das Top-Level; hält Rumpf-Identität und Result-Register). Der Stack ist **Kontrollzustand des Interpreters**, nicht adressierbar, nicht im Dict sichtbar — die v2-Aussage „sämtlicher Zustand lebt im Dict" wird präzisiert zu: sämtlicher *Programm*zustand lebt im Dict; Kontrollzustand lebt im Stack. Frames tragen bewusst **keine lokalen Variablen** — Kommunikation zwischen Rümpfen läuft weiterhin ausschließlich über das Dict.
 
 ### 1.2 Ausführungsmodell in einem Satz
 
@@ -38,7 +38,7 @@ Der Forth-Outer-Interpreter-Loop. „Compile" und „Run" verschmelzen pro Unit;
 
 Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` automatisch `value`; Vorzeichen via NEG-Regel; Kommentar `;` bis Zeilenende. Die lexikalische Schicht liegt unterhalb der Maschine und ist nicht bootstrappbar (harte Grenze, wie v2 §1.3).
 
-Neu: weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert. Ein **Pre-Scan** über den Tokenstrom bestimmt (a) Unit-Grenzen — Newline ist Separator bei leerer `_end`-Bilanz, die Bilanz ist rein lexikalisch zählbar — und (b) die **Top-Level-Labeltabelle**: Units mit Kopf-Token `_label` sind ohne Grammatik erkennbar. Damit sind Top-Level-Forward-Sprünge auflösbar, ohne übersprungene Units zu parsen.
+Neu: weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert. Ein **Pre-Scan** über den Tokenstrom bestimmt die Unit-Grenzen — Newline ist Separator bei leerer `_end`-Bilanz, die Bilanz ist rein lexikalisch zählbar. Das Ergebnis ist eine reine **Sequenz**; seit ADR 0027 gibt es weder Labels noch Sprungziele, die der Scan auflösen müsste (§6.3).
 
 ### 1.4 Core-Instruktionen
 
@@ -50,10 +50,9 @@ _delete <key>                       löscht key
 Arithmetik (reduzierend, ergeben <value>)
 _add _addf _sub _subf _mul _mulf _div _divf _mod _and _or _xor
 
-Branching
-_label <key>                        Frame-lokales Label an aktueller Position
-_brz   <key> <ziel>                 branch wenn key == 0   (<ziel>: Name oder Lbl, §6)
-_brlz  <key> <ziel>                 branch wenn key < 0
+Kontrollfluss (strukturiert, §6)
+_whilenz <key> <makro>              wiederhole makro solange key != 0
+_whilelz <key> <makro>              wiederhole makro solange key <  0
 
 Aktivierung
 _exec  <key>                        aktiviert das Makro in key (§5.3)
@@ -63,13 +62,15 @@ _print <any>
 _read  <key>
 ```
 
+Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` (ADR 0029) — der Rumpf wird also normalerweise direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über alle Iterationen (ADR 0010).
+
 **Feste Arität** bleibt die Invariante für separatorfreie Segmentierung. Meta-Instruktionen variabler Länge (`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
 
 **`_get <key>` — Operandenform, kein Opcode** (aus dem Prototyp übernommen): in jeder Argumentposition verwendbar, zählt als *ein* Argument (Arität gewahrt). Als Store-Ziel: ein Deref (`mem[X]` ist der Zielkey). In Wertposition: zwei Derefs (`mem[mem[X]]`). Realisiert den `key`-Pointer-Typ (§2).
 
 ### 1.5 Turing-Vollständigkeit
 
-Unverändert über 2-Counter-Minsky-Maschine (zwei Dict-Keys, `_add`/`_sub`, `_brz`). Die Interpretations-Umstellung ändert daran nichts.
+Unverändert über 2-Counter-Minsky-Maschine (zwei Dict-Keys, `_add`/`_sub`, `_whilenz`). Weder die Interpretations-Umstellung noch der Wechsel von Sprüngen zu strukturierten Schleifen ändert daran etwas: eine Zähler-Schleife ist genau das, was die Konstruktion braucht.
 
 ---
 
@@ -97,7 +98,7 @@ Default-Belegung wie v2 (`NIL`, `NIL_LIST`).
 
 §§3.1–3.6 aus v2 gelten unverändert im Mechanismus: reifizierte `_t`/`_nt` (kein Shadowing, kein Quoting-Sonderfall), Pattern-Konstruktoren mit `_end`, `_expr`/`_exprright` mit Integer-Präzedenz, nud/led emergent aus `pattern[0]`, flache Grammatik mit Typ als Bind-Guard, Slot-Präzedenz emergent aus der Position. Drei Präzisierungen:
 
-**Korrektur zu `slotPrec`:** folgt einem Slot direkt ein Terminal, parst er nicht bei `0` (so die v2-Spec), sondern beim **`loosest` floor** (−1). Regel-Präzedenzen sind konstruktionsbedingt nicht-negativ — der Tokenizer klassifiziert einen Chunk nur als Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_expr -1 …` lexed also gar nicht. Der `0`-Boden schloss damit willkürlich prec-0-Operatoren (`=`, `#jmp`) aus jedem terminal-gefolgten Slot aus: `( x = 1 )` war ein ParseError. Das Lockern ist gefahrlos, weil das folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet. Siehe decisions.md 0020.
+**Korrektur zu `slotPrec`:** folgt einem Slot direkt ein Terminal, parst er nicht bei `0` (so die v2-Spec), sondern beim **`loosest` floor** (−1). Regel-Präzedenzen sind konstruktionsbedingt nicht-negativ — der Tokenizer klassifiziert einen Chunk nur als Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_expr -1 …` lexed also gar nicht. Der `0`-Boden schloss damit willkürlich die losesten Operatoren aus jedem terminal-gefolgten Slot aus: `( x = 1 )` war ein ParseError. Das Lockern ist gefahrlos, weil das folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet. Siehe decisions.md 0020.
 
 ### 3.1 Grammatik als persistente, versionierte Map
 
@@ -197,10 +198,10 @@ Statement-Rümpfe bleibt `_macro … _end` die Form. Siehe decisions.md 0020.
 ### 3.4d Statement-Trenner `:`
 
 EOL ist in Protos nicht das Ende eines *Ausdrucks*, sondern die **Instruktionsgrenze**: die
-Unit-Folge ist der Instruktionsstrom, `_label` trägt einen **Unit-Index** ein, und `_brz`/`#jmp`
-setzen den Instruction Pointer auf genau diesen Index. EOL als Terminator zu entfernen würde
-jede Datei zu einer einzigen Unit machen und damit sämtliche Sprungziele auflösen — die
-rein lexikalische Segmentierung (§1.3) trägt den Kontrollfluss.
+Unit-Folge ist der Instruktionsstrom, und eine Unit ist die kleinste Einheit, die geparst und
+ausgewertet wird. EOL als Terminator zu entfernen würde jede Datei zu einer einzigen Unit machen.
+(Bis ADR 0027 kam ein zweites Argument dazu — Sprungziele waren Unit-Indizes. Das ist entfallen;
+ob EOL deshalb lockerbar wird, hängt an der lazy Segmentierung, ADR 0028.)
 
 Ein Trenner *innerhalb* einer Unit ist davon unberührt und als Regel definierbar:
 
@@ -215,7 +216,8 @@ Zwei Eigenschaften sind erzwungen, nicht gewählt. **Infix, nicht postfix:** ein
 (`_nt STMT _t :`) endet nach dem `:`; `led_loop` sieht dann eine nud-Regel, bricht die Faltung ab,
 und `parse_expr` meldet Resttokens — Verkettung ist so unmöglich. **Präzedenz 0:** der Trenner muss
 loser binden als alles andere, sonst wird er in den Operanden der umgebenden Regel gezogen. Deshalb
-sind `=` und `#jmp` in der Prelude auf 10 gerückt; läge `=` weiter auf 0, parste es seinen rechten
+ist `=` in der Prelude auf 10 gerückt (`#jmp` gab es damals noch, es ist mit ADR 0027 entfallen);
+läge `=` weiter auf 0, parste es seinen rechten
 Slot beim `loosest` floor und läse `x = ( 1 : … )`.
 
 Der Gewinn liegt dort, wo kein Newline hinkann — vor allem in `{ … }` (§3.4c), dessen Slice aus
@@ -289,7 +291,7 @@ Das ist die lvalue/rvalue-Unterscheidung, realisiert im vorhandenen Typ-Guard-Me
 
 ### 5.1 Definition: Tokenliste + Grammatik-Capture
 
-`_macro … _end` erzeugt einen Wert aus (a) dem **rohen, unausgewerteten** Token-Rumpf und (b) der **aktuellen Grammatik-Version** (O(1)-Snapshot der persistenten Map). Für einen Rumpf gilt damit *die Grammatik der Definitionsstelle* — Closure-Semantik, das Analogon zu lexikalischem Scoping, nur über der Grammatik statt über Variablen. Rümpfe sind voll grammatikbewusst (Direction B als Normalfall): `=`, Arithmetik, `#jmp`, Makro-Aufrufe, alles was die Capture-Version kennt.
+`_macro … _end` erzeugt einen Wert aus (a) dem **rohen, unausgewerteten** Token-Rumpf und (b) der **aktuellen Grammatik-Version** (O(1)-Snapshot der persistenten Map). Für einen Rumpf gilt damit *die Grammatik der Definitionsstelle* — Closure-Semantik, das Analogon zu lexikalischem Scoping, nur über der Grammatik statt über Variablen. Rümpfe sind voll grammatikbewusst (Direction B als Normalfall): `=`, Arithmetik, Makro-Aufrufe, alles was die Capture-Version kennt.
 
 Zwei Parse-Regimes, beide prinzipiell begründet:
 
@@ -323,29 +325,46 @@ Slot-Keys sind global und Scratch per Post-Order-Disziplin (§4.2) — das ist K
 
 ---
 
-## 6. Labels und Sprünge
+## 6. Kontrollfluss
 
-### 6.1 Statische Branches: Frame-lokal, by name
+### 6.1 Zwei strukturierte Schleifen, sonst nichts
 
-Jeder Frame hat eine Labeltabelle: Top-Level aus dem Pre-Scan (§1.3), Makro-Frames aus dem Rumpf-Parse (§5.2), memoisiert. `_brz/_brlz <name>` lösen **ausschließlich lokal** auf; Fehltreffer = Laufzeitfehler. Kein Raussprung, kein Reinsprung, keine Duplikate zwischen Aktivierungen — was v2-Sealing per gensym-Namensmanipulation erzwang, liefert das Frame-Scoping strukturell. Rekursion bekommt Label-Isolation gratis: die Tabelle ist pro Rumpf identisch (cachebar), nur die Frame-Zuordnung ist pro Aktivierung.
-
-### 6.2 Computed Jumps: `lbl`-Werte, dürfen entrollen
-
-Der v2-Ansatz „Buffer-Index als value" hat keinen Buffer mehr. Ersatz: ein **`lbl`-Wert = (Rumpf-Identität, Unit-Index)**, erzeugt durch Link-Auflösung eines Label-Namens im aktuellen Frame (Prelude-Ebene). Ein Branch auf einen `lbl`:
+Der gesamte Kontrollfluss ruht auf zwei Kern-Instruktionen fester Arität:
 
 ```
-suche den JÜNGSTEN Frame auf dem Stack, dessen Rumpf-Identität passt
-  gefunden → entrolle alle Frames darüber, setze dessen ip
-  fehlt    → Laufzeitfehler
+_whilenz <key> <makro>      ; wiederhole, solange key != 0
+_whilelz <key> <makro>      ; wiederhole, solange key <  0
 ```
 
-Das löst das Direction-B-Problem prinzipiell statt per Abschwächung: `JMP_M = _brz ZERO JMPTO` läuft im *eigenen* Frame, der `lbl` in `JMPTO` zeigt aber auf den Rumpf des Aufrufers — die Entroll-Semantik springt korrekt dorthin. Nebeneffekt: **non-local exit** (Sprung aus tiefer Verschachtelung an ein äußeres Label) fällt gratis ab — das ist longjmp-Semantik mit Rumpf-Identitätsprüfung. Wiedereintritt in bereits verlassene Frames (echte Continuations) bleibt v4.
+Die Bedingung ist ein **Key**, kein Makro (ADR 0024): sie wird vor jeder Iteration neu aus dem Dict gelesen. Eine Iteration ist **genau eine Makro-Aktivierung** — derselbe Pfad wie `_exec`, also mit Frame-Push/Pop, Tiefenlimit und Ergebnis-Register-Semantik (§5.3). Die Instruktion selbst reduziert zu `nil`. Null Iterationen sind der Normalfall, wenn der Key die Bedingung schon beim Eintritt verletzt.
 
-Beide Mechanismen strikt getrennt (wie v2 §5.5): statisch = by-name, lokal, kein Entrollen; computed = `lbl`-Wert, entrollend. 
+Die Polarität ist positiv (ADR 0025): `_whilenz` liest wie `while key`, nicht invers. Das spart in der Prelude an jeder Bedingungs-Auswertung eine Negation.
 
-### 6.3 Top-Level-Kontrollfluss
+### 6.2 `break` und die Einmal-Schleife
 
-Das Top-Level ist selbst ein Frame; seine Unit-Folge wächst mit dem Lesen. Rückwärtssprung: bereits geparste Units re-evaluieren — Cache-Key ist `(Unit, Grammatik-Version)`; hat sich die Grammatik seit dem Erstparse geändert, wird re-geparst (Top-Level parst *live*, §5.1). Vorwärtssprung: Ziel aus der Pre-Scan-Labeltabelle; übersprungene Units werden **nicht geparst und nicht ausgeführt** — einschließlich ihrer `_expr`. Grammatik-Mutation ist ein Effekt; übersprungene Effekte finden nicht statt. Das ist konsistent, aber festzuhalten: Code hinter einem Vorwärtssprung kann Syntax nicht „nebenbei" definieren.
+Es gibt kein `break`-Konstrukt — der Rumpf schreibt einfach den Bedingungs-Key:
+
+```
+_whilenz i _macro
+    _print i
+    _sub i 1
+    ...                     ; irgendwo: _store i 0  ⇒  Abbruch nach dieser Iteration
+_end
+```
+
+Aus derselben Mechanik fällt die **Einmal-Schleife** ab: setzt die erste Rumpfzeile den Key auf einen die Bedingung verletzenden Wert, läuft der Rumpf genau einmal. Das ist die Bedingung als Kontrollstruktur — und damit die Basis, auf der die Prelude `if`/`else`, die Bool-Primitive und die short-circuit-Logik baut (§9.2). Eine eigene `_ifz`-Instruktion braucht der Kern deshalb nicht (ADR 0026).
+
+Auch Rekursion mit Abbruchbedingung ist so ausdrückbar: der rekursive `_exec` sitzt im Rumpf einer Einmal-Schleife, deren Key die Abbruchbedingung trägt.
+
+### 6.3 Kein nicht-lokaler Ausstieg
+
+Ein Makro-Rumpf ist eine **Sequenz**, keine adressierbare Unit-Folge. Es gibt keinen Instruction Pointer, keine Labeltabelle, keinen `lbl`-Wert und folglich auch keinen Sprung über Frame-Grenzen (ADR 0027). Was damit entfällt: `longjmp`-Semantik, `return` aus tiefer Verschachtelung, Unwind-Hooks. Kontrollfluss verlässt den Frame, in dem er begonnen hat, nur durch das normale Ende einer Aktivierung.
+
+Der Preis ist bewusst bezahlt; der Gegenwert ist strukturell. Ohne Vorwärtssprünge kann kein Code übersprungen werden, ohne Rückwärtssprünge wird keine Unit zweimal erreicht — die Unit-Folge ist damit nicht mehr adressierbar, und genau diese Zirkularität hatte die Segmentierung eifrig und rein lexikalisch gezwungen (§1.3). Sie darf jetzt lazy werden; das ist die Voraussetzung für eine Delimiter-Tabelle und mehrzeilige Blöcke (ADR 0028, offen).
+
+### 6.4 Top-Level-Kontrollfluss
+
+Das Top-Level ist selbst ein Frame; seine Unit-Folge wächst mit dem Lesen und wird **in Lesereihenfolge genau einmal** abgearbeitet. Jede Unit parst mit der Grammatik, die zu ihrem Zeitpunkt gilt (§5.1) — Unit *i* kann also die Regel installieren, die Unit *i+1* braucht. Da keine Unit erneut erreicht wird, gibt es weder eine Re-Parse-Situation noch einen Unit-Cache (ADR 0030).
 
 ---
 
@@ -416,18 +435,22 @@ Conditionals sind **eine** Regel (§3.4 löst Quirk 1), `then`/`else` nehmen inl
 
 ```
 IFELSE_M = _macro
-    _brz ACC ELSE_L
-    _exec IFMACRO
-    _brz ZERO END_L
-    _label ELSE_L
-    _exec ELSEMACRO        ; abwesend (_opt) -> Nil -> _exec Nil = No-op
-    _label END_L
+    RUNELSE = true
+    _whilenz ACC _macro         ; laeuft genau einmal, wenn ACC != 0
+        ACC = 0                 ; break
+        RUNELSE = false
+        _exec IFMACRO
+    _end
+    _whilenz RUNELSE _macro     ; sonst genau einmal der else-Zweig
+        RUNELSE = 0             ; break
+        _exec ELSEMACRO         ; abwesend (_opt) -> Nil -> _exec Nil = No-op
+    _end
 _end
 _expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _opt _t else _nt ELSEMACRO _end _end IFELSE_M
 ```
 
-`_exec` auf `Nil` ist ein No-op (statt Fehler): `_brz`/Vergleich können auf einem Makro-Slot nicht
-prüfen, ob `_opt` ihn abwesend auf `Nil` gesetzt hat (sie brauchen eine Zahl) — der No-op macht
+`_exec` auf `Nil` ist ein No-op (statt Fehler): Schleife und Vergleich können auf einem Makro-Slot
+nicht prüfen, ob `_opt` ihn abwesend auf `Nil` gesetzt hat (sie brauchen eine Zahl) — der No-op macht
 das unbedingte `_exec ELSEMACRO` für beide Formen sicher.
 
 Listen-Literal via `_rep`/`_ntcollect` (§3.4):
@@ -475,16 +498,21 @@ Register), aber Core-Op-Operanden sind flach (`AName`/`ADeref`/`ALit`) und kompo
 fängt das Ergebnis so ein, wie `a + b` das von `ADD_M` einfängt (Aktivierung → Result-Register).
 Komposition ist damit bewusst Aufgabe der Grammatik-Schicht, nicht des Kerns. Siehe decisions.md 0018.
 
-### 9.3 Jump
+### 9.3 Kontrollfluss aus der Bedingung
+
+`if` und `while` sind keine Kern-Konstrukte, sondern Prelude-Regeln über der Einmal- bzw. echten Schleife (§6.2). Das Muster in seiner kleinsten Form — ein Rumpf, der genau dann einmal läuft, wenn `ACC` nicht 0 ist:
 
 ```
-_store JMPTO NIL            ; hält einen lbl-Wert (§6.2)
-_store ZERO  0
-_store JMP_M _macro _brz ZERO JMPTO _end
-_expr 0 _pattern _t #jmp _nt JMPTO _end   JMP_M
+_store FLAG 0
+_store RUN_M _macro
+    _store FLAG 0           ; break: sofort nach dieser Iteration Schluss
+    ...                     ; der eigentliche Zweig
+_end
+_store FLAG _get ACC
+_whilenz FLAG RUN_M
 ```
 
-`JMPTO` erwartet einen `lbl` (Rumpf-Identität + Index); der Sprung entrollt bis zum passenden Frame (§6.2) — deshalb funktioniert `#jmp` als Makro, ohne im falschen Frame zu landen.
+`while … do …` ergänzt das um einen `_ntdefer`-Bedingungsslot (§3.4b): der Parser wickelt die nackte Bedingung in ein Makro, das die Schleifen-Prelude pro Iteration neu auswertet und ihr Ergebnis in den Bedingungs-Key schreibt.
 
 ---
 
@@ -493,12 +521,12 @@ _expr 0 _pattern _t #jmp _nt JMPTO _end   JMP_M
 Kein Port des Prototyps. Tragende Strukturen:
 
 - **Grammatik**: persistente Map (OCaml `Map`), Versionen als Werte, Snapshot in Makro-Werten.
-- **Frames**: expliziter Stack `{body_id; ops; ip; labels; result}`; Top-Level ist Frame 0 mit wachsender Op-Folge.
-- **Parse-Cache**: `(Makro-Wert-Identität) → Rumpf-Parse` (Version steckt im Wert); Top-Level `(Unit-Index, Version) → Parse`.
-- **Werte-ADT**: v2-Spec §1 plus `Lbl of body_id * int`, minus Buffer-Belange; `Macro of tok list * grammar_version`.
-- Modul-Schnitt sinngemäß wie Spec §10, `emit.ml` entfällt, dafür `frame.ml`/`cache.ml`.
+- **Frames**: expliziter Stack `{body_id; body; result}` — seit ADR 0027 ohne `ip` und ohne Labeltabelle; Top-Level ist Frame 0 mit wachsender Unit-Folge.
+- **Parse-Cache**: `(Makro-Wert-Identität) → Rumpf-Parse` (Version steckt im Wert). Einen Top-Level-Cache gibt es nicht mehr — ohne Rückwärtssprünge wird keine Unit zweimal erreicht (ADR 0030).
+- **Werte-ADT**: v2-Spec §1 minus Buffer-Belange und minus `Lbl` (ADR 0027); `Macro of tok list * grammar_version`, dazu `VList`.
+- Modul-Schnitt sinngemäß wie Spec §10, `emit.ml` entfällt, dafür `frame.ml`.
 
-Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×Typ-Kombinatorik ist durch Frames und `lbl` eher gewachsen.
+Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×Typ-Kombinatorik ist durch Frames und die Meta-Schicht eher gewachsen.
 
 ---
 
@@ -508,9 +536,10 @@ Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×
   (Bau via `_rep`/`_ntcollect` ist aktiv, §3.4/§2 — Konsum ist Teil 2 desselben Sprints).
   Parametrisierter Element-Typ, `string`.
 - **`_struct` / PEG**: geordnete Wahl mit Backtracking; Fallstricke wie v2 §3.7 (Verdeckung, Linksrekursion, beobachtbares Backtracking — Match-Seiteneffektfreiheit §4.1 ist die Vorbereitung).
-- **Continuations**: Wiedereintritt über das Entroll-Modell (§6.2) hinaus; würde `lbl` zu einer First-class-Fortsetzung verallgemeinern.
+- **Nicht-lokaler Ausstieg**: `return`/`break` über Frame-Grenzen fehlt seit ADR 0027 ersatzlos. Ein strukturiertes Escape-Handle (statt des alten `lbl`) wäre der Wiedereinstieg; Continuations mit Wiedereintritt lägen dahinter.
 - **Statisches Slot-Typsystem** (`_type`, declare-once statt last-write-wins) — eigener Sprint, wie geplant.
-- **Echte Makro-Hygiene** für Slot-Keys (Labels sind erledigt, §6.1).
-- **Fehler-Reproduzierbarkeit**: pro Unit die Parse-Version protokollieren — fällt mit dem Cache-Key praktisch gratis ab.
+- **Echte Makro-Hygiene** für Slot-Keys (Labels stellen sich nicht mehr, es gibt keine, §6).
+- **Fehler-Reproduzierbarkeit**: pro Unit die Parse-Version protokollieren (`--parse-dump` tut das bereits).
 - **Tokenizer**: `3*(4)` ohne Spaces.
 - **Tooling**: Highlighting kennt die Syntax prinzipbedingt nicht; ein „Grammatik-Version-Dump nach Prelude" könnte semi-statisches Highlighting speisen.
+- **Lazy Segmentierung / mehrzeilige Blöcke**: seit ADR 0027 nicht mehr blockiert; ADR 0028 hält den Folge-Schritt fest.

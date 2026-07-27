@@ -33,18 +33,17 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--prelude`, `--parse-dump`, `--max-depth`, `--test-lbl`), corpus runner, `--repl` interactive loop | `main` |
+| `bin/main.ml` | CLI (`--prelude`, `--parse-dump`, `--max-depth`), corpus runner, `--repl` interactive loop | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs | type defs only |
-| `lib/lex.ml` | Tokenizer, unit segmentation, pre-scan (unit boundaries, top-level labels) | — |
+| `lib/lex.ml` | Tokenizer, unit segmentation (unit boundaries; purely lexical) | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
 | `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
-| `lib/frame.ml` | Frame stack, label tables, computed-jump unwind, depth limit | — |
+| `lib/frame.ml` | Frame stack, depth limit | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
-| `lib/cache.ml` | Top-level unit cache (grammar-version-keyed); macro-body cache lives in the macro value itself | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/`#jmp`) from the core, layered by capture dependency (ADR 0007) | — |
-| `corpus/` | §9 acceptance suite (20 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal) from the core, layered by capture dependency (ADR 0007) | — |
+| `corpus/` | §9 acceptance suite (23 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and
 body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame stack in
@@ -55,10 +54,10 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 ### Lexer & pre-scan
 
 - **Status:** implemented
-- **Purpose:** turn the whole source into tokens once, then locate unit boundaries and
-  top-level labels without any grammar (spec §3).
-- **Interface:** consumed by the top-level frame (lazy per-unit parse) and by macro-body parse
-  (same segmentation function, two callers).
+- **Purpose:** turn the whole source into tokens once, then locate unit boundaries without any
+  grammar (spec §3). Units are a plain sequence — there is no addressable unit index (ADR 0024–0027).
+- **Interface:** consumed by the top-level driver (parse-then-eval per unit) and by macro-body
+  parse (same segmentation function, two callers).
 - **Depends on:** nothing (pure, grammar-independent).
 - **Notes:** newline-separated units at zero `_end` balance; fixed-arity core ops self-segment.
 
@@ -77,21 +76,23 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
   tree (spec §4); a match now yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
   `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
-- **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`/`ULabel`, ADR 0011).
+- **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`, ADR 0011).
   The nud for `_macro`/`_pattern` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) —
   built once and memoised on first `eval_node` reach, not at parse time. An `_ntdefer` slot reuses
   exactly that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic
   inline `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator
-  change.
+  change. A core operand may itself be an inline `_macro … _end` (`AMacro`, ADR 0029) — the loop
+  ops' body form, memoised the same way.
 - **Depends on:** `lex.ml`, `grammar.ml`.
 
 ### Frames & activation
 
 - **Status:** implemented
-- **Purpose:** frame stack for control state (macro activation, top-level growth), label
-  tables, and computed-jump unwind across frames (spec §5, §6).
-- **Interface:** push/pop on `_exec`, `_brz`/`_brlz` local vs. `lbl`-value unwind.
-- **Depends on:** `types.ml`, `cache.ml`.
+- **Purpose:** frame stack for control state (macro activation, top-level growth) and the
+  depth limit (spec §5). A frame is identity + body + result register: no instruction pointer,
+  no label table (ADR 0024–0027).
+- **Interface:** push/pop on `_exec`; a loop iteration is one such activation.
+- **Depends on:** `types.ml`.
 
 ### Evaluator
 
@@ -116,14 +117,15 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 ## Structural data flow
 
 1. `main.ml` reads the source file, hands it to `lex.ml` (tokenize + pre-scan).
-2. Top-level frame (frame 0) grows lazily: for each reached unit, parse with the current
-   grammar version (`parse.ml` + `grammar.ml`), then evaluate (`eval.ml`).
+2. Top-level frame (frame 0) walks its units in order: parse each with the grammar current at
+   that point (`parse.ml` + `grammar.ml`), then evaluate it (`eval.ml`). Every unit is reached
+   exactly once, so nothing is cached and nothing re-parses (ADR 0030).
 3. Meta units (`_macro`, `_expr`, …) mutate the grammar or dict as a side effect of eval
    (`build.ml`); this is visible to units parsed *after* them, never the current one.
 4. `_exec` activates a macro: push a frame (parsing its body lazily, cached in the macro
    value itself), run its units, pop, propagate the frame's result register.
-5. Branches resolve local labels via the frame's label table, or unwind frames on a `Lbl`
-   value (`frame.ml`).
+5. `_whilenz`/`_whilelz` re-test their condition key and run one full activation per
+   iteration — control flow never leaves the frame it started in (ADR 0024–0027).
 
 ## Boundaries & cross-cutting
 
