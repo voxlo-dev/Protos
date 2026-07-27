@@ -1,7 +1,7 @@
 ; ============================================================
-; Prelude v3
-; Konventionen: interne Keys GROSS, Makros X_M, Labels X_L,
-; custom Instructions #inst. Kommentar ausschliesslich `;`.
+; Prelude v4
+; Konventionen: interne Keys GROSS, Makros X_M, custom Instructions
+; #inst. Kommentar ausschliesslich `;`.
 ; and/or sind SHORT-CIRCUIT (rechter Operand via _ntdefer, ADR 0019).
 ;
 ; SCHICHTUNG (wichtig): Makros frieren die Grammatik zum
@@ -9,17 +9,28 @@
 ; Makro, dessen Rumpf Oberflaechensyntax nutzt, muss also NACH
 ; der Regel stehen, die diese Syntax installiert. Reihenfolge
 ; daher: Kern-Makros -> Arithmetik-Regeln -> Vergleichs-Makros
-; (nutzen `-`/`=`) -> Vergleichs-Regeln -> Logik -> Jump.
+; (nutzen `-`/`=`) -> Vergleichs-Regeln -> Logik.
+;
+; KONTROLLFLUSS (ADR 0024-0027): kein `_label`/`_brz`/`_brlz`/`#jmp`
+; mehr. Zwei strukturierte Schleifen-Kerninstruktionen ersetzen sie:
+;   _whilenz <key> <macro>   ; solange key != 0: Makro aktivieren
+;   _whilelz <key> <macro>   ; solange key <  0: Makro aktivieren
+; Bedingung wird VOR jeder Iteration geprueft (0 Iterationen moeglich).
+; `break` = den Bedingungs-Key im Rumpf schreiben (kein Konstrukt).
+; Dieselbe Ein-Iteration-Mechanik traegt IF_ELSE_M/ISZERO_M/ISNEG_M/
+; AND_M/OR_M: ein Key startet so, dass die _whilenz/_whilelz-Bedingung
+; genau dann anschlaegt, wenn der Rumpf einmal laufen soll; die erste
+; Rumpfzeile loescht/setzt den Key, damit genau eine Iteration laeuft.
 ; ============================================================
 
-; --- Bootstrap: hier ist nur _store verfuegbar -------------
+; --- Assign Expr -------------
 _store VAR NIL_KEY                  ; key-typisiert -> lvalue, bindet roh (§4.4)
 _store VAL NIL                      ; nil-typisiert -> rvalue-Default (Deref bei Key-Atomen)
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   ; Durchschreiben + bare VAL = Ergebnis
 _exprright 10 _pattern _nt VAR _t = _nt VAL _end   ASSIGN_M   ; 10, nicht 0: prec 0 gehoert dem Statement-Trenner `:` (ADR 0021)
 
 ; --- Konstanten --------------------------------------------
-ZERO = 0                            ; Invariante: bleibt IMMER 0 (unbedingter _brz)
+ZERO = 0                            ; Invariante: bleibt IMMER 0
 true = 1
 false = 0
 NEGONE = 0
@@ -31,44 +42,17 @@ OP  = 0
 TEMP = 0
 
 ; --- NOP ----------------------------------------------------
-#nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
-
-; --- Deferred-Slot-Key (_ntdefer) ---------------------------
-; OPD haelt den AUFGESCHOBENEN rechten Operanden von and/or als Makro (§4.5).
-; Muss makro-typisiert vorbelegt sein, damit _nt/_ntdefer den Key aufloesen kann.
-OPD = #nop
+nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
 
 ; --- Makro-als-Ausdruck (exec) ------------------------------
 ; Hebt das Ergebnis-Register eines Makros in Ausdrucksposition — analog dazu, wie
 ; `a + b` das Ergebnis von ADD_M einfaengt (§9.2, ADR 0018). RUNMACRO ist macro-
-; typisiert (Snapshot #nop), damit `_nt` ein Makro bindet; RUN_M exect es und
+; typisiert (Snapshot nop), damit `_nt` ein Makro bindet; RUN_M exect es und
 ; reduziert zu dessen Ergebnis. Damit wird ein Makro-Resultat speicherbar:
 ; `x = exec inc`. Hohe prec -> bindet als Primaerausdruck.
-RUNMACRO = #nop
+RUNMACRO = nop
 RUN_M = _macro _exec RUNMACRO _end
 _expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
-
-; --- Bool-Primitive (brauchen nur `=`) ----------------------
-; ISZERO_M:  ACC <- (ACC == 0)   — zugleich das logische NOT
-; ISNEG_M:   ACC <- (ACC <  0)
-; unbedingter lokaler Sprung = _brz ZERO <label> (§6.1)
-ISZERO_M = _macro
-    _brz ACC ZERO_L
-    ACC = false
-    _brz ZERO END_L
-    _label ZERO_L
-    ACC = true
-    _label END_L
-_end
-ISNEG_M = _macro
-    _brlz ACC NEG_L
-    ACC = false
-    _brz ZERO END_L
-    _label NEG_L
-    ACC = true
-    _label END_L
-_end
-NOT_M = ISZERO_M                    ; logisches NOT: 0->1, sonst->0 (kanonisiert mit)
 
 ; --- Arithmetik / Bitwise: Makros (reiner Kern) -------------
 IDENT_M   = _macro ACC _end         ; Identitaet, reduziert zu ACC
@@ -92,15 +76,15 @@ BNOT_M    = _macro _xor ACC NEGONE _end   ; x ^ -1 = ~x (Zweierkomplement)
 ; docs/decisions.md 0016 (`a++ * a` liest das zweite `a` bereits erhoeht).
 PRE_INC_M  = _macro _add _get VAR 1 _end
 PRE_DEC_M  = _macro _sub _get VAR 1 _end
-POST_INC_M = _macro 
+POST_INC_M = _macro
     _store TEMP _get VAR
-    _add _get VAR 1   
-    TEMP 
+    _add _get VAR 1
+    TEMP
 _end
-POST_DEC_M = _macro 
+POST_DEC_M = _macro
     _store TEMP _get VAR
-    _sub _get VAR 1   
-    TEMP 
+    _sub _get VAR 1
+    TEMP
 _end
 
 ; --- Arithmetik-/Bitwise-Regeln (VOR den Vergleichen!) ------
@@ -124,6 +108,35 @@ _expr 61   _pattern _nt ACC _t % _nt OP _end     MOD_M
 _expr 60   _pattern _nt ACC _t + _nt OP _end     ADD_M
 _expr 60   _pattern _nt ACC _t - _nt OP _end     SUB_M
 
+; --- Bool-Primitive (brauchen nur `_whilenz`/`_whilelz`) ----
+; ISZERO_M:  ACC <- (ACC == 0)   — zugleich das logische NOT
+; ISNEG_M:   ACC <- (ACC <  0)
+; Beide nutzen den Ein-Iteration-Trick MIT der natuerlichen Testrichtung der
+; jeweiligen Schleife (kein Hilfs-NOT noetig, ADR 0025): der Default-Wert deckt
+; den "Schleife laeuft nicht an"-Fall ab, der Rumpf (der den Key sofort auf den
+; Nicht-Trigger-Wert setzt, also bricht) den "Schleife laeuft einmal an"-Fall.
+
+ISZERO_M = _macro
+    RES = true                  ; Default: ACC == 0 (Schleife laeuft nicht an)
+    _whilenz ACC _macro         ; Trigger genau wenn ACC != 0
+        ACC = 0                 ; break: 0 haelt _whilenz nicht mehr an
+        RES = false
+    _end
+    ACC = RES
+_end
+
+ISNEG_M = _macro
+    RES = false                 ; Default: ACC >= 0 (Schleife laeuft nicht an)
+    _whilelz ACC _macro         ; Trigger genau wenn ACC < 0
+        ACC = 0                 ; break: 0 ist nicht < 0, haelt _whilelz nicht mehr an
+        RES = true
+    _end
+    ACC = RES
+_end
+
+NOT_M = ISZERO_M                    ; logisches NOT: 0->1, sonst->0 (kanonisiert mit)
+
+
 ; --- Vergleiche: Makros (nutzen `-` und `=`) ----------------
 ; float-sicher ohne ±1-Trick, via Operandentausch:
 ;   a <  b  <=>  a-b < 0        a >  b  <=>  b-a < 0
@@ -133,7 +146,7 @@ EQ_M = _macro
     _exec ISZERO_M
 _end
 NE_M = _macro
-    ACC - OP 
+    ACC - OP
     _exec ISZERO_M
     _exec NOT_M
 _end
@@ -166,38 +179,56 @@ _expr 50   _pattern _nt ACC _t >   _nt OP _end   GT_M
 _expr 50   _pattern _nt ACC _t <=  _nt OP _end   LE_M
 _expr 50   _pattern _nt ACC _t >=  _nt OP _end   GE_M
 
+; --- Deferred-Slot-Key (_ntdefer) ---------------------------
+; OPD haelt den AUFGESCHOBENEN rechten Operanden von and/or als Makro (§4.5).
+; Muss makro-typisiert vorbelegt sein, damit _nt/_ntdefer den Key aufloesen kann.
+OPD = nop
+
 ; --- Logik: Makros (kanonisierend, SHORT-CIRCUIT; brauchen `=` und `exec`) -
 ; arbeiten auf beliebigen Werten (nonzero = wahr), Ergebnis kanonisch 0/1.
 ; Der rechte Operand kommt via _ntdefer als Makro in OPD an und wird NUR dann
 ; ausgefuehrt, wenn der linke das Ergebnis noch offen laesst (ADR 0019).
 ; `ACC = exec OPD` liest den Rueckgabewert NACH der Aktivierung — dass das Makro
 ; dabei ACC/OP/OPD selbst klobbert, ist deshalb egal (verschachtelungsfest).
+;
+; AND: "wenn links wahr (ACC != 0), werte rechts aus" bindet direkt an die
+; natuerliche Testrichtung von _whilenz — kein Hilfs-NOT noetig.
+; OR: "wenn links falsch (ACC == 0), werte rechts aus" ist die Gegenrichtung von
+; _whilenz, daher braucht NUR OR_M den einen Hilfs-NOT (ISZERO_M/NOT_M), um den
+; Trigger umzudrehen. Das ist die Kehrseite davon, dass AND_M seinen verliert.
+; Kanonisierung: OPD's Rueckgabewert ist beliebig (nonzero = wahr, nicht zwingend
+; 0/1) — zweimal ISZERO_M (== NOT_M) angewendet kanonisiert ihn (doppelte Negation:
+; nonzero -> 0 -> 1, 0 -> 1 -> 0), bevor er in RES landet. Der Bruch-Schreibzugriff
+; auf ACC (Loop-Key) steht deshalb bewusst als LETZTE Rumpfzeile — sonst wuerde die
+; Kanonisierung ACC nochmal ungleich 0 setzen und die Schleife ein zweites Mal antreten.
+
 AND_M = _macro
-    _brz ACC FALSE_L                ; links falsch -> OPD wird nie ausgewertet
-    ACC = exec OPD
-    _brz ACC FALSE_L
-    ACC = true
-    _brz ZERO END_L
-    _label FALSE_L
-    ACC = false
-    _label END_L
+    RES = false                 ; Default: links falsch -> Ergebnis false, OPD ungenutzt
+    _whilenz ACC _macro         ; Trigger genau wenn links wahr
+        ACC = exec OPD
+        _exec NOT_M
+        _exec NOT_M             ; kanonisieren: nonzero -> 1, 0 -> 0
+        RES = ACC
+        ACC = 0                 ; break (muss die letzte ACC-Schreibung sein)
+    _end
+    ACC = RES
 _end
+
 OR_M = _macro
-    _brz ACC TRYOP_L
-    ACC = true                      ; links wahr -> OPD wird nie ausgewertet
-    _brz ZERO END_L
-    _label TRYOP_L
-    ACC = exec OPD
-    _brz ACC FALSE_L
-    ACC = true
-    _brz ZERO END_L
-    _label FALSE_L
-    ACC = false
-    _label END_L
+    RES = true                  ; Default: links wahr -> Ergebnis true, OPD ungenutzt
+    _exec NOT_M                 ; ACC <- (links == 0): Trigger auf "links falsch" drehen
+    _whilenz ACC _macro         ; Trigger genau wenn links (urspruenglich) falsch war
+        ACC = exec OPD
+        _exec NOT_M
+        _exec NOT_M             ; kanonisieren: nonzero -> 1, 0 -> 0
+        RES = ACC
+        ACC = 0                 ; break (muss die letzte ACC-Schreibung sein)
+    _end
+    ACC = RES
 _end
 
 ; --- Logik-Regeln (32 not 31 and 30 or) ---------------------
-_expr 32   _pattern _t not _nt ACC _end             NOT_M
+_expr 32   _pattern _t not _nt ACC _end                NOT_M
 _expr 31   _pattern _nt ACC _t and _ntdefer OPD _end   AND_M
 _expr 30   _pattern _nt ACC _t or  _ntdefer OPD _end   OR_M
 
@@ -211,8 +242,9 @@ _expr 40  _pattern _t print _nt PRINT _end   PRINT_M
 ; nicht postfix: eine Postfix-Regel (`_nt STMT _t :`) endet nach dem `:`, led_loop
 ; sieht dann eine nud-Regel und bricht ab -> "trailing tokens". Rechtsassoziativ,
 ; damit `a : b : c` = `a : (b : c)` und der rechte Slot beim loosest floor parst.
-; prec 0, weil der Trenner LOSER binden muss als alles andere — deshalb sind `=`
-; und `#jmp` auf 10 gerueckt. Ergebnis ist der letzte Ausdruck (wie Cs Komma).
+; prec 0, weil der Trenner LOSER binden muss als alles andere — deshalb ist `=`
+; auf 10 gerueckt (ADR 0021; `#jmp` ist inzwischen ganz entfallen, ADR 0027).
+; Ergebnis ist der letzte Ausdruck (wie Cs Komma).
 ; `;` ist fuer Kommentare belegt, daher `:` — Zwischenloesung.
 ; GRENZE: Trenner, kein Terminator. `a : b :` ist ein ParseError (kein rechter
 ; Operand). EOL bleibt der Statement-Terminator; `:` ergaenzt ihn dort, wo kein
@@ -232,49 +264,58 @@ _exprright 0 _pattern _nt STMT _t : _nt STMTREST _end   SEQ_M
 ; GRENZE: genau EIN Ausdruck. Core-Ops (`_print 100`) sind Units, keine Ausdruecke, und
 ; mehrzeilige Rumpfe scheitern an der rein lexikalischen Segmentierung — dafuer bleibt
 ; `_macro … _end` die Form (siehe decisions.md 0020).
-BLOCK_M = #nop
+BLOCK_M = nop
 BLOCKLIT_M = _macro BLOCK_M _end
 _expr 90   _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
 
 ; --- Conditionals -------------------------------------------------------------
 ; EINE if-Regel deckt beide Formen ab (Quirk 1 aufgeloest): der else-Zweig ist ein
-; _opt-Sub-Pattern. Fehlt `else`, bindet _opt ELSEMACRO = Nil -> `_exec Nil` ist
-; No-op (ADR 0015), also laeuft dasselbe IFELSE_M korrekt fuer beide Formen.
+; _opt-Sub-Pattern. Fehlt `else`, bindet _opt FALSE_M = Nil -> `_exec Nil` ist
+; No-op (ADR 0015), also laeuft dasselbe IF_ELSE_M korrekt fuer beide Formen.
 ; then/else nehmen inline `_macro … _end` direkt (ADR 0010), kein Pre-Binding noetig.
+;
+; Kein `_ifz`/`_ifnz`-Kernbefehl (ADR 0026): if ist eine Ein-Iteration-Schleife.
+; RUNELSE startet "wahr" (Default-Annahme: else muss laufen); der if-Zweig laeuft
+; natuerlich an, wenn ACC != 0, und loescht dabei RUNELSE auf 0 — die zweite
+; Schleife (Trigger auf RUNELSE != 0) laeuft dann nur noch an, wenn der if-Zweig
+; NICHT lief.
 
-IF_M = #nop
-ELSE_M = #nop
-WHILEEXPR_M = IDENT_M
+TRUE_M = nop
+FALSE_M = nop
+EVAL_M = IDENT_M
 
-IFELSE_M = _macro
-    _brz ACC ELSE_L
-    _exec IF_M
-    _brz ZERO END_L
-    _label ELSE_L
-    _exec ELSE_M
-    _label END_L
+IF_ELSE_M = _macro
+    RUNELSE = true              ; Default: if-Zweig laeuft nicht -> else noetig
+    _whilenz ACC _macro         ; if-Zweig: Trigger genau wenn ACC != 0 (wahr)
+        ACC = 0                 ; break
+        RUNELSE = false
+        _exec TRUE_M
+    _end
+    _whilenz RUNELSE _macro     ; else-Zweig: nur falls if-Zweig nicht lief
+        RUNELSE = 0             ; break
+        _exec FALSE_M
+    _end
 _end
 
 WHILE_M = _macro
-    _label LOOP_L
-    RES = exec WHILEEXPR_M
-    _brz RES END_L
-    _exec IF_M
-    _brz ZERO LOOP_L
-    _label END_L
+    ACC = exec EVAL_M
+    _whilenz ACC _macro
+        _exec TRUE_M
+        ACC = exec EVAL_M
+   _end
 _end
 
-_expr 100 _pattern 
-    _t if _nt ACC _t then _nt IF_M _opt 
-        _t else _nt ELSE_M 
-    _end 
-_end IFELSE_M
+_expr 100 _pattern
+    _t if _nt ACC _t then _nt TRUE_M _opt
+        _t else _nt FALSE_M
+    _end
+_end IF_ELSE_M
 
 ; Die Bedingung ist ein _ntdefer-Slot: `while i < 10 do …` schreibt sie nackt hin, der
 ; Parser wickelt die konsumierte Slice in ein `_macro … _end` (ADR 0019) — WHILE_M exect
 ; sie so pro Iteration neu. Ein explizites `_macro … _end` wird unveraendert durchgereicht.
 _expr 100 _pattern
-    _t while _ntdefer WHILEEXPR_M _t do _nt IF_M
+    _t while _ntdefer EVAL_M _t do _nt TRUE_M
 _end WHILE_M
 
 ; --- Listen-Literal ------------------------------------------------------------
@@ -288,8 +329,3 @@ _expr 90 _pattern
         _ntcollect LIST _opt _t , _end
     _end _t ]
 _end LIST_M
-
-; --- Jump (computed, §6.2) ----------------------------------
-JMPTO = NIL                         ; haelt einen lbl-Wert
-JMP_M = _macro _brz ZERO JMPTO _end
-_expr 10  _pattern _t #jmp _nt JMPTO _end   JMP_M   ; 10 wie `=`, siehe ADR 0021
