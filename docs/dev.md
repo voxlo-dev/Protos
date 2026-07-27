@@ -36,6 +36,22 @@
   from PATH (Perl itself keeps working; `c\bin` is only for building XS modules), or ensure
   the opam `.cygwin/root/bin` mingw resolves first. dune's build cache can keep serving a
   previously-broken exe — `rm -rf _build` to force a clean relink after fixing PATH.
+- **Fresh-install trap — WSL-style symlinks in the switch's `bin` (`"…flexlink.exe" kann nicht
+  gefunden werden`):** opam's internal Cygwin creates the `.exe` stubs in
+  `opam/proto/bin` (`flexlink.exe → flexlink.opt.exe`, `ocamlopt.exe`, `ocamlrun.exe`, 12 in
+  total) as **WSL reparse points** (`IO_REPARSE_TAG_LX_SYMLINK`). MSYS tools and PowerShell
+  report them as ordinary symlinks (`LinkType: SymbolicLink`), but Win32 `CreateProcess`
+  cannot follow that tag, so every link step dies with "file not found" — while running
+  `flexlink.opt.exe` directly works. It is **not** a missing symlink privilege: Developer Mode
+  changes nothing, and recreating them via `MSYS=winsymlinks:nativestrict ln -s` does not help
+  either. **Fix:** replace the stubs with real copies —
+  ```sh
+  cd /c/Users/<user>/AppData/Local/opam/proto/bin
+  for l in $(find . -maxdepth 1 -type l); do t=$(readlink "$l"); rm "$l"; cp "$t" "$l"; done
+  ```
+  Costs ~40 MB. A later `opam install` / switch rebuild can restore the stubs — rerun then.
+  Verify with a throwaway project (`dune build && dune exec`), not just `dune --version`:
+  only the **link** step trips this.
 - Test framework: Alcotest (`opam install alcotest`).
 
 ## Build / debug workflows
