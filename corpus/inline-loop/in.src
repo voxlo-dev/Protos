@@ -1,13 +1,14 @@
-; Ein inline _macro als Zuweisungs-RHS, in einer Rueckwaerts-Schleife reaktiviert.
-; Die Unit ist gv-gecacht -> pro Durchlauf DERSELBE NBuild-Knoten -> build-once (ADR 0010):
-; das Makro traegt eine stabile Identitaet, wird aber viermal ausgefuehrt.
+; Ein inline _macro als Zuweisungs-RHS, im AMacro-Schleifenrumpf von _whilelz reaktiviert.
+; Der Rumpf ist einmal gebaut (ADR 0010): STEP traegt uebers gesamte Schleifenleben eine
+; stabile Makro-Identitaet, wird aber viermal ausgefuehrt (build-once, warm cache).
 _store N 3
 _store SUM 0
-_label TOP
-STEP = _macro _add SUM N _end
-_exec STEP
-_sub N 1
-_brlz N DONE
-_brz ZERO TOP
-_label DONE
+_store M 0
+_sub M 4
+_whilelz M _macro
+    STEP = _macro _add SUM N _end
+    _exec STEP
+    _sub N 1
+    _add M 1
+_end
 _print SUM

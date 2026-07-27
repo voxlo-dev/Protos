@@ -41,7 +41,7 @@ let loosest = -1
 (* Slot precedence for parsing a PSlot's sub-expression (§2, §4.2): a slot immediately followed
    by a terminal parses at [loosest] — the terminal re-anchors the parse and has no led rule of
    its own, so it stops the fold regardless; capping at 0 instead would only, arbitrarily, lock
-   precedence-0 operators (`=`, `#jmp`) out of such slots (ADR 0020). Otherwise the slot parses at
+   the loosest operators (the statement separator `:`) out of such slots (ADR 0020). Otherwise the slot parses at
    the rule's precedence (prec−1 for right-associative rules, so the operator to the right binds
    tighter). *)
 let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) : int =

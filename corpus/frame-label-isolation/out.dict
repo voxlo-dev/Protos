@@ -1,5 +1,0 @@
-INNER_M : macro#1 cap=v0
-NIL : nil
-NIL_KEY : key = NIL
-OUTER_M : macro#2 cap=v0
-X : value = 0

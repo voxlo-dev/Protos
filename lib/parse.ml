@@ -14,8 +14,8 @@ let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else N
 let advance st = st.pos <- st.pos + 1
 
 (* parse a sub-expression binding no looser than [min_prec]; then greedily fold led operators
-   whose precedence exceeds [min_prec]. Top-level starts at [Grammar.loosest] so precedence-0
-   operators (ASSIGN, #jmp) still bind. *)
+   whose precedence exceeds [min_prec]. Top-level starts at [Grammar.loosest] so the loosest
+   operators (the statement separator `:`, prec 0) still bind. *)
 let rec parse st min_prec =
   let left = nud st in
   led_loop st min_prec left

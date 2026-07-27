@@ -1,1 +1,0 @@
-§9 negative: a forward jump skips the _expr install, so 'plus' is never a rule and '3 plus 4' fails to parse. Expected ParseError (trailing tokens after '3').

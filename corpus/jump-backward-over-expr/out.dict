@@ -1,7 +1,0 @@
-ACC : value = 7
-COUNT : value = 0
-NIL : nil
-NIL_KEY : key = NIL
-OP : value = 4
-PLUS_M : macro#1 cap=v0
-ZERO : value = 0

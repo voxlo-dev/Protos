@@ -1,5 +1,5 @@
 NIL : nil
 NIL_KEY : key = NIL
+m : value = 0
 msg : value = 99
 n : value = -1
-zero : value = 0

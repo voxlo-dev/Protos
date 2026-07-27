@@ -1,4 +1,0 @@
-NIL : nil
-NIL_KEY : key = NIL
-ZERO : value = 0
-x : value = 1

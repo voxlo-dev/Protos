@@ -1,10 +1,10 @@
 _store n 5
-_label loop
-_print n
-_sub n 1
-_brlz n end
-_store zero 0
-_brz zero loop
-_label end
+_store m 0
+_sub m 6
+_whilelz m _macro
+    _print n
+    _sub n 1
+    _add m 1
+_end
 _store msg 99
 _print msg

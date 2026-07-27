@@ -1,1 +1,6 @@
-§9: recursion via _brz abort + _exec on the macro's own key (countdown). trace 3,2,1,0.
+§9: recursion via a one-shot `_whilenz` wrapped around the recursive `_exec` (ADR 0027 —
+recursion stays expressible without a non-local exit). `N` is shared global state: each frame's
+`_whilenz N` checks once, decrements, prints, then recurses; by the time a frame's loop
+re-checks its condition, the deepest call has already driven `N` to 0, so every frame's loop
+naturally runs exactly one iteration (no explicit break-write needed). Base case (N=0) skips
+the body entirely — 0 iterations. trace 3,2,1,0.

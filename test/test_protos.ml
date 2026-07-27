@@ -10,8 +10,7 @@ let tok_str = function
   | TNL -> "\\n"
 
 let toks_str (a : tok array) = Array.to_list a |> List.map tok_str
-let units_of s = fst (Lex.segment (Lex.tokenize s))
-let labels_of s = snd (Lex.segment (Lex.tokenize s))
+let units_of s = Lex.segment (Lex.tokenize s)
 
 let expect_lex f =
   try ignore (f ()); Alcotest.fail "expected LexError"
@@ -72,19 +71,6 @@ let t_multiline_macro_keeps_tnl () =
     [ "M"; "="; "_macro"; "\\n"; "_add"; "ACC"; "OP"; "\\n"; "_end" ]
     (toks_str u.(0))
 
-let t_label_table () =
-  let units, labels = Lex.segment (Lex.tokenize "_label FOO\n_add ACC OP") in
-  Alcotest.(check int) "two units" 2 (Array.length units);
-  Alcotest.(check (option int)) "FOO at unit index 0" (Some 0) (StrMap.find_opt "FOO" labels)
-
-let t_label_index_after_units () =
-  let labels = labels_of "_add ACC OP\n_label END\nACC = 1" in
-  Alcotest.(check (option int)) "END is the second unit (index 1)" (Some 1)
-    (StrMap.find_opt "END" labels)
-
-let t_duplicate_label () =
-  expect_parse (fun () -> Lex.segment (Lex.tokenize "_label X\n_label X"))
-
 let t_expr_rule_one_unit () =
   let u = units_of "_expr 90 _pattern _t ( _nt ACC _t ) _end IDENT_M" in
   Alcotest.(check int) "_expr line is one unit" 1 (Array.length u);
@@ -94,6 +80,20 @@ let t_expr_rule_one_unit () =
 let t_two_core_units_one_line () =
   let u = units_of "_add ACC OP _sub ACC OP" in
   Alcotest.(check int) "two core units on one line" 2 (Array.length u)
+
+(* _whilenz/_whilelz are arity-2 like the branches they replaced (decisions 0024-0027); their
+   second operand is usually an inline `_macro … _end`, which segmentation must skip as a
+   balanced block, exactly like a core op's macro-block argument. *)
+let t_loop_core_arity () =
+  let u = units_of "_whilenz K _macro _sub K 1 _end" in
+  Alcotest.(check int) "one unit" 1 (Array.length u);
+  Alcotest.(check int) "spans the whole inline macro block" 7 (Array.length u.(0))
+
+let t_loop_key_operand () =
+  let u = units_of "_whilelz K M" in
+  Alcotest.(check int) "one unit" 1 (Array.length u);
+  Alcotest.(check (list string)) "key-operand form (no inline block)"
+    [ "_whilelz"; "K"; "M" ] (toks_str u.(0))
 
 let lex_suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
@@ -105,11 +105,10 @@ let lex_suite =
   ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg
   ; Alcotest.test_case "expr to EOL" `Quick t_expr_to_eol
   ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
-  ; Alcotest.test_case "label table" `Quick t_label_table
-  ; Alcotest.test_case "label index" `Quick t_label_index_after_units
-  ; Alcotest.test_case "duplicate label" `Quick t_duplicate_label
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
   ; Alcotest.test_case "two core units one line" `Quick t_two_core_units_one_line
+  ; Alcotest.test_case "_whilenz/_whilelz core arity (inline macro block)" `Quick t_loop_core_arity
+  ; Alcotest.test_case "_whilenz/_whilelz core arity (key operand)" `Quick t_loop_key_operand
   ]
 
 (* --- grammar: install, lookup, slot precedence ----------------------------- *)
@@ -156,40 +155,6 @@ let grammar_suite =
   ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
   ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
   ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
-  ]
-
-(* --- cache: top-level unit cache ------------------------------------------- *)
-
-let up_name = function
-  | Some (ULabel s) -> "L:" ^ s
-  | Some _ -> "other"
-  | None -> "miss"
-
-let t_cache_miss () =
-  let c = Cache.create () in
-  Alcotest.(check string) "empty ⇒ miss" "miss" (up_name (Cache.find c 3 5))
-
-let t_cache_hit_same_gv () =
-  let c = Cache.create () in
-  Cache.store c 3 5 (ULabel "A");
-  Alcotest.(check string) "same gv ⇒ hit" "L:A" (up_name (Cache.find c 3 5))
-
-let t_cache_gv_mismatch () =
-  let c = Cache.create () in
-  Cache.store c 3 5 (ULabel "A");
-  Alcotest.(check string) "different gv ⇒ miss (re-parse)" "miss" (up_name (Cache.find c 3 6))
-
-let t_cache_overwrite () =
-  let c = Cache.create () in
-  Cache.store c 3 5 (ULabel "A");
-  Cache.store c 3 6 (ULabel "B");
-  Alcotest.(check string) "re-store at new gv wins" "L:B" (up_name (Cache.find c 3 6))
-
-let cache_suite =
-  [ Alcotest.test_case "miss" `Quick t_cache_miss
-  ; Alcotest.test_case "hit same gv" `Quick t_cache_hit_same_gv
-  ; Alcotest.test_case "gv mismatch" `Quick t_cache_gv_mismatch
-  ; Alcotest.test_case "overwrite" `Quick t_cache_overwrite
   ]
 
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
@@ -270,29 +235,29 @@ let op_str = function
   | Store -> "_store" | Delete -> "_delete" | Add -> "_add" | Addf -> "_addf"
   | Sub -> "_sub" | Subf -> "_subf" | Mul -> "_mul" | Mulf -> "_mulf" | Div -> "_div"
   | Divf -> "_divf" | Mod -> "_mod" | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Brz -> "_brz" | Brlz -> "_brlz" | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
+  | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
 
 let arg_str = function
   | AName k -> k
   | ADeref k -> "*" ^ k
   | ALit (Int i) -> string_of_int i
   | ALit (Flt f) -> Printf.sprintf "%g" f
+  | AMacro (toks, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
 
 let ustr = function
   | UCore { op; args } -> "core:" ^ op_str op ^ ":" ^ String.concat "," (List.map arg_str args)
   | UMeta _ -> "meta"
   | UExpr _ -> "expr"
-  | ULabel s -> "label:" ^ s
 
 let du s = ustr (Parse.parse_unit g_test (Lex.tokenize s))
 
 let t_dispatch_core () =
   Alcotest.(check string) "store simple" "core:_store:ACC,0" (du "_store ACC 0");
   Alcotest.(check string) "store through _get" "core:_store:*VAR,VAL" (du "_store _get VAR VAL");
-  Alcotest.(check string) "branch" "core:_brz:ACC,ZERO_L" (du "_brz ACC ZERO_L");
+  Alcotest.(check string) "loop, key operand" "core:_whilenz:ACC,LOOP_M" (du "_whilenz ACC LOOP_M");
+  Alcotest.(check string) "loop, inline macro operand" "core:_whilelz:ACC,<macro:_macro _sub ACC 1 _end>"
+    (du "_whilelz ACC _macro _sub ACC 1 _end");
   Alcotest.(check string) "exec" "core:_exec:ISZERO_M" (du "_exec ISZERO_M")
-
-let t_dispatch_label () = Alcotest.(check string) "label" "label:FOO" (du "_label FOO")
 
 let t_dispatch_meta () =
   Alcotest.(check string) "meta head" "meta" (du "_macro _add ACC OP _end");
@@ -321,7 +286,6 @@ let parse_suite =
   ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
   ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
   ; Alcotest.test_case "dispatch core" `Quick t_dispatch_core
-  ; Alcotest.test_case "dispatch label" `Quick t_dispatch_label
   ; Alcotest.test_case "dispatch meta" `Quick t_dispatch_meta
   ; Alcotest.test_case "dispatch expr" `Quick t_dispatch_expr
   ]
@@ -337,7 +301,6 @@ let val_str = function
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
   | Macro m -> Printf.sprintf "macro#%d" m.id
-  | Lbl (b, i) -> Printf.sprintf "lbl:%d:%d" b i
   | VList vs -> Printf.sprintf "list[%d]" (List.length vs)
 
 let eb s = Build.eval_build (Array.to_list (Lex.tokenize s))
@@ -488,10 +451,10 @@ let build_suite =
   ; Alcotest.test_case "ntdefer gating errors" `Quick t_ntdefer_gating
   ]
 
-(* --- frame: stack, depth limit, unwind ------------------------------------- *)
+(* --- frame: stack, depth limit ---------------------------------------------- *)
 
 let mk_frame fid : frame =
-  { fid; body = { units = [||]; labels = StrMap.empty }; ip = 0; result = Nil }
+  { fid; body = { units = [||] }; result = Nil }
 
 let expect_run f = try ignore (f ()); Alcotest.fail "expected RunError" with RunError _ -> ()
 
@@ -513,33 +476,9 @@ let t_depth_limit () =
   expect_run (fun () -> Frame.push (mk_frame 3));
   Frame.max_depth := 10000
 
-let t_unwind_local () =
-  Frame.reset ();
-  Frame.push (mk_frame 0);
-  Frame.push (mk_frame 9);
-  Frame.unwind_to 9 3;
-  Alcotest.(check int) "jump to current frame sets its ip, no unwind" 3 (Frame.current ()).ip
-
-let t_unwind_ancestor () =
-  Frame.reset ();
-  Frame.push (mk_frame 0);
-  Frame.push (mk_frame 5);
-  Frame.push (mk_frame 9);
-  (try Frame.unwind_to 5 2; Alcotest.fail "expected Unwind"
-   with Frame.Unwind (bid, idx) ->
-     Alcotest.(check (pair int int)) "unwind carries target" (5, 2) (bid, idx))
-
-let t_unwind_missing () =
-  Frame.reset ();
-  Frame.push (mk_frame 0);
-  expect_run (fun () -> Frame.unwind_to 7 0)
-
 let frame_suite =
   [ Alcotest.test_case "push/pop" `Quick t_push_pop
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
-  ; Alcotest.test_case "unwind local" `Quick t_unwind_local
-  ; Alcotest.test_case "unwind ancestor" `Quick t_unwind_ancestor
-  ; Alcotest.test_case "unwind missing" `Quick t_unwind_missing
   ]
 
 (* --- eval: end-to-end integration ------------------------------------------ *)
@@ -563,8 +502,8 @@ let run_src extra =
   Eval.reset ();
   Eval.preload_defaults ();
   let toks = Lex.tokenize (mini_prelude ^ extra) in
-  let units, labels = Lex.segment toks in
-  Eval.run_toplevel units labels
+  let units = Lex.segment toks in
+  Eval.run_toplevel units
 
 let memv k = match Hashtbl.find_opt Build.mem k with Some v -> v | None -> Nil
 let printed_ints () = List.rev_map (function Val (Int i) -> i | _ -> -999) !Eval.printed
@@ -605,21 +544,24 @@ let t_precedence_eval () =
   run_src "y = 3 * 4 + 5";
   Alcotest.(check string) "post-order aliasing: (3*4)+5" "int:17" (val_str (memv "y"))
 
+(* Recursion via a one-shot `_whilenz` around the recursive `_exec` (ADR 0027): each frame's loop
+   checks N once, and since N is shared global state, the deepest call drives it to 0 before any
+   ancestor frame re-checks — so every frame's loop naturally runs exactly one iteration. *)
+let countdown_whilenz =
+  String.concat "\n"
+    [ "_store N 3"
+    ; "COUNT_M = _macro"
+    ; "    _whilenz N _macro"
+    ; "        _sub N 1"
+    ; "        _print N"
+    ; "        _exec COUNT_M"
+    ; "    _end"
+    ; "_end"
+    ; "_exec COUNT_M"
+    ]
+
 let t_recursion () =
-  let countdown =
-    String.concat "\n"
-      [ "_store N 3"
-      ; "COUNT_M = _macro"
-      ; "_brz N DONE_L"
-      ; "_sub N 1"
-      ; "_print N"
-      ; "_exec COUNT_M"
-      ; "_label DONE_L"
-      ; "_end"
-      ; "_exec COUNT_M"
-      ]
-  in
-  run_src countdown;
+  run_src countdown_whilenz;
   Alcotest.(check (list int)) "countdown prints 2,1,0" [ 2; 1; 0 ] (printed_ints ());
   Alcotest.(check string) "N reaches 0" "int:0" (val_str (memv "N"))
 
@@ -629,12 +571,85 @@ let t_depth_limit () =
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
 
+(* --- structured loops: _whilenz/_whilelz (decisions 0024-0027) ------------- *)
+
+let t_whilenz_zero_iterations () =
+  run_src (String.concat "\n"
+    [ "_store K 0"; "_store HITS 0"
+    ; "_whilenz K _macro _store HITS 1 _end"; "" ]);
+  Alcotest.(check string) "condition already false ⇒ body never runs"
+    "int:0" (val_str (memv "HITS"))
+
+let t_whilenz_n_iterations () =
+  run_src (String.concat "\n"
+    [ "_store K 4"; "_store COUNT 0"
+    ; "_whilenz K _macro"
+    ; "    _add COUNT 1"
+    ; "    _sub K 1"
+    ; "_end"; "" ]);
+  Alcotest.(check string) "condition checked before every iteration, incl. the last (K=1)"
+    "int:4" (val_str (memv "COUNT"))
+
+let t_whilenz_break () =
+  run_src (String.concat "\n"
+    [ "_store K 5"; "_store COUNT 0"
+    ; "_whilenz K _macro"
+    ; "    _add COUNT 1"
+    ; "    K = 0"       (* break: writing the condition key stops the loop *)
+    ; "_end"; "" ]);
+  Alcotest.(check string) "writing the condition key inside the body ends the loop after that iteration"
+    "int:1" (val_str (memv "COUNT"))
+
+let t_nested_loops_independent () =
+  run_src (String.concat "\n"
+    [ "_store OUTER 3"; "_store OUTER_HITS 0"
+    ; "_whilenz OUTER _macro"
+    ; "    _add OUTER_HITS 1"
+    ; "    _store INNER 2"
+    ; "    _whilenz INNER _macro"
+    ; "        _sub INNER 1"
+    ; "    _end"
+    ; "    _sub OUTER 1"
+    ; "_end"; "" ]);
+  Alcotest.(check string) "the inner loop's own termination does not end the outer loop"
+    "int:3" (val_str (memv "OUTER_HITS"))
+
+let t_whilelz_boundaries () =
+  run_src (String.concat "\n"
+    [ "_store ZP 0"; "_store ZHITS 0"
+    ; "_whilelz ZP _macro _store ZHITS 1 _end"
+    ; "_store PP 5"; "_store PHITS 0"
+    ; "_whilelz PP _macro _store PHITS 1 _end"
+    ; "_store NP 0"; "_sub NP 3"; "_store NHITS 0"
+    ; "_whilelz NP _macro _add NP 1 _add NHITS 1 _end"; "" ]);
+  Alcotest.(check string) "k = 0 does not trigger _whilelz" "int:0" (val_str (memv "ZHITS"));
+  Alcotest.(check string) "k > 0 does not trigger _whilelz" "int:0" (val_str (memv "PHITS"));
+  Alcotest.(check string) "k < 0 triggers _whilelz, once per unit toward 0" "int:3" (val_str (memv "NHITS"))
+
+let t_loop_condition_not_numeric () =
+  expect_run (fun () ->
+      run_src (String.concat "\n"
+        [ "_store K NIL"; "_whilenz K _macro _end"; "" ]))
+
+(* Same identity check as [t_inline_build_once], but for an AMacro loop-body operand: the
+   inline `_macro … _end` second operand of a loop op is built once (memoised) and reactivated,
+   not rebuilt, across iterations (ADR 0010). *)
+let t_loop_body_build_once () =
+  match Parse.parse_unit Grammar.empty (Lex.tokenize "_whilenz K _macro _end") with
+  | UCore { args = [ _; (AMacro _ as m) ]; _ } ->
+      let idof = function Macro mm -> mm.id | _ -> -1 in
+      let id1 = idof (Eval.arg_value m) in
+      let id2 = idof (Eval.arg_value m) in
+      Alcotest.(check int) "same AMacro loop-body operand ⇒ same identity across reactivations"
+        id1 id2
+  | _ -> Alcotest.fail "expected a UCore _whilenz with an inline macro operand"
+
 (* The REPL foundation: drive_frame0 evaluates a batch against persisting state and returns the
    result register; a later batch (no Eval.reset) sees the earlier dict. *)
 let t_drive_persistence () =
   Eval.reset ();
   Eval.preload_defaults ();
-  let run s = Cache.reset (); let u, l = Lex.segment (Lex.tokenize s) in Eval.drive_frame0 u l in
+  let run s = let u = Lex.segment (Lex.tokenize s) in Eval.drive_frame0 u in
   ignore (run "_store x 10");
   let r = run "_add x 5" in
   Alcotest.(check string) "dict persists across batches" "int:15" (val_str (memv "x"));
@@ -655,8 +670,8 @@ let opt_prelude =
 let run_opt extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units, labels = Lex.segment (Lex.tokenize (opt_prelude ^ extra)) in
-  Eval.run_toplevel units labels
+  let units = Lex.segment (Lex.tokenize (opt_prelude ^ extra)) in
+  Eval.run_toplevel units
 
 let t_opt_present () =
   run_opt "mark 5 plus 7";
@@ -681,8 +696,8 @@ let rep_prelude =
 let run_rep extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units, labels = Lex.segment (Lex.tokenize (rep_prelude ^ extra)) in
-  Eval.run_toplevel units labels
+  let units = Lex.segment (Lex.tokenize (rep_prelude ^ extra)) in
+  Eval.run_toplevel units
 
 let t_rep_many () =
   run_rep "[ 1 2 3 ]";
@@ -709,8 +724,8 @@ let comma_prelude =
 let run_comma extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units, labels = Lex.segment (Lex.tokenize (comma_prelude ^ extra)) in
-  Eval.run_toplevel units labels
+  let units = Lex.segment (Lex.tokenize (comma_prelude ^ extra)) in
+  Eval.run_toplevel units
 
 let t_rep_comma () =
   run_comma "[ 1 , 2 , 3 ]";
@@ -734,8 +749,8 @@ let defer_prelude =
 let run_defer extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units, labels = Lex.segment (Lex.tokenize (defer_prelude ^ extra)) in
-  Eval.run_toplevel units labels
+  let units = Lex.segment (Lex.tokenize (defer_prelude ^ extra)) in
+  Eval.run_toplevel units
 
 let t_defer_binds_macro () =
   run_defer "lazily UNDEFINED_KEY";
@@ -772,8 +787,8 @@ let inline_prelude =
 let run_inline extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units, labels = Lex.segment (Lex.tokenize (inline_prelude ^ extra)) in
-  Eval.run_toplevel units labels
+  let units = Lex.segment (Lex.tokenize (inline_prelude ^ extra)) in
+  Eval.run_toplevel units
 
 let t_inline_assign_rhs () =
   run_inline (String.concat "\n" [ "M = _macro _store ACC 42 _end"; "_exec M"; "" ]);
@@ -822,9 +837,16 @@ let eval_suite =
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
-  ; Alcotest.test_case "recursion + local labels" `Quick t_recursion
+  ; Alcotest.test_case "recursion via one-shot _whilenz" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
   ; Alcotest.test_case "drive_frame0 persistence (REPL core)" `Quick t_drive_persistence
+  ; Alcotest.test_case "_whilenz: 0 iterations" `Quick t_whilenz_zero_iterations
+  ; Alcotest.test_case "_whilenz: n iterations" `Quick t_whilenz_n_iterations
+  ; Alcotest.test_case "_whilenz: break via condition-key write" `Quick t_whilenz_break
+  ; Alcotest.test_case "nested loops: inner does not end outer" `Quick t_nested_loops_independent
+  ; Alcotest.test_case "_whilelz: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
+  ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
+  ; Alcotest.test_case "loop-body AMacro operand is build-once" `Quick t_loop_body_build_once
   ]
 
 (* --- oracle: dict / trace / parse dumps (§8) ------------------------------- *)
@@ -866,20 +888,7 @@ let t_dict_list () =
     (Oracle.value_str (VList [ Val (Int 1); Nil ]) = Oracle.value_str (VList [ Val (Int 1); Nil ]))
 
 let t_trace_order () =
-  let countdown =
-    String.concat "\n"
-      [ "_store N 3"
-      ; "COUNT_M = _macro"
-      ; "_brz N DONE_L"
-      ; "_sub N 1"
-      ; "_print N"
-      ; "_exec COUNT_M"
-      ; "_label DONE_L"
-      ; "_end"
-      ; "_exec COUNT_M"
-      ]
-  in
-  run_src countdown;
+  run_src countdown_whilenz;
   Alcotest.(check string) "trace is print order, one per line" "2\n1\n0" (Oracle.dump_trace ())
 
 let t_node_str () =
@@ -904,7 +913,6 @@ let () =
   Alcotest.run "protos"
     [ ("lex", lex_suite)
     ; ("grammar", grammar_suite)
-    ; ("cache", cache_suite)
     ; ("parse", parse_suite)
     ; ("build", build_suite)
     ; ("frame", frame_suite)
