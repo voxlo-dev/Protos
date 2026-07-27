@@ -12,6 +12,84 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0028 — Removing forward jumps unlocks lazy segmentation (follow-up sprint)
+
+- **Status:** proposed · 2026-07-27 · sprint `structured-control`
+- **Context:** segmentation must be purely lexical and eager today because `segment` has to produce a
+  label table of unit indices *before* any grammar exists (ADR 0021, konzept §1.3). That circularity is
+  what blocks a delimiter table (`_delim { }`) and multi-line `{ … }` blocks (ADR 0020/0023).
+- **Decision:** once 0024–0027 land and no jump can target a unit index, segmentation may become lazy —
+  units produced on demand, with the grammar available at segmentation time. Deliberately **not** part of
+  the `structured-control` sprint: that sprint only removes the blocker.
+- **Consequences:**
+  - ADR 0021's argument "EOL cannot be dropped, it is the instruction boundary" loses its premise. EOL
+    stays untouched in `structured-control`; revisiting it is this entry's sprint.
+  - 0020 and 0023 should be decided together with this one, not piecemeal.
+
+## 0027 — Non-local exit is dropped without replacement; `break` comes from the condition key
+
+- **Status:** accepted · 2026-07-27 · sprint `structured-control` (AD-4)
+- **Context:** `Lbl` values plus `#jmp` gave longjmp semantics with body-identity checks (konzept §6.2):
+  non-local exit from nested frames, exercised by `corpus/unwind-hook` and the early abort in
+  `corpus/recursion`. Removing the label machinery removes that capability. Options weighed: keep a
+  minimal `_return` (abort current frame), introduce a structured escape value, or drop it entirely.
+- **Decision:** drop it entirely for this sprint. `break`/`continue` are covered by 0024 (write the
+  condition key from inside the body); early exit from a macro is expressed by wrapping the remainder of
+  the body in a one-shot loop. No `_return`, no escape type.
+- **Consequences:**
+  - `corpus/unwind-hook` is deleted; `corpus/recursion` is rewritten to prove the one-shot-loop idiom
+    keeps recursion expressible — that rewrite is the load-bearing evidence for this decision.
+  - `_lblof` (konzept §11) and the whole computed-jump branch disappear from the roadmap.
+  - `--test-lbl` in `bin/main.ml`, the `#jmp` prelude rule and the `Lbl` value type are removed.
+  - ADR 0021 is **partly stale from here on**: its rationale rests on `_brz`/`#jmp` setting the
+    instruction pointer to `units_toks.(ip)`. That mechanism is gone; prec 10 is free again. 0021 stays
+    as written (append-only) — this entry is the correction.
+  - If the restriction proves too tight in practice, restoring a frame exit is its own sprint.
+
+## 0026 — `if` stays derivable: no `_ifz`/`_ifnz` core instruction
+
+- **Status:** accepted · 2026-07-27 · sprint `structured-control` (AD-3)
+- **Context:** with 0024 in place, a conditional is a loop that runs at most once (first body line clears
+  the condition key). A dedicated `_ifnz` would be arity-2 and trivial to implement, and would make
+  `IF_ELSE_M` obviously readable.
+- **Decision:** no. Anything the prelude can build does not belong in the core — that is the point of
+  Protos. `IF_ELSE_M` remains a single prelude rule with an `_opt` else branch (ADR 0015 unchanged).
+- **Consequences:**
+  - The `IF_ELSE_M` site needs an `ELSE` sentinel and clobbers `ACC`; it must carry a comment explaining
+    the one-shot-loop encoding, or it is unreadable.
+  - Revisit if the prelude's control-flow section becomes unmaintainable.
+
+## 0025 — Loop polarity is positive: `_whilenz` / `_whilelz`
+
+- **Status:** accepted · 2026-07-27 · sprint `structured-control` (AD-2)
+- **Context:** the draft `prelude/prelude_whilez.txt` uses `_whilez` (loop while zero), inherited from
+  `_brz`'s inverted reading. `while cond do …` reads positively, so every condition has to be negated.
+- **Decision:** `_whilenz <key> <macro>` loops while `key != 0`; `_whilelz <key> <macro>` loops while
+  `key < 0`.
+- **Consequences:**
+  - Measurable gain in the draft: the `_exec NOT_M` line after each condition evaluation in `WHILE_M` and
+    in the comparison macros disappears.
+  - Breaking with the `_brz`/`_brlz` naming lineage costs nothing — those instructions are deleted in
+    this same sprint.
+  - `prelude/prelude_whilez.txt` is therefore a **reference, not a template**: every loop in it must be
+    inverted when carried over.
+
+## 0024 — The loop condition is a key, not a macro
+
+- **Status:** accepted · 2026-07-27 · sprint `structured-control` (AD-1)
+- **Context:** `_whilenz` needs a condition. Either a **key** (re-tested each iteration, body must write
+  it) or a **macro** (`_exec`d each iteration, its result tested). The macro form looks more convenient:
+  the caller does not have to thread re-evaluation.
+- **Decision:** key form — `_whilenz <key> <macro>`, fixed arity 2, same shape as the deleted
+  `_brz <key> <target>`. The macro operand may be a key or an inline `_macro … _end` (ADR 0010).
+- **Consequences:**
+  - The "every caller threads re-evaluation" objection does not hold: exactly one site threads it,
+    `WHILE_M` in the prelude, in two lines. The surface `while … do …` (with its `_ntdefer` condition
+    slot, ADR 0019) is unchanged.
+  - **`break` is free** — the body writes the condition key. The same trick gives one-shot execution,
+    which is what 0026 builds `if` on, and what `ISZERO_M`/`ISNEG_M`/`AND_M`/`OR_M` are built on.
+  - Smallest possible core: the macro form would have needed replacement constructs for both.
+
 ## 0023 — Quirk 3 is only half-solved: core ops are units, expressions are not (supersedes 0012)
 
 - **Status:** proposed · 2026-07-26 · sprint `patterns-inline`

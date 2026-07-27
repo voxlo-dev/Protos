@@ -21,6 +21,9 @@ Desktop.ini
 # Headroom
 .tokensave
 
+# Serena
+.serena/
+
 # OCaml / dune
 _build/
 *.install

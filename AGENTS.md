@@ -60,8 +60,9 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 
 ## Current sprint
 
-`patterns-inline` — pattern engine (`_opt`/`_rep`/`_ntcollect` + `listofvalue`) and inline
-`_macro` operands. Scope in `artefacts/patterns-inline/sprint-plan.md`.
+`structured-control` — replace label/branch control flow (`_label`/`_brz`/`_brlz`, `Lbl`,
+label tables, instruction pointer) with structured loops (`_whilenz`/`_whilelz`); macro body
+becomes a sequence. Scope in `artefacts/structured-control/sprint-plan.md`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
      home: goals → the sprint's `sprint-plan.md`; open decisions → `docs/decisions.md` (Status
