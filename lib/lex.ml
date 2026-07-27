@@ -6,15 +6,16 @@ open Types
 
 (* --- token classification (fixed, lexical) --------------------------------- *)
 
-(* Core-op arity for self-segmentation (§3.1). [_label] is arity-1 but handled separately
-   (it dispatches to ULabel, not UCore). The meta heads (_macro/_pattern/_expr/_exprright/
-   _t/_nt) are not here — a unit with such a head runs to end-of-line (or is a balanced block). *)
+(* Core-op arity for self-segmentation (§3.1). The meta heads (_macro/_pattern/_expr/
+   _exprright/_t/_nt) are not here — a unit with such a head runs to end-of-line (or is a
+   balanced block). The loop ops are arity-2 like the branches they replaced; their second
+   operand is usually an inline `_macro … _end`, which [consume_arg] skips as a block. *)
 let core_arity = function
   | "_store" -> Some 2
   | "_delete" -> Some 1
   | "_add" | "_addf" | "_sub" | "_subf" | "_mul" | "_mulf" | "_div" | "_divf" | "_mod"
   | "_and" | "_or" | "_xor"
-  | "_brz" | "_brlz" -> Some 2
+  | "_whilenz" | "_whilelz" -> Some 2
   | "_exec" | "_print" | "_read" -> Some 1
   | _ -> None
 
@@ -84,13 +85,13 @@ let tokenize (src : string) : tok array =
   flush ();
   Array.of_list (List.rev !out)
 
-(* --- segmentation + label table -------------------------------------------- *)
+(* --- segmentation ----------------------------------------------------------- *)
 
-(* Split a token stream (with TNL markers) into units, plus the label table (head = _label →
-   name → unit index). TNL are dropped from single-line units but retained *inside* _macro /
-   _pattern blocks, so a raw [macro.toks] slice keeps the line boundaries its lazy body
-   segmentation needs (§5). Raises ParseError on a duplicate label or unterminated block. *)
-let segment (toks : tok array) : tok array array * int StrMap.t =
+(* Split a token stream (with TNL markers) into units. TNL are dropped from single-line units
+   but retained *inside* _macro / _pattern blocks, so a raw [macro.toks] slice keeps the line
+   boundaries its lazy body segmentation needs (§5). Raises ParseError on an unterminated block.
+   Units are a plain sequence — no label table, no addressable index (decisions 0024–0027). *)
+let segment (toks : tok array) : tok array array =
   let n = Array.length toks in
   let word j = if j < n then match toks.(j) with TWord w -> Some w | _ -> None else None in
   (* skip a balanced _macro/_pattern block starting at j (toks.(j) is the opener) → index past _end *)
@@ -132,24 +133,12 @@ let segment (toks : tok array) : tok array array * int StrMap.t =
     done;
     !k
   in
-  let units = ref [] and labels = ref StrMap.empty and idx = ref 0 in
-  let emit lo hi =
-    units := Array.sub toks lo (hi - lo) :: !units;
-    incr idx
-  in
+  let units = ref [] in
+  let emit lo hi = units := Array.sub toks lo (hi - lo) :: !units in
   let i = ref 0 in
   while !i < n do
     match toks.(!i) with
     | TNL -> incr i (* unit separator; empty units dropped *)
-    | TWord "_label" ->
-      (match word (!i + 1) with
-       | None -> raise (ParseError "_label: expected a name")
-       | Some name ->
-         if StrMap.mem name !labels then
-           raise (ParseError (Printf.sprintf "duplicate label %S" name));
-         labels := StrMap.add name !idx !labels;
-         emit !i (!i + 2);
-         i := !i + 2)
     | TWord w ->
       (match core_arity w with
        | Some a ->
@@ -171,4 +160,4 @@ let segment (toks : tok array) : tok array array * int StrMap.t =
       emit !i j;
       i := j
   done;
-  (Array.of_list (List.rev !units), !labels)
+  Array.of_list (List.rev !units)

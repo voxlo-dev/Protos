@@ -20,7 +20,7 @@ let num_str = function
 
 let ttag_str = function
   | TNil -> "nil" | TValue -> "value" | TKey -> "key" | TMacro -> "macro"
-  | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TLbl -> "lbl" | TList -> "list"
+  | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TList -> "list"
 
 let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
@@ -42,7 +42,6 @@ let rec value_str = function
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
   | Pat ps -> Printf.sprintf "pattern = [ %s ]" (pat_str ps)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
-  | Lbl (bid, idx) -> Printf.sprintf "lbl = #%d@%d" bid idx
   | VList vs -> Printf.sprintf "list = [ %s ]" (String.concat " " (List.map elem_str vs))
 
 (* An element inside a list dump: bare (a number is just the number), so `[ 1 2 3 ]` not
@@ -52,7 +51,7 @@ and elem_str = function
   | Nil -> "nil"
   | Key k -> k
   | VList vs -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str vs))
-  | (Term _ | NT _ | Pat _ | Macro _ | Lbl _) as v -> value_str v
+  | (Term _ | NT _ | Pat _ | Macro _) as v -> value_str v
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
@@ -97,13 +96,14 @@ let arg_str = function
   | AName k -> k
   | ADeref k -> Printf.sprintf "_get %s" k
   | ALit n -> num_str n
+  | AMacro _ -> "(inline _macro)"
 
 let opcode_str = function
   | Store -> "_store" | Delete -> "_delete"
   | Add -> "_add" | Addf -> "_addf" | Sub -> "_sub" | Subf -> "_subf"
   | Mul -> "_mul" | Mulf -> "_mulf" | Div -> "_div" | Divf -> "_divf" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Brz -> "_brz" | Brlz -> "_brlz"
+  | Whilenz -> "_whilenz" | Whilelz -> "_whilelz"
   | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
 
 let unit_parse_str = function
@@ -113,7 +113,6 @@ let unit_parse_str = function
         (if a = [] then "" else " " ^ String.concat " " a)
   | UMeta _ -> "(meta ...)"
   | UExpr n -> node_str n
-  | ULabel l -> Printf.sprintf "(label %s)" l
 
 (* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
 let parse_line ~idx ~gv up =

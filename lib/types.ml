@@ -29,18 +29,19 @@ type role = Nud | Led
 
 (* Type tag: the bind-guard/coercion target (§4.4, §6.2). [TList] tags a [listofvalue]
    ([VList]); built/collected by `_rep`/`_ntcollect`, consumed only in part 2 (sprint plan). *)
-type ttag = TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TLbl | TList
+type ttag = TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TList
 
-(* Core opcodes (§1.4). [_label] is *not* here — it dispatches to [ULabel] (§4.1, §5);
-   the meta heads (_macro/_pattern/_t/_nt/_expr/_exprright) are not opcodes either (they
-   dispatch to [UMeta] and are handled by eval_build, §7). The non-`f` arithmetic ops
-   promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`);
-   the `f` variants force float. See decisions 0004. *)
+(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_t/_nt/_expr/_exprright) are not
+   opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The non-`f`
+   arithmetic ops promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through
+   `_sub`); the `f` variants force float. See decisions 0004.
+   [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
+   (decisions 0024–0027): `_whilenz <key> <macro>` activates the macro while key <> 0. *)
 type opcode =
   | Store | Delete
   | Add | Addf | Sub | Subf | Mul | Mulf | Div | Divf | Mod
   | And | Or | Xor
-  | Brz | Brlz
+  | Whilenz | Whilelz
   | Exec
   | Print | Read
 
@@ -54,11 +55,10 @@ type value =
   | NT of slot
   | Pat of pelem list
   | Macro of macro
-  | Lbl of body_id * int             (* body identity × unit index (§6.2) *)
   | VList of value list              (* listofvalue: built/collected by _rep/_ntcollect (§11 → this sprint) *)
 
 and macro = {
-  id : body_id;                      (* Cache key AND Lbl body identity (§1, §5.2) *)
+  id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
   toks : tok list;                   (* raw, unevaluated body tokens *)
   cap : grammar;                     (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number *)
   mutable parse : body option;       (* lazy body parse (§5), cache lives IN the value *)
@@ -105,15 +105,19 @@ and unit_parse =
   | UCore of coreop                  (* fixed arity, operands resolved as [arg] *)
   | UMeta of tok list                (* head ∈ meta: raw, eval_build at runtime (§7) *)
   | UExpr of node                    (* Pratt parse *)
-  | ULabel of string                 (* table entry only, eval = Nil *)
 
 and coreop = { op : opcode; args : arg list }
 
+(* [AMacro] is an inline `_macro … _end` in core-operand position — needed by the loop ops,
+   whose body is written inline (`_whilenz K _macro … _end`). Built once and memoised, exactly
+   like [NBuild] in expression position (ADR 0010): a loop body must keep a stable identity
+   across iterations instead of allocating a fresh body_id each time. *)
 and arg =
   | AName of string
   | ADeref of string                 (* _get X *)
   | ALit of num
+  | AMacro of tok list * value option ref
 
-and body = { units : unit_parse array; labels : int StrMap.t }
+and body = { units : unit_parse array }
 
-and frame = { fid : body_id; body : body; mutable ip : int; mutable result : value }
+and frame = { fid : body_id; body : body; mutable result : value }

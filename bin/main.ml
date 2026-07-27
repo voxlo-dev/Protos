@@ -4,8 +4,6 @@
      protos --corpus DIR [...]  run every case under DIR, diff against its expected files
    Flags: --parse-dump  emit/check out.parse (the optional node dump, §8)
           --max-depth N  stack-depth ceiling (§5, runaway-recursion guard)
-          --test-lbl K   inject Lbl(top-level, label K) into dict key K before the run (§6.4/§9,
-                         the unwind hook standing in for the not-yet-implemented _lblof)
           --bless        corpus mode only: (re)write each case's expected files from the actual run
 
    Corpus case = a directory with `in.src`. Optional `args` file holds extra per-case flags.
@@ -34,8 +32,8 @@ let same a b = String.equal (norm a) (norm b)
 
 (* --- per-run flags --------------------------------------------------------- *)
 
-type flags = { parse_dump : bool; max_depth : int; test_lbl : string option }
-let default_flags = { parse_dump = false; max_depth = 10000; test_lbl = None }
+type flags = { parse_dump : bool; max_depth : int }
+let default_flags = { parse_dump = false; max_depth = 10000 }
 
 let parse_flags ~init args =
   let f = ref init and files = ref [] in
@@ -43,7 +41,6 @@ let parse_flags ~init args =
     | [] -> ()
     | "--parse-dump" :: r -> f := { !f with parse_dump = true }; go r
     | "--max-depth" :: n :: r -> f := { !f with max_depth = int_of_string n }; go r
-    | "--test-lbl" :: k :: r -> f := { !f with test_lbl = Some k }; go r
     | x :: r -> files := x :: !files; go r
   in
   go args;
@@ -60,14 +57,8 @@ let run_source ?(prelude = "") flags src =
   let src = if prelude = "" then src else prelude ^ "\n" ^ src in
   try
     Eval.preload_defaults ();
-    let units, labels = Lex.segment (Lex.tokenize src) in
-    (match flags.test_lbl with
-     | Some name -> (
-         match StrMap.find_opt name labels with
-         | Some idx -> Eval.store name (Lbl (0, idx))
-         | None -> raise (RunError (Printf.sprintf "--test-lbl: no top-level label %S" name)))
-     | None -> ());
-    Eval.run_toplevel units labels;
+    let units = Lex.segment (Lex.tokenize src) in
+    Eval.run_toplevel units;
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
   with
@@ -160,13 +151,12 @@ let block_balance src =
        0
 
 (* Evaluate one complete input against the *persisting* dict/grammar, returning its result.
-   Frame + Cache reset each input (fresh control state; unit indices restart), while the dict,
-   grammar and body-id counter carry over — that persistence is what makes it a REPL. *)
+   Frame resets each input (fresh control state), while the dict, grammar and body-id counter
+   carry over — that persistence is what makes it a REPL. *)
 let eval_input src =
   Frame.reset ();
-  Cache.reset ();
-  let units, labels = Lex.segment (Lex.tokenize src) in
-  Eval.drive_frame0 units labels
+  let units = Lex.segment (Lex.tokenize src) in
+  Eval.drive_frame0 units
 
 let run_repl ~prelude =
   Eval.reset ();
@@ -214,7 +204,7 @@ let run_repl ~prelude =
 (* --- entry ----------------------------------------------------------------- *)
 
 let usage () =
-  prerr_endline "usage: protos [--prelude P] [--parse-dump] [--max-depth N] [--test-lbl K] FILE";
+  prerr_endline "usage: protos [--prelude P] [--parse-dump] [--max-depth N] FILE";
   prerr_endline "       protos --repl [--prelude P]";
   prerr_endline "       protos --corpus DIR [--prelude P] [--bless] [flags]";
   exit 2

@@ -156,7 +156,7 @@ and guard slot node =
   | NLit _ | NRule _ -> (
       match slot.typ with
       | TValue | TNil -> ()
-      | TKey | TMacro | TPattern | TTerm | TNT | TLbl | TList ->
+      | TKey | TMacro | TPattern | TTerm | TNT | TList ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _) -> (
       (* produced type is static: the leading token decides it (§7c) *)
@@ -164,12 +164,12 @@ and guard slot node =
       | TWord "_macro" :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
-          | TValue | TKey | TPattern | TTerm | TNT | TLbl | TList ->
+          | TValue | TKey | TPattern | TTerm | TNT | TList ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
       | TWord "_pattern" :: _ -> (
           match slot.typ with
           | TPattern | TNil -> ()
-          | TValue | TKey | TMacro | TTerm | TNT | TLbl | TList ->
+          | TValue | TKey | TMacro | TTerm | TNT | TList ->
               raise (ParseError "type guard: an inline _pattern binds only to a pattern/nil slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
 
@@ -186,7 +186,7 @@ let opcode_of = function
   | "_add" -> Add | "_addf" -> Addf | "_sub" -> Sub | "_subf" -> Subf
   | "_mul" -> Mul | "_mulf" -> Mulf | "_div" -> Div | "_divf" -> Divf | "_mod" -> Mod
   | "_and" -> And | "_or" -> Or | "_xor" -> Xor
-  | "_brz" -> Brz | "_brlz" -> Brlz
+  | "_whilenz" -> Whilenz | "_whilelz" -> Whilelz
   | "_exec" -> Exec | "_print" -> Print | "_read" -> Read
   | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
 
@@ -206,10 +206,25 @@ let is_assign_bootstrap (g : grammar) (u : tok array) =
   && (match Grammar.find_led g "=" with [] -> true | _ :: _ -> false)
 
 (* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
-   a bare word is an AName, a number an ALit. *)
+   a bare word is an AName, a number an ALit; an inline `_macro … _end` is one AMacro operand
+   (the loop ops' body form). Segmentation already skipped the block, so the slice is balanced. *)
 let parse_core (u : tok array) : coreop =
   let op = match u.(0) with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
   let n = Array.length u in
+  (* extent of the balanced block opening at [j] → index past its `_end` *)
+  let block_end j =
+    let bal = ref 0 and k = ref j and stop = ref false in
+    while (not !stop) && !k < n do
+      (match u.(!k) with
+       | TWord w when Lex.is_end_opener w -> incr bal
+       | TWord "_end" -> decr bal
+       | _ -> ());
+      incr k;
+      if !bal = 0 then stop := true
+    done;
+    if not !stop then raise (ParseError "unterminated _macro in a core operand");
+    !k
+  in
   let args = ref [] and i = ref 1 in
   while !i < n do
     (match u.(!i) with
@@ -217,6 +232,10 @@ let parse_core (u : tok array) : coreop =
          match if !i + 1 < n then Some u.(!i + 1) else None with
          | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
          | _ -> raise (ParseError "_get expects a key"))
+     | TWord "_macro" ->
+         let e = block_end !i in
+         args := AMacro (Array.to_list (Array.sub u !i (e - !i)), ref None) :: !args;
+         i := e
      | TWord k -> args := AName k :: !args; incr i
      | TNum num -> args := ALit num :: !args; incr i
      | TNL -> incr i)
@@ -231,10 +250,6 @@ let parse_core (u : tok array) : coreop =
 let parse_unit (g : grammar) (u : tok array) : unit_parse =
   if Array.length u = 0 then raise (ParseError "empty unit");
   match u.(0) with
-  | TWord "_label" -> (
-      match if Array.length u > 1 then Some u.(1) else None with
-      | Some (TWord name) -> ULabel name
-      | _ -> raise (ParseError "_label expects a name"))
   | TWord w when is_meta_head w -> UMeta (Array.to_list u)
   | TWord ("_store" | "_delete") when has_meta_block u -> UMeta (Array.to_list u)
   | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)

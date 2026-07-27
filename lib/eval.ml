@@ -15,7 +15,7 @@ let printed : value list ref = ref []
 
 (* out.parse log (§8): each top-level parse event (idx, gv-at-parse, result), newest-first.
    Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
-   A backward jump over a bumped gv re-parses and logs again — that is the intended regression net. *)
+   The gv column is the regression net for "unit i parses under the grammar unit i-1 installed". *)
 let log_parses = ref false
 let parse_log : (int * gv * unit_parse) list ref = ref []
 
@@ -26,9 +26,9 @@ let deref1 k =
 
 let tag_ok ttag v =
   match ttag, v with
-  | TMacro, Macro _ | TPattern, Pat _ | TTerm, Term _ | TNT, NT _ | TLbl, Lbl _
+  | TMacro, Macro _ | TPattern, Pat _ | TTerm, Term _ | TNT, NT _
   | TList, VList _ -> true
-  | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TLbl | TList), _ -> false
+  | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TList), _ -> false
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
 let coerce ttag value =
@@ -40,14 +40,15 @@ let coerce ttag value =
       | Val _ -> value
       | _ -> raise (RunError "expected a value"))
   | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref *) | v -> v)
-  | TMacro | TPattern | TTerm | TNT | TLbl | TList ->
+  | TMacro | TPattern | TTerm | TNT | TList ->
       (* deref a key, keep a raw value; then tag-check (TList ← VList or a TList-tagged key) *)
       let v = match value with Key k -> deref1 k | v -> v in
       if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
 
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
-(* value position: name → mem[k]; _get k → two derefs mem[mem[k]]; literal → itself *)
+(* value position: name → mem[k]; _get k → two derefs mem[mem[k]]; literal → itself;
+   inline _macro → built once and memoised, so a loop body keeps one identity (ADR 0010). *)
 let arg_value = function
   | ALit n -> Val n
   | AName k -> deref1 k
@@ -55,6 +56,8 @@ let arg_value = function
       match deref1 k with
       | Key k2 -> deref1 k2
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
+  | AMacro (_, { contents = Some v }) -> v
+  | AMacro (toks, memo) -> let v = Build.build_one toks in memo := Some v; v
 
 (* store target: name → k; _get k → the key held in k (one indirection) *)
 let arg_target = function
@@ -64,6 +67,7 @@ let arg_target = function
       | Key k2 -> k2
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
   | ALit _ -> raise (RunError "a store target cannot be a literal")
+  | AMacro _ -> raise (RunError "a store target cannot be an inline macro")
 
 let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-value")
 
@@ -98,7 +102,7 @@ let apply_arith op x y =
   | Subf -> force_float ( -. ) x y
   | Mulf -> force_float ( *. ) x y
   | Divf -> if to_float y = 0.0 then raise (RunError "division by zero") else force_float ( /. ) x y
-  | Store | Delete | Brz | Brlz | Exec | Print | Read -> raise (RunError "not an arithmetic opcode")
+  | Store | Delete | Whilenz | Whilelz | Exec | Print | Read -> raise (RunError "not an arithmetic opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
 let arith op args =
@@ -109,30 +113,10 @@ let arith op args =
       Val r
   | _ -> raise (RunError "an arithmetic op takes exactly two operands")
 
-(* --- branches (§6.4) ------------------------------------------------------- *)
+(* --- loop conditions (decisions 0024–0027) --------------------------------- *)
 
-let num_is_zero = function Int 0 -> true | Int _ -> false | Flt f -> f = 0.0
+let num_is_nonzero = function Int 0 -> false | Int _ -> true | Flt f -> f <> 0.0
 let num_is_neg = function Int i -> i < 0 | Flt f -> f < 0.0
-
-(* Resolution order (§6.4): local label (shadows keys) → lbl-valued key (unwind) → error. *)
-let do_branch frame cond args =
-  match args with
-  | [ k; z ] ->
-      if cond (as_num (arg_value k)) then begin
-        let name = match z with AName n -> n | _ -> raise (RunError "branch target must be a name") in
-        match StrMap.find_opt name frame.body.labels with
-        | Some idx -> frame.ip <- idx
-        | None -> (
-            match lookup name with
-            | Some (Lbl (bid, idx)) -> Frame.unwind_to bid idx
-            | Some _ ->
-                raise (RunError (Printf.sprintf
-                  "branch target %S is neither a local label nor an lbl-valued key" name))
-            | None ->
-                raise (RunError (Printf.sprintf
-                  "branch target %S: neither a local label nor a defined key (order: local label, then lbl-key)" name)))
-      end
-  | _ -> raise (RunError "a branch takes a condition key and a target")
 
 (* --- lazy macro-body parse (§5.2) ------------------------------------------ *)
 
@@ -140,9 +124,9 @@ let ensure_body macro =
   match macro.parse with
   | Some body -> body
   | None ->
-      let units_toks, labels = Lex.segment (Array.of_list macro.toks) in
+      let units_toks = Lex.segment (Array.of_list macro.toks) in
       let units = Array.map (fun u -> Parse.parse_unit macro.cap u) units_toks in
-      let body = { units; labels } in
+      let body = { units } in
       macro.parse <- Some body;
       body
 
@@ -181,41 +165,50 @@ and activate_value = function
   | Macro m -> activate m
   | _ -> raise (RunError "attempt to activate a non-macro rule value")
 
-(* Activation (§5.3): push, run the body, pop, return the result register. On a computed jump to
-   an ancestor the [Frame.Unwind] propagates through here, popping this frame as it passes. *)
+(* Activation (§5.3): push, run the body, pop, return the result register. *)
 and activate macro =
   let body = ensure_body macro in
-  let f = { fid = macro.id; body; ip = 0; result = Nil } in
+  let f = { fid = macro.id; body; result = Nil } in
   Frame.push f;
   (try run f with e -> Frame.pop (); raise e);
   Frame.pop ();
   f.result
 
+(* A body is a plain sequence (decisions 0024–0027): run it straight through. *)
 and run f =
-  let n = Array.length f.body.units in
-  while f.ip < n do
-    let ip0 = f.ip in
-    try
-      let v = eval_unit f f.body.units.(ip0) in
-      if not (is_nil v) then f.result <- v;
-      if f.ip = ip0 then f.ip <- ip0 + 1 (* no branch taken ⇒ advance *)
-    with Frame.Unwind (bid, idx) when bid = f.fid -> f.ip <- idx (* a jump targeting us: resume there *)
-  done
+  Array.iter
+    (fun u -> let v = eval_unit u in if not (is_nil v) then f.result <- v)
+    f.body.units
 
-and eval_unit frame = function
-  | ULabel _ -> Nil
+and eval_unit = function
   | UMeta toks -> Build.eval_build toks
-  | UCore c -> eval_core frame c
+  | UCore c -> eval_core c
   | UExpr (NKey k) -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
   | UExpr node -> eval_node node
 
-and eval_core frame c =
+(* `_whilenz K M` / `_whilelz K M`: re-test the condition key before every iteration and run one
+   full macro activation per iteration — the same path as `_exec`, so the depth limit and the
+   result-register semantics are unchanged. `break` is writing K from inside the body (ADR 0024).
+   The instruction itself yields Nil. *)
+and do_while cond args =
+  let test k =
+    match arg_value k with
+    | Val n -> cond n
+    | _ -> raise (RunError "a loop condition must be a numeric key")
+  in
+  match args with
+  | [ k; m ] ->
+      while test k do ignore (exec [ m ]) done;
+      Nil
+  | _ -> raise (RunError "a loop takes a condition key and a macro")
+
+and eval_core c =
   match c.op with
   | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
   | Delete -> (match c.args with [ t ] -> Hashtbl.remove mem (arg_target t); Nil | _ -> raise (RunError "_delete needs a target"))
   | Add | Addf | Sub | Subf | Mul | Mulf | Div | Divf | Mod | And | Or | Xor -> arith c.op c.args
-  | Brz -> do_branch frame num_is_zero c.args; Nil
-  | Brlz -> do_branch frame num_is_neg c.args; Nil
+  | Whilenz -> do_while num_is_nonzero c.args
+  | Whilelz -> do_while num_is_neg c.args
   | Exec -> exec c.args
   | Print -> (match c.args with [ v ] -> printed := arg_value v :: !printed; Nil | _ -> raise (RunError "_print takes one operand"))
   | Read -> (
@@ -239,41 +232,36 @@ and exec args =
       match deref1 k with
       | Key k2 -> (match deref1 k2 with Macro m -> activate m | Nil -> Nil | _ -> raise (RunError "_exec _get: not a macro"))
       | _ -> raise (RunError (Printf.sprintf "_exec _get %s: not a key" k)))
+  | [ AMacro _ as a ] -> (match arg_value a with Macro m -> activate m | _ -> raise (RunError "inline operand is not a macro"))
   | [ ALit _ ] -> raise (RunError "_exec on a literal")
   | _ -> raise (RunError "_exec takes one operand")
 
-(* --- top-level driver: frame 0, lazy per-unit parse, jumps (§6.3, §6.6) ---- *)
+(* --- top-level driver: frame 0, parse-then-eval per unit (§6.3, §6.6) ------- *)
 
-let toplevel_unit units_toks ip =
+(* Each unit is parsed with the grammar current *at that point* and evaluated immediately (§5.1,
+   "top level parses live"): unit i can install the rule unit i+1 needs. Without jumps every unit
+   is reached exactly once, so there is nothing to cache and nothing to re-parse. *)
+let toplevel_unit units_toks idx =
   let g = !Grammar.current in
-  match Cache.find Cache.top ip g.v with
-  | Some up -> up
-  | None ->
-      let up = Parse.parse_unit g units_toks.(ip) in
-      Cache.store Cache.top ip g.v up;
-      if !log_parses then parse_log := (ip, g.v, up) :: !parse_log;
-      up
+  let up = Parse.parse_unit g units_toks.(idx) in
+  if !log_parses then parse_log := (idx, g.v, up) :: !parse_log;
+  up
 
 (* Run a batch of units under a fresh top-level frame 0 against the *current* global state,
    returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL
-   can drive it repeatedly on the persisting state (resetting only Frame + Cache between calls,
-   since unit indices restart each input). *)
-let drive_frame0 (units_toks : tok array array) (labels : int StrMap.t) : value =
-  let n = Array.length units_toks in
-  let f0 = { fid = 0; body = { units = [||]; labels }; ip = 0; result = Nil } in
+   can drive it repeatedly on the persisting state (resetting only Frame between calls). *)
+let drive_frame0 (units_toks : tok array array) : value =
+  let f0 = { fid = 0; body = { units = [||] }; result = Nil } in
   Frame.push f0;
-  while f0.ip < n do
-    let ip0 = f0.ip in
-    (try
-       let v = eval_unit f0 (toplevel_unit units_toks ip0) in
-       if not (is_nil v) then f0.result <- v;
-       if f0.ip = ip0 then f0.ip <- ip0 + 1
-     with Frame.Unwind (bid, idx) when bid = 0 -> f0.ip <- idx)
-  done;
+  Array.iteri
+    (fun idx _ ->
+       let v = eval_unit (toplevel_unit units_toks idx) in
+       if not (is_nil v) then f0.result <- v)
+    units_toks;
   Frame.pop ();
   f0.result
 
-let run_toplevel units_toks labels = ignore (drive_frame0 units_toks labels)
+let run_toplevel units_toks = ignore (drive_frame0 units_toks)
 
 (* --- run setup ------------------------------------------------------------- *)
 
@@ -286,6 +274,5 @@ let reset () =
   Build.reset ();
   Grammar.current := Grammar.empty;
   Frame.reset ();
-  Cache.reset ();
   printed := [];
   parse_log := []
