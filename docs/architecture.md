@@ -35,11 +35,11 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | --- | --- | --- |
 | `bin/main.ml` | CLI (`--prelude`, `--parse-dump`, `--max-depth`), corpus runner, `--repl` interactive loop | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs | type defs only |
-| `lib/lex.ml` | Tokenizer, unit segmentation (unit boundaries; purely lexical) | — |
+| `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
 | `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
-| `lib/frame.ml` | Frame stack, depth limit | — |
+| `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal) from the core, layered by capture dependency (ADR 0007) | — |
@@ -56,8 +56,10 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 - **Status:** implemented
 - **Purpose:** turn the whole source into tokens once, then locate unit boundaries without any
   grammar (spec §3). Units are a plain sequence — there is no addressable unit index (ADR 0024–0027).
-- **Interface:** consumed by the top-level driver (parse-then-eval per unit) and by macro-body
-  parse (same segmentation function, two callers).
+- **Interface:** a pull cursor (`cursor` + `next_unit`) plus `segment`, the eager drain over it.
+  Two callers, two modes: the top-level driver *pulls* one unit at a time, so unit *i* is evaluated
+  before unit *i+1*'s extent is computed (ADR 0033); macro-body parse *drains* the whole body at
+  first activation, because that parse is cached in the macro value (§5.2).
 - **Depends on:** nothing (pure, grammar-independent).
 - **Notes:** newline-separated units at zero `_end` balance; fixed-arity core ops self-segment.
 
@@ -88,10 +90,12 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 ### Frames & activation
 
 - **Status:** implemented
-- **Purpose:** frame stack for control state (macro activation, top-level growth) and the
-  depth limit (spec §5). A frame is identity + body + result register: no instruction pointer,
-  no label table (ADR 0024–0027).
-- **Interface:** push/pop on `_exec`; a loop iteration is one such activation.
+- **Purpose:** frame stack for control state (macro activation, top-level growth), the depth limit
+  (spec §5), and the `RunError` context column (spec §10). A frame is identity + body + result
+  register: no instruction pointer, no label table (ADR 0024–0027).
+- **Interface:** push/pop on `_exec`; a loop iteration is one such activation. `chain`/`context`
+  render the live `body_id` stack for an error message; activation deliberately does *not* pop on
+  the error path, so the chain is still intact where `eval.ml` formats it (ADR 0032).
 - **Depends on:** `types.ml`.
 
 ### Evaluator
@@ -101,7 +105,8 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
   instructions, `_exec`/`_get` (spec §6).
 - **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
   `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
-  invariant), builds an `NBuild` node once and memoises it. `_exec` on `Nil` is a no-op (ADR 0015).
+  invariant), builds an `NBuild` node once and memoises it — under the grammar the node was *parsed*
+  with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015).
 - **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.
 
 ### Oracle / corpus runner
@@ -116,10 +121,12 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
 
 ## Structural data flow
 
-1. `main.ml` reads the source file, hands it to `lex.ml` (tokenize + pre-scan).
-2. Top-level frame (frame 0) walks its units in order: parse each with the grammar current at
-   that point (`parse.ml` + `grammar.ml`), then evaluate it (`eval.ml`). Every unit is reached
-   exactly once, so nothing is cached and nothing re-parses (ADR 0030).
+1. `main.ml` reads the source file and hands the whole token stream to `eval.ml` (`lex.ml` tokenizes;
+   there is no separate segmentation pass any more).
+2. Top-level frame (frame 0) pulls one unit at a time from a `lex.ml` cursor: parse it with the
+   grammar current at that point (`parse.ml` + `grammar.ml`), evaluate it (`eval.ml`), only then ask
+   for the next boundary (ADR 0033). Every unit is reached exactly once, so nothing is cached and
+   nothing re-parses (ADR 0030).
 3. Meta units (`_macro`, `_expr`, …) mutate the grammar or dict as a side effect of eval
    (`build.ml`); this is visible to units parsed *after* them, never the current one.
 4. `_exec` activates a macro: push a frame (parsing its body lazily, cached in the macro

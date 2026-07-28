@@ -16,14 +16,22 @@
 ## Setup & environment
 
 - Toolchain: OCaml via `opam` (switch `proto`, OCaml 5.5.0), build system `dune` 3.24.
-- **Windows PATH gotcha:** `opam env`'s output uses cygdrive-style paths, which don't match
-  this project's shell (Git Bash / MSYS uses `/c/...`). `dune` and the mingw toolchain
-  (`x86_64-w64-mingw32-ar` etc.) live under two separate directories that must both be on
-  `PATH` for a build to succeed:
+- **Keep the opam root on a short path (Windows `MAX_PATH`).** Use `C:\opam`, not a deep
+  location. opam is not long-path-aware — even with `LongPathsEnabled=1` set machine-wide,
+  `opam install` fails while copying dune's deeply nested test-data trees once the resulting
+  path passes 260 characters (`Fetch_fail … "open" failed … No such file or directory`).
+  A junction with a short name does not help: opam canonicalises `OPAMROOT` back to the real
+  path. Only a genuinely short root works.
+- **Windows PATH gotcha:** `dune` and the mingw toolchain (`x86_64-w64-mingw32-ar` etc.) live
+  under two separate directories that must both be on `PATH` for a build to succeed. Set them
+  once as permanent User environment variables (`OPAMROOT=C:\opam`, plus the two `bin`
+  directories prepended to `PATH`) so every shell and the VS Code extension inherit them:
   ```sh
-  export PATH="/c/Users/<user>/AppData/Local/opam/proto/bin:/c/Users/<user>/AppData/Local/opam/.cygwin/root/bin:$PATH"
+  # equivalent per-shell export for Git Bash / MSYS (opam env uses cygdrive paths that don't match)
+  export PATH="/c/opam/proto/bin:/c/opam/.cygwin/root/bin:$PATH"
   ```
   Without the `.cygwin/root/bin` entry, `dune build` fails with `x86_64-w64-mingw32-ar` not found.
+  The opam entries must come **before** any msys64 `bin` on `PATH` — see the shadowing trap below.
 - **PATH-shadowing trap (`ERROR_BAD_EXE_FORMAT`):** OCaml/flexlink invoke
   `x86_64-w64-mingw32-gcc` **unqualified** (`ocamlopt -config` → `c_compiler`), so PATH order
   picks the linker. If a second, older mingw is earlier on PATH — notably **Strawberry Perl's
@@ -46,12 +54,14 @@
   changes nothing, and recreating them via `MSYS=winsymlinks:nativestrict ln -s` does not help
   either. **Fix:** replace the stubs with real copies —
   ```sh
-  cd /c/Users/<user>/AppData/Local/opam/proto/bin
+  cd /c/opam/proto/bin
   for l in $(find . -maxdepth 1 -type l); do t=$(readlink "$l"); rm "$l"; cp "$t" "$l"; done
   ```
   Costs ~40 MB. A later `opam install` / switch rebuild can restore the stubs — rerun then.
   Verify with a throwaway project (`dune build && dune exec`), not just `dune --version`:
-  only the **link** step trips this.
+  only the **link** step trips this. Note the stubs being present does not by itself mean the
+  trap is active: the current `C:\opam` switch has all 12 and still links fine — only apply the
+  fix if a link step actually fails.
 - Test framework: Alcotest (`opam install alcotest`).
 
 ## Build / debug workflows

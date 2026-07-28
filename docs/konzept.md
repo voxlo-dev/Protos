@@ -304,15 +304,22 @@ Zwei Parse-Regimes, beide prinzipiell begründet:
 
 Der Rumpf wird bei der **ersten Aktivierung** mit der Capture-Version geparst (Unit-Segmentierung im Rumpf wie Top-Level: Arität für Core-Ops, `_end`-Bilanz, Zeilen). Cache-Key ist die **Wert-Identität des Makros** (nicht der Name — Namen sind umbindbar) zusammen mit der Capture-Version; da die Version im Wert eingefroren ist, invalidiert der Cache **nie**. Jede weitere Aktivierung läuft auf dem gecachten Parse — funktional identisch zur v2-Kompilierung, nur lazy statt eager.
 
+**Wann genau ein Makro captured** (ADR 0031): ein **Literal** — ein inline `_macro … _end` als Operand — friert die Grammatik ein, unter der sein Quelltext *geparst* wurde; es entsteht genau einmal (memoisiert, §7c), seine Stelle läuft aber beliebig oft, weshalb „bei der Erzeugung" dort kein benennbarer Zeitpunkt wäre. Eine **ausgeführte Definition** (`M = _macro … _end`) friert dagegen die Grammatik ein, die gilt, *wenn sie läuft* — jede Ausführung erzeugt einen neuen Wert, also ist das in sich stimmig. In einem Rumpf heißt das: die Capture-Version eines inline `_macro` ist die des umgebenden Rumpfes.
+
 ### 5.3 Aktivierung
 
 Aktivierung (durch `_exec <key>` oder als Regel-Reduktion in §4.2) heißt:
 
 ```
-push Frame { body-parse, ip=0, labeltabelle (aus Rumpf-Parse), result=nil }
-führe Units des Rumpfs aus (rekursiv: kann parsen, definieren, aktivieren)
+push Frame { body-parse, result=nil }
+führe die Units des Rumpfs der Reihe nach aus (rekursiv: kann parsen, definieren, aktivieren)
 pop; Rückgabewert = Result-Register
 ```
+
+Der Frame trägt seit ADR 0024–0027 **keinen Instruction Pointer und keine Labeltabelle** mehr — der
+Rumpf ist eine Sequenz, es gibt nichts anzuspringen. Was vom Frame-Stack bleibt, ist das Tiefenlimit
+und die Identitätskette, die eine `RunError` als Kontext nennt (`in macro#1 <- macro#2 <- top-level`,
+ADR 0032).
 
 - `_exec` ist damit **Call, kein Splice** — der v2-Sonderpfad `emit_core_seq`/Splice-Sealing entfällt.
 - Slot-Binding macht die Regel-Reduktion (§4.2) *vor* dem Push; `_exec` bindet nichts (Aufrufer setzt Slots selbst) — wie im Prototyp.
@@ -360,7 +367,7 @@ Auch Rekursion mit Abbruchbedingung ist so ausdrückbar: der rekursive `_exec` s
 
 Ein Makro-Rumpf ist eine **Sequenz**, keine adressierbare Unit-Folge. Es gibt keinen Instruction Pointer, keine Labeltabelle, keinen `lbl`-Wert und folglich auch keinen Sprung über Frame-Grenzen (ADR 0027). Was damit entfällt: `longjmp`-Semantik, `return` aus tiefer Verschachtelung, Unwind-Hooks. Kontrollfluss verlässt den Frame, in dem er begonnen hat, nur durch das normale Ende einer Aktivierung.
 
-Der Preis ist bewusst bezahlt; der Gegenwert ist strukturell. Ohne Vorwärtssprünge kann kein Code übersprungen werden, ohne Rückwärtssprünge wird keine Unit zweimal erreicht — die Unit-Folge ist damit nicht mehr adressierbar, und genau diese Zirkularität hatte die Segmentierung eifrig und rein lexikalisch gezwungen (§1.3). Sie darf jetzt lazy werden; das ist die Voraussetzung für eine Delimiter-Tabelle und mehrzeilige Blöcke (ADR 0028, offen).
+Der Preis ist bewusst bezahlt; der Gegenwert ist strukturell. Ohne Vorwärtssprünge kann kein Code übersprungen werden, ohne Rückwärtssprünge wird keine Unit zweimal erreicht — die Unit-Folge ist damit nicht mehr adressierbar, und genau diese Zirkularität hatte die Segmentierung eifrig und rein lexikalisch gezwungen (§1.3). Sie darf jetzt lazy werden — und ist es auf Top-Level auch: Units werden einzeln gezogen, jede erst dann begrenzt, wenn die vorige fertig ausgewertet ist (ADR 0033). Die Grenzenfindung selbst bleibt vorerst rein lexikalisch; sie *könnte* jetzt aber die Grammatik befragen, und genau daran hängen Delimiter-Tabelle und mehrzeilige Blöcke (ADR 0028, offen — `BACKLOG.md`).
 
 ### 6.4 Top-Level-Kontrollfluss
 
@@ -542,4 +549,4 @@ Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×
 - **Fehler-Reproduzierbarkeit**: pro Unit die Parse-Version protokollieren (`--parse-dump` tut das bereits).
 - **Tokenizer**: `3*(4)` ohne Spaces.
 - **Tooling**: Highlighting kennt die Syntax prinzipbedingt nicht; ein „Grammatik-Version-Dump nach Prelude" könnte semi-statisches Highlighting speisen.
-- **Lazy Segmentierung / mehrzeilige Blöcke**: seit ADR 0027 nicht mehr blockiert; ADR 0028 hält den Folge-Schritt fest.
+- **Lazy Segmentierung / mehrzeilige Blöcke**: der Mechanismus steht (Top-Level zieht Units einzeln, ADR 0033); offen ist nur noch, *woran* eine Grenze erkannt wird — Delimiter-Tabelle, EOL-Status, Quirk-3-Rest (ADR 0028/0020/0023, gesammelt in `BACKLOG.md`).
