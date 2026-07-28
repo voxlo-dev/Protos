@@ -462,10 +462,12 @@ let t_push_pop () =
   Frame.reset ();
   Frame.push (mk_frame 0);
   Frame.push (mk_frame 5);
-  Alcotest.(check int) "current is the top frame" 5 (Frame.current ()).fid;
+  Alcotest.(check (list int)) "chain is innermost-first" [ 5; 0 ] (Frame.chain ());
   Alcotest.(check int) "depth 2" 2 !Frame.depth;
+  Alcotest.(check string) "context names each frame, top-level last"
+    " in macro#5 <- top-level" (Frame.context ());
   Frame.pop ();
-  Alcotest.(check int) "back to frame 0" 0 (Frame.current ()).fid
+  Alcotest.(check (list int)) "back to frame 0" [ 0 ] (Frame.chain ())
 
 let t_depth_limit () =
   Frame.reset ();
@@ -501,9 +503,7 @@ let mini_prelude =
 let run_src extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let toks = Lex.tokenize (mini_prelude ^ extra) in
-  let units = Lex.segment toks in
-  Eval.run_toplevel units
+  Eval.run_toplevel (Lex.tokenize (mini_prelude ^ extra))
 
 let memv k = match Hashtbl.find_opt Build.mem k with Some v -> v | None -> Nil
 let printed_ints () = List.rev_map (function Val (Int i) -> i | _ -> -999) !Eval.printed
@@ -649,7 +649,7 @@ let t_loop_body_build_once () =
 let t_drive_persistence () =
   Eval.reset ();
   Eval.preload_defaults ();
-  let run s = let u = Lex.segment (Lex.tokenize s) in Eval.drive_frame0 u in
+  let run s = Eval.drive_frame0 (Lex.tokenize s) in
   ignore (run "_store x 10");
   let r = run "_add x 5" in
   Alcotest.(check string) "dict persists across batches" "int:15" (val_str (memv "x"));
@@ -670,8 +670,7 @@ let opt_prelude =
 let run_opt extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units = Lex.segment (Lex.tokenize (opt_prelude ^ extra)) in
-  Eval.run_toplevel units
+  Eval.run_toplevel (Lex.tokenize (opt_prelude ^ extra))
 
 let t_opt_present () =
   run_opt "mark 5 plus 7";
@@ -696,8 +695,7 @@ let rep_prelude =
 let run_rep extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units = Lex.segment (Lex.tokenize (rep_prelude ^ extra)) in
-  Eval.run_toplevel units
+  Eval.run_toplevel (Lex.tokenize (rep_prelude ^ extra))
 
 let t_rep_many () =
   run_rep "[ 1 2 3 ]";
@@ -724,8 +722,7 @@ let comma_prelude =
 let run_comma extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units = Lex.segment (Lex.tokenize (comma_prelude ^ extra)) in
-  Eval.run_toplevel units
+  Eval.run_toplevel (Lex.tokenize (comma_prelude ^ extra))
 
 let t_rep_comma () =
   run_comma "[ 1 , 2 , 3 ]";
@@ -749,8 +746,7 @@ let defer_prelude =
 let run_defer extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units = Lex.segment (Lex.tokenize (defer_prelude ^ extra)) in
-  Eval.run_toplevel units
+  Eval.run_toplevel (Lex.tokenize (defer_prelude ^ extra))
 
 let t_defer_binds_macro () =
   run_defer "lazily UNDEFINED_KEY";
@@ -758,9 +754,12 @@ let t_defer_binds_macro () =
   Alcotest.(check string) "deferred slot holds a macro" "macro"
     (match memv "D" with Macro _ -> "macro" | v -> val_str v)
 
+(* The trailing " in top-level" is the §10 frame-chain context (ADR 0032). It is *only* the top
+   level here: slot binding resolves before the rule macro is activated (§6.3), so no macro frame
+   is on the stack yet. [t_error_context_chain] covers the nested case. *)
 let t_defer_not_evaluated () =
   Alcotest.check_raises "a strict slot derefs (and fails) where a deferred one does not"
-    (RunError "UNDEFINED_KEY: undefined key")
+    (RunError "UNDEFINED_KEY: undefined key in top-level")
     (fun () -> run_defer "eagerly UNDEFINED_KEY")
 
 (* An explicit inline `_macro … _end` passes through a deferred slot untouched (no double wrap),
@@ -787,8 +786,7 @@ let inline_prelude =
 let run_inline extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  let units = Lex.segment (Lex.tokenize (inline_prelude ^ extra)) in
-  Eval.run_toplevel units
+  Eval.run_toplevel (Lex.tokenize (inline_prelude ^ extra))
 
 let t_inline_assign_rhs () =
   run_inline (String.concat "\n" [ "M = _macro _store ACC 42 _end"; "_exec M"; "" ]);
@@ -833,12 +831,35 @@ let t_inline_cap_is_parse_time () =
       ; ""
       ]
   in
-  Eval.run_toplevel (Lex.segment (Lex.tokenize src));
+  Eval.run_toplevel ((Lex.tokenize src));
   let capv k = match memv k with Macro m -> m.cap.v | v -> Alcotest.failf "%s: not a macro (%s)" k (val_str v) in
   Alcotest.(check bool) "the body's own unit moved the grammar after OUTER was defined" true
     ((!Grammar.current).v > capv "OUTER");
   Alcotest.(check int) "inline macro captured the enclosing body's parse grammar"
     (capv "OUTER") (capv "SLOT")
+
+(* ADR 0032: a RunError names the frame chain it was raised in. Two nested activations ⇒ both
+   body_ids appear, innermost first, with the top level last. The ids themselves are allocation
+   order and would make this test a churn magnet, so only the shape is asserted. *)
+let t_error_context_chain () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let src =
+    String.concat "\n"
+      [ "INNER = _macro _add MISSING 1 _end"; "OUTER = _macro _exec INNER _end"; "_exec OUTER"; "" ]
+  in
+  let msg =
+    try Eval.run_toplevel (Lex.tokenize src); "no error was raised" with RunError m -> m
+  in
+  let count_macros =
+    String.split_on_char '#' msg |> List.length |> fun n -> n - 1
+  in
+  Alcotest.(check bool) "keeps the original message" true
+    (String.length msg > 0 && String.starts_with ~prefix:"MISSING: undefined key in " msg);
+  Alcotest.(check int) "both activation frames are named" 2 count_macros;
+  Alcotest.(check bool) "top level is the outermost link" true
+    (String.ends_with ~suffix:"<- top-level" msg)
 
 (* _exec on a Nil-valued key is a no-op (ADR 0015): no error, execution continues. This is what
    lets a single if-rule `_exec` an absent (_opt → Nil) else-branch unconditionally. *)
@@ -863,6 +884,7 @@ let eval_suite =
   ; Alcotest.test_case "inline macro build-once identity" `Quick t_inline_build_once
   ; Alcotest.test_case "inline macro cap is parse-time, not build-time" `Quick t_inline_cap_is_parse_time
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
+  ; Alcotest.test_case "RunError names the frame chain" `Quick t_error_context_chain
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith

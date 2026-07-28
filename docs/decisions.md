@@ -12,6 +12,59 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0033 — Top-level segmentation is a pull cursor (realises the top-level half of 0028)
+
+- **Status:** accepted · 2026-07-28 · sprint `structured-control`
+- **Context:** ADR 0028 established that removing forward jumps lets segmentation become lazy, and
+  left the follow-through to a later sprint. `main.ml` still computed the whole unit table up front
+  (`Lex.segment (tokenize src)` over prelude+source in one pass) and handed the array to
+  `drive_frame0`. That eager pass is precisely what ADR 0020 named as limit (iii): a delimiter
+  registered by the prelude arrives too late, because every boundary was already decided.
+- **Decision:** `Lex` gains a `cursor` + `next_unit` pull API; `segment` becomes a thin drain over
+  it and stays the eager form for macro bodies (§5.2, one cached parse per value) and for the tests
+  that assert unit boundaries. `Eval.drive_frame0`/`run_toplevel` now take the raw `tok array` and
+  pull one unit at a time: unit *i* is parsed **and fully evaluated** before unit *i+1*'s extent is
+  computed.
+- **Consequences:**
+  - **Behaviour-neutral by construction, and measured so:** `next_unit` is still purely lexical
+    (konzept §1.3), so this moves *when* a boundary is decided, not *what* decides it. All 80 unit
+    tests and 23 corpus cases pass with no re-blessing.
+  - The value delivered is the seam, not an observable feature — deliberately so. It is only worth
+    having because a grammar-aware boundary follows; standing alone it would be speculative
+    structure.
+  - `run_toplevel : tok array -> unit` (was `tok array array`), which is also simply a nicer API —
+    callers no longer segment by hand.
+  - Does **not** touch macro bodies: `ensure_body` still segments the whole body eagerly at first
+    activation. Making *those* lazy is the `cap`-freeze question, which stays closed (ADR 0031).
+  - ADR 0028 stays `proposed`: its `_delim`/multi-line-block half is not done, and 0020/0023 are
+    still open. This entry realises only the mechanism, not the payoff.
+
+## 0032 — The frame stack pays for itself as the `RunError` context; no pop on the error path
+
+- **Status:** accepted · 2026-07-28 · sprint `structured-control`
+- **Context:** after 0024–0027 stripped the instruction pointer and the label table, the frame stack
+  was read by nothing in the interpreter — `push`/`pop` maintained it only so `depth` could guard
+  runaway recursion, `Frame.current` was referenced solely by its own unit test, and `frame.fid` was
+  written but never consumed. Meanwhile `types.ml` §10 has always claimed a `RunError` carries a
+  "frame-chain (body_id stack) + ip" context column, which it did not. Options: delete the stack and
+  keep a bare counter, or make it deliver the documented context.
+- **Decision:** deliver the context. `Frame.chain`/`Frame.context` format the live `body_id` stack
+  (`" in macro#1 <- macro#2 <- top-level"`), `Frame.current` is deleted, and `fid` now has exactly
+  one consumer. Crucially `activate` **stops popping on the error path**: an error aborts the whole
+  run (nothing between it and `run_source` catches a `RunError`), so leaving the stack intact is what
+  lets `drive_frame0` format the chain at the catch site. `Frame.reset` at the start of every run
+  clears it, which the REPL already did per input.
+- **Consequences:**
+  - Deleting the stack instead was rejected: in a language whose control flow is nested macro
+    activations, "where did this fail" is worth more than the ~20 lines it costs, and §10 promised it.
+  - Formatting at one catch site (rather than at each of the ~25 `raise (RunError …)` sites) is what
+    keeps the diff small — the price is that the chain is the one at *unwind* time, which is the same
+    stack because nothing pops on the way out.
+  - `out.error` compares only the error *class*, so the corpus is unaffected. One unit test asserted
+    an exact message and was updated; `t_error_context_chain` now pins the nested shape.
+  - The `+ ip` half of §10's promise stays unfulfilled and is now unfulfillable — there is no
+    instruction pointer since 0024–0027. The comment is corrected in place.
+
 ## 0031 — An inline macro's `cap` is its parse-time grammar, not its build-time grammar
 
 - **Status:** accepted · 2026-07-28 · sprint `structured-control`

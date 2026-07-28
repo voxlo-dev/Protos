@@ -19,7 +19,9 @@ type tok = TNum of num | TWord of string | TNL
 
 (* Error taxonomy (§10). Each carries a preformatted message with its context column:
    LexError = source position; ParseError = unit-index + gv; BuildError = unit-index;
-   RunError = frame-chain (body_id stack) + ip. Kept here (not a new module) as type-level decls. *)
+   RunError = frame-chain (body_id stack), appended by [Eval.drive_frame0] (ADR 0032). §10's
+   "+ ip" is void since decisions 0024–0027 — there is no instruction pointer to report.
+   Kept here (not a new module) as type-level decls. *)
 exception LexError of string
 exception ParseError of string
 exception BuildError of string

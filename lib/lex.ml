@@ -85,79 +85,99 @@ let tokenize (src : string) : tok array =
   flush ();
   Array.of_list (List.rev !out)
 
+(* --- unit extent (pure, index-based) ---------------------------------------- *)
+
+let word (toks : tok array) n j =
+  if j < n then match toks.(j) with TWord w -> Some w | TNum _ | TNL -> None else None
+
+(* skip a balanced _macro/_pattern block starting at j (toks.(j) is the opener) → index past _end *)
+let skip_block (toks : tok array) n j =
+  let bal = ref 0 in
+  let k = ref j in
+  let stop = ref false in
+  while (not !stop) && !k < n do
+    (match toks.(!k) with
+     | TWord w when is_end_opener w -> incr bal
+     | TWord "_end" -> decr bal
+     | TWord _ | TNum _ | TNL -> ());
+    incr k;
+    if !bal = 0 then stop := true
+  done;
+  if not !stop then raise (ParseError "unterminated _macro/_pattern block");
+  !k
+
+(* consume one core-op argument starting at j → index past it *)
+let consume_arg toks n j =
+  match word toks n j with
+  | Some w when is_block_opener w -> skip_block toks n j
+  | Some w when is_operand_kw w -> j + 2 (* keyword + 1 token *)
+  | Some _ | None -> j + 1
+
+(* consume a unit that runs to end-of-line at balance 0 (§3.1), starting at j → exclusive end.
+   TNL inside a block (balance > 0) is kept; the terminating balance-0 TNL is excluded. *)
+let consume_to_eol (toks : tok array) n j =
+  let bal = ref 0 in
+  let k = ref j in
+  let stop = ref false in
+  while (not !stop) && !k < n do
+    (match toks.(!k) with
+     | TNL when !bal = 0 -> stop := true
+     | TNL -> incr k
+     | TWord w when is_end_opener w -> incr bal; incr k
+     | TWord "_end" -> decr bal; incr k
+     | TWord _ | TNum _ -> incr k)
+  done;
+  !k
+
 (* --- segmentation ----------------------------------------------------------- *)
 
-(* Split a token stream (with TNL markers) into units. TNL are dropped from single-line units
-   but retained *inside* _macro / _pattern blocks, so a raw [macro.toks] slice keeps the line
-   boundaries its lazy body segmentation needs (§5). Raises ParseError on an unterminated block.
-   Units are a plain sequence — no label table, no addressable index (decisions 0024–0027). *)
-let segment (toks : tok array) : tok array array =
+(* A pull cursor over a token stream. Units come out one at a time, *at the moment they are
+   asked for* — so the caller may run unit i before unit i+1's extent is even computed. That is
+   the whole point (ADR 0033, on 0028): with no jump able to target a unit index (decisions 0024–0027,
+   0030), nothing needs the unit table up front any more, and grammar-dependent boundaries
+   become possible. The cursor itself is still purely lexical today (konzept §1.3) — this change
+   moves *when* boundaries are decided, not *what* decides them. *)
+type cursor = { toks : tok array; mutable at : int }
+
+let cursor (toks : tok array) : cursor = { toks; at = 0 }
+
+(* Next unit, or None at end of stream. TNL are dropped between units but retained *inside*
+   _macro / _pattern blocks, so a raw [macro.toks] slice keeps the line boundaries its lazy body
+   segmentation needs (§5). Raises ParseError on an unterminated block. *)
+let next_unit (c : cursor) : tok array option =
+  let toks = c.toks in
   let n = Array.length toks in
-  let word j = if j < n then match toks.(j) with TWord w -> Some w | _ -> None else None in
-  (* skip a balanced _macro/_pattern block starting at j (toks.(j) is the opener) → index past _end *)
-  let skip_block j =
-    let bal = ref 0 in
-    let k = ref j in
-    let stop = ref false in
-    while (not !stop) && !k < n do
-      (match toks.(!k) with
-       | TWord w when is_end_opener w -> incr bal
-       | TWord "_end" -> decr bal
-       | _ -> ());
-      incr k;
-      if !bal = 0 then stop := true
-    done;
-    if not !stop then raise (ParseError "unterminated _macro/_pattern block");
-    !k
-  in
-  (* consume one core-op argument starting at j → index past it *)
-  let consume_arg j =
-    match word j with
-    | Some w when is_block_opener w -> skip_block j
-    | Some w when is_operand_kw w -> j + 2 (* keyword + 1 token *)
-    | _ -> j + 1
-  in
-  (* consume a unit that runs to end-of-line at balance 0 (§3.1), starting at j → exclusive end.
-     TNL inside a block (balance > 0) is kept; the terminating balance-0 TNL is excluded. *)
-  let consume_to_eol j =
-    let bal = ref 0 in
-    let k = ref j in
-    let stop = ref false in
-    while (not !stop) && !k < n do
-      (match toks.(!k) with
-       | TNL when !bal = 0 -> stop := true
-       | TNL -> incr k
-       | TWord w when is_end_opener w -> incr bal; incr k
-       | TWord "_end" -> decr bal; incr k
-       | _ -> incr k)
-    done;
-    !k
-  in
-  let units = ref [] in
-  let emit lo hi = units := Array.sub toks lo (hi - lo) :: !units in
-  let i = ref 0 in
-  while !i < n do
-    match toks.(!i) with
-    | TNL -> incr i (* unit separator; empty units dropped *)
-    | TWord w ->
-      (match core_arity w with
-       | Some a ->
-         let j = ref (!i + 1) in
-         for _ = 1 to a do j := consume_arg !j done;
-         emit !i !j;
-         i := !j
-       | None when is_block_opener w ->
-         let j = skip_block !i in
-         emit !i j;
-         i := j
-       | None ->
-         let j = consume_to_eol !i in
-         emit !i j;
-         i := j)
-    | TNum _ ->
-      (* number-headed unit (e.g. a bare `5` expression) → to end of line *)
-      let j = consume_to_eol !i in
-      emit !i j;
-      i := j
+  while c.at < n && (match toks.(c.at) with TNL -> true | TWord _ | TNum _ -> false) do
+    c.at <- c.at + 1 (* unit separator; empty units dropped *)
   done;
+  if c.at >= n then None
+  else
+    let i = c.at in
+    let j =
+      match toks.(i) with
+      | TWord w -> (
+          match core_arity w with
+          | Some a ->
+              let j = ref (i + 1) in
+              for _ = 1 to a do j := consume_arg toks n !j done;
+              !j
+          | None -> if is_block_opener w then skip_block toks n i else consume_to_eol toks n i)
+      (* number-headed unit (e.g. a bare `5` expression) → to end of line *)
+      | TNum _ -> consume_to_eol toks n i
+      | TNL -> raise (ParseError "internal: the separator skip above rules this out")
+    in
+    c.at <- j;
+    Some (Array.sub toks i (j - i))
+
+(* Drain a cursor: the eager form, still used for macro bodies (§5.2, one parse cached in the
+   value) and by the tests that assert unit boundaries directly. *)
+let segment (toks : tok array) : tok array array =
+  let c = cursor toks in
+  let units = ref [] in
+  let rec go () =
+    match next_unit c with
+    | Some u -> units := u :: !units; go ()
+    | None -> ()
+  in
+  go ();
   Array.of_list (List.rev !units)

@@ -57,8 +57,7 @@ let run_source ?(prelude = "") flags src =
   let src = if prelude = "" then src else prelude ^ "\n" ^ src in
   try
     Eval.preload_defaults ();
-    let units = Lex.segment (Lex.tokenize src) in
-    Eval.run_toplevel units;
+    Eval.run_toplevel (Lex.tokenize src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
   with
@@ -155,8 +154,7 @@ let block_balance src =
    carry over — that persistence is what makes it a REPL. *)
 let eval_input src =
   Frame.reset ();
-  let units = Lex.segment (Lex.tokenize src) in
-  Eval.drive_frame0 units
+  Eval.drive_frame0 (Lex.tokenize src)
 
 let run_repl ~prelude =
   Eval.reset ();

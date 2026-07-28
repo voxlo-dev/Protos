@@ -167,12 +167,15 @@ and activate_value = function
   | Macro m -> activate m
   | _ -> raise (RunError "attempt to activate a non-macro rule value")
 
-(* Activation (§5.3): push, run the body, pop, return the result register. *)
+(* Activation (§5.3): push, run the body, pop, return the result register.
+   Deliberately no pop on the error path: an error aborts the whole run (nothing between here and
+   [run_source] catches one), and the *intact* stack is exactly what [drive_frame0] formats into
+   the §10 error context. [Frame.reset] at the start of the next run clears it (ADR 0032). *)
 and activate macro =
   let body = ensure_body macro in
   let f = { fid = macro.id; body; result = Nil } in
   Frame.push f;
-  (try run f with e -> Frame.pop (); raise e);
+  run f;
   Frame.pop ();
   f.result
 
@@ -243,27 +246,43 @@ and exec args =
 (* Each unit is parsed with the grammar current *at that point* and evaluated immediately (§5.1,
    "top level parses live"): unit i can install the rule unit i+1 needs. Without jumps every unit
    is reached exactly once, so there is nothing to cache and nothing to re-parse. *)
-let toplevel_unit units_toks idx =
+let toplevel_unit idx u =
   let g = !Grammar.current in
-  let up = Parse.parse_unit g units_toks.(idx) in
+  let up = Parse.parse_unit g u in
   if !log_parses then parse_log := (idx, g.v, up) :: !parse_log;
   up
 
-(* Run a batch of units under a fresh top-level frame 0 against the *current* global state,
+(* Run a token stream under a fresh top-level frame 0 against the *current* global state,
    returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL
-   can drive it repeatedly on the persisting state (resetting only Frame between calls). *)
-let drive_frame0 (units_toks : tok array array) : value =
+   can drive it repeatedly on the persisting state (resetting only Frame between calls).
+
+   Segmentation is pulled, not precomputed (ADR 0033): unit i is fully evaluated before unit i+1's
+   extent is asked for. Behaviour is identical today — [Lex.next_unit] is still purely lexical —
+   but the seam now exists where a grammar-dependent boundary could be consulted.
+
+   This is also the one place that formats the §10 error context: an error unwinds to here with
+   the frame stack intact, because [activate] deliberately does not pop on the error path. *)
+let drive_frame0 (toks : tok array) : value =
   let f0 = { fid = 0; body = { units = [||] }; result = Nil } in
   Frame.push f0;
-  Array.iteri
-    (fun idx _ ->
-       let v = eval_unit (toplevel_unit units_toks idx) in
-       if not (is_nil v) then f0.result <- v)
-    units_toks;
+  let c = Lex.cursor toks in
+  let idx = ref 0 in
+  (try
+     let rec go () =
+       match Lex.next_unit c with
+       | None -> ()
+       | Some u ->
+           let v = eval_unit (toplevel_unit !idx u) in
+           if not (is_nil v) then f0.result <- v;
+           incr idx;
+           go ()
+     in
+     go ()
+   with RunError m -> raise (RunError (m ^ Frame.context ())));
   Frame.pop ();
   f0.result
 
-let run_toplevel units_toks = ignore (drive_frame0 units_toks)
+let run_toplevel toks = ignore (drive_frame0 toks)
 
 (* --- run setup ------------------------------------------------------------- *)
 
