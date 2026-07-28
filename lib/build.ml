@@ -30,7 +30,11 @@ let nt_slot k =
 
 (* --- cursor over a meta token stream --------------------------------------- *)
 
-type bstate = { toks : tok array; mutable pos : int }
+(* [cap] is the grammar every `_macro` built by this cursor freezes (ADR 0031). For a UMeta unit
+   it is the grammar current at execution — an executed definition captures where it runs. For an
+   inline slice it is the grammar the enclosing unit was parsed under, threaded in by [build_one].
+   A nested `_macro` inside the slice runs on the same cursor and therefore inherits it. *)
+type bstate = { toks : tok array; mutable pos : int; cap : grammar }
 
 let bpeek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else None
 let badv st = st.pos <- st.pos + 1
@@ -105,7 +109,7 @@ and build_macro st =
     | Some _ -> badv st
   done;
   let body = Array.sub st.toks start (st.pos - 1 - start) (* excludes the closing _end *) in
-  Macro { id = fresh_body_id (); toks = Array.to_list body; cap = !Grammar.current; parse = None }
+  Macro { id = fresh_body_id (); toks = Array.to_list body; cap = st.cap; parse = None }
 
 and build_pattern st =
   badv st (* past _pattern *);
@@ -198,9 +202,10 @@ and install_rule st ~right =
 
 (* Build one first-class value from a raw token slice (an inline `_macro … _end` / `_pattern … _end`
    captured by the Pratt parser, §7c). A fresh cursor reuses [build] verbatim, so the inline form
-   allocates its body_id and freezes [cap] exactly like a named one — just at first eval, not install. *)
-let build_one (toks : tok list) : value =
-  let st = { toks = Array.of_list toks; pos = 0 } in
+   allocates its body_id exactly like a named one — at first eval, not at install. [cap] is passed
+   in rather than read from [Grammar.current]: the node froze it at parse time (ADR 0031). *)
+let build_one ~(cap : grammar) (toks : tok list) : value =
+  let st = { toks = Array.of_list toks; pos = 0; cap } in
   let v = build st in
   skip_nl st;
   if st.pos <> Array.length st.toks then raise (BuildError "trailing tokens after inline meta value");
@@ -209,7 +214,7 @@ let build_one (toks : tok list) : value =
 (* Evaluate one UMeta unit's tokens: perform its side effect (bind / install), return its value
    (Nil for bindings and installs, §6.1; the built value for a bare value form). *)
 let eval_build (toks : tok list) : value =
-  let st = { toks = Array.of_list toks; pos = 0 } in
+  let st = { toks = Array.of_list toks; pos = 0; cap = !Grammar.current } in
   skip_nl st;
   match bpeek st with
   | None -> raise (BuildError "empty meta unit")

@@ -12,6 +12,39 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0031 — An inline macro's `cap` is its parse-time grammar, not its build-time grammar
+
+- **Status:** accepted · 2026-07-28 · sprint `structured-control`
+- **Context:** the language had two freeze points for `macro.cap`. A named macro (`M = _macro … _end`,
+  a `UMeta` unit) is built when the unit executes, so its `cap` is the grammar at that moment — and
+  because each execution of the definition creates a *new* macro value, that is self-consistent. An
+  inline `_macro … _end` (`NBuild`/`AMacro`, ADR 0010/0029) is memoised: the value is created **once**
+  but its site runs many times, so "the grammar when it was built" means "the grammar during whichever
+  activation happened to reach this site first". `build.ml` admitted as much ("just at first eval, not
+  install"). Inside a macro body the two moments genuinely diverge: the whole body is parsed at first
+  activation under `macro.cap`, but a later body unit builds its inline macro only when execution
+  reaches it — a rule installed by an earlier body unit sits in between.
+- **Decision:** an inline macro captures the grammar its source slice was **parsed** under. `NBuild`
+  and `AMacro` gain a `grammar` field, filled from `st.g` in `capture_build`/`defer_wrap`/`parse_core`;
+  `Build.build_one ~cap` threads it into `bstate`, and `build_macro` reads `st.cap` instead of
+  `!Grammar.current`. Inside a macro body this makes the inline macro's `cap` equal to the enclosing
+  body's `cap`. The rule is now sayable in one line: *an inline macro literal freezes lexically, an
+  executed macro definition freezes dynamically.*
+- **Consequences:**
+  - Building still happens at first eval — it must, because it allocates a `body_id` and the §4.1
+    parse invariant forbids side effects. Only the captured grammar moves; ADR 0010's build-once
+    identity is untouched.
+  - Snapshotting a persistent grammar is a pure value copy, so the parse stays pure.
+  - Verified behaviour-neutral on the existing suite: all 79 unit tests and all 23 corpus cases pass
+    **unchanged** — no `out.dict` needed re-blessing, so no inline macro in the prelude or corpus was
+    built at a different `gv` than it was parsed. The corpus therefore did not cover this at all; the
+    new `t_inline_cap_is_parse_time` is the regression net, and it was confirmed to fail under the
+    old build-time freeze.
+  - `artefacts/spec-interpreter1.md` §7 ("`_macro` … friert `cap = !current` ein") stays accurate for
+    the `UMeta` path only; this entry is the correction for the inline path.
+  - Does **not** touch the `cap`-freeze itself, which stays: it is what allows `macro.parse` to be one
+    unconditional cache with no gv-invalidation (the mechanism ADR 0030 deleted).
+
 ## 0030 — The top-level unit cache is dead code and is removed
 
 - **Status:** accepted · 2026-07-27 · sprint `structured-control`

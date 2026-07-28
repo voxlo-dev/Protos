@@ -56,8 +56,8 @@ let arg_value = function
       match deref1 k with
       | Key k2 -> deref1 k2
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
-  | AMacro (_, { contents = Some v }) -> v
-  | AMacro (toks, memo) -> let v = Build.build_one toks in memo := Some v; v
+  | AMacro (_, _, { contents = Some v }) -> v
+  | AMacro (toks, cap, memo) -> let v = Build.build_one ~cap toks in memo := Some v; v
 
 (* store target: name → k; _get k → the key held in k (one indirection) *)
 let arg_target = function
@@ -135,11 +135,13 @@ let ensure_body macro =
 let rec eval_node = function
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
-  | NBuild (_, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
-  | NBuild (toks, memo) ->
-      (* first eval: build via the meta evaluator (allocates body_id, freezes cap = current
-         grammar HERE), then memoise — the deliberate §4.1 deviation for inline macros. *)
-      let v = Build.build_one toks in
+  | NBuild (_, _, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
+  | NBuild (toks, cap, memo) ->
+      (* first eval: build via the meta evaluator (allocates the body_id — the deliberate §4.1
+         deviation for inline macros), then memoise. [cap] is the grammar the node was PARSED
+         under, not the one current here: the value is built once, so a build-time freeze would
+         pin it to whichever activation happened to reach this site first (ADR 0031). *)
+      let v = Build.build_one ~cap toks in
       memo := Some v;
       v
   | NRule (r, bs) ->

@@ -91,7 +91,10 @@ and node =
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
-  | NBuild of tok list * value option ref  (* inline _macro/_pattern: raw slice, built once (§7c) *)
+  | NBuild of tok list * grammar * value option ref
+      (* inline _macro/_pattern: raw slice + the grammar it was PARSED under, built once (§7c).
+         The captured grammar becomes the built macro's [cap] (ADR 0031): the value is created
+         once but its site runs many times, so "first eval" is not a nameable freeze point. *)
 
 (* A rule's match result per slot (§6.3): variable-arity, so a plain node list no longer fits.
    [BVal] = a normal / present-_opt slot; [BNil] = an absent _opt slot → binds Nil (no eval);
@@ -111,12 +114,13 @@ and coreop = { op : opcode; args : arg list }
 (* [AMacro] is an inline `_macro … _end` in core-operand position — needed by the loop ops,
    whose body is written inline (`_whilenz K _macro … _end`). Built once and memoised, exactly
    like [NBuild] in expression position (ADR 0010): a loop body must keep a stable identity
-   across iterations instead of allocating a fresh body_id each time. *)
+   across iterations instead of allocating a fresh body_id each time. Carries its parse-time
+   grammar for the same reason as [NBuild] (ADR 0031). *)
 and arg =
   | AName of string
   | ADeref of string                 (* _get X *)
   | ALit of num
-  | AMacro of tok list * value option ref
+  | AMacro of tok list * grammar * value option ref
 
 and body = { units : unit_parse array }
 

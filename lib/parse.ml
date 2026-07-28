@@ -43,7 +43,9 @@ and nud st =
 
 (* Inline `_macro`/`_pattern` operand (§7c, ADR 0010): capture the raw `… _end` slice *including*
    the wrapper tokens, balancing `_end` like [build_macro]. Parse stays pure — nothing is built
-   here; [eval_node] builds it once (memoised). *)
+   here (building allocates a body_id); [eval_node] builds it once (memoised). The grammar
+   [st.g] is snapshotted into the node and becomes the built macro's [cap] (ADR 0031) — taking
+   a persistent grammar's value is pure, so the §4.1 invariant holds. *)
 and capture_build st =
   let start = st.pos in
   advance st (* past the _macro/_pattern opener *);
@@ -55,7 +57,7 @@ and capture_build st =
     | Some (TWord "_end") -> advance st; decr bal
     | Some _ -> advance st
   done;
-  NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), ref None)
+  NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), st.g, ref None)
 
 and apply_nud st r =
   (* pattern[0] is the head terminal; [walk] consumes it and the rest *)
@@ -103,10 +105,10 @@ and walk st r pels acc =
    inline `_macro … _end` passes through untouched, so a deferred slot accepts both forms. *)
 and defer_wrap st start node =
   match node with
-  | NBuild (TWord "_macro" :: _, _) -> node
+  | NBuild (TWord "_macro" :: _, _, _) -> node
   | NLit _ | NKey _ | NRule _ | NBuild _ ->
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
-      NBuild ((TWord "_macro" :: slice) @ [ TWord "_end" ], ref None)
+      NBuild ((TWord "_macro" :: slice) @ [ TWord "_end" ], st.g, ref None)
 
 (* An `_opt[ t … ]` sub-pattern (build_pattern guarantees it is terminal-led). Enter iff the next
    token is the lead terminal [t]; then bind its inner slots as normal. Absent → each inner slot
@@ -158,7 +160,7 @@ and guard slot node =
       | TValue | TNil -> ()
       | TKey | TMacro | TPattern | TTerm | TNT | TList ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
-  | NBuild (toks, _) -> (
+  | NBuild (toks, _, _) -> (
       (* produced type is static: the leading token decides it (§7c) *)
       match toks with
       | TWord "_macro" :: _ -> (
@@ -207,8 +209,9 @@ let is_assign_bootstrap (g : grammar) (u : tok array) =
 
 (* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
    a bare word is an AName, a number an ALit; an inline `_macro … _end` is one AMacro operand
-   (the loop ops' body form). Segmentation already skipped the block, so the slice is balanced. *)
-let parse_core (u : tok array) : coreop =
+   (the loop ops' body form), which snapshots [g] as its build-time cap exactly like [NBuild]
+   (ADR 0031). Segmentation already skipped the block, so the slice is balanced. *)
+let parse_core (g : grammar) (u : tok array) : coreop =
   let op = match u.(0) with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
   let n = Array.length u in
   (* extent of the balanced block opening at [j] → index past its `_end` *)
@@ -234,7 +237,7 @@ let parse_core (u : tok array) : coreop =
          | _ -> raise (ParseError "_get expects a key"))
      | TWord "_macro" ->
          let e = block_end !i in
-         args := AMacro (Array.to_list (Array.sub u !i (e - !i)), ref None) :: !args;
+         args := AMacro (Array.to_list (Array.sub u !i (e - !i)), g, ref None) :: !args;
          i := e
      | TWord k -> args := AName k :: !args; incr i
      | TNum num -> args := ALit num :: !args; incr i
@@ -253,5 +256,5 @@ let parse_unit (g : grammar) (u : tok array) : unit_parse =
   | TWord w when is_meta_head w -> UMeta (Array.to_list u)
   | TWord ("_store" | "_delete") when has_meta_block u -> UMeta (Array.to_list u)
   | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)
-  | TWord w when Lex.core_arity w <> None -> UCore (parse_core u)
+  | TWord w when Lex.core_arity w <> None -> UCore (parse_core g u)
   | _ -> UExpr (parse_expr g u)

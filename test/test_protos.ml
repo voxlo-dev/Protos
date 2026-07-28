@@ -179,7 +179,7 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
-  | NBuild (toks, _) -> (match toks with TWord w :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
+  | NBuild (toks, _, _) -> (match toks with TWord w :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
 
 and bnode_str = function
   | BVal (_, n) -> node_str n
@@ -242,7 +242,7 @@ let arg_str = function
   | ADeref k -> "*" ^ k
   | ALit (Int i) -> string_of_int i
   | ALit (Flt f) -> Printf.sprintf "%g" f
-  | AMacro (toks, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
+  | AMacro (toks, _, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
 
 let ustr = function
   | UCore { op; args } -> "core:" ^ op_str op ^ ":" ^ String.concat "," (List.map arg_str args)
@@ -811,6 +811,35 @@ let t_inline_build_once () =
   Alcotest.(check bool) "a distinct NBuild node ⇒ a fresh identity" true
     (idof (Eval.eval_node other) <> id1)
 
+(* ADR 0031: an inline macro freezes the grammar it was PARSED under, not the one current when it
+   happens to be built. The two differ only inside a macro body, where the whole body is parsed at
+   first activation but a given site is built when execution reaches it — so a rule installed by an
+   earlier body unit sits between the two moments. Under the old build-time freeze the inline macro
+   captured that *later* grammar, pinning its meaning to whichever activation reached the site first. *)
+let t_inline_cap_is_parse_time () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let src =
+    String.concat "\n"
+      [ "NOOP_M = _macro _end"
+      ; "_store SLOT NOOP_M" (* macro-typed, so `_nt SLOT` snapshots TMacro *)
+      ; "_expr 95 _pattern _t hold _nt SLOT _end NOOP_M"
+      ; "OUTER = _macro"
+      ; "_expr 30 _pattern _t zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
+      ; "hold _macro _end" (* inline macro, built only when execution reaches it *)
+      ; "_end"
+      ; "_exec OUTER"
+      ; ""
+      ]
+  in
+  Eval.run_toplevel (Lex.segment (Lex.tokenize src));
+  let capv k = match memv k with Macro m -> m.cap.v | v -> Alcotest.failf "%s: not a macro (%s)" k (val_str v) in
+  Alcotest.(check bool) "the body's own unit moved the grammar after OUTER was defined" true
+    ((!Grammar.current).v > capv "OUTER");
+  Alcotest.(check int) "inline macro captured the enclosing body's parse grammar"
+    (capv "OUTER") (capv "SLOT")
+
 (* _exec on a Nil-valued key is a no-op (ADR 0015): no error, execution continues. This is what
    lets a single if-rule `_exec` an absent (_opt → Nil) else-branch unconditionally. *)
 let t_exec_nil_noop () =
@@ -832,6 +861,7 @@ let eval_suite =
   ; Alcotest.test_case "ntdefer passes an explicit _macro through" `Quick t_defer_explicit_macro_passthrough
   ; Alcotest.test_case "inline macro RHS (no pre-binding)" `Quick t_inline_assign_rhs
   ; Alcotest.test_case "inline macro build-once identity" `Quick t_inline_build_once
+  ; Alcotest.test_case "inline macro cap is parse-time, not build-time" `Quick t_inline_cap_is_parse_time
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
