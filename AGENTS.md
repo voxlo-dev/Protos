@@ -50,6 +50,7 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 | --- | --- | --- | --- | --- |
 | `README.md` | — | user | single | user-facing entry point |
 | `AGENTS.md` | — | coding agent | single | this file: domain, structure, code style, conventions |
+| `BACKLOG.md` | durable | agent · developer | single | deliberately deferred work that outlives a sprint — why it waits and what it is entangled with |
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
 | `docs/decisions.md` | durable | agent · developer | append-only ledger | ADR-lite decision log |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |

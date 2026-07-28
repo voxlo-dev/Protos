@@ -44,4 +44,5 @@ dune test   # 58 unit tests + a 17-case acceptance corpus
 ## Contributing
 
 Developers and AI agents: start with [AGENTS.md](./AGENTS.md) for project structure, code
-style, and conventions.
+style, and conventions. Known gaps and deliberately deferred work live in
+[BACKLOG.md](./BACKLOG.md).
