@@ -80,6 +80,27 @@ alone and building it would prejudge 2 and 3.
   is trivial — and pointless to do now: if item 4 ever lands, `body` becomes a cursor with more
   fields and the collapse is undone. Listed so nobody "cleans it up" in isolation.
 
+## 6 — `_pack` / `_unpack` / `_unpackmacro` (Token-Quotation und Splicing)
+
+- **Effort:** `_unpackmacro` S, `_unpack` L · **Blocked on:** the sequence/string type; `_unpack`
+  additionally on an ADR of its own
+- **State:** sketched during the arrays/strings concept round, not designed. Three related ideas:
+  `_pack … _end` collects quoted tokens into a string sequence, `_unpack <key>` feeds a token
+  sequence back into the parser, `_unpackmacro <key>` turns one into a macro value. Together they
+  close the loop between the sequence type and `macro` — a program could compute its own syntax,
+  the self-extension thesis taken to its end.
+- **Why deferred:** the two halves have very different costs and must not be taken as one item.
+  - `_unpackmacro` becomes **nearly free** once strings and the planned `_t` → `_word` unification
+    exist: a macro already *is* a `tok list`, so this is a conversion, not a mechanism. One opcode,
+    after the sequence type lands.
+  - `_unpack` re-enters the **parser** at runtime and is the risky half: which grammar version
+    applies, and §1.2 forbids a unit from influencing its own parse. Own ADR, not a feature.
+- **Not a replacement for `_ntdefer`:** `_ntdefer` works at *parse* time on a **precedence-delimited**
+  slice — exactly what a raw token scan cannot do (konzept §3.4b: `a and b or c`). `_unpackmacro`
+  works at run time on a finished sequence. Different problems.
+- **Entangled with:** the `_t` → `_word` unification, the sequence type, and §7.2 (Wand) — computed
+  syntax is precisely the observability the triviality result is about.
+
 ---
 
 ## Also open, tracked elsewhere

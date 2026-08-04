@@ -92,6 +92,33 @@ Die v2-Unterscheidung „abstrakte Typen leben nur in `B`" entfällt ersatzlos: 
 
 Default-Belegung wie v2 (`NIL`, `NIL_LIST`).
 
+### 2.1 Verworfene Alternative: „alles ist ein Vektor"
+
+Festgehalten, weil die Idee bei jeder Sequenz-Planung wiederkehrt: statt eines eigenen
+Sequenz-Typs bekäme **jeder** Wert eine Länge (Skalar = Länge 1) und `_store` ein zusätzliches
+Längen-Argument; `string` wäre der char-Fall, `long`/`double` fielen als Byte-Breiten ab. Zwei
+Lesarten, beide verworfen:
+
+- **Byte-Vektor** — kollabiert in „alles ist ein uint32": das erschöpfende ADT-Matching (§10)
+  entfällt, Float bräuchte Soft-Arithmetik in der Prelude, und byte-orientiertes Indizieren
+  bräuchte doch wieder eine Stride, also den Element-Typ. (`long`/`double` sind ohnehin schon da —
+  `Int of int` ist 63-bit, `Flt of float` ist ein double.)
+- **Typisierter Vektor (APL-artig)** — der echte Gewinn wäre Rang-Polymorphie (`a + b` elementweise,
+  also `map`/`zip` ohne jedes Iterations-Konstrukt). Preis: Längen-Matching und Broadcasting-Regeln
+  an *jedem* Arithmetik-Opcode, um *einen* Wertkonstruktor zu sparen. Und die Vereinheitlichung
+  bliebe halb — ein Vektor von `Macro`/`Pat`/`NT`/`Key` ist bedeutungslos, die halbe Wertemenge
+  stünde dauerhaft auf Länge 1.
+
+Entscheidend gegen den **Mechanismus**: eine Länge am `_store` statt am Wert überlebt weder das
+Result-Register noch einen Slot-Bind noch den Element-Zugriff — §4.2 („Ergebnisse fließen als
+Werte") wäre gebrochen. Die Länge muss also in den Wert; sobald sie das tut, braucht `_store` sie
+nicht mehr und man ist beim element-typisierten Sequenz-Typ.
+
+Übernommen wird die **Vereinheitlichung** (`string` ist der char-Fall der Sequenz) sowie
+Rang-Polymorphie als **Prelude-Schicht** über `_len`/`_nth`/`_whilenz` statt als Kern-Eigenschaft —
+dieselbe Bewegung wie bei `if` (ADR 0026). Offen gehalten: `_len` auf einem Skalar liefert `1`
+statt zu scheitern, damit „Skalar = Rang 0" später ohne Umbau wählbar bleibt.
+
 ---
 
 ## 3. Parsing-Schicht
