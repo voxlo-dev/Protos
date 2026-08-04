@@ -17,7 +17,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 - Interpreter implementation spec: `artefacts/spec-interpreter1.md`
 - Bootstrap prelude source: `prelude/prelude.txt`
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 75 unit tests + a 21-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 80 unit tests + a 23-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 

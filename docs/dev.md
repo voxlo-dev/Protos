@@ -16,58 +16,70 @@
 ## Setup & environment
 
 - Toolchain: OCaml via `opam` (switch `proto`, OCaml 5.5.0), build system `dune` 3.24.
-- **Keep the opam root on a short path (Windows `MAX_PATH`).** Use `C:\opam`, not a deep
-  location. opam is not long-path-aware — even with `LongPathsEnabled=1` set machine-wide,
-  `opam install` fails while copying dune's deeply nested test-data trees once the resulting
-  path passes 260 characters (`Fetch_fail … "open" failed … No such file or directory`).
-  A junction with a short name does not help: opam canonicalises `OPAMROOT` back to the real
-  path. Only a genuinely short root works.
-- **Windows PATH gotcha:** `dune` and the mingw toolchain (`x86_64-w64-mingw32-ar` etc.) live
-  under two separate directories that must both be on `PATH` for a build to succeed. Set them
-  once as permanent User environment variables (`OPAMROOT=C:\opam`, plus the two `bin`
-  directories prepended to `PATH`) so every shell and the VS Code extension inherit them:
-  ```sh
-  # equivalent per-shell export for Git Bash / MSYS (opam env uses cygdrive paths that don't match)
-  export PATH="/c/opam/proto/bin:/c/opam/.cygwin/root/bin:$PATH"
-  ```
-  Without the `.cygwin/root/bin` entry, `dune build` fails with `x86_64-w64-mingw32-ar` not found.
-  The opam entries must come **before** any msys64 `bin` on `PATH` — see the shadowing trap below.
+- Test framework: Alcotest (`opam install alcotest`).
+
+> **Machine-specific values live in project memory, not here.** This project is developed on
+> more than one PC, and the opam root, the exact `PATH` export and which mingw is present
+> differ per machine — a concrete path written down here is wrong on the next box. This section
+> therefore describes only what holds everywhere; `<opam-root>` is a placeholder.
+
+- **Keep the opam root on a short path (Windows `MAX_PATH`).** opam is not long-path-aware —
+  even with `LongPathsEnabled=1` set machine-wide, `opam install` fails while copying dune's
+  deeply nested test-data trees once the resulting path passes 260 characters
+  (`Fetch_fail … "open" failed … No such file or directory`). A junction with a short name does
+  not help: opam canonicalises `OPAMROOT` back to the real path. Only a genuinely short root
+  works — so prefer a top-level directory on the system drive over the default under
+  `AppData\Local`.
+- **Two directories must both be on `PATH`:** `<opam-root>/proto/bin` (the switch: `dune`,
+  `ocamlopt`, `flexlink`) and `<opam-root>/.cygwin/root/bin` (opam's internal Cygwin, which
+  ships the **full mingw toolchain** — `x86_64-w64-mingw32-gcc` 14 *and* the binutils
+  `…-ar`/`…-ld`). Without the second, `dune build` fails with `x86_64-w64-mingw32-ar` not
+  found. Set both as permanent User environment variables (`OPAMROOT` plus the two `bin`
+  directories) so every shell and the VS Code extension inherit them. `opam env`'s own output uses cygdrive-style paths that do not
+  match Git Bash / MSYS (`/c/...`), so a per-shell `export PATH=…` has to be written by hand.
 - **PATH-shadowing trap (`ERROR_BAD_EXE_FORMAT`):** OCaml/flexlink invoke
   `x86_64-w64-mingw32-gcc` **unqualified** (`ocamlopt -config` → `c_compiler`), so PATH order
-  picks the linker. If a second, older mingw is earlier on PATH — notably **Strawberry Perl's
-  `C:\perl\c\bin`** (gcc 8.3.0 / binutils 2.32) — it links the 64-bit exe with a 32-bit
-  ImageBase (`0x400000`) and Windows refuses to load it: `dune build` still exits 0, but the
-  exe won't run ("keine gültige Anwendung…" / bash "cannot execute binary file: Exec format
-  error") and `dune test` dies at the `runtest` alias. Diagnose with
-  `objdump -p _build/default/bin/main.exe` — a broken build shows `MinorLinkerVersion 32` and
-  `ImageBase 0x400000`; a good one `~46` / `0x1_00400000`. **Fix:** remove `C:\perl\c\bin`
-  from PATH (Perl itself keeps working; `c\bin` is only for building XS modules), or ensure
-  the opam `.cygwin/root/bin` mingw resolves first. dune's build cache can keep serving a
-  previously-broken exe — `rm -rf _build` to force a clean relink after fixing PATH.
+  picks the linker. An old mingw earlier on PATH — notably **Strawberry Perl's `c\bin`**
+  (gcc 8.3.0 / binutils 2.32) — links the 64-bit exe with a 32-bit ImageBase and Windows
+  refuses to load it: `dune build` still exits 0, but the exe won't run ("keine gültige
+  Anwendung…" / bash "cannot execute binary file: Exec format error") and `dune test` dies at
+  the `runtest` alias. Diagnose with `objdump -p _build/default/bin/main.exe`:
+
+  | build | `MinorLinkerVersion` | `ImageBase` |
+  | --- | --- | --- |
+  | broken | 32 | `0x400000` |
+  | good | ~46 | 64-bit base (e.g. `0x140000000`) |
+
+  **Fix:** prepending the two opam directories above is *sufficient* — `.cygwin/root/bin` ships
+  its own gcc 14, so it wins the unqualified lookup over the stale entry (verified: clean relink
+  → `ImageBase 0x140000000` / linker 46, `dune test` green). Removing the offending PATH entry
+  outright also works and is the durable fix; Strawberry Perl itself keeps working, `c\bin` is
+  only for building XS modules. An msys64 `mingw64/bin` ahead of it is a third option, but
+  prefer opam's — that is the toolchain the switch was built with. Either way dune's build cache
+  keeps serving the previously-broken exe, so `rm -rf _build` afterwards to force a clean relink.
 - **Fresh-install trap — WSL-style symlinks in the switch's `bin` (`"…flexlink.exe" kann nicht
-  gefunden werden`):** opam's internal Cygwin creates the `.exe` stubs in
-  `opam/proto/bin` (`flexlink.exe → flexlink.opt.exe`, `ocamlopt.exe`, `ocamlrun.exe`, 12 in
-  total) as **WSL reparse points** (`IO_REPARSE_TAG_LX_SYMLINK`). MSYS tools and PowerShell
+  gefunden werden`):** opam's internal Cygwin may create the `.exe` stubs in
+  `<opam-root>/proto/bin` (`flexlink.exe → flexlink.opt.exe`, `ocamlopt.exe`, `ocamlrun.exe`,
+  12 in total) as **WSL reparse points** (`IO_REPARSE_TAG_LX_SYMLINK`). MSYS tools and PowerShell
   report them as ordinary symlinks (`LinkType: SymbolicLink`), but Win32 `CreateProcess`
   cannot follow that tag, so every link step dies with "file not found" — while running
   `flexlink.opt.exe` directly works. It is **not** a missing symlink privilege: Developer Mode
   changes nothing, and recreating them via `MSYS=winsymlinks:nativestrict ln -s` does not help
   either. **Fix:** replace the stubs with real copies —
   ```sh
-  cd /c/opam/proto/bin
+  cd <opam-root>/proto/bin
   for l in $(find . -maxdepth 1 -type l); do t=$(readlink "$l"); rm "$l"; cp "$t" "$l"; done
   ```
   Costs ~40 MB. A later `opam install` / switch rebuild can restore the stubs — rerun then.
   Verify with a throwaway project (`dune build && dune exec`), not just `dune --version`:
-  only the **link** step trips this. Note the stubs being present does not by itself mean the
-  trap is active: the current `C:\opam` switch has all 12 and still links fine — only apply the
-  fix if a link step actually fails.
-- Test framework: Alcotest (`opam install alcotest`).
+  only the **link** step trips this. The stubs being present does not by itself mean the trap is
+  active — a switch can have all 12 and still link fine. Only apply the fix if a link step
+  actually fails.
 
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (75 cases) and the corpus gate (21 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (80 cases) and the corpus gate (23 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. Surface-syntax programs need the prelude:
   `dune exec bin/main.exe -- --prelude prelude/prelude.txt FILE`.
@@ -86,8 +98,6 @@ the session continues. `--prelude` loads a bootstrap once at startup. Exit with 
 - `--prelude P` — prepend prelude source `P` before the program (the self-extension bootstrap).
 - `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8).
 - `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
-- `--test-lbl K` — inject `Lbl(top-level, label K)` into dict key `K` before the run. Stands in
-  for the not-yet-implemented `_lblof` so `#jmp` can be exercised (spec §6.4/§11).
 
 ### Corpus runner (spec §9)
 
