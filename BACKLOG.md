@@ -9,7 +9,9 @@ the cross-sprint carry-over.
 
 **Ordering note:** items 1–3 are one knot, not three independent tickets. ADR 0028 and 0023 both say
 so explicitly ("should be decided together, not piecemeal"). Item 1 is the entry point; deciding it
-alone and building it would prejudge 2 and 3.
+alone and building it would prejudge 2 and 3. **Item 8 hangs off the same knot** — it is the last
+step of the same programme (dissolve every pre-assigned character down to whitespace, AD-8), and it
+is only safe once 1–2 have landed.
 
 ---
 
@@ -80,15 +82,22 @@ alone and building it would prejudge 2 and 3.
   is trivial — and pointless to do now: if item 4 ever lands, `body` becomes a cursor with more
   fields and the collapse is undone. Listed so nobody "cleans it up" in isolation.
 
-## 6 — `_pack` / `_unpack` / `_unpackmacro` (Token-Quotation und Splicing)
+## 6 — `_unpack` / `_unpackmacro` (Token-Splicing)
 
 - **Effort:** `_unpackmacro` S, `_unpack` L · **Blocked on:** the sequence/string type; `_unpack`
   additionally on an ADR of its own
-- **State:** sketched during the arrays/strings concept round, not designed. Three related ideas:
-  `_pack … _end` collects quoted tokens into a string sequence, `_unpack <key>` feeds a token
-  sequence back into the parser, `_unpackmacro <key>` turns one into a macro value. Together they
-  close the loop between the sequence type and `macro` — a program could compute its own syntax,
-  the self-extension thesis taken to its end.
+- **`_pack` is gone — do not resurrect it.** The original sketch had three parts, the first being
+  `_pack … _end` to collect quoted tokens into a string sequence. That is exactly what the `_quote`
+  pattern element does (sprint `sequences-types`, AD-8), and it does it *better*: `_quote` takes its
+  delimiters from the grammar, whereas `_pack` would have been a core head — i.e. one more
+  pre-assigned mechanism in a language whose thesis is that none should be. `_unword` fell with it:
+  it only existed to rebuild the number/word classification a tokenising collector would have thrown
+  away. What remains of it is string→number, which `_read` needs anyway and which is not a meta
+  feature.
+- **State:** the remaining two are sketched, not designed. `_unpack <key>` feeds a token sequence
+  back into the parser, `_unpackmacro <key>` turns one into a macro value. Together with `_quote`
+  they close the loop between the sequence type and `macro` — a program could compute its own
+  syntax, the self-extension thesis taken to its end.
 - **Why deferred:** the two halves have very different costs and must not be taken as one item.
   - `_unpackmacro` becomes **nearly free** once strings and the planned `_t` → `_word` unification
     exist: a macro already *is* a `tok list`, so this is a conversion, not a mechanism. One opcode,
@@ -98,8 +107,41 @@ alone and building it would prejudge 2 and 3.
 - **Not a replacement for `_ntdefer`:** `_ntdefer` works at *parse* time on a **precedence-delimited**
   slice — exactly what a raw token scan cannot do (konzept §3.4b: `a and b or c`). `_unpackmacro`
   works at run time on a finished sequence. Different problems.
-- **Entangled with:** the `_t` → `_word` unification, the sequence type, and §7.2 (Wand) — computed
-  syntax is precisely the observability the triviality result is about.
+- **Entangled with:** the `_t` → `_word` unification (item 7), the sequence type, and §7.2 (Wand) —
+  computed syntax is precisely the observability the triviality result is about.
+
+## 7 — `_t` → `_word`: a terminal *is* a string
+
+- **Effort:** M · **Blocked on:** the sequence/string type (sprint `sequences-types`); after that
+  it is a question of scope, not of design
+- **State:** designed, deliberately cut from `sequences-types` to keep that sprint from sprawling
+  the way `patterns-inline` did (ADR 0022: "do not stretch this sprint further"). The idea: if
+  `_t foo` yields the *string* `"foo"` in any position, a pattern needs no `_t` special form at
+  all — a string inside a pattern simply means "match this terminal". That removes the `Term`
+  value constructor **and** the `PTerm` pattern element, and makes the separately planned
+  `_token` instruction unnecessary. Name `_word`, not `_str`: it quotes exactly one token, while
+  `"…"` owns arbitrary text.
+- **Why deferred:** it is parser surgery — removing `Term`/`TTerm` reaches into the rule-head
+  index and the bind guard, i.e. the one area where a regression is least visible and the corpus
+  matters most. Stacking it on a sprint that already changes the value model, the type system and
+  the lexer is how a sprint stops landing.
+- **Entangled with:** item 6 — `_unpackmacro` becomes nearly free *because* of this unification
+  (token↔string turns trivial). Doing 7 then 6 as one small follow-up sprint is the natural shape.
+
+## 8 — Drop `;` from the tokenizer; comments become grammar
+
+- **Effort:** S (the deletion) · **Blocked on:** items 1–2, not on code
+- **State:** `_quote` (sprint `sequences-types`, AD-8) makes `/* … */` definable as an ordinary rule
+  whose macro discards its slot — so `;` is no longer the only way to write a comment. Deleting the
+  `';'` case from [lex.ml:75](lib/lex.ml:75) is three lines.
+- **Why deferred:** `;` is consumed at the *chunking* layer, before tokens exist, so it is the one
+  privilege a grammar-aware segmenter cannot rescue — a `;` inside a quote is gone before `_quote`
+  can see it. But a grammar comment is a *unit*, and until items 1–2 land, a unit ends at the
+  newline: `/* … */` could not span lines and could not sit mid-expression the way `;` does today.
+  Deleting `;` before that trades a working comment for a worse one.
+- **Payoff:** after this, the tokenizer knows **only whitespace** — the one character AD-8 shows to
+  be genuinely irreducible. That is the end state the "no pre-assigned character" principle names.
+- **Entangled with:** items 1–2 (both), AD-8. The three together are one sprint, not three.
 
 ---
 

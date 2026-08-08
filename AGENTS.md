@@ -61,9 +61,11 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 
 ## Current sprint
 
-`structured-control` — replace label/branch control flow (`_label`/`_brz`/`_brlz`, `Lbl`,
-label tables, instruction pointer) with structured loops (`_whilenz`/`_whilelz`); macro body
-becomes a sequence. Scope in `artefacts/structured-control/sprint-plan.md`.
+`sequences-types` — an element-typed sequence with `string` as its char case, plus the type-system
+upgrade (`_type` declare-once) that makes the element type expressible; arithmetic loses its type
+dimension. Literal syntax is bootstrapped via `_quote`, not lexed (ADR 0041). Scope in
+`artefacts/sequences-types/sprint-plan.md`; built in two specs, part 1 is
+`artefacts/sequences-types/spec_types-sequences.md`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
      home: goals → the sprint's `sprint-plan.md`; open decisions → `docs/decisions.md` (Status

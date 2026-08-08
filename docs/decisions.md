@@ -12,6 +12,157 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0041 — `_quote`: literal syntax is bootstrapped; no character is pre-assigned
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types`
+- **Context:** string literals were first planned as a lexer change (`"` recognised in `tokenize`),
+  on the grounds that konzept §1.3 calls the lexical layer "not bootstrappable, a hard boundary".
+  That reading is too coarse. Protos' thesis is that *arbitrary* syntax can be bootstrapped, which
+  means no character may be pre-assigned — and §1.3 conflates four separable layers.
+- **Decision:** `"` never enters the lexer. `_quote` is a new `_end`-closed sub-pattern element
+  (alongside `_opt`/`_rep`) whose delimiters come from the grammar; it binds **one string slot**, so
+  the rule macro is the identity. Tokens carry their own raw text and preceding separator, letting
+  `_quote` cut the exact source text — minus exactly one whitespace character at each end, which is
+  the separator that makes the delimiters their own tokens.
+- **Consequences:**
+  - Only **whitespace** is genuinely irreducible: it is not one special character among others, it
+    is the precondition for "chunk" to exist. `;` (chunking) and `\n` (segmentation) are legacy and
+    are slated for removal — see BACKLOG 8 and 1–2.
+  - **Rejected: generalising `_ntcollect` to tokenise.** Two independent reasons. It currently
+    collects *parsed expressions*, which is why `[ a+1 b*2 ]` works (§3.4); tokenising would lose
+    that and need an `_untoken` to rebuild it. And a token stream can never reconstruct source text
+    at all, because whitespace is destroyed in `tokenize` before any grammar exists — `" a  b "` and
+    `" a b "` would be permanently indistinguishable. Same shape of argument as konzept §2.1.
+  - **Spans live in the token, not in a source table.** The prelude is concatenated into one source
+    (`main.ml:57`), but the REPL tokenises per input (`main.ml:155`) and macro bodies are parsed at
+    first activation (§5.2) — an offset would point into a discarded string.
+  - **`_pack` is dropped from the backlog outright.** As a core head it would itself be a
+    pre-assigned mechanism; `_quote` does the same job from the grammar. BACKLOG 6 shrinks to
+    `_unpack`/`_unpackmacro`. `_unword` falls with it: what remains of it is string→number, which
+    `_read` needs anyway and which is not a meta feature.
+  - **Rejected: parsing unknown tokens as strings automatically.** Keys are created at runtime by
+    `_store`, so whether `foo` is a key depends on *when* you look — a `_store foo 1` would silently
+    invert the meaning of every later `foo`. Grammar changes in Protos are *declared*; this would be
+    incidental. BACKLOG 7 (`_t` → `_word`) reaches the same goal statically.
+  - Accepted limit for now: `_quote` reaches only as far as the segmenter hands it a unit — so
+    single-line, no `;`, and no `_end`/`_macro`/`_pattern`/`_opt`/`_rep` in the text, because
+    `consume_to_eol` counts the `_end` balance blindly. That is BACKLOG 1–2, not a `_quote` defect.
+  - konzept §1.3 must be rewritten at the docs step: its blanket "not bootstrappable" is superseded
+    by the four-layer split above.
+
+## 0040 — `_type` comes before sequence consumption
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types`
+- **Context:** `_nt <key>` takes the slot's expected type from the key's *current dict value*
+  (§3.3, `build.ml:25-28`), which forces the prelude to pre-seed slot keys with dummies
+  (`RUNMACRO = nop`, `OPD = nop`, `LIST = 0`).
+- **Decision:** ship `_type <key> <typ>` (declare-once) **before** the sequence work, not as a
+  separate item afterwards.
+- **Consequences:**
+  - With parametrised sequences the old mechanism becomes untenable, not merely ugly: `NIL_LIST`
+    cannot answer "a list *of what*". Declare-once resolves the element type and the pre-seeding
+    wart in one move.
+  - Fixes the sprint order: `_type` → arithmetic → sequence → strings → prelude layer.
+  - A second `_type` on the same key is a `BuildError`, even with an identical type. Last-write-wins
+    on types is gone.
+
+## 0039 — `string` is the char case of the sequence; zero string instructions
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types`
+- **Context:** strings are absent from the value model entirely (ADR 0022). The open question was
+  whether they get their own instruction set.
+- **Decision:** `string` ≡ a sequence over character codes. `_len`/`_nth`/`_setnth`/`_append` apply
+  unchanged; `_nth` yields an **int codepoint**, so no `char` value type is needed.
+- **Consequences:**
+  - Zero string opcodes. Every string operation is a sequence operation.
+  - The element type must sit on the **value** (`VSeq of ttag * seq`), not on the slot: without it
+    `_print` cannot tell `"Hi"` from `[72, 105]`. This is konzept §2.1's argument again — an
+    annotation that only rides on `_store` survives neither the result register nor a slot bind.
+  - One representation in v1, no compact string alongside the sequence: two representations of the
+    same value would be a normalisation bug surface, and §2 calls this a repr question for later.
+
+## 0038 — The sequence core is four opcodes; iteration and allocation are derived
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types` · supersedes the open half of 0022
+- **Decision:** `_len` · `_nth` · `_setnth` · `_append`. Deliberately **not** in the core:
+  - **Iteration** — derivable as a prelude rule over `_whilenz` + `_nth` + `_len` (the ADR 0026
+    pattern).
+  - **`_list <n>`** — derivable as n applications of `_append`. The converse does not hold: without
+    `_append` there is no growth at all, so `_append` is the more primitive construct and replaces
+    `_list` in the core.
+  - **`_head`/`_tail`** — dropped; derivable from `_nth` plus the length.
+  - **Rank polymorphism** (elementwise `a + b`) — prelude, not core; otherwise length matching and
+    broadcasting rules would be paid at *every* arithmetic opcode.
+- **Consequences:**
+  - `_len` on a scalar yields `1` rather than failing, keeping "scalar = rank 0" selectable later
+    without rework.
+  - All four are value-yielding like `_add`; core-op operands still do not compose (ADR 0018).
+  - Representation is free to change behind them — the sprint ships `Map.Make(Int)` + a length,
+    which is O(log n), persistent, and needs no hand-written tree; an RRB trie remains a drop-in.
+
+## 0037 — Value semantics with structure sharing; a reference is a key
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types`
+- **Context:** `VList of value list` is an immutable OCaml list today, so value semantics is the
+  status quo — but `_setnth` forces the question to be answered deliberately.
+- **Decision:** `a = b` on a sequence shares **no mutable state**. Sequences stay immutable and gain
+  structure sharing; `_setnth`/`_append` return a **new** sequence.
+- **Consequences:**
+  - §1.1 ("all *program* state lives in the dict") and §4.2 ("results flow as values") stay
+    literally true.
+  - **The deciding argument is an asymmetry in derivability.** Value core → a reference is just a
+    key: Protos already has the `key` type with `_get` first-class (§1.4/§4.4), so a shared mutable
+    sequence is a dict key holding one — two keys with the same key value alias, `_setnth` writes
+    back through `_get`, every holder sees it. Zero core support, a pure prelude rule. Reference
+    core → a value copy needs a hand-written deep copy, recursive with runtime type checks for
+    nested sequences, and `a = b` could not be made copying without rebuilding `ASSIGN_M` itself.
+  - Same movement as ADR 0026: the core supplies the composable primitive, the prelude the comfort.
+
+## 0036 — An element-typed sequence, not pointers
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types` · supersedes the open half of 0022
+- **Decision:** one element-typed sequence type. **Rejected: pointers + `_alloc`.**
+- **Consequences:**
+  - Pointers are nominally cheaper (~3 fewer opcodes) and really more expensive: the dict is a
+    *namespace* today (`key → value`, a persistent map), and `_alloc` additionally makes it an
+    *address space* — two disjoint memory models, plus a freelist, plus dangling/double-free/leak as
+    new error classes. Metadata would still need `struct`.
+  - Manual `free` in a language with no locals (§1.1) and no non-local exit (ADR 0027) means every
+    `_alloc` needs a hand-written `_delete` in a macro that cannot even return early.
+  - **Rejected: "everything is a vector"** — recorded with its mechanism argument as a documented
+    alternative in konzept §2.1. What is kept from it: the unification (`string` = char case) and
+    rank polymorphism as a prelude layer.
+
+## 0035 — Arithmetic loses its type dimension
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types`
+- **Context:** `_add`/`_sub`/`_mul`/`_div` already promote on mixed int/float operands
+  (`types.ml:38-40`); the `f` variants only *force* float.
+- **Decision:** forcing a float is a coercion, not an operation. Drop `_addf`/`_subf`/`_mulf`/
+  `_divf`; add `_float` and `_int` (`_int` is needed for indices anyway). `_divf a b` ≡
+  `_div _float a b`.
+- **Consequences:**
+  - Net −2 opcodes, and arithmetic has no type dimension left at all.
+  - `_addf` and friends become a `ParseError`; corpus cases using them migrate to the coercion form,
+    and `compare-matrix` must stay green since promotion is unchanged.
+  - Alongside 0038 this is why the sprint *grows* the language while the core grows by only +2.
+
+## 0034 — Real `int`/`float`/`string` in the interpreter
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types`
+- **Decision:** the interpreter carries real `int`, `float` and `string`.
+- **Consequences:**
+  - **Rejected: "everything is a uint32", with types bootstrapped.** It kills the exhaustive ADT
+    matching that `AGENTS.md` and §10 name as *the* reason for OCaml — `Macro`/`Pat`/`NT`/`Key` are
+    the substance of the language and do not become machine words without an object table, and with
+    one the uint32 is merely a worse tagged value. "Float gets bootstrapped" means soft arithmetic in
+    prelude macros, inflating exactly the artifact that must stay small and readable.
+  - **Rejected: strings as `Term`/token.** `Term` means a grammar terminal — a whitespace-delimited
+    word, with no spaces and no empty form. Double-using it would be the first place where the ADT
+    stops saying what a value *is*. (The converse unification, a terminal *being* a string, is a
+    different and sound idea — BACKLOG 7.)
+  - uint32 packing stays what §2 calls it: a representation question, not a type question.
+
 ## 0033 — Top-level segmentation is a pull cursor (realises the top-level half of 0028)
 
 - **Status:** accepted · 2026-07-28 · sprint `structured-control`
@@ -239,7 +390,7 @@
 
 ## 0022 — List consumption and strings become their own sprint; the instruction set is not fixed
 
-- **Status:** proposed · 2026-07-26 · sprint `patterns-inline`
+- **Status:** superseded by 0036, 0038 · 2026-07-26 · sprint `patterns-inline`
 - **Context:** the `patterns-inline` sprint plan scoped list *consumption* (`_len`/`_nth`/`_head`/
   `_tail`/iteration) as a follow-up plan **inside this sprint**, on top of the build/collect half that
   shipped. It was never planned or built — lists remain inert (bindable, comparable, printable as a
