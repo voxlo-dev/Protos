@@ -334,8 +334,8 @@ let t_body_id_increments () =
 
 let t_nt_snapshot_and_install () =
   fresh ();
-  ignore (eb "_store ACC 0");
-  ignore (eb "_store OP 0");
+  ignore (eb "_type ACC value");
+  ignore (eb "_type OP value");
   ignore (eb "ADD_M = _macro _add ACC OP _end");
   let before = !Grammar.current in
   ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end ADD_M");
@@ -351,8 +351,8 @@ let t_nt_undefined () = fresh (); expect_build (fun () -> eb "_nt UNDEF")
 
 let t_capture_grammar () =
   fresh ();
-  ignore (eb "_store ACC 0");
-  ignore (eb "_store OP 0");
+  ignore (eb "_type ACC value");
+  ignore (eb "_type OP value");
   ignore (eb "M1 = _macro _add ACC OP _end");
   ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end M1");
   ignore (eb "M2 = _macro _add ACC OP _end");
@@ -363,8 +363,8 @@ let t_capture_grammar () =
 (* build_pattern parses an `_opt [ … ]` sub-pattern into a POpt pelem. *)
 let install_opt_rule () =
   fresh ();
-  ignore (eb "_store A 0");
-  ignore (eb "_store B 0");
+  ignore (eb "_type A value");
+  ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M")
 
@@ -378,8 +378,8 @@ let t_opt_build () =
 
 let t_opt_gating () =
   fresh ();
-  ignore (eb "_store A 0");
-  ignore (eb "_store B 0");
+  ignore (eb "_type A value");
+  ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
   (* _opt must be terminal-led — a slot-led sub-pattern is a BuildError *)
   expect_build (fun () -> eb "_expr 10 _pattern _t mark _nt A _opt _nt B _end _end NOOP_M")
@@ -387,7 +387,7 @@ let t_opt_gating () =
 (* build_pattern parses a `_rep _ntcollect … _end` into a PRep with a collect slot. *)
 let t_rep_build () =
   fresh ();
-  ignore (eb "_store E 0");
+  ignore (eb "_type E listof value");
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M");
   match Grammar.find_nud !Grammar.current "[" with
@@ -398,7 +398,7 @@ let t_rep_build () =
   | [] -> Alcotest.fail "[ rule not installed"
 
 let t_rep_gating () =
-  let setup () = fresh (); ignore (eb "_store E 0"); ignore (eb "NOOP_M = _macro _end") in
+  let setup () = fresh (); ignore (eb "_type E listof value"); ignore (eb "NOOP_M = _macro _end") in
   (* _ntcollect outside _rep *)
   setup ();
   expect_build (fun () -> eb "_expr 90 _pattern _t x _ntcollect E _end NOOP_M");
@@ -418,7 +418,7 @@ let t_rep_gating () =
 (* `_ntdefer` forces the slot to TMacro regardless of the key's dict type, and marks it deferred. *)
 let t_ntdefer_build () =
   fresh ();
-  ignore (eb "_store D 0"); (* value-typed key: the slot type must still come out TMacro *)
+  ignore (eb "_type D value"); (* value-typed key: the slot type must still come out TMacro *)
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
@@ -428,7 +428,7 @@ let t_ntdefer_build () =
   | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
 
 let t_ntdefer_gating () =
-  let setup () = fresh (); ignore (eb "_store D 0"); ignore (eb "NOOP_M = _macro _end") in
+  let setup () = fresh (); ignore (eb "_type D value"); ignore (eb "NOOP_M = _macro _end") in
   (* a led rule's lead slot is parsed before the rule is known — its extent is unrecoverable *)
   setup ();
   expect_build (fun () -> eb "_expr 30 _pattern _ntdefer D _t zz _end NOOP_M");
@@ -468,8 +468,38 @@ let t_type_unknown () =
   expect_build (fun () -> eb "_type X listof");
   Alcotest.(check bool) "a failed declaration registers nothing" true (decl_of "X" = None)
 
+(* The declaration wins over whatever the key currently holds — that decoupling is the whole
+   point: no dummy preload, and a key's slot type cannot drift with its value. *)
+let t_nt_from_declaration () =
+  fresh ();
+  ignore (eb "_type S macro");
+  ignore (eb "_store S 0");   (* dict says value; the declaration still says macro *)
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_expr 30 _pattern _t hold _nt S _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "hold" with
+  | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
+      Alcotest.(check bool) "slot type comes from _type, not from mem" true (s.typ = TMacro)
+  | _ -> Alcotest.fail "hold rule not installed"
+
+let t_ntcollect_needs_a_sequence () =
+  fresh ();
+  ignore (eb "_type P value");
+  ignore (eb "_type Q listof value");
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect P _end _t ] _end NOOP_M");
+  ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect Q _end _t ] _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "[" with
+  | { pattern; _ } :: _ -> (
+      match List.find_opt (function PRep _ -> true | _ -> false) pattern with
+      | Some (PRep [ PSlot s ]) ->
+          Alcotest.(check bool) "a collect slot carries the ELEMENT type" true (s.typ = TValue)
+      | _ -> Alcotest.fail "expected a PRep with one collect slot")
+  | [] -> Alcotest.fail "[ rule not installed"
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
+  ; Alcotest.test_case "_nt reads the declaration" `Quick t_nt_from_declaration
+  ; Alcotest.test_case "_ntcollect needs a sequence type" `Quick t_ntcollect_needs_a_sequence
   ; Alcotest.test_case "_type declares" `Quick t_type_declare
   ; Alcotest.test_case "_type is declare-once" `Quick t_type_declare_once
   ; Alcotest.test_case "_type rejects a non-type" `Quick t_type_unknown
@@ -522,10 +552,10 @@ let frame_suite =
 
 let mini_prelude =
   String.concat "\n"
-    [ "_store ACC 0"
-    ; "_store OP 0"
-    ; "_store VAR NIL_KEY"
-    ; "_store VAL NIL"
+    [ "_type ACC value"
+    ; "_type OP value"
+    ; "_type VAR key"
+    ; "_type VAL nil"
     ; "ADD_M = _macro _add ACC OP _end"
     ; "MUL_M = _macro _mul ACC OP _end"
     ; "ASSIGN_M = _macro _store _get VAR VAL VAL _end"
@@ -714,8 +744,8 @@ let t_drive_persistence () =
    binding happens before activation. *)
 let opt_prelude =
   String.concat "\n"
-    [ "_store A 0"
-    ; "_store B 0"
+    [ "_type A value"
+    ; "_type B value"
     ; "NOOP_M = _macro _end"
     ; "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M"
     ; ""
@@ -740,7 +770,7 @@ let t_opt_absent () =
    space-separated element values (empty for `[ ]`). *)
 let rep_prelude =
   String.concat "\n"
-    [ "_store E 0"
+    [ "_type E listof value"
     ; "NOOP_M = _macro _end"
     ; "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M"
     ; ""
@@ -767,7 +797,7 @@ let t_rep_empty () =
    comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
 let comma_prelude =
   String.concat "\n"
-    [ "_store E 0"
+    [ "_type E listof value"
     ; "NOOP_M = _macro _end"
     ; "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _end _end _t ] _end NOOP_M"
     ; ""
@@ -789,8 +819,8 @@ let t_rep_comma () =
    `eagerly X` (plain `_nt`) does — and blows up on an undefined key, which is the contrast. *)
 let defer_prelude =
   String.concat "\n"
-    [ "_store D 0"
-    ; "_store V 0"
+    [ "_type D value"
+    ; "_type V value"
     ; "NOOP_M = _macro _end"
     ; "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M"
     ; "_expr 30 _pattern _t eagerly _nt V _end NOOP_M"
@@ -829,11 +859,11 @@ let t_defer_explicit_macro_passthrough () =
    parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
 let inline_prelude =
   String.concat "\n"
-    [ "_store VAR NIL_KEY"
-    ; "_store VAL NIL"
+    [ "_type VAR key"
+    ; "_type VAL nil"
     ; "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
     ; "_exprright 0 _pattern _nt VAR _t = _nt VAL _end ASSIGN_M"
-    ; "_store ACC 0"
+    ; "_type ACC value"
     ; ""
     ]
 
@@ -875,7 +905,7 @@ let t_inline_cap_is_parse_time () =
   let src =
     String.concat "\n"
       [ "NOOP_M = _macro _end"
-      ; "_store SLOT NOOP_M" (* macro-typed, so `_nt SLOT` snapshots TMacro *)
+      ; "_type SLOT macro" (* so `_nt SLOT` binds a macro *)
       ; "_expr 95 _pattern _t hold _nt SLOT _end NOOP_M"
       ; "OUTER = _macro"
       ; "_expr 30 _pattern _t zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)

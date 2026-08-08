@@ -22,18 +22,22 @@ let types : (string, ttag) Hashtbl.t = Hashtbl.create 64
 (* clear program state (dict + type registry + body-id counter) — fresh run / test isolation *)
 let reset () = Hashtbl.reset mem; Hashtbl.reset types; next_body_id := 1
 
-let type_of = function
-  | Nil -> TNil | Val _ -> TValue | Key _ -> TKey | Term _ -> TTerm
-  | NT _ -> TNT | Pat _ -> TPattern | Macro _ -> TMacro
-  (* [VList] carries no element type yet, so the element tag is unconstrained until [VSeq]
-     replaces it (package 5). Moot from package 3 on: `_nt` reads the _type registry. *)
-  | VList _ -> TSeq TNil
+(* `_nt k` takes the slot type from k's declaration, not from whatever k happens to hold
+   (ADR 0040). The old dict snapshot is why the prelude had to preload slot keys with dummies. *)
+let declared k =
+  match Hashtbl.find_opt types k with
+  | Some t -> t
+  | None -> raise (BuildError (Printf.sprintf "_nt %s: no _type declaration for this key" k))
 
-(* `_nt k` snapshots the slot type from the current dict type of k (§3.3, §7b). *)
-let nt_slot k =
-  match Hashtbl.find_opt mem k with
-  | Some v -> { typ = type_of v; dst = k; collect = false; defer = false }
-  | None -> raise (BuildError (Printf.sprintf "_nt %s: key is undefined; preload it in the prelude" k))
+let nt_slot k = { typ = declared k; dst = k; collect = false; defer = false }
+
+(* An `_ntcollect` slot coerces per *element*, so its declared type must be a sequence and the
+   slot carries the element type; the dst ends up holding the whole sequence. *)
+let collect_slot k =
+  match declared k with
+  | TSeq et -> { typ = et; dst = k; collect = true; defer = false }
+  | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar ->
+      raise (BuildError (Printf.sprintf "_ntcollect %s: declared type is not a sequence" k))
 
 (* --- cursor over a meta token stream --------------------------------------- *)
 
@@ -163,7 +167,7 @@ and read_pelems st ~in_rep =
     | Some (TWord "_ntcollect") ->
         badv st;
         if not in_rep then raise (BuildError "_ntcollect is only valid inside a _rep block");
-        pels := PSlot { (nt_slot (read_name st)) with collect = true } :: !pels
+        pels := PSlot (collect_slot (read_name st)) :: !pels
     | Some (TWord "_opt") ->
         badv st;
         let sub = read_pelems st ~in_rep:false in

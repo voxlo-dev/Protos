@@ -1,5 +1,5 @@
-_store ACC 0
-_store OP 0
+_type ACC value
+_type OP value
 PLUS_M = _macro _add ACC OP _end
 _expr 60 _pattern _nt ACC _t # _nt OP _end PLUS_M
 USER_M = _macro

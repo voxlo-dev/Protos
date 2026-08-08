@@ -24,8 +24,8 @@
 ; ============================================================
 
 ; --- Assign Expr -------------
-_store VAR NIL_KEY                  ; key-typisiert -> lvalue, bindet roh (§4.4)
-_store VAL NIL                      ; nil-typisiert -> rvalue-Default (Deref bei Key-Atomen)
+_type VAR key                       ; lvalue: bindet roh (§4.4)
+_type VAL nil                       ; rvalue-Default (Deref bei Key-Atomen)
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   ; Durchschreiben + bare VAL = Ergebnis
 _exprright 10 _pattern _nt VAR _t = _nt VAL _end   ASSIGN_M   ; 10, nicht 0: prec 0 gehoert dem Statement-Trenner `:` (ADR 0021)
 
@@ -36,10 +36,13 @@ false = 0
 NEGONE = 0
 _sub NEGONE 1                       ; in-place: NEGONE = -1; klobbert kein ZERO
 
-; --- Slot-Keys (Typ-Snapshot fuer _nt) ----------------------
-ACC = 0
-OP  = 0
-TEMP = 0
+; --- Slot-Keys (Deklaration fuer _nt, ADR 0040) --------------
+; Deklariert, nicht vorbelegt: ein Typ ist kein Programmzustand. Die Keys
+; bekommen ihren Wert erst beim Bind.
+_type ACC value
+_type OP  value
+
+TEMP = 0                            ; echter Scratch-Wert, kein Slot-Key
 
 ; --- NOP ----------------------------------------------------
 nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
@@ -47,10 +50,10 @@ nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
 ; --- Makro-als-Ausdruck (exec) ------------------------------
 ; Hebt das Ergebnis-Register eines Makros in Ausdrucksposition — analog dazu, wie
 ; `a + b` das Ergebnis von ADD_M einfaengt (§9.2, ADR 0018). RUNMACRO ist macro-
-; typisiert (Snapshot nop), damit `_nt` ein Makro bindet; RUN_M exect es und
-; reduziert zu dessen Ergebnis. Damit wird ein Makro-Resultat speicherbar:
+; deklariert, damit `_nt` ein Makro bindet; RUN_M exect es und reduziert zu dessen
+; Ergebnis. Damit wird ein Makro-Resultat speicherbar:
 ; `x = exec inc`. Hohe prec -> bindet als Primaerausdruck.
-RUNMACRO = nop
+_type RUNMACRO macro
 RUN_M = _macro _exec RUNMACRO _end
 _expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
 
@@ -181,8 +184,8 @@ _expr 50   _pattern _nt ACC _t >=  _nt OP _end   GE_M
 
 ; --- Deferred-Slot-Key (_ntdefer) ---------------------------
 ; OPD haelt den AUFGESCHOBENEN rechten Operanden von and/or als Makro (§4.5).
-; Muss makro-typisiert vorbelegt sein, damit _nt/_ntdefer den Key aufloesen kann.
-OPD = nop
+; Muss makro-deklariert sein, damit _nt/_ntdefer den Key aufloesen kann.
+_type OPD macro
 
 ; --- Logik: Makros (kanonisierend, SHORT-CIRCUIT; brauchen `=` und `exec`) -
 ; arbeiten auf beliebigen Werten (nonzero = wahr), Ergebnis kanonisch 0/1.
@@ -233,7 +236,7 @@ _expr 31   _pattern _nt ACC _t and _ntdefer OPD _end   AND_M
 _expr 30   _pattern _nt ACC _t or  _ntdefer OPD _end   OR_M
 
 ; --- print Expression
-PRINT = 0
+_type PRINT value
 PRINT_M = _macro _print PRINT _end
 _expr 40  _pattern _t print _nt PRINT _end   PRINT_M
 
@@ -249,8 +252,8 @@ _expr 40  _pattern _t print _nt PRINT _end   PRINT_M
 ; GRENZE: Trenner, kein Terminator. `a : b :` ist ein ParseError (kein rechter
 ; Operand). EOL bleibt der Statement-Terminator; `:` ergaenzt ihn dort, wo kein
 ; Newline hinkann — vor allem in `{ … }` (siehe decisions.md 0021).
-STMT     = NIL
-STMTREST = NIL
+_type STMT     nil
+_type STMTREST nil
 SEQ_M = _macro STMTREST _end
 _exprright 0 _pattern _nt STMT _t : _nt STMTREST _end   SEQ_M
 
@@ -264,7 +267,7 @@ _exprright 0 _pattern _nt STMT _t : _nt STMTREST _end   SEQ_M
 ; GRENZE: genau EIN Ausdruck. Core-Ops (`_print 100`) sind Units, keine Ausdruecke, und
 ; mehrzeilige Rumpfe scheitern an der rein lexikalischen Segmentierung — dafuer bleibt
 ; `_macro … _end` die Form (siehe decisions.md 0020).
-BLOCK_M = nop
+_type BLOCK_M macro
 BLOCKLIT_M = _macro BLOCK_M _end
 _expr 90   _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
 
@@ -280,9 +283,9 @@ _expr 90   _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
 ; Schleife (Trigger auf RUNELSE != 0) laeuft dann nur noch an, wenn der if-Zweig
 ; NICHT lief.
 
-TRUE_M = nop
-FALSE_M = nop
-EVAL_M = IDENT_M
+_type TRUE_M  macro
+_type FALSE_M macro
+_type EVAL_M  macro
 
 IF_ELSE_M = _macro
     RUNELSE = true              ; Default: if-Zweig laeuft nicht -> else noetig
@@ -322,7 +325,7 @@ _end WHILE_M
 ; `[ a , b , c ]` sammelt eine variable Zahl Werte via _rep/_ntcollect in ein listofvalue
 ; (VList) und legt es in LIST ab. Das Komma ist optionaler Trenner-Zucker (`_opt _t , _end`
 ; im _rep-Rumpf) — `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` sind alle gueltig; `[ ]` -> leer.
-LIST = 0
+_type LIST listof value             ; _ntcollect coerciert pro Element, bindet die ganze Sequenz
 LIST_M = _macro _end
 _expr 90 _pattern
     _t [ _rep
