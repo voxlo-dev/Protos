@@ -12,6 +12,30 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0042 — `_float`/`_int` are operand keywords, not opcodes
+
+- **Status:** accepted · 2026-08-08 · sprint `sequences-types`
+- **Context:** ADR 0035 removes the four `f` arithmetic variants and replaces them with explicit
+  coercion. `spec_types-sequences.md` sketched `_float`/`_int` as arity-1 **core ops** in
+  `Lex.core_arity`, while its own acceptance criterion demands `_div _float a b` — a form that
+  arity-1 core ops cannot produce, because a core op is a unit and units do not nest in operand
+  position (Quirk 3, BACKLOG 3). The two halves of the spec contradicted each other.
+- **Decision:** `_float`/`_int` join `_get`/`_nt`/`_t` in `Lex.is_operand_kw` and become a new `arg`
+  form `ACast of numcast * arg`. They exist **only** in operand position; `_float A` alone on a line
+  is not a unit. Like `_get`, a cast takes exactly one plain token (a name or a literal).
+- **Consequences:**
+  - `_div _float a b` is exactly the old `_divf a b`, including the write-back: `arg_target` sees
+    **through** the cast, because `_float A` names the same cell and only changes how it is read.
+    Without that, arithmetic's in-place rule (§6.1) would have had no target at all.
+  - The coercion itself is **pure** — it produces a new value and does not write the operand back.
+    Only the enclosing arithmetic op writes.
+  - The core keeps its instruction count: two names enter the surface either way, but neither is an
+    opcode, so `opcode` shrinks by four and gains nothing. That is ADR 0026's direction, not against it.
+  - `_int` truncates **toward zero** (the open question in the spec), pinned by
+    `corpus/numeric-coercion`: -3.5 → -3, not -4.
+- **Supersedes:** the `core_arity` half of the spec's Components table; ADR 0004's `f`-variant rule
+  is void with ADR 0035.
+
 ## 0041 — `_quote`: literal syntax is bootstrapped; no character is pre-assigned
 
 - **Status:** accepted · 2026-08-08 · sprint `sequences-types`

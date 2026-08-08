@@ -232,17 +232,19 @@ let t_inline_guard () =
 
 (* dispatch *)
 let op_str = function
-  | Store -> "_store" | Delete -> "_delete" | Add -> "_add" | Addf -> "_addf"
-  | Sub -> "_sub" | Subf -> "_subf" | Mul -> "_mul" | Mulf -> "_mulf" | Div -> "_div"
-  | Divf -> "_divf" | Mod -> "_mod" | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Store -> "_store" | Delete -> "_delete" | Add -> "_add"
+  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
 
-let arg_str = function
+let rec arg_str = function
   | AName k -> k
   | ADeref k -> "*" ^ k
   | ALit (Int i) -> string_of_int i
   | ALit (Flt f) -> Printf.sprintf "%g" f
   | AMacro (toks, _, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
+  | ACast (ToFloat, a) -> "f(" ^ arg_str a ^ ")"
+  | ACast (ToInt, a) -> "i(" ^ arg_str a ^ ")"
 
 let ustr = function
   | UCore { op; args } -> "core:" ^ op_str op ^ ":" ^ String.concat "," (List.map arg_str args)
@@ -655,6 +657,29 @@ let t_depth_limit () =
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
 
+(* --- numeric coercion in operand position (ADR 0035/0042) ------------------ *)
+
+(* `_div _float A 2` must land in A exactly as the removed `_divf A 2` did: the cast is
+   transparent for the store target, it only changes how the operand READS. *)
+let t_cast_float () =
+  run_src (String.concat "\n" [ "_store A 7"; "_div _float A 2"; "" ]);
+  Alcotest.(check string) "_float forces float division, in place" "flt:3.5" (val_str (memv "A"));
+  run_src (String.concat "\n" [ "_store B 7"; "_div B 2"; "" ]);
+  Alcotest.(check string) "without it, int division is unchanged" "int:3" (val_str (memv "B"))
+
+let t_cast_int_truncates_toward_zero () =
+  run_src (String.concat "\n"
+    [ "_store P 0"; "_add P 35"; "_div _float P 10"; "_store PI _int P"
+    ; "_store N 0"; "_sub N 35"; "_div _float N 10"; "_store NI _int N"; "" ]);
+  Alcotest.(check string) "3.5 ⇒ 3" "int:3" (val_str (memv "PI"));
+  Alcotest.(check string) "-3.5 ⇒ -3, not -4" "int:-3" (val_str (memv "NI"));
+  Alcotest.(check string) "the cast does not write the operand back" "flt:-3.5" (val_str (memv "N"))
+
+let t_f_opcodes_are_gone () =
+  List.iter
+    (fun src -> expect_parse (fun () -> run_src (src ^ "\n")))
+    [ "_addf A 2"; "_subf A 2"; "_mulf A 2"; "_divf A 2" ]
+
 (* --- structured loops: _whilenz/_whilelz (decisions 0024-0027) ------------- *)
 
 let t_whilenz_zero_iterations () =
@@ -974,6 +999,9 @@ let eval_suite =
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
+  ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
+  ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero
+  ; Alcotest.test_case "the f-opcodes are gone" `Quick t_f_opcodes_are_gone
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
   ; Alcotest.test_case "recursion via one-shot _whilenz" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit

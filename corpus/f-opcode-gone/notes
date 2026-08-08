@@ -1,0 +1,4 @@
+Negativfall zu ADR 0035: `_addf` (stellvertretend fuer _subf/_mulf/_divf) ist entfernt.
+Der Lexer kennt die Arity nicht mehr, die Unit laeuft bis EOL und landet im Ausdrucks-
+Parser bzw. opcode_of -> ParseError. Haelt fest, dass die Entfernung wirklich Programme
+bricht statt still etwas anderes zu tun.

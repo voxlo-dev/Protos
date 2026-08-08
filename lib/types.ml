@@ -8,6 +8,11 @@ module StrMap = Map.Make (String)
 (* --- leaf types (no cycles) ------------------------------------------------ *)
 
 type num = Int of int | Flt of float   (* uint32-packing is out of scope, §11 *)
+
+(* Explicit numeric coercion in operand position (ADR 0042), replacing the `f` opcode variants:
+   arithmetic has no type dimension any more, the operand carries it. [ToInt] truncates toward
+   zero (C/OCaml convention). *)
+type numcast = ToFloat | ToInt
 type gv = int                          (* grammar version number *)
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
 
@@ -37,15 +42,15 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_t/_nt/_expr/_exprright) are not
-   opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The non-`f`
-   arithmetic ops promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through
-   `_sub`); the `f` variants force float. See decisions 0004.
+(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_t/_nt/_expr/_exprright/_type) are not
+   opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The arithmetic ops
+   promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
+   float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
    [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
    (decisions 0024–0027): `_whilenz <key> <macro>` activates the macro while key <> 0. *)
 type opcode =
   | Store | Delete
-  | Add | Addf | Sub | Subf | Mul | Mulf | Div | Divf | Mod
+  | Add | Sub | Mul | Div | Mod
   | And | Or | Xor
   | Whilenz | Whilelz
   | Exec
@@ -128,6 +133,7 @@ and arg =
   | ADeref of string                 (* _get X *)
   | ALit of num
   | AMacro of tok list * grammar * value option ref
+  | ACast of numcast * arg           (* _float X / _int X: operand-position coercion (ADR 0042) *)
 
 and body = { units : unit_parse array }
 

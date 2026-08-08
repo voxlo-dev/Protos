@@ -13,14 +13,17 @@ open Types
 let core_arity = function
   | "_store" -> Some 2
   | "_delete" -> Some 1
-  | "_add" | "_addf" | "_sub" | "_subf" | "_mul" | "_mulf" | "_div" | "_divf" | "_mod"
+  | "_add" | "_sub" | "_mul" | "_div" | "_mod"
   | "_and" | "_or" | "_xor"
   | "_whilenz" | "_whilelz" -> Some 2
   | "_exec" | "_print" | "_read" -> Some 1
   | _ -> None
 
-(* Operand keywords that grab exactly one following token as part of a single argument. *)
-let is_operand_kw = function "_get" | "_nt" | "_t" -> true | _ -> false
+(* Operand keywords that grab exactly one following token as part of a single argument.
+   `_float`/`_int` are coercions, not units (ADR 0042): they only ever appear here. *)
+let is_operand_kw = function
+  | "_get" | "_nt" | "_t" | "_float" | "_int" -> true
+  | _ -> false
 
 (* Heads that open an _end-balanced block (§1.4). *)
 let is_block_opener = function "_macro" | "_pattern" -> true | _ -> false

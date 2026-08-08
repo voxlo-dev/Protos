@@ -186,8 +186,7 @@ let parse_expr (g : grammar) (u : tok array) : node =
 
 let opcode_of = function
   | "_store" -> Store | "_delete" -> Delete
-  | "_add" -> Add | "_addf" -> Addf | "_sub" -> Sub | "_subf" -> Subf
-  | "_mul" -> Mul | "_mulf" -> Mulf | "_div" -> Div | "_divf" -> Divf | "_mod" -> Mod
+  | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
   | "_and" -> And | "_or" -> Or | "_xor" -> Xor
   | "_whilenz" -> Whilenz | "_whilelz" -> Whilelz
   | "_exec" -> Exec | "_print" -> Print | "_read" -> Read
@@ -236,6 +235,13 @@ let parse_core (g : grammar) (u : tok array) : coreop =
          match if !i + 1 < n then Some u.(!i + 1) else None with
          | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
          | _ -> raise (ParseError "_get expects a key"))
+     | TWord (("_float" | "_int") as c) -> (
+         (* one plain operand token, like _get — segmentation counts it as keyword+1 (ADR 0042) *)
+         let cast = if String.equal c "_float" then ToFloat else ToInt in
+         match if !i + 1 < n then Some u.(!i + 1) else None with
+         | Some (TWord k) -> args := ACast (cast, AName k) :: !args; i := !i + 2
+         | Some (TNum num) -> args := ACast (cast, ALit num) :: !args; i := !i + 2
+         | Some TNL | None -> raise (ParseError (c ^ " expects one operand")))
      | TWord "_macro" ->
          let e = block_end !i in
          args := AMacro (Array.to_list (Array.sub u !i (e - !i)), g, ref None) :: !args;

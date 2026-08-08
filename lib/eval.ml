@@ -51,7 +51,7 @@ let coerce ttag value =
 
 (* value position: name → mem[k]; _get k → two derefs mem[mem[k]]; literal → itself;
    inline _macro → built once and memoised, so a loop body keeps one identity (ADR 0010). *)
-let arg_value = function
+let rec arg_value = function
   | ALit n -> Val n
   | AName k -> deref1 k
   | ADeref k -> (
@@ -60,9 +60,17 @@ let arg_value = function
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
   | AMacro (_, _, { contents = Some v }) -> v
   | AMacro (toks, cap, memo) -> let v = Build.build_one ~cap toks in memo := Some v; v
+  (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
+  | ACast (cast, a) -> (
+      match cast, arg_value a with
+      | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
+      | ToFloat, (Val (Flt _) as v) -> v
+      | ToInt, (Val (Int _) as v) -> v
+      | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
+      | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
 
 (* store target: name → k; _get k → the key held in k (one indirection) *)
-let arg_target = function
+let rec arg_target = function
   | AName k -> k
   | ADeref k -> (
       match deref1 k with
@@ -70,6 +78,9 @@ let arg_target = function
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
   | ALit _ -> raise (RunError "a store target cannot be a literal")
   | AMacro _ -> raise (RunError "a store target cannot be an inline macro")
+  (* transparent: `_float A` names the same cell, it only reads it differently. Arithmetic
+     writes into its first operand (§6.1), so `_div _float A 2` lands in A like `_divf` did. *)
+  | ACast (_, a) -> arg_target a
 
 let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-value")
 
@@ -100,10 +111,6 @@ let apply_arith op x y =
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
-  | Addf -> force_float ( +. ) x y
-  | Subf -> force_float ( -. ) x y
-  | Mulf -> force_float ( *. ) x y
-  | Divf -> if to_float y = 0.0 then raise (RunError "division by zero") else force_float ( /. ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Read -> raise (RunError "not an arithmetic opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
@@ -213,7 +220,7 @@ and eval_core c =
   match c.op with
   | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
   | Delete -> (match c.args with [ t ] -> Hashtbl.remove mem (arg_target t); Nil | _ -> raise (RunError "_delete needs a target"))
-  | Add | Addf | Sub | Subf | Mul | Mulf | Div | Divf | Mod | And | Or | Xor -> arith c.op c.args
+  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
   | Whilenz -> do_while num_is_nonzero c.args
   | Whilelz -> do_while num_is_neg c.args
   | Exec -> exec c.args
