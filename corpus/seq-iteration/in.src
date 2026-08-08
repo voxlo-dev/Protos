@@ -1,0 +1,45 @@
+; Iteration ist eine PRELUDE-Regel, kein Opcode: `for … in … do` ist eine
+; Zaehlschleife aus `_whilenz` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
+; fuer `if`). Der Kern bleibt bei 21 Instruktionen.
+
+; `[ … ]` legt die Sequenz in LIST ab und reduziert selbst zu nil — also erst binden.
+[ 10 20 30 40 ]
+L = LIST
+
+; --- das Akzeptanzkriterium: eine Liste summieren
+sum = 0
+for x in L do _macro
+    sum = sum + x
+_end
+print sum
+
+; die Schleifenvariable ist ein gewoehnlicher Key und haelt nach der Schleife
+; das letzte Element (ITVAR ist key-typisiert, schreibt also in `x` selbst)
+print x
+
+; --- die Sequenz bleibt unangetastet (Wertsemantik, ADR 0037)
+_print L
+
+; --- der Rumpf darf jeden Ausdruck enthalten; ein `{ … }`-Literal geht ueber einen Key
+B = { print y }
+for y in L do B
+
+; --- leere Sequenz: null Iterationen, kein Sonderfall
+[ ]
+E = LIST
+n = 0
+for z in E do _macro
+    n = n + 1
+_end
+print n
+
+; --- `for` im Rumpf von `while` ist unproblematisch (nur `for` in `for` waere es)
+i = 0
+t = 0
+while i < 2 do _macro
+    for x in L do _macro
+        t = t + x
+    _end
+    i = i + 1
+_end
+print t

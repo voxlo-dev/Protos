@@ -366,3 +366,51 @@ _expr 90 _pattern
         _ntcollect LIST _opt _t , _end
     _end _t ]
 _end LIST_M
+
+; --- Iteration `for … in … do` -------------------------------------------------
+; KEIN neuer Opcode (der Kern bleibt bei 21): `for` ist dieselbe Bewegung, die ADR 0026
+; fuer `if` gemacht hat — eine Zaehlschleife aus `_whilenz` + `_len` + `_nth`.
+; ITREM zaehlt die Restlaenge herunter und ist zugleich der Schleifen-Key: `_len ITREM`
+; schreibt sein Ergebnis in den ERSTEN Operanden zurueck (§6.1), setzt ITREM also auf die
+; Laenge. Genauso holt `_nth ITCUR ITIDX` das Element nach ITCUR. `_store _get ITVAR ITCUR`
+; schreibt es in die Schleifenvariable — ITVAR ist key-deklariert, haelt also den Key des
+; Bezeichners (§4.4), nicht dessen Wert.
+;
+; ITSEQ ist `nil`, NICHT `listof value`. `listof value` waere praeziser, aber der statische
+; Bind-Guard haelt jeden Regel-Ausdruck fuer einen Wert (BACKLOG 9) und wiese damit jede
+; Sequenz aus einer Regel ab. `nil` ist die etablierte "irgendwas"-Slot-Sorte mit genau
+; einem Deref — dieselbe Rolle wie bei VAL, STMT und PRINT.
+;
+; Praezedenz 100 wie `if` und `while`: alle drei sind nud-Regeln, deren Slots von Terminals
+; (`in`/`do`) begrenzt werden und daher beim loosest floor parsen. `for x in a + b do …`
+; nimmt den ganzen Ausdruck.
+;
+; GRENZEN, ehrlich benannt:
+;  1) `for` SCHACHTELT NICHT. ITIDX/ITREM/ITCUR/ITSEQ sind globale Scratch-Keys; ein `for`
+;     im Rumpf eines `for` klobbert sie. Dieselbe Klasse wie die ACC/OP-Aliasing-Regel bei
+;     GT_M/LE_M — echte Makro-Hygiene ist v4 (konzept.md §11).
+;  2) Ein Skalar hat Laenge 1 (ADR 0038 haelt "Skalar = Rang 0" offen), also laeuft
+;     `for x in 5 do …` genau eine Iteration und scheitert dann am `_nth`. Dokumentiert,
+;     nicht abgefangen.
+;  3) `[ … ]` legt seine Sequenz in LIST ab und reduziert selbst zu nil — `for x in [ 1 2 ] do …`
+;     iteriert also ueber nil. Erst binden (`L = LIST`), dann iterieren.
+;  4) Der Rumpf-Slot ist makro-typisiert: inline `_macro … _end` geht, ein `{ … }`-Literal
+;     nur ueber einen Key (`B = { … }` … `for x in L do B`). Auch das ist BACKLOG 9 und gilt
+;     fuer `if`/`while` genauso.
+_type ITVAR  key                    ; Schleifenvariable, lvalue (bindet roh)
+_type ITSEQ  nil                    ; die Sequenz
+_type ITBODY macro
+FOR_M = _macro
+    ITIDX = 0
+    ITREM = ITSEQ
+    _len ITREM                      ; ITREM <- Laenge
+    _whilenz ITREM _macro
+        ITCUR = ITSEQ
+        _nth ITCUR ITIDX            ; ITCUR <- Element
+        _store _get ITVAR ITCUR     ; Schleifenvariable schreiben
+        _exec ITBODY
+        ITIDX = ITIDX + 1
+        ITREM = ITREM - 1
+    _end
+_end
+_expr 100 _pattern _t for _nt ITVAR _t in _nt ITSEQ _t do _nt ITBODY _end   FOR_M

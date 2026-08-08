@@ -1200,9 +1200,52 @@ let t_prelude_block_comment () =
   Alcotest.(check string) "the code around it is unaffected" "int:2" (val_str (memv "b"));
   Alcotest.(check string) "and it prints nothing of its own" "2" (Oracle.dump_trace ())
 
+(* `for … in … do` is a prelude RULE: `_whilenz` + `_len` + `_nth`, no opcode of its own.
+   The list literal deposits into LIST and reduces to Nil, so the sequence is bound first. *)
+let t_prelude_for_over_list () =
+  run_prelude
+    "[ 10 20 30 40 ]\nL = LIST\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
+  Alcotest.(check string) "the loop sums the sequence" "int:100" (val_str (memv "sum"));
+  Alcotest.(check string) "the loop variable holds the last element" "int:40" (val_str (memv "x"));
+  (match memv "L" with
+   | VSeq (_, s) ->
+       Alcotest.(check (list string)) "the sequence itself is untouched"
+         [ "int:10"; "int:20"; "int:30"; "int:40" ]
+         (List.map val_str (List.init s.len (fun i -> Types.IntMap.find i s.elems)))
+   | v -> Alcotest.failf "L is not a sequence (%s)" (val_str v));
+  Alcotest.(check string) "…and only the sum is printed" "100" (Oracle.dump_trace ())
+
+(* ADR 0039's payoff: a string is the char case of a sequence, so the SAME rule iterates it. *)
+let t_prelude_for_over_string () =
+  run_prelude "n = 0\nfor c in \" Hallo \" do _macro\n  n = n + c\n_end\nprint n\n";
+  Alcotest.(check string) "codepoints are ordinary values" "int:496" (val_str (memv "n"));
+  Alcotest.(check string) "last codepoint bound" "int:111" (val_str (memv "c"))
+
+(* An empty sequence runs zero iterations — `_whilenz` tests before the body. *)
+let t_prelude_for_empty () =
+  run_prelude "[ ]\nE = LIST\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
+  Alcotest.(check string) "zero iterations" "int:0" (val_str (memv "n"))
+
+(* A scalar has length 1 (ADR 0038), so one iteration starts and `_nth` then rejects it.
+   Documented limit, deliberately not caught. *)
+let t_prelude_for_scalar () =
+  (* the frame chain (ADR 0032) carries prelude macro ids, so only the reason is asserted *)
+  match (try run_prelude "for x in 5 do _macro\n  print x\n_end\n"; None
+         with RunError m -> Some m) with
+  | Some m ->
+      let head = "expected a sequence" in
+      Alcotest.(check bool) "for over a scalar dies at _nth" true
+        (String.length m >= String.length head
+         && String.sub m 0 (String.length head) = head)
+  | None -> Alcotest.fail "for over a scalar should have raised"
+
 let prelude_suite =
   [ Alcotest.test_case "string literal through the prelude" `Quick t_prelude_string_literal
   ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_prelude_block_comment
+  ; Alcotest.test_case "for sums a sequence" `Quick t_prelude_for_over_list
+  ; Alcotest.test_case "the same for iterates a string" `Quick t_prelude_for_over_string
+  ; Alcotest.test_case "for over an empty sequence" `Quick t_prelude_for_empty
+  ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_prelude_for_scalar
   ]
 
 let eval_suite =
