@@ -156,9 +156,10 @@ and guard slot node =
   match node with
   | NKey _ -> ()
   | NLit _ | NRule _ -> (
+      (* TChar is value-like: an expression may yield a codepoint; [coerce] narrows it to an int *)
       match slot.typ with
-      | TValue | TNil -> ()
-      | TKey | TMacro | TPattern | TTerm | TNT | TList ->
+      | TValue | TNil | TChar -> ()
+      | TKey | TMacro | TPattern | TTerm | TNT | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
       (* produced type is static: the leading token decides it (§7c) *)
@@ -166,12 +167,12 @@ and guard slot node =
       | TWord "_macro" :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
-          | TValue | TKey | TPattern | TTerm | TNT | TList ->
+          | TValue | TKey | TPattern | TTerm | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
       | TWord "_pattern" :: _ -> (
           match slot.typ with
           | TPattern | TNil -> ()
-          | TValue | TKey | TMacro | TTerm | TNT | TList ->
+          | TValue | TKey | TMacro | TTerm | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _pattern binds only to a pattern/nil slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
 

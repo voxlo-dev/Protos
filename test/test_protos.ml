@@ -521,11 +521,30 @@ let t_coerce_list () =
   Eval.reset ();
   let l = VList [ Val (Int 1); Val (Int 2) ] in
   Eval.store "L" l;
-  Alcotest.(check string) "TList keeps a raw VList" "list[2]" (val_str (Eval.coerce TList l));
-  Alcotest.(check string) "TList derefs a TList-tagged key" "list[2]" (val_str (Eval.coerce TList (Key "L")));
-  Alcotest.(check bool) "tag_ok: TList accepts a VList" true (Eval.tag_ok TList l);
-  Alcotest.(check bool) "tag_ok: TList rejects a value" false (Eval.tag_ok TList (Val (Int 1)));
-  expect_run (fun () -> Eval.coerce TList (Val (Int 5)))
+  Alcotest.(check string) "TSeq keeps a raw VList" "list[2]" (val_str (Eval.coerce (TSeq TValue) l));
+  Alcotest.(check string) "TSeq derefs a sequence-tagged key" "list[2]"
+    (val_str (Eval.coerce (TSeq TValue) (Key "L")));
+  Alcotest.(check bool) "tag_ok: TSeq accepts a VList" true (Eval.tag_ok (TSeq TValue) l);
+  Alcotest.(check bool) "tag_ok: TSeq rejects a value" false (Eval.tag_ok (TSeq TValue) (Val (Int 1)));
+  expect_run (fun () -> Eval.coerce (TSeq TValue) (Val (Int 5)))
+
+(* The element type is carried but not yet enforced: [VList] has no element tag to check against
+   (that arrives with [VSeq], package 5). What must already hold is that nesting round-trips. *)
+let t_ttag_parametric () =
+  Alcotest.(check string) "flat" "seq(value)" (Oracle.ttag_str (TSeq TValue));
+  Alcotest.(check string) "nested" "seq(seq(value))" (Oracle.ttag_str (TSeq (TSeq TValue)));
+  Alcotest.(check string) "string is the char case" "seq(char)" (Oracle.ttag_str (TSeq TChar));
+  Alcotest.(check bool) "distinct element types are distinct tags" false
+    (TSeq TValue = TSeq TChar)
+
+let t_coerce_char () =
+  Eval.reset ();
+  Eval.store "c" (Val (Int 65));
+  Eval.store "f" (Val (Flt 1.5));
+  Alcotest.(check string) "TChar derefs a key to its codepoint" "int:65"
+    (val_str (Eval.coerce TChar (Key "c")));
+  Alcotest.(check bool) "tag_ok: TChar rejects a float" false (Eval.tag_ok TChar (Val (Flt 1.5)));
+  expect_run (fun () -> Eval.coerce TChar (Key "f"))
 
 let t_assign () =
   run_src "a = 5";
@@ -870,7 +889,9 @@ let t_exec_nil_noop () =
 
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
-  ; Alcotest.test_case "coerce/tag list (TList)" `Quick t_coerce_list
+  ; Alcotest.test_case "coerce/tag sequence (TSeq)" `Quick t_coerce_list
+  ; Alcotest.test_case "ttag is parametric" `Quick t_ttag_parametric
+  ; Alcotest.test_case "coerce/tag codepoint (TChar)" `Quick t_coerce_char
   ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
   ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
   ; Alcotest.test_case "rep collects N elements" `Quick t_rep_many

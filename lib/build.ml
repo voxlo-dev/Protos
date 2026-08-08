@@ -20,7 +20,9 @@ let reset () = Hashtbl.reset mem; next_body_id := 1
 let type_of = function
   | Nil -> TNil | Val _ -> TValue | Key _ -> TKey | Term _ -> TTerm
   | NT _ -> TNT | Pat _ -> TPattern | Macro _ -> TMacro
-  | VList _ -> TList
+  (* [VList] carries no element type yet, so the element tag is unconstrained until [VSeq]
+     replaces it (package 5). Moot from package 3 on: `_nt` reads the _type registry. *)
+  | VList _ -> TSeq TNil
 
 (* `_nt k` snapshots the slot type from the current dict type of k (§3.3, §7b). *)
 let nt_slot k =

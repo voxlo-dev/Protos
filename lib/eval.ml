@@ -24,11 +24,13 @@ let deref1 k =
 
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
+(* [TSeq] ignores its element type here: a [VList] carries no element tag to check it against.
+   From package 5 the tag rides on [VSeq] and the check becomes a tag comparison, not a scan. *)
 let tag_ok ttag v =
   match ttag, v with
   | TMacro, Macro _ | TPattern, Pat _ | TTerm, Term _ | TNT, NT _
-  | TList, VList _ -> true
-  | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TList), _ -> false
+  | TSeq _, VList _ | TChar, Val (Int _) -> true
+  | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar | TSeq _), _ -> false
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
 let coerce ttag value =
@@ -40,8 +42,8 @@ let coerce ttag value =
       | Val _ -> value
       | _ -> raise (RunError "expected a value"))
   | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref *) | v -> v)
-  | TMacro | TPattern | TTerm | TNT | TList ->
-      (* deref a key, keep a raw value; then tag-check (TList ← VList or a TList-tagged key) *)
+  | TMacro | TPattern | TTerm | TNT | TChar | TSeq _ ->
+      (* deref a key, keep a raw value; then tag-check (TSeq ← a VList or a sequence-tagged key) *)
       let v = match value with Key k -> deref1 k | v -> v in
       if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
 

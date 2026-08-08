@@ -29,9 +29,13 @@ exception RunError of string
 
 type role = Nud | Led
 
-(* Type tag: the bind-guard/coercion target (§4.4, §6.2). [TList] tags a [listofvalue]
-   ([VList]); built/collected by `_rep`/`_ntcollect`, consumed only in part 2 (sprint plan). *)
-type ttag = TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TList
+(* Type tag: the bind-guard/coercion target (§4.4, §6.2). Recursive since ADR 0036: [TSeq]
+   carries its element type, so `listof listof value` is expressible and `string` is just
+   [TSeq TChar]. [TChar] is a codepoint — value-like, but narrowed to ints. *)
+type ttag =
+  | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT
+  | TChar
+  | TSeq of ttag
 
 (* Core opcodes (§1.4). The meta heads (_macro/_pattern/_t/_nt/_expr/_exprright) are not
    opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The non-`f`
@@ -57,7 +61,8 @@ type value =
   | NT of slot
   | Pat of pelem list
   | Macro of macro
-  | VList of value list              (* listofvalue: built/collected by _rep/_ntcollect (§11 → this sprint) *)
+  | VList of value list              (* listofvalue: built/collected by _rep/_ntcollect; becomes
+                                        the element-tagged [VSeq] in package 5 (ADR 0036) *)
 
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)

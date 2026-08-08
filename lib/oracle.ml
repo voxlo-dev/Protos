@@ -18,9 +18,10 @@ let num_str = function
       then s
       else s ^ ".0"
 
-let ttag_str = function
+let rec ttag_str = function
   | TNil -> "nil" | TValue -> "value" | TKey -> "key" | TMacro -> "macro"
-  | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TList -> "list"
+  | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TChar -> "char"
+  | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
 
 let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
