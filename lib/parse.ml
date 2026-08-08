@@ -10,7 +10,8 @@ open Types
 
 type pstate = { toks : tok array; mutable pos : int; g : grammar }
 
-let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else None
+(* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
+let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
 let advance st = st.pos <- st.pos + 1
 
 (* parse a sub-expression binding no looser than [min_prec]; then greedily fold led operators
@@ -105,10 +106,10 @@ and walk st r pels acc =
    inline `_macro … _end` passes through untouched, so a deferred slot accepts both forms. *)
 and defer_wrap st start node =
   match node with
-  | NBuild (TWord "_macro" :: _, _, _) -> node
+  | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
   | NLit _ | NKey _ | NRule _ | NBuild _ ->
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
-      NBuild ((TWord "_macro" :: slice) @ [ TWord "_end" ], st.g, ref None)
+      NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
 
 (* An `_opt[ t … ]` sub-pattern (build_pattern guarantees it is terminal-led). Enter iff the next
    token is the lead terminal [t]; then bind its inner slots as normal. Absent → each inner slot
@@ -164,12 +165,12 @@ and guard slot node =
   | NBuild (toks, _, _) -> (
       (* produced type is static: the leading token decides it (§7c) *)
       match toks with
-      | TWord "_macro" :: _ -> (
+      | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
           | TValue | TKey | TPattern | TTerm | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
-      | TWord "_pattern" :: _ -> (
+      | { k = TWord "_pattern"; _ } :: _ -> (
           match slot.typ with
           | TPattern | TNil -> ()
           | TValue | TKey | TMacro | TTerm | TNT | TChar | TSeq _ ->
@@ -198,14 +199,14 @@ let is_meta_head = function
   | _ -> false
 
 let has_meta_block (u : tok array) =
-  Array.exists (function TWord ("_macro" | "_pattern") -> true | _ -> false) u
+  Array.exists (fun t -> match t.k with TWord ("_macro" | "_pattern") -> true | _ -> false) u
 
 (* Bootstrap-only assignment form `KEY = <meta-block>`, valid to route to eval_build ONLY while
    `=` is not yet a grammar rule (before ASSIGN_M installs it). Once `=` is a led rule the Pratt
    parser owns it and the RHS macro becomes an inline NBuild (ADR 0011, case c). *)
 let is_assign_bootstrap (g : grammar) (u : tok array) =
   Array.length u >= 2
-  && (match u.(1) with TWord "=" -> true | _ -> false)
+  && (match u.(1).k with TWord "=" -> true | _ -> false)
   && (match Grammar.find_led g "=" with [] -> true | _ :: _ -> false)
 
 (* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
@@ -213,13 +214,13 @@ let is_assign_bootstrap (g : grammar) (u : tok array) =
    (the loop ops' body form), which snapshots [g] as its build-time cap exactly like [NBuild]
    (ADR 0031). Segmentation already skipped the block, so the slice is balanced. *)
 let parse_core (g : grammar) (u : tok array) : coreop =
-  let op = match u.(0) with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
+  let op = match u.(0).k with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
   let n = Array.length u in
   (* extent of the balanced block opening at [j] → index past its `_end` *)
   let block_end j =
     let bal = ref 0 and k = ref j and stop = ref false in
     while (not !stop) && !k < n do
-      (match u.(!k) with
+      (match u.(!k).k with
        | TWord w when Lex.is_end_opener w -> incr bal
        | TWord "_end" -> decr bal
        | _ -> ());
@@ -231,15 +232,15 @@ let parse_core (g : grammar) (u : tok array) : coreop =
   in
   let args = ref [] and i = ref 1 in
   while !i < n do
-    (match u.(!i) with
+    (match u.(!i).k with
      | TWord "_get" -> (
-         match if !i + 1 < n then Some u.(!i + 1) else None with
+         match if !i + 1 < n then Some u.(!i + 1).k else None with
          | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
          | _ -> raise (ParseError "_get expects a key"))
      | TWord (("_float" | "_int") as c) -> (
          (* one plain operand token, like _get — segmentation counts it as keyword+1 (ADR 0042) *)
          let cast = if String.equal c "_float" then ToFloat else ToInt in
-         match if !i + 1 < n then Some u.(!i + 1) else None with
+         match if !i + 1 < n then Some u.(!i + 1).k else None with
          | Some (TWord k) -> args := ACast (cast, AName k) :: !args; i := !i + 2
          | Some (TNum num) -> args := ACast (cast, ALit num) :: !args; i := !i + 2
          | Some TNL | None -> raise (ParseError (c ^ " expects one operand")))
@@ -260,7 +261,7 @@ let parse_core (g : grammar) (u : tok array) : coreop =
    parser, which emits an NBuild for that operand. Predicate order is load-bearing. *)
 let parse_unit (g : grammar) (u : tok array) : unit_parse =
   if Array.length u = 0 then raise (ParseError "empty unit");
-  match u.(0) with
+  match u.(0).k with
   | TWord w when is_meta_head w -> UMeta (Array.to_list u)
   | TWord ("_store" | "_delete") when has_meta_block u -> UMeta (Array.to_list u)
   | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)

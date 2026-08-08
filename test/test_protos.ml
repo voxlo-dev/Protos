@@ -3,7 +3,8 @@ open Types
 
 (* --- helpers --------------------------------------------------------------- *)
 
-let tok_str = function
+let tok_str (t : tok) =
+  match t.k with
   | TNum (Int i) -> string_of_int i
   | TNum (Flt f) -> Printf.sprintf "%g" f
   | TWord w -> w
@@ -39,6 +40,32 @@ let t_comment_stripped () =
 
 let t_bad_number () =
   expect_lex (fun () -> Lex.tokenize "3.4.5")
+
+(* --- lex: source spans (ADR 0043) ------------------------------------------ *)
+
+(* one "sep|raw" string per token, so a whole stream's spans read in a single assertion *)
+let spans s = Array.to_list (Lex.tokenize s) |> List.map (fun t -> t.sep ^ "|" ^ t.raw)
+let reconstruct s = Array.to_list (Lex.tokenize s) |> List.map (fun t -> t.sep ^ t.raw)
+                    |> String.concat ""
+
+let t_span_simple () =
+  Alcotest.(check (list string)) "sep = the whitespace run before the token, raw = its text"
+    [ "|a"; "   |b"; " |\n"; "|c" ] (spans "a   b \nc");
+  Alcotest.(check string) "Σ (sep ^ raw) is the source again" "a   b \nc" (reconstruct "a   b \nc")
+
+let t_span_number_raw () =
+  Alcotest.(check (list string)) "raw keeps the literal's text"
+    [ "1.50"; "1.5" ] (Array.to_list (Lex.tokenize "1.50 1.5") |> List.map (fun t -> t.raw));
+  Alcotest.(check (list string)) "…while both classify to the same Flt"
+    [ "1.5"; "1.5" ] (toks_str (Lex.tokenize "1.50 1.5"))
+
+let t_span_after_comment () =
+  Alcotest.(check (list string)) "sep after a ; comment is whitespace only, never comment text"
+    [ "|a"; "|\n"; "  |b" ] (spans "a ; a comment here\n  b")
+
+let t_span_leading_ws () =
+  let t = (Lex.tokenize "\t  a").(0) in
+  Alcotest.(check string) "the first token carries the source's leading whitespace" "\t  " t.sep
 
 (* --- lex: segmentation ----------------------------------------------------- *)
 
@@ -100,6 +127,10 @@ let lex_suite =
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
   ; Alcotest.test_case "comment stripped" `Quick t_comment_stripped
   ; Alcotest.test_case "bad number" `Quick t_bad_number
+  ; Alcotest.test_case "span: sep and raw per token" `Quick t_span_simple
+  ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
+  ; Alcotest.test_case "span: sep across a ; comment" `Quick t_span_after_comment
+  ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
   ; Alcotest.test_case "core arity" `Quick t_core_arity
   ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
   ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg
@@ -179,7 +210,8 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
-  | NBuild (toks, _, _) -> (match toks with TWord w :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
+  | NBuild (toks, _, _) ->
+      (match toks with { k = TWord w; _ } :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
 
 and bnode_str = function
   | BVal (_, n) -> node_str n
@@ -967,7 +999,7 @@ let t_defer_explicit_macro_passthrough () =
   run_defer "lazily _macro 42 _end";
   match memv "D" with
   | Macro m -> Alcotest.(check string) "no extra _macro wrapper" "num" (
-      match m.toks with [ TNum _ ] -> "num" | _ -> "wrapped")
+      match m.toks with [ { k = TNum _; _ } ] -> "num" | _ -> "wrapped")
   | v -> Alcotest.fail ("expected a macro, got " ^ val_str v)
 
 (* Inline `_macro` (P4): a bootstrap with `=` installed, so `M = _macro …` reaches the Pratt

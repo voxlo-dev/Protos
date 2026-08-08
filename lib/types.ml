@@ -1,6 +1,7 @@
 (* value/macro/slot/pelem/ttag/rule/grammar/node/unit_parse/frame — spec-interpreter1.md §1,§2,§4.1,§5.
-   Type definitions only (no functions): the whole point of the ADT-heavy design is that
-   missing element×role×type combinations become compile errors (AGENTS.md code style). *)
+   Type definitions (plus [tw], the one smart constructor a type invariant needs): the whole
+   point of the ADT-heavy design is that missing element×role×type combinations become compile
+   errors (AGENTS.md code style). *)
 
 (* Persistent string-keyed map (spec §2, §3.1): O(1) snapshot, structural sharing. *)
 module StrMap = Map.Make (String)
@@ -26,7 +27,21 @@ type body_id = int                     (* unique per _macro construction; 0 = to
    [TNL] is the newline pseudo-token (§3): needed because macro bodies are segmented lazily
    (§5) and expression units run "to end of line", so a raw [macro.toks] must keep line
    boundaries. Segmentation strips TNL from each per-unit [tok array]; only raw bodies keep it. *)
-type tok = TNum of num | TWord of string | TNL
+type tkind = TNum of num | TWord of string | TNL
+
+(* A token carries its source span (ADR 0043), so a grammar rule can reconstruct original text
+   that the token stream would otherwise destroy. [raw] is the chunk's exact source text — for
+   [TWord w] that is [w], for [TNum] it is NOT redundant (`1.50` and `1.5` are the same [Flt]
+   but different text). [sep] is the contiguous whitespace run immediately BEFORE the token.
+   Carried on the token rather than as an offset into a source table because the source string
+   is long gone by the time a macro body is parsed (§5.2) — the span survives every [Array.sub]
+   into a body without bookkeeping. A record (not a constructor argument) so the ~97 match sites
+   keep matching exhaustively on [t.k]. *)
+type tok = { k : tkind; sep : string; raw : string }
+
+(* Synthesised (non-lexed) tokens: [Parse.defer_wrap]'s `_macro`/`_end` wrapper. One place holds
+   the convention that a synthetic word separates with a single space and is its own raw text. *)
+let tw w = { k = TWord w; sep = " "; raw = w }
 
 (* Error taxonomy (§10). Each carries a preformatted message with its context column:
    LexError = source position; ParseError = unit-index + gv; BuildError = unit-index;

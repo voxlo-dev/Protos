@@ -102,7 +102,7 @@ let rec node_str = function
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
   | NBuild (toks, _, _) ->
-      let kind = match toks with TWord w :: _ -> w | _ -> "?" in
+      let kind = match toks with { k = TWord w; _ } :: _ -> w | _ -> "?" in
       Printf.sprintf "(build %s)" kind
 
 and binding_str = function

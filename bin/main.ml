@@ -143,7 +143,8 @@ let run_corpus ~bless ~global ~prelude root =
 let block_balance src =
   Lex.tokenize src
   |> Array.fold_left
-       (fun bal -> function
+       (fun bal t ->
+         match t.k with
          | TWord ("_macro" | "_pattern") -> bal + 1
          | TWord "_end" -> bal - 1
          | _ -> bal)

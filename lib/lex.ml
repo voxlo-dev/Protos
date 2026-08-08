@@ -41,7 +41,7 @@ let is_digit c = c >= '0' && c <= '9'
 
 (* Classify a whitespace-delimited chunk. First char a digit ⇒ number (sign is a separate NEG
    token, konzept §1.3); otherwise a word. Malformed numbers raise LexError with position. *)
-let classify_chunk chunk line col =
+let classify_chunk chunk line col : tkind =
   if is_digit chunk.[0] then
     let n =
       try
@@ -60,11 +60,14 @@ let tokenize (src : string) : tok array =
   let n = String.length src in
   let out = ref [] in
   let buf = Buffer.create 32 in
+  let ws = Buffer.create 8 in (* whitespace seen since the last emitted token → its [sep] *)
   let line = ref 1 and col = ref 1 in
   let chunk_line = ref 1 and chunk_col = ref 1 in
+  let take_sep () = let s = Buffer.contents ws in Buffer.clear ws; s in
   let flush () =
     if Buffer.length buf > 0 then begin
-      out := classify_chunk (Buffer.contents buf) !chunk_line !chunk_col :: !out;
+      let raw = Buffer.contents buf in
+      out := { k = classify_chunk raw !chunk_line !chunk_col; sep = take_sep (); raw } :: !out;
       Buffer.clear buf
     end
   in
@@ -74,12 +77,16 @@ let tokenize (src : string) : tok array =
     (match c with
      | '\n' ->
        flush ();
-       out := TNL :: !out;
+       out := { k = TNL; sep = take_sep (); raw = "\n" } :: !out;
        incr line; col := 0 (* reset; the trailing [incr col] makes the next line start at 1 *)
-     | ' ' | '\t' | '\r' -> flush ()
+     | ' ' | '\t' | '\r' -> flush (); Buffer.add_char ws c
      | ';' ->
-       (* comment to end of line: skip, but leave the '\n' for the next iteration *)
+       (* comment to end of line: skip, but leave the '\n' for the next iteration.
+          INVARIANT (relied on downstream): [sep] is whitespace and nothing else. The comment
+          text is dropped here, and the run restarts after it — so a token's [sep] never carries
+          a single character of comment. *)
        flush ();
+       ignore (take_sep ());
        while !i + 1 < n && src.[!i + 1] <> '\n' do incr i; incr col done
      | _ ->
        if Buffer.length buf = 0 then begin chunk_line := !line; chunk_col := !col end;
@@ -93,7 +100,7 @@ let tokenize (src : string) : tok array =
 (* --- unit extent (pure, index-based) ---------------------------------------- *)
 
 let word (toks : tok array) n j =
-  if j < n then match toks.(j) with TWord w -> Some w | TNum _ | TNL -> None else None
+  if j < n then match toks.(j).k with TWord w -> Some w | TNum _ | TNL -> None else None
 
 (* skip a balanced _macro/_pattern block starting at j (toks.(j) is the opener) → index past _end *)
 let skip_block (toks : tok array) n j =
@@ -101,7 +108,7 @@ let skip_block (toks : tok array) n j =
   let k = ref j in
   let stop = ref false in
   while (not !stop) && !k < n do
-    (match toks.(!k) with
+    (match toks.(!k).k with
      | TWord w when is_end_opener w -> incr bal
      | TWord "_end" -> decr bal
      | TWord _ | TNum _ | TNL -> ());
@@ -125,7 +132,7 @@ let consume_to_eol (toks : tok array) n j =
   let k = ref j in
   let stop = ref false in
   while (not !stop) && !k < n do
-    (match toks.(!k) with
+    (match toks.(!k).k with
      | TNL when !bal = 0 -> stop := true
      | TNL -> incr k
      | TWord w when is_end_opener w -> incr bal; incr k
@@ -152,14 +159,14 @@ let cursor (toks : tok array) : cursor = { toks; at = 0 }
 let next_unit (c : cursor) : tok array option =
   let toks = c.toks in
   let n = Array.length toks in
-  while c.at < n && (match toks.(c.at) with TNL -> true | TWord _ | TNum _ -> false) do
+  while c.at < n && (match toks.(c.at).k with TNL -> true | TWord _ | TNum _ -> false) do
     c.at <- c.at + 1 (* unit separator; empty units dropped *)
   done;
   if c.at >= n then None
   else
     let i = c.at in
     let j =
-      match toks.(i) with
+      match toks.(i).k with
       | TWord w -> (
           match core_arity w with
           | Some a ->

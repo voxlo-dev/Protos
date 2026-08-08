@@ -47,7 +47,8 @@ let collect_slot k =
    A nested `_macro` inside the slice runs on the same cursor and therefore inherits it. *)
 type bstate = { toks : tok array; mutable pos : int; cap : grammar }
 
-let bpeek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else None
+(* peeks the token KIND — nothing in the meta layer needs a token's source span *)
+let bpeek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
 let badv st = st.pos <- st.pos + 1
 let skip_nl st = while (match bpeek st with Some TNL -> true | _ -> false) do badv st done
 
