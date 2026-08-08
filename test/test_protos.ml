@@ -659,6 +659,29 @@ let t_depth_limit () =
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
 
+(* A nested sequence, end to end: `listof listof value` is declarable, buildable and bindable.
+   The elements go in as KEYS — the static guard (§4.2) still rejects a rule expression in a
+   non-value slot, so `outer[ inner[ 1 ] ]` written inline is a ParseError. *)
+let t_nested_sequence () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+    [ "_type IN listof value"
+    ; "_type OUT listof listof value"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 90 _pattern _t in[ _rep _ntcollect IN _end _t ] _end NOOP_M"
+    ; "_expr 90 _pattern _t out[ _rep _ntcollect OUT _end _t ] _end NOOP_M"
+    ; "in[ 1 2 ]"; "_store A IN"
+    ; "in[ 3 ]"; "_store B IN"
+    ; "out[ A B ]"; "_store N OUT"
+    ; "" ]));
+  Alcotest.(check string) "a sequence of sequences" "seq(seq(value)) = [ [ 1 2 ] [ 3 ] ]"
+    (Oracle.value_str (memv "N"));
+  Alcotest.(check bool) "and it tag-checks at the nested type" true
+    (Eval.tag_ok (TSeq (TSeq TValue)) (memv "N"));
+  Alcotest.(check bool) "one level off is a mismatch" false
+    (Eval.tag_ok (TSeq TValue) (memv "N"))
+
 (* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
 
 let run_str extra =
@@ -1070,6 +1093,7 @@ let eval_suite =
   ; Alcotest.test_case "sequence: _len of a scalar is 1" `Quick t_seq_len_of_scalar
   ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
   ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds
+  ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
   ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence
   ; Alcotest.test_case "string element type is enforced" `Quick t_string_element_type_is_checked
   ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii

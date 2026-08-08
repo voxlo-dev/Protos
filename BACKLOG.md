@@ -143,6 +143,25 @@ is only safe once 1–2 have landed.
   be genuinely irreducible. That is the end state the "no pre-assigned character" principle names.
 - **Entangled with:** items 1–2 (both), AD-8. The three together are one sprint, not three.
 
+## 9 — The static bind guard predates typed data
+
+- **Effort:** S · **Blocked on:** a decision about what diagnosis is worth
+- **State:** `Parse.guard` (§4.2) says a *value expression* (`NLit`/`NRule`) binds only to a
+  `value`/`nil`/`char` slot. That was exact while every expression result was a number. Since
+  ADR 0036 a rule expression can produce a **sequence**, so `outer[ inner[ 1 ] ]` — a sequence
+  literal nested directly in another — is a `ParseError` even though it is well-typed. The
+  workaround is a key: bind the inner sequence first, then name it (covered by the
+  `nested sequence` unit test).
+- **Why deferred:** the fix is one line — treat `NRule` as statically unknown, like `NKey`, and
+  let the runtime `coerce` decide. But that line also **removes a good error**: `1 + 1 = 5`
+  currently fails at parse time because a rule expression cannot bind to the key-typed lvalue
+  slot; afterwards it would fail at runtime instead. Narrowing the guard to "a rule may produce
+  data (`value`/`char`/`seq`) but not a meta value (`key`/`macro`/`pattern`/`term`/`nt`)" keeps
+  both, and is the shape to decide on — but it asserts something about macro result registers
+  that nothing else in the design says yet.
+- **Entangled with:** ADR 0036 (which created the case), §4.2, and the `_t` → `_word`
+  unification (item 7), which moves `term` out of the meta side of that line.
+
 ---
 
 ## Also open, tracked elsewhere
