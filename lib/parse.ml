@@ -194,7 +194,7 @@ let opcode_of = function
   | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
 
 let is_meta_head = function
-  | "_macro" | "_pattern" | "_t" | "_nt" | "_expr" | "_exprright" -> true
+  | "_macro" | "_pattern" | "_t" | "_nt" | "_expr" | "_exprright" | "_type" -> true
   | _ -> false
 
 let has_meta_block (u : tok array) =

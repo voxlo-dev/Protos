@@ -436,8 +436,43 @@ let t_ntdefer_gating () =
   setup ();
   expect_build (fun () -> eb "_expr 30 _pattern _t qq _rep _ntdefer D _end _t ww _end NOOP_M")
 
+(* --- _type: declaration registry (ADR 0040) -------------------------------- *)
+
+let decl_of k = Hashtbl.find_opt Build.types k
+
+let t_type_declare () =
+  fresh ();
+  ignore (eb "_type X value");
+  ignore (eb "_type L listof listof value");
+  ignore (eb "_type S string");
+  ignore (eb "_type C char");
+  Alcotest.(check bool) "leaf type" true (decl_of "X" = Some TValue);
+  Alcotest.(check bool) "nested listof is right-recursive" true
+    (decl_of "L" = Some (TSeq (TSeq TValue)));
+  Alcotest.(check bool) "string is sugar for listof char" true (decl_of "S" = Some (TSeq TChar));
+  Alcotest.(check bool) "char is a leaf" true (decl_of "C" = Some TChar);
+  Alcotest.(check bool) "a declaration writes no dict entry" true
+    (Hashtbl.find_opt Build.mem "X" = None)
+
+let t_type_declare_once () =
+  fresh ();
+  ignore (eb "_type X value");
+  (* the same type twice is still an error: last-write-wins on types is gone *)
+  expect_build (fun () -> eb "_type X value");
+  expect_build (fun () -> eb "_type X key");
+  Alcotest.(check bool) "the first declaration stands" true (decl_of "X" = Some TValue)
+
+let t_type_unknown () =
+  fresh ();
+  expect_build (fun () -> eb "_type X listofvalue");
+  expect_build (fun () -> eb "_type X listof");
+  Alcotest.(check bool) "a failed declaration registers nothing" true (decl_of "X" = None)
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
+  ; Alcotest.test_case "_type declares" `Quick t_type_declare
+  ; Alcotest.test_case "_type is declare-once" `Quick t_type_declare_once
+  ; Alcotest.test_case "_type rejects a non-type" `Quick t_type_unknown
   ; Alcotest.test_case "macro value" `Quick t_build_macro
   ; Alcotest.test_case "body id increments" `Quick t_body_id_increments
   ; Alcotest.test_case "nt snapshot + install" `Quick t_nt_snapshot_and_install

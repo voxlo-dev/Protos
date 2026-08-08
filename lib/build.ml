@@ -14,8 +14,13 @@ let mem : (string, value) Hashtbl.t = Hashtbl.create 256
 let next_body_id = ref 1 (* 0 is reserved for the top-level frame *)
 let fresh_body_id () = let i = !next_body_id in incr next_body_id; i
 
-(* clear program state (dict + body-id counter) — for a fresh run / test isolation *)
-let reset () = Hashtbl.reset mem; next_body_id := 1
+(* Slot-type registry (ADR 0040): `_type <key> <typ>` declares a key's type once and for all.
+   Deliberately NOT a field on the dict entry — §1.1 says the dict holds *program* state, and a
+   type declaration outlives (and precedes) any value the key ever holds. *)
+let types : (string, ttag) Hashtbl.t = Hashtbl.create 64
+
+(* clear program state (dict + type registry + body-id counter) — fresh run / test isolation *)
+let reset () = Hashtbl.reset mem; Hashtbl.reset types; next_body_id := 1
 
 let type_of = function
   | Nil -> TNil | Val _ -> TValue | Key _ -> TKey | Term _ -> TTerm
@@ -59,6 +64,23 @@ let expect st w =
   match bpeek st with
   | Some (TWord x) when String.equal x w -> badv st
   | _ -> raise (BuildError (Printf.sprintf "expected %S" w))
+
+(* Type expression (ADR 0040): a leaf name, or `listof <typ>` right-recursively. `string` is
+   sugar for `listof char` — the char case of a sequence is not a separate type (ADR 0039). *)
+let rec read_type st : ttag =
+  match read_name st with
+  | "nil" -> TNil | "value" -> TValue | "key" -> TKey | "macro" -> TMacro
+  | "pattern" -> TPattern | "term" -> TTerm | "nt" -> TNT | "char" -> TChar
+  | "string" -> TSeq TChar
+  | "listof" -> TSeq (read_type st)
+  | w -> raise (BuildError (Printf.sprintf "%S is not a type" w))
+
+(* Declare-once: a key has exactly one type, forever — a second `_type` is an error even with an
+   identical type, so a slot's meaning cannot drift under an already-installed rule. *)
+let declare_type k t =
+  if Hashtbl.mem types k then
+    raise (BuildError (Printf.sprintf "_type %s: already declared" k));
+  Hashtbl.replace types k t
 
 (* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
@@ -223,6 +245,9 @@ let eval_build (toks : tok list) : value =
   | Some (TWord "_store") ->
       badv st; let k = read_name st in let v = build st in Hashtbl.replace mem k v; Nil
   | Some (TWord "_delete") -> badv st; let k = read_name st in Hashtbl.remove mem k; Nil
+  | Some (TWord "_type") ->
+      (* declaration only — no dict write: a type is not program state (§1.1) *)
+      badv st; let k = read_name st in declare_type k (read_type st); Nil
   | Some (TWord "_expr") -> install_rule st ~right:false; Nil
   | Some (TWord "_exprright") -> install_rule st ~right:true; Nil
   | Some (TWord ("_macro" | "_pattern" | "_t" | "_nt" | "_get")) -> build st
