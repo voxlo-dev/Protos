@@ -24,12 +24,13 @@ let deref1 k =
 
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
-(* [TSeq] ignores its element type here: a [VList] carries no element tag to check it against.
-   From package 5 the tag rides on [VSeq] and the check becomes a tag comparison, not a scan. *)
+(* The element type rides on the value (ADR 0036), so a sequence check is a tag comparison —
+   no scan, and an empty sequence still knows what it is a sequence OF. *)
 let tag_ok ttag v =
   match ttag, v with
   | TMacro, Macro _ | TPattern, Pat _ | TTerm, Term _ | TNT, NT _
-  | TSeq _, VList _ | TChar, Val (Int _) -> true
+  | TChar, Val (Int _) -> true
+  | TSeq want, VSeq (got, _) -> want = got
   | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar | TSeq _), _ -> false
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
@@ -84,6 +85,59 @@ let rec arg_target = function
 
 let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-value")
 
+(* --- sequences (ADR 0036–0038) --------------------------------------------- *)
+
+let empty_seq = { len = 0; elems = IntMap.empty }
+
+let seq_of_list et vs =
+  let elems, len =
+    List.fold_left (fun (m, i) v -> (IntMap.add i v m, i + 1)) (IntMap.empty, 0) vs
+  in
+  VSeq (et, { len; elems })
+
+let seq_list s = List.init s.len (fun i -> IntMap.find i s.elems)
+
+let as_seq = function
+  | VSeq (et, s) -> (et, s)
+  | _ -> raise (RunError "expected a sequence")
+
+let as_index = function
+  | Val (Int i) -> i
+  | _ -> raise (RunError "a sequence index must be an integer")
+
+let in_range s i =
+  if i < 0 || i >= s.len then
+    raise (RunError (Printf.sprintf "sequence index %d out of range (length %d)" i s.len))
+
+(* All four write their result into the first operand's target and return it, exactly like
+   arithmetic (§6.1) — `_nth ACC OP` is the same ACC/OP idiom the prelude's operator macros use.
+   Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq, so any other key holding the
+   old one is untouched; the persistent map makes that free. *)
+let seq_op op args =
+  let result a v = store (arg_target a) v; v in
+  match op, args with
+  | Len, [ a ] ->
+      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
+      let n = match arg_value a with VSeq (_, s) -> s.len | _ -> 1 in
+      result a (Val (Int n))
+  | Nth, [ a; b ] ->
+      let _, s = as_seq (arg_value a) in
+      let i = as_index (arg_value b) in
+      in_range s i;
+      result a (IntMap.find i s.elems)
+  | Setnth, [ a; b; c ] ->
+      let et, s = as_seq (arg_value a) in
+      let i = as_index (arg_value b) in
+      in_range s i;
+      result a (VSeq (et, { s with elems = IntMap.add i (coerce et (arg_value c)) s.elems }))
+  | Append, [ a; b ] ->
+      let et, s = as_seq (arg_value a) in
+      result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (arg_value b)) s.elems }))
+  | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
+  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+    | Whilenz | Whilelz | Exec | Print | Read), _ ->
+      raise (RunError "not a sequence opcode")
+
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
 
 let to_float = function Int i -> float_of_int i | Flt f -> f
@@ -111,7 +165,8 @@ let apply_arith op x y =
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Read -> raise (RunError "not an arithmetic opcode")
+  | Store | Delete | Whilenz | Whilelz | Exec | Print | Read
+  | Len | Nth | Setnth | Append -> raise (RunError "not an arithmetic opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
 let arith op args =
@@ -168,7 +223,8 @@ let rec eval_node = function
         (function
           | `Val (s, v) -> store s.dst (coerce s.typ v)
           | `Nil s -> store s.dst Nil
-          | `Collect (s, vs) -> store s.dst (VList (List.map (coerce s.typ) vs)))
+          (* [s.typ] is the ELEMENT type here (Build.collect_slot); the dst holds the sequence *)
+          | `Collect (s, vs) -> store s.dst (seq_of_list s.typ (List.map (coerce s.typ) vs)))
         resolved;
       activate_value r.macro
 
@@ -221,6 +277,7 @@ and eval_core c =
   | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
   | Delete -> (match c.args with [ t ] -> Hashtbl.remove mem (arg_target t); Nil | _ -> raise (RunError "_delete needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
+  | Len | Nth | Setnth | Append -> seq_op c.op c.args
   | Whilenz -> do_while num_is_nonzero c.args
   | Whilelz -> do_while num_is_neg c.args
   | Exec -> exec c.args

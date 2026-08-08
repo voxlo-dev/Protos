@@ -43,7 +43,9 @@ let rec value_str = function
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
   | Pat ps -> Printf.sprintf "pattern = [ %s ]" (pat_str ps)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
-  | VList vs -> Printf.sprintf "list = [ %s ]" (String.concat " " (List.map elem_str vs))
+  | VSeq (et, s) ->
+      Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
+        (String.concat " " (List.map elem_str (Eval.seq_list s)))
 
 (* An element inside a list dump: bare (a number is just the number), so `[ 1 2 3 ]` not
    `[ value = 1 … ]`. Non-leaf element types fall back to the full [value_str] form. *)
@@ -51,7 +53,7 @@ and elem_str = function
   | Val n -> num_str n
   | Nil -> "nil"
   | Key k -> k
-  | VList vs -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str vs))
+  | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (Eval.seq_list s)))
   | (Term _ | NT _ | Pat _ | Macro _) as v -> value_str v
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
@@ -107,6 +109,7 @@ let opcode_str = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Whilenz -> "_whilenz" | Whilelz -> "_whilelz"
   | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
+  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
 
 let unit_parse_str = function
   | UCore c ->

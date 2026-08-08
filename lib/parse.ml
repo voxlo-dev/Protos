@@ -190,6 +190,7 @@ let opcode_of = function
   | "_and" -> And | "_or" -> Or | "_xor" -> Xor
   | "_whilenz" -> Whilenz | "_whilelz" -> Whilelz
   | "_exec" -> Exec | "_print" -> Print | "_read" -> Read
+  | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
   | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
 
 let is_meta_head = function

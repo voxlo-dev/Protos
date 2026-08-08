@@ -1,0 +1,10 @@
+seq(value) = [ 10 20 30 ]
+20
+seq(value) = [ 99 20 30 ]
+seq(value) = [ 10 20 30 ]
+seq(value) = [ 10 20 30 40 ]
+seq(value) = [ 10 20 30 ]
+3
+1
+seq(value) = [  ]
+0

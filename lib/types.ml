@@ -5,6 +5,12 @@
 (* Persistent string-keyed map (spec §2, §3.1): O(1) snapshot, structural sharing. *)
 module StrMap = Map.Make (String)
 
+(* Sequence backing store (ADR 0037): keys 0 … len-1. A persistent map buys O(log n) indexing
+   and structure sharing — the same property §3.1 already relies on — for zero hand-written tree
+   code. An RRB trie would be faster and ~300 lines dearer; it stays a drop-in, because the
+   representation lives entirely behind the four sequence opcodes. *)
+module IntMap = Map.Make (Int)
+
 (* --- leaf types (no cycles) ------------------------------------------------ *)
 
 type num = Int of int | Flt of float   (* uint32-packing is out of scope, §11 *)
@@ -55,6 +61,7 @@ type opcode =
   | Whilenz | Whilelz
   | Exec
   | Print | Read
+  | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -66,8 +73,12 @@ type value =
   | NT of slot
   | Pat of pelem list
   | Macro of macro
-  | VList of value list              (* listofvalue: built/collected by _rep/_ntcollect; becomes
-                                        the element-tagged [VSeq] in package 5 (ADR 0036) *)
+  | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
+                                        VALUE, not on the slot — an annotation that hung only on
+                                        the _store would survive neither the result register nor
+                                        a slot bind (konzept §2.1, §4.2) *)
+
+and seq = { len : int; elems : value IntMap.t }
 
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)

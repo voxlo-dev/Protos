@@ -16,7 +16,9 @@ let core_arity = function
   | "_add" | "_sub" | "_mul" | "_div" | "_mod"
   | "_and" | "_or" | "_xor"
   | "_whilenz" | "_whilelz" -> Some 2
-  | "_exec" | "_print" | "_read" -> Some 1
+  | "_exec" | "_print" | "_read" | "_len" -> Some 1
+  | "_nth" | "_append" -> Some 2
+  | "_setnth" -> Some 3
   | _ -> None
 
 (* Operand keywords that grab exactly one following token as part of a single argument.

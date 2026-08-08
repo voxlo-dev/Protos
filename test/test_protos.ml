@@ -236,6 +236,7 @@ let op_str = function
   | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
+  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
 
 let rec arg_str = function
   | AName k -> k
@@ -303,7 +304,7 @@ let val_str = function
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
   | Macro m -> Printf.sprintf "macro#%d" m.id
-  | VList vs -> Printf.sprintf "list[%d]" (List.length vs)
+  | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
 let eb s = Build.eval_build (Array.to_list (Lex.tokenize s))
 let fresh () = Build.reset (); Grammar.current := Grammar.empty
@@ -586,17 +587,17 @@ let t_coerce () =
 
 let t_coerce_list () =
   Eval.reset ();
-  let l = VList [ Val (Int 1); Val (Int 2) ] in
+  let l = Eval.seq_of_list TValue [ Val (Int 1); Val (Int 2) ] in
   Eval.store "L" l;
-  Alcotest.(check string) "TSeq keeps a raw VList" "list[2]" (val_str (Eval.coerce (TSeq TValue) l));
+  Alcotest.(check string) "TSeq keeps a raw sequence" "list[2]" (val_str (Eval.coerce (TSeq TValue) l));
   Alcotest.(check string) "TSeq derefs a sequence-tagged key" "list[2]"
     (val_str (Eval.coerce (TSeq TValue) (Key "L")));
-  Alcotest.(check bool) "tag_ok: TSeq accepts a VList" true (Eval.tag_ok (TSeq TValue) l);
+  Alcotest.(check bool) "tag_ok: TSeq accepts a matching sequence" true (Eval.tag_ok (TSeq TValue) l);
+  Alcotest.(check bool) "tag_ok: the ELEMENT type must match too" false (Eval.tag_ok (TSeq TChar) l);
   Alcotest.(check bool) "tag_ok: TSeq rejects a value" false (Eval.tag_ok (TSeq TValue) (Val (Int 1)));
   expect_run (fun () -> Eval.coerce (TSeq TValue) (Val (Int 5)))
 
-(* The element type is carried but not yet enforced: [VList] has no element tag to check against
-   (that arrives with [VSeq], package 5). What must already hold is that nesting round-trips. *)
+(* Nesting must round-trip through the tag; the element type is part of the value's identity. *)
 let t_ttag_parametric () =
   Alcotest.(check string) "flat" "seq(value)" (Oracle.ttag_str (TSeq TValue));
   Alcotest.(check string) "nested" "seq(seq(value))" (Oracle.ttag_str (TSeq (TSeq TValue)));
@@ -808,15 +809,15 @@ let run_rep extra =
 
 let t_rep_many () =
   run_rep "[ 1 2 3 ]";
-  Alcotest.(check string) "3 elements ⇒ VList of length 3" "list = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "3 elements ⇒ sequence of length 3" "seq(value) = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_one () =
   run_rep "[ 5 ]";
-  Alcotest.(check string) "1 element" "list = [ 5 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "1 element" "seq(value) = [ 5 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_empty () =
   run_rep "[ ]";
-  Alcotest.(check string) "0 elements ⇒ empty VList" "list = [  ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(value) = [  ]" (Oracle.value_str (memv "E"))
 
 (* Comma as an optional in-rep separator (Weg A): `_opt _t , _end` inside the rep body makes the
    comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
@@ -835,9 +836,40 @@ let run_comma extra =
 
 let t_rep_comma () =
   run_comma "[ 1 , 2 , 3 ]";
-  Alcotest.(check string) "comma-separated ⇒ VList of length 3" "list = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
+  Alcotest.(check string) "comma-separated ⇒ sequence of length 3" "seq(value) = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
   run_comma "[ 7 , 8 , ]";
-  Alcotest.(check string) "trailing comma tolerated" "list = [ 7 8 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "trailing comma tolerated" "seq(value) = [ 7 8 ]" (Oracle.value_str (memv "E"))
+
+(* --- sequence core: _len/_nth/_setnth/_append (ADR 0036-0038) -------------- *)
+
+(* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
+let run_seq extra = run_rep ("[ 10 20 30 ]\n_store S E\n" ^ extra)
+
+let t_seq_read () =
+  run_seq "_store A S\n_nth A 1\n_store N S\n_len N\n";
+  Alcotest.(check string) "_nth reads through the first operand" "int:20" (val_str (memv "A"));
+  Alcotest.(check string) "_len measures" "int:3" (val_str (memv "N"))
+
+let t_seq_len_of_scalar () =
+  run_seq "_store K 7\n_len K\n";
+  Alcotest.(check string) "a scalar has length 1, it is not an error" "int:1" (val_str (memv "K"))
+
+(* The property a pointer representation would break: the source binding must not move. *)
+let t_seq_value_semantics () =
+  run_seq "_store B S\n_setnth B 0 99\n_store C S\n_append C 40\n";
+  Alcotest.(check string) "_setnth produced a new sequence" "seq(value) = [ 99 20 30 ]"
+    (Oracle.value_str (memv "B"));
+  Alcotest.(check string) "_append produced a new sequence" "seq(value) = [ 10 20 30 40 ]"
+    (Oracle.value_str (memv "C"));
+  Alcotest.(check string) "and the original is untouched by both" "seq(value) = [ 10 20 30 ]"
+    (Oracle.value_str (memv "S"))
+
+let t_seq_bounds () =
+  expect_run (fun () -> run_seq "_store A S\n_nth A 3\n");
+  expect_run (fun () -> run_seq "_store A S\n_nth A -1\n");
+  (* _append is the only way to grow: _setnth past the end is an error, not an extension *)
+  expect_run (fun () -> run_seq "_store B S\n_setnth B 3 99\n");
+  expect_run (fun () -> run_seq "_store K 7\n_nth K 0\n")
 
 (* `_ntdefer` at eval level: the slot binds a *macro* built from the consumed slice rather than
    the slice's value, so the rule body decides whether to run it. `lazily X` never touches X;
@@ -999,6 +1031,10 @@ let eval_suite =
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
+  ; Alcotest.test_case "sequence: _nth/_len" `Quick t_seq_read
+  ; Alcotest.test_case "sequence: _len of a scalar is 1" `Quick t_seq_len_of_scalar
+  ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
+  ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds
   ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
   ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero
   ; Alcotest.test_case "the f-opcodes are gone" `Quick t_f_opcodes_are_gone
@@ -1044,14 +1080,16 @@ let t_dict_macro () =
 
 let t_dict_list () =
   Eval.reset ();
-  Eval.store "L" (VList [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
-  Eval.store "E" (VList []);
-  Alcotest.(check string) "list prints elements bare; empty list is [ ]"
-    "E : list = [  ]\nL : list = [ 1 2 3 ]"
+  Eval.store "L" (Eval.seq_of_list TValue [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
+  Eval.store "E" (Eval.seq_of_list TValue []);
+  (* the element type is part of the dump: an empty sequence still says what it holds *)
+  Alcotest.(check string) "sequence prints elements bare, tagged with its element type"
+    "E : seq(value) = [  ]\nL : seq(value) = [ 1 2 3 ]"
     (Oracle.dump_dict ());
-  (* part-1 "comparability": two structurally-equal lists produce identical dumps *)
+  (* part-1 "comparability": two structurally-equal sequences produce identical dumps *)
   Alcotest.(check bool) "structural equality ⇒ identical repr" true
-    (Oracle.value_str (VList [ Val (Int 1); Nil ]) = Oracle.value_str (VList [ Val (Int 1); Nil ]))
+    (Oracle.value_str (Eval.seq_of_list TNil [ Val (Int 1); Nil ])
+     = Oracle.value_str (Eval.seq_of_list TNil [ Val (Int 1); Nil ]))
 
 let t_trace_order () =
   run_src countdown_whilenz;
