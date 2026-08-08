@@ -47,6 +47,37 @@ TEMP = 0                            ; echter Scratch-Wert, kein Slot-Key
 ; --- NOP ----------------------------------------------------
 nop = _macro _end                  ; leerer Rumpf, Ergebnis nil
 
+; --- String-Literal und `/* … */`-Kommentar (ADR 0044) ------
+; Beide sind REINE Prelude-Regeln: `"` und `/*` stehen in keiner Zeile des
+; Interpreters, sie sind hier gewoehnliche Terminals, die die Regel mitbringt.
+; Das ist der Payoff von `_quote` — Kommentarsyntax mit NULL Interpreter-Support.
+;
+; Platzierung: beide Rumpfe brauchen keine Oberflaechensyntax (STR_M ist der nackte
+; Key, der Kommentar-Rumpf ist leer), nur `=` und `_type`. Sie duerfen daher schon
+; hier stehen — und muessen es fast, damit spaetere Prelude-Zeilen und jedes
+; Programm String-Literale benutzen koennen.
+;
+; PRAEZEDENZ: beide sind nud-Regeln, deren Head das fuehrende Terminal ist und deren
+; einziger Slot beidseitig von Terminals begrenzt wird. Es gibt also nichts, worum sie
+; mit einem Nachbaroperator konkurrieren koennten — nachgemessen (1, 10, 41, 90, 95, 100
+; ergeben in Zuweisung, Operandenposition, `{ … }`, `if`, `while` und hinter `:` dasselbe
+; Ergebnis): die Zahl ist hier INERT. 95 steht trotzdem da, weil es die Konvention fuer
+; Primaerausdruecke ist (wie `exec`) und die Regel damit einsortiert bleibt, falls je
+; ein Literal auf der linken Seite eines led auftaucht.
+_type STR string
+STR_M = _macro STR _end
+_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+
+; Der Kommentar ist dieselbe Bauart, nur wirft sein Makro den Slot weg: `nop` ist
+; genau das leere Makro (Ergebnis nil), also reicht die vorhandene Bindung.
+; GRENZEN, ehrlich benannt: das ist ein AUSDRUCK, kein Chunk-Level-Skip wie `;` —
+; er ist eine eigene Unit oder ein Operand, nicht beliebiger Text mitten in einer
+; Zeile. Ausserdem einzeilig, und der Inhalt darf weder `;` noch die Woerter
+; `_end`/`_macro`/`_pattern`/`_opt`/`_rep`/`_quote` enthalten, weil die Segmentierung
+; rein lexikalisch ist (BACKLOG 1-2, 8). `;` bleibt deshalb bis auf Weiteres.
+_type CMT string
+_expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end   nop
+
 ; --- Makro-als-Ausdruck (exec) ------------------------------
 ; Hebt das Ergebnis-Register eines Makros in Ausdrucksposition — analog dazu, wie
 ; `a + b` das Ergebnis von ADD_M einfaengt (§9.2, ADR 0018). RUNMACRO ist macro-
@@ -236,7 +267,10 @@ _expr 31   _pattern _nt ACC _t and _ntdefer OPD _end   AND_M
 _expr 30   _pattern _nt ACC _t or  _ntdefer OPD _end   OR_M
 
 ; --- print Expression
-_type PRINT value
+; PRINT ist `nil`, nicht `value`: `value` coerciert auf ein Skalar (§6.2) und weist
+; jede Sequenz ab — `print " hi "` waere sonst ein RunError. `nil` ist der
+; "irgendwas"-Slot mit genau einem Deref; die Typpruefung macht `_print` selbst.
+_type PRINT nil
 PRINT_M = _macro _print PRINT _end
 _expr 40  _pattern _t print _nt PRINT _end   PRINT_M
 

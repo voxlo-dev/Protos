@@ -1167,6 +1167,44 @@ let quote_suite =
   ; Alcotest.test_case "missing closing delimiter is a ParseError" `Quick t_quote_unterminated
   ]
 
+(* --- the real prelude: string literals and `/* … */` are RULES ---------------
+   Everything above runs on a mini prelude; these two run on prelude/prelude.txt itself,
+   because the claim under test is about that file — the quote and comment delimiters reach
+   the language entirely through `_quote`, with no interpreter support at all. *)
+
+let real_prelude =
+  let ic = open_in_bin "../prelude/prelude.txt" in
+  let s = really_input_string ic (in_channel_length ic) in
+  close_in ic; s
+
+let run_prelude extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (real_prelude ^ "\n" ^ extra))
+
+let t_prelude_string_literal () =
+  run_prelude "s = \" Hallo Welt \"\nprint s\n";
+  (match memv "s" with
+   | VSeq (TChar, sq) ->
+       Alcotest.(check string) "the literal round-trips through the prelude rule"
+         "Hallo Welt" (Oracle.char_seq_text sq)
+   | v -> Alcotest.failf "s is not a string (%s)" (val_str v));
+  Alcotest.(check string) "…and through the prelude's own print rule"
+    "Hallo Welt" (Oracle.dump_trace ())
+
+(* `nop`'s body is empty, so the comment reduces to Nil — and reduces to nothing else:
+   the surrounding program is untouched. *)
+let t_prelude_block_comment () =
+  run_prelude "a = 1\n/* eine ganze Zeile */\nk = /* als Operand */\nb = a + 1\nprint b\n";
+  Alcotest.(check string) "a comment expression is nil" "nil" (val_str (memv "k"));
+  Alcotest.(check string) "the code around it is unaffected" "int:2" (val_str (memv "b"));
+  Alcotest.(check string) "and it prints nothing of its own" "2" (Oracle.dump_trace ())
+
+let prelude_suite =
+  [ Alcotest.test_case "string literal through the prelude" `Quick t_prelude_string_literal
+  ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_prelude_block_comment
+  ]
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "coerce/tag sequence (TSeq)" `Quick t_coerce_list
@@ -1284,5 +1322,6 @@ let () =
     ; ("frame", frame_suite)
     ; ("eval", eval_suite)
     ; ("quote", quote_suite)
+    ; ("prelude", prelude_suite)
     ; ("oracle", oracle_suite)
     ]
