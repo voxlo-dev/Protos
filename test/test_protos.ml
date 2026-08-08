@@ -619,7 +619,7 @@ let t_coerce () =
 
 let t_coerce_list () =
   Eval.reset ();
-  let l = Eval.seq_of_list TValue [ Val (Int 1); Val (Int 2) ] in
+  let l = Types.seq_of_list TValue [ Val (Int 1); Val (Int 2) ] in
   Eval.store "L" l;
   Alcotest.(check string) "TSeq keeps a raw sequence" "list[2]" (val_str (Eval.coerce (TSeq TValue) l));
   Alcotest.(check string) "TSeq derefs a sequence-tagged key" "list[2]"
@@ -1099,6 +1099,74 @@ let t_exec_nil_noop () =
   Alcotest.(check string) "_exec Nil does nothing and does not abort the run"
     "int:1" (val_str (memv "DONE"))
 
+(* --- _quote: string literals out of the grammar (ADR 0044) ------------------ *)
+
+let quote_prelude =
+  String.concat "\n"
+    [ "_type STR string"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 95 _pattern _quote _t \" _nt STR _t \" _end _end NOOP_M"
+    ; ""
+    ]
+
+let run_quote extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (quote_prelude ^ extra))
+
+(* the literal's text, straight out of the dump — [Oracle.char_seq_text] is the encode direction *)
+let quoted src =
+  run_quote src;
+  match memv "STR" with
+  | VSeq (TChar, s) -> Oracle.char_seq_text s
+  | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
+
+(* The content rule: Σ (sep ^ raw) over the inner tokens + the closing delimiter's sep, then AT
+   MOST one whitespace character off each end. "At most" is what makes `" "` the empty string. *)
+let t_quote_whitespace () =
+  Alcotest.(check string) "inner double space survives" "a  b" (quoted "\" a  b \"");
+  Alcotest.(check string) "one edge space survives on each side" " a " (quoted "\"  a  \"");
+  Alcotest.(check string) "a lone space serves both ends ⇒ empty" "" (quoted "\" \"")
+
+(* The point of [raw] (ADR 0043): `1.50` and `1.5` are the same Flt but different source text. *)
+let t_quote_raw_number () =
+  Alcotest.(check string) "a float-looking token keeps its source text" "1.50" (quoted "\" 1.50 \"")
+
+let t_quote_non_ascii () =
+  Alcotest.(check string) "UTF-8 survives the codepoint round trip" "\xce\xbb" (quoted "\" \xce\xbb \"");
+  run_quote "\" \xce\xbb \"";
+  match memv "STR" with
+  | VSeq (TChar, s) ->
+      Alcotest.(check int) "decoded per codepoint, not per byte" 1 s.len;
+      Alcotest.(check string) "U+03BB" "int:955" (val_str (IntMap.find 0 s.elems))
+  | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
+
+let t_quote_key_must_be_string () =
+  fresh ();
+  ignore (eb "_type V value");
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () -> eb "_expr 95 _pattern _quote _t \" _nt V _t \" _end _end NOOP_M")
+
+(* v1: no nesting — walk_rep expects a flat body, walk_opt a PTerm-led sub-pattern. *)
+let t_quote_not_inside_rep () =
+  fresh ();
+  ignore (eb "_type STR string");
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () ->
+      eb "_expr 90 _pattern _t [ _rep _quote _t \" _nt STR _t \" _end _end _t ] _end NOOP_M")
+
+let t_quote_unterminated () =
+  expect_parse (fun () -> run_quote "\" a b")
+
+let quote_suite =
+  [ Alcotest.test_case "content rule: at most one edge space" `Quick t_quote_whitespace
+  ; Alcotest.test_case "raw text beats the parsed number" `Quick t_quote_raw_number
+  ; Alcotest.test_case "non-ASCII survives" `Quick t_quote_non_ascii
+  ; Alcotest.test_case "slot key must be declared string" `Quick t_quote_key_must_be_string
+  ; Alcotest.test_case "_quote inside _rep is a BuildError" `Quick t_quote_not_inside_rep
+  ; Alcotest.test_case "missing closing delimiter is a ParseError" `Quick t_quote_unterminated
+  ]
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "coerce/tag sequence (TSeq)" `Quick t_coerce_list
@@ -1174,16 +1242,16 @@ let t_dict_macro () =
 
 let t_dict_list () =
   Eval.reset ();
-  Eval.store "L" (Eval.seq_of_list TValue [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
-  Eval.store "E" (Eval.seq_of_list TValue []);
+  Eval.store "L" (Types.seq_of_list TValue [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
+  Eval.store "E" (Types.seq_of_list TValue []);
   (* the element type is part of the dump: an empty sequence still says what it holds *)
   Alcotest.(check string) "sequence prints elements bare, tagged with its element type"
     "E : seq(value) = [  ]\nL : seq(value) = [ 1 2 3 ]"
     (Oracle.dump_dict ());
   (* part-1 "comparability": two structurally-equal sequences produce identical dumps *)
   Alcotest.(check bool) "structural equality ⇒ identical repr" true
-    (Oracle.value_str (Eval.seq_of_list TNil [ Val (Int 1); Nil ])
-     = Oracle.value_str (Eval.seq_of_list TNil [ Val (Int 1); Nil ]))
+    (Oracle.value_str (Types.seq_of_list TNil [ Val (Int 1); Nil ])
+     = Oracle.value_str (Types.seq_of_list TNil [ Val (Int 1); Nil ]))
 
 let t_trace_order () =
   run_src countdown_whilenz;
@@ -1215,5 +1283,6 @@ let () =
     ; ("build", build_suite)
     ; ("frame", frame_suite)
     ; ("eval", eval_suite)
+    ; ("quote", quote_suite)
     ; ("oracle", oracle_suite)
     ]

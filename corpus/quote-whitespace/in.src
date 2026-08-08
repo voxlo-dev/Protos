@@ -1,0 +1,38 @@
+; Die Inhaltsregel (ADR 0044): Inhalt = Σ (sep ^ raw) ueber die inneren Tokens
+; + `sep` des Schluss-Delimiters, davon HOECHSTENS ein Whitespace vorn und hinten
+; weg. Der Abzug ist der Trenner, der die Delimiter erst zu eigenen Tokens macht.
+_type STR string
+STR_M = _macro _end
+_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+
+; innerer Doppel-Space bleibt erhalten: "a  b", Laenge 4
+" a  b "
+_store A STR
+_print A
+_store AN A
+_len AN
+_print AN
+
+; je ein Rand-Space ueberlebt: " a ", Laenge 3
+"  a  "
+_store B STR
+_print B
+_store BN B
+_len BN
+_print BN
+
+; "hoechstens", nicht "genau": ein einziges Space bedient beide Enden ⇒ leer
+" "
+_store E STR
+_print E
+_store EN E
+_len EN
+_print EN
+
+; der Rohtext-Beweis: 1.50 und 1.5 sind derselbe Flt, aber verschiedener Text
+" 1.50 "
+_store F STR
+_print F
+_store FN F
+_len FN
+_print FN

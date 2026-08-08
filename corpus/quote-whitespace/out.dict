@@ -1,0 +1,12 @@
+A : string = a  b
+AN : value = 4
+B : string =  a 
+BN : value = 3
+E : string = 
+EN : value = 0
+F : string = 1.50
+FN : value = 4
+NIL : nil
+NIL_KEY : key = NIL
+STR : string = 1.50
+STR_M : macro#1 cap=v0

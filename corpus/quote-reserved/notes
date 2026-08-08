@@ -1,0 +1,13 @@
+Herkunft: Spec 2 (`artefacts/sequences-types/spec_quote-prelude.md`, §2, "Bekannte Grenze,
+bewusst akzeptiert"), Paket 2. NEGATIVFALL — er erwartet einen Fehler (`out.error`).
+
+Was er festnagelt: `_quote` ist keine eigene lexikalische Schicht. Der Inhalt wird aus schon
+tokenisiertem Text rekonstruiert, also gelten fuer ihn weiter alle Privilegien der Ebenen 0
+und 2 — einzeilig, kein `;`, und keines der Woerter `_end`/`_macro`/`_pattern`/`_opt`/`_rep`
+im Text, weil `Lex.consume_to_eol` die `_end`-Bilanz blind zaehlt. Hier kippt das `_end` die
+Bilanz auf -1, die Unit endet nie an ihrem Zeilenende und schluckt die beiden Folgezeilen mit
+— der Parser sieht Tokens hinter dem fertigen Ausdruck.
+
+Das ist bewusst so stehen gelassen und keine Schwaeche von `_quote`: grammatikbewusste
+Segmentierung ist BACKLOG 1–2. Der Fall existiert genau deshalb — wenn BACKLOG 1 kommt, gibt
+es hier einen Fall zum Umdrehen, statt dass die Grenze unbemerkt verschwindet.

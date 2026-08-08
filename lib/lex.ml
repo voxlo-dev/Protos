@@ -31,9 +31,11 @@ let is_operand_kw = function
 let is_block_opener = function "_macro" | "_pattern" -> true | _ -> false
 
 (* Heads whose `_end` must be balanced when scanning for a block's extent. Superset of
-   [is_block_opener]: `_opt`/`_rep` are pattern-internal `_end`-closed sub-patterns (not
+   [is_block_opener]: `_opt`/`_rep`/`_quote` are pattern-internal `_end`-closed sub-patterns (not
    standalone values/units), so segmentation must count them to find the enclosing `_end`. *)
-let is_end_opener = function "_macro" | "_pattern" | "_opt" | "_rep" -> true | _ -> false
+let is_end_opener = function
+  | "_macro" | "_pattern" | "_opt" | "_rep" | "_quote" -> true
+  | _ -> false
 
 (* --- tokenizer ------------------------------------------------------------- *)
 

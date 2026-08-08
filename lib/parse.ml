@@ -84,7 +84,10 @@ and walk st r pels acc =
       | Some (TWord w) when String.equal w t -> advance st; walk st r rest acc
       | _ -> raise (ParseError (Printf.sprintf "expected terminal %S" t)))
   | PSlot slot :: rest ->
-      let next_is_term = match rest with PTerm _ :: _ | POpt _ :: _ -> true | _ -> false in
+      (* a PQuote counts as a terminal here: it is terminal-led by construction *)
+      let next_is_term =
+        match rest with PTerm _ :: _ | POpt _ :: _ | PQuote _ :: _ -> true | _ -> false
+      in
       let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term in
       let start = st.pos in
       let node = parse st sp in
@@ -98,6 +101,69 @@ and walk st r pels acc =
         | PTerm t :: _ -> t
         | _ -> raise (ParseError "_rep must be followed by a stop terminal") in
       walk st r rest (List.rev_append (walk_rep st r sub ~stop) acc)
+  | PQuote (opening, slot, closing) :: rest ->
+      let node = NLit (quote_literal st ~opening ~closing) in
+      (* no [guard]: the produced type is structurally TSeq TChar and [Build.read_quote] already
+         checked the key's declaration against it *)
+      walk st r rest (BVal (slot, node) :: acc)
+
+(* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
+   match stays side-effect-free (§4.1) — an immutable literal value is constructed, exactly as
+   [NLit (Val n)] has always done for numbers; a string literal is a literal. *)
+and quote_literal st ~opening ~closing =
+  (match peek st with
+   | Some (TWord w) when String.equal w opening -> advance st
+   | Some (TWord _ | TNum _ | TNL) | None ->
+       raise (ParseError (Printf.sprintf "expected quote opener %S" opening)));
+  let n = Array.length st.toks in
+  let start = st.pos in
+  (* stop at the FIRST closing delimiter — no escaping, no backtracking (LL(1)) *)
+  while
+    st.pos < n
+    && (match st.toks.(st.pos).k with
+        | TWord w -> not (String.equal w closing)
+        | TNum _ -> true
+        | TNL ->
+            raise
+              (ParseError
+                 (Printf.sprintf "a newline inside %S … %S: today a quote cannot cross the unit \
+                                  boundary the segmenter draws at end of line" opening closing)))
+  do advance st done;
+  if st.pos >= n then
+    raise (ParseError (Printf.sprintf "unterminated quote: no closing %S" closing));
+  (* Content = Σ (sep ^ raw) over the inner tokens, plus the closing delimiter's own [sep] —
+     that reconstructs the source between the delimiters exactly. *)
+  let b = Buffer.create 32 in
+  for i = start to st.pos - 1 do
+    Buffer.add_string b st.toks.(i).sep;
+    Buffer.add_string b st.toks.(i).raw
+  done;
+  Buffer.add_string b st.toks.(st.pos).sep;
+  advance st (* past the closing delimiter *);
+  seq_of_list TChar (utf8_codepoints (trim_one (Buffer.contents b)))
+
+(* Drop AT MOST one whitespace character at each end — that whitespace is the separator which
+   makes the delimiters their own tokens. "At most", not "exactly": in `" "` a single space
+   serves both ends, which is what makes that literal the empty string. *)
+and trim_one s =
+  let is_ws c = c = ' ' || c = '\t' || c = '\r' || c = '\n' in
+  let n = String.length s in
+  let i = if n > 0 && is_ws s.[0] then 1 else 0 in
+  let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
+  String.sub s i (j - i)
+
+(* UTF-8 → codepoint values. Invalid bytes decode to U+FFFD rather than raising: a literal's
+   text is user data, not a lexical error. *)
+and utf8_codepoints s =
+  let n = String.length s in
+  let rec go i acc =
+    if i >= n then List.rev acc
+    else
+      let d = String.get_utf_8_uchar s i in
+      go (i + Uchar.utf_decode_length d)
+        (Val (Int (Uchar.to_int (Uchar.utf_decode_uchar d))) :: acc)
+  in
+  go 0 []
 
 (* `_ntdefer` (§4.5): the slot was parsed normally — so precedence, not a raw token scan, decided
    its extent — but the resulting node is discarded and the consumed slice [start, st.pos) is
@@ -125,7 +191,10 @@ and walk_opt st r sub =
 (* All slots reachable inside a sub-pattern (for the absent-_opt Nil binding). *)
 and opt_slots pels =
   List.concat_map
-    (function PSlot s -> [ s ] | POpt sub | PRep sub -> opt_slots sub | PTerm _ -> [])
+    (function
+      | PSlot s | PQuote (_, s, _) -> [ s ]
+      | POpt sub | PRep sub -> opt_slots sub
+      | PTerm _ -> [])
     pels
 
 (* A `_rep … _end` block (build_pattern guarantees ≥1 collect slot, a flat body, and a following

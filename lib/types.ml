@@ -113,6 +113,10 @@ and pelem =
   | PSlot of slot
   | POpt of pelem list               (* optional sub-pattern (terminal-gated); absent → slots Nil *)
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
+  | PQuote of string * slot * string
+      (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
+         rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
+         terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
 
 and grammar = { v : gv; nud : rule list StrMap.t; led : rule list StrMap.t }
 
@@ -164,3 +168,11 @@ and arg =
 and body = { units : unit_parse array }
 
 and frame = { fid : body_id; body : body; mutable result : value }
+
+(* Build a sequence value from its elements in order. Lives here rather than in eval.ml because
+   [Parse]'s `_quote` arm constructs a string literal and cannot depend on the evaluator. *)
+let seq_of_list et vs =
+  let elems, len =
+    List.fold_left (fun (m, i) v -> (IntMap.add i v m, i + 1)) (IntMap.empty, 0) vs
+  in
+  VSeq (et, { len; elems })

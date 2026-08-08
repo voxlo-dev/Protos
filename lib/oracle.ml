@@ -42,6 +42,7 @@ let rec pelem_str = function
   | PSlot s -> Printf.sprintf "_nt %s" (slot_str s)
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
+  | PQuote (o, s, c) -> Printf.sprintf "_quote[ _t %s _nt %s _t %s ]" o (slot_str s) c
 and pat_str ps = String.concat " " (List.map pelem_str ps)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other

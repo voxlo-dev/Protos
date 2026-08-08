@@ -89,11 +89,8 @@ let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-val
 
 let empty_seq = { len = 0; elems = IntMap.empty }
 
-let seq_of_list et vs =
-  let elems, len =
-    List.fold_left (fun (m, i) v -> (IntMap.add i v m, i + 1)) (IntMap.empty, 0) vs
-  in
-  VSeq (et, { len; elems })
+(* [seq_of_list] now lives in types.ml (Parse needs it for `_quote` literals) and arrives here
+   through [open Types]. *)
 
 let seq_list s = List.init s.len (fun i -> IntMap.find i s.elems)
 
