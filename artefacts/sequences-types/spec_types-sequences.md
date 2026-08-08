@@ -1,6 +1,6 @@
 # Spec — Typsystem & Sequenz-Kern
 
-Date: 2026-08-08 · Status: draft · Plan: `artefacts/sequences-types/sprint-plan.md`
+Date: 2026-08-08 · Status: done · Plan: `artefacts/sequences-types/sprint-plan.md`
 
 *Pflichtenheft* für `dynamic-workflow`. Wegwerf-Artefakt: die dauerhafte Wahrheit wandert am
 Docs-Schritt nach `konzept.md` / `architecture.md` / `decisions.md`.
@@ -132,18 +132,24 @@ Reihenfolge ist bindend (AD-7). Commit nach jedem Paket.
 
 ## Acceptance criteria
 
-- [ ] `_type X value` gefolgt von `_type X value` ist ein `BuildError`
-- [ ] `_nt K` ohne vorherige `_type`-Deklaration ist ein `BuildError`
-- [ ] `_type L listof listof value` baut und `_nt L` bindet eine verschachtelte Sequenz
-- [ ] `prelude/prelude.txt` enthält keine Dummy-Vorbelegung mehr; `dune test` bleibt grün
-- [ ] `_addf` ist ein `ParseError`; `_div _float a b` liefert, was `_divf a b` lieferte
-- [ ] `compare-matrix` im Korpus bleibt grün (Promotion unverändert)
-- [ ] `[ 1 2 3 ]` ist mit `_nth` lesbar, mit `_setnth` aktualisierbar, mit `_append` erweiterbar
-- [ ] `_setnth`/`_append` lassen die Eingabe-Sequenz nachweisbar unverändert (Wertsemantik)
-- [ ] `_len` auf einem Skalar liefert `1`
-- [ ] eine über `_append` von Codepoints gebaute `TSeq TChar` druckt als Text; `_len` = Zeichenzahl;
+- [x] `_type X value` gefolgt von `_type X value` ist ein `BuildError`
+- [x] `_nt K` ohne vorherige `_type`-Deklaration ist ein `BuildError`
+- [x] `_type L listof listof value` baut und `_nt L` bindet eine verschachtelte Sequenz
+      — *aber nur mit Keys als Elemente*: der statische Bind-Guard (§4.2) hält jeden
+      Regel-Ausdruck für einen Wert, also ist ein direkt geschachteltes Literal ein
+      `ParseError`. Festgehalten als BACKLOG 9, nicht hier gefixt.
+- [x] `prelude/prelude.txt` enthält keine Dummy-Vorbelegung mehr; `dune test` bleibt grün
+- [x] `_addf` ist ein `ParseError`; `_div _float a b` liefert, was `_divf a b` lieferte
+- [x] `compare-matrix` im Korpus bleibt grün (Promotion unverändert)
+- [x] `[ 1 2 3 ]` ist mit `_nth` lesbar, mit `_setnth` aktualisierbar, mit `_append` erweiterbar
+- [x] `_setnth`/`_append` lassen die Eingabe-Sequenz nachweisbar unverändert (Wertsemantik)
+- [x] `_len` auf einem Skalar liefert `1`
+- [x] eine über `_append` von Codepoints gebaute `TSeq TChar` druckt als Text; `_len` = Zeichenzahl;
       `_nth … 0` = Codepoint
-- [ ] Korpus nach `--bless` handgeprüft: die `out.parse`-Diffs sind ausschließlich `ttag_str`-Format
+- [x] Korpus nach `--bless` handgeprüft — in drei Schritten, jeder für sich gelesen: Paket 1 gar
+      kein Diff (kein Fall bindet je an einen Listen-Slot, der erwartete `out.parse`-Wechsel trat
+      nie ein), Paket 3 reine Löschung von 168 Dummy-Dict-Zeilen ohne einen einzigen geänderten
+      Wert, Paket 5 nur der Formatwechsel `list =` → `seq(value) =` in `out.dict`/`out.trace`.
 
 ## Verification
 

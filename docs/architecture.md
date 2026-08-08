@@ -37,17 +37,19 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs | type defs only |
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
-| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`) | — |
+| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`/`_type`); owns the slot-type registry next to the dict | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal) from the core, layered by capture dependency (ADR 0007) | — |
-| `corpus/` | §9 acceptance suite (23 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+| `corpus/` | §9 acceptance suite (27 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
 
-Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and
-body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame stack in
-`frame.ml`, and the `_print`/parse-dump logs in `eval.ml`.
+Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
+slot-type registry `types` and the body-id counter in `build.ml`, the grammar `current` in
+`grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`.
+The type registry is deliberately a second table rather than a field on the dict entry — a
+declaration is not program state and outlives every value the key holds (ADR 0040).
 
 ## Subsystems
 
@@ -108,6 +110,22 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
   invariant), builds an `NBuild` node once and memoises it — under the grammar the node was *parsed*
   with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015).
 - **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.
+
+### Sequences
+
+- **Status:** implemented
+- **Purpose:** the one aggregate value type — an element-typed, persistent sequence, of which
+  `string` is the `char` case (ADR 0036–0039).
+- **Interface:** `VSeq of ttag * seq` where `seq = { len; elems : value IntMap.t }` keyed
+  `0 … len-1`. Four core ops in `eval.ml` (`_len`/`_nth`/`_setnth`/`_append`) write into their
+  first operand and return, like arithmetic. The representation lives entirely behind them, so
+  swapping in an RRB trie later touches nothing else.
+- **Depends on:** `types.ml` (the `IntMap` and the recursive `ttag`), `eval.ml` (`coerce`, for
+  the per-element type check).
+- **Notes:** the element tag rides on the *value*, not the slot — otherwise an empty sequence
+  would be typeless and `_print` could not tell a string from a list of numbers. `_setnth`/
+  `_append` return a new sequence; structure sharing makes value semantics cheap (ADR 0037).
+  Only `oracle.ml` treats `TSeq TChar` specially, by decoding it to UTF-8.
 
 ### Oracle / corpus runner
 
