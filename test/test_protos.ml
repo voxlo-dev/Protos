@@ -601,7 +601,8 @@ let t_coerce_list () =
 let t_ttag_parametric () =
   Alcotest.(check string) "flat" "seq(value)" (Oracle.ttag_str (TSeq TValue));
   Alcotest.(check string) "nested" "seq(seq(value))" (Oracle.ttag_str (TSeq (TSeq TValue)));
-  Alcotest.(check string) "string is the char case" "seq(char)" (Oracle.ttag_str (TSeq TChar));
+  (* the char case gets its surface name back, so a dump round-trips through `_type … string` *)
+  Alcotest.(check string) "string is the char case" "string" (Oracle.ttag_str (TSeq TChar));
   Alcotest.(check bool) "distinct element types are distinct tags" false
     (TSeq TValue = TSeq TChar)
 
@@ -657,6 +658,40 @@ let t_depth_limit () =
   let loop = "LOOP_M = _macro _exec LOOP_M _end\n_exec LOOP_M" in
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
+
+(* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
+
+let run_str extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+    [ "_type CS string"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 90 _pattern _t cs[ _rep _ntcollect CS _end _t ] _end NOOP_M"
+    ; extra ]))
+
+(* Nothing about it is a special case — only the OUTPUT differs. *)
+let t_string_is_a_sequence () =
+  run_str "cs[ 72 105 ]\n_store S CS\n_store N S\n_len N\n_store C S\n_nth C 0\n_store T S\n_append T 33\n";
+  Alcotest.(check string) "_print/dump decodes to text" "string = Hi" (Oracle.value_str (memv "S"));
+  Alcotest.(check string) "_len counts characters" "int:2" (val_str (memv "N"));
+  Alcotest.(check string) "_nth yields a codepoint, not a character" "int:72" (val_str (memv "C"));
+  Alcotest.(check string) "_append grows it" "string = Hi!" (Oracle.value_str (memv "T"));
+  Alcotest.(check string) "value semantics hold here too" "string = Hi" (Oracle.value_str (memv "S"))
+
+let t_string_element_type_is_checked () =
+  (* the collect slot coerces per element against TChar, so a float is not a codepoint *)
+  expect_run (fun () -> run_str "cs[ 1.5 ]\n");
+  (* and a char sequence is not interchangeable with a value sequence *)
+  run_str "cs[ 65 ]\n_store S CS\n";
+  Alcotest.(check bool) "TSeq TValue does not accept a string" false
+    (Eval.tag_ok (TSeq TValue) (memv "S"));
+  Alcotest.(check bool) "TSeq TChar does" true (Eval.tag_ok (TSeq TChar) (memv "S"))
+
+let t_string_non_ascii () =
+  run_str "cs[ 955 ]\n_store S CS\n";
+  Alcotest.(check string) "codepoints are encoded as UTF-8, not truncated to bytes"
+    "string = \xce\xbb" (Oracle.value_str (memv "S"))
 
 (* --- numeric coercion in operand position (ADR 0035/0042) ------------------ *)
 
@@ -1035,6 +1070,9 @@ let eval_suite =
   ; Alcotest.test_case "sequence: _len of a scalar is 1" `Quick t_seq_len_of_scalar
   ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
   ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds
+  ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence
+  ; Alcotest.test_case "string element type is enforced" `Quick t_string_element_type_is_checked
+  ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii
   ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
   ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero
   ; Alcotest.test_case "the f-opcodes are gone" `Quick t_f_opcodes_are_gone

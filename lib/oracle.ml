@@ -21,7 +21,19 @@ let num_str = function
 let rec ttag_str = function
   | TNil -> "nil" | TValue -> "value" | TKey -> "key" | TMacro -> "macro"
   | TPattern -> "pattern" | TTerm -> "term" | TNT -> "nt" | TChar -> "char"
+  | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
   | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
+
+(* A char sequence is text: decode the codepoints to UTF-8. An element outside Unicode shows as
+   '?' rather than raising — a dump must never be the thing that fails a run. *)
+let char_seq_text (s : seq) =
+  let b = Buffer.create (s.len * 2) in
+  List.iter
+    (function
+      | Val (Int c) when Uchar.is_valid c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)
+      | _ -> Buffer.add_char b '?')
+    (Eval.seq_list s);
+  Buffer.contents b
 
 let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
@@ -43,7 +55,8 @@ let rec value_str = function
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
   | Pat ps -> Printf.sprintf "pattern = [ %s ]" (pat_str ps)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
-  | VSeq (et, s) ->
+  | VSeq (TChar, s) -> Printf.sprintf "string = %s" (char_seq_text s)
+  | VSeq (((TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
         (String.concat " " (List.map elem_str (Eval.seq_list s)))
 
@@ -53,6 +66,7 @@ and elem_str = function
   | Val n -> num_str n
   | Nil -> "nil"
   | Key k -> k
+  | VSeq (TChar, s) -> char_seq_text s
   | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (Eval.seq_list s)))
   | (Term _ | NT _ | Pat _ | Macro _) as v -> value_str v
 
@@ -71,6 +85,7 @@ let trace_line = function
   | Val n -> num_str n
   | Nil -> "nil"
   | Key k -> k
+  | VSeq (TChar, s) -> char_seq_text s   (* _print on a string emits text, not codepoints *)
   | v -> value_str v
 
 let dump_trace () =
