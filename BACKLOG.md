@@ -162,15 +162,37 @@ is only safe once 1–2 have landed.
 - **Entangled with:** ADR 0036 (which created the case), §4.2, and the `_t` → `_word`
   unification (item 7), which moves `term` out of the meta side of that line.
 
+## 10 — Strict separated-list syntax (`[ (v (`,` v)*)? ]`)
+
+- **Effort:** M · **Blocked on:** nothing technically; it is three pieces of new construction
+- **State:** ADR 0016 was closed `accepted` in `sequences-types` — the comma stays **optional**
+  separator sugar, so `[ a b ]`, `[ a, b ]` and `[ a, b, ]` are all valid and nothing rejects a
+  malformed list. The strict grammar needs an **optional leading value**, gated by "a value
+  follows" (FIRST/FOLLOW), which `_opt` cannot express: it is terminal-gated on purpose, for
+  LL(1) (ADR 0014).
+- **The three pieces**, itemised so the next attempt starts from a shape:
+  - a FIRST-gated sub-pattern construct, `_end`-closed per project convention — a *fourth*
+    pattern element next to `_opt`/`_rep`/`_quote`
+  - concatenation of several `_ntcollect` slots sharing one `dst`; [eval.ml:227](lib/eval.ml:227)
+    currently lets the last write win
+  - an absent `_opt` binding an **empty sequence** rather than `Nil` for collect slots
+- **Why deferred:** none of the three got cheaper from anything `sequences-types` built, and the
+  sprint's meta-layer budget went to `_quote` and the token spans. Adding a fourth pattern element
+  in the same sprint is the sprawl ADR 0022 warns about by name.
+- **Entangled with:** ADR 0016, ADR 0014, and item 7 (`_t` → `_word`) — if a terminal becomes a
+  string, the pattern language's element set is in motion anyway, and that is the moment to add a
+  construct rather than before.
+
 ---
 
 ## Also open, tracked elsewhere
 
 Not restated here — see the ADRs:
 
-- **Lists & strings** — list consumption is unbuilt and lists stay inert; strings are missing from
-  the value model entirely. Their instruction set is deliberately left open so the two get designed
-  against one another (ADR 0022). Strict separated-list syntax folds in (ADR 0016).
+- **~~Lists & strings~~ — done.** The `sequences-types` sprint built the element-typed sequence
+  (ADR 0036–0038), `string` as its char case (ADR 0039) and the literal syntax via `_quote`
+  (ADR 0041). ADR 0022's open instruction set is closed. What remains of that cluster is item 10
+  above (strict list syntax) and item 7 (`_t` → `_word`).
 - **Non-local exit** — `return`/`break` across frame boundaries went away with the labels and has no
   replacement; the one-shot-loop idiom covers it at the cost of readability in `IF_ELSE_M`
   (ADR 0027, ADR 0026). Revisit if the prelude's control-flow section becomes unmaintainable.

@@ -596,9 +596,10 @@
   changed → semantics intact). Documented in konzept.md §9.2. Sequence-point/deferred-write semantics
   are explicitly out of scope (would need a pending-write queue flushed at a statement boundary).
 
-## 0016 — Strict separated-list syntax stays in backlog (comma is optional-separator sugar for now)
+## 0016 — Strict separated-list syntax stays in backlog (comma is optional-separator sugar)
 
-- **Status:** proposed · 2026-07-22 · sprint `patterns-inline`
+- **Status:** accepted · 2026-08-10 (proposed 2026-07-22) · sprint `patterns-inline`, resolved in
+  `sequences-types`
 - **Context:** the desired list grammar is strict `[ (value (`,` value)*)? ]`. Encoding it needs an
   **optional leading value** — a sub-pattern gated by "a value follows" (FIRST/FOLLOW), not by a
   single lead terminal. Our `_opt` is deliberately terminal-gated for LL(1) (ADR 0014), so it cannot
@@ -617,6 +618,15 @@
   the reworked `LIST` prelude rule, a `comma-list` corpus case, and unit coverage (`rep comma
   separator`, plus the in-rep `_opt` gating boundary). Concatenation (b) and empty-list-on-absent (c)
   remain unbuilt — they are only needed by the strict encoding, which this defers.
+- **Resolution (2026-08-10, sprint `sequences-types`):** the permissive form is **confirmed**, not
+  replaced. `[ a b ]` stays valid. The sprint plan scoped "ADR 0016 gets an end status", and this
+  is that status rather than a deferral of the deferral: the three missing pieces above were
+  re-examined against the shipped engine and all three are still missing, all three are still
+  new construction, and none of them got cheaper from anything this sprint built. `_quote` and the
+  token-span change filled the sprint's meta-layer budget; stacking a fourth pattern construct on
+  top is exactly the sprawl ADR 0022 argued against by name. What *is* new is that the cost is now
+  itemised rather than estimated — carried forward as **BACKLOG 10** with the three pieces named,
+  so the next attempt starts from a shape instead of a wish.
 
 ## 0015 — `_exec` on Nil is a no-op
 

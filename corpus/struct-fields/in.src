@@ -1,0 +1,48 @@
+; `struct` ist eine GRAMMATIK-Frage, kein Kernthema (Sprint-Plan AD-5): ein Feld ist
+; eine Regel Name -> Index ueber einer Sequenz. Eine _expr-Zeile pro Feld und Richtung,
+; kein Kern-Support, kein neuer Wertkonstruktor, kein neuer Opcode.
+;
+; Der Feldname steht IM Head-Terminal (`.x`, nicht `. x`). Grund: eine Regel wird nach
+; ihrem Head indiziert und ohne Backtracking angewandt (grammar.ml install/find_led) —
+; mit `.` als geteiltem Head wuerde die juengste Feldregel alle aelteren schatten.
+; Dass `.x` ein einziges Token ist, kostet nichts: der Tokenizer trennt nur an Whitespace.
+
+; --- Lesen: p .x -----------------------------------------------------------
+_type PVAR nil                      ; die Sequenz; `nil` = ein Deref, wie VAL/ITSEQ
+PT_X_M = _macro _nth PVAR 0 _end    ; _nth liefert das Element als Makro-Ergebnis
+PT_Y_M = _macro _nth PVAR 1 _end
+_expr 95 _pattern _nt PVAR _t .x _end   PT_X_M
+_expr 95 _pattern _nt PVAR _t .y _end   PT_Y_M
+
+; --- Schreiben: setx p to 5 ------------------------------------------------
+; Eigener Head pro Feld UND pro Richtung. `set p .x to 5` ginge nicht: der Slot vor
+; einem Terminal parst beim loosest floor (ADR 0020), also wuerde die Leseregel `.x`
+; in ihn hineinfalten und das Muster danach das `.x` vermissen.
+_type SVAR key                      ; lvalue: haelt den Key, nicht den Wert (§4.4)
+_type SVAL nil
+SETX_M = _macro _setnth _get SVAR 0 SVAL _end   ; schreibt in den Key, den SVAR haelt
+SETY_M = _macro _setnth _get SVAR 1 SVAL _end
+_expr 20 _pattern _t setx _nt SVAR _t to _nt SVAL _end   SETX_M
+_expr 20 _pattern _t sety _nt SVAR _t to _nt SVAL _end   SETY_M
+
+; --- ein Punkt ist eine Sequenz, sonst nichts ------------------------------
+p = [ 3 4 ]
+print p .x
+print p .y
+
+; Felder sind gewoehnliche Ausdruecke und komponieren mit dem Rest der Grammatik
+print p .x * p .x + p .y * p .y
+
+; --- Schreiben geht durch den Key zurueck ----------------------------------
+; _setnth liefert eine NEUE Sequenz (Wertsemantik, ADR 0037); weil sie in den Key
+; zurueckgeschrieben wird, den SVAR haelt, sieht der Aufrufer eine Aenderung an p.
+setx p to 10
+sety p to 2 + 3                     ; prec 20: der Wert-Slot nimmt einen ganzen Ausdruck
+print p
+print p .x
+
+; --- eine Kopie bleibt eine Kopie ------------------------------------------
+q = p
+setx q to 99
+print p                             ; unveraendert
+print q
