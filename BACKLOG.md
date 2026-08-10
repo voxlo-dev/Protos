@@ -183,6 +183,44 @@ is only safe once 1–2 have landed.
   string, the pattern language's element set is in motion anyway, and that is the moment to add a
   construct rather than before.
 
+## 11 — The slot sort belongs in the pattern, not in a declaration (`_type` dissolves)
+
+- **Effort:** M · **Blocked on:** nothing technically; it supersedes a mechanism that is two days old
+- **State:** `_type <key> <sort>` (ADR 0040) declares a slot's sort once, globally, per key. But the
+  sort is a property of *the rule*, not of the key — it works today only because every prelude slot
+  key happens to have exactly one role. The design already contradicts itself here: `defer` and
+  `typ` are both fields of `slot` ([types.ml:109](lib/types.ml:109)) and both are binding modes, yet
+  `_ntdefer` is spelled **at the use site** while key-ness is declared globally. `_ntdefer` is the
+  precedent; `_type` is the outlier.
+- **The shape** — sort in the pattern, arity as an orthogonal prefix:
+  - `_nt X` (one deref, the default) · `_ntkey X` (no deref) · `_ntdefer X` (do not evaluate, re-wrap)
+  - `_collect <elem-sort> _nt X` replaces `_ntcollect X`, and composes: `_collect … _ntkey X`
+    — collecting a variable number of **keys** is not expressible today at all
+  - `_type` disappears entirely, and with it the `types` registry and the declare-once BuildError
+- **Three findings that constrain it**, established before it was parked:
+  - **`_nt`'s default must be today's `TNil`, not today's `TValue`.** `coerce TValue` rejects
+    sequences ([eval.ml:41](lib/eval.ml:41)) — that is why `ITSEQ`/`PVAR`/`SVAL`/`PRINT`/`VAL`/`STMT`
+    are all `nil`, and why `print " hi "` failed until `PRINT` was widened. A `value` default
+    rebuilds that bug. So `TValue` and `TNil` **merge**; what is lost ("must be a scalar") the core
+    ops check anyway.
+  - **Only three of the four forms are modes.** `_nt`/`_ntkey`/`_ntdefer` are distinct *operations*;
+    an `_ntmacro` would be `coerce`'s deref plus a tag check — a check in mode's clothing. Worth
+    having as sugar (it keeps [parse.ml:236](lib/parse.ml:236)'s "literal into a macro slot" a parse
+    error), but it belongs to the convenience layer, not the core set.
+  - **The element sort must be spelled, not inferred.** `corpus/string-as-chars` collects codepoints
+    into a *string*, and the deciding case is `chars[ ]` — **empty**, so there is no element to infer
+    from, and an empty string must still be distinguishable from an empty list. Same reason ADR 0037
+    puts the tag on the value. Hence `_collect char _nt CHARS`, not bare `_collect`.
+- **Why deferred:** the payoff is coherence plus one new capability (collect on keys, and the
+  separator syntax item 10 wants), not a missing ability — and it reopens ADR 0040 immediately after
+  it landed. Note it would **supersede, not revert** 0040: that ADR's real win was killing the
+  pre-seeding wart (`OPD = nop`, `LIST = 0`), and the wart stays dead, because the sort then comes
+  from the pattern instead of the key's current dict value. Do it when the meta layer is opened
+  anyway.
+- **Entangled with:** ADR 0040 (superseded by this), item 7 (`_t` → `_word` moves the pattern
+  element set anyway — same sprint), item 10 (its `_opt`-separated collect wants exactly this
+  `_collect` split), item 9 (the guard's job shrinks once `TValue`/`TNil` merge).
+
 ---
 
 ## Also open, tracked elsewhere
