@@ -357,10 +357,16 @@ _end WHILE_M
 
 ; --- Listen-Literal ------------------------------------------------------------
 ; `[ a , b , c ]` sammelt eine variable Zahl Werte via _rep/_ntcollect in ein listofvalue
-; (VList) und legt es in LIST ab. Das Komma ist optionaler Trenner-Zucker (`_opt _t , _end`
+; und legt es in LIST ab. Das Komma ist optionaler Trenner-Zucker (`_opt _t , _end`
 ; im _rep-Rumpf) — `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` sind alle gueltig; `[ ]` -> leer.
+; Das Makro REDUZIERT ZU LIST, wie IDENT_M zu ACC: das Literal ist ein Ausdruck mit einem
+; Wert, nicht nur eine Deponierung. Bis `sequences-types` war der Rumpf leer — damals war die
+; Sequenz inert (ADR 0013, "build + collection only"), ein Ergebniswert also wertlos, und das
+; Idiom hiess `[ 1 2 3 ]` gefolgt von `_store S LIST`. Seit die vier Sequenz-Opcodes existieren
+; (ADR 0038) ist sie ein vollwertiger Wert, und `S = [ 1 2 3 ]` bzw. `for x in [ 1 2 3 ] do …`
+; muessen tragen — sonst bindet der Slot nil.
 _type LIST listof value             ; _ntcollect coerciert pro Element, bindet die ganze Sequenz
-LIST_M = _macro _end
+LIST_M = _macro LIST _end
 _expr 90 _pattern
     _t [ _rep
         _ntcollect LIST _opt _t , _end
@@ -377,9 +383,9 @@ _end LIST_M
 ; Bezeichners (§4.4), nicht dessen Wert.
 ;
 ; ITSEQ ist `nil`, NICHT `listof value`. `listof value` waere praeziser, aber der statische
-; Bind-Guard haelt jeden Regel-Ausdruck fuer einen Wert (BACKLOG 9) und wiese damit jede
-; Sequenz aus einer Regel ab. `nil` ist die etablierte "irgendwas"-Slot-Sorte mit genau
-; einem Deref — dieselbe Rolle wie bei VAL, STMT und PRINT.
+; Bind-Guard haelt jeden Regel-Ausdruck fuer einen Wert (BACKLOG 9) und wiese damit `[ … ]`
+; als Argument ab — also genau den Fall, fuer den `for` da ist. `nil` ist die etablierte
+; "irgendwas"-Slot-Sorte mit genau einem Deref, wie bei VAL, STMT und PRINT.
 ;
 ; Praezedenz 100 wie `if` und `while`: alle drei sind nud-Regeln, deren Slots von Terminals
 ; (`in`/`do`) begrenzt werden und daher beim loosest floor parsen. `for x in a + b do …`
@@ -392,9 +398,7 @@ _end LIST_M
 ;  2) Ein Skalar hat Laenge 1 (ADR 0038 haelt "Skalar = Rang 0" offen), also laeuft
 ;     `for x in 5 do …` genau eine Iteration und scheitert dann am `_nth`. Dokumentiert,
 ;     nicht abgefangen.
-;  3) `[ … ]` legt seine Sequenz in LIST ab und reduziert selbst zu nil — `for x in [ 1 2 ] do …`
-;     iteriert also ueber nil. Erst binden (`L = LIST`), dann iterieren.
-;  4) Der Rumpf-Slot ist makro-typisiert: inline `_macro … _end` geht, ein `{ … }`-Literal
+;  3) Der Rumpf-Slot ist makro-typisiert: inline `_macro … _end` geht, ein `{ … }`-Literal
 ;     nur ueber einen Key (`B = { … }` … `for x in L do B`). Auch das ist BACKLOG 9 und gilt
 ;     fuer `if`/`while` genauso.
 _type ITVAR  key                    ; Schleifenvariable, lvalue (bindet roh)

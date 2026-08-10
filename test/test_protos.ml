@@ -1200,11 +1200,20 @@ let t_prelude_block_comment () =
   Alcotest.(check string) "the code around it is unaffected" "int:2" (val_str (memv "b"));
   Alcotest.(check string) "and it prints nothing of its own" "2" (Oracle.dump_trace ())
 
-(* `for … in … do` is a prelude RULE: `_whilenz` + `_len` + `_nth`, no opcode of its own.
-   The list literal deposits into LIST and reduces to Nil, so the sequence is bound first. *)
+(* `[ … ]` is an expression WITH a value: LIST_M reduces to LIST, the way IDENT_M reduces to
+   ACC. Until this sprint its body was empty — a leftover from `patterns-inline`, where the
+   sequence was still inert (ADR 0013) and a result value bought nothing. *)
+let t_prelude_list_literal_is_a_value () =
+  run_prelude "L = [ 1 2 3 ]\nn = 0\nfor w in [ 4 5 ] do _macro\n  n = n + w\n_end\n";
+  (match memv "L" with
+   | VSeq (TValue, s) -> Alcotest.(check int) "the literal bound directly" 3 s.len
+   | v -> Alcotest.failf "the literal did not bind a sequence (%s)" (val_str v));
+  Alcotest.(check string) "…and works straight as an iteration source" "int:9" (val_str (memv "n"))
+
+(* `for … in … do` is a prelude RULE: `_whilenz` + `_len` + `_nth`, no opcode of its own. *)
 let t_prelude_for_over_list () =
   run_prelude
-    "[ 10 20 30 40 ]\nL = LIST\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
+    "L = [ 10 20 30 40 ]\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
   Alcotest.(check string) "the loop sums the sequence" "int:100" (val_str (memv "sum"));
   Alcotest.(check string) "the loop variable holds the last element" "int:40" (val_str (memv "x"));
   (match memv "L" with
@@ -1223,7 +1232,7 @@ let t_prelude_for_over_string () =
 
 (* An empty sequence runs zero iterations — `_whilenz` tests before the body. *)
 let t_prelude_for_empty () =
-  run_prelude "[ ]\nE = LIST\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
+  run_prelude "E = [ ]\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
   Alcotest.(check string) "zero iterations" "int:0" (val_str (memv "n"))
 
 (* A scalar has length 1 (ADR 0038), so one iteration starts and `_nth` then rejects it.
@@ -1242,6 +1251,7 @@ let t_prelude_for_scalar () =
 let prelude_suite =
   [ Alcotest.test_case "string literal through the prelude" `Quick t_prelude_string_literal
   ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_prelude_block_comment
+  ; Alcotest.test_case "a list literal is an expression with a value" `Quick t_prelude_list_literal_is_a_value
   ; Alcotest.test_case "for sums a sequence" `Quick t_prelude_for_over_list
   ; Alcotest.test_case "the same for iterates a string" `Quick t_prelude_for_over_string
   ; Alcotest.test_case "for over an empty sequence" `Quick t_prelude_for_empty

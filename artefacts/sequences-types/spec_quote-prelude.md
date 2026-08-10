@@ -180,6 +180,11 @@ Zwei Details, die beim Durchrechnen aufgefallen sind und in der Prelude kommenti
   ein `ParseError`: der statische Bind-Guard hält jeden Regel-Ausdruck für einen Wert (BACKLOG 9).
   `nil` ist der „irgendwas"-Slot mit genau einem Deref — dieselbe Rolle, die `VAL` und `STMT` schon
   spielen. Keine Umgehung des Guards, sondern die Verwendung der Slot-Sorte, die hier passt.
+  **Nachtrag aus der Umsetzung:** das ist richtig, aber es war nicht der einzige Blocker.
+  `LIST_M` hatte einen **leeren Rumpf** und reduzierte damit zu nil — das Literal deponierte
+  seine Sequenz nur in `LIST`. Altlast aus `patterns-inline`, wo die Sequenz noch inert war
+  (ADR 0013). Ein `nil`-Slot allein hätte über nil iteriert. Gefixt als eigenes Paket
+  (`LIST_M = _macro LIST _end`, analog `IDENT_M`).
 - **Schachtelung geht nicht.** `ITIDX`/`ITREM`/`ITCUR`/`ITSEQ` sind globale Scratch-Keys; ein
   `for` im Rumpf eines `for` klobbert sie. Dieselbe Klasse wie die ACC/OP-Aliasing-Regel; echte
   Hygiene ist v4 (§11). Als Grenze dokumentieren, nicht kaschieren.

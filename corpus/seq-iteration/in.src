@@ -2,9 +2,10 @@
 ; Zaehlschleife aus `_whilenz` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
 ; fuer `if`). Der Kern bleibt bei 21 Instruktionen.
 
-; `[ … ]` legt die Sequenz in LIST ab und reduziert selbst zu nil — also erst binden.
-[ 10 20 30 40 ]
-L = LIST
+; `[ … ]` IST ein Ausdruck mit einem Wert (LIST_M reduziert zu LIST, wie IDENT_M zu ACC),
+; also direkt bindbar — kein `[ … ]` gefolgt von `_store … LIST` mehr noetig.
+L = [ 10 20 30 40 ]
+print L
 
 ; --- das Akzeptanzkriterium: eine Liste summieren
 sum = 0
@@ -24,9 +25,16 @@ _print L
 B = { print y }
 for y in L do B
 
+; --- und weil das Literal einen Wert hat, geht es direkt als Iterationsquelle:
+; genau das Sprintziel, ohne Zwischen-Key
+d = 0
+for w in [ 1 2 3 ] do _macro
+    d = d + w
+_end
+print d
+
 ; --- leere Sequenz: null Iterationen, kein Sonderfall
-[ ]
-E = LIST
+E = [ ]
 n = 0
 for z in E do _macro
     n = n + 1
