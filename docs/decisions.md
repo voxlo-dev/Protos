@@ -12,6 +12,25 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0046 — A macro that activates foreign code needs its own loop key
+
+- **Status:** accepted · 2026-08-10 · sprint `sequences-types`
+- **Context:** `IF_ELSE_M` used `ACC` as both the condition value and the `_whilenz` loop key.
+  The break (`ACC = 0`) has to come *before* `_exec TRUE_M` — the branch body is the point of the
+  construct — and any arithmetic in that body writes `ACC` as its scratch register. So the loop
+  key was non-zero again when `_whilenz` re-tested, and `if 1 then _macro a = a + 1 _end` never
+  terminated. The other one-iteration macros (`AND_M`/`OR_M`/`ISZERO_M`/`ISNEG_M`) escape this
+  only because their `ACC = 0` genuinely is the last write in the body — a property `IF_ELSE_M`
+  cannot have. Not the ACC/OP aliasing rule (that one is about *binding* order within one expr);
+  this is about a key's lifetime across an activation.
+- **Decision:** the condition is copied into a private key (`RUNIF = ACC`) which is what
+  `_whilenz` tests. General rule: **a rule macro that activates code it does not control must not
+  share its loop key with the expression scratch registers.**
+- **Consequences:** three lines in `prelude/prelude.txt`; corpus movement is one added dict key in
+  `cond-inline`. `corpus/cond-clobber` is the regression, and it covers nesting too — `RUNIF` and
+  `RUNELSE` stay global scratch, which is safe only because both are provably 0 after *every*
+  `if`, whichever branch ran. If a future rule breaks that invariant, nested `if` breaks with it.
+
 ## 0045 — A list literal is an expression with a value
 
 - **Status:** accepted · 2026-08-10 · sprint `sequences-types`

@@ -43,7 +43,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`for`) from the core, layered by capture dependency (ADR 0007) | — |
-| `corpus/` | §9 acceptance suite (34 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+| `corpus/` | §9 acceptance suite (35 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 slot-type registry `types` and the body-id counter in `build.ml`, the grammar `current` in

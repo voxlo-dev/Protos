@@ -316,6 +316,12 @@ _expr 90   _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
 ; natuerlich an, wenn ACC != 0, und loescht dabei RUNELSE auf 0 — die zweite
 ; Schleife (Trigger auf RUNELSE != 0) laeuft dann nur noch an, wenn der if-Zweig
 ; NICHT lief.
+;
+; RUNIF ist der Schleifen-Key, nicht ACC selbst (ADR 0046): `_exec TRUE_M` steht
+; zwingend NACH dem break, und jede Arithmetik im then-Zweig klobbert ACC als
+; Scratch — die Bedingung waere danach wieder != 0 und die Schleife liefe ewig.
+; Ein Makro, das fremden Code aktiviert, braucht seinen eigenen Schleifen-Key.
+; Verschachtelung bleibt heil: RUNIF/RUNELSE sind nach jedem if garantiert 0.
 
 _type TRUE_M  macro
 _type FALSE_M macro
@@ -323,8 +329,9 @@ _type EVAL_M  macro
 
 IF_ELSE_M = _macro
     RUNELSE = true              ; Default: if-Zweig laeuft nicht -> else noetig
-    _whilenz ACC _macro         ; if-Zweig: Trigger genau wenn ACC != 0 (wahr)
-        ACC = 0                 ; break
+    RUNIF = ACC                 ; Bedingung festhalten, bevor der Rumpf ACC klobbert
+    _whilenz RUNIF _macro       ; if-Zweig: Trigger genau wenn Bedingung != 0 (wahr)
+        RUNIF = 0               ; break
         RUNELSE = false
         _exec TRUE_M
     _end
