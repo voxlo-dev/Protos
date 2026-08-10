@@ -131,9 +131,9 @@ is only safe once 1–2 have landed.
 ## 8 — Drop `;` from the tokenizer; comments become grammar
 
 - **Effort:** S (the deletion) · **Blocked on:** items 1–2, not on code
-- **State:** `_quote` (sprint `sequences-types`, AD-8) makes `/* … */` definable as an ordinary rule
-  whose macro discards its slot — so `;` is no longer the only way to write a comment. Deleting the
-  `';'` case from [lex.ml:75](lib/lex.ml:75) is three lines.
+- **State:** `/* … */` **exists** — an ordinary prelude rule whose macro discards its slot, built
+  on `_quote` (ADR 0044). `;` is no longer the only way to write a comment. Deleting the `';'`
+  case from `lib/lex.ml` is three lines.
 - **Why deferred:** `;` is consumed at the *chunking* layer, before tokens exist, so it is the one
   privilege a grammar-aware segmenter cannot rescue — a `;` inside a quote is gone before `_quote`
   can see it. But a grammar comment is a *unit*, and until items 1–2 land, a unit ends at the

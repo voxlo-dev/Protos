@@ -12,6 +12,71 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0045 — A list literal is an expression with a value
+
+- **Status:** accepted · 2026-08-10 · sprint `sequences-types`
+- **Context:** `LIST_M`, the macro behind the prelude's `[ … ]` rule, had an **empty body** and
+  therefore reduced to `Nil`. The literal only deposited its sequence into the slot key `LIST`, so
+  `S = [ 1 2 3 ]` bound nil and `for x in [ 1 2 3 ] do …` iterated over nil — the sprint's own
+  goal. The empty body was correct when it was written: under ADR 0013 the sequence was
+  build-and-collect only ("lists stay inert"), so a result value bought nothing and the idiom was
+  `[ 1 2 3 ]` followed by `_store S LIST`. ADR 0038 made the sequence a full value; the rule never
+  caught up. It survived because **no corpus case ever pinned down what the literal yields as an
+  expression** — every case used the deposit idiom, so the whole corpus passed unchanged.
+- **Decision:** `LIST_M = _macro LIST _end`, reducing to its slot exactly as `IDENT_M` reduces to
+  `ACC`. A literal is an expression like any other.
+- **Consequences:** one word in `prelude/prelude.txt`; **zero** corpus movement (nothing depended
+  on the old behaviour), which is itself the finding. `corpus/seq-iteration` now asserts both
+  `L = [ … ]` and `for w in [ … ] do …`, and a unit test pins the literal's value. General lesson,
+  worth more than the fix: a rule macro's *result* is part of its contract, and an inert-era rule
+  keeps its inert-era result until someone looks.
+
+## 0044 — `_quote`: literal syntax is bootstrapped, no character is pre-assigned
+
+- **Status:** accepted · 2026-08-10 · sprint `sequences-types` (plan AD-8)
+- **Context:** konzept §1.3 called the lexical layer "not bootstrappable" wholesale. ADR 0041 broke
+  that into four layers and showed only whitespace to be irreducible; `"` is not a member of that
+  set. Making string literals a lexer feature would have been the first pre-assigned character in a
+  language whose thesis is that none should be.
+- **Decision:** `_quote` is an `_end`-closed **pattern element**, not an opcode — the meta layer
+  grows by one, the core does not (still 21 instructions). Its type is
+  `PQuote of string * slot * string`: a triple rather than a `pelem list`, so the gating (exactly
+  one slot, terminal-led **and** terminal-followed) is structurally impossible to violate instead
+  of being checked. The slot must be declared `string`. Content is the exact source between the
+  delimiters minus **at most one** whitespace character per end — "at most", not "exactly", because
+  in `" "` a single space serves both ends, and that is what makes the rule total (`" "` → the
+  empty string). The result is an `NLit (VSeq (TChar, …))`, so the §4.1 purity invariant is
+  untouched: a string literal is a literal, exactly like a number.
+- **Consequences:** `"` appears in no line of `lib/lex.ml`. `_quote` joins `is_end_opener` (like
+  `_opt`/`_rep`) so its own `_end` balances during segmentation. String literals and `/* … */`
+  comments are ordinary prelude rules — the comment rule's macro simply discards its slot, which
+  is the precondition for BACKLOG 8. Deliberately **no escaping**: the scan stops at the first
+  closing delimiter (LL(1), no backtracking); a second delimiter set (`""" … """`) is a prelude
+  line, so escaping is a grammar question. Known limit, corpus-pinned by `quote-reserved`:
+  `_quote` reaches only as far as the segmenter gives the unit — single-line, no `;`, and no
+  `_end`/`_macro`/`_pattern`/`_opt`/`_rep` in the text (BACKLOG 1–2, 8).
+
+## 0043 — `tok` carries its source text, not an offset
+
+- **Status:** accepted · 2026-08-10 · sprint `sequences-types` (plan AD-8)
+- **Context:** `_quote` cuts original text, but a token stream cannot reconstruct it: `flush()` in
+  `Lex.tokenize` destroyed whitespace before any grammar existed, so `" a  b "` and `" a b "` were
+  forever indistinguishable. The same mechanical argument as konzept §2.1 — not a matter of taste.
+- **Decision:** `tok` becomes `{ k : tkind; sep : string; raw : string }` over
+  `tkind = TNum | TWord | TNL`. `raw` is the token's exact source (**not** redundant for numbers:
+  `1.50` and `1.5` are the same `Flt`), `sep` the contiguous whitespace run immediately preceding
+  it — a `;` comment's text is dropped and the run restarts after it, so `sep` is always
+  whitespace and nothing else. Σ (`sep ^ raw`) reconstructs the source exactly.
+  **Not an offset into a source table:** the prelude is concatenated into one source, but the REPL
+  tokenises per input and macro bodies are parsed at first activation (§5.2) — an offset would
+  point into a long-discarded string. On the token, the information survives every `Array.sub`
+  into a macro body without bookkeeping, including the `_ntdefer` re-wrap.
+- **Consequences:** a record rather than constructor payloads, because ~15 sites would otherwise
+  carry a `_` for the span; matching stays exhaustive on `t.k`, so the AGENTS.md rule holds.
+  `Build.bpeek`/`Parse.peek` return `tkind option` — anything needing the span indexes the array
+  directly. Behaviour is unchanged, and that was the gate: the package produced **zero** corpus
+  diff. Side benefit named by the plan: error positions survive `tokenize` again.
+
 ## 0042 — `_float`/`_int` are operand keywords, not opcodes
 
 - **Status:** accepted · 2026-08-08 · sprint `sequences-types`

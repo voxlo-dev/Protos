@@ -1,6 +1,6 @@
 # Spec — `_quote`, `tok`-Spans & Prelude-Schicht
 
-Date: 2026-08-08 · Status: accepted · Plan: `artefacts/sequences-types/sprint-plan.md`
+Date: 2026-08-08 · Status: done · Plan: `artefacts/sequences-types/sprint-plan.md`
 
 *Pflichtenheft* für `dynamic-workflow`. Wegwerf-Artefakt: die dauerhafte Wahrheit wandert am
 Docs-Schritt nach `konzept.md` / `architecture.md` / `decisions.md`.
@@ -303,23 +303,23 @@ dazugekommen sein.
 
 ## Acceptance criteria
 
-- [ ] `"` kommt in keiner Zeile von `lib/lex.ml` vor
-- [ ] Paket 1 produziert null Korpus-Diff
-- [ ] `x = " Hallo "` bindet einen String; `_len` = 5, `_nth … 0` = 72
-- [ ] `" a  b "` behält den doppelten Space; `"  a  "` behält je einen Rand-Space; `" "` ist leer
-- [ ] `" 1.50 "` liefert den Text `1.50`, nicht `1.5` (der Rohtext-Beweis)
-- [ ] ein Literal mit Zeichen jenseits ASCII überlebt Hin- und Rückweg
-- [ ] `_quote` auf einem nicht-`string`-deklarierten Key ist ein `BuildError`
-- [ ] `_quote` mit fehlendem Schluss-Delimiter ist ein `ParseError`
-- [ ] `" _end "` ist ein Fehler — die heutige Segmentierungsgrenze, festgenagelt als negativer
+- [x] `"` kommt in keiner Zeile von `lib/lex.ml` vor
+- [x] Paket 1 produziert null Korpus-Diff
+- [x] `x = " Hallo "` bindet einen String; `_len` = 5, `_nth … 0` = 72
+- [x] `" a  b "` behält den doppelten Space; `"  a  "` behält je einen Rand-Space; `" "` ist leer
+- [x] `" 1.50 "` liefert den Text `1.50`, nicht `1.5` (der Rohtext-Beweis)
+- [x] ein Literal mit Zeichen jenseits ASCII überlebt Hin- und Rückweg
+- [x] `_quote` auf einem nicht-`string`-deklarierten Key ist ein `BuildError`
+- [x] `_quote` mit fehlendem Schluss-Delimiter ist ein `ParseError`
+- [x] `" _end "` ist ein Fehler — die heutige Segmentierungsgrenze, festgenagelt als negativer
       Korpus-Fall, damit BACKLOG 1 später einen Fall zum Umdrehen hat
-- [ ] `/* … */` ist komplett aus der Prelude definiert, ohne jeden Interpreter-Support
-- [ ] ein Korpus-Fall summiert eine Liste per `for`, ein zweiter iteriert über einen String
-- [ ] `for` fügt dem Kern keinen Opcode hinzu (weiterhin 21)
-- [ ] `p . x` liest ein Feld, `set p . x v` schreibt es — kein Kern-Support, kein neuer
+- [x] `/* … */` ist komplett aus der Prelude definiert, ohne jeden Interpreter-Support
+- [x] ein Korpus-Fall summiert eine Liste per `for`, ein zweiter iteriert über einen String
+- [x] `for` fügt dem Kern keinen Opcode hinzu (weiterhin 21)
+- [x] `p . x` liest ein Feld, `set p . x v` schreibt es — kein Kern-Support, kein neuer
       Wertkonstruktor
-- [ ] ADR 0016 hat einen Endstatus; die strikte Form steht als BACKLOG-Item mit ihren drei Bauteilen
-- [ ] Korpus nach `--bless` handgeprüft, pro Paket einzeln gelesen
+- [x] ADR 0016 hat einen Endstatus; die strikte Form steht als BACKLOG-Item mit ihren drei Bauteilen
+- [x] Korpus nach `--bless` handgeprüft, pro Paket einzeln gelesen
 
 ## Verification
 

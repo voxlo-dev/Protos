@@ -42,8 +42,8 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal) from the core, layered by capture dependency (ADR 0007) | — |
-| `corpus/` | §9 acceptance suite (27 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`for`) from the core, layered by capture dependency (ADR 0007) | — |
+| `corpus/` | §9 acceptance suite (34 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 slot-type registry `types` and the body-id counter in `build.ml`, the grammar `current` in
@@ -64,6 +64,11 @@ declaration is not program state and outlives every value the key holds (ADR 004
   first activation, because that parse is cached in the macro value (§5.2).
 - **Depends on:** nothing (pure, grammar-independent).
 - **Notes:** newline-separated units at zero `_end` balance; fixed-arity core ops self-segment.
+  A token is `{ k : tkind; sep; raw }` (ADR 0043): its exact source text plus the whitespace run
+  immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source. This is what makes `_quote`
+  possible at all — and it lives *on the token*, not as an offset, because a token slice outlives
+  its source string (REPL per-input tokenisation, lazy macro-body parse). `Build.bpeek`/`Parse.peek`
+  return `tkind option`; anything needing a span indexes the array directly.
 
 ### Grammar
 
@@ -86,7 +91,10 @@ declaration is not program state and outlives every value the key holds (ADR 004
   exactly that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic
   inline `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator
   change. A core operand may itself be an inline `_macro … _end` (`AMacro`, ADR 0029) — the loop
-  ops' body form, memoised the same way.
+  ops' body form, memoised the same way. `PQuote` is the one pattern element the *match* turns
+  into a value: it scans raw tokens to the closing delimiter, reassembles the source from their
+  spans, strips at most one whitespace character per end and decodes UTF-8 into an
+  `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is a literal.
 - **Depends on:** `lex.ml`, `grammar.ml`.
 
 ### Frames & activation

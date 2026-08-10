@@ -47,7 +47,9 @@ Die frühere Aussage „die lexikalische Schicht ist nicht bootstrappbar (harte 
 | 2 · Segmentierung | Chunks → Units | `\n` | ja (BACKLOG 1–2) |
 | 3 · Parse | Units → Knoten | keins | entfällt — hier war nie etwas vorbelegt |
 
-Whitespace ist nicht *ein* Sonderzeichen unter anderen, sondern die Voraussetzung dafür, dass „Chunk" überhaupt existiert. Alles andere ist Altlast mit Ablaufdatum. Insbesondere ist **Literalsyntax eine Grammatikfrage**: `"…"` kommt über das Pattern-Element `_quote`, nicht über den Lexer (ADR 0041).
+Whitespace ist nicht *ein* Sonderzeichen unter anderen, sondern die Voraussetzung dafür, dass „Chunk" überhaupt existiert. Alles andere ist Altlast mit Ablaufdatum. Insbesondere ist **Literalsyntax eine Grammatikfrage**: `"…"` kommt über das Pattern-Element `_quote` (§3.4a), nicht über den Lexer — `"` steht in keiner Zeile des Tokenizers (ADR 0041, 0044).
+
+**Jedes Token trägt seinen Quelltext** (ADR 0043): seinen exakten Rohtext und den Whitespace-Lauf unmittelbar davor. Ohne das wäre `_quote` unmöglich — der Tokenizer vernichtet Whitespace, bevor irgendeine Grammatik existiert, `" a  b "` und `" a b "` wären für immer ununterscheidbar. Bewusst am Token statt als Offset in eine Quellentabelle: der REPL tokenisiert pro Eingabe und Makro-Rümpfe werden erst bei erster Aktivierung geparst (§5.2), ein Offset zeigte dann in einen weggeworfenen String. Am Token übersteht die Information jedes Herausschneiden eines Makro-Rumpfs. Nebenertrag: Fehlerpositionen überleben die Tokenisierung.
 
 Weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert.
 
@@ -208,6 +210,52 @@ variable Arität pro Regel hat (0 Kinder bei abwesendem `_opt`, N bei `_rep`), t
 statt einer festen Kindliste eine **binding**-Liste pro Slot: `BVal` (normal/present), `BNil`
 (abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect` (ein
 `_ntcollect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
+
+### 3.4a Quotierte Slots (`_quote`) — Literalsyntax ist Grammatik
+
+Das dritte Sub-Pattern-Konstrukt, wieder `_end`-geschlossen. Es bindet **einen string-Slot** mit
+dem exakten Quelltext zwischen zwei Delimitern, die **aus der Grammatik kommen** — kein Zeichen
+ist im Interpreter vorbelegt (ADR 0041, 0044):
+
+```
+_type STR string
+STR_M = _macro STR _end
+_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+```
+
+Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, keine
+Verschachtelung, nicht innerhalb `_opt`/`_rep`, und der Slot muss `string` deklariert sein — alles
+andere ist `BuildError`. Ein `_quote` als Kopf einer led-Regel gibt es nicht; das öffnende
+Terminal wird der Head.
+
+**Inhaltsregel:** der exakte Quelltext zwischen den Delimitern, abzüglich **höchstens eines**
+Whitespace-Zeichens an jedem Ende — das ist der Trenner, der die Delimiter erst zu eigenen Tokens
+macht. „Höchstens", nicht „genau": bei `" "` bedient ein einziges Space beide Enden, und erst
+dadurch ist die Regel total.
+
+| Quelle | Ergebnis |
+| --- | --- |
+| `" a  b "` | `a␣␣b` — der doppelte Space bleibt |
+| `"  a  "` | `␣a␣` — je ein Rand-Space bleibt |
+| `" "` | der leere String |
+
+Das Ergebnis ist ein **Literal** wie eine Zahl auch, kein ausgewerteter Ausdruck — der Match
+bleibt seiteneffektfrei (§4.1).
+
+Damit ist auch der **Kommentar** eine gewöhnliche Regel, deren Makro seinen Slot wegwirft:
+
+```
+_type CMT string
+_expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end   nop
+```
+
+Zwei bewusste Grenzen. **Kein Escaping:** der Scan stoppt am ersten Schluss-Delimiter (LL(1), kein
+Backtracking), `" a " b "` endet also nach `a`. Wer ein `"` im Text braucht, definiert einen
+zweiten Delimiter-Satz (`""" … """`) — eine Prelude-Zeile; Escaping ist in dieser Sprache eine
+Grammatikfrage. **Und `_quote` reicht nur so weit wie der Segmenter die Unit gibt:** einzeilig,
+ohne `;`, und ohne die Wörter `_end`/`_macro`/`_pattern`/`_opt`/`_rep` im Text, weil die
+`_end`-Bilanz blind gezählt wird (§1.3, Ebene 2). Das ist keine Schwäche von `_quote`, sondern das
+Restprivileg der Ebenen 0 und 2 — Auflösung über BACKLOG 1–2, dann 8.
 
 ### 3.4b Aufgeschobene Slots (`_ntdefer`)
 
@@ -535,11 +583,54 @@ das unbedingte `_exec ELSEMACRO` für beide Formen sicher.
 Listen-Literal via `_rep`/`_ntcollect` (§3.4):
 
 ```
-LIST_M = _macro _end
+LIST_M = _macro LIST _end
 _expr 90 _pattern _t [ _rep _ntcollect LIST _end _t ] _end LIST_M
 ```
 
-`[ 1 2 3 ]` bindet `LIST` als `listof value`, `[ ]` als leere Sequenz desselben Typs.
+`[ 1 2 3 ]` bindet `LIST` als `listof value`, `[ ]` als leere Sequenz desselben Typs. Das Makro
+**reduziert zu `LIST`**, wie `IDENT_M` zu `ACC`: das Literal ist ein Ausdruck mit einem Wert, also
+direkt bindbar (`S = [ 1 2 3 ]`) und direkt iterierbar. Solange die Sequenz inert war (ADR 0013),
+war der Rumpf leer und das Literal deponierte nur — siehe ADR 0045 für die Korrektur und ihre
+allgemeine Lehre.
+
+**Iteration ist eine Regel, kein Konstrukt** — dieselbe Bewegung, die ADR 0026 für `if` gemacht
+hat. Eine Zählschleife aus `_whilenz` + `_len` + `_nth`, kein neuer Opcode:
+
+```
+FOR_M = _macro
+    ITIDX = 0
+    ITREM = ITSEQ
+    _len ITREM                      ; ITREM <- Länge (schreibt in den ersten Operanden, §6.1)
+    _whilenz ITREM _macro
+        ITCUR = ITSEQ
+        _nth ITCUR ITIDX
+        _store _get ITVAR ITCUR     ; ITVAR ist key-typisiert, hält also den Key (§4.4)
+        _exec ITBODY
+        ITIDX = ITIDX + 1
+        ITREM = ITREM - 1
+    _end
+_end
+_expr 100 _pattern _t for _nt ITVAR _t in _nt ITSEQ _t do _nt ITBODY _end   FOR_M
+```
+
+Weil `string` nur der char-Fall der Sequenz ist (§2), läuft **dieselbe** Regel über Text:
+`for c in " abc " do …` liefert Codepoints. Grenze: `for` schachtelt nicht — die Scratch-Keys sind
+global, wie bei `ACC`/`OP` (Hygiene ist v4).
+
+**`struct` ist Grammatik, kein Wertkonstruktor**: ein Feld ist eine Regel Name → Index über einer
+Sequenz, eine `_expr`-Zeile pro Feld und Richtung.
+
+```
+PT_X_M = _macro _nth PVAR 0 _end
+_expr 95 _pattern _nt PVAR _t .x _end            PT_X_M      ; lesen:    p .x
+SETX_M = _macro _setnth _get SVAR 0 SVAL _end
+_expr 20 _pattern _t setx _nt SVAR _t to _nt SVAL _end   SETX_M   ; schreiben: setx p to 5
+```
+
+Der Feldname steht **im Head-Terminal** (`.x`, nicht `. x`) — Regeln werden nach ihrem Head
+indiziert und ohne Backtracking angewandt (§2), bei geteiltem Head `.` schattete die jüngste
+Feldregel alle älteren. Dass `.x` ein einziges Token ist, kostet nichts: getrennt wird nur an
+Whitespace (§1.3). Lesen und Schreiben brauchen aus demselben Grund verschiedene Heads.
 
 Increment/Decrement operieren auf einem lvalue (`_nt VAR`, key-typisiert → bindet roh, §4.4).
 Pre gibt den neuen, Post den alten Wert zurück:
@@ -611,10 +702,10 @@ Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×
 
 ## 11. Offene Punkte / v4
 
-- **Sequenz-Iteration und surface `==`**: der Kern (`_len`/`_nth`/`_setnth`/`_append`),
-  der parametrische Element-Typ und `string` sind **erledigt** (§1.4/§2/§3.3). Offen bleiben
-  Iteration als Sprachkonstrukt, strukturelle Gleichheit auf der Oberfläche und die
-  Literalsyntax `"…"` via `_quote` (ADR 0041).
+- **Sequenzen sind fertig.** Kern (`_len`/`_nth`/`_setnth`/`_append`), parametrischer Element-Typ,
+  `string`, die Literalsyntax via `_quote` (§3.4a) sowie Iteration und `struct` als Prelude-Regeln
+  (§9.2) sind **erledigt**. Offen bleibt allein **strukturelle Gleichheit auf der Oberfläche**:
+  `==` vergleicht heute Zahlen, nicht Sequenzen.
 - **`_struct` / PEG**: geordnete Wahl mit Backtracking; Fallstricke wie v2 §3.7 (Verdeckung, Linksrekursion, beobachtbares Backtracking — Match-Seiteneffektfreiheit §4.1 ist die Vorbereitung).
 - **Nicht-lokaler Ausstieg**: `return`/`break` über Frame-Grenzen fehlt seit ADR 0027 ersatzlos. Ein strukturiertes Escape-Handle (statt des alten `lbl`) wäre der Wiedereinstieg; Continuations mit Wiedereintritt lägen dahinter.
 - **Echte Makro-Hygiene** für Slot-Keys (Labels stellen sich nicht mehr, es gibt keine, §6).

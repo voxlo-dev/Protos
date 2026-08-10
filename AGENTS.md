@@ -17,7 +17,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 - Interpreter implementation spec: `artefacts/spec-interpreter1.md`
 - Bootstrap prelude source: `prelude/prelude.txt`
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 98 unit tests + a 27-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 115 unit tests + a 34-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -63,10 +63,11 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 
 `sequences-types` — an element-typed sequence with `string` as its char case, plus the type-system
 upgrade (`_type` declare-once) that makes the element type expressible; arithmetic loses its type
-dimension. Literal syntax is bootstrapped via `_quote`, not lexed (ADR 0041). Scope in
-`artefacts/sequences-types/sprint-plan.md`; built in two specs. Part 1
-(`artefacts/sequences-types/spec_types-sequences.md`) is **done**; part 2 — `_quote`, `tok` spans,
-the prelude layer and ADR 0016 — is not yet specced.
+dimension. Literal syntax is bootstrapped via `_quote`, not lexed (ADR 0041/0044). Scope in
+`artefacts/sequences-types/sprint-plan.md`; built in two specs, **both done** —
+`spec_types-sequences.md` (types + sequence core) and `spec_quote-prelude.md` (`tok` spans,
+`_quote`, the prelude layer, ADR 0016). Not yet closed: run `sprint-cycle` for the scope check,
+changelog and merge to `main`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
      home: goals → the sprint's `sprint-plan.md`; open decisions → `docs/decisions.md` (Status
