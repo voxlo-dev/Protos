@@ -24,7 +24,7 @@ Run a Protos source file. Programs that use the surface syntax (arithmetic, comp
 logic) need the bootstrap prelude prepended:
 
 ```sh
-dune exec bin/main.exe -- --prelude prelude/prelude.txt path/to/program.txt
+dune exec bin/main.exe -- --prelude prelude/prelude.prs path/to/program.prs
 ```
 
 This prints the final dictionary (`out.dict`) and the `_print` trace (`out.trace`). Add
@@ -34,7 +34,7 @@ and the corpus runner.
 Or start an interactive session (state persists across inputs):
 
 ```sh
-dune exec bin/main.exe -- --repl --prelude prelude/prelude.txt
+dune exec bin/main.exe -- --repl --prelude prelude/prelude.prs
 ```
 
 ```sh

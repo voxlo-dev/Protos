@@ -1,3 +1,5 @@
 (test
  (name test_protos)
- (libraries protos alcotest))
+ (libraries protos alcotest)
+ ; the prelude-level tests run against the real bootstrap source, not a mini copy
+ (deps ../prelude/prelude.prs))

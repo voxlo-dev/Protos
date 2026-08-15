@@ -1,0 +1,432 @@
+# The Prelude, read top to bottom
+
+<!-- CONTRACT (binding):
+  - PURPOSE: a guided reading of `prelude/prelude.prs` — every layer, in source order, with the
+    reasoning that the source itself cannot carry. The prelude is the proof that the surface
+    language is grown, not built in; this file is where that proof is explained.
+  - The prelude is DERIVED FROM the concept, not a second source of truth. Semantics live in
+    `konzept.md`, decisions in `decisions.md`. When they disagree, they win — fix this file.
+  - Order is load-bearing. Sections here MUST follow the source order of `prelude.prs`, because
+    the order IS the argument (capture-at-definition, §5.1).
+  - Code blocks are quoted from the source. Keep them verbatim; do not "improve" them here.
+-->
+
+Protos starts as a dictionary and 21 core instructions. Everything you would call *syntax* —
+assignment, arithmetic, comparison, `if`, `while`, `for`, list and string literals, even comments
+— arrives from `prelude/prelude.prs`, which is an ordinary Protos program. This document walks
+that file in order and explains why each layer sits where it does.
+
+Read it beside the source. Section headings match the source's own banner comments.
+
+## The one rule that fixes the order
+
+A macro **freezes the grammar as it was when the macro was defined** (§5.1, capture-at-definition).
+A macro whose body uses surface syntax must therefore appear *after* the rule that installs that
+syntax. This single constraint dictates the whole layout of the file:
+
+```
+comment rule → assignment → block literal → separator → constants → literals
+             → arithmetic macros → arithmetic rules → increment
+             → bool primitives → comparison macros → comparison rules
+             → logic → conditionals → list literal → for → until
+```
+
+Each layer may only use what is already above it. `EQ_M` can write `ACC - OP` because the `-` rule
+is already installed; `UNTIL_M` can write `while … do` because `while` is. Move a block upward and
+it stops working — not with a syntax error, but by silently capturing a grammar that lacks the
+rule it needs.
+
+## Precedence map
+
+Higher binds tighter. Bitwise sits **above** arithmetic on purpose — it avoids C's `a & 3 == 1`
+wart.
+
+| prec | rules |
+| --- | --- |
+| 100 | `if … then … else`, `while … do`, `for … in … do` |
+| 95 | `" … "`, `/* … */`, `exec` |
+| 91 | `++x`, `--x`, `x++`, `x--` |
+| 90 | `( … )`, `{ … }`, `[ … ]` |
+| 81 / 80 | `~`, unary `-`, `until` |
+| 72 / 71 / 70 | `&`, `^`, `\|` |
+| 61 / 60 | `*` `/` `%`, `+` `-` |
+| 50 | `==` `!=` `<` `>` `<=` `>=` |
+| 40 | `print` |
+| 32 / 31 / 30 | `not`, `and`, `or` |
+| 10 | `=` |
+| 0 | `;` |
+
+The literal rules (95) are a special case: both are nud rules whose head is the leading terminal
+and whose single slot is fenced by terminals on both sides. There is nothing for them to compete
+with, so the number is **inert** — measured, not assumed. 95 is written anyway because it is the
+convention for primary expressions, and it keeps the rule sorted should a literal ever appear on
+the left of a led rule.
+
+## Comments come first
+
+```
+_type CMT string
+_expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end _macro _end
+```
+
+`/*` and `*/` appear in no line of the interpreter. They are ordinary terminals that this rule
+brings with it, and `_quote` (ADR 0044) hands the rule the raw span between them. The macro is
+the empty `_macro _end` — it discards the slot and reduces to nil, which is what makes a comment
+an expression that evaluates to nothing. It is written inline rather than as `nop`, because `nop`
+is defined further down and would not exist yet.
+
+This is the payoff of ADR 0041/0044: **comment syntax with zero interpreter support.** The
+tokenizer also strips `//` to end of line (ADR 0047) — that one *is* built in, and BACKLOG 8
+tracks its removal.
+
+The two forms are not interchangeable, and the split is deliberate:
+
+- `//` is dropped at the chunking layer, before tokens exist. It is positionless — legal anywhere,
+  including mid-block and after a core op.
+- `/* … */` is an **expression**. It is legal only where an expression may stand, it is
+  single-line, and its text *is tokenized* — so a chunk inside it that starts with a digit must
+  still be a valid number (`(ADR 0044)` is a lex error, BACKLOG 12).
+
+## Assignment
+
+```
+_type VAR key                       /* lvalue; bindet roh (§4.4) */
+_type VAL nil                       /* rvalue-Default (Deref bei Key-Atomen) */
+_store ASSIGN_M _macro _store _get VAR VAL VAL _end
+_exprright 10 _pattern _nt VAR _t = _nt VAL _end   ASSIGN_M
+```
+
+Written with `_store` rather than `=`, because `=` does not exist yet — this is the rule that
+installs it. `VAR` is key-typed, so it binds the *identifier* rather than its value (§4.4); `VAL`
+is `nil`, the "anything" slot with exactly one deref. The bare `VAL` at the end of the body is the
+result, which is what makes assignment an expression and `a = b = 1` work.
+
+prec 10, not 0: prec 0 belongs to the statement separator, which must bind looser than everything
+(ADR 0021).
+
+## Block literal `{ … }`
+
+```
+_type BLOCK_M macro
+BLOCKLIT_M = _macro BLOCK_M _end
+_expr 90   _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
+```
+
+`{ e }` is sugar for `_macro e _end`: the `_ntdefer` slot parses `e` normally and binds the slice
+as a macro (ADR 0019), and the macro reduces to exactly that macro — the same move `IDENT_M` makes
+for parentheses. So a block is storable and passable: `x = { a ++ }` puts a macro in `x`, and
+`exec x` runs it.
+
+Because the slot is followed by `}`, it parses at the loosest floor — assignments fit inside
+(`{ a = 1 + 1 }`, ADR 0020).
+
+It sits this early because the layers below use it: `SEQ_M`, `STR_M` and `LIST_M` are all written
+as `{ SLOT }` instead of `_macro SLOT _end`.
+
+**Limit:** exactly one expression. Core ops (`_print 100`) are units, not expressions, and
+multi-line bodies fail on the purely lexical segmentation — `_macro … _end` remains the form for
+those (ADR 0020).
+
+## Statement separator `;`
+
+```
+_type STMT     nil
+_type STMTREST nil
+SEQ_M = { STMTREST }
+_exprright 0 _pattern _nt STMT _t ; _nt STMTREST _end   SEQ_M
+```
+
+`a ; b ; c` chains expressions inside one unit; the result is the last one, like C's comma. Right
+associative, so `a ; b ; c` groups as `a ; (b ; c)` and the right slot parses at the loosest floor.
+
+A separator is structurally **infix**, not postfix: a postfix rule (`_nt STMT _t ;`) ends after the
+`;`, `led_loop` then sees a nud rule and stops — "trailing token". Which is also why it is a
+separator and not a terminator: `a ; b ;` is a ParseError, deliberately (ADR 0021). EOL remains the
+statement terminator; `;` extends it to places no newline can go, above all inside `{ … }`.
+
+This used to be `:`, because `;` was the tokenizer's comment character. ADR 0047 freed it.
+
+**Where it does not work:** after a core op. `_print 1 ; /* c */` is a ParseError, because a core
+op ends its own unit by arity — the `; …` becomes a fresh unit with nothing to its left. Use `//`
+for trailing comments.
+
+## Constants
+
+```
+ZERO = 0                           ; /* Invariante; bleibt IMMER 0 */
+TEMP = 0
+true = 1
+false = 0
+NEGONE = 0
+_sub NEGONE 1                        /* in-place; NEGONE = -1 */
+nop = _macro _end                  ; /* leerer Rumpf, Ergebnis nil */
+```
+
+`NEGONE` is built by subtraction because a negative literal does not lex — a sign is a separate
+NEG rule, not part of the number (§1.3). `_sub` writes its result back into its first operand
+(§6.1), so this is an in-place decrement that leaves `ZERO` alone. `TEMP` is a real scratch value,
+not a slot key.
+
+## Literals and `exec`
+
+```
+_type STR string
+STR_M = { STR }
+_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+
+_type RUNMACRO macro
+RUN_M = _macro _exec RUNMACRO _end
+_expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
+```
+
+`"` is a terminal the rule brings, exactly like `/*`. String literals must be installed this early
+so that later prelude lines and every program can use them.
+
+`exec` lifts a macro's result register into expression position — the same way `a + b` captures
+`ADD_M`'s result (§9.2, ADR 0018). That is what makes a macro result storable: `x = exec inc`.
+
+## Arithmetic
+
+```
+_type ACC value
+_type OP  value
+IDENT_M   = _macro ACC _end
+ADD_M     = _macro _add ACC OP _end
+…
+BNOT_M    = _macro _xor ACC NEGONE _end  /* x ^ -1 = ~x (Zweierkomplement) */
+```
+
+All eleven macros first, then all eleven rules. They have to be separate passes: the macros use
+only core ops, the rules install the syntax the *next* layer will need.
+
+`ACC` and `OP` are declared, not pre-seeded — a type is not program state (ADR 0040). They get a
+value when a rule binds them.
+
+### Increment and decrement
+
+```
+PRE_INC_M  = _macro _add _get VAR 1 _end
+POST_INC_M = _macro
+    _store TEMP _get VAR
+    _add _get VAR 1
+    TEMP
+_end
+```
+
+Pre (`++x`): increment in place, the **new** value is the result. Post (`x++`): save the old value
+in `TEMP`, increment in place, the **old** value is the result. Both bind `VAR`, so both are
+lvalues.
+
+Writes happen immediately during evaluation, left to right — not deferred. `a++ * a` reads the
+second `a` already incremented (ADR 0016). That is a decision, not an accident.
+
+## Boolean primitives
+
+```
+ISZERO_M = _macro
+    RES = true                 /* Default; ACC == 0 (Schleife laeuft nicht an) */
+    _whilenz ACC _macro        /* Trigger genau wenn ACC != 0 */
+        ACC = 0                /* break */
+        RES = false
+    _end
+    ACC = RES
+_end
+```
+
+There is no branch instruction. `if` and every boolean are **one-iteration loops** (ADR 0025-0026):
+the default value covers the "loop never starts" case, and the body — which immediately writes the
+key to a non-triggering value, i.e. breaks — covers the "loop starts once" case.
+
+`ISZERO_M` and `ISNEG_M` each match the natural test direction of their loop (`_whilenz` triggers
+on ≠ 0, `_whilelz` on < 0), so neither needs a helper NOT. `NOT_M = ISZERO_M` — logical NOT and
+"is zero" are the same operation, and it canonicalises on the way.
+
+## Comparison
+
+```
+GT_M = _macro
+    TEMP = ACC  /* ACC darf nicht selbst in Expressions als OP auftauchen!! */
+    ACC = OP - TEMP
+    _exec ISNEG_M
+_end
+```
+
+Float-safe without a ±1 trick, by swapping operands: `a < b` ⇔ `a-b < 0`, `a > b` ⇔ `b-a < 0`,
+and `>=`/`<=` are the negations.
+
+The `TEMP` dance in `GT_M`/`LE_M` is the **ACC/OP aliasing rule**: a slot key must not appear as a
+bare operand in an expression that binds it. `ACC = OP - ACC` would bind `ACC` for the subtraction
+while it is still the left operand. Rescue it through `TEMP` first.
+
+## Logic, short-circuiting
+
+```
+AND_M = _macro
+    RES = false                /* Default; links falsch -> Ergebnis false, OPD ungenutzt */
+    _whilenz ACC _macro        /* Trigger genau wenn links wahr */
+        ACC = exec OPD
+        _exec NOT_M
+        _exec NOT_M            /* kanonisieren; nonzero -> 1 , 0 -> 0 */
+        RES = ACC
+        ACC = 0                /* break (muss die letzte ACC-Schreibung sein) */
+    _end
+    ACC = RES
+_end
+```
+
+The right operand arrives as a macro in `OPD` via `_ntdefer` and runs **only** when the left one
+leaves the answer open (ADR 0019). `ACC = exec OPD` reads the return value after activation, so
+the fact that the activated code clobbers `ACC`/`OP`/`OPD` itself does not matter — this part is
+nesting-safe.
+
+`and` binds straight to `_whilenz`'s natural direction ("if left is true, evaluate right"). `or` is
+the opposite direction, so **only `OR_M`** needs one helper NOT to flip the trigger. That is the
+flip side of `AND_M` not needing one.
+
+`OPD`'s return value is arbitrary (nonzero = true), so two NOTs canonicalise it to 0/1 before it
+reaches `RES`. The breaking write to `ACC` is therefore deliberately the **last** body line —
+canonicalising after it would set the loop key nonzero again and the loop would run twice.
+
+## Conditionals
+
+```
+IF_ELSE_M = _macro
+    RUNELSE = true             /* Default; if-Zweig laeuft nicht -> else noetig */
+    RUNIF = ACC                /* Bedingung festhalten, bevor der Rumpf ACC klobbert */
+    _whilenz RUNIF _macro
+        RUNIF = 0              /* break */
+        RUNELSE = false
+        _exec TRUE_M
+    _end
+    _whilenz RUNELSE _macro    /* else-Zweig; nur falls if-Zweig nicht lief */
+        RUNELSE = 0
+        _exec FALSE_M
+    _end
+_end
+```
+
+One rule covers both forms: the else branch is an `_opt` sub-pattern. When `else` is absent, `_opt`
+binds `FALSE_M = Nil` and `_exec Nil` is a no-op (ADR 0015) — so the same macro is correct with and
+without it.
+
+`RUNIF` is the loop key, **not `ACC`** (ADR 0046). `_exec TRUE_M` necessarily comes after the break,
+and any arithmetic in the then-branch clobbers `ACC` as scratch — the condition would read nonzero
+again and the loop would never end. A macro that activates code it does not control needs its own
+loop key.
+
+```
+WHILE_M = _macro
+    ACC = exec EVAL_M
+    _whilenz ACC _macro
+        _exec TRUE_M
+        ACC = exec EVAL_M
+   _end
+_end
+```
+
+The condition is an `_ntdefer` slot: `while i < 10 do …` writes it bare, and the parser wraps the
+consumed slice into `_macro … _end` (ADR 0019), so `WHILE_M` can re-run it each iteration.
+
+## List literal
+
+```
+_type LIST listof value
+LIST_M = { LIST }
+_expr 90 _pattern
+    _t [ _rep
+        _ntcollect LIST _opt _t , _end
+    _end _t ]
+_end LIST_M
+```
+
+`_rep`/`_ntcollect` gather a variable number of values into a `listof value`. The comma is optional
+separator sugar, so `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` and `[ ]` are all valid.
+
+The macro **reduces to `LIST`**, as `IDENT_M` does to `ACC`: a literal is an expression with a
+value, not just a deposit (ADR 0045). Before the `sequences-types` sprint the body was empty,
+because a sequence was inert (ADR 0013) and a result value would have been worthless; the idiom
+was `[ 1 2 3 ]` followed by `_store S LIST`. Now that the sequence opcodes exist (ADR 0038),
+`S = [ 1 2 3 ]` has to carry.
+
+## Iteration
+
+```
+FOR_M = _macro
+    ITIDX = 0
+    ITREM = ITSEQ
+    _len ITREM                     /* ITREM <- Laenge */
+    _whilenz ITREM _macro
+        ITCUR = ITSEQ
+        _nth ITCUR ITIDX           /* ITCUR <- Element */
+        _store _get ITVAR ITCUR    /* Schleifenvariable schreiben */
+        _exec ITBODY
+        ++ ITIDX
+        -- ITREM
+    _end
+_end
+```
+
+No new opcode — the core stays at 21. `for` is the same move ADR 0026 made for `if`: a counting
+loop out of `_whilenz` + `_len` + `_nth`. `ITREM` counts the remaining length down *and* is the
+loop key. `_len` and `_nth` write their result back into their first operand (§6.1).
+
+It sits on `_whilenz` directly rather than on `while … do`, and that is not an oversight — see the
+nesting limit below.
+
+`ITSEQ` is `nil`, not `listof value`. The more precise type would be wrong in practice: the static
+bind guard treats every rule expression as a value (BACKLOG 9) and would reject `[ … ]` as an
+argument — exactly the case `for` exists for.
+
+## `until`
+
+```
+_type FROM value
+_type TO   value
+_type USEQ listof value
+UNTIL_M = _macro
+    USEQ = [ ]
+    UCUR = FROM
+    while UCUR < TO do _macro
+        _append USEQ UCUR
+        ++ UCUR
+    _end
+    USEQ
+_end
+_expr 80 _pattern _nt FROM _t until _nt TO _end   UNTIL_M
+```
+
+`1 until 5` builds `[ 1 2 3 4 ]` — half-open, like Kotlin's. The bare `USEQ` at the end makes it an
+expression with a value, so it composes: `for i in 0 until 10 do …`.
+
+This is the newest layer and the one that best shows the point of the whole file. It is written in
+*surface* Protos — `[ ]`, `while … do`, `<`, `++` — every piece of which was installed by a line
+above it. Which is also why it must be last.
+
+## Limits, named honestly
+
+**Nesting.** A rule whose macro needs a slot key to survive across an activation of foreign code
+does not nest. The keys are global, so the inner activation overwrites them:
+
+| construct | nests? | why |
+| --- | --- | --- |
+| `if` in `if` | ✅ | needs nothing after `_exec TRUE_M`; `RUNIF`/`RUNELSE` are provably 0 after every `if` |
+| `for` in `while` | ✅ | `for` touches `ITBODY`, not the `while`'s `EVAL_M`/`TRUE_M` |
+| `while` in `for` | ✅ | mirror image of the above |
+| `while` in `while` | ❌ | the inner one overwrites `EVAL_M`/`TRUE_M`, which the outer still needs each iteration |
+| `for` in `for` | ❌ | `ITIDX`/`ITREM`/`ITCUR`/`ITSEQ` are global scratch |
+
+This is why `FOR_M` uses `_whilenz` and not `while … do`. Rewriting it on top of `while` is shorter
+and reads better, but it would make every `for` inside a `while` a nested `while` — and
+`corpus/seq-iteration` would go from `9` to `3`. Measured, not assumed.
+
+The real fix is macro hygiene (konzept.md §11), i.e. frame-local slot keys. Until then the rule of
+thumb is: one loop construct per nesting level, `for` and `while` may be mixed freely.
+
+**Scalars have length 1.** `for x in 5 do …` runs exactly one iteration and then fails at `_nth`.
+Documented, not caught — ADR 0038 leaves "scalar = rank 0" open.
+
+**Body slots are macro-typed.** Inline `_macro … _end` works; a `{ … }` literal only through a key
+(`B = { … }` … `for x in L do B`). BACKLOG 9, and it applies to `if`/`while` alike.
+
+**Digit-initial chunks inside `/* … */`.** The comment's text is tokenized, so `(ADR 0044)` is a lex
+error — a chunk starting with a digit must be a valid number. BACKLOG 12.

@@ -1,0 +1,7 @@
+Die vier `f`-Opcodes (`_addf`/`_subf`/`_mulf`/`_divf`) sind weg (ADR 0035). Float wird
+jetzt am Operanden erzwungen: `_float` / `_int` sind Operanden-Keywords wie `_get`
+(ADR 0042), keine Units — `_float A` allein auf einer Zeile ist kein gueltiges Programm.
+
+Deckt ab: `_div _float A 2` = 3.5 gegen `_div B 2` = 3 (Int-Division unveraendert);
+_int-Trunkierung Richtung Null auf negativ (-3.5 -> -3, nicht -4) und auf positiv
+(3.5 -> 3). trace 3.5, 3, -3.5, -3, 3.

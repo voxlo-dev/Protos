@@ -10,7 +10,8 @@ open Types
 
 type pstate = { toks : tok array; mutable pos : int; g : grammar }
 
-let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else None
+(* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
+let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
 let advance st = st.pos <- st.pos + 1
 
 (* parse a sub-expression binding no looser than [min_prec]; then greedily fold led operators
@@ -83,7 +84,10 @@ and walk st r pels acc =
       | Some (TWord w) when String.equal w t -> advance st; walk st r rest acc
       | _ -> raise (ParseError (Printf.sprintf "expected terminal %S" t)))
   | PSlot slot :: rest ->
-      let next_is_term = match rest with PTerm _ :: _ | POpt _ :: _ -> true | _ -> false in
+      (* a PQuote counts as a terminal here: it is terminal-led by construction *)
+      let next_is_term =
+        match rest with PTerm _ :: _ | POpt _ :: _ | PQuote _ :: _ -> true | _ -> false
+      in
       let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term in
       let start = st.pos in
       let node = parse st sp in
@@ -97,6 +101,69 @@ and walk st r pels acc =
         | PTerm t :: _ -> t
         | _ -> raise (ParseError "_rep must be followed by a stop terminal") in
       walk st r rest (List.rev_append (walk_rep st r sub ~stop) acc)
+  | PQuote (opening, slot, closing) :: rest ->
+      let node = NLit (quote_literal st ~opening ~closing) in
+      (* no [guard]: the produced type is structurally TSeq TChar and [Build.read_quote] already
+         checked the key's declaration against it *)
+      walk st r rest (BVal (slot, node) :: acc)
+
+(* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
+   match stays side-effect-free (§4.1) — an immutable literal value is constructed, exactly as
+   [NLit (Val n)] has always done for numbers; a string literal is a literal. *)
+and quote_literal st ~opening ~closing =
+  (match peek st with
+   | Some (TWord w) when String.equal w opening -> advance st
+   | Some (TWord _ | TNum _ | TNL) | None ->
+       raise (ParseError (Printf.sprintf "expected quote opener %S" opening)));
+  let n = Array.length st.toks in
+  let start = st.pos in
+  (* stop at the FIRST closing delimiter — no escaping, no backtracking (LL(1)) *)
+  while
+    st.pos < n
+    && (match st.toks.(st.pos).k with
+        | TWord w -> not (String.equal w closing)
+        | TNum _ -> true
+        | TNL ->
+            raise
+              (ParseError
+                 (Printf.sprintf "a newline inside %S … %S: today a quote cannot cross the unit \
+                                  boundary the segmenter draws at end of line" opening closing)))
+  do advance st done;
+  if st.pos >= n then
+    raise (ParseError (Printf.sprintf "unterminated quote: no closing %S" closing));
+  (* Content = Σ (sep ^ raw) over the inner tokens, plus the closing delimiter's own [sep] —
+     that reconstructs the source between the delimiters exactly. *)
+  let b = Buffer.create 32 in
+  for i = start to st.pos - 1 do
+    Buffer.add_string b st.toks.(i).sep;
+    Buffer.add_string b st.toks.(i).raw
+  done;
+  Buffer.add_string b st.toks.(st.pos).sep;
+  advance st (* past the closing delimiter *);
+  seq_of_list TChar (utf8_codepoints (trim_one (Buffer.contents b)))
+
+(* Drop AT MOST one whitespace character at each end — that whitespace is the separator which
+   makes the delimiters their own tokens. "At most", not "exactly": in `" "` a single space
+   serves both ends, which is what makes that literal the empty string. *)
+and trim_one s =
+  let is_ws c = c = ' ' || c = '\t' || c = '\r' || c = '\n' in
+  let n = String.length s in
+  let i = if n > 0 && is_ws s.[0] then 1 else 0 in
+  let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
+  String.sub s i (j - i)
+
+(* UTF-8 → codepoint values. Invalid bytes decode to U+FFFD rather than raising: a literal's
+   text is user data, not a lexical error. *)
+and utf8_codepoints s =
+  let n = String.length s in
+  let rec go i acc =
+    if i >= n then List.rev acc
+    else
+      let d = String.get_utf_8_uchar s i in
+      go (i + Uchar.utf_decode_length d)
+        (Val (Int (Uchar.to_int (Uchar.utf_decode_uchar d))) :: acc)
+  in
+  go 0 []
 
 (* `_ntdefer` (§4.5): the slot was parsed normally — so precedence, not a raw token scan, decided
    its extent — but the resulting node is discarded and the consumed slice [start, st.pos) is
@@ -105,10 +172,10 @@ and walk st r pels acc =
    inline `_macro … _end` passes through untouched, so a deferred slot accepts both forms. *)
 and defer_wrap st start node =
   match node with
-  | NBuild (TWord "_macro" :: _, _, _) -> node
+  | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
   | NLit _ | NKey _ | NRule _ | NBuild _ ->
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
-      NBuild ((TWord "_macro" :: slice) @ [ TWord "_end" ], st.g, ref None)
+      NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
 
 (* An `_opt[ t … ]` sub-pattern (build_pattern guarantees it is terminal-led). Enter iff the next
    token is the lead terminal [t]; then bind its inner slots as normal. Absent → each inner slot
@@ -124,7 +191,10 @@ and walk_opt st r sub =
 (* All slots reachable inside a sub-pattern (for the absent-_opt Nil binding). *)
 and opt_slots pels =
   List.concat_map
-    (function PSlot s -> [ s ] | POpt sub | PRep sub -> opt_slots sub | PTerm _ -> [])
+    (function
+      | PSlot s | PQuote (_, s, _) -> [ s ]
+      | POpt sub | PRep sub -> opt_slots sub
+      | PTerm _ -> [])
     pels
 
 (* A `_rep … _end` block (build_pattern guarantees ≥1 collect slot, a flat body, and a following
@@ -156,55 +226,59 @@ and guard slot node =
   match node with
   | NKey _ -> ()
   | NLit _ | NRule _ -> (
+      (* TChar is value-like: an expression may yield a codepoint; [coerce] narrows it to an int *)
       match slot.typ with
-      | TValue | TNil -> ()
-      | TKey | TMacro | TPattern | TTerm | TNT | TList ->
+      | TValue | TNil | TChar -> ()
+      | TKey | TMacro | TPattern | TTerm | TNT | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
       (* produced type is static: the leading token decides it (§7c) *)
       match toks with
-      | TWord "_macro" :: _ -> (
+      | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
-          | TValue | TKey | TPattern | TTerm | TNT | TList ->
+          | TValue | TKey | TPattern | TTerm | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
-      | TWord "_pattern" :: _ -> (
+      | { k = TWord "_pattern"; _ } :: _ -> (
           match slot.typ with
           | TPattern | TNil -> ()
-          | TValue | TKey | TMacro | TTerm | TNT | TList ->
+          | TValue | TKey | TMacro | TTerm | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _pattern binds only to a pattern/nil slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
 
 let parse_expr (g : grammar) (u : tok array) : node =
   let st = { toks = u; pos = 0; g } in
   let node = parse st Grammar.loosest in
-  if st.pos <> Array.length u then raise (ParseError "trailing tokens after expression unit");
+  if st.pos <> Array.length u then
+    raise
+      (ParseError
+         (Printf.sprintf "trailing token %s after expression unit" (describe_tok u.(st.pos))));
   node
 
 (* --- unit dispatch (§4.1) -------------------------------------------------- *)
 
 let opcode_of = function
   | "_store" -> Store | "_delete" -> Delete
-  | "_add" -> Add | "_addf" -> Addf | "_sub" -> Sub | "_subf" -> Subf
-  | "_mul" -> Mul | "_mulf" -> Mulf | "_div" -> Div | "_divf" -> Divf | "_mod" -> Mod
+  | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
   | "_and" -> And | "_or" -> Or | "_xor" -> Xor
   | "_whilenz" -> Whilenz | "_whilelz" -> Whilelz
   | "_exec" -> Exec | "_print" -> Print | "_read" -> Read
+  | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
   | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
 
 let is_meta_head = function
-  | "_macro" | "_pattern" | "_t" | "_nt" | "_expr" | "_exprright" -> true
+  | "_macro" | "_pattern" | "_t" | "_nt" | "_expr" | "_exprright" | "_type" -> true
   | _ -> false
 
 let has_meta_block (u : tok array) =
-  Array.exists (function TWord ("_macro" | "_pattern") -> true | _ -> false) u
+  Array.exists (fun t -> match t.k with TWord ("_macro" | "_pattern") -> true | _ -> false) u
 
 (* Bootstrap-only assignment form `KEY = <meta-block>`, valid to route to eval_build ONLY while
    `=` is not yet a grammar rule (before ASSIGN_M installs it). Once `=` is a led rule the Pratt
    parser owns it and the RHS macro becomes an inline NBuild (ADR 0011, case c). *)
 let is_assign_bootstrap (g : grammar) (u : tok array) =
   Array.length u >= 2
-  && (match u.(1) with TWord "=" -> true | _ -> false)
+  && (match u.(1).k with TWord "=" -> true | _ -> false)
   && (match Grammar.find_led g "=" with [] -> true | _ :: _ -> false)
 
 (* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
@@ -212,13 +286,13 @@ let is_assign_bootstrap (g : grammar) (u : tok array) =
    (the loop ops' body form), which snapshots [g] as its build-time cap exactly like [NBuild]
    (ADR 0031). Segmentation already skipped the block, so the slice is balanced. *)
 let parse_core (g : grammar) (u : tok array) : coreop =
-  let op = match u.(0) with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
+  let op = match u.(0).k with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
   let n = Array.length u in
   (* extent of the balanced block opening at [j] → index past its `_end` *)
   let block_end j =
     let bal = ref 0 and k = ref j and stop = ref false in
     while (not !stop) && !k < n do
-      (match u.(!k) with
+      (match u.(!k).k with
        | TWord w when Lex.is_end_opener w -> incr bal
        | TWord "_end" -> decr bal
        | _ -> ());
@@ -230,11 +304,18 @@ let parse_core (g : grammar) (u : tok array) : coreop =
   in
   let args = ref [] and i = ref 1 in
   while !i < n do
-    (match u.(!i) with
+    (match u.(!i).k with
      | TWord "_get" -> (
-         match if !i + 1 < n then Some u.(!i + 1) else None with
+         match if !i + 1 < n then Some u.(!i + 1).k else None with
          | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
          | _ -> raise (ParseError "_get expects a key"))
+     | TWord (("_float" | "_int") as c) -> (
+         (* one plain operand token, like _get — segmentation counts it as keyword+1 (ADR 0042) *)
+         let cast = if String.equal c "_float" then ToFloat else ToInt in
+         match if !i + 1 < n then Some u.(!i + 1).k else None with
+         | Some (TWord k) -> args := ACast (cast, AName k) :: !args; i := !i + 2
+         | Some (TNum num) -> args := ACast (cast, ALit num) :: !args; i := !i + 2
+         | Some TNL | None -> raise (ParseError (c ^ " expects one operand")))
      | TWord "_macro" ->
          let e = block_end !i in
          args := AMacro (Array.to_list (Array.sub u !i (e - !i)), g, ref None) :: !args;
@@ -252,7 +333,7 @@ let parse_core (g : grammar) (u : tok array) : coreop =
    parser, which emits an NBuild for that operand. Predicate order is load-bearing. *)
 let parse_unit (g : grammar) (u : tok array) : unit_parse =
   if Array.length u = 0 then raise (ParseError "empty unit");
-  match u.(0) with
+  match u.(0).k with
   | TWord w when is_meta_head w -> UMeta (Array.to_list u)
   | TWord ("_store" | "_delete") when has_meta_block u -> UMeta (Array.to_list u)
   | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)

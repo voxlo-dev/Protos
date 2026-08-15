@@ -25,7 +25,7 @@
 Protos is a self-extending rewriting language: a minimal dictionary-based core, grown at
 runtime through a meta layer (`_t`/`_nt`/`_pattern`/`_macro`/`_expr`) into a user-extensible
 surface syntax. Interpreter #1 (this repo) is a from-scratch OCaml implementation — a CLI that
-reads a `.txt` source (see `prelude/prelude.txt`), tokenizes, incrementally parses and
+reads a `.prs` source (see `prelude/prelude.prs`), tokenizes, incrementally parses and
 evaluates it. No external services; state lives entirely in an in-process dict + frame stack.
 Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-interpreter1.md` §12.
 
@@ -37,17 +37,19 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs | type defs only |
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
-| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`) | — |
+| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`/`_type`); owns the slot-type registry next to the dict | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal) from the core, layered by capture dependency (ADR 0007) | — |
-| `corpus/` | §9 acceptance suite (23 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+| `prelude/prelude.prs` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Read alongside `docs/prelude.md` | — |
+| `corpus/` | §9 acceptance suite (35 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
 
-Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and
-body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame stack in
-`frame.ml`, and the `_print`/parse-dump logs in `eval.ml`.
+Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
+slot-type registry `types` and the body-id counter in `build.ml`, the grammar `current` in
+`grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`.
+The type registry is deliberately a second table rather than a field on the dict entry — a
+declaration is not program state and outlives every value the key holds (ADR 0040).
 
 ## Subsystems
 
@@ -62,6 +64,11 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
   first activation, because that parse is cached in the macro value (§5.2).
 - **Depends on:** nothing (pure, grammar-independent).
 - **Notes:** newline-separated units at zero `_end` balance; fixed-arity core ops self-segment.
+  A token is `{ k : tkind; sep; raw }` (ADR 0043): its exact source text plus the whitespace run
+  immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source. This is what makes `_quote`
+  possible at all — and it lives *on the token*, not as an offset, because a token slice outlives
+  its source string (REPL per-input tokenisation, lazy macro-body parse). `Build.bpeek`/`Parse.peek`
+  return `tkind option`; anything needing a span indexes the array directly.
 
 ### Grammar
 
@@ -84,7 +91,10 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
   exactly that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic
   inline `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator
   change. A core operand may itself be an inline `_macro … _end` (`AMacro`, ADR 0029) — the loop
-  ops' body form, memoised the same way.
+  ops' body form, memoised the same way. `PQuote` is the one pattern element the *match* turns
+  into a value: it scans raw tokens to the closing delimiter, reassembles the source from their
+  spans, strips at most one whitespace character per end and decodes UTF-8 into an
+  `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is a literal.
 - **Depends on:** `lex.ml`, `grammar.ml`.
 
 ### Frames & activation
@@ -108,6 +118,22 @@ body-id counter in `build.ml`, the grammar `current` in `grammar.ml`, the frame 
   invariant), builds an `NBuild` node once and memoises it — under the grammar the node was *parsed*
   with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015).
 - **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.
+
+### Sequences
+
+- **Status:** implemented
+- **Purpose:** the one aggregate value type — an element-typed, persistent sequence, of which
+  `string` is the `char` case (ADR 0036–0039).
+- **Interface:** `VSeq of ttag * seq` where `seq = { len; elems : value IntMap.t }` keyed
+  `0 … len-1`. Four core ops in `eval.ml` (`_len`/`_nth`/`_setnth`/`_append`) write into their
+  first operand and return, like arithmetic. The representation lives entirely behind them, so
+  swapping in an RRB trie later touches nothing else.
+- **Depends on:** `types.ml` (the `IntMap` and the recursive `ttag`), `eval.ml` (`coerce`, for
+  the per-element type check).
+- **Notes:** the element tag rides on the *value*, not the slot — otherwise an empty sequence
+  would be typeless and `_print` could not tell a string from a list of numbers. `_setnth`/
+  `_append` return a new sequence; structure sharing makes value semantics cheap (ADR 0037).
+  Only `oracle.ml` treats `TSeq TChar` specially, by decoding it to UTF-8.
 
 ### Oracle / corpus runner
 

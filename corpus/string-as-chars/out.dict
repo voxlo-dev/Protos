@@ -1,0 +1,11 @@
+C : value = 72
+CHARS : string = 
+CHARS_M : macro#1 cap=v0
+E : value = 0
+L : string = λ
+N : value = 5
+NIL : nil
+NIL_KEY : key = NIL
+S : string = Hallo
+T : string = Hallo!
+U : string = hallo

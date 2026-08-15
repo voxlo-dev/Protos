@@ -1,0 +1,25 @@
+// Ein if-Zweig, der Arithmetik enthaelt, klobbert ACC als Scratch. Der Schleifen-
+// Key des if muss davon entkoppelt sein (RUNIF, ADR 0046) — sonst waere die
+// Bedingung nach dem Rumpf wieder != 0 und die Ein-Iterations-Schleife liefe ewig.
+a = 5
+if 1 then _macro
+    a = a + 1
+_end else _macro
+    a = 99
+_end
+_print a
+b = 0
+if b then _macro
+    a = 1000
+_end else _macro
+    a = a * 2
+_end
+_print a
+// auch verschachtelt: RUNIF/RUNELSE sind nach jedem if wieder 0
+if a > 10 then _macro
+    if a > 11 then _macro
+        a = a + 100
+    _end
+    a = a + 1
+_end
+_print a

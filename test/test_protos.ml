@@ -3,7 +3,8 @@ open Types
 
 (* --- helpers --------------------------------------------------------------- *)
 
-let tok_str = function
+let tok_str (t : tok) =
+  match t.k with
   | TNum (Int i) -> string_of_int i
   | TNum (Flt f) -> Printf.sprintf "%g" f
   | TWord w -> w
@@ -35,10 +36,36 @@ let t_newline_tokens () =
 let t_comment_stripped () =
   Alcotest.(check (list string)) "comment to EOL dropped, newline kept"
     [ "a"; "\\n"; "b" ]
-    (toks_str (Lex.tokenize "a ; a comment here\nb"))
+    (toks_str (Lex.tokenize "a // a comment here\nb"))
 
 let t_bad_number () =
   expect_lex (fun () -> Lex.tokenize "3.4.5")
+
+(* --- lex: source spans (ADR 0043) ------------------------------------------ *)
+
+(* one "sep|raw" string per token, so a whole stream's spans read in a single assertion *)
+let spans s = Array.to_list (Lex.tokenize s) |> List.map (fun t -> t.sep ^ "|" ^ t.raw)
+let reconstruct s = Array.to_list (Lex.tokenize s) |> List.map (fun t -> t.sep ^ t.raw)
+                    |> String.concat ""
+
+let t_span_simple () =
+  Alcotest.(check (list string)) "sep = the whitespace run before the token, raw = its text"
+    [ "|a"; "   |b"; " |\n"; "|c" ] (spans "a   b \nc");
+  Alcotest.(check string) "Σ (sep ^ raw) is the source again" "a   b \nc" (reconstruct "a   b \nc")
+
+let t_span_number_raw () =
+  Alcotest.(check (list string)) "raw keeps the literal's text"
+    [ "1.50"; "1.5" ] (Array.to_list (Lex.tokenize "1.50 1.5") |> List.map (fun t -> t.raw));
+  Alcotest.(check (list string)) "…while both classify to the same Flt"
+    [ "1.5"; "1.5" ] (toks_str (Lex.tokenize "1.50 1.5"))
+
+let t_span_after_comment () =
+  Alcotest.(check (list string)) "sep after a // comment is whitespace only, never comment text"
+    [ "|a"; "|\n"; "  |b" ] (spans "a // a comment here\n  b")
+
+let t_span_leading_ws () =
+  let t = (Lex.tokenize "\t  a").(0) in
+  Alcotest.(check string) "the first token carries the source's leading whitespace" "\t  " t.sep
 
 (* --- lex: segmentation ----------------------------------------------------- *)
 
@@ -100,6 +127,10 @@ let lex_suite =
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
   ; Alcotest.test_case "comment stripped" `Quick t_comment_stripped
   ; Alcotest.test_case "bad number" `Quick t_bad_number
+  ; Alcotest.test_case "span: sep and raw per token" `Quick t_span_simple
+  ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
+  ; Alcotest.test_case "span: sep across a // comment" `Quick t_span_after_comment
+  ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
   ; Alcotest.test_case "core arity" `Quick t_core_arity
   ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
   ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg
@@ -179,7 +210,8 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
-  | NBuild (toks, _, _) -> (match toks with TWord w :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
+  | NBuild (toks, _, _) ->
+      (match toks with { k = TWord w; _ } :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
 
 and bnode_str = function
   | BVal (_, n) -> node_str n
@@ -232,17 +264,20 @@ let t_inline_guard () =
 
 (* dispatch *)
 let op_str = function
-  | Store -> "_store" | Delete -> "_delete" | Add -> "_add" | Addf -> "_addf"
-  | Sub -> "_sub" | Subf -> "_subf" | Mul -> "_mul" | Mulf -> "_mulf" | Div -> "_div"
-  | Divf -> "_divf" | Mod -> "_mod" | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Store -> "_store" | Delete -> "_delete" | Add -> "_add"
+  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
+  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
 
-let arg_str = function
+let rec arg_str = function
   | AName k -> k
   | ADeref k -> "*" ^ k
   | ALit (Int i) -> string_of_int i
   | ALit (Flt f) -> Printf.sprintf "%g" f
   | AMacro (toks, _, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
+  | ACast (ToFloat, a) -> "f(" ^ arg_str a ^ ")"
+  | ACast (ToInt, a) -> "i(" ^ arg_str a ^ ")"
 
 let ustr = function
   | UCore { op; args } -> "core:" ^ op_str op ^ ":" ^ String.concat "," (List.map arg_str args)
@@ -301,7 +336,7 @@ let val_str = function
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
   | Macro m -> Printf.sprintf "macro#%d" m.id
-  | VList vs -> Printf.sprintf "list[%d]" (List.length vs)
+  | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
 let eb s = Build.eval_build (Array.to_list (Lex.tokenize s))
 let fresh () = Build.reset (); Grammar.current := Grammar.empty
@@ -334,8 +369,8 @@ let t_body_id_increments () =
 
 let t_nt_snapshot_and_install () =
   fresh ();
-  ignore (eb "_store ACC 0");
-  ignore (eb "_store OP 0");
+  ignore (eb "_type ACC value");
+  ignore (eb "_type OP value");
   ignore (eb "ADD_M = _macro _add ACC OP _end");
   let before = !Grammar.current in
   ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end ADD_M");
@@ -351,8 +386,8 @@ let t_nt_undefined () = fresh (); expect_build (fun () -> eb "_nt UNDEF")
 
 let t_capture_grammar () =
   fresh ();
-  ignore (eb "_store ACC 0");
-  ignore (eb "_store OP 0");
+  ignore (eb "_type ACC value");
+  ignore (eb "_type OP value");
   ignore (eb "M1 = _macro _add ACC OP _end");
   ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end M1");
   ignore (eb "M2 = _macro _add ACC OP _end");
@@ -363,8 +398,8 @@ let t_capture_grammar () =
 (* build_pattern parses an `_opt [ … ]` sub-pattern into a POpt pelem. *)
 let install_opt_rule () =
   fresh ();
-  ignore (eb "_store A 0");
-  ignore (eb "_store B 0");
+  ignore (eb "_type A value");
+  ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M")
 
@@ -378,8 +413,8 @@ let t_opt_build () =
 
 let t_opt_gating () =
   fresh ();
-  ignore (eb "_store A 0");
-  ignore (eb "_store B 0");
+  ignore (eb "_type A value");
+  ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
   (* _opt must be terminal-led — a slot-led sub-pattern is a BuildError *)
   expect_build (fun () -> eb "_expr 10 _pattern _t mark _nt A _opt _nt B _end _end NOOP_M")
@@ -387,7 +422,7 @@ let t_opt_gating () =
 (* build_pattern parses a `_rep _ntcollect … _end` into a PRep with a collect slot. *)
 let t_rep_build () =
   fresh ();
-  ignore (eb "_store E 0");
+  ignore (eb "_type E listof value");
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M");
   match Grammar.find_nud !Grammar.current "[" with
@@ -398,7 +433,7 @@ let t_rep_build () =
   | [] -> Alcotest.fail "[ rule not installed"
 
 let t_rep_gating () =
-  let setup () = fresh (); ignore (eb "_store E 0"); ignore (eb "NOOP_M = _macro _end") in
+  let setup () = fresh (); ignore (eb "_type E listof value"); ignore (eb "NOOP_M = _macro _end") in
   (* _ntcollect outside _rep *)
   setup ();
   expect_build (fun () -> eb "_expr 90 _pattern _t x _ntcollect E _end NOOP_M");
@@ -418,7 +453,7 @@ let t_rep_gating () =
 (* `_ntdefer` forces the slot to TMacro regardless of the key's dict type, and marks it deferred. *)
 let t_ntdefer_build () =
   fresh ();
-  ignore (eb "_store D 0"); (* value-typed key: the slot type must still come out TMacro *)
+  ignore (eb "_type D value"); (* value-typed key: the slot type must still come out TMacro *)
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
@@ -428,7 +463,7 @@ let t_ntdefer_build () =
   | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
 
 let t_ntdefer_gating () =
-  let setup () = fresh (); ignore (eb "_store D 0"); ignore (eb "NOOP_M = _macro _end") in
+  let setup () = fresh (); ignore (eb "_type D value"); ignore (eb "NOOP_M = _macro _end") in
   (* a led rule's lead slot is parsed before the rule is known — its extent is unrecoverable *)
   setup ();
   expect_build (fun () -> eb "_expr 30 _pattern _ntdefer D _t zz _end NOOP_M");
@@ -436,8 +471,73 @@ let t_ntdefer_gating () =
   setup ();
   expect_build (fun () -> eb "_expr 30 _pattern _t qq _rep _ntdefer D _end _t ww _end NOOP_M")
 
+(* --- _type: declaration registry (ADR 0040) -------------------------------- *)
+
+let decl_of k = Hashtbl.find_opt Build.types k
+
+let t_type_declare () =
+  fresh ();
+  ignore (eb "_type X value");
+  ignore (eb "_type L listof listof value");
+  ignore (eb "_type S string");
+  ignore (eb "_type C char");
+  Alcotest.(check bool) "leaf type" true (decl_of "X" = Some TValue);
+  Alcotest.(check bool) "nested listof is right-recursive" true
+    (decl_of "L" = Some (TSeq (TSeq TValue)));
+  Alcotest.(check bool) "string is sugar for listof char" true (decl_of "S" = Some (TSeq TChar));
+  Alcotest.(check bool) "char is a leaf" true (decl_of "C" = Some TChar);
+  Alcotest.(check bool) "a declaration writes no dict entry" true
+    (Hashtbl.find_opt Build.mem "X" = None)
+
+let t_type_declare_once () =
+  fresh ();
+  ignore (eb "_type X value");
+  (* the same type twice is still an error: last-write-wins on types is gone *)
+  expect_build (fun () -> eb "_type X value");
+  expect_build (fun () -> eb "_type X key");
+  Alcotest.(check bool) "the first declaration stands" true (decl_of "X" = Some TValue)
+
+let t_type_unknown () =
+  fresh ();
+  expect_build (fun () -> eb "_type X listofvalue");
+  expect_build (fun () -> eb "_type X listof");
+  Alcotest.(check bool) "a failed declaration registers nothing" true (decl_of "X" = None)
+
+(* The declaration wins over whatever the key currently holds — that decoupling is the whole
+   point: no dummy preload, and a key's slot type cannot drift with its value. *)
+let t_nt_from_declaration () =
+  fresh ();
+  ignore (eb "_type S macro");
+  ignore (eb "_store S 0");   (* dict says value; the declaration still says macro *)
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_expr 30 _pattern _t hold _nt S _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "hold" with
+  | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
+      Alcotest.(check bool) "slot type comes from _type, not from mem" true (s.typ = TMacro)
+  | _ -> Alcotest.fail "hold rule not installed"
+
+let t_ntcollect_needs_a_sequence () =
+  fresh ();
+  ignore (eb "_type P value");
+  ignore (eb "_type Q listof value");
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect P _end _t ] _end NOOP_M");
+  ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect Q _end _t ] _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "[" with
+  | { pattern; _ } :: _ -> (
+      match List.find_opt (function PRep _ -> true | _ -> false) pattern with
+      | Some (PRep [ PSlot s ]) ->
+          Alcotest.(check bool) "a collect slot carries the ELEMENT type" true (s.typ = TValue)
+      | _ -> Alcotest.fail "expected a PRep with one collect slot")
+  | [] -> Alcotest.fail "[ rule not installed"
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
+  ; Alcotest.test_case "_nt reads the declaration" `Quick t_nt_from_declaration
+  ; Alcotest.test_case "_ntcollect needs a sequence type" `Quick t_ntcollect_needs_a_sequence
+  ; Alcotest.test_case "_type declares" `Quick t_type_declare
+  ; Alcotest.test_case "_type is declare-once" `Quick t_type_declare_once
+  ; Alcotest.test_case "_type rejects a non-type" `Quick t_type_unknown
   ; Alcotest.test_case "macro value" `Quick t_build_macro
   ; Alcotest.test_case "body id increments" `Quick t_body_id_increments
   ; Alcotest.test_case "nt snapshot + install" `Quick t_nt_snapshot_and_install
@@ -453,8 +553,8 @@ let build_suite =
 
 (* --- frame: stack, depth limit ---------------------------------------------- *)
 
-let mk_frame fid : frame =
-  { fid; body = { units = [||] }; result = Nil }
+let mk_frame ?(dline = 0) fid : frame =
+  { fid; body = { units = [||] }; dline; result = Nil }
 
 let expect_run f = try ignore (f ()); Alcotest.fail "expected RunError" with RunError _ -> ()
 
@@ -487,10 +587,10 @@ let frame_suite =
 
 let mini_prelude =
   String.concat "\n"
-    [ "_store ACC 0"
-    ; "_store OP 0"
-    ; "_store VAR NIL_KEY"
-    ; "_store VAL NIL"
+    [ "_type ACC value"
+    ; "_type OP value"
+    ; "_type VAR key"
+    ; "_type VAL nil"
     ; "ADD_M = _macro _add ACC OP _end"
     ; "MUL_M = _macro _mul ACC OP _end"
     ; "ASSIGN_M = _macro _store _get VAR VAL VAL _end"
@@ -519,13 +619,33 @@ let t_coerce () =
 
 let t_coerce_list () =
   Eval.reset ();
-  let l = VList [ Val (Int 1); Val (Int 2) ] in
+  let l = Types.seq_of_list TValue [ Val (Int 1); Val (Int 2) ] in
   Eval.store "L" l;
-  Alcotest.(check string) "TList keeps a raw VList" "list[2]" (val_str (Eval.coerce TList l));
-  Alcotest.(check string) "TList derefs a TList-tagged key" "list[2]" (val_str (Eval.coerce TList (Key "L")));
-  Alcotest.(check bool) "tag_ok: TList accepts a VList" true (Eval.tag_ok TList l);
-  Alcotest.(check bool) "tag_ok: TList rejects a value" false (Eval.tag_ok TList (Val (Int 1)));
-  expect_run (fun () -> Eval.coerce TList (Val (Int 5)))
+  Alcotest.(check string) "TSeq keeps a raw sequence" "list[2]" (val_str (Eval.coerce (TSeq TValue) l));
+  Alcotest.(check string) "TSeq derefs a sequence-tagged key" "list[2]"
+    (val_str (Eval.coerce (TSeq TValue) (Key "L")));
+  Alcotest.(check bool) "tag_ok: TSeq accepts a matching sequence" true (Eval.tag_ok (TSeq TValue) l);
+  Alcotest.(check bool) "tag_ok: the ELEMENT type must match too" false (Eval.tag_ok (TSeq TChar) l);
+  Alcotest.(check bool) "tag_ok: TSeq rejects a value" false (Eval.tag_ok (TSeq TValue) (Val (Int 1)));
+  expect_run (fun () -> Eval.coerce (TSeq TValue) (Val (Int 5)))
+
+(* Nesting must round-trip through the tag; the element type is part of the value's identity. *)
+let t_ttag_parametric () =
+  Alcotest.(check string) "flat" "seq(value)" (Oracle.ttag_str (TSeq TValue));
+  Alcotest.(check string) "nested" "seq(seq(value))" (Oracle.ttag_str (TSeq (TSeq TValue)));
+  (* the char case gets its surface name back, so a dump round-trips through `_type … string` *)
+  Alcotest.(check string) "string is the char case" "string" (Oracle.ttag_str (TSeq TChar));
+  Alcotest.(check bool) "distinct element types are distinct tags" false
+    (TSeq TValue = TSeq TChar)
+
+let t_coerce_char () =
+  Eval.reset ();
+  Eval.store "c" (Val (Int 65));
+  Eval.store "f" (Val (Flt 1.5));
+  Alcotest.(check string) "TChar derefs a key to its codepoint" "int:65"
+    (val_str (Eval.coerce TChar (Key "c")));
+  Alcotest.(check bool) "tag_ok: TChar rejects a float" false (Eval.tag_ok TChar (Val (Flt 1.5)));
+  expect_run (fun () -> Eval.coerce TChar (Key "f"))
 
 let t_assign () =
   run_src "a = 5";
@@ -570,6 +690,86 @@ let t_depth_limit () =
   let loop = "LOOP_M = _macro _exec LOOP_M _end\n_exec LOOP_M" in
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
+
+(* A nested sequence, end to end: `listof listof value` is declarable, buildable and bindable.
+   The elements go in as KEYS — the static guard (§4.2) still rejects a rule expression in a
+   non-value slot, so `outer[ inner[ 1 ] ]` written inline is a ParseError. *)
+let t_nested_sequence () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+    [ "_type IN listof value"
+    ; "_type OUT listof listof value"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 90 _pattern _t in[ _rep _ntcollect IN _end _t ] _end NOOP_M"
+    ; "_expr 90 _pattern _t out[ _rep _ntcollect OUT _end _t ] _end NOOP_M"
+    ; "in[ 1 2 ]"; "_store A IN"
+    ; "in[ 3 ]"; "_store B IN"
+    ; "out[ A B ]"; "_store N OUT"
+    ; "" ]));
+  Alcotest.(check string) "a sequence of sequences" "seq(seq(value)) = [ [ 1 2 ] [ 3 ] ]"
+    (Oracle.value_str (memv "N"));
+  Alcotest.(check bool) "and it tag-checks at the nested type" true
+    (Eval.tag_ok (TSeq (TSeq TValue)) (memv "N"));
+  Alcotest.(check bool) "one level off is a mismatch" false
+    (Eval.tag_ok (TSeq TValue) (memv "N"))
+
+(* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
+
+let run_str extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+    [ "_type CS string"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 90 _pattern _t cs[ _rep _ntcollect CS _end _t ] _end NOOP_M"
+    ; extra ]))
+
+(* Nothing about it is a special case — only the OUTPUT differs. *)
+let t_string_is_a_sequence () =
+  run_str "cs[ 72 105 ]\n_store S CS\n_store N S\n_len N\n_store C S\n_nth C 0\n_store T S\n_append T 33\n";
+  Alcotest.(check string) "_print/dump decodes to text" "string = Hi" (Oracle.value_str (memv "S"));
+  Alcotest.(check string) "_len counts characters" "int:2" (val_str (memv "N"));
+  Alcotest.(check string) "_nth yields a codepoint, not a character" "int:72" (val_str (memv "C"));
+  Alcotest.(check string) "_append grows it" "string = Hi!" (Oracle.value_str (memv "T"));
+  Alcotest.(check string) "value semantics hold here too" "string = Hi" (Oracle.value_str (memv "S"))
+
+let t_string_element_type_is_checked () =
+  (* the collect slot coerces per element against TChar, so a float is not a codepoint *)
+  expect_run (fun () -> run_str "cs[ 1.5 ]\n");
+  (* and a char sequence is not interchangeable with a value sequence *)
+  run_str "cs[ 65 ]\n_store S CS\n";
+  Alcotest.(check bool) "TSeq TValue does not accept a string" false
+    (Eval.tag_ok (TSeq TValue) (memv "S"));
+  Alcotest.(check bool) "TSeq TChar does" true (Eval.tag_ok (TSeq TChar) (memv "S"))
+
+let t_string_non_ascii () =
+  run_str "cs[ 955 ]\n_store S CS\n";
+  Alcotest.(check string) "codepoints are encoded as UTF-8, not truncated to bytes"
+    "string = \xce\xbb" (Oracle.value_str (memv "S"))
+
+(* --- numeric coercion in operand position (ADR 0035/0042) ------------------ *)
+
+(* `_div _float A 2` must land in A exactly as the removed `_divf A 2` did: the cast is
+   transparent for the store target, it only changes how the operand READS. *)
+let t_cast_float () =
+  run_src (String.concat "\n" [ "_store A 7"; "_div _float A 2"; "" ]);
+  Alcotest.(check string) "_float forces float division, in place" "flt:3.5" (val_str (memv "A"));
+  run_src (String.concat "\n" [ "_store B 7"; "_div B 2"; "" ]);
+  Alcotest.(check string) "without it, int division is unchanged" "int:3" (val_str (memv "B"))
+
+let t_cast_int_truncates_toward_zero () =
+  run_src (String.concat "\n"
+    [ "_store P 0"; "_add P 35"; "_div _float P 10"; "_store PI _int P"
+    ; "_store N 0"; "_sub N 35"; "_div _float N 10"; "_store NI _int N"; "" ]);
+  Alcotest.(check string) "3.5 ⇒ 3" "int:3" (val_str (memv "PI"));
+  Alcotest.(check string) "-3.5 ⇒ -3, not -4" "int:-3" (val_str (memv "NI"));
+  Alcotest.(check string) "the cast does not write the operand back" "flt:-3.5" (val_str (memv "N"))
+
+let t_f_opcodes_are_gone () =
+  List.iter
+    (fun src -> expect_parse (fun () -> run_src (src ^ "\n")))
+    [ "_addf A 2"; "_subf A 2"; "_mulf A 2"; "_divf A 2" ]
 
 (* --- structured loops: _whilenz/_whilelz (decisions 0024-0027) ------------- *)
 
@@ -660,8 +860,8 @@ let t_drive_persistence () =
    binding happens before activation. *)
 let opt_prelude =
   String.concat "\n"
-    [ "_store A 0"
-    ; "_store B 0"
+    [ "_type A value"
+    ; "_type B value"
     ; "NOOP_M = _macro _end"
     ; "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M"
     ; ""
@@ -686,7 +886,7 @@ let t_opt_absent () =
    space-separated element values (empty for `[ ]`). *)
 let rep_prelude =
   String.concat "\n"
-    [ "_store E 0"
+    [ "_type E listof value"
     ; "NOOP_M = _macro _end"
     ; "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M"
     ; ""
@@ -699,21 +899,21 @@ let run_rep extra =
 
 let t_rep_many () =
   run_rep "[ 1 2 3 ]";
-  Alcotest.(check string) "3 elements ⇒ VList of length 3" "list = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "3 elements ⇒ sequence of length 3" "seq(value) = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_one () =
   run_rep "[ 5 ]";
-  Alcotest.(check string) "1 element" "list = [ 5 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "1 element" "seq(value) = [ 5 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_empty () =
   run_rep "[ ]";
-  Alcotest.(check string) "0 elements ⇒ empty VList" "list = [  ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(value) = [  ]" (Oracle.value_str (memv "E"))
 
 (* Comma as an optional in-rep separator (Weg A): `_opt _t , _end` inside the rep body makes the
    comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
 let comma_prelude =
   String.concat "\n"
-    [ "_store E 0"
+    [ "_type E listof value"
     ; "NOOP_M = _macro _end"
     ; "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _end _end _t ] _end NOOP_M"
     ; ""
@@ -726,17 +926,48 @@ let run_comma extra =
 
 let t_rep_comma () =
   run_comma "[ 1 , 2 , 3 ]";
-  Alcotest.(check string) "comma-separated ⇒ VList of length 3" "list = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
+  Alcotest.(check string) "comma-separated ⇒ sequence of length 3" "seq(value) = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
   run_comma "[ 7 , 8 , ]";
-  Alcotest.(check string) "trailing comma tolerated" "list = [ 7 8 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "trailing comma tolerated" "seq(value) = [ 7 8 ]" (Oracle.value_str (memv "E"))
+
+(* --- sequence core: _len/_nth/_setnth/_append (ADR 0036-0038) -------------- *)
+
+(* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
+let run_seq extra = run_rep ("[ 10 20 30 ]\n_store S E\n" ^ extra)
+
+let t_seq_read () =
+  run_seq "_store A S\n_nth A 1\n_store N S\n_len N\n";
+  Alcotest.(check string) "_nth reads through the first operand" "int:20" (val_str (memv "A"));
+  Alcotest.(check string) "_len measures" "int:3" (val_str (memv "N"))
+
+let t_seq_len_of_scalar () =
+  run_seq "_store K 7\n_len K\n";
+  Alcotest.(check string) "a scalar has length 1, it is not an error" "int:1" (val_str (memv "K"))
+
+(* The property a pointer representation would break: the source binding must not move. *)
+let t_seq_value_semantics () =
+  run_seq "_store B S\n_setnth B 0 99\n_store C S\n_append C 40\n";
+  Alcotest.(check string) "_setnth produced a new sequence" "seq(value) = [ 99 20 30 ]"
+    (Oracle.value_str (memv "B"));
+  Alcotest.(check string) "_append produced a new sequence" "seq(value) = [ 10 20 30 40 ]"
+    (Oracle.value_str (memv "C"));
+  Alcotest.(check string) "and the original is untouched by both" "seq(value) = [ 10 20 30 ]"
+    (Oracle.value_str (memv "S"))
+
+let t_seq_bounds () =
+  expect_run (fun () -> run_seq "_store A S\n_nth A 3\n");
+  expect_run (fun () -> run_seq "_store A S\n_nth A -1\n");
+  (* _append is the only way to grow: _setnth past the end is an error, not an extension *)
+  expect_run (fun () -> run_seq "_store B S\n_setnth B 3 99\n");
+  expect_run (fun () -> run_seq "_store K 7\n_nth K 0\n")
 
 (* `_ntdefer` at eval level: the slot binds a *macro* built from the consumed slice rather than
    the slice's value, so the rule body decides whether to run it. `lazily X` never touches X;
    `eagerly X` (plain `_nt`) does — and blows up on an undefined key, which is the contrast. *)
 let defer_prelude =
   String.concat "\n"
-    [ "_store D 0"
-    ; "_store V 0"
+    [ "_type D value"
+    ; "_type V value"
     ; "NOOP_M = _macro _end"
     ; "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M"
     ; "_expr 30 _pattern _t eagerly _nt V _end NOOP_M"
@@ -756,10 +987,13 @@ let t_defer_binds_macro () =
 
 (* The trailing " in top-level" is the §10 frame-chain context (ADR 0032). It is *only* the top
    level here: slot binding resolves before the rule macro is activated (§6.3), so no macro frame
-   is on the stack yet. [t_error_context_chain] covers the nested case. *)
+   is on the stack yet. [t_error_context_chain] covers the nested case. The "(line N)" between the
+   two is the source line of the failing unit (ADR 0048); N is derived from [defer_prelude] rather
+   than written out, so growing the fixture does not break this. *)
 let t_defer_not_evaluated () =
+  let n = 1 + List.length (String.split_on_char '\n' defer_prelude) - 1 in
   Alcotest.check_raises "a strict slot derefs (and fails) where a deferred one does not"
-    (RunError "UNDEFINED_KEY: undefined key in top-level")
+    (RunError (Printf.sprintf "UNDEFINED_KEY: undefined key (line %d) in top-level" n))
     (fun () -> run_defer "eagerly UNDEFINED_KEY")
 
 (* An explicit inline `_macro … _end` passes through a deferred slot untouched (no double wrap),
@@ -768,18 +1002,18 @@ let t_defer_explicit_macro_passthrough () =
   run_defer "lazily _macro 42 _end";
   match memv "D" with
   | Macro m -> Alcotest.(check string) "no extra _macro wrapper" "num" (
-      match m.toks with [ TNum _ ] -> "num" | _ -> "wrapped")
+      match m.toks with [ { k = TNum _; _ } ] -> "num" | _ -> "wrapped")
   | v -> Alcotest.fail ("expected a macro, got " ^ val_str v)
 
 (* Inline `_macro` (P4): a bootstrap with `=` installed, so `M = _macro …` reaches the Pratt
    parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
 let inline_prelude =
   String.concat "\n"
-    [ "_store VAR NIL_KEY"
-    ; "_store VAL NIL"
+    [ "_type VAR key"
+    ; "_type VAL nil"
     ; "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
     ; "_exprright 0 _pattern _nt VAR _t = _nt VAL _end ASSIGN_M"
-    ; "_store ACC 0"
+    ; "_type ACC value"
     ; ""
     ]
 
@@ -821,7 +1055,7 @@ let t_inline_cap_is_parse_time () =
   let src =
     String.concat "\n"
       [ "NOOP_M = _macro _end"
-      ; "_store SLOT NOOP_M" (* macro-typed, so `_nt SLOT` snapshots TMacro *)
+      ; "_type SLOT macro" (* so `_nt SLOT` binds a macro *)
       ; "_expr 95 _pattern _t hold _nt SLOT _end NOOP_M"
       ; "OUTER = _macro"
       ; "_expr 30 _pattern _t zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
@@ -855,11 +1089,62 @@ let t_error_context_chain () =
   let count_macros =
     String.split_on_char '#' msg |> List.length |> fun n -> n - 1
   in
+  (* line 3 is `_exec OUTER` — the top-level unit that failed, not the line inside INNER's body:
+     a lazily-parsed body reports its activation site (ADR 0048). *)
   Alcotest.(check bool) "keeps the original message" true
-    (String.length msg > 0 && String.starts_with ~prefix:"MISSING: undefined key in " msg);
+    (String.length msg > 0
+     && String.starts_with ~prefix:"MISSING: undefined key (line 3) in " msg);
   Alcotest.(check int) "both activation frames are named" 2 count_macros;
   Alcotest.(check bool) "top level is the outermost link" true
-    (String.ends_with ~suffix:"<- top-level" msg)
+    (String.ends_with ~suffix:"<- top-level" msg);
+  (* ADR 0050: each link also names the line its body was WRITTEN on — INNER on line 1, OUTER on
+     line 2, innermost first. The ids stay unasserted (allocation order), the lines do not. *)
+  Alcotest.(check bool) "each macro names its definition line" true
+    (String.length msg > 0
+     && (let has s =
+           let n = String.length msg and k = String.length s in
+           let rec go i = i + k <= n && (String.sub msg i k = s || go (i + 1)) in
+           go 0
+         in
+         has "(line 1) <- " && has "(line 2) <- top-level"))
+
+(* ADR 0048/0049: a ParseError names the offending token and the line the token was lexed on —
+   which for a lazily-parsed macro body is the line INSIDE the body (3), not the activation site
+   (6). Without the note, that line looks like it contradicts the unit the caller sees. *)
+let t_parse_error_points_into_lazy_body () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let src =
+    String.concat "\n"
+      [ "BAD = _macro"; "  _store a 1"; "  _notacoreop a"; "  a"; "_end"; "_exec BAD"; "" ]
+  in
+  let msg =
+    try Eval.run_toplevel (Lex.tokenize src); "no error was raised" with ParseError m -> m
+  in
+  Alcotest.(check string) "names the token, its true line, and the lazy parse"
+    "trailing token \"a\" (line 3) after expression unit \
+     — in a macro body, parsed here on first activation"
+    msg
+
+(* The unit-level line is a *fallback*: it is appended only when the message carries no better
+   position of its own, so a token-precise error never gains a second, coarser one. *)
+let t_error_line_not_doubled () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let msg =
+    try Eval.run_toplevel (Lex.tokenize "_store a 1\na b c\n"); "" with ParseError m -> m
+  in
+  let count_lines =
+    let n = String.length msg and p = "(line " in
+    let k = String.length p in
+    let rec cnt i acc =
+      if i + k > n then acc else cnt (i + 1) (if String.sub msg i k = p then acc + 1 else acc)
+    in
+    cnt 0 0
+  in
+  Alcotest.(check int) "exactly one position in the message" 1 count_lines
 
 (* _exec on a Nil-valued key is a no-op (ADR 0015): no error, execution continues. This is what
    lets a single if-rule `_exec` an absent (_opt → Nil) else-branch unconditionally. *)
@@ -868,9 +1153,170 @@ let t_exec_nil_noop () =
   Alcotest.(check string) "_exec Nil does nothing and does not abort the run"
     "int:1" (val_str (memv "DONE"))
 
+(* --- _quote: string literals out of the grammar (ADR 0044) ------------------ *)
+
+let quote_prelude =
+  String.concat "\n"
+    [ "_type STR string"
+    ; "NOOP_M = _macro _end"
+    ; "_expr 95 _pattern _quote _t \" _nt STR _t \" _end _end NOOP_M"
+    ; ""
+    ]
+
+let run_quote extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (quote_prelude ^ extra))
+
+(* the literal's text, straight out of the dump — [Oracle.char_seq_text] is the encode direction *)
+let quoted src =
+  run_quote src;
+  match memv "STR" with
+  | VSeq (TChar, s) -> Oracle.char_seq_text s
+  | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
+
+(* The content rule: Σ (sep ^ raw) over the inner tokens + the closing delimiter's sep, then AT
+   MOST one whitespace character off each end. "At most" is what makes `" "` the empty string. *)
+let t_quote_whitespace () =
+  Alcotest.(check string) "inner double space survives" "a  b" (quoted "\" a  b \"");
+  Alcotest.(check string) "one edge space survives on each side" " a " (quoted "\"  a  \"");
+  Alcotest.(check string) "a lone space serves both ends ⇒ empty" "" (quoted "\" \"")
+
+(* The point of [raw] (ADR 0043): `1.50` and `1.5` are the same Flt but different source text. *)
+let t_quote_raw_number () =
+  Alcotest.(check string) "a float-looking token keeps its source text" "1.50" (quoted "\" 1.50 \"")
+
+let t_quote_non_ascii () =
+  Alcotest.(check string) "UTF-8 survives the codepoint round trip" "\xce\xbb" (quoted "\" \xce\xbb \"");
+  run_quote "\" \xce\xbb \"";
+  match memv "STR" with
+  | VSeq (TChar, s) ->
+      Alcotest.(check int) "decoded per codepoint, not per byte" 1 s.len;
+      Alcotest.(check string) "U+03BB" "int:955" (val_str (IntMap.find 0 s.elems))
+  | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
+
+let t_quote_key_must_be_string () =
+  fresh ();
+  ignore (eb "_type V value");
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () -> eb "_expr 95 _pattern _quote _t \" _nt V _t \" _end _end NOOP_M")
+
+(* v1: no nesting — walk_rep expects a flat body, walk_opt a PTerm-led sub-pattern. *)
+let t_quote_not_inside_rep () =
+  fresh ();
+  ignore (eb "_type STR string");
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () ->
+      eb "_expr 90 _pattern _t [ _rep _quote _t \" _nt STR _t \" _end _end _t ] _end NOOP_M")
+
+let t_quote_unterminated () =
+  expect_parse (fun () -> run_quote "\" a b")
+
+let quote_suite =
+  [ Alcotest.test_case "content rule: at most one edge space" `Quick t_quote_whitespace
+  ; Alcotest.test_case "raw text beats the parsed number" `Quick t_quote_raw_number
+  ; Alcotest.test_case "non-ASCII survives" `Quick t_quote_non_ascii
+  ; Alcotest.test_case "slot key must be declared string" `Quick t_quote_key_must_be_string
+  ; Alcotest.test_case "_quote inside _rep is a BuildError" `Quick t_quote_not_inside_rep
+  ; Alcotest.test_case "missing closing delimiter is a ParseError" `Quick t_quote_unterminated
+  ]
+
+(* --- the real prelude: string literals and `/* … */` are RULES ---------------
+   Everything above runs on a mini prelude; these two run on prelude/prelude.prs itself,
+   because the claim under test is about that file — the quote and comment delimiters reach
+   the language entirely through `_quote`, with no interpreter support at all. *)
+
+let real_prelude =
+  let ic = open_in_bin "../prelude/prelude.prs" in
+  let s = really_input_string ic (in_channel_length ic) in
+  close_in ic; s
+
+let run_prelude extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (real_prelude ^ "\n" ^ extra))
+
+let t_prelude_string_literal () =
+  run_prelude "s = \" Hallo Welt \"\nprint s\n";
+  (match memv "s" with
+   | VSeq (TChar, sq) ->
+       Alcotest.(check string) "the literal round-trips through the prelude rule"
+         "Hallo Welt" (Oracle.char_seq_text sq)
+   | v -> Alcotest.failf "s is not a string (%s)" (val_str v));
+  Alcotest.(check string) "…and through the prelude's own print rule"
+    "Hallo Welt" (Oracle.dump_trace ())
+
+(* `nop`'s body is empty, so the comment reduces to Nil — and reduces to nothing else:
+   the surrounding program is untouched. *)
+let t_prelude_block_comment () =
+  run_prelude "a = 1\n/* eine ganze Zeile */\nk = /* als Operand */\nb = a + 1\nprint b\n";
+  Alcotest.(check string) "a comment expression is nil" "nil" (val_str (memv "k"));
+  Alcotest.(check string) "the code around it is unaffected" "int:2" (val_str (memv "b"));
+  Alcotest.(check string) "and it prints nothing of its own" "2" (Oracle.dump_trace ())
+
+(* `[ … ]` is an expression WITH a value: LIST_M reduces to LIST, the way IDENT_M reduces to
+   ACC. Until this sprint its body was empty — a leftover from `patterns-inline`, where the
+   sequence was still inert (ADR 0013) and a result value bought nothing. *)
+let t_prelude_list_literal_is_a_value () =
+  run_prelude "L = [ 1 2 3 ]\nn = 0\nfor w in [ 4 5 ] do _macro\n  n = n + w\n_end\n";
+  (match memv "L" with
+   | VSeq (TValue, s) -> Alcotest.(check int) "the literal bound directly" 3 s.len
+   | v -> Alcotest.failf "the literal did not bind a sequence (%s)" (val_str v));
+  Alcotest.(check string) "…and works straight as an iteration source" "int:9" (val_str (memv "n"))
+
+(* `for … in … do` is a prelude RULE: `_whilenz` + `_len` + `_nth`, no opcode of its own. *)
+let t_prelude_for_over_list () =
+  run_prelude
+    "L = [ 10 20 30 40 ]\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
+  Alcotest.(check string) "the loop sums the sequence" "int:100" (val_str (memv "sum"));
+  Alcotest.(check string) "the loop variable holds the last element" "int:40" (val_str (memv "x"));
+  (match memv "L" with
+   | VSeq (_, s) ->
+       Alcotest.(check (list string)) "the sequence itself is untouched"
+         [ "int:10"; "int:20"; "int:30"; "int:40" ]
+         (List.map val_str (List.init s.len (fun i -> Types.IntMap.find i s.elems)))
+   | v -> Alcotest.failf "L is not a sequence (%s)" (val_str v));
+  Alcotest.(check string) "…and only the sum is printed" "100" (Oracle.dump_trace ())
+
+(* ADR 0039's payoff: a string is the char case of a sequence, so the SAME rule iterates it. *)
+let t_prelude_for_over_string () =
+  run_prelude "n = 0\nfor c in \" Hallo \" do _macro\n  n = n + c\n_end\nprint n\n";
+  Alcotest.(check string) "codepoints are ordinary values" "int:496" (val_str (memv "n"));
+  Alcotest.(check string) "last codepoint bound" "int:111" (val_str (memv "c"))
+
+(* An empty sequence runs zero iterations — `_whilenz` tests before the body. *)
+let t_prelude_for_empty () =
+  run_prelude "E = [ ]\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
+  Alcotest.(check string) "zero iterations" "int:0" (val_str (memv "n"))
+
+(* A scalar has length 1 (ADR 0038), so one iteration starts and `_nth` then rejects it.
+   Documented limit, deliberately not caught. *)
+let t_prelude_for_scalar () =
+  (* the frame chain (ADR 0032) carries prelude macro ids, so only the reason is asserted *)
+  match (try run_prelude "for x in 5 do _macro\n  print x\n_end\n"; None
+         with RunError m -> Some m) with
+  | Some m ->
+      let head = "expected a sequence" in
+      Alcotest.(check bool) "for over a scalar dies at _nth" true
+        (String.length m >= String.length head
+         && String.sub m 0 (String.length head) = head)
+  | None -> Alcotest.fail "for over a scalar should have raised"
+
+let prelude_suite =
+  [ Alcotest.test_case "string literal through the prelude" `Quick t_prelude_string_literal
+  ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_prelude_block_comment
+  ; Alcotest.test_case "a list literal is an expression with a value" `Quick t_prelude_list_literal_is_a_value
+  ; Alcotest.test_case "for sums a sequence" `Quick t_prelude_for_over_list
+  ; Alcotest.test_case "the same for iterates a string" `Quick t_prelude_for_over_string
+  ; Alcotest.test_case "for over an empty sequence" `Quick t_prelude_for_empty
+  ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_prelude_for_scalar
+  ]
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
-  ; Alcotest.test_case "coerce/tag list (TList)" `Quick t_coerce_list
+  ; Alcotest.test_case "coerce/tag sequence (TSeq)" `Quick t_coerce_list
+  ; Alcotest.test_case "ttag is parametric" `Quick t_ttag_parametric
+  ; Alcotest.test_case "coerce/tag codepoint (TChar)" `Quick t_coerce_char
   ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
   ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
   ; Alcotest.test_case "rep collects N elements" `Quick t_rep_many
@@ -885,9 +1331,23 @@ let eval_suite =
   ; Alcotest.test_case "inline macro cap is parse-time, not build-time" `Quick t_inline_cap_is_parse_time
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
   ; Alcotest.test_case "RunError names the frame chain" `Quick t_error_context_chain
+  ; Alcotest.test_case "ParseError points into a lazy macro body" `Quick
+      t_parse_error_points_into_lazy_body
+  ; Alcotest.test_case "error carries exactly one position" `Quick t_error_line_not_doubled
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
+  ; Alcotest.test_case "sequence: _nth/_len" `Quick t_seq_read
+  ; Alcotest.test_case "sequence: _len of a scalar is 1" `Quick t_seq_len_of_scalar
+  ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
+  ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds
+  ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
+  ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence
+  ; Alcotest.test_case "string element type is enforced" `Quick t_string_element_type_is_checked
+  ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii
+  ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
+  ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero
+  ; Alcotest.test_case "the f-opcodes are gone" `Quick t_f_opcodes_are_gone
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
   ; Alcotest.test_case "recursion via one-shot _whilenz" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
@@ -930,14 +1390,16 @@ let t_dict_macro () =
 
 let t_dict_list () =
   Eval.reset ();
-  Eval.store "L" (VList [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
-  Eval.store "E" (VList []);
-  Alcotest.(check string) "list prints elements bare; empty list is [ ]"
-    "E : list = [  ]\nL : list = [ 1 2 3 ]"
+  Eval.store "L" (Types.seq_of_list TValue [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
+  Eval.store "E" (Types.seq_of_list TValue []);
+  (* the element type is part of the dump: an empty sequence still says what it holds *)
+  Alcotest.(check string) "sequence prints elements bare, tagged with its element type"
+    "E : seq(value) = [  ]\nL : seq(value) = [ 1 2 3 ]"
     (Oracle.dump_dict ());
-  (* part-1 "comparability": two structurally-equal lists produce identical dumps *)
+  (* part-1 "comparability": two structurally-equal sequences produce identical dumps *)
   Alcotest.(check bool) "structural equality ⇒ identical repr" true
-    (Oracle.value_str (VList [ Val (Int 1); Nil ]) = Oracle.value_str (VList [ Val (Int 1); Nil ]))
+    (Oracle.value_str (Types.seq_of_list TNil [ Val (Int 1); Nil ])
+     = Oracle.value_str (Types.seq_of_list TNil [ Val (Int 1); Nil ]))
 
 let t_trace_order () =
   run_src countdown_whilenz;
@@ -969,5 +1431,7 @@ let () =
     ; ("build", build_suite)
     ; ("frame", frame_suite)
     ; ("eval", eval_suite)
+    ; ("quote", quote_suite)
+    ; ("prelude", prelude_suite)
     ; ("oracle", oracle_suite)
     ]

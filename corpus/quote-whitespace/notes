@@ -1,0 +1,20 @@
+Herkunft: Spec 2 (`artefacts/sequences-types/spec_quote-prelude.md`, §2, Tabelle der
+Inhaltsregel), Paket 2.
+
+Der Fall nagelt die drei Whitespace-Faelle fest, an denen die Regel total wird:
+
+| Quelle    | roher Zwischenraum | Ergebnis |
+| --- | --- | --- |
+| `" a  b "` | `␣a␣␣b␣` | `a␣␣b` |
+| `"  a  "` | `␣␣a␣␣` | `␣a␣` |
+| `" "` | `␣` | leer |
+
+Ohne das "hoechstens" waere `" "` kein leerer String, sondern ein Fehler — deshalb steht die
+Laenge jeweils mit im Trace: nur sie unterscheidet `"a  b"` von `"a b"` im Klartext-Dump.
+
+`" 1.50 "` ist der eigentliche Grund fuer ADR 0043: der Tokenstrom haelt `1.50` als `Flt 1.5`,
+`raw` haelt den Quelltext. Ohne `raw` stuende hier `1.5` (Laenge 3 statt 4).
+
+Kein `+prelude` — die `_quote`-Regel kommt aus dem Fall selbst (Prelude erst in Paket 3).
+
+trace: a  b, 4, " a ", 3, "", 0, 1.50, 4.

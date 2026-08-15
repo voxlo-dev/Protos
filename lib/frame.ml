@@ -31,12 +31,18 @@ let pop () =
    only way a RunError can say *where* it happened — and the only reason [frame.fid] exists. *)
 let chain () = List.map (fun f -> f.fid) !stack
 
-(* The RunError context column: " in macro#7 <- macro#3 <- top-level". Empty when no frame is
-   active — the evaluator's exported helpers (e.g. [coerce]) are callable without one. Read by
+(* The RunError context column: " in macro#7 (line 12) <- macro#3 (line 4) <- top-level". The line
+   is where each body was WRITTEN, which is the thing you have to go edit — the body_id alone
+   names a runtime identity nothing in the source shows (ADR 0050). Empty when no frame is active
+   — the evaluator's exported helpers (e.g. [coerce]) are callable without one. Read by
    [Eval.drive_frame0] at the catch site, where the stack is still intact (ADR 0032). *)
 let context () =
-  match chain () with
+  match !stack with
   | [] -> ""
-  | ids ->
-      let one id = if id = 0 then "top-level" else Printf.sprintf "macro#%d" id in
-      " in " ^ String.concat " <- " (List.map one ids)
+  | frames ->
+      let one f =
+        if f.fid = 0 then "top-level"
+        else if f.dline = 0 then Printf.sprintf "macro#%d" f.fid
+        else Printf.sprintf "macro#%d (line %d)" f.fid f.dline
+      in
+      " in " ^ String.concat " <- " (List.map one frames)

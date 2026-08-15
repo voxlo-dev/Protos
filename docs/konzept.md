@@ -34,11 +34,26 @@ loop: parse nächste Unit mit aktueller Grammatik → evaluiere sofort
 
 Der Forth-Outer-Interpreter-Loop. „Compile" und „Run" verschmelzen pro Unit; eine Unit wird genau dann geparst, wenn ihre Syntax bereits definiert ist — die v2-§5.1-Eigenschaft bleibt erhalten, nur ohne Buffer dazwischen. Eine Unit kann ihren eigenen Parse nicht mehr beeinflussen: Grammatik-Mutation wirkt ab der **nächsten** Unit (parse-then-eval pro Unit).
 
-### 1.3 Token-Klassifikation (lexikalisch fix, unverändert)
+### 1.3 Token-Klassifikation — vier Schichten, nur eine davon hart
 
-Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` automatisch `value`; Vorzeichen via NEG-Regel; Kommentar `;` bis Zeilenende. Die lexikalische Schicht liegt unterhalb der Maschine und ist nicht bootstrappbar (harte Grenze, wie v2 §1.3).
+Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` automatisch `value`; Vorzeichen via NEG-Regel; Kommentar `//` bis Zeilenende (ADR 0047 — `;` gehört der Grammatik).
 
-Neu: weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert. Ein **Pre-Scan** über den Tokenstrom bestimmt die Unit-Grenzen — Newline ist Separator bei leerer `_end`-Bilanz, die Bilanz ist rein lexikalisch zählbar. Das Ergebnis ist eine reine **Sequenz**; seit ADR 0027 gibt es weder Labels noch Sprungziele, die der Scan auflösen müsste (§6.3).
+Die frühere Aussage „die lexikalische Schicht ist nicht bootstrappbar (harte Grenze)" ist zu grob und **gilt nicht mehr** (ADR 0041). Sie fasst vier trennbare Schichten zusammen, von denen genau eine unauflösbar ist:
+
+| Schicht | Was sie tut | Vorbelegtes Zeichen | Auflösbar? |
+| --- | --- | --- | --- |
+| 0 · Chunking | Quelle in Chunks schneiden | Whitespace, `//` | `//` ja (BACKLOG 8) · Whitespace **nein** |
+| 1 · Klassifikation | Chunk → Zahl oder Wort | keins (Ziffer führt) | ja (BACKLOG 12), Preis: Diagnose |
+| 2 · Segmentierung | Chunks → Units | `\n` | ja (BACKLOG 1–2) |
+| 3 · Parse | Units → Knoten | keins | entfällt — hier war nie etwas vorbelegt |
+
+Whitespace ist nicht *ein* Sonderzeichen unter anderen, sondern die Voraussetzung dafür, dass „Chunk" überhaupt existiert. Alles andere ist Altlast mit Ablaufdatum. Insbesondere ist **Literalsyntax eine Grammatikfrage**: `"…"` kommt über das Pattern-Element `_quote` (§3.4a), nicht über den Lexer — `"` steht in keiner Zeile des Tokenizers (ADR 0041, 0044).
+
+**Jedes Token trägt seinen Quelltext** (ADR 0043): seinen exakten Rohtext und den Whitespace-Lauf unmittelbar davor. Ohne das wäre `_quote` unmöglich — der Tokenizer vernichtet Whitespace, bevor irgendeine Grammatik existiert, `" a  b "` und `" a b "` wären für immer ununterscheidbar. Bewusst am Token statt als Offset in eine Quellentabelle: der REPL tokenisiert pro Eingabe und Makro-Rümpfe werden erst bei erster Aktivierung geparst (§5.2), ein Offset zeigte dann in einen weggeworfenen String. Am Token übersteht die Information jedes Herausschneiden eines Makro-Rumpfs. Nebenertrag: Fehlerpositionen überleben die Tokenisierung.
+
+Weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert.
+
+Ein **Pre-Scan** über den Tokenstrom bestimmt die Unit-Grenzen — Newline ist Separator bei leerer `_end`-Bilanz, die Bilanz ist rein lexikalisch zählbar. Das Ergebnis ist eine reine **Sequenz**; seit ADR 0027 gibt es weder Labels noch Sprungziele, die der Scan auflösen müsste (§6.3).
 
 ### 1.4 Core-Instruktionen
 
@@ -48,7 +63,13 @@ _store  <key> <any>                 key = wert
 _delete <key>                       löscht key
 
 Arithmetik (reduzierend, ergeben <value>)
-_add _addf _sub _subf _mul _mulf _div _divf _mod _and _or _xor
+_add _sub _mul _div _mod _and _or _xor
+
+Sequenz (§2, wertliefernd wie Arithmetik)
+_len    <seq>                       Länge; auf einem Skalar 1
+_nth    <seq> <i>                   Element i
+_setnth <seq> <i> <any>             neue Sequenz mit i ersetzt
+_append <seq> <any>                 neue Sequenz, ein Element länger
 
 Kontrollfluss (strukturiert, §6)
 _whilenz <key> <makro>              wiederhole makro solange key != 0
@@ -65,6 +86,10 @@ _read  <key>
 Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` (ADR 0029) — der Rumpf wird also normalerweise direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über alle Iterationen (ADR 0010).
 
 **Feste Arität** bleibt die Invariante für separatorfreie Segmentierung. Meta-Instruktionen variabler Länge (`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+
+**Arithmetik hat keine Typdimension.** Die `f`-Varianten (`_addf`/`_subf`/`_mulf`/`_divf`) gibt es nicht mehr (ADR 0035); die verbleibenden Ops promoten bei gemischt int/float. Float erzwingt der **Operand**: `_float` / `_int` sind Operandenformen wie `_get` (ADR 0042), keine Opcodes und keine Units. `_divf a b` schreibt sich `_div _float a b` — die Koerzierung ist rein, das Zurückschreiben macht wie immer die umgebende Operation. `_int` trunkiert Richtung Null.
+
+Alle wertliefernden Ops (Arithmetik wie Sequenz) schreiben ihr Ergebnis in den **ersten Operanden** zurück und liefern es — das ACC/OP-Idiom der Prelude-Regeln (§9.2). Operanden komponieren nicht (ADR 0018).
 
 **`_get <key>` — Operandenform, kein Opcode** (aus dem Prototyp übernommen): in jeder Argumentposition verwendbar, zählt als *ein* Argument (Arität gewahrt). Als Store-Ziel: ein Deref (`mem[X]` ist der Zielkey). In Wertposition: zwei Derefs (`mem[mem[X]]`). Realisiert den `key`-Pointer-Typ (§2).
 
@@ -83,14 +108,21 @@ Die v2-Unterscheidung „abstrakte Typen leben nur in `B`" entfällt ersatzlos: 
 | `nil` | aktiv | Default; steht bei `_nt` für „beliebig" |
 | `value` | aktiv | int/float; uint32-Packing bleibt Repr-Frage |
 | `key` | **aktiv** | via `_get`; bare Identifier parsen als `key`-Atom (§4.4) |
-| `list` | **aktiv (Teil 1)** | `listofvalue` (`VList`); bindbar, ganz-druckbar, strukturell vergleichbar — Bau via `_rep`/`_ntcollect` (§3.4). Konsum (`_len`/`_nth`/Iteration, surface `==`) bleibt v4 (§11) |
+| `char` | **aktiv** | ein Codepoint; wie `value`, aber auf int verengt |
+| `listof <typ>` | **aktiv** | element-typisierte Sequenz (`VSeq`), parametrisch und rekursiv: `listof listof value` ist schreibbar. Bau via `_rep`/`_ntcollect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
+| `string` | **aktiv** | kein eigener Typ, sondern **`listof char`** (ADR 0039). Dieselben vier Ops, `_nth` liefert einen int-Codepoint; nur die Ausgabe unterscheidet sich (`_print` dekodiert nach UTF-8) |
 | `struct` | zukünftig | v4 |
 | `macro` | aktiv | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
 | `pattern` | aktiv | first-class |
 | `terminal` / `nonterminal` | aktiv | first-class |
-| `lbl` | **neu** | Rumpf-Identität + Index; Ziel für computed jumps (§6.2) |
 
-Default-Belegung wie v2 (`NIL`, `NIL_LIST`).
+`lbl` ist ersatzlos entfallen — mit den Sprüngen (ADR 0027) hat der Typ kein Ziel mehr.
+
+**Der Element-Typ sitzt am Wert, nicht am Slot** (ADR 0036). Dasselbe Argument wie in §2.1: eine Angabe, die nur am `_store` hängt, überlebt weder das Ergebnis-Register noch einen Slot-Bind (§4.2). Konkret gebraucht wird sie bei `_print`, das sonst `[72 105]` nicht von `"Hi"` unterscheiden könnte — und bei der leeren Sequenz, die sonst typlos wäre.
+
+**Wertsemantik** (ADR 0037): `_setnth`/`_append` liefern eine **neue** Sequenz, die Eingabe bleibt unverändert. `a = b` teilt keinen mutierbaren Zustand; eine Referenz ist ein `key`, kein Sequenz-Verhalten. Die Repräsentation ist eine persistente Map über `0 … len-1` — Structure-Sharing macht das billig und liegt vollständig hinter den vier Ops.
+
+Typen werden **deklariert**, nicht aus Werten geraten: `_type <key> <typ>`, genau einmal pro Key (§3.3).
 
 ### 2.1 Verworfene Alternative: „alles ist ein Vektor"
 
@@ -135,9 +167,24 @@ Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unverä
 
 `_expr <prec> <pattern> <macro>` löst das Makro-Argument **zur Installationszeit** auf und legt den Wert in die Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden des Namens ändert installierte Regeln nicht; wer die Regel ändern will, installiert neu. Begründung: hielte die Regel nur den Namen, würde jede Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version deterministisch (§7.1) und das Caching (§8) bräche.
 
-### 3.3 `_nt`-Typ-Snapshot aus dem Live-Dict
+### 3.3 `_nt`-Typ aus der Deklaration (`_type`, declare-once)
 
-`_nt <key>` liest den erwarteten Typ aus dem aktuellen Dict-Typ des Keys (Vorbelegung bleibt Pflicht, §9.1). Da Interpretation inkrementell ist, ist das Dict zur Pattern-Bauzeit immer live — die `B`-Sonderbuchführung der Spec entfällt.
+`_type <key> <typ>` deklariert den Typ eines Keys — ein Meta-Head wie `_expr`, kein Opcode, mit einer eigenen Registry neben dem Dict (ADR 0040). Der Dict hält *Programm*zustand (§1.1); ein Typ ist keiner und überlebt jeden Wert, den der Key je trägt.
+
+```
+_type ACC value
+_type LIST listof value
+_type NAME string
+```
+
+`_nt <key>` liest den Slot-Typ **dort**, nicht mehr aus `mem[key]`. Damit fällt die alte Vorbelegungs-Pflicht weg (das frühere §9.1), und ein Key kann seinen Slot-Typ nicht mehr durch eine Zuweisung verlieren.
+
+Regeln:
+
+- **Genau eine Deklaration pro Key, für immer.** Ein zweites `_type` ist ein `BuildError`, auch mit identischem Typ — sonst könnte eine bereits installierte Regel ihre Bedeutung nachträglich ändern.
+- **`_nt K` ohne Deklaration ist ein `BuildError`.** Kein stiller Default.
+- Ein `_ntcollect`-Key wird mit seinem **ganzen** Typ deklariert (`listof value`); der Slot koerziert pro Element, das Ziel hält am Ende die Sequenz.
+- Typausdrücke: `nil` `value` `key` `char` `macro` `pattern` `term` `nt` · `listof <typ>` rekursiv · `string` als Zucker für `listof char`.
 
 ### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_ntcollect`)
 
@@ -151,7 +198,7 @@ hielte `[`/`]` als Oberflächen-Terminals nicht frei):
   Regeln) — eine Regel mit `_opt[ else … ]` deckt beide Formen ab.
 - **`_rep _ntcollect <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern
   wiederholt, bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_ntcollect`-Slot sammelt
-  seinen Wert über die Iterationen zu einer `listofvalue` (`VList`, 0 Iterationen → leere Liste).
+  seinen Wert über die Iterationen zu einer element-typisierten Sequenz (0 Iterationen → leere Sequenz).
   Gating: der Rumpf ist flach (kein verschachteltes `_opt`/`_rep`), braucht ≥1 Collect-Slot (jede
   Iteration muss mind. ein Token konsumieren — sonst Endlosschleife) und ein plain `_nt` ist darin
   verboten (nur `_ntcollect`). Macht Variable-Length-Konstrukte wie ein Listen-Literal
@@ -162,7 +209,53 @@ Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zwei
 variable Arität pro Regel hat (0 Kinder bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum
 statt einer festen Kindliste eine **binding**-Liste pro Slot: `BVal` (normal/present), `BNil`
 (abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect` (ein
-`_ntcollect`-Slot → `eval` bindet die coerced Elementliste als `VList`).
+`_ntcollect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
+
+### 3.4a Quotierte Slots (`_quote`) — Literalsyntax ist Grammatik
+
+Das dritte Sub-Pattern-Konstrukt, wieder `_end`-geschlossen. Es bindet **einen string-Slot** mit
+dem exakten Quelltext zwischen zwei Delimitern, die **aus der Grammatik kommen** — kein Zeichen
+ist im Interpreter vorbelegt (ADR 0041, 0044):
+
+```
+_type STR string
+STR_M = _macro STR _end
+_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+```
+
+Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, keine
+Verschachtelung, nicht innerhalb `_opt`/`_rep`, und der Slot muss `string` deklariert sein — alles
+andere ist `BuildError`. Ein `_quote` als Kopf einer led-Regel gibt es nicht; das öffnende
+Terminal wird der Head.
+
+**Inhaltsregel:** der exakte Quelltext zwischen den Delimitern, abzüglich **höchstens eines**
+Whitespace-Zeichens an jedem Ende — das ist der Trenner, der die Delimiter erst zu eigenen Tokens
+macht. „Höchstens", nicht „genau": bei `" "` bedient ein einziges Space beide Enden, und erst
+dadurch ist die Regel total.
+
+| Quelle | Ergebnis |
+| --- | --- |
+| `" a  b "` | `a␣␣b` — der doppelte Space bleibt |
+| `"  a  "` | `␣a␣` — je ein Rand-Space bleibt |
+| `" "` | der leere String |
+
+Das Ergebnis ist ein **Literal** wie eine Zahl auch, kein ausgewerteter Ausdruck — der Match
+bleibt seiteneffektfrei (§4.1).
+
+Damit ist auch der **Kommentar** eine gewöhnliche Regel, deren Makro seinen Slot wegwirft:
+
+```
+_type CMT string
+_expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end   nop
+```
+
+Zwei bewusste Grenzen. **Kein Escaping:** der Scan stoppt am ersten Schluss-Delimiter (LL(1), kein
+Backtracking), `" a " b "` endet also nach `a`. Wer ein `"` im Text braucht, definiert einen
+zweiten Delimiter-Satz (`""" … """`) — eine Prelude-Zeile; Escaping ist in dieser Sprache eine
+Grammatikfrage. **Und `_quote` reicht nur so weit wie der Segmenter die Unit gibt:** einzeilig,
+ohne `;`, und ohne die Wörter `_end`/`_macro`/`_pattern`/`_opt`/`_rep` im Text, weil die
+`_end`-Bilanz blind gezählt wird (§1.3, Ebene 2). Das ist keine Schwäche von `_quote`, sondern das
+Restprivileg der Ebenen 0 und 2 — Auflösung über BACKLOG 1–2, dann 8.
 
 ### 3.4b Aufgeschobene Slots (`_ntdefer`)
 
@@ -442,17 +535,17 @@ Gesamt **O(n + Σ Erstparses + T)** mit konstantem Overhead pro Schritt — asym
 
 Konventionen unverändert (interne Keys GROSS, Makros `X_M`, Labels `X_L`). Änderungen gegenüber v2 §8 sind markiert.
 
-### 9.1 Slot-Keys vorbelegen (Typ-Snapshot für `_nt`)
+### 9.1 Slot-Keys deklarieren
 
 ```
-_store ACC 0
-_store OP  0
-_store VAR NIL_KEY          ; NEU: key-Typ → VAR bindet roh (lvalue, §4.4)
-_store VAL NIL
-_store NEGONE _sub 0 1
+_type ACC value
+_type OP  value
+_type VAR key               ; key-Typ → VAR bindet roh (lvalue, §4.4)
+_type VAL nil
+_type LIST listof value
 ```
 
-`NIL_KEY` als key-typisierte Default-Belegung analog `NIL`/`NIL_LIST`.
+Die frühere Vorbelegung mit Dummy-Werten (`ACC = 0`, `RUNMACRO = nop`, `LIST = 0`) ist ersatzlos entfallen — sie existierte nur, damit `_nt` einen Typ zu lesen hatte (§3.3). Die Keys bekommen ihren Wert jetzt erst beim Bind.
 
 ### 9.2 Makros und Regeln
 
@@ -490,11 +583,54 @@ das unbedingte `_exec ELSEMACRO` für beide Formen sicher.
 Listen-Literal via `_rep`/`_ntcollect` (§3.4):
 
 ```
-LIST_M = _macro _end
+LIST_M = _macro LIST _end
 _expr 90 _pattern _t [ _rep _ntcollect LIST _end _t ] _end LIST_M
 ```
 
-`[ 1 2 3 ]` bindet `LIST` als `VList [1; 2; 3]`, `[ ]` als leere Liste.
+`[ 1 2 3 ]` bindet `LIST` als `listof value`, `[ ]` als leere Sequenz desselben Typs. Das Makro
+**reduziert zu `LIST`**, wie `IDENT_M` zu `ACC`: das Literal ist ein Ausdruck mit einem Wert, also
+direkt bindbar (`S = [ 1 2 3 ]`) und direkt iterierbar. Solange die Sequenz inert war (ADR 0013),
+war der Rumpf leer und das Literal deponierte nur — siehe ADR 0045 für die Korrektur und ihre
+allgemeine Lehre.
+
+**Iteration ist eine Regel, kein Konstrukt** — dieselbe Bewegung, die ADR 0026 für `if` gemacht
+hat. Eine Zählschleife aus `_whilenz` + `_len` + `_nth`, kein neuer Opcode:
+
+```
+FOR_M = _macro
+    ITIDX = 0
+    ITREM = ITSEQ
+    _len ITREM                      ; ITREM <- Länge (schreibt in den ersten Operanden, §6.1)
+    _whilenz ITREM _macro
+        ITCUR = ITSEQ
+        _nth ITCUR ITIDX
+        _store _get ITVAR ITCUR     ; ITVAR ist key-typisiert, hält also den Key (§4.4)
+        _exec ITBODY
+        ITIDX = ITIDX + 1
+        ITREM = ITREM - 1
+    _end
+_end
+_expr 100 _pattern _t for _nt ITVAR _t in _nt ITSEQ _t do _nt ITBODY _end   FOR_M
+```
+
+Weil `string` nur der char-Fall der Sequenz ist (§2), läuft **dieselbe** Regel über Text:
+`for c in " abc " do …` liefert Codepoints. Grenze: `for` schachtelt nicht — die Scratch-Keys sind
+global, wie bei `ACC`/`OP` (Hygiene ist v4).
+
+**`struct` ist Grammatik, kein Wertkonstruktor**: ein Feld ist eine Regel Name → Index über einer
+Sequenz, eine `_expr`-Zeile pro Feld und Richtung.
+
+```
+PT_X_M = _macro _nth PVAR 0 _end
+_expr 95 _pattern _nt PVAR _t .x _end            PT_X_M      ; lesen:    p .x
+SETX_M = _macro _setnth _get SVAR 0 SVAL _end
+_expr 20 _pattern _t setx _nt SVAR _t to _nt SVAL _end   SETX_M   ; schreiben: setx p to 5
+```
+
+Der Feldname steht **im Head-Terminal** (`.x`, nicht `. x`) — Regeln werden nach ihrem Head
+indiziert und ohne Backtracking angewandt (§2), bei geteiltem Head `.` schattete die jüngste
+Feldregel alle älteren. Dass `.x` ein einziges Token ist, kostet nichts: getrennt wird nur an
+Whitespace (§1.3). Lesen und Schreiben brauchen aus demselben Grund verschiedene Heads.
 
 Increment/Decrement operieren auf einem lvalue (`_nt VAR`, key-typisiert → bindet roh, §4.4).
 Pre gibt den neuen, Post den alten Wert zurück:
@@ -557,7 +693,7 @@ Kein Port des Prototyps. Tragende Strukturen:
 - **Grammatik**: persistente Map (OCaml `Map`), Versionen als Werte, Snapshot in Makro-Werten.
 - **Frames**: expliziter Stack `{body_id; body; result}` — seit ADR 0027 ohne `ip` und ohne Labeltabelle; Top-Level ist Frame 0 mit wachsender Unit-Folge.
 - **Parse-Cache**: `(Makro-Wert-Identität) → Rumpf-Parse` (Version steckt im Wert). Einen Top-Level-Cache gibt es nicht mehr — ohne Rückwärtssprünge wird keine Unit zweimal erreicht (ADR 0030).
-- **Werte-ADT**: v2-Spec §1 minus Buffer-Belange und minus `Lbl` (ADR 0027); `Macro of tok list * grammar_version`, dazu `VList`.
+- **Werte-ADT**: v2-Spec §1 minus Buffer-Belange und minus `Lbl` (ADR 0027); `Macro of tok list * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert, ADR 0036).
 - Modul-Schnitt sinngemäß wie Spec §10, `emit.ml` entfällt, dafür `frame.ml`.
 
 Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×Typ-Kombinatorik ist durch Frames und die Meta-Schicht eher gewachsen.
@@ -566,12 +702,12 @@ Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×
 
 ## 11. Offene Punkte / v4
 
-- **Listen-Konsum**: `_len`/`_nth`/`_head`/`_tail`/Iteration und surface `==` auf `listofvalue`
-  (Bau via `_rep`/`_ntcollect` ist aktiv, §3.4/§2 — Konsum ist Teil 2 desselben Sprints).
-  Parametrisierter Element-Typ, `string`.
+- **Sequenzen sind fertig.** Kern (`_len`/`_nth`/`_setnth`/`_append`), parametrischer Element-Typ,
+  `string`, die Literalsyntax via `_quote` (§3.4a) sowie Iteration und `struct` als Prelude-Regeln
+  (§9.2) sind **erledigt**. Offen bleibt allein **strukturelle Gleichheit auf der Oberfläche**:
+  `==` vergleicht heute Zahlen, nicht Sequenzen.
 - **`_struct` / PEG**: geordnete Wahl mit Backtracking; Fallstricke wie v2 §3.7 (Verdeckung, Linksrekursion, beobachtbares Backtracking — Match-Seiteneffektfreiheit §4.1 ist die Vorbereitung).
 - **Nicht-lokaler Ausstieg**: `return`/`break` über Frame-Grenzen fehlt seit ADR 0027 ersatzlos. Ein strukturiertes Escape-Handle (statt des alten `lbl`) wäre der Wiedereinstieg; Continuations mit Wiedereintritt lägen dahinter.
-- **Statisches Slot-Typsystem** (`_type`, declare-once statt last-write-wins) — eigener Sprint, wie geplant.
 - **Echte Makro-Hygiene** für Slot-Keys (Labels stellen sich nicht mehr, es gibt keine, §6).
 - **Fehler-Reproduzierbarkeit**: pro Unit die Parse-Version protokollieren (`--parse-dump` tut das bereits).
 - **Tokenizer**: `3*(4)` ohne Spaces.

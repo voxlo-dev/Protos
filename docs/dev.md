@@ -82,11 +82,11 @@
 - Test: `dune test` — runs both the Alcotest unit suite (80 cases) and the corpus gate (23 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. Surface-syntax programs need the prelude:
-  `dune exec bin/main.exe -- --prelude prelude/prelude.txt FILE`.
+  `dune exec bin/main.exe -- --prelude prelude/prelude.prs FILE`.
 
 ### REPL
 
-`dune exec bin/main.exe -- --repl [--prelude prelude/prelude.txt]` starts an interactive
+`dune exec bin/main.exe -- --repl [--prelude prelude/prelude.prs]` starts an interactive
 read-eval-print loop. The dict, grammar and body-id counter persist across inputs (only the
 frame stack and unit cache reset each input); a `_macro`/`_pattern` block spanning lines keeps
 reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
@@ -101,7 +101,7 @@ the session continues. `--prelude` loads a bootstrap once at startup. Exit with 
 
 ### Corpus runner (spec §9)
 
-- Run: `dune exec bin/main.exe -- --corpus corpus --prelude prelude/prelude.txt`
+- Run: `dune exec bin/main.exe -- --corpus corpus --prelude prelude/prelude.prs`
 - Regenerate expected files after an intended semantics change: add `--bless` (then hand-review
   the diff before committing — the corpus is a hand-approved oracle, spec §9).
 - A case is a dir with `in.src`; expected `out.dict`/`out.trace`, or `out.error` (first token =

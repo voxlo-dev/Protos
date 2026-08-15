@@ -1,13 +1,25 @@
 (* value/macro/slot/pelem/ttag/rule/grammar/node/unit_parse/frame — spec-interpreter1.md §1,§2,§4.1,§5.
-   Type definitions only (no functions): the whole point of the ADT-heavy design is that
-   missing element×role×type combinations become compile errors (AGENTS.md code style). *)
+   Type definitions (plus [tw], the one smart constructor a type invariant needs): the whole
+   point of the ADT-heavy design is that missing element×role×type combinations become compile
+   errors (AGENTS.md code style). *)
 
 (* Persistent string-keyed map (spec §2, §3.1): O(1) snapshot, structural sharing. *)
 module StrMap = Map.Make (String)
 
+(* Sequence backing store (ADR 0037): keys 0 … len-1. A persistent map buys O(log n) indexing
+   and structure sharing — the same property §3.1 already relies on — for zero hand-written tree
+   code. An RRB trie would be faster and ~300 lines dearer; it stays a drop-in, because the
+   representation lives entirely behind the four sequence opcodes. *)
+module IntMap = Map.Make (Int)
+
 (* --- leaf types (no cycles) ------------------------------------------------ *)
 
 type num = Int of int | Flt of float   (* uint32-packing is out of scope, §11 *)
+
+(* Explicit numeric coercion in operand position (ADR 0042), replacing the `f` opcode variants:
+   arithmetic has no type dimension any more, the operand carries it. [ToInt] truncates toward
+   zero (C/OCaml convention). *)
+type numcast = ToFloat | ToInt
 type gv = int                          (* grammar version number *)
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
 
@@ -15,12 +27,37 @@ type body_id = int                     (* unique per _macro construction; 0 = to
    [TNL] is the newline pseudo-token (§3): needed because macro bodies are segmented lazily
    (§5) and expression units run "to end of line", so a raw [macro.toks] must keep line
    boundaries. Segmentation strips TNL from each per-unit [tok array]; only raw bodies keep it. *)
-type tok = TNum of num | TWord of string | TNL
+type tkind = TNum of num | TWord of string | TNL
+
+(* A token carries its source span (ADR 0043), so a grammar rule can reconstruct original text
+   that the token stream would otherwise destroy. [raw] is the chunk's exact source text — for
+   [TWord w] that is [w], for [TNum] it is NOT redundant (`1.50` and `1.5` are the same [Flt]
+   but different text). [sep] is the contiguous whitespace run immediately BEFORE the token.
+   Carried on the token rather than as an offset into a source table because the source string
+   is long gone by the time a macro body is parsed (§5.2) — the span survives every [Array.sub]
+   into a body without bookkeeping. A record (not a constructor argument) so the ~97 match sites
+   keep matching exhaustively on [t.k]. [line] is the 1-based source line the chunk starts on
+   (0 = synthesised, no source); it is what lets a ParseError/BuildError name a line at all —
+   only LexError could before, because only the tokenizer still had the position. *)
+type tok = { k : tkind; sep : string; raw : string; line : int }
+
+(* Synthesised (non-lexed) tokens: [Parse.defer_wrap]'s `_macro`/`_end` wrapper. One place holds
+   the convention that a synthetic word separates with a single space and is its own raw text. *)
+let tw w = { k = TWord w; sep = " "; raw = w; line = 0 }
+
+(* Point at a token in an error message: its source text and the line it came from. Exact even
+   inside a lazily-parsed macro body — the body's tokens are an [Array.sub] of the original
+   stream, so they still carry the line they were lexed on (ADR 0048). *)
+let describe_tok (t : tok) =
+  let what = match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw in
+  if t.line = 0 then what else Printf.sprintf "%s (line %d)" what t.line
 
 (* Error taxonomy (§10). Each carries a preformatted message with its context column:
    LexError = source position; ParseError = unit-index + gv; BuildError = unit-index;
-   RunError = frame-chain (body_id stack), appended by [Eval.drive_frame0] (ADR 0032). §10's
-   "+ ip" is void since decisions 0024–0027 — there is no instruction pointer to report.
+   RunError = frame-chain (body_id stack), appended by [Eval.drive_frame0] (ADR 0032). That same
+   function appends the failing unit's source line to all three of the latter (ADR 0048) — the
+   only place that sees both the unit and the error. §10's "+ ip" is void since decisions
+   0024–0027 — there is no instruction pointer to report.
    Kept here (not a new module) as type-level decls. *)
 exception LexError of string
 exception ParseError of string
@@ -29,23 +66,28 @@ exception RunError of string
 
 type role = Nud | Led
 
-(* Type tag: the bind-guard/coercion target (§4.4, §6.2). [TList] tags a [listofvalue]
-   ([VList]); built/collected by `_rep`/`_ntcollect`, consumed only in part 2 (sprint plan). *)
-type ttag = TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TList
+(* Type tag: the bind-guard/coercion target (§4.4, §6.2). Recursive since ADR 0036: [TSeq]
+   carries its element type, so `listof listof value` is expressible and `string` is just
+   [TSeq TChar]. [TChar] is a codepoint — value-like, but narrowed to ints. *)
+type ttag =
+  | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT
+  | TChar
+  | TSeq of ttag
 
-(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_t/_nt/_expr/_exprright) are not
-   opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The non-`f`
-   arithmetic ops promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through
-   `_sub`); the `f` variants force float. See decisions 0004.
+(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_t/_nt/_expr/_exprright/_type) are not
+   opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The arithmetic ops
+   promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
+   float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
    [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
    (decisions 0024–0027): `_whilenz <key> <macro>` activates the macro while key <> 0. *)
 type opcode =
   | Store | Delete
-  | Add | Addf | Sub | Subf | Mul | Mulf | Div | Divf | Mod
+  | Add | Sub | Mul | Div | Mod
   | And | Or | Xor
   | Whilenz | Whilelz
   | Exec
   | Print | Read
+  | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -57,7 +99,12 @@ type value =
   | NT of slot
   | Pat of pelem list
   | Macro of macro
-  | VList of value list              (* listofvalue: built/collected by _rep/_ntcollect (§11 → this sprint) *)
+  | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
+                                        VALUE, not on the slot — an annotation that hung only on
+                                        the _store would survive neither the result register nor
+                                        a slot bind (konzept §2.1, §4.2) *)
+
+and seq = { len : int; elems : value IntMap.t }
 
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
@@ -77,6 +124,10 @@ and pelem =
   | PSlot of slot
   | POpt of pelem list               (* optional sub-pattern (terminal-gated); absent → slots Nil *)
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
+  | PQuote of string * slot * string
+      (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
+         rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
+         terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
 
 and grammar = { v : gv; nud : rule list StrMap.t; led : rule list StrMap.t }
 
@@ -123,7 +174,19 @@ and arg =
   | ADeref of string                 (* _get X *)
   | ALit of num
   | AMacro of tok list * grammar * value option ref
+  | ACast of numcast * arg           (* _float X / _int X: operand-position coercion (ADR 0042) *)
 
 and body = { units : unit_parse array }
 
-and frame = { fid : body_id; body : body; mutable result : value }
+(* [dline] is the source line the activated body was WRITTEN on (0 = synthesised or top level),
+   carried so the §10 context can say where each macro in the chain lives (ADR 0050). It is not
+   control state — nothing reads it but the error formatter. *)
+and frame = { fid : body_id; body : body; dline : int; mutable result : value }
+
+(* Build a sequence value from its elements in order. Lives here rather than in eval.ml because
+   [Parse]'s `_quote` arm constructs a string literal and cannot depend on the evaluator. *)
+let seq_of_list et vs =
+  let elems, len =
+    List.fold_left (fun (m, i) v -> (IntMap.add i v m, i + 1)) (IntMap.empty, 0) vs
+  in
+  VSeq (et, { len; elems })

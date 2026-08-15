@@ -1,0 +1,3 @@
+Regression zu ADR 0046: vor dem Fix lief `if 1 then _macro a = a + 1 _end`
+endlos, weil ACC zugleich Bedingung und Schleifen-Key war und die Arithmetik im
+Rumpf ACC nach dem break wieder != 0 setzte. Trace erwartet: 6, 12, 113.

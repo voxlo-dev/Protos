@@ -14,19 +14,30 @@ let mem : (string, value) Hashtbl.t = Hashtbl.create 256
 let next_body_id = ref 1 (* 0 is reserved for the top-level frame *)
 let fresh_body_id () = let i = !next_body_id in incr next_body_id; i
 
-(* clear program state (dict + body-id counter) — for a fresh run / test isolation *)
-let reset () = Hashtbl.reset mem; next_body_id := 1
+(* Slot-type registry (ADR 0040): `_type <key> <typ>` declares a key's type once and for all.
+   Deliberately NOT a field on the dict entry — §1.1 says the dict holds *program* state, and a
+   type declaration outlives (and precedes) any value the key ever holds. *)
+let types : (string, ttag) Hashtbl.t = Hashtbl.create 64
 
-let type_of = function
-  | Nil -> TNil | Val _ -> TValue | Key _ -> TKey | Term _ -> TTerm
-  | NT _ -> TNT | Pat _ -> TPattern | Macro _ -> TMacro
-  | VList _ -> TList
+(* clear program state (dict + type registry + body-id counter) — fresh run / test isolation *)
+let reset () = Hashtbl.reset mem; Hashtbl.reset types; next_body_id := 1
 
-(* `_nt k` snapshots the slot type from the current dict type of k (§3.3, §7b). *)
-let nt_slot k =
-  match Hashtbl.find_opt mem k with
-  | Some v -> { typ = type_of v; dst = k; collect = false; defer = false }
-  | None -> raise (BuildError (Printf.sprintf "_nt %s: key is undefined; preload it in the prelude" k))
+(* `_nt k` takes the slot type from k's declaration, not from whatever k happens to hold
+   (ADR 0040). The old dict snapshot is why the prelude had to preload slot keys with dummies. *)
+let declared k =
+  match Hashtbl.find_opt types k with
+  | Some t -> t
+  | None -> raise (BuildError (Printf.sprintf "_nt %s: no _type declaration for this key" k))
+
+let nt_slot k = { typ = declared k; dst = k; collect = false; defer = false }
+
+(* An `_ntcollect` slot coerces per *element*, so its declared type must be a sequence and the
+   slot carries the element type; the dst ends up holding the whole sequence. *)
+let collect_slot k =
+  match declared k with
+  | TSeq et -> { typ = et; dst = k; collect = true; defer = false }
+  | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar ->
+      raise (BuildError (Printf.sprintf "_ntcollect %s: declared type is not a sequence" k))
 
 (* --- cursor over a meta token stream --------------------------------------- *)
 
@@ -36,7 +47,8 @@ let nt_slot k =
    A nested `_macro` inside the slice runs on the same cursor and therefore inherits it. *)
 type bstate = { toks : tok array; mutable pos : int; cap : grammar }
 
-let bpeek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos) else None
+(* peeks the token KIND — nothing in the meta layer needs a token's source span *)
+let bpeek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
 let badv st = st.pos <- st.pos + 1
 let skip_nl st = while (match bpeek st with Some TNL -> true | _ -> false) do badv st done
 
@@ -58,11 +70,28 @@ let expect st w =
   | Some (TWord x) when String.equal x w -> badv st
   | _ -> raise (BuildError (Printf.sprintf "expected %S" w))
 
+(* Type expression (ADR 0040): a leaf name, or `listof <typ>` right-recursively. `string` is
+   sugar for `listof char` — the char case of a sequence is not a separate type (ADR 0039). *)
+let rec read_type st : ttag =
+  match read_name st with
+  | "nil" -> TNil | "value" -> TValue | "key" -> TKey | "macro" -> TMacro
+  | "pattern" -> TPattern | "term" -> TTerm | "nt" -> TNT | "char" -> TChar
+  | "string" -> TSeq TChar
+  | "listof" -> TSeq (read_type st)
+  | w -> raise (BuildError (Printf.sprintf "%S is not a type" w))
+
+(* Declare-once: a key has exactly one type, forever — a second `_type` is an error even with an
+   identical type, so a slot's meaning cannot drift under an already-installed rule. *)
+let declare_type k t =
+  if Hashtbl.mem types k then
+    raise (BuildError (Printf.sprintf "_type %s: already declared" k));
+  Hashtbl.replace types k t
+
 (* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
 let rec pattern_has_slot = function
   | [] -> false
-  | PSlot _ :: _ -> true
+  | PSlot _ :: _ | PQuote _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
   | PTerm _ :: rest -> pattern_has_slot rest
 
@@ -113,13 +142,33 @@ and build_macro st =
 
 and build_pattern st =
   badv st (* past _pattern *);
-  read_pelems st ~in_rep:false
+  read_pelems st ~in_rep:false ~top:true
+
+(* `_quote _t <open> _nt <key> _t <close> _end` (ADR 0044). The shape is read literally — any
+   deviation is a BuildError, so [PQuote]'s triple can never be built from something else. The
+   key must be `string`-declared: the slot always binds a [TSeq TChar] literal, and checking it
+   here is what lets [Parse] skip the bind guard entirely. *)
+and read_quote st =
+  badv st (* past _quote *);
+  expect st "_t";
+  let opening = read_name st in
+  expect st "_nt";
+  let key = read_name st in
+  (match declared key with
+   | TSeq TChar -> ()
+   | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar | TSeq _ ->
+       raise (BuildError (Printf.sprintf "_quote %s: the slot key must be declared string" key)));
+  expect st "_t";
+  let closing = read_name st in
+  expect st "_end";
+  PQuote (opening, { typ = TSeq TChar; dst = key; collect = false; defer = false }, closing)
 
 (* Read a pelem sequence up to its `_end`. `_opt`/`_rep` are `_end`-closed sub-patterns, read by
    recursion (each consumes its own `_end`), analogous to `_pattern … _end` — keeping `[`/`]`
    free as surface terminals. Gating (§ spec, LL(1)): `_opt` must be terminal-led; `_ntcollect`
-   only inside `_rep`; a plain `_nt` (like `_ntdefer`) not inside `_rep`. *)
-and read_pelems st ~in_rep =
+   only inside `_rep`; a plain `_nt` (like `_ntdefer`) not inside `_rep`. [top] is false inside an
+   `_opt`/`_rep` sub-pattern — `_quote` is barred there (v1). *)
+and read_pelems st ~in_rep ~top =
   let pels = ref [] and stop = ref false in
   while not !stop do
     skip_nl st;
@@ -139,10 +188,14 @@ and read_pelems st ~in_rep =
     | Some (TWord "_ntcollect") ->
         badv st;
         if not in_rep then raise (BuildError "_ntcollect is only valid inside a _rep block");
-        pels := PSlot { (nt_slot (read_name st)) with collect = true } :: !pels
+        pels := PSlot (collect_slot (read_name st)) :: !pels
+    | Some (TWord "_quote") ->
+        (* v1: no nesting — walk_opt expects a PTerm-led sub-pattern and walk_rep a flat body *)
+        if not top then raise (BuildError "_quote inside _opt/_rep is out of scope");
+        pels := read_quote st :: !pels
     | Some (TWord "_opt") ->
         badv st;
-        let sub = read_pelems st ~in_rep:false in
+        let sub = read_pelems st ~in_rep:false ~top:false in
         (match sub with
          | PTerm _ :: _ -> ()
          | _ -> raise (BuildError "_opt sub-pattern must be terminal-led"));
@@ -154,7 +207,7 @@ and read_pelems st ~in_rep =
     | Some (TWord "_rep") ->
         badv st;
         if in_rep then raise (BuildError "nested _rep is out of scope");
-        let sub = read_pelems st ~in_rep:true in
+        let sub = read_pelems st ~in_rep:true ~top:false in
         (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress *)
         if not (List.exists (function PSlot _ -> true | _ -> false) sub) then
           raise (BuildError "_rep body must contain at least one _ntcollect slot");
@@ -190,6 +243,10 @@ and install_rule st ~right =
   let role, head =
     match pattern with
     | PTerm t :: _ -> (Nud, t)
+    (* a quote is terminal-led by construction, so its opening delimiter is the head *)
+    | PQuote (opening, _, _) :: _ -> (Nud, opening)
+    | PSlot _ :: PQuote _ :: _ ->
+        raise (BuildError "a led rule's head must be a terminal, not a _quote")
     | PSlot s :: PTerm t :: _ ->
         (* a led rule's lead slot is already parsed by [led_loop] before the rule is even known,
            so its token extent is unrecoverable — it cannot be deferred *)
@@ -208,7 +265,11 @@ let build_one ~(cap : grammar) (toks : tok list) : value =
   let st = { toks = Array.of_list toks; pos = 0; cap } in
   let v = build st in
   skip_nl st;
-  if st.pos <> Array.length st.toks then raise (BuildError "trailing tokens after inline meta value");
+  if st.pos <> Array.length st.toks then
+    raise
+      (BuildError
+         (Printf.sprintf "trailing token %s after inline meta value"
+            (describe_tok st.toks.(st.pos))));
   v
 
 (* Evaluate one UMeta unit's tokens: perform its side effect (bind / install), return its value
@@ -221,6 +282,9 @@ let eval_build (toks : tok list) : value =
   | Some (TWord "_store") ->
       badv st; let k = read_name st in let v = build st in Hashtbl.replace mem k v; Nil
   | Some (TWord "_delete") -> badv st; let k = read_name st in Hashtbl.remove mem k; Nil
+  | Some (TWord "_type") ->
+      (* declaration only — no dict write: a type is not program state (§1.1) *)
+      badv st; let k = read_name st in declare_type k (read_type st); Nil
   | Some (TWord "_expr") -> install_rule st ~right:false; Nil
   | Some (TWord "_exprright") -> install_rule st ~right:true; Nil
   | Some (TWord ("_macro" | "_pattern" | "_t" | "_nt" | "_get")) -> build st

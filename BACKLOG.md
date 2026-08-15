@@ -9,7 +9,9 @@ the cross-sprint carry-over.
 
 **Ordering note:** items 1–3 are one knot, not three independent tickets. ADR 0028 and 0023 both say
 so explicitly ("should be decided together, not piecemeal"). Item 1 is the entry point; deciding it
-alone and building it would prejudge 2 and 3.
+alone and building it would prejudge 2 and 3. **Item 8 hangs off the same knot** — it is the last
+step of the same programme (dissolve every pre-assigned character down to whitespace, AD-8), and it
+is only safe once 1–2 have landed.
 
 ---
 
@@ -80,15 +82,22 @@ alone and building it would prejudge 2 and 3.
   is trivial — and pointless to do now: if item 4 ever lands, `body` becomes a cursor with more
   fields and the collapse is undone. Listed so nobody "cleans it up" in isolation.
 
-## 6 — `_pack` / `_unpack` / `_unpackmacro` (Token-Quotation und Splicing)
+## 6 — `_unpack` / `_unpackmacro` (Token-Splicing)
 
 - **Effort:** `_unpackmacro` S, `_unpack` L · **Blocked on:** the sequence/string type; `_unpack`
   additionally on an ADR of its own
-- **State:** sketched during the arrays/strings concept round, not designed. Three related ideas:
-  `_pack … _end` collects quoted tokens into a string sequence, `_unpack <key>` feeds a token
-  sequence back into the parser, `_unpackmacro <key>` turns one into a macro value. Together they
-  close the loop between the sequence type and `macro` — a program could compute its own syntax,
-  the self-extension thesis taken to its end.
+- **`_pack` is gone — do not resurrect it.** The original sketch had three parts, the first being
+  `_pack … _end` to collect quoted tokens into a string sequence. That is exactly what the `_quote`
+  pattern element does (sprint `sequences-types`, AD-8), and it does it *better*: `_quote` takes its
+  delimiters from the grammar, whereas `_pack` would have been a core head — i.e. one more
+  pre-assigned mechanism in a language whose thesis is that none should be. `_unword` fell with it:
+  it only existed to rebuild the number/word classification a tokenising collector would have thrown
+  away. What remains of it is string→number, which `_read` needs anyway and which is not a meta
+  feature.
+- **State:** the remaining two are sketched, not designed. `_unpack <key>` feeds a token sequence
+  back into the parser, `_unpackmacro <key>` turns one into a macro value. Together with `_quote`
+  they close the loop between the sequence type and `macro` — a program could compute its own
+  syntax, the self-extension thesis taken to its end.
 - **Why deferred:** the two halves have very different costs and must not be taken as one item.
   - `_unpackmacro` becomes **nearly free** once strings and the planned `_t` → `_word` unification
     exist: a macro already *is* a `tok list`, so this is a conversion, not a mechanism. One opcode,
@@ -98,8 +107,141 @@ alone and building it would prejudge 2 and 3.
 - **Not a replacement for `_ntdefer`:** `_ntdefer` works at *parse* time on a **precedence-delimited**
   slice — exactly what a raw token scan cannot do (konzept §3.4b: `a and b or c`). `_unpackmacro`
   works at run time on a finished sequence. Different problems.
-- **Entangled with:** the `_t` → `_word` unification, the sequence type, and §7.2 (Wand) — computed
-  syntax is precisely the observability the triviality result is about.
+- **Entangled with:** the `_t` → `_word` unification (item 7), the sequence type, and §7.2 (Wand) —
+  computed syntax is precisely the observability the triviality result is about.
+
+## 7 — `_t` → `_word`: a terminal *is* a string
+
+- **Effort:** M · **Blocked on:** the sequence/string type (sprint `sequences-types`); after that
+  it is a question of scope, not of design
+- **State:** designed, deliberately cut from `sequences-types` to keep that sprint from sprawling
+  the way `patterns-inline` did (ADR 0022: "do not stretch this sprint further"). The idea: if
+  `_t foo` yields the *string* `"foo"` in any position, a pattern needs no `_t` special form at
+  all — a string inside a pattern simply means "match this terminal". That removes the `Term`
+  value constructor **and** the `PTerm` pattern element, and makes the separately planned
+  `_token` instruction unnecessary. Name `_word`, not `_str`: it quotes exactly one token, while
+  `"…"` owns arbitrary text.
+- **Why deferred:** it is parser surgery — removing `Term`/`TTerm` reaches into the rule-head
+  index and the bind guard, i.e. the one area where a regression is least visible and the corpus
+  matters most. Stacking it on a sprint that already changes the value model, the type system and
+  the lexer is how a sprint stops landing.
+- **Entangled with:** item 6 — `_unpackmacro` becomes nearly free *because* of this unification
+  (token↔string turns trivial). Doing 7 then 6 as one small follow-up sprint is the natural shape.
+
+## 8 — Drop `//` from the tokenizer; comments become grammar
+
+- **Effort:** S (the deletion) · **Blocked on:** items 1–2, not on code
+- **State:** `/* … */` **exists** — an ordinary prelude rule whose macro discards its slot, built
+  on `_quote` (ADR 0044). The lexical comment is no longer the only way to write one. Deleting the
+  case from `lib/lex.ml` is three lines. It moved `;` → `//` in ADR 0047 so that `;` is free for
+  the grammar; that renamed the privilege without removing it, and this item is the removal.
+- **Why deferred:** `//` is consumed at the *chunking* layer, before tokens exist, so it is the one
+  privilege a grammar-aware segmenter cannot rescue — a `//` inside a quote is gone before `_quote`
+  can see it. But a grammar comment is a *unit*, and until items 1–2 land, a unit ends at the
+  newline: `/* … */` could not span lines and could not sit mid-expression the way `//` does today.
+  Deleting it before that trades a working comment for a worse one.
+- **Payoff:** after this, the tokenizer knows **only whitespace** — the one character AD-8 shows to
+  be genuinely irreducible. That is the end state the "no pre-assigned character" principle names.
+- **Entangled with:** items 1–2 (both), AD-8. The three together are one sprint, not three.
+
+## 9 — The static bind guard predates typed data
+
+- **Effort:** S · **Blocked on:** a decision about what diagnosis is worth
+- **State:** `Parse.guard` (§4.2) says a *value expression* (`NLit`/`NRule`) binds only to a
+  `value`/`nil`/`char` slot. That was exact while every expression result was a number. Since
+  ADR 0036 a rule expression can produce a **sequence**, so `outer[ inner[ 1 ] ]` — a sequence
+  literal nested directly in another — is a `ParseError` even though it is well-typed. The
+  workaround is a key: bind the inner sequence first, then name it (covered by the
+  `nested sequence` unit test).
+- **Why deferred:** the fix is one line — treat `NRule` as statically unknown, like `NKey`, and
+  let the runtime `coerce` decide. But that line also **removes a good error**: `1 + 1 = 5`
+  currently fails at parse time because a rule expression cannot bind to the key-typed lvalue
+  slot; afterwards it would fail at runtime instead. Narrowing the guard to "a rule may produce
+  data (`value`/`char`/`seq`) but not a meta value (`key`/`macro`/`pattern`/`term`/`nt`)" keeps
+  both, and is the shape to decide on — but it asserts something about macro result registers
+  that nothing else in the design says yet.
+- **Entangled with:** ADR 0036 (which created the case), §4.2, and the `_t` → `_word`
+  unification (item 7), which moves `term` out of the meta side of that line.
+
+## 10 — Strict separated-list syntax (`[ (v (`,` v)*)? ]`)
+
+- **Effort:** M · **Blocked on:** nothing technically; it is three pieces of new construction
+- **State:** ADR 0016 was closed `accepted` in `sequences-types` — the comma stays **optional**
+  separator sugar, so `[ a b ]`, `[ a, b ]` and `[ a, b, ]` are all valid and nothing rejects a
+  malformed list. The strict grammar needs an **optional leading value**, gated by "a value
+  follows" (FIRST/FOLLOW), which `_opt` cannot express: it is terminal-gated on purpose, for
+  LL(1) (ADR 0014).
+- **The three pieces**, itemised so the next attempt starts from a shape:
+  - a FIRST-gated sub-pattern construct, `_end`-closed per project convention — a *fourth*
+    pattern element next to `_opt`/`_rep`/`_quote`
+  - concatenation of several `_ntcollect` slots sharing one `dst`; [eval.ml:227](lib/eval.ml:227)
+    currently lets the last write win
+  - an absent `_opt` binding an **empty sequence** rather than `Nil` for collect slots
+- **Why deferred:** none of the three got cheaper from anything `sequences-types` built, and the
+  sprint's meta-layer budget went to `_quote` and the token spans. Adding a fourth pattern element
+  in the same sprint is the sprawl ADR 0022 warns about by name.
+- **Entangled with:** ADR 0016, ADR 0014, and item 7 (`_t` → `_word`) — if a terminal becomes a
+  string, the pattern language's element set is in motion anyway, and that is the moment to add a
+  construct rather than before.
+
+## 11 — The slot sort belongs in the pattern, not in a declaration (`_type` dissolves)
+
+- **Effort:** M · **Blocked on:** nothing technically; it supersedes a mechanism that is two days old
+- **State:** `_type <key> <sort>` (ADR 0040) declares a slot's sort once, globally, per key. But the
+  sort is a property of *the rule*, not of the key — it works today only because every prelude slot
+  key happens to have exactly one role. The design already contradicts itself here: `defer` and
+  `typ` are both fields of `slot` ([types.ml:109](lib/types.ml:109)) and both are binding modes, yet
+  `_ntdefer` is spelled **at the use site** while key-ness is declared globally. `_ntdefer` is the
+  precedent; `_type` is the outlier.
+- **The shape** — sort in the pattern, arity as an orthogonal prefix:
+  - `_nt X` (one deref, the default) · `_ntkey X` (no deref) · `_ntdefer X` (do not evaluate, re-wrap)
+  - `_collect <elem-sort> _nt X` replaces `_ntcollect X`, and composes: `_collect … _ntkey X`
+    — collecting a variable number of **keys** is not expressible today at all
+  - `_type` disappears entirely, and with it the `types` registry and the declare-once BuildError
+- **Three findings that constrain it**, established before it was parked:
+  - **`_nt`'s default must be today's `TNil`, not today's `TValue`.** `coerce TValue` rejects
+    sequences ([eval.ml:41](lib/eval.ml:41)) — that is why `ITSEQ`/`PVAR`/`SVAL`/`PRINT`/`VAL`/`STMT`
+    are all `nil`, and why `print " hi "` failed until `PRINT` was widened. A `value` default
+    rebuilds that bug. So `TValue` and `TNil` **merge**; what is lost ("must be a scalar") the core
+    ops check anyway.
+  - **Only three of the four forms are modes.** `_nt`/`_ntkey`/`_ntdefer` are distinct *operations*;
+    an `_ntmacro` would be `coerce`'s deref plus a tag check — a check in mode's clothing. Worth
+    having as sugar (it keeps [parse.ml:236](lib/parse.ml:236)'s "literal into a macro slot" a parse
+    error), but it belongs to the convenience layer, not the core set.
+  - **The element sort must be spelled, not inferred.** `corpus/string-as-chars` collects codepoints
+    into a *string*, and the deciding case is `chars[ ]` — **empty**, so there is no element to infer
+    from, and an empty string must still be distinguishable from an empty list. Same reason ADR 0037
+    puts the tag on the value. Hence `_collect char _nt CHARS`, not bare `_collect`.
+- **Why deferred:** the payoff is coherence plus one new capability (collect on keys, and the
+  separator syntax item 10 wants), not a missing ability — and it reopens ADR 0040 immediately after
+  it landed. Note it would **supersede, not revert** 0040: that ADR's real win was killing the
+  pre-seeding wart (`OPD = nop`, `LIST = 0`), and the wart stays dead, because the sort then comes
+  from the pattern instead of the key's current dict value. Do it when the meta layer is opened
+  anyway.
+- **Entangled with:** ADR 0040 (superseded by this), item 7 (`_t` → `_word` moves the pattern
+  element set anyway — same sprint), item 10 (its `_opt`-separated collect wants exactly this
+  `_collect` split), item 9 (the guard's job shrinks once `TValue`/`TNil` merge).
+
+## 12 — A digit-initial chunk should match a number *grammar*, not merely be attempted
+
+- **Effort:** S · **Blocked on:** a decision about what diagnosis is worth
+- **State:** `Lex.classify_chunk` classifies on the first character alone: digit ⇒ the chunk **must**
+  parse as a number, and anything else is a `LexError` with line:col. So `0044)` — a perfectly
+  ordinary thing to write inside a `/* … */` comment, whose text *is* tokenized (ADR 0047) — kills
+  the load. The rule is total and decidable at character one, which is why §1.3 can state it in a
+  sentence.
+- **The change:** spell out the Protos number form and match the chunk against it in full. Matches
+  ⇒ `TNum`, otherwise `TWord`. No fallback-by-exception: "try `int_of_string`, catch `Failure`"
+  would define the number/word boundary as *whatever the OCaml runtime happens to accept* —
+  `int_of_string "1_000"` = 1000 — which is neither ours nor specifiable. An explicit grammar is
+  deterministic and closes that leak too.
+- **Why deferred:** it buys ergonomics and costs diagnosis. Today `1O` (letter O), `1,5` and
+  `0.5.2` are an immediate lexical error *with a position*; afterwards they are key names, caught
+  later as `undefined key` without one — and under `_store` not caught at all, because a store
+  creates the key. Worth doing when the annoyance is real; the number form has to be written down
+  in `konzept.md` §1.3 either way, which is the actual work.
+- **Entangled with:** item 8 (once comments are grammar their text is tokenized *too*, so this stops
+  being a comment-only irritation and starts applying to every quoted span), ADR 0047.
 
 ---
 
@@ -107,9 +249,10 @@ alone and building it would prejudge 2 and 3.
 
 Not restated here — see the ADRs:
 
-- **Lists & strings** — list consumption is unbuilt and lists stay inert; strings are missing from
-  the value model entirely. Their instruction set is deliberately left open so the two get designed
-  against one another (ADR 0022). Strict separated-list syntax folds in (ADR 0016).
+- **~~Lists & strings~~ — done.** The `sequences-types` sprint built the element-typed sequence
+  (ADR 0036–0038), `string` as its char case (ADR 0039) and the literal syntax via `_quote`
+  (ADR 0041). ADR 0022's open instruction set is closed. What remains of that cluster is item 10
+  above (strict list syntax) and item 7 (`_t` → `_word`).
 - **Non-local exit** — `return`/`break` across frame boundaries went away with the labels and has no
   replacement; the one-shot-loop idiom covers it at the cost of readability in `IF_ELSE_M`
   (ADR 0027, ADR 0026). Revisit if the prelude's control-flow section becomes unmaintainable.

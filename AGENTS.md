@@ -15,9 +15,10 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 
 - Language design & rationale: `docs/konzept.md` (v3 concept paper)
 - Interpreter implementation spec: `artefacts/spec-interpreter1.md`
-- Bootstrap prelude source: `prelude/prelude.txt`
+- Bootstrap prelude source: `prelude/prelude.prs` (`.prs` = Protos source), explained layer by
+  layer in `docs/prelude.md`
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 80 unit tests + a 23-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 117 unit tests + a 35-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -54,6 +55,7 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
 | `docs/decisions.md` | durable | agent · developer | append-only ledger | ADR-lite decision log |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
+| `docs/prelude.md` | durable | agent · developer | single | guided reading of `prelude/prelude.prs` — every layer in source order, why it sits there, and the nesting limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/spec-interpreter1.md` | ephemeral (frozen spec) | agent · developer | single | Interpreter #1 implementation spec, referenced by architecture.md |
@@ -61,9 +63,13 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 
 ## Current sprint
 
-`structured-control` — replace label/branch control flow (`_label`/`_brz`/`_brlz`, `Lbl`,
-label tables, instruction pointer) with structured loops (`_whilenz`/`_whilelz`); macro body
-becomes a sequence. Scope in `artefacts/structured-control/sprint-plan.md`.
+`sequences-types` — an element-typed sequence with `string` as its char case, plus the type-system
+upgrade (`_type` declare-once) that makes the element type expressible; arithmetic loses its type
+dimension. Literal syntax is bootstrapped via `_quote`, not lexed (ADR 0041/0044). Scope in
+`artefacts/sequences-types/sprint-plan.md`; built in two specs, **both done** —
+`spec_types-sequences.md` (types + sequence core) and `spec_quote-prelude.md` (`tok` spans,
+`_quote`, the prelude layer, ADR 0016). Not yet closed: run `sprint-cycle` for the scope check,
+changelog and merge to `main`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
      home: goals → the sprint's `sprint-plan.md`; open decisions → `docs/decisions.md` (Status

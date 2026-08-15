@@ -24,11 +24,14 @@ let deref1 k =
 
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
+(* The element type rides on the value (ADR 0036), so a sequence check is a tag comparison —
+   no scan, and an empty sequence still knows what it is a sequence OF. *)
 let tag_ok ttag v =
   match ttag, v with
   | TMacro, Macro _ | TPattern, Pat _ | TTerm, Term _ | TNT, NT _
-  | TList, VList _ -> true
-  | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TList), _ -> false
+  | TChar, Val (Int _) -> true
+  | TSeq want, VSeq (got, _) -> want = got
+  | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar | TSeq _), _ -> false
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
 let coerce ttag value =
@@ -40,8 +43,8 @@ let coerce ttag value =
       | Val _ -> value
       | _ -> raise (RunError "expected a value"))
   | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref *) | v -> v)
-  | TMacro | TPattern | TTerm | TNT | TList ->
-      (* deref a key, keep a raw value; then tag-check (TList ← VList or a TList-tagged key) *)
+  | TMacro | TPattern | TTerm | TNT | TChar | TSeq _ ->
+      (* deref a key, keep a raw value; then tag-check (TSeq ← a VList or a sequence-tagged key) *)
       let v = match value with Key k -> deref1 k | v -> v in
       if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
 
@@ -49,7 +52,7 @@ let coerce ttag value =
 
 (* value position: name → mem[k]; _get k → two derefs mem[mem[k]]; literal → itself;
    inline _macro → built once and memoised, so a loop body keeps one identity (ADR 0010). *)
-let arg_value = function
+let rec arg_value = function
   | ALit n -> Val n
   | AName k -> deref1 k
   | ADeref k -> (
@@ -58,9 +61,17 @@ let arg_value = function
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
   | AMacro (_, _, { contents = Some v }) -> v
   | AMacro (toks, cap, memo) -> let v = Build.build_one ~cap toks in memo := Some v; v
+  (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
+  | ACast (cast, a) -> (
+      match cast, arg_value a with
+      | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
+      | ToFloat, (Val (Flt _) as v) -> v
+      | ToInt, (Val (Int _) as v) -> v
+      | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
+      | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
 
 (* store target: name → k; _get k → the key held in k (one indirection) *)
-let arg_target = function
+let rec arg_target = function
   | AName k -> k
   | ADeref k -> (
       match deref1 k with
@@ -68,8 +79,61 @@ let arg_target = function
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
   | ALit _ -> raise (RunError "a store target cannot be a literal")
   | AMacro _ -> raise (RunError "a store target cannot be an inline macro")
+  (* transparent: `_float A` names the same cell, it only reads it differently. Arithmetic
+     writes into its first operand (§6.1), so `_div _float A 2` lands in A like `_divf` did. *)
+  | ACast (_, a) -> arg_target a
 
 let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-value")
+
+(* --- sequences (ADR 0036–0038) --------------------------------------------- *)
+
+let empty_seq = { len = 0; elems = IntMap.empty }
+
+(* [seq_of_list] now lives in types.ml (Parse needs it for `_quote` literals) and arrives here
+   through [open Types]. *)
+
+let seq_list s = List.init s.len (fun i -> IntMap.find i s.elems)
+
+let as_seq = function
+  | VSeq (et, s) -> (et, s)
+  | _ -> raise (RunError "expected a sequence")
+
+let as_index = function
+  | Val (Int i) -> i
+  | _ -> raise (RunError "a sequence index must be an integer")
+
+let in_range s i =
+  if i < 0 || i >= s.len then
+    raise (RunError (Printf.sprintf "sequence index %d out of range (length %d)" i s.len))
+
+(* All four write their result into the first operand's target and return it, exactly like
+   arithmetic (§6.1) — `_nth ACC OP` is the same ACC/OP idiom the prelude's operator macros use.
+   Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq, so any other key holding the
+   old one is untouched; the persistent map makes that free. *)
+let seq_op op args =
+  let result a v = store (arg_target a) v; v in
+  match op, args with
+  | Len, [ a ] ->
+      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
+      let n = match arg_value a with VSeq (_, s) -> s.len | _ -> 1 in
+      result a (Val (Int n))
+  | Nth, [ a; b ] ->
+      let _, s = as_seq (arg_value a) in
+      let i = as_index (arg_value b) in
+      in_range s i;
+      result a (IntMap.find i s.elems)
+  | Setnth, [ a; b; c ] ->
+      let et, s = as_seq (arg_value a) in
+      let i = as_index (arg_value b) in
+      in_range s i;
+      result a (VSeq (et, { s with elems = IntMap.add i (coerce et (arg_value c)) s.elems }))
+  | Append, [ a; b ] ->
+      let et, s = as_seq (arg_value a) in
+      result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (arg_value b)) s.elems }))
+  | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
+  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+    | Whilenz | Whilelz | Exec | Print | Read), _ ->
+      raise (RunError "not a sequence opcode")
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
 
@@ -98,11 +162,8 @@ let apply_arith op x y =
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
-  | Addf -> force_float ( +. ) x y
-  | Subf -> force_float ( -. ) x y
-  | Mulf -> force_float ( *. ) x y
-  | Divf -> if to_float y = 0.0 then raise (RunError "division by zero") else force_float ( /. ) x y
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Read -> raise (RunError "not an arithmetic opcode")
+  | Store | Delete | Whilenz | Whilelz | Exec | Print | Read
+  | Len | Nth | Setnth | Append -> raise (RunError "not an arithmetic opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
 let arith op args =
@@ -124,8 +185,16 @@ let ensure_body macro =
   match macro.parse with
   | Some body -> body
   | None ->
+      (* A body is parsed here, on first activation — never where it was written. Say so: the
+         error's own line points into the body, but the unit the caller sees is the activation
+         site, and without this note the two look like a contradiction (ADR 0048). *)
+      let note m = m ^ " — in a macro body, parsed here on first activation" in
       let units_toks = Lex.segment (Array.of_list macro.toks) in
-      let units = Array.map (fun u -> Parse.parse_unit macro.cap u) units_toks in
+      let units =
+        try Array.map (fun u -> Parse.parse_unit macro.cap u) units_toks with
+        | ParseError m -> raise (ParseError (note m))
+        | BuildError m -> raise (BuildError (note m))
+      in
       let body = { units } in
       macro.parse <- Some body;
       body
@@ -159,7 +228,8 @@ let rec eval_node = function
         (function
           | `Val (s, v) -> store s.dst (coerce s.typ v)
           | `Nil s -> store s.dst Nil
-          | `Collect (s, vs) -> store s.dst (VList (List.map (coerce s.typ) vs)))
+          (* [s.typ] is the ELEMENT type here (Build.collect_slot); the dst holds the sequence *)
+          | `Collect (s, vs) -> store s.dst (seq_of_list s.typ (List.map (coerce s.typ) vs)))
         resolved;
       activate_value r.macro
 
@@ -173,7 +243,10 @@ and activate_value = function
    the §10 error context. [Frame.reset] at the start of the next run clears it (ADR 0032). *)
 and activate macro =
   let body = ensure_body macro in
-  let f = { fid = macro.id; body; result = Nil } in
+  (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
+     none and report 0, which the formatter then omits. *)
+  let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
+  let f = { fid = macro.id; body; dline; result = Nil } in
   Frame.push f;
   run f;
   Frame.pop ();
@@ -211,7 +284,8 @@ and eval_core c =
   match c.op with
   | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
   | Delete -> (match c.args with [ t ] -> Hashtbl.remove mem (arg_target t); Nil | _ -> raise (RunError "_delete needs a target"))
-  | Add | Addf | Sub | Subf | Mul | Mulf | Div | Divf | Mod | And | Or | Xor -> arith c.op c.args
+  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
+  | Len | Nth | Setnth | Append -> seq_op c.op c.args
   | Whilenz -> do_while num_is_nonzero c.args
   | Whilelz -> do_while num_is_neg c.args
   | Exec -> exec c.args
@@ -263,22 +337,44 @@ let toplevel_unit idx u =
    This is also the one place that formats the §10 error context: an error unwinds to here with
    the frame stack intact, because [activate] deliberately does not pop on the error path. *)
 let drive_frame0 (toks : tok array) : value =
-  let f0 = { fid = 0; body = { units = [||] }; result = Nil } in
+  let f0 = { fid = 0; body = { units = [||] }; dline = 0; result = Nil } in
   Frame.push f0;
   let c = Lex.cursor toks in
   let idx = ref 0 in
+  (* The unit currently being evaluated, so the handlers below can name its source line. A
+     lazily-parsed macro body (§5.2) reports the line of the unit that ACTIVATED it, not the line
+     inside the body — the token carries the finer position, but reaching it would mean touching
+     every raise site instead of this one. *)
+  let cur = ref [||] in
+  (* Fallback only: a message that already names a line names a *better* one (it had a token;
+     this has only the unit), so don't append a second, coarser position next to it. The probe is
+     for the exact string [describe_tok] emits — no other producer of these messages exists. *)
+  let has_line m =
+    let n = String.length m and p = " (line " in
+    let k = String.length p in
+    let rec scan i = i + k <= n && (String.sub m i k = p || scan (i + 1)) in
+    scan 0
+  in
+  let at m =
+    let l = Array.fold_left (fun acc t -> if acc = 0 then t.line else acc) 0 !cur in
+    if l = 0 || has_line m then "" else Printf.sprintf " (line %d)" l
+  in
   (try
      let rec go () =
        match Lex.next_unit c with
        | None -> ()
        | Some u ->
+           cur := u;
            let v = eval_unit (toplevel_unit !idx u) in
            if not (is_nil v) then f0.result <- v;
            incr idx;
            go ()
      in
      go ()
-   with RunError m -> raise (RunError (m ^ Frame.context ())));
+   with
+   | RunError m -> raise (RunError (m ^ at m ^ Frame.context ()))
+   | ParseError m -> raise (ParseError (m ^ at m))
+   | BuildError m -> raise (BuildError (m ^ at m)));
   Frame.pop ();
   f0.result
 
