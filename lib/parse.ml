@@ -35,6 +35,15 @@ and nud st =
   match peek st with
   | Some (TNum n) -> advance st; NLit (Val n)
   | Some (TWord ("_macro" | "_pattern")) -> capture_build st
+  (* `_word <token>` is a string literal in expression position (ADR 0056) — the same value the
+     core-operand [AWord] and the pattern element [PTerm] stand for, so a terminal reads the same
+     everywhere. Built in, not a grammar rule: it must work before any grammar is loaded. *)
+  | Some (TWord "_word") ->
+      advance st;
+      (match peek st with
+       | Some (TWord w) -> advance st; NLit (seq_of_string w)
+       | Some (TNum _) -> let raw = st.toks.(st.pos).raw in advance st; NLit (seq_of_string raw)
+       | Some TNL | None -> raise (ParseError "_word expects one token"))
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
       | r :: _ -> apply_nud st r
@@ -212,6 +221,13 @@ and walk_rep st r sub ~stop =
 and guard slot node =
   match node with
   | NKey _ -> ()
+  (* a string literal (`_word x`, or a `_quote` match reaching the guard) is statically a
+     sequence of chars, so it binds where that type is wanted — nil or the matching string slot *)
+  | NLit (VSeq (TChar, _)) -> (
+      match slot.typ with
+      | TNil | TSeq TChar -> ()
+      | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
+          raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
   | NLit _ | NRule _ -> (
       (* TChar is value-like: an expression may yield a codepoint; [coerce] narrows it to an int *)
       match slot.typ with
@@ -297,6 +313,12 @@ let parse_core (g : grammar) (u : tok array) : coreop =
          match if !i + 1 < n then Some u.(!i + 1).k else None with
          | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
          | _ -> raise (ParseError "_get expects a key"))
+     | TWord "_word" -> (
+         (* keyword + one token, counted as j+2 by [Lex.consume_arg] like _get/_int/_float *)
+         match if !i + 1 < n then Some u.(!i + 1) else None with
+         | Some { k = TWord w; _ } -> args := AWord w :: !args; i := !i + 2
+         | Some ({ k = TNum _; _ } as t) -> args := AWord t.raw :: !args; i := !i + 2
+         | Some { k = TNL; _ } | None -> raise (ParseError "_word expects one token"))
      | TWord (("_float" | "_int") as c) -> (
          (* one plain operand token, like _get — segmentation counts it as keyword+1 (ADR 0042) *)
          let cast = if String.equal c "_float" then ToFloat else ToInt in

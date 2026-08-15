@@ -1,0 +1,2 @@
+§9: the `_word` nud (ADR 0056). `x = _word moin` used to be `ParseError: trailing token`.
+A number token keeps its RAW text — `_word 1.50` is the string "1.50", not "1.5".

@@ -1,0 +1,5 @@
+// `_word` has a nud, so a terminal reads the same in expression position.
+x = _word moin
+print x
+y = _word 1.50
+print y

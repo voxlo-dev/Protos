@@ -1,0 +1,1 @@
+§9: `_word` is a value, never an lvalue — the same rule that makes `_store 1 2` an error.

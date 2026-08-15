@@ -103,6 +103,7 @@ let rec arg_str = function
   | AName k -> k
   | ADeref k -> Printf.sprintf "_get %s" k
   | ALit n -> num_str n
+  | AWord w -> Printf.sprintf "_word %s" w
   | AMacro _ -> "(inline _macro)"
   | ACast (ToFloat, a) -> Printf.sprintf "_float %s" (arg_str a)
   | ACast (ToInt, a) -> Printf.sprintf "_int %s" (arg_str a)

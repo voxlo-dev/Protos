@@ -1,0 +1,3 @@
+NIL : nil
+NIL_KEY : key = NIL
+S : string = hallo!

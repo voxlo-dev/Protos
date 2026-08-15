@@ -306,6 +306,7 @@ let rec arg_str = function
   | ADeref k -> "*" ^ k
   | ALit (Int i) -> string_of_int i
   | ALit (Flt f) -> Printf.sprintf "%g" f
+  | AWord w -> "w(" ^ w ^ ")"
   | AMacro (toks, _, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
   | ACast (ToFloat, a) -> "f(" ^ arg_str a ^ ")"
   | ACast (ToInt, a) -> "i(" ^ arg_str a ^ ")"
@@ -1529,8 +1530,18 @@ let t_proscript_for_scalar () =
          && String.sub m 0 (String.length head) = head)
   | None -> Alcotest.fail "for over a scalar should have raised"
 
+(* The nud (ADR 0056): `x = _word moin` used to be `ParseError: trailing token "moin"`. It is
+   built in rather than a rule, because it must work before any rule exists. *)
+let t_proscript_word_nud () =
+  run_proscript "x = _word moin\nprint x\n";
+  (match memv "x" with
+   | VSeq (TChar, s) -> Alcotest.(check string) "the terminal became a string" "moin" (Types.string_of_seq s)
+   | v -> Alcotest.failf "_word should bind a string, got %s" (val_str v));
+  Alcotest.(check string) "…and prints as one" "moin" (Oracle.dump_trace ())
+
 let proscript_suite =
   [ Alcotest.test_case "string literal through ProScript" `Quick t_proscript_string_literal
+  ; Alcotest.test_case "_word binds in expression position" `Quick t_proscript_word_nud
   ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_proscript_block_comment
   ; Alcotest.test_case "a list literal is an expression with a value" `Quick t_proscript_list_literal_is_a_value
   ; Alcotest.test_case "for sums a sequence" `Quick t_proscript_for_over_list
@@ -1539,8 +1550,46 @@ let proscript_suite =
   ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_proscript_for_scalar
   ]
 
+(* ADR 0056/BACKLOG 7: `_word <token>` is one operand carrying that token's text. This is what
+   lets the bootstrap loader name a path with no grammar loaded — `"…"` is itself a rule. *)
+let t_word_as_core_operand () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize "_store S _word proscript.prs\n");
+  match memv "S" with
+  | VSeq (TChar, s) ->
+      Alcotest.(check string) "the token's own text" "proscript.prs" (Types.string_of_seq s)
+  | v -> Alcotest.failf "_word should bind a string, got %s" (val_str v)
+
+(* A number operand keeps its RAW text: `_word 1.50` is "1.50", not the float's shortest form. *)
+let t_word_keeps_raw_text () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize "_store S _word 1.50\n");
+  match memv "S" with
+  | VSeq (TChar, s) -> Alcotest.(check string) "raw, not reformatted" "1.50" (Types.string_of_seq s)
+  | v -> Alcotest.failf "expected a string, got %s" (val_str v)
+
+(* …but it names no cell, so it is never an lvalue. *)
+let t_word_is_not_a_store_target () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  expect_run (fun () -> Eval.run_toplevel (Lex.tokenize "_store _word foo 1\n"))
+
+let t_word_needs_a_token () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  (try
+     Eval.run_toplevel (Lex.tokenize "_store S _word\n");
+     Alcotest.fail "expected a ParseError"
+   with ParseError _ -> ())
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
+  ; Alcotest.test_case "_word is a core operand" `Quick t_word_as_core_operand
+  ; Alcotest.test_case "_word keeps a number's raw text" `Quick t_word_keeps_raw_text
+  ; Alcotest.test_case "_word is not a store target" `Quick t_word_is_not_a_store_target
+  ; Alcotest.test_case "_word needs exactly one token" `Quick t_word_needs_a_token
   ; Alcotest.test_case "coerce/tag sequence (TSeq)" `Quick t_coerce_list
   ; Alcotest.test_case "ttag is parametric" `Quick t_ttag_parametric
   ; Alcotest.test_case "coerce/tag codepoint (TChar)" `Quick t_coerce_char

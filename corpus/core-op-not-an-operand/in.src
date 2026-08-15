@@ -1,0 +1,2 @@
+// A core instruction is not an operand: nesting them was considered and rejected.
+_exec _read PRS _word examples/proscript.prs

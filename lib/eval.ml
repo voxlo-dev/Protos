@@ -66,6 +66,7 @@ let rec arg_value = function
       match deref1 k with
       | Key k2 -> deref1 k2
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
+  | AWord w -> seq_of_string w
   | AMacro (_, _, { contents = Some v }) -> v
   | AMacro (toks, cap, memo) -> let v = Build.build_one ~cap toks in memo := Some v; v
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
@@ -93,6 +94,7 @@ let rec arg_target = function
       | Key k2 -> k2
       | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
   | ALit _ -> raise (RunError "a store target cannot be a literal")
+  | AWord _ -> raise (RunError "a store target cannot be a _word literal")
   | AMacro _ -> raise (RunError "a store target cannot be an inline macro")
   (* transparent: `_float A` names the same cell, it only reads it differently. Arithmetic
      writes into its first operand (§6.1), so `_div _float A 2` lands in A like `_divf` did. *)

@@ -1,0 +1,3 @@
+§9: `_word` in core-operand position (ADR 0056). Keyword plus exactly one token, counted
+as j+2 by the segmenter — the same shape as `_get`/`_int`/`_float`. No `+proscript`: the point
+is that this works BEFORE any grammar exists, which is what the bootstrap loader needs.

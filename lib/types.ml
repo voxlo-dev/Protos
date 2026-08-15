@@ -187,6 +187,10 @@ and arg =
   | ALit of num
   | AMacro of tok list * grammar * value option ref
   | ACast of numcast * arg           (* _float X / _int X: operand-position coercion (ADR 0042) *)
+  (* `_word <token>`: the token's own text as a string, in core-operand position (ADR 0056).
+     The one way to name a path (or any text) with no grammar loaded — which is what the
+     bootstrap loader needs, since `"…"` is itself a grammar rule (ADR 0041). *)
+  | AWord of string
 
 and body = { units : unit_parse array }
 

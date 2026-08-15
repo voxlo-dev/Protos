@@ -1,0 +1,4 @@
+// A program loads its own language: this is examples/helloworld.prs, as a case.
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+print " Hello, World! "
