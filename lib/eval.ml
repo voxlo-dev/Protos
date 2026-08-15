@@ -246,7 +246,7 @@ and activate macro =
   (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
      none and report 0, which the formatter then omits. *)
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
-  let f = { fid = macro.id; body; dline; result = Nil } in
+  let f = { fid = macro.id; body; dline; src = ""; result = Nil } in
   Frame.push f;
   run f;
   Frame.pop ();
@@ -336,8 +336,8 @@ let toplevel_unit idx u =
 
    This is also the one place that formats the §10 error context: an error unwinds to here with
    the frame stack intact, because [activate] deliberately does not pop on the error path. *)
-let drive_frame0 (toks : tok array) : value =
-  let f0 = { fid = 0; body = { units = [||] }; dline = 0; result = Nil } in
+let drive_frame0 ?(src = "") (toks : tok array) : value =
+  let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
   Frame.push f0;
   let c = Lex.cursor toks in
   let idx = ref 0 in
@@ -348,7 +348,9 @@ let drive_frame0 (toks : tok array) : value =
   let cur = ref [||] in
   (* Fallback only: a message that already names a line names a *better* one (it had a token;
      this has only the unit), so don't append a second, coarser position next to it. The probe is
-     for the exact string [describe_tok] emits — no other producer of these messages exists. *)
+     for the " (line " prefix that [describe_tok] emits — no other producer of these messages
+     exists, and that prefix is unchanged by ADR 0054's source suffix ("(line %d in %s)" still
+     starts with it), so the probe still catches every describe_tok-sourced message. *)
   let has_line m =
     let n = String.length m and p = " (line " in
     let k = String.length p in
@@ -357,7 +359,9 @@ let drive_frame0 (toks : tok array) : value =
   in
   let at m =
     let l = Array.fold_left (fun acc t -> if acc = 0 then t.line else acc) 0 !cur in
-    if l = 0 || has_line m then "" else Printf.sprintf " (line %d)" l
+    if l = 0 || has_line m then ""
+    else if src = "" then Printf.sprintf " (line %d)" l
+    else Printf.sprintf " (line %d in %s)" l src
   in
   (try
      let rec go () =
@@ -378,7 +382,7 @@ let drive_frame0 (toks : tok array) : value =
   Frame.pop ();
   f0.result
 
-let run_toplevel toks = ignore (drive_frame0 toks)
+let run_toplevel ?(src = "") toks = ignore (drive_frame0 ~src toks)
 
 (* --- run setup ------------------------------------------------------------- *)
 

@@ -54,14 +54,17 @@ let parse_flags ~init args =
    reported line an offset into prelude+src, i.e. useless for locating anything in the case
    (ADR 0048). Dict, grammar and body-id counter persist across the two runs; that persistence is
    the whole bootstrap, and it is a property of [Eval], not of the token stream. *)
-let run_source ?(prelude = "") flags src =
+let prelude_name = "<prelude>"
+
+let run_source ?(prelude = "") ~name flags src =
   Eval.reset ();
   Frame.max_depth := flags.max_depth;
   Eval.log_parses := flags.parse_dump;
   try
     Eval.preload_defaults ();
-    if prelude <> "" then Eval.run_toplevel (Lex.tokenize prelude);
-    Eval.run_toplevel (Lex.tokenize src);
+    if prelude <> "" then
+      Eval.run_toplevel ~src:prelude_name (Lex.tokenize ~src:prelude_name prelude);
+    Eval.run_toplevel ~src:name (Lex.tokenize ~src:name src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
   with
@@ -74,7 +77,7 @@ let run_source ?(prelude = "") flags src =
 
 let run_file ?(prelude = "") flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
-  match run_source ~prelude flags (read_file path) with
+  match run_source ~prelude ~name:path flags (read_file path) with
   | `Ok (d, t, p) ->
       section "out.dict" d;
       section "out.trace" t;
@@ -99,7 +102,7 @@ let run_case ~bless ~global ~prelude dir =
   let want_parse = flags.parse_dump || Sys.file_exists (path "out.parse") in
   let flags = { flags with parse_dump = want_parse } in
   let prelude = if Sys.file_exists (path "+prelude") then prelude else "" in
-  match run_source ~prelude flags (read_file (path "in.src")) with
+  match run_source ~prelude ~name:(path "in.src") flags (read_file (path "in.src")) with
   | `Err (cls, m) ->
       if bless then (write_file (path "out.error") (cls ^ "\n"); (true, Printf.sprintf "BLESS %s (%s)" name cls))
       else if Sys.file_exists (path "out.error") && error_class (read_file (path "out.error")) = cls
@@ -157,15 +160,17 @@ let block_balance src =
 (* Evaluate one complete input against the *persisting* dict/grammar, returning its result.
    Frame resets each input (fresh control state), while the dict, grammar and body-id counter
    carry over — that persistence is what makes it a REPL. *)
-let eval_input src =
+let repl_name = "<repl>"
+
+let eval_input ?(name = repl_name) src =
   Frame.reset ();
-  Eval.drive_frame0 (Lex.tokenize src)
+  Eval.drive_frame0 ~src:name (Lex.tokenize ~src:name src)
 
 let run_repl ~prelude =
   Eval.reset ();
   Eval.preload_defaults ();
   if prelude <> "" then (
-    try ignore (eval_input prelude)
+    try ignore (eval_input ~name:prelude_name prelude)
     with LexError m | ParseError m | BuildError m | RunError m ->
       Printf.eprintf "prelude failed to load: %s\n" m; exit 1);
   print_endline "protos REPL — Strg-D (bzw. Strg-Z) beendet.";

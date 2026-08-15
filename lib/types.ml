@@ -38,19 +38,25 @@ type tkind = TNum of num | TWord of string | TNL
    into a body without bookkeeping. A record (not a constructor argument) so the ~97 match sites
    keep matching exhaustively on [t.k]. [line] is the 1-based source line the chunk starts on
    (0 = synthesised, no source); it is what lets a ParseError/BuildError name a line at all —
-   only LexError could before, because only the tokenizer still had the position. *)
-type tok = { k : tkind; sep : string; raw : string; line : int }
+   only LexError could before, because only the tokenizer still had the position. [src] is the
+   name of the stream the chunk was lexed from (ADR 0054, "" = synthetic/no source) — same
+   reasoning as [line]: a lazily-parsed macro body is an [Array.sub] of the original stream, so
+   its origin has to travel with the token, not sit in a side table that an [Array.sub] would
+   leave behind. *)
+type tok = { k : tkind; sep : string; raw : string; line : int; src : string }
 
 (* Synthesised (non-lexed) tokens: [Parse.defer_wrap]'s `_macro`/`_end` wrapper. One place holds
    the convention that a synthetic word separates with a single space and is its own raw text. *)
-let tw w = { k = TWord w; sep = " "; raw = w; line = 0 }
+let tw w = { k = TWord w; sep = " "; raw = w; line = 0; src = "" }
 
-(* Point at a token in an error message: its source text and the line it came from. Exact even
-   inside a lazily-parsed macro body — the body's tokens are an [Array.sub] of the original
-   stream, so they still carry the line they were lexed on (ADR 0048). *)
+(* Point at a token in an error message: its source text, line, and (if known) source name. Exact
+   even inside a lazily-parsed macro body — the body's tokens are an [Array.sub] of the original
+   stream, so they still carry the line and source they were lexed from (ADR 0048, ADR 0054). *)
 let describe_tok (t : tok) =
   let what = match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw in
-  if t.line = 0 then what else Printf.sprintf "%s (line %d)" what t.line
+  if t.line = 0 then what
+  else if t.src = "" then Printf.sprintf "%s (line %d)" what t.line
+  else Printf.sprintf "%s (line %d in %s)" what t.line t.src
 
 (* Error taxonomy (§10). Each carries a preformatted message with its context column:
    LexError = source position; ParseError = unit-index + gv; BuildError = unit-index;
@@ -180,8 +186,11 @@ and body = { units : unit_parse array }
 
 (* [dline] is the source line the activated body was WRITTEN on (0 = synthesised or top level),
    carried so the §10 context can say where each macro in the chain lives (ADR 0050). It is not
-   control state — nothing reads it but the error formatter. *)
-and frame = { fid : body_id; body : body; dline : int; mutable result : value }
+   control state — nothing reads it but the error formatter. [src] (ADR 0054) is the name of the
+   stream this frame drives — only meaningful for frame 0 (the top-level driver, §5), so a macro
+   frame carries "" and lets its own tokens' [src] speak for it instead of duplicating the name
+   on every activation. *)
+and frame = { fid : body_id; body : body; dline : int; src : string; mutable result : value }
 
 (* Build a sequence value from its elements in order. Lives here rather than in eval.ml because
    [Parse]'s `_quote` arm constructs a string literal and cannot depend on the evaluator. *)

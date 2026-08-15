@@ -67,6 +67,16 @@ let t_span_leading_ws () =
   let t = (Lex.tokenize "\t  a").(0) in
   Alcotest.(check string) "the first token carries the source's leading whitespace" "\t  " t.sep
 
+(* ADR 0054: a token knows the name of the stream it was lexed from. *)
+let t_tokenize_src () =
+  let t = (Lex.tokenize ~src:"x.prs" "a").(0) in
+  Alcotest.(check string) "tokenize ~src stamps every token" "x.prs" t.src;
+  let t' = (Lex.tokenize "a").(0) in
+  Alcotest.(check string) "no ~src ⇒ synthetic/no source" "" t'.src
+
+let t_tw_src () =
+  Alcotest.(check string) "a synthesised token carries no source" "" (tw "_end").src
+
 (* --- lex: segmentation ----------------------------------------------------- *)
 
 let t_core_arity () =
@@ -131,6 +141,8 @@ let lex_suite =
   ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
   ; Alcotest.test_case "span: sep across a // comment" `Quick t_span_after_comment
   ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
+  ; Alcotest.test_case "tokenize ~src stamps every token" `Quick t_tokenize_src
+  ; Alcotest.test_case "tw synthesises with no source" `Quick t_tw_src
   ; Alcotest.test_case "core arity" `Quick t_core_arity
   ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
   ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg
@@ -554,7 +566,7 @@ let build_suite =
 (* --- frame: stack, depth limit ---------------------------------------------- *)
 
 let mk_frame ?(dline = 0) fid : frame =
-  { fid; body = { units = [||] }; dline; result = Nil }
+  { fid; body = { units = [||] }; dline; src = ""; result = Nil }
 
 let expect_run f = try ignore (f ()); Alcotest.fail "expected RunError" with RunError _ -> ()
 
@@ -578,9 +590,21 @@ let t_depth_limit () =
   expect_run (fun () -> Frame.push (mk_frame 3));
   Frame.max_depth := 10000
 
+(* ADR 0054: frame 0 names the stream it drives, so nested top-levels (P5) don't collapse into
+   indistinguishable "top-level" links. Only frame 0 carries it — a macro frame's tokens speak
+   for its origin instead (see [frame.src]'s comment in types.ml). *)
+let t_context_names_src () =
+  Frame.reset ();
+  Frame.push { fid = 0; body = { units = [||] }; dline = 0; src = "x.prs"; result = Nil };
+  Alcotest.(check string) "top-level (src)" " in top-level (x.prs)" (Frame.context ());
+  Frame.reset ();
+  Frame.push (mk_frame 0);
+  Alcotest.(check string) "no src ⇒ unchanged" " in top-level" (Frame.context ())
+
 let frame_suite =
   [ Alcotest.test_case "push/pop" `Quick t_push_pop
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
+  ; Alcotest.test_case "context names frame 0's source" `Quick t_context_names_src
   ]
 
 (* --- eval: end-to-end integration ------------------------------------------ *)
@@ -1146,6 +1170,35 @@ let t_error_line_not_doubled () =
   in
   Alcotest.(check int) "exactly one position in the message" 1 count_lines
 
+(* ADR 0054: [drive_frame0]'s fallback position names the source, once given one. *)
+let t_error_names_src () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let msg =
+    try Eval.run_toplevel ~src:"x.prs" (Lex.tokenize ~src:"x.prs" "a b c\n"); ""
+    with ParseError m -> m
+  in
+  Alcotest.(check bool) "message names both the line and the source" true
+    (let n = String.length msg and s = "(line 1 in x.prs)" in
+     let k = String.length s in
+     let rec has i = i + k <= n && (String.sub msg i k = s || has (i + 1)) in
+     has 0)
+
+(* Regression: without ~src (default ""), the fallback position is unchanged from before P2. *)
+let t_error_no_src_unchanged () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let msg =
+    try Eval.run_toplevel (Lex.tokenize "a b c\n"); "" with ParseError m -> m
+  in
+  Alcotest.(check bool) "no source name in the fallback position" true
+    (let n = String.length msg and s = "(line 1)" in
+     let k = String.length s in
+     let rec has i = i + k <= n && (String.sub msg i k = s || has (i + 1)) in
+     has 0)
+
 (* _exec on a Nil-valued key is a no-op (ADR 0015): no error, execution continues. This is what
    lets a single if-rule `_exec` an absent (_opt → Nil) else-branch unconditionally. *)
 let t_exec_nil_noop () =
@@ -1334,6 +1387,8 @@ let eval_suite =
   ; Alcotest.test_case "ParseError points into a lazy macro body" `Quick
       t_parse_error_points_into_lazy_body
   ; Alcotest.test_case "error carries exactly one position" `Quick t_error_line_not_doubled
+  ; Alcotest.test_case "ParseError names line and source" `Quick t_error_names_src
+  ; Alcotest.test_case "no ~src ⇒ error message unchanged" `Quick t_error_no_src_unchanged
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
