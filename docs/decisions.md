@@ -12,6 +12,66 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0060 — 0056's predicted dispatch adjustment was unnecessary
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names` · corrects a consequence of 0056
+- **Context:** 0056 predicted that the `_word` nud "forces a dispatch adjustment: a `_word` in
+  expression position must be exempt from `has_meta_block`'s `UMeta` routing, exactly as inline
+  `_macro`/`_pattern` already are". Building it showed the premise was wrong.
+- **Decision:** record that no exemption was needed, rather than leave a documented instruction
+  nobody executed. `has_meta_block` ([parse.ml](../lib/parse.ml)) only ever tested for `_macro`
+  and `_pattern` — never for `_t`/`_word`. The routing that *does* mention `_word` is
+  `is_meta_head`, and it fires only on a unit's **first** token; `x = _word moin` starts with `x`
+  and therefore reached `UExpr` all along. What was actually missing was the nud itself, plus a
+  `parse_core` arm (0059).
+- **Consequences:** none in the code — this entry exists so the next reader does not go looking
+  for an exemption that is not there, and does not add one "for consistency". The lesson is
+  narrower than it looks: 0056 reasoned from the *category* (`_word` is a meta head) instead of
+  from the *predicate* (`has_meta_block` reads one specific token list).
+
+## 0059 — `_word` is an operand keyword; core instructions stay unnestable
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** the bootstrap loader has to name a file path, and it runs **before** any grammar
+  exists — so `"…"` is unavailable to it by construction (0041: a string literal is a grammar
+  rule). `_t`/`_word` produced a string in *build* position since 0056, but `parse_core` had no
+  arm for it at all: `_store X _t foo` parsed as two `AName`s and died on arity. The first attempt
+  at a one-liner went the other way — nesting core ops, `_exec _read PRS _word <path>`.
+- **Decision:** two halves. **`_word` joins the operand keywords** (`_get`/`_int`/`_float`/`_bind`)
+  as `AWord`: keyword plus exactly one token, already counted `j + 2` by `Lex.consume_arg`, worth
+  that token's own text (`raw`, so `_word 1.50` is `"1.50"` and not `"1.5"`). It also gets the nud
+  from 0056, so a terminal reads the same in every position. **Core instructions stay unnestable**
+  in operand position: the operand keywords are a *closed category*, not a general mechanism.
+- **Consequences:** the whole bootstrap is two lines — `_read PRS _word <path>` then `_exec PRS` —
+  with no grammar and no switch (0058). The rejected alternative is the interesting half: nesting
+  would make the segmenter's arity count recursive, which is the one property konzept §1.3 buys
+  with fixed arity, and it would buy exactly one saved line, since ACC/OP keeps the destination
+  explicit anyway (`_read` writes into its first operand *and* returns the value). A corpus case
+  `core-op-not-an-operand` pins the rejection, so it cannot drift back in unnoticed. The bind
+  guard gained one arm: a string-valued `NLit` binds to a `string` or `nil` slot — previously
+  unreachable, because the only string literal was a `_quote` match, which skips the guard (0044).
+
+## 0058 — ProScript is a program, not part of the interpreter
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** the bootstrap was loaded by a `--prelude` switch, which made it the one program the
+  interpreter had to know about. Since 0051/0053 a program can read a file and `_exec` its text —
+  so the switch does something the *language* can now do, and the bootstrap's privileged status
+  outlived its reason.
+- **Decision:** the prelude becomes **ProScript** and moves to `examples/proscript.prs`, beside the
+  other example programs; its guided reading moves to `docs/examples.md`. `--prelude` is deleted.
+  A program loads its own language (`_read PRS _word examples/proscript.prs`, then `_exec PRS`) and
+  paths resolve against cwd (0057), so examples run from the repo root. **The REPL starts bare** —
+  core only. It gets no back door to a bootstrap the language just stopped needing one for.
+- **Consequences:** the corpus runner still needs ProScript for its `+proscript` cases, and it is
+  **test infrastructure, not a language feature** — so it holds a wired path (`proscript_path` in
+  [main.ml](../bin/main.ml)) instead of a switch. That wiring is **temporary**, recorded as
+  BACKLOG 13 so the planned corpus rework picks it up rather than inheriting it silently. The
+  marker file is renamed `+prelude` → `+proscript` across all 30 opted-in cases. Nothing else about
+  the mechanism changes: ProScript is still driven as its own token stream with its own `src` name
+  (`<proscript>`), because concatenating it with the case source would make every reported line an
+  offset into the pair (0048).
+
 ## 0057 — The source designation sits on the token, and paths resolve against cwd
 
 - **Status:** accepted · 2026-08-15 · sprint `file-io-names` · settles the mechanism 0054 left open

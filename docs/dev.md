@@ -79,34 +79,37 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (80 cases) and the corpus gate (23 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (142 cases) and the corpus gate (45 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
-  (and `out.parse` with `--parse-dump`) to stdout. Surface-syntax programs need the prelude:
-  `dune exec bin/main.exe -- --prelude prelude/prelude.prs FILE`.
+  (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
+  ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
+  cwd, so run examples from the repo root: `dune exec bin/main.exe -- examples/helloworld.prs`.
 
 ### REPL
 
-`dune exec bin/main.exe -- --repl [--prelude prelude/prelude.prs]` starts an interactive
+`dune exec bin/main.exe -- --repl` starts an interactive
 read-eval-print loop. The dict, grammar and body-id counter persist across inputs (only the
 frame stack and unit cache reset each input); a `_macro`/`_pattern` block spanning lines keeps
 reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
 then `=> <result>` (the result register, suppressed when nil). Protos errors are reported and
-the session continues. `--prelude` loads a bootstrap once at startup. Exit with Ctrl-D/Ctrl-Z.
+the session continues. The REPL starts **bare** — core only, no grammar (ADR 0058); to speak
+ProScript, load it the way a program does: `_read P _word examples/proscript.prs` then `_exec P`.
+Exit with Ctrl-D/Ctrl-Z.
 
 ### CLI flags (`bin/main.ml`, spec §9)
 
-- `--prelude P` — prepend prelude source `P` before the program (the self-extension bootstrap).
 - `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8).
 - `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
 
 ### Corpus runner (spec §9)
 
-- Run: `dune exec bin/main.exe -- --corpus corpus --prelude prelude/prelude.prs`
+- Run: `dune exec bin/main.exe -- --corpus corpus`
 - Regenerate expected files after an intended semantics change: add `--bless` (then hand-review
   the diff before committing — the corpus is a hand-approved oracle, spec §9).
 - A case is a dir with `in.src`; expected `out.dict`/`out.trace`, or `out.error` (first token =
-  error class) for negative cases; optional `args` (extra per-case flags) and a `+prelude`
-  marker to opt into the prelude. Comparison is CRLF-agnostic (Windows checkout-safe).
+  error class) for negative cases; optional `args` (extra per-case flags) and a `+proscript`
+  marker to opt into the bootstrap (the runner reads `examples/proscript.prs` — a wired path,
+  BACKLOG 13). Comparison is CRLF-agnostic (Windows checkout-safe).
 
 ## External dependencies
 

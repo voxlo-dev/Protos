@@ -1,6 +1,6 @@
 # Spec — Rename-Pass, `_word` und ProScript
 
-Date: 2026-08-15 · Status: draft · Plan: [sprint-plan.md](sprint-plan.md) (AD-5, AD-6)
+Date: 2026-08-15 · Status: done · Plan: [sprint-plan.md](sprint-plan.md) (AD-5, AD-6)
 
 Feature spec für `dynamic-workflow` — das *Pflichtenheft*. Spec 2 von 2 im Sprint
 `file-io-names`; Spec 1 ([spec_file-io-import.md](spec_file-io-import.md)) ist done.
@@ -244,23 +244,23 @@ reviewbar und der Grund, warum diese Spec vier Packages hat statt einem.
 
 ## Acceptance criteria
 
-- [ ] `examples/proscript.prs` und `docs/examples.md` existieren; `prelude/` und
+- [x] `examples/proscript.prs` und `docs/examples.md` existieren; `prelude/` und
       `docs/prelude.md` nicht mehr. Kein Vorkommen von „prelude" mehr als *Produktbegriff*
       (Variablennamen im Runner dürfen bleiben, wenn sie die Testinfrastruktur meinen).
-- [ ] `protos --prelude P FILE` ist kein gültiger Aufruf mehr; `usage` nennt den Schalter nicht.
-- [ ] `protos --repl` startet ohne Grammatik: `print " x "` scheitert, bis ProScript geladen ist.
-- [ ] Korpusfälle mit `+proscript` laden ProScript wie zuvor; P1 erzeugt **null** `out.*`-Diff.
-- [ ] `Term` und `TTerm` kommen in `lib/` nicht mehr vor; `dune build` ist ohne Wildcard-Arm grün.
-- [ ] Ein Slot, der ein Terminal bindet, hält einen String — durch einen Unit-Test belegt.
-- [ ] Alle neun Namen aus der Tabelle sind umbenannt; kein alter Name funktioniert noch.
-- [ ] `_whilenot0` lexiert als ein Wort (Unit-Test).
-- [ ] `_read PRS _word examples/proscript.prs` + `_exec PRS` lädt ProScript — als Korpusfall
+- [x] `protos --prelude P FILE` ist kein gültiger Aufruf mehr; `usage` nennt den Schalter nicht.
+- [x] `protos --repl` startet ohne Grammatik: `print " x "` scheitert, bis ProScript geladen ist.
+- [x] Korpusfälle mit `+proscript` laden ProScript wie zuvor; P1 erzeugt **null** `out.*`-Diff.
+- [x] `Term` und `TTerm` kommen in `lib/` nicht mehr vor; `dune build` ist ohne Wildcard-Arm grün.
+- [x] Ein Slot, der ein Terminal bindet, hält einen String — durch einen Unit-Test belegt.
+- [x] Alle neun Namen aus der Tabelle sind umbenannt; kein alter Name funktioniert noch.
+- [x] `_whilenot0` lexiert als ein Wort (Unit-Test).
+- [x] `_read PRS _word examples/proscript.prs` + `_exec PRS` lädt ProScript — als Korpusfall
       **und** als `examples/helloworld.prs`, das von der Repo-Wurzel aus läuft.
-- [ ] `x = _word moin` bindet `"moin"` statt `ParseError: trailing token "moin"`.
-- [ ] `_word` als Store-Ziel (`_store _word foo 1`) ist ein sauberer `RunError`, kein Absturz.
-- [ ] `_exec _read PRS _word …` bleibt ein Fehler (Regel 9, negativ abgesichert).
-- [ ] `dune test` grün: Unit-Suite und alle Korpusfälle, nach jedem Package einzeln.
-- [ ] Der Korpus wurde vier Mal geblesst, nicht ein Mal — je ein Commit mit genau einer Ursache.
+- [x] `x = _word moin` bindet `"moin"` statt `ParseError: trailing token "moin"`.
+- [x] `_word` als Store-Ziel (`_store _word foo 1`) ist ein sauberer `RunError`, kein Absturz.
+- [x] `_exec _read PRS _word …` bleibt ein Fehler (Regel 9, negativ abgesichert).
+- [x] `dune test` grün: Unit-Suite und alle Korpusfälle, nach jedem Package einzeln.
+- [x] Der Korpus wurde vier Mal geblesst, nicht ein Mal — je ein Commit mit genau einer Ursache.
 
 ## Open questions
 

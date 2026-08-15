@@ -18,6 +18,19 @@ that file in order and explains why each layer sits where it does.
 
 Read it beside the source. Section headings match the source's own banner comments.
 
+**Loading it is two lines of core** (ADR 0058/0059) — the interpreter has no switch for ProScript,
+because the language can do it:
+
+```
+_read PRS _word examples/proscript.prs
+_exec PRS
+```
+
+`_word <token>` is what makes that possible before any grammar exists: `"…"` is itself a rule
+installed further down this very file, so the loader cannot use it to name its own path. Paths
+resolve against the working directory, so examples run from the repo root
+(`examples/helloworld.prs` is exactly the three lines above plus a `print`).
+
 ## The one rule that fixes the order
 
 A macro **freezes the grammar as it was when the macro was defined** (§5.1, capture-at-definition).

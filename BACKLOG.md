@@ -26,7 +26,7 @@ is only safe once 1–2 have landed.
   *language surface* into a core whose whole thesis is minimality (ADR 0026):
   - `_delim OPEN CLOSE` as a meta head — explicit, but grows the core and adds a third piece of
     global runtime state next to the dict and the grammar.
-  - derive it from the grammar (any `_t { … _t }` rule is a block) — no new syntax, but ADR 0020
+  - derive it from the grammar (any `_word { … _word }` rule is a block) — no new syntax, but ADR 0020
     already called this "too magic", and rules with an accidentally matching shape become blocks.
   - parser-driven continuation (pull the next line when a parse ends incomplete) — no new syntax at
     all, but segmentation becomes deeply grammar-dependent and every real syntax error swallows the
@@ -99,34 +99,26 @@ is only safe once 1–2 have landed.
   they close the loop between the sequence type and `macro` — a program could compute its own
   syntax, the self-extension thesis taken to its end.
 - **Why deferred:** the two halves have very different costs and must not be taken as one item.
-  - `_unpackmacro` becomes **nearly free** once strings and the planned `_t` → `_word` unification
-    exist: a macro already *is* a `tok list`, so this is a conversion, not a mechanism. One opcode,
-    after the sequence type lands.
+  - `_unpackmacro` is now **nearly free**: strings and the `_word` unification (item 7) both
+    exist, and a macro already *is* a `tok list` — so this is a conversion, not a mechanism.
+    One opcode. Nothing blocks it any more except deciding to spend the sprint.
   - `_unpack` re-enters the **parser** at runtime and is the risky half: which grammar version
     applies, and §1.2 forbids a unit from influencing its own parse. Own ADR, not a feature.
-- **Not a replacement for `_ntdefer`:** `_ntdefer` works at *parse* time on a **precedence-delimited**
+- **Not a replacement for `_binddefer`:** `_binddefer` works at *parse* time on a **precedence-delimited**
   slice — exactly what a raw token scan cannot do (konzept §3.4b: `a and b or c`). `_unpackmacro`
   works at run time on a finished sequence. Different problems.
 - **Entangled with:** the `_t` → `_word` unification (item 7), the sequence type, and §7.2 (Wand) —
   computed syntax is precisely the observability the triviality result is about.
 
-## 7 — `_t` → `_word`: a terminal *is* a string
+## 7 — ~~`_t` → `_word`: a terminal *is* a string~~ — done
 
-- **Effort:** M · **Blocked on:** the sequence/string type (sprint `sequences-types`); after that
-  it is a question of scope, not of design
-- **State:** designed, deliberately cut from `sequences-types` to keep that sprint from sprawling
-  the way `patterns-inline` did (ADR 0022: "do not stretch this sprint further"). The idea: if
-  `_t foo` yields the *string* `"foo"` in any position, a pattern needs no `_t` special form at
-  all — a string inside a pattern simply means "match this terminal". That removes the `Term`
-  value constructor **and** the `PTerm` pattern element, and makes the separately planned
-  `_token` instruction unnecessary. Name `_word`, not `_str`: it quotes exactly one token, while
-  `"…"` owns arbitrary text.
-- **Why deferred:** it is parser surgery — removing `Term`/`TTerm` reaches into the rule-head
-  index and the bind guard, i.e. the one area where a regression is least visible and the corpus
-  matters most. Stacking it on a sprint that already changes the value model, the type system and
-  the lexer is how a sprint stops landing.
-- **Entangled with:** item 6 — `_unpackmacro` becomes nearly free *because* of this unification
-  (token↔string turns trivial). Doing 7 then 6 as one small follow-up sprint is the natural shape.
+Built in sprint `file-io-names` (ADR 0056, 0059, 0060). Kept as a stub because items 6, 9, 10 and
+11 point here. **Split in two at build time:** the `Term` value constructor and the `TTerm` slot
+type left the model, and `_word` gained a core-operand form plus a nud — but the **`PTerm` pattern
+element stayed**. The half that does not work is a bare `"foo"` inside a pattern: pattern bodies
+are read by `Build`'s meta cursor, which never runs the grammar, and `"…"` has been a grammar rule
+since ADR 0041. What follows for item 6: `_unpackmacro` is now as cheap as predicted, since
+token↔string is trivial.
 
 ## 8 — Drop `//` from the tokenizer; comments become grammar
 
@@ -174,7 +166,7 @@ is only safe once 1–2 have landed.
 - **The three pieces**, itemised so the next attempt starts from a shape:
   - a FIRST-gated sub-pattern construct, `_end`-closed per project convention — a *fourth*
     pattern element next to `_opt`/`_rep`/`_quote`
-  - concatenation of several `_ntcollect` slots sharing one `dst`; [eval.ml:227](lib/eval.ml:227)
+  - concatenation of several `_bindcollect` slots sharing one `dst`; [eval.ml:227](lib/eval.ml:227)
     currently lets the last write win
   - an absent `_opt` binding an **empty sequence** rather than `Nil` for collect slots
 - **Why deferred:** none of the three got cheaper from anything `sequences-types` built, and the
@@ -191,27 +183,27 @@ is only safe once 1–2 have landed.
   sort is a property of *the rule*, not of the key — it works today only because every prelude slot
   key happens to have exactly one role. The design already contradicts itself here: `defer` and
   `typ` are both fields of `slot` ([types.ml:109](lib/types.ml:109)) and both are binding modes, yet
-  `_ntdefer` is spelled **at the use site** while key-ness is declared globally. `_ntdefer` is the
+  `_binddefer` is spelled **at the use site** while key-ness is declared globally. `_binddefer` is the
   precedent; `_type` is the outlier.
 - **The shape** — sort in the pattern, arity as an orthogonal prefix:
-  - `_nt X` (one deref, the default) · `_ntkey X` (no deref) · `_ntdefer X` (do not evaluate, re-wrap)
-  - `_collect <elem-sort> _nt X` replaces `_ntcollect X`, and composes: `_collect … _ntkey X`
+  - `_bind X` (one deref, the default) · `_bindkey X` (no deref) · `_binddefer X` (do not evaluate, re-wrap)
+  - `_collect <elem-sort> _bind X` replaces `_bindcollect X`, and composes: `_collect … _bindkey X`
     — collecting a variable number of **keys** is not expressible today at all
   - `_type` disappears entirely, and with it the `types` registry and the declare-once BuildError
 - **Three findings that constrain it**, established before it was parked:
-  - **`_nt`'s default must be today's `TNil`, not today's `TValue`.** `coerce TValue` rejects
+  - **`_bind`'s default must be today's `TNil`, not today's `TValue`.** `coerce TValue` rejects
     sequences ([eval.ml:41](lib/eval.ml:41)) — that is why `ITSEQ`/`PVAR`/`SVAL`/`PRINT`/`VAL`/`STMT`
     are all `nil`, and why `print " hi "` failed until `PRINT` was widened. A `value` default
     rebuilds that bug. So `TValue` and `TNil` **merge**; what is lost ("must be a scalar") the core
     ops check anyway.
-  - **Only three of the four forms are modes.** `_nt`/`_ntkey`/`_ntdefer` are distinct *operations*;
+  - **Only three of the four forms are modes.** `_bind`/`_bindkey`/`_binddefer` are distinct *operations*;
     an `_ntmacro` would be `coerce`'s deref plus a tag check — a check in mode's clothing. Worth
     having as sugar (it keeps [parse.ml:236](lib/parse.ml:236)'s "literal into a macro slot" a parse
     error), but it belongs to the convenience layer, not the core set.
   - **The element sort must be spelled, not inferred.** `corpus/string-as-chars` collects codepoints
     into a *string*, and the deciding case is `chars[ ]` — **empty**, so there is no element to infer
     from, and an empty string must still be distinguishable from an empty list. Same reason ADR 0037
-    puts the tag on the value. Hence `_collect char _nt CHARS`, not bare `_collect`.
+    puts the tag on the value. Hence `_collect char _bind CHARS`, not bare `_collect`.
 - **Why deferred:** the payoff is coherence plus one new capability (collect on keys, and the
   separator syntax item 10 wants), not a missing ability — and it reopens ADR 0040 immediately after
   it landed. Note it would **supersede, not revert** 0040: that ADR's real win was killing the
@@ -243,6 +235,23 @@ is only safe once 1–2 have landed.
 - **Entangled with:** item 8 (once comments are grammar their text is tokenized *too*, so this stops
   being a comment-only irritation and starts applying to every quoted span), ADR 0047.
 
+## 13 — The corpus runner's wired ProScript path
+
+- **Effort:** S (the change) · **Blocked on:** the planned corpus rework, deliberately
+- **State:** ADR 0058 deleted `--prelude`, but the corpus runner still needs ProScript for its
+  `+proscript` cases — so `bin/main.ml` holds `proscript_path = "examples/proscript.prs"` as a
+  constant. That is **test infrastructure knowing where a fixture lives**, which is ordinary; what
+  is not ordinary is that it is the last place where one program is privileged, and it was written
+  as a stopgap, not as a design.
+- **The change:** fold it into whatever the corpus rework decides — a per-case declaration, a
+  runner config, or cases that load ProScript themselves the way `corpus/word-selfload` already
+  does. Any of the three removes the constant; which one is a question for that rework, not for
+  now.
+- **Why deferred:** the user has larger corpus changes planned and this rides along with them.
+  Deciding it separately would prejudge them for the sake of one string.
+- **Entangled with:** ADR 0058, the `+proscript` marker (ADR 0008), and `corpus/word-selfload`,
+  which is the existence proof that a case *can* bootstrap itself.
+
 ---
 
 ## Also open, tracked elsewhere
@@ -252,7 +261,7 @@ Not restated here — see the ADRs:
 - **~~Lists & strings~~ — done.** The `sequences-types` sprint built the element-typed sequence
   (ADR 0036–0038), `string` as its char case (ADR 0039) and the literal syntax via `_quote`
   (ADR 0041). ADR 0022's open instruction set is closed. What remains of that cluster is item 10
-  above (strict list syntax) and item 7 (`_t` → `_word`).
+  above (strict list syntax); item 7 (`_word`) is done.
 - **Non-local exit** — `return`/`break` across frame boundaries went away with the labels and has no
   replacement; the one-shot-loop idiom covers it at the cost of readability in `IF_ELSE_M`
   (ADR 0027, ADR 0026). Revisit if the prelude's control-flow section becomes unmaintainable.

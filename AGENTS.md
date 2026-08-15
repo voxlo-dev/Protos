@@ -9,16 +9,17 @@ None (no matching domain master exists yet — see `~/.claude/domains/`). Standa
 ## Project outline
 
 Protos — a self-extending rewriting language: a minimal dictionary-based core, grown at
-runtime through a meta layer (`_t`/`_nt`/`_pattern`/`_macro`/`_expr`) into a user-extensible
+runtime through a meta layer (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) into a user-extensible
 surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implementation
 (no port of any prior prototype — see `docs/decisions.md` 0002).
 
 - Language design & rationale: `docs/konzept.md` (v3 concept paper)
 - Interpreter implementation spec: `artefacts/spec-interpreter1.md`
-- Bootstrap prelude source: `prelude/prelude.prs` (`.prs` = Protos source), explained layer by
-  layer in `docs/prelude.md`
+- Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), explained
+  layer by layer in `docs/examples.md`. Not part of the interpreter: a program loads it itself
+  (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 133 unit tests + a 40-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 142 unit tests + a 45-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -55,7 +56,7 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
 | `docs/decisions.md` | durable | agent · developer | append-only ledger | ADR-lite decision log |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
-| `docs/prelude.md` | durable | agent · developer | single | guided reading of `prelude/prelude.prs` — every layer in source order, why it sits there, and the nesting limits |
+| `docs/examples.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` — every layer in source order, why it sits there, and the nesting limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/spec-interpreter1.md` | ephemeral (frozen spec) | agent · developer | single | Interpreter #1 implementation spec, referenced by architecture.md |
@@ -65,14 +66,16 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 
 `file-io-names` — file I/O (`_read`/`_write` on whole files), an import bootstrap (`_exec` on a
 string, driven live), and the core-instruction rename pass. Scope in
-`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0057.
+`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0060.
 
 - **Spec 1 done** — `artefacts/file-io-names/spec_file-io-import.md`: `_read`/`_write`, `_input`,
-  `_exec` on a string, `import` as a prelude rule, source identity in errors (ADR 0051–0054, 0057).
-- **Spec 2 open** — the rename pass (`_del`, `_whilenot0`, `_whileneg`, `_rule`, `_ruleright`,
-  `_bind*`, `_word`) incl. BACKLOG 7 (ADR 0055/0056). Not yet specced — run `dynamic-workflow`.
-  It touches `out.dict`/`out.parse` of every `+prelude` corpus case, so bless per package.
+  `_exec` on a string, `import` as a ProScript rule, source identity in errors (ADR 0051–0054, 0057).
+- **Spec 2 done** — `artefacts/file-io-names/spec_rename-word.md`: the rename pass (`_del`,
+  `_whilenot0`, `_whileneg`, `_rule`, `_ruleright`, `_bind*`, `_word`), `Term`/`TTerm` out of the
+  value model, `_word` in operand and expression position, and the prelude → ProScript move with
+  `--prelude` deleted (ADR 0055/0056, 0058–0060; resolves BACKLOG 7, opens BACKLOG 13).
 
+Both specs are done — the sprint is ready to close (`sprint-cycle`).
 Previous sprint `sequences-types` is closed and merged to `main`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct

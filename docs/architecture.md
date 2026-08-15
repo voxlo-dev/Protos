@@ -23,9 +23,9 @@
 ## Overview / System context
 
 Protos is a self-extending rewriting language: a minimal dictionary-based core, grown at
-runtime through a meta layer (`_t`/`_nt`/`_pattern`/`_macro`/`_expr`) into a user-extensible
+runtime through a meta layer (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) into a user-extensible
 surface syntax. Interpreter #1 (this repo) is a from-scratch OCaml implementation — a CLI that
-reads a `.prs` source (see `prelude/prelude.prs`), tokenizes, incrementally parses and
+reads a `.prs` source (see `examples/proscript.prs`), tokenizes, incrementally parses and
 evaluates it. No external services; state lives entirely in an in-process dict + frame stack.
 Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-interpreter1.md` §12.
 
@@ -33,17 +33,17 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--prelude`, `--parse-dump`, `--max-depth`), corpus runner, `--repl` interactive loop | `main` |
+| `bin/main.ml` | CLI (`--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
-| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`/`_type`); owns the slot-type registry next to the dict | — |
+| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_word`/`_bind`/`_rule`/`_type`); owns the slot-type registry next to the dict | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `prelude/prelude.prs` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Read alongside `docs/prelude.md` | — |
-| `corpus/` | §9 acceptance suite (40 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+prelude` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
+| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/examples.md` | — |
+| `corpus/` | §9 acceptance suite (45 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 slot-type registry `types` and the body-id counter in `build.ml`, the grammar `current` in
@@ -75,7 +75,7 @@ declaration is not program state and outlives every value the key holds (ADR 004
 ### Grammar
 
 - **Status:** implemented
-- **Purpose:** persistent, versioned nud/led rule map; `_expr`/`_exprright` installs a new
+- **Purpose:** persistent, versioned nud/led rule map; `_rule`/`_ruleright` installs a new
   version effective from the next unit (spec §2, §3.1).
 - **Interface:** `install`, rule lookup by head; macro values capture a grammar snapshot at
   definition time (closure-over-grammar semantics).
@@ -89,11 +89,15 @@ declaration is not program state and outlives every value the key holds (ADR 004
   `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
 - **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`, ADR 0011).
   The nud for `_macro`/`_pattern` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) —
-  built once and memoised on first `eval_node` reach, not at parse time. An `_ntdefer` slot reuses
+  built once and memoised on first `eval_node` reach, not at parse time. An `_binddefer` slot reuses
   exactly that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic
   inline `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator
   change. A core operand may itself be an inline `_macro … _end` (`AMacro`, ADR 0029) — the loop
-  ops' body form, memoised the same way. `PQuote` is the one pattern element the *match* turns
+  ops' body form, memoised the same way. `_word <token>` is an operand keyword (`AWord`) *and* a
+  built-in nud producing a string `NLit`, so a terminal reads the same in every position
+  (ADR 0056/0059); built in rather than installed as a rule, because the bootstrap loader must be
+  able to name a path with no grammar loaded. Core instructions do **not** nest as operands —
+  the operand keywords are a closed category, pinned by `corpus/core-op-not-an-operand`. `PQuote` is the one pattern element the *match* turns
   into a value: it scans raw tokens to the closing delimiter, reassembles the source from their
   spans, strips at most one whitespace character per end and decodes UTF-8 into an
   `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is a literal.
@@ -155,7 +159,7 @@ declaration is not program state and outlives every value the key holds (ADR 004
 - **Purpose:** deterministic conformance artifacts (`out.dict`, `out.trace`, optional
   `out.parse`) for the test corpus (spec §8, §9).
 - **Interface:** invoked from `main.ml`'s corpus runner (`--corpus DIR [--bless]`, prepends the
-  prelude to cases carrying a `+prelude` marker) and formats `Eval.parse_log` for `out.parse`.
+  ProScript to cases carrying a `+proscript` marker) and formats `Eval.parse_log` for `out.parse`.
   The runner is a `dune test` gate; unit tests run through Alcotest.
 - **Depends on:** `build.ml` (dict), `eval.ml` (print + parse logs).
 
@@ -167,11 +171,11 @@ declaration is not program state and outlives every value the key holds (ADR 004
    grammar current at that point (`parse.ml` + `grammar.ml`), evaluate it (`eval.ml`), only then ask
    for the next boundary (ADR 0033). Every unit is reached exactly once, so nothing is cached and
    nothing re-parses (ADR 0030).
-3. Meta units (`_macro`, `_expr`, …) mutate the grammar or dict as a side effect of eval
+3. Meta units (`_macro`, `_rule`, …) mutate the grammar or dict as a side effect of eval
    (`build.ml`); this is visible to units parsed *after* them, never the current one.
 4. `_exec` activates a macro: push a frame (parsing its body lazily, cached in the macro
    value itself), run its units, pop, propagate the frame's result register.
-5. `_whilenz`/`_whilelz` re-test their condition key and run one full activation per
+5. `_whilenot0`/`_whileneg` re-test their condition key and run one full activation per
    iteration — control flow never leaves the frame it started in (ADR 0024–0027).
 
 ## Boundaries & cross-cutting

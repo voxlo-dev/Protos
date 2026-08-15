@@ -8,4 +8,13 @@ array = [ 7 3 9 5 6 1 8 2 4 ]
 for i in array do _macro
     j = 0
     while j < lengthof array - i do _macro
-        temp = 
+        if array [ i ] < array [ j ] then _macro
+            temp = array [ i ]
+            array [ i ] = array [ j ]
+            array [ j ] = array [ i ]
+        _end
+        ++ j
+    _end
+_end
+
+print array

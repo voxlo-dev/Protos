@@ -1,6 +1,6 @@
 # Selbst-erweiternde Rewriting-Sprache — Konzeptpapier (v3)
 
-Eine minimale Sprache, die ihre Oberflächensyntax zur Laufzeit definiert und neu parst. Ein kleiner dictionary-basierter Kern wird über eine Meta-Schicht (`_t`/`_nt`/`_pattern`/`_macro`/`_expr`) in eine benutzer-erweiterbare Syntax gebootstrappt.
+Eine minimale Sprache, die ihre Oberflächensyntax zur Laufzeit definiert und neu parst. Ein kleiner dictionary-basierter Kern wird über eine Meta-Schicht (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) in eine benutzer-erweiterbare Syntax gebootstrappt.
 
 v3 ersetzt v2 und das Zwei-Phasen-Buffer-Modell vollständig: statt Compile/Expand → flacher Buffer → Run gibt es einen **inkrementellen Einzelpass-Interpreter** mit **First-class-Makros**. Das ist das Fexpr-/Operative-Modell — ein *Fexpr* ist eine Prozedur, die ihre Operanden **unausgewertet als Daten** erhält und selbst entscheidet, wann und mit welcher Grammatik sie ausgewertet werden; Kernels *Operative* (`$vau`, Shutt 2010) sind die disziplinierte Fassung. Geistesverwandte: Forth (Outer Interpreter, immediate words), Kernel/vau-Kalkül, Pratt (Operator-Präzedenz), PEG (geordnete Wahl, später), Wand 1998 (Trivialität der Fexpr-Theorie, §7.2).
 
@@ -60,7 +60,7 @@ Ein **Pre-Scan** über den Tokenstrom bestimmt die Unit-Grenzen — Newline ist 
 ```
 Dict
 _store  <key> <any>                 key = wert
-_delete <key>                       löscht key
+_del <key>                       löscht key
 
 Arithmetik (reduzierend, ergeben <value>)
 _add _sub _mul _div _mod _and _or _xor
@@ -72,8 +72,8 @@ _setnth <seq> <i> <any>             neue Sequenz mit i ersetzt
 _append <seq> <any>                 neue Sequenz, ein Element länger
 
 Kontrollfluss (strukturiert, §6)
-_whilenz <key> <makro>              wiederhole makro solange key != 0
-_whilelz <key> <makro>              wiederhole makro solange key <  0
+_whilenot0 <key> <makro>              wiederhole makro solange key != 0
+_whileneg <key> <makro>              wiederhole makro solange key <  0
 
 Aktivierung
 _exec  <key>                        Makro: aktivieren (§5.3) · String: als Quelltext treiben (§6.5)
@@ -87,7 +87,16 @@ _write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
 
 **22 Opcodes.** Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und eine Datei *ist* ein String, seit die Sequenz der Aggregattyp ist (ADR 0051). Der Preis — keine großen Dateien, kein zeilenweises Streamen — ist für einen Interpreter, dessen Dict eine Hashtable im Prozess ist, keiner.
 
-`<pfad>` ist ein **Key, der einen String hält**, nie ein Literal: Core-Operanden werden als rohe Tokens gelesen, und `"…"` ist eine Grammatikregel (§3.4a, ADR 0041) — der Kern weiß nicht, was ein Anführungszeichen ist. Die Prelude-Regel `import "…"` besitzt das Literal und reicht den fertigen String weiter. Pfade lösen gegen das **Arbeitsverzeichnis** auf, nicht gegen die importierende Datei: `_read` ist auch eine Daten-Op und weiß nicht, wer sie aufgerufen hat.
+`<pfad>` ist ein **Key, der einen String hält**, oder die Operandenform `_word <token>` — nie ein `"…"`-Literal: Core-Operanden werden als rohe Tokens gelesen, und `"…"` ist eine Grammatikregel (§3.4a, ADR 0041); der Kern weiß nicht, was ein Anführungszeichen ist. Die ProScript-Regel `import "…"` besitzt das Literal und reicht den fertigen String weiter. Pfade lösen gegen das **Arbeitsverzeichnis** auf, nicht gegen die importierende Datei: `_read` ist auch eine Daten-Op und weiß nicht, wer sie aufgerufen hat.
+
+Genau dafür gibt es `_word` (ADR 0059): ein Programm, das seine eigene Sprache lädt, läuft **bevor** irgendeine Grammatik existiert — es kann also keine Regel benutzen, um einen Pfad zu schreiben. Der Bootstrap ist damit zwei Zeilen, und die brauchen nichts außer dem Kern:
+
+```
+_read PRS _word examples/proscript.prs
+_exec PRS
+```
+
+**Kernbefehle schachteln nicht.** `_exec _read PRS _word <pfad>` ist ein Fehler, und bleibt es (ADR 0059). Operandenschlüsselwörter — `_get`, `_int`, `_float`, `_bind`, `_word` — sind eine **geschlossene Kategorie**: Schlüsselwort plus genau ein Token, von der Segmentierung als `j + 2` verbucht. Allgemeine Schachtelung würde die Aritätsbuchhaltung rekursiv machen, also genau die Eigenschaft aufgeben, für die die feste Arität bezahlt wird — und sie spart eine Zeile, weil ACC/OP das Ziel ohnehin explizit hält.
 
 `_input` liefert eine Zahl **nicht** mehr von selbst — String→Zahl macht die Operandenform `_int`/`_float`, die dafür einen String-Fall hat. Damit kann `_input` nicht mehr an „keine Zahl" scheitern; der Fehler steht dort, wo der Nutzer die Konversion hinschreibt, und ist optional statt unausweichlich (ADR 0052). Der Rename von `_read` ist dabei **erzwungen, nicht kosmetisch**: feste Arität (unten) verbietet, dass ein Kopf ein- *und* zweistellig ist.
 
@@ -97,13 +106,13 @@ Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` (ADR 002
 
 **Arithmetik hat keine Typdimension.** Die `f`-Varianten (`_addf`/`_subf`/`_mulf`/`_divf`) gibt es nicht mehr (ADR 0035); die verbleibenden Ops promoten bei gemischt int/float. Float erzwingt der **Operand**: `_float` / `_int` sind Operandenformen wie `_get` (ADR 0042), keine Opcodes und keine Units. `_divf a b` schreibt sich `_div _float a b` — die Koerzierung ist rein, das Zurückschreiben macht wie immer die umgebende Operation. `_int` trunkiert Richtung Null.
 
-Alle wertliefernden Ops (Arithmetik wie Sequenz) schreiben ihr Ergebnis in den **ersten Operanden** zurück und liefern es — das ACC/OP-Idiom der Prelude-Regeln (§9.2). Operanden komponieren nicht (ADR 0018).
+Alle wertliefernden Ops (Arithmetik wie Sequenz) schreiben ihr Ergebnis in den **ersten Operanden** zurück und liefern es — das ACC/OP-Idiom der ProScript-Regeln (§9.2). Operanden komponieren nicht (ADR 0018).
 
 **`_get <key>` — Operandenform, kein Opcode** (aus dem Prototyp übernommen): in jeder Argumentposition verwendbar, zählt als *ein* Argument (Arität gewahrt). Als Store-Ziel: ein Deref (`mem[X]` ist der Zielkey). In Wertposition: zwei Derefs (`mem[mem[X]]`). Realisiert den `key`-Pointer-Typ (§2).
 
 ### 1.5 Turing-Vollständigkeit
 
-Unverändert über 2-Counter-Minsky-Maschine (zwei Dict-Keys, `_add`/`_sub`, `_whilenz`). Weder die Interpretations-Umstellung noch der Wechsel von Sprüngen zu strukturierten Schleifen ändert daran etwas: eine Zähler-Schleife ist genau das, was die Konstruktion braucht.
+Unverändert über 2-Counter-Minsky-Maschine (zwei Dict-Keys, `_add`/`_sub`, `_whilenot0`). Weder die Interpretations-Umstellung noch der Wechsel von Sprüngen zu strukturierten Schleifen ändert daran etwas: eine Zähler-Schleife ist genau das, was die Konstruktion braucht.
 
 ---
 
@@ -113,11 +122,11 @@ Die v2-Unterscheidung „abstrakte Typen leben nur in `B`" entfällt ersatzlos: 
 
 | Typ | Status | Bemerkung |
 |---|---|---|
-| `nil` | aktiv | Default; steht bei `_nt` für „beliebig" |
+| `nil` | aktiv | Default; steht bei `_bind` für „beliebig" |
 | `value` | aktiv | int/float; uint32-Packing bleibt Repr-Frage |
 | `key` | **aktiv** | via `_get`; bare Identifier parsen als `key`-Atom (§4.4) |
 | `char` | **aktiv** | ein Codepoint; wie `value`, aber auf int verengt |
-| `listof <typ>` | **aktiv** | element-typisierte Sequenz (`VSeq`), parametrisch und rekursiv: `listof listof value` ist schreibbar. Bau via `_rep`/`_ntcollect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
+| `listof <typ>` | **aktiv** | element-typisierte Sequenz (`VSeq`), parametrisch und rekursiv: `listof listof value` ist schreibbar. Bau via `_rep`/`_bindcollect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
 | `string` | **aktiv** | kein eigener Typ, sondern **`listof char`** (ADR 0039). Dieselben vier Ops, `_nth` liefert einen int-Codepoint; nur die Ausgabe unterscheidet sich (`_print` dekodiert nach UTF-8) |
 | `struct` | zukünftig | v4 |
 | `macro` | aktiv | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
@@ -140,7 +149,7 @@ Längen-Argument; `string` wäre der char-Fall, `long`/`double` fielen als Byte-
 Lesarten, beide verworfen:
 
 - **Byte-Vektor** — kollabiert in „alles ist ein uint32": das erschöpfende ADT-Matching (§10)
-  entfällt, Float bräuchte Soft-Arithmetik in der Prelude, und byte-orientiertes Indizieren
+  entfällt, Float bräuchte Soft-Arithmetik in ProScript, und byte-orientiertes Indizieren
   bräuchte doch wieder eine Stride, also den Element-Typ. (`long`/`double` sind ohnehin schon da —
   `Int of int` ist 63-bit, `Flt of float` ist ein double.)
 - **Typisierter Vektor (APL-artig)** — der echte Gewinn wäre Rang-Polymorphie (`a + b` elementweise,
@@ -155,7 +164,7 @@ Werte") wäre gebrochen. Die Länge muss also in den Wert; sobald sie das tut, b
 nicht mehr und man ist beim element-typisierten Sequenz-Typ.
 
 Übernommen wird die **Vereinheitlichung** (`string` ist der char-Fall der Sequenz) sowie
-Rang-Polymorphie als **Prelude-Schicht** über `_len`/`_nth`/`_whilenz` statt als Kern-Eigenschaft —
+Rang-Polymorphie als **ProScript-Schicht** über `_len`/`_nth`/`_whilenot0` statt als Kern-Eigenschaft —
 dieselbe Bewegung wie bei `if` (ADR 0026). Offen gehalten: `_len` auf einem Skalar liefert `1`
 statt zu scheitern, damit „Skalar = Rang 0" später ohne Umbau wählbar bleibt.
 
@@ -163,21 +172,21 @@ statt zu scheitern, damit „Skalar = Rang 0" später ohne Umbau wählbar bleibt
 
 ## 3. Parsing-Schicht
 
-§§3.1–3.6 aus v2 gelten unverändert im Mechanismus: reifizierte `_t`/`_nt` (kein Shadowing, kein Quoting-Sonderfall), Pattern-Konstruktoren mit `_end`, `_expr`/`_exprright` mit Integer-Präzedenz, nud/led emergent aus `pattern[0]`, flache Grammatik mit Typ als Bind-Guard, Slot-Präzedenz emergent aus der Position. Drei Präzisierungen:
+§§3.1–3.6 aus v2 gelten unverändert im Mechanismus: reifizierte `_word`/`_bind` (kein Shadowing, kein Quoting-Sonderfall), Pattern-Konstruktoren mit `_end`, `_rule`/`_ruleright` mit Integer-Präzedenz, nud/led emergent aus `pattern[0]`, flache Grammatik mit Typ als Bind-Guard, Slot-Präzedenz emergent aus der Position. Drei Präzisierungen:
 
-**Korrektur zu `slotPrec`:** folgt einem Slot direkt ein Terminal, parst er nicht bei `0` (so die v2-Spec), sondern beim **`loosest` floor** (−1). Regel-Präzedenzen sind konstruktionsbedingt nicht-negativ — der Tokenizer klassifiziert einen Chunk nur als Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_expr -1 …` lexed also gar nicht. Der `0`-Boden schloss damit willkürlich die losesten Operatoren aus jedem terminal-gefolgten Slot aus: `( x = 1 )` war ein ParseError. Das Lockern ist gefahrlos, weil das folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet. Siehe decisions.md 0020.
+**Korrektur zu `slotPrec`:** folgt einem Slot direkt ein Terminal, parst er nicht bei `0` (so die v2-Spec), sondern beim **`loosest` floor** (−1). Regel-Präzedenzen sind konstruktionsbedingt nicht-negativ — der Tokenizer klassifiziert einen Chunk nur als Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_rule -1 …` lexed also gar nicht. Der `0`-Boden schloss damit willkürlich die losesten Operatoren aus jedem terminal-gefolgten Slot aus: `( x = 1 )` war ein ParseError. Das Lockern ist gefahrlos, weil das folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet. Siehe decisions.md 0020.
 
 ### 3.1 Grammatik als persistente, versionierte Map
 
-Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit *Struktur-Sharing*: eine Änderung erzeugt in O(log r) eine neue Version, die den unveränderten Teil mit der alten teilt; alte Versionen bleiben gültig und ein Snapshot kostet O(1) (in OCaml ist `Map` ohnehin persistent). Jede `_expr`-Installation erzeugt Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache-Keys von §8.
+Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit *Struktur-Sharing*: eine Änderung erzeugt in O(log r) eine neue Version, die den unveränderten Teil mit der alten teilt; alte Versionen bleiben gültig und ein Snapshot kostet O(1) (in OCaml ist `Map` ohnehin persistent). Jede `_rule`-Installation erzeugt Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache-Keys von §8.
 
 ### 3.2 Regel-Installation captured den Makro-*Wert*
 
-`_expr <prec> <pattern> <macro>` löst das Makro-Argument **zur Installationszeit** auf und legt den Wert in die Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden des Namens ändert installierte Regeln nicht; wer die Regel ändern will, installiert neu. Begründung: hielte die Regel nur den Namen, würde jede Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version deterministisch (§7.1) und das Caching (§8) bräche.
+`_rule <prec> <pattern> <macro>` löst das Makro-Argument **zur Installationszeit** auf und legt den Wert in die Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden des Namens ändert installierte Regeln nicht; wer die Regel ändern will, installiert neu. Begründung: hielte die Regel nur den Namen, würde jede Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version deterministisch (§7.1) und das Caching (§8) bräche.
 
-### 3.3 `_nt`-Typ aus der Deklaration (`_type`, declare-once)
+### 3.3 `_bind`-Typ aus der Deklaration (`_type`, declare-once)
 
-`_type <key> <typ>` deklariert den Typ eines Keys — ein Meta-Head wie `_expr`, kein Opcode, mit einer eigenen Registry neben dem Dict (ADR 0040). Der Dict hält *Programm*zustand (§1.1); ein Typ ist keiner und überlebt jeden Wert, den der Key je trägt.
+`_type <key> <typ>` deklariert den Typ eines Keys — ein Meta-Head wie `_rule`, kein Opcode, mit einer eigenen Registry neben dem Dict (ADR 0040). Der Dict hält *Programm*zustand (§1.1); ein Typ ist keiner und überlebt jeden Wert, den der Key je trägt.
 
 ```
 _type ACC value
@@ -185,31 +194,32 @@ _type LIST listof value
 _type NAME string
 ```
 
-`_nt <key>` liest den Slot-Typ **dort**, nicht mehr aus `mem[key]`. Damit fällt die alte Vorbelegungs-Pflicht weg (das frühere §9.1), und ein Key kann seinen Slot-Typ nicht mehr durch eine Zuweisung verlieren.
+`_bind <key>` liest den Slot-Typ **dort**, nicht mehr aus `mem[key]`. Damit fällt die alte Vorbelegungs-Pflicht weg (das frühere §9.1), und ein Key kann seinen Slot-Typ nicht mehr durch eine Zuweisung verlieren.
 
 Regeln:
 
 - **Genau eine Deklaration pro Key, für immer.** Ein zweites `_type` ist ein `BuildError`, auch mit identischem Typ — sonst könnte eine bereits installierte Regel ihre Bedeutung nachträglich ändern.
-- **`_nt K` ohne Deklaration ist ein `BuildError`.** Kein stiller Default.
-- Ein `_ntcollect`-Key wird mit seinem **ganzen** Typ deklariert (`listof value`); der Slot koerziert pro Element, das Ziel hält am Ende die Sequenz.
-- Typausdrücke: `nil` `value` `key` `char` `macro` `pattern` `term` `nt` · `listof <typ>` rekursiv · `string` als Zucker für `listof char`.
+- **`_bind K` ohne Deklaration ist ein `BuildError`.** Kein stiller Default.
+- Ein `_bindcollect`-Key wird mit seinem **ganzen** Typ deklariert (`listof value`); der Slot koerziert pro Element, das Ziel hält am Ende die Sequenz.
+- Typausdrücke: `nil` `value` `key` `char` `macro` `pattern` `nt` · `listof <typ>` rekursiv · `string` als Zucker für `listof char`.
+- **`term` ist kein Typ mehr** (ADR 0056). Ein Terminal *ist* sein Name, und ein Name ist seit ADR 0039 ein String — ein Wertkonstruktor, dessen ganzer Inhalt ein Name ist, trägt nichts, was `string` nicht trägt. `_word foo` liefert deshalb in Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt**: ein nacktes `"foo"` im Pattern ginge nicht, weil Pattern-Rümpfe vom Meta-Cursor gelesen werden, der die Grammatik nie ausführt — und `"…"` ist eine Grammatikregel (ADR 0041).
 
-### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_ntcollect`)
+### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_bindcollect`)
 
 Zwei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das
 hielte `[`/`]` als Oberflächen-Terminals nicht frei):
 
-- **`_opt _t <term> … _end`** — optionales, terminal-geführtes Sub-Pattern (LL(1), kein
+- **`_opt _word <term> … _end`** — optionales, terminal-geführtes Sub-Pattern (LL(1), kein
   Backtracking): steht als nächstes Token genau `<term>`, wird das Sub-Pattern normal
   gematcht; sonst bindet **jeder** Slot darin `Nil`, ohne ein Token zu konsumieren. Löst Quirk 1
   (`if…then…else` und `if…then` koexistierten nicht in einer Regel, „youngest-wins" auf zwei
   Regeln) — eine Regel mit `_opt[ else … ]` deckt beide Formen ab.
-- **`_rep _ntcollect <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern
-  wiederholt, bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_ntcollect`-Slot sammelt
+- **`_rep _bindcollect <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern
+  wiederholt, bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_bindcollect`-Slot sammelt
   seinen Wert über die Iterationen zu einer element-typisierten Sequenz (0 Iterationen → leere Sequenz).
   Gating: der Rumpf ist flach (kein verschachteltes `_opt`/`_rep`), braucht ≥1 Collect-Slot (jede
-  Iteration muss mind. ein Token konsumieren — sonst Endlosschleife) und ein plain `_nt` ist darin
-  verboten (nur `_ntcollect`). Macht Variable-Length-Konstrukte wie ein Listen-Literal
+  Iteration muss mind. ein Token konsumieren — sonst Endlosschleife) und ein plain `_bind` ist darin
+  verboten (nur `_bindcollect`). Macht Variable-Length-Konstrukte wie ein Listen-Literal
   `[ a b c ]` ausdrückbar.
 
 Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zweig und jede
@@ -217,7 +227,7 @@ Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zwei
 variable Arität pro Regel hat (0 Kinder bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum
 statt einer festen Kindliste eine **binding**-Liste pro Slot: `BVal` (normal/present), `BNil`
 (abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect` (ein
-`_ntcollect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
+`_bindcollect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
 
 ### 3.4a Quotierte Slots (`_quote`) — Literalsyntax ist Grammatik
 
@@ -228,7 +238,7 @@ ist im Interpreter vorbelegt (ADR 0041, 0044):
 ```
 _type STR string
 STR_M = _macro STR _end
-_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 ```
 
 Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, keine
@@ -254,31 +264,31 @@ Damit ist auch der **Kommentar** eine gewöhnliche Regel, deren Makro seinen Slo
 
 ```
 _type CMT string
-_expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end   nop
+_rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end   nop
 ```
 
 Zwei bewusste Grenzen. **Kein Escaping:** der Scan stoppt am ersten Schluss-Delimiter (LL(1), kein
 Backtracking), `" a " b "` endet also nach `a`. Wer ein `"` im Text braucht, definiert einen
-zweiten Delimiter-Satz (`""" … """`) — eine Prelude-Zeile; Escaping ist in dieser Sprache eine
+zweiten Delimiter-Satz (`""" … """`) — eine ProScript-Zeile; Escaping ist in dieser Sprache eine
 Grammatikfrage. **Und `_quote` reicht nur so weit wie der Segmenter die Unit gibt:** einzeilig,
 ohne `;`, und ohne die Wörter `_end`/`_macro`/`_pattern`/`_opt`/`_rep` im Text, weil die
 `_end`-Bilanz blind gezählt wird (§1.3, Ebene 2). Das ist keine Schwäche von `_quote`, sondern das
 Restprivileg der Ebenen 0 und 2 — Auflösung über BACKLOG 1–2, dann 8.
 
-### 3.4b Aufgeschobene Slots (`_ntdefer`)
+### 3.4b Aufgeschobene Slots (`_binddefer`)
 
-`_ntdefer <key>` bindet einen Slot **geparst, aber unausgewertet**: der Slot wird ganz normal
+`_binddefer <key>` bindet einen Slot **geparst, aber unausgewertet**: der Slot wird ganz normal
 geparst — die Präzedenz bestimmt also wie sonst seine Ausdehnung — aber statt des Ergebnisses
 bindet der Parser die konsumierte Token-Slice als synthetisches `_macro … _end` (ADR 0019). Der
 Slot ist damit immer makro-typisiert, und das Regel-Makro entscheidet, **ob** und **wie oft** der
 Operand läuft. Ein bereits explizit geschriebenes `_macro … _end` wird unverändert
-durchgereicht — ein `_ntdefer`-Slot nimmt also beide Schreibweisen.
+durchgereicht — ein `_binddefer`-Slot nimmt also beide Schreibweisen.
 
 Zwei Konstrukte, die ohne ihn nicht ausdrückbar waren:
 
 ```
-_expr 31 _pattern _nt ACC _t and _ntdefer OPD _end   AND_M   ; ACC falsch -> OPD läuft nie
-_expr 100 _pattern _t while _ntdefer COND _t do _nt BODY _end   WHILE_M   ; COND pro Iteration neu
+_rule 31 _pattern _bind ACC _word and _binddefer OPD _end   AND_M   ; ACC falsch -> OPD läuft nie
+_rule 100 _pattern _word while _binddefer COND _word do _bind BODY _end   WHILE_M   ; COND pro Iteration neu
 ```
 
 `a and b or c` gruppiert dabei weiter korrekt als `(a and b) or c`: der aufgeschobene Slot parst
@@ -287,31 +297,31 @@ Token-Scan nicht leisten — deshalb wird geparst und erst *danach* verpackt.
 
 Gating (beide `BuildError`): der **führende** Slot einer led-Regel kann nicht aufgeschoben werden
 (er wird vom Pratt-Loop geparst, bevor die Regel überhaupt feststeht — seine Ausdehnung ist nicht
-rekonstruierbar), und `_ntdefer` ist innerhalb `_rep` verboten (bräche den flachen
+rekonstruierbar), und `_binddefer` ist innerhalb `_rep` verboten (bräche den flachen
 Ein-Wert-pro-Iteration-Vertrag von §3.4).
 
 Preis: die §4.1-Aliasing-Reihenfolge wird bewusst aufgeweicht. Ein aufgeschobener Ausdruck läuft
 *nach* dem Binden aller Geschwister-Slots (und ggf. mehrfach), sieht sie also gebunden. Ein
-Regel-Makro muss einen `_ntdefer`-Slot deshalb **genau einmal** lesen und darf sich nicht darauf
+Regel-Makro muss einen `_binddefer`-Slot deshalb **genau einmal** lesen und darf sich nicht darauf
 verlassen, dass ein Dict-Key ein `exec` darauf überlebt — `AND_M` schreibt daher
 `ACC = exec OPD` und liest das Ergebnis erst *nach* der Aktivierung.
 
 Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Regel-Präzedenz
 (`slotPrec`, §2). Bei einer Statement-Regel mit prec 100 lässt das nichts mehr zu — der
 `else`-Zweig von `if` braucht deshalb weiterhin ein explizites `_macro … _end`. Das ist eine
-Eigenschaft von `slotPrec`, nicht von `_ntdefer`. Folgt dem Slot dagegen ein **Terminal**, parst
+Eigenschaft von `slotPrec`, nicht von `_binddefer`. Folgt dem Slot dagegen ein **Terminal**, parst
 er beim `loosest` floor (§2) und nimmt auch Zuweisungen auf.
 
 ### 3.4c Ausdrucks-Block `{ … }`
 
-Aus `_ntdefer` fällt ein Makro-**Literal** ab: der Slot bindet die Slice als Makro, und ein
+Aus `_binddefer` fällt ein Makro-**Literal** ab: der Slot bindet die Slice als Makro, und ein
 Regel-Makro, das zu genau diesem Slot-Key reduziert, hebt es in Ausdrucksposition — das
 makro-typisierte Gegenstück zu `IDENT_M` bei Klammern.
 
 ```
 BLOCK_M = #nop
 BLOCKLIT_M = _macro BLOCK_M _end
-_expr 90 _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
+_rule 90 _pattern _word { _binddefer BLOCK_M _word } _end   BLOCKLIT_M
 ```
 
 `x = { a ++ }` legt ein Makro ab, `exec x` führt es aus — beliebig oft. Weil `}` als Terminal
@@ -337,14 +347,14 @@ Ein Trenner *innerhalb* einer Unit ist davon unberührt und als Regel definierba
 STMT     = NIL
 STMTREST = NIL
 SEQ_M = _macro STMTREST _end
-_exprright 0 _pattern _nt STMT _t : _nt STMTREST _end   SEQ_M
+_ruleright 0 _pattern _bind STMT _word : _bind STMTREST _end   SEQ_M
 ```
 
 Zwei Eigenschaften sind erzwungen, nicht gewählt. **Infix, nicht postfix:** eine Postfix-Regel
-(`_nt STMT _t :`) endet nach dem `:`; `led_loop` sieht dann eine nud-Regel, bricht die Faltung ab,
+(`_bind STMT _word :`) endet nach dem `:`; `led_loop` sieht dann eine nud-Regel, bricht die Faltung ab,
 und `parse_expr` meldet Resttokens — Verkettung ist so unmöglich. **Präzedenz 0:** der Trenner muss
 loser binden als alles andere, sonst wird er in den Operanden der umgebenden Regel gezogen. Deshalb
-ist `=` in der Prelude auf 10 gerückt (`#jmp` gab es damals noch, es ist mit ADR 0027 entfallen);
+ist `=` in ProScript auf 10 gerückt (`#jmp` gab es damals noch, es ist mit ADR 0027 entfallen);
 läge `=` weiter auf 0, parste es seinen rechten
 Slot beim `loosest` floor und läse `x = ( 1 : … )`.
 
@@ -394,7 +404,7 @@ Weil jedes Kind vollständig evaluiert **bevor** der Elternknoten seine Slot-Key
 > passiert erst beim Bind, verschränkt mit den Slot-Stores der Geschwister. Ist dieser Key
 > selbst ein Slot-Key, klobbert ein früherer Geschwister-Bind ihn vorher. Konkret: `x + ACC`
 > bindet den linken Slot `ACC ← x`, *dann* dereferenziert es den rechten Operanden `ACC` — der
-> jetzt `x` ist. **Regel für Prelude/Makro-Autoren: `ACC`/`OP` (die Slot-Keys) dürfen nicht
+> jetzt `x` ist. **Regel für ProScript-/Makro-Autoren: `ACC`/`OP` (die Slot-Keys) dürfen nicht
 > selbst als Operand in einer Expression auftauchen, die sie bindet.** Muss ein Makro den alten
 > `ACC` als Operand nutzen (z. B. `GT_M`/`LE_M`: `OP - ACC`), rettet es ihn erst in einen
 > Hilfs-Key: `TEMP = ACC` · `ACC = OP - TEMP`. Echte gensym-Hygiene für Slot-Namen bleibt v4 (§11).
@@ -467,27 +477,27 @@ Slot-Keys sind global und Scratch per Post-Order-Disziplin (§4.2) — das ist K
 Der gesamte Kontrollfluss ruht auf zwei Kern-Instruktionen fester Arität:
 
 ```
-_whilenz <key> <makro>      ; wiederhole, solange key != 0
-_whilelz <key> <makro>      ; wiederhole, solange key <  0
+_whilenot0 <key> <makro>      ; wiederhole, solange key != 0
+_whileneg <key> <makro>      ; wiederhole, solange key <  0
 ```
 
 Die Bedingung ist ein **Key**, kein Makro (ADR 0024): sie wird vor jeder Iteration neu aus dem Dict gelesen. Eine Iteration ist **genau eine Makro-Aktivierung** — derselbe Pfad wie `_exec`, also mit Frame-Push/Pop, Tiefenlimit und Ergebnis-Register-Semantik (§5.3). Die Instruktion selbst reduziert zu `nil`. Null Iterationen sind der Normalfall, wenn der Key die Bedingung schon beim Eintritt verletzt.
 
-Die Polarität ist positiv (ADR 0025): `_whilenz` liest wie `while key`, nicht invers. Das spart in der Prelude an jeder Bedingungs-Auswertung eine Negation.
+Die Polarität ist positiv (ADR 0025): `_whilenot0` liest wie `while key`, nicht invers. Das spart in ProScript an jeder Bedingungs-Auswertung eine Negation.
 
 ### 6.2 `break` und die Einmal-Schleife
 
 Es gibt kein `break`-Konstrukt — der Rumpf schreibt einfach den Bedingungs-Key:
 
 ```
-_whilenz i _macro
+_whilenot0 i _macro
     _print i
     _sub i 1
     ...                     ; irgendwo: _store i 0  ⇒  Abbruch nach dieser Iteration
 _end
 ```
 
-Aus derselben Mechanik fällt die **Einmal-Schleife** ab: setzt die erste Rumpfzeile den Key auf einen die Bedingung verletzenden Wert, läuft der Rumpf genau einmal. Das ist die Bedingung als Kontrollstruktur — und damit die Basis, auf der die Prelude `if`/`else`, die Bool-Primitive und die short-circuit-Logik baut (§9.2). Eine eigene `_ifz`-Instruktion braucht der Kern deshalb nicht (ADR 0026).
+Aus derselben Mechanik fällt die **Einmal-Schleife** ab: setzt die erste Rumpfzeile den Key auf einen die Bedingung verletzenden Wert, läuft der Rumpf genau einmal. Das ist die Bedingung als Kontrollstruktur — und damit die Basis, auf der ProScript `if`/`else`, die Bool-Primitive und die short-circuit-Logik baut (§9.2). Eine eigene `_ifz`-Instruktion braucht der Kern deshalb nicht (ADR 0026).
 
 Auch Rekursion mit Abbruchbedingung ist so ausdrückbar: der rekursive `_exec` sitzt im Rumpf einer Einmal-Schleife, deren Key die Abbruchbedingung trägt.
 
@@ -513,7 +523,7 @@ Die Fallunterscheidung ist verteidigbar, weil Quelltext **keine** Capture hat: e
 
 **Warum Import nicht über einen Makro-Rumpf geht** (ADR 0053): ein Rumpf wird bei der ersten Aktivierung *vollständig* segmentiert und unter *einer* eingefrorenen Grammatik geparst (§5.2, ADR 0031). Eine importierte Datei, die eine Regel installiert, sähe sie für ihre eigenen späteren Units nicht — Import wäre auf Dateien beschränkt, die keine Syntax wachsen lassen, also auf den uninteressanten Fall. Nur der Live-Trieb löst das.
 
-Dict, Grammatik und Body-Id-Zähler sind dabei **geteilt, nicht gestapelt**: was die getriebene Quelle installiert, bleibt installiert und gilt auch für die folgenden Units des aufrufenden Stroms. Genau das macht `import` (§9, Prelude-Regel über `_read` + `_exec`) zu mehr als einem Dateikopierer — und heißt zugleich, dass es **keine Idempotenz** gibt: zweimal importiert ist zweimal ausgeführt.
+Dict, Grammatik und Body-Id-Zähler sind dabei **geteilt, nicht gestapelt**: was die getriebene Quelle installiert, bleibt installiert und gilt auch für die folgenden Units des aufrufenden Stroms. Genau das macht `import` (§9, ProScript-Regel über `_read` + `_exec`) zu mehr als einem Dateikopierer — und heißt zugleich, dass es **keine Idempotenz** gibt: zweimal importiert ist zweimal ausgeführt.
 
 **Fehler behalten ihre Position.** Sobald mehrere Quellen im Spiel sind, ist „Zeile 12" ohne Dateinamen nicht auflösbar; jedes Token trägt deshalb neben seiner Zeile eine Quellenbezeichnung (ADR 0054), die die Fehlerformatierung mit ausgibt. Sie sitzt am Token und nicht am Strom, damit ein lazy geparster Makro-Rumpf sie überlebt — dasselbe Argument, das die Spans ans Token gelegt hat (ADR 0043).
 
@@ -555,7 +565,9 @@ Gesamt **O(n + Σ Erstparses + T)** mit konstantem Overhead pro Schritt — asym
 
 ---
 
-## 9. Prelude
+## 9. ProScript
+
+ProScript ist der Bootstrap: das erste Protos-Programm, das aus dem Kern die Oberflächensprache aufspannt. Es liegt als `examples/proscript.prs` bei den Beispielprogrammen und ist **kein Interpreterbestandteil** — ein Programm lädt es selbst (`_read` + `_exec`, oben), der Interpreter kennt keinen Schalter dafür (ADR 0058). Geführte Lesung: `docs/examples.md`.
 
 Konventionen unverändert (interne Keys GROSS, Makros `X_M`, Labels `X_L`). Änderungen gegenüber v2 §8 sind markiert.
 
@@ -569,7 +581,7 @@ _type VAL nil
 _type LIST listof value
 ```
 
-Die frühere Vorbelegung mit Dummy-Werten (`ACC = 0`, `RUNMACRO = nop`, `LIST = 0`) ist ersatzlos entfallen — sie existierte nur, damit `_nt` einen Typ zu lesen hatte (§3.3). Die Keys bekommen ihren Wert jetzt erst beim Bind.
+Die frühere Vorbelegung mit Dummy-Werten (`ACC = 0`, `RUNMACRO = nop`, `LIST = 0`) ist ersatzlos entfallen — sie existierte nur, damit `_bind` einen Typ zu lesen hatte (§3.3). Die Keys bekommen ihren Wert jetzt erst beim Bind.
 
 ### 9.2 Makros und Regeln
 
@@ -577,38 +589,38 @@ Arithmetik, NEG, Klammern, Präzedenzen: unverändert wie v2 §8.2/8.3. Geänder
 
 ```
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   ; Durchschreiben (§4.4), bare VAL = Ergebnis
-_exprright 0 _pattern _nt VAR _t = _nt VAL _end       ASSIGN_M
+_ruleright 0 _pattern _bind VAR _word = _bind VAL _end       ASSIGN_M
 ```
 
-Die Bool-Algebra-Regeln aus dem Sprint (`aadff83`) bleiben mechanisch unverändert gültig — sie sind gewöhnliche `_expr`-Regeln und profitieren nur davon, dass Rumpf-Grammatikbewusstsein jetzt Normalfall ist.
+Die Bool-Algebra-Regeln aus dem Sprint (`aadff83`) bleiben mechanisch unverändert gültig — sie sind gewöhnliche `_rule`-Regeln und profitieren nur davon, dass Rumpf-Grammatikbewusstsein jetzt Normalfall ist.
 
 Conditionals sind **eine** Regel (§3.4 löst Quirk 1), `then`/`else` nehmen inline `_macro`-Operanden (§3.5):
 
 ```
 IFELSE_M = _macro
     RUNELSE = true
-    _whilenz ACC _macro         ; laeuft genau einmal, wenn ACC != 0
+    _whilenot0 ACC _macro         ; laeuft genau einmal, wenn ACC != 0
         ACC = 0                 ; break
         RUNELSE = false
         _exec IFMACRO
     _end
-    _whilenz RUNELSE _macro     ; sonst genau einmal der else-Zweig
+    _whilenot0 RUNELSE _macro     ; sonst genau einmal der else-Zweig
         RUNELSE = 0             ; break
         _exec ELSEMACRO         ; abwesend (_opt) -> Nil -> _exec Nil = No-op
     _end
 _end
-_expr 100 _pattern _t if _nt ACC _t then _nt IFMACRO _opt _t else _nt ELSEMACRO _end _end IFELSE_M
+_rule 100 _pattern _word if _bind ACC _word then _bind IFMACRO _opt _word else _bind ELSEMACRO _end _end IFELSE_M
 ```
 
 `_exec` auf `Nil` ist ein No-op (statt Fehler): Schleife und Vergleich können auf einem Makro-Slot
 nicht prüfen, ob `_opt` ihn abwesend auf `Nil` gesetzt hat (sie brauchen eine Zahl) — der No-op macht
 das unbedingte `_exec ELSEMACRO` für beide Formen sicher.
 
-Listen-Literal via `_rep`/`_ntcollect` (§3.4):
+Listen-Literal via `_rep`/`_bindcollect` (§3.4):
 
 ```
 LIST_M = _macro LIST _end
-_expr 90 _pattern _t [ _rep _ntcollect LIST _end _t ] _end LIST_M
+_rule 90 _pattern _word [ _rep _bindcollect LIST _end _word ] _end LIST_M
 ```
 
 `[ 1 2 3 ]` bindet `LIST` als `listof value`, `[ ]` als leere Sequenz desselben Typs. Das Makro
@@ -618,14 +630,14 @@ war der Rumpf leer und das Literal deponierte nur — siehe ADR 0045 für die Ko
 allgemeine Lehre.
 
 **Iteration ist eine Regel, kein Konstrukt** — dieselbe Bewegung, die ADR 0026 für `if` gemacht
-hat. Eine Zählschleife aus `_whilenz` + `_len` + `_nth`, kein neuer Opcode:
+hat. Eine Zählschleife aus `_whilenot0` + `_len` + `_nth`, kein neuer Opcode:
 
 ```
 FOR_M = _macro
     ITIDX = 0
     ITREM = ITSEQ
     _len ITREM                      ; ITREM <- Länge (schreibt in den ersten Operanden, §6.1)
-    _whilenz ITREM _macro
+    _whilenot0 ITREM _macro
         ITCUR = ITSEQ
         _nth ITCUR ITIDX
         _store _get ITVAR ITCUR     ; ITVAR ist key-typisiert, hält also den Key (§4.4)
@@ -634,7 +646,7 @@ FOR_M = _macro
         ITREM = ITREM - 1
     _end
 _end
-_expr 100 _pattern _t for _nt ITVAR _t in _nt ITSEQ _t do _nt ITBODY _end   FOR_M
+_rule 100 _pattern _word for _bind ITVAR _word in _bind ITSEQ _word do _bind ITBODY _end   FOR_M
 ```
 
 Weil `string` nur der char-Fall der Sequenz ist (§2), läuft **dieselbe** Regel über Text:
@@ -642,13 +654,13 @@ Weil `string` nur der char-Fall der Sequenz ist (§2), läuft **dieselbe** Regel
 global, wie bei `ACC`/`OP` (Hygiene ist v4).
 
 **`struct` ist Grammatik, kein Wertkonstruktor**: ein Feld ist eine Regel Name → Index über einer
-Sequenz, eine `_expr`-Zeile pro Feld und Richtung.
+Sequenz, eine `_rule`-Zeile pro Feld und Richtung.
 
 ```
 PT_X_M = _macro _nth PVAR 0 _end
-_expr 95 _pattern _nt PVAR _t .x _end            PT_X_M      ; lesen:    p .x
+_rule 95 _pattern _bind PVAR _word .x _end            PT_X_M      ; lesen:    p .x
 SETX_M = _macro _setnth _get SVAR 0 SVAL _end
-_expr 20 _pattern _t setx _nt SVAR _t to _nt SVAL _end   SETX_M   ; schreiben: setx p to 5
+_rule 20 _pattern _word setx _bind SVAR _word to _bind SVAL _end   SETX_M   ; schreiben: setx p to 5
 ```
 
 Der Feldname steht **im Head-Terminal** (`.x`, nicht `. x`) — Regeln werden nach ihrem Head
@@ -656,14 +668,14 @@ indiziert und ohne Backtracking angewandt (§2), bei geteiltem Head `.` schattet
 Feldregel alle älteren. Dass `.x` ein einziges Token ist, kostet nichts: getrennt wird nur an
 Whitespace (§1.3). Lesen und Schreiben brauchen aus demselben Grund verschiedene Heads.
 
-Increment/Decrement operieren auf einem lvalue (`_nt VAR`, key-typisiert → bindet roh, §4.4).
+Increment/Decrement operieren auf einem lvalue (`_bind VAR`, key-typisiert → bindet roh, §4.4).
 Pre gibt den neuen, Post den alten Wert zurück:
 
 ```
 PRE_INC_M  = _macro _add _get VAR 1 _end                           ; ++x -> neuer Wert
 POST_INC_M = _macro _store TEMP _get VAR   _add _get VAR 1   TEMP _end   ; x++ -> alter Wert
-_expr 91 _pattern _t ++ _nt VAR _end   PRE_INC_M                   ; prefix (nud)
-_expr 91 _pattern _nt VAR _t ++ _end   POST_INC_M                  ; postfix (led)
+_rule 91 _pattern _word ++ _bind VAR _end   PRE_INC_M                   ; prefix (nud)
+_rule 91 _pattern _bind VAR _word ++ _end   POST_INC_M                  ; postfix (led)
 ```
 
 Post braucht **hohe** Parse-prec (91): der Key-Guard (§4.2) akzeptiert als lead-slot nur ein
@@ -673,17 +685,17 @@ teilen sich den Token `++` konfliktfrei — die nud/led-Rolle folgt aus `pattern
 Das Zurückschreiben geschieht **sofort** bei Auswertung des Teilbaums (Post-Order, links→rechts),
 nicht deferred bis zu einem sequence-point wie in C. Beobachtbar bei Mehrfachreferenz:
 `a++ * a` mit `a=5` liefert `5 * 6 = 30` (das zweite `a` liest bereits den erhöhten Wert), nicht
-`25`. Das ist bewusst gewählt (wohldefiniert statt C-UB) und **unabhängig** von `_ntdefer`
-(§3.4b): `_ntdefer` verzögert Operanden-*Reads*, hier geht es um Write-Ordering.
+`25`. Das ist bewusst gewählt (wohldefiniert statt C-UB) und **unabhängig** von `_binddefer`
+(§3.4b): `_binddefer` verzögert Operanden-*Reads*, hier geht es um Write-Ordering.
 Siehe decisions.md 0017.
 
 `exec` hebt das **Ergebnis-Register eines Makros in Ausdrucksposition** — so wird ein
 Makro-Resultat speicherbar (`x = exec inc`):
 
 ```
-RUNMACRO = #nop                                  ; macro-typisiert -> _nt bindet ein Makro
+RUNMACRO = #nop                                  ; macro-typisiert -> _bind bindet ein Makro
 RUN_M = _macro _exec RUNMACRO _end
-_expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
+_rule 95 _pattern _word exec _bind RUNMACRO _end   RUN_M
 ```
 
 Nötig, weil `_exec` ein Core-Op ist: es *reduziert* zwar bereits zu seinem Ergebnis (Result-
@@ -694,7 +706,7 @@ Komposition ist damit bewusst Aufgabe der Grammatik-Schicht, nicht des Kerns. Si
 
 ### 9.3 Kontrollfluss aus der Bedingung
 
-`if` und `while` sind keine Kern-Konstrukte, sondern Prelude-Regeln über der Einmal- bzw. echten Schleife (§6.2). Das Muster in seiner kleinsten Form — ein Rumpf, der genau dann einmal läuft, wenn `ACC` nicht 0 ist:
+`if` und `while` sind keine Kern-Konstrukte, sondern ProScript-Regeln über der Einmal- bzw. echten Schleife (§6.2). Das Muster in seiner kleinsten Form — ein Rumpf, der genau dann einmal läuft, wenn `ACC` nicht 0 ist:
 
 ```
 _store FLAG 0
@@ -703,10 +715,10 @@ _store RUN_M _macro
     ...                     ; der eigentliche Zweig
 _end
 _store FLAG _get ACC
-_whilenz FLAG RUN_M
+_whilenot0 FLAG RUN_M
 ```
 
-`while … do …` ergänzt das um einen `_ntdefer`-Bedingungsslot (§3.4b): der Parser wickelt die nackte Bedingung in ein Makro, das die Schleifen-Prelude pro Iteration neu auswertet und ihr Ergebnis in den Bedingungs-Key schreibt.
+`while … do …` ergänzt das um einen `_binddefer`-Bedingungsslot (§3.4b): der Parser wickelt die nackte Bedingung in ein Makro, das die Schleife pro Iteration neu auswertet und ihr Ergebnis in den Bedingungs-Key schreibt.
 
 ---
 
@@ -727,7 +739,7 @@ Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×
 ## 11. Offene Punkte / v4
 
 - **Sequenzen sind fertig.** Kern (`_len`/`_nth`/`_setnth`/`_append`), parametrischer Element-Typ,
-  `string`, die Literalsyntax via `_quote` (§3.4a) sowie Iteration und `struct` als Prelude-Regeln
+  `string`, die Literalsyntax via `_quote` (§3.4a) sowie Iteration und `struct` als ProScript-Regeln
   (§9.2) sind **erledigt**. Offen bleibt allein **strukturelle Gleichheit auf der Oberfläche**:
   `==` vergleicht heute Zahlen, nicht Sequenzen.
 - **`_struct` / PEG**: geordnete Wahl mit Backtracking; Fallstricke wie v2 §3.7 (Verdeckung, Linksrekursion, beobachtbares Backtracking — Match-Seiteneffektfreiheit §4.1 ist die Vorbereitung).
@@ -735,5 +747,5 @@ Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×
 - **Echte Makro-Hygiene** für Slot-Keys (Labels stellen sich nicht mehr, es gibt keine, §6).
 - **Fehler-Reproduzierbarkeit**: pro Unit die Parse-Version protokollieren (`--parse-dump` tut das bereits).
 - **Tokenizer**: `3*(4)` ohne Spaces.
-- **Tooling**: Highlighting kennt die Syntax prinzipbedingt nicht; ein „Grammatik-Version-Dump nach Prelude" könnte semi-statisches Highlighting speisen.
+- **Tooling**: Highlighting kennt die Syntax prinzipbedingt nicht; ein „Grammatik-Version-Dump nach ProScript" könnte semi-statisches Highlighting speisen.
 - **Lazy Segmentierung / mehrzeilige Blöcke**: der Mechanismus steht (Top-Level zieht Units einzeln, ADR 0033); offen ist nur noch, *woran* eine Grenze erkannt wird — Delimiter-Tabelle, EOL-Status, Quirk-3-Rest (ADR 0028/0020/0023, gesammelt in `BACKLOG.md`).
