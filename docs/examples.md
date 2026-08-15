@@ -63,7 +63,8 @@ wart.
 | 81 / 80 | `~`, unary `-`, `until` |
 | 72 / 71 / 70 | `&`, `^`, `\|` |
 | 61 / 60 | `*` `/` `%`, `+` `-` |
-| 50 | `==` `!=` `<` `>` `<=` `>=` |
+| 50 | `==` `!=` `<` `>` `<=` `>=`, `lengthof`, `a [ i ]` |
+| 45 | `a ( i ) = v` |
 | 40 | `print` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
 | 10 | `=` |
@@ -404,6 +405,44 @@ because a sequence was inert (ADR 0013) and a result value would have been worth
 was `[ 1 2 3 ]` followed by `_store S LIST`. Now that the sequence opcodes exist (ADR 0038),
 `S = [ 1 2 3 ]` has to carry.
 
+## List access — and why reading and writing use different brackets
+
+```
+LIST_LEN_M = _macro  LIST_TEMP = LIST   _len LIST_TEMP   LIST_TEMP  _end
+_rule 50 _pattern _word lengthof _bind LIST _end   LIST_LEN_M
+
+LIST_GET_M = _macro  LIST_TEMP = LIST   _nth LIST_TEMP LIST_INDEX   LIST_TEMP  _end
+_rule 50 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M
+
+LIST_SET_M = _macro  _setnth _get LIST_VAR LIST_INDEX LIST_VAL   LIST_VAL  _end
+_rule 45 _pattern _bind LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
+```
+
+All three are surface rules over opcodes that already existed (ADR 0038) — no core grows here.
+`lengthof` and the getter follow the ACC/OP idiom: `_len`/`_nth` write into their own first
+operand, so the macro copies into `LIST_TEMP`, mutates it, and reduces to it.
+
+Reading is `a [ i ]`, writing is `a ( i ) = v`. That asymmetry is **forced, not chosen**, and it
+is worth understanding because it is a property of the whole grammar, not of lists:
+
+- `Grammar.install` prepends a rule under its head token and `led_loop` takes `r :: _`. So **per
+  token exactly one led rule is reachable** — the youngest. A setter on `[` would not extend the
+  getter, it would delete it; afterwards a plain `a [ 1 ]` dies as `expected terminal "="`.
+- `(` was still free on the led side, because `IDENT_M` is a **nud** rule and nud and led are
+  separate maps. Grouping is therefore untouched: `( 2 + 3 ) * 4` still yields 20.
+- The setter also needs an **lvalue**, since `_setnth` writes a *new* sequence back (ADR 0037).
+  The head slot of a led rule comes from `left` and stays a raw key for exactly that reason —
+  any slot that goes through `parse` would be swallowed by the getter and then rejected by the
+  bind guard as a value expression (BACKLOG 9).
+
+The one-rule version, `a [ i ]` with an optional `= v` tail, parses but cannot be implemented:
+the macro would have to distinguish "the `_opt` was empty" from "the value was `0`", and there is
+no nil predicate. BACKLOG 14 has the full account, including the two variants that look like they
+should work and don't.
+
+`LIST_VAR`/`LIST_VAL` are deliberately their own slots rather than `ASSIGN_M`'s `VAR`/`VAL`: the
+rvalue may itself contain an `=`, which would otherwise clobber them mid-rule.
+
 ## Iteration
 
 ```
@@ -483,6 +522,10 @@ Documented, not caught — ADR 0038 leaves "scalar = rank 0" open.
 
 **Body slots are macro-typed.** Inline `_macro … _end` works; a `{ … }` literal only through a key
 (`B = { … }` … `for x in L do B`). BACKLOG 9, and it applies to `if`/`while` alike.
+
+**One led rule per token.** The youngest rule installed under a head token shadows every older one
+completely — there is no ordered choice and no backtracking. That is why the list setter had to
+move to `( )`, and it is a trap for any future infix rule that wants to share a token. BACKLOG 14.
 
 **Digit-initial chunks inside `/* … */`.** The comment's text is tokenized, so `(ADR 0044)` is a lex
 error — a chunk starting with a digit must be a valid number. BACKLOG 12.

@@ -269,6 +269,41 @@ token↔string is trivial.
 
 ---
 
+## 14 — The list setter writes with `( )` because `[` has room for only one rule
+
+- **Effort:** S in ProScript (the syntax swap) · M–L in the interpreter (what actually unblocks it)
+- **Blocked on:** ordered choice in the grammar, or item 11
+- **State:** ProScript reads with `a [ i ]` but writes with `a ( i ) = v`. The asymmetry is not a
+  taste decision, it is forced. `Grammar.install` prepends a rule under its head token and
+  `led_loop` takes `r :: _`, so **one led rule per token wins and the rest are unreachable** — a
+  setter on `[` does not extend `LIST_GET_M`, it deletes it. Measured: with such a rule installed,
+  a plain `a [ 1 ]` dies as `ParseError: expected terminal "="`. `(` was free on the led side
+  (`IDENT_M` is nud, and nud/led are separate maps), so the setter went there.
+- **Why the obvious fixes don't work:**
+  - *One rule with an `_opt` tail* (`a [ i ] _opt = v _end`) parses fine but cannot be
+    implemented: the macro would have to tell "the `_opt` was absent" from "the value was `0`",
+    and **there is no nil predicate**. `_whilenot0` on Nil is a `RunError`, not false; making Nil
+    falsy does not help, because then `a [ i ] = 0` is indistinguishable from a read and silently
+    writes nothing. `_len` is no test either (a scalar and Nil both answer 1), and an absent
+    `_opt` binds Nil rather than an empty list, so the `_bindcollect` counting trick is out too.
+  - *A postfix `a [ i ] set v`* runs, but its led head is `[` — same shadowing, getter gone.
+  - *`a set i = v`* fails in the parser: the index slot sits before the terminal `=`, so
+    `slot_prec` gives it `loosest`, where every led rule folds — `ASSIGN_M` eats `i = v` and the
+    pattern's own `=` is gone. A separator with no led rule (`a set i to v`) works.
+- **The change:** either give `find_led` real ordered choice with backtracking — which
+  `grammar.ml` already anticipates in a comment ("to prepare PEG ordered choice") but which costs
+  the LL(1) property documented all over `parse.ml` — or add a nil predicate (`_isnil`, arity 1,
+  ACC/OP idiom) and merge the two rules into one. The second is much smaller and would make
+  `_opt` slots testable in general, which today only macro-typed slots are (via `_exec` on Nil
+  being a no-op, ADR 0015).
+- **Why deferred:** the lvalue question here — *does this slot bind a key or a value?* — is
+  exactly item 11's question, and answering it twice would mean answering it wrong once.
+- **Entangled with:** item 11, item 9 (a value expression cannot reach a non-value slot, which is
+  also why `[ 10 20 30 ] [ 1 ]` fails today), ADR 0037 (writing means writing the new sequence
+  back, so the setter needs an lvalue at all), and `corpus/list-set`, which pins the current form.
+
+---
+
 ## Also open, tracked elsewhere
 
 Not restated here — see the ADRs:

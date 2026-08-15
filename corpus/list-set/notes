@@ -1,0 +1,26 @@
+Haelt die schreibende Form des Listenzugriffs fest, LIST_SET_M in ProScript. Kein neuer
+Opcode: `_setnth` gibt es seit ADR 0038, neu ist nur die Oberflaechenregel.
+
+Der Fall existiert vor allem wegen der KLAMMERN. `a ( i ) = v` sieht wie eine Marotte aus,
+ist aber erzwungen: `Grammar.install` stellt eine Regel unter ihrem Kopf-Token voran und
+`led_loop` nimmt `r :: _` -- pro Token ist also genau EINE led-Regel erreichbar. Ein Setter
+auf `[` haette LIST_GET_M nicht ergaenzt, sondern geloescht (gemessen: danach stirbt ein
+schlichtes `a [ 1 ]` an `expected terminal "="`). `(` war auf der led-Seite frei, weil
+IDENT_M eine nud-Regel ist und nud/led getrennte Maps sind. Deshalb steht im Fall auch die
+letzte Zeile: sie belegt, dass die Gruppierung `( 2 + 3 ) * 4` davon unberuehrt bleibt.
+
+Der zweite Grund fuer die runden Klammern ist der lvalue. `_setnth` schreibt eine NEUE
+Sequenz zurueck (Wertsemantik, ADR 0037), der Setter braucht also den Key `a`, nicht dessen
+Wert. Der Kopf-Slot einer led-Regel kommt aus `left` und bleibt genau deshalb ein roher Key
+-- jeder Slot, der ueber `parse` laeuft, wuerde stattdessen vom Getter gefressen und als
+Wertausdruck am Bind-Guard scheitern (BACKLOG 9). Das ist der Grund, warum auch die Variante
+mit `set`-Schluesselwort und eckigen Klammern nicht laeuft.
+
+Warum es nicht EINE Regel mit `_opt` ist, steht in BACKLOG 14: das Makro koennte einen leeren
+`_opt` nicht von einer geschriebenen `0` unterscheiden, es gibt kein nil-Praedikat.
+
+Mitgenagelt: die Wertsemantik ueber `c = b` (c bleibt unveraendert); der Rueckgabewert der
+Zuweisung; Index und rvalue als volle Ausdruecke statt Literale; und der Getter rechts vom
+Setter in einer Schleife, was der uebliche Fall in echtem Code ist (bubblesort).
+
+trace: 1 99 3 / 99 / 1 / 7 2 3 / 1 2 3 / 5 / 10 20 20 / 10 20 30 40 / 20.

@@ -253,12 +253,23 @@ LIST_GET_M = _macro
 _end
 _rule 50 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M
 
-//LIST_SET_M = _macro
-//    LIST_TEMP = LIST
-//    _setnth LIST_TEMP LIST_INDEX VAL
-//    LIST_TEMP
-//_end
-//_rule 50 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _word = _bind VAL _end   LIST_SET_M
+// --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14
+// Warum runde statt eckiger Klammern: pro Token gibt es genau EINE led-Regel, die
+// juengste gewinnt (Grammar.install stellt voran). Ein Setter auf `[` wuerde
+// LIST_GET_M also nicht ergaenzen, sondern komplett verdraengen. `(` traegt bisher
+// nur eine nud-Regel (IDENT_M), und nud und led sind getrennte Maps -- die
+// Gruppierung bleibt damit unberuehrt.
+// Warum das ueberhaupt geht: der Kopf-Slot einer led-Regel kommt aus `left` und
+// bleibt ein roher Key. Er wird nicht vom Getter gefressen, wie es jedem Slot
+// passiert, der ueber `parse` laeuft. Genau diesen lvalue braucht `_setnth`, denn
+// schreiben heisst hier die NEUE Sequenz zurueckschreiben (Wertsemantik, ADR 0037).
+_type LIST_VAR key                  // Ziel-lvalue; eigene Slots, damit ein `=` im
+_type LIST_VAL nil                  // rvalue nicht ASSIGN_Ms VAR/VAL klobbert
+LIST_SET_M = _macro
+    _setnth _get LIST_VAR LIST_INDEX LIST_VAL
+    LIST_VAL                        // Wert der Zuweisung, wie bei ASSIGN_M
+_end
+_rule 45 _pattern _bind LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
 
 /* --- Iteration `for … in … do` --- */
 _type ITVAR  key                   /* Schleifenvariable, lvalue (bindet roh) */
