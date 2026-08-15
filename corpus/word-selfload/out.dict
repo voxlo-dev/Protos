@@ -1,41 +1,41 @@
-ADD_M : macro#11 cap=v8
-AND_M : macro#33 cap=v29
+ADD_M : macro#10 cap=v8
+AND_M : macro#32 cap=v29
 ASSIGN_M : macro#2 cap=v1
-BAND_M : macro#17 cap=v8
+BAND_M : macro#16 cap=v8
 BLOCKLIT_M : macro#3 cap=v2
-BLOCK_M : macro#37 cap=v34
-BNOT_M : macro#20 cap=v8
-BOR_M : macro#18 cap=v8
-BXOR_M : macro#19 cap=v8
+BLOCK_M : macro#36 cap=v34
+BNOT_M : macro#19 cap=v8
+BOR_M : macro#17 cap=v8
+BXOR_M : macro#18 cap=v8
 CMT : string = --- until expression ---
-DIV_M : macro#14 cap=v8
-EQ_M : macro#27 cap=v23
-FOR_M : macro#38 cap=v35
-GE_M : macro#30 cap=v23
-GT_M : macro#31 cap=v23
-IDENT_M : macro#10 cap=v8
-IF_ELSE_M : macro#35 cap=v32
-IMPORT_M : macro#8 cap=v6
-ISNEG_M : macro#26 cap=v23
-ISZERO_M : macro#25 cap=v23
-LE_M : macro#32 cap=v23
-LIST_M : macro#37 cap=v34
-LT_M : macro#29 cap=v23
-MOD_M : macro#15 cap=v8
-MUL_M : macro#13 cap=v8
+DIV_M : macro#13 cap=v8
+EQ_M : macro#26 cap=v23
+FOR_M : macro#37 cap=v35
+GE_M : macro#29 cap=v23
+GT_M : macro#30 cap=v23
+IDENT_M : macro#9 cap=v8
+IF_ELSE_M : macro#34 cap=v32
+IMPORT_M : macro#7 cap=v6
+ISNEG_M : macro#25 cap=v23
+ISZERO_M : macro#24 cap=v23
+LE_M : macro#31 cap=v23
+LIST_M : macro#36 cap=v34
+LT_M : macro#28 cap=v23
+MOD_M : macro#14 cap=v8
+MUL_M : macro#12 cap=v8
 NEGONE : value = -1
-NEG_M : macro#16 cap=v8
-NE_M : macro#28 cap=v23
+NEG_M : macro#15 cap=v8
+NE_M : macro#27 cap=v23
 NIL : nil
 NIL_KEY : key = NIL
-NOT_M : macro#25 cap=v23
-OR_M : macro#34 cap=v29
-POST_DEC_M : macro#24 cap=v19
-POST_INC_M : macro#23 cap=v19
-PRE_DEC_M : macro#22 cap=v19
-PRE_INC_M : macro#21 cap=v19
+NOT_M : macro#24 cap=v23
+OR_M : macro#33 cap=v29
+POST_DEC_M : macro#23 cap=v19
+POST_INC_M : macro#22 cap=v19
+PRE_DEC_M : macro#21 cap=v19
+PRE_INC_M : macro#20 cap=v19
 PRINT : string = Hello, World!
-PRINT_M : macro#9 cap=v7
+PRINT_M : macro#8 cap=v7
 PRS : string = _type CMT string
 _rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
 /* ^^^ Kommentar-Regel, ADR 0044 */
@@ -60,15 +60,6 @@ _type STMT     nil
 _type STMTREST nil
 SEQ_M = { STMTREST }
 _ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
-
-/* --- Konstanten --- */
-ZERO = 0
-TEMP = 0
-true = 1
-false = 0
-NEGONE = 0
-_sub NEGONE 1                        /* in-place; NEGONE = -1 */
-nop = _macro _end
 
 /* --- String-Literal --- */
 _type STR string
@@ -95,6 +86,8 @@ PRINT_M = _macro _print PRINT _end
 _rule 40  _pattern _word print _bind PRINT _end   PRINT_M
 
 /* --- Arithmetik / Bitwise; Makros (reiner Kern) --- */
+NEGONE = 0
+_sub NEGONE 1                        /* in-place; NEGONE = -1; ein negatives Literal lext nicht */
 _type ACC value
 _type OP  value
 IDENT_M   = _macro ACC _end             ; /* Identitaet, reduziert zu ACC */
@@ -141,6 +134,8 @@ _rule 91   _pattern _bind VAR _word ++ _end           POST_INC_M  /* x++ (postfi
 _rule 91   _pattern _bind VAR _word -- _end           POST_DEC_M
 
 /* --- Bool-Primitive (brauchen nur `_whilenot0`/`_whileneg`) --- */
+true = 1
+false = 0
 ISZERO_M = _macro
     RES = true                 ; /* Default; ACC == 0 (Schleife laeuft nicht an) */
     _whilenot0 ACC _macro        /* Trigger genau wenn ACC != 0 */
@@ -313,19 +308,16 @@ UNTIL_M = _macro
 _end
 _rule 80 _pattern _bind FROM _word until _bind TO _end   UNTIL_M
 
-RUN_M : macro#7 cap=v5
+RUN_M : macro#6 cap=v5
 SEQ_M : macro#4 cap=v3
-STMT : macro#25 cap=v23
+STMT : macro#24 cap=v23
 STMTREST : nil
 STR : string = Hello, World!
-STR_M : macro#6 cap=v4
-SUB_M : macro#12 cap=v8
-TEMP : value = 0
-UNTIL_M : macro#39 cap=v36
-VAL : macro#39 cap=v36
+STR_M : macro#5 cap=v4
+SUB_M : macro#11 cap=v8
+UNTIL_M : macro#38 cap=v36
+VAL : macro#38 cap=v36
 VAR : key = UNTIL_M
-WHILE_M : macro#36 cap=v32
-ZERO : value = 0
+WHILE_M : macro#35 cap=v32
 false : value = 0
-nop : macro#5 cap=v4
 true : value = 1

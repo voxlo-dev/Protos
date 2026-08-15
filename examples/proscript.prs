@@ -23,15 +23,6 @@ _type STMTREST nil
 SEQ_M = { STMTREST }
 _ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
 
-/* --- Konstanten --- */
-ZERO = 0
-TEMP = 0
-true = 1
-false = 0
-NEGONE = 0
-_sub NEGONE 1                        /* in-place; NEGONE = -1 */
-nop = _macro _end
-
 /* --- String-Literal --- */
 _type STR string
 STR_M = { STR }
@@ -57,6 +48,8 @@ PRINT_M = _macro _print PRINT _end
 _rule 40  _pattern _word print _bind PRINT _end   PRINT_M
 
 /* --- Arithmetik / Bitwise; Makros (reiner Kern) --- */
+NEGONE = 0
+_sub NEGONE 1                        /* in-place; NEGONE = -1; ein negatives Literal lext nicht */
 _type ACC value
 _type OP  value
 IDENT_M   = _macro ACC _end             ; /* Identitaet, reduziert zu ACC */
@@ -103,6 +96,8 @@ _rule 91   _pattern _bind VAR _word ++ _end           POST_INC_M  /* x++ (postfi
 _rule 91   _pattern _bind VAR _word -- _end           POST_DEC_M
 
 /* --- Bool-Primitive (brauchen nur `_whilenot0`/`_whileneg`) --- */
+true = 1
+false = 0
 ISZERO_M = _macro
     RES = true                 ; /* Default; ACC == 0 (Schleife laeuft nicht an) */
     _whilenot0 ACC _macro        /* Trigger genau wenn ACC != 0 */

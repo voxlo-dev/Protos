@@ -85,8 +85,9 @@ _rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
 `/*` and `*/` appear in no line of the interpreter. They are ordinary terminals that this rule
 brings with it, and `_quote` (ADR 0044) hands the rule the raw span between them. The macro is
 the empty `_macro _end` — it discards the slot and reduces to nil, which is what makes a comment
-an expression that evaluates to nothing. It is written inline rather than as `nop`, because `nop`
-is defined further down and would not exist yet.
+an expression that evaluates to nothing. It is written inline because a named `nop` would have to
+be defined before this rule, i.e. before `=` exists — and, as it turned out, would then be the
+file's only reader of it.
 
 This is the payoff of ADR 0041/0044: **comment syntax with zero interpreter support.** The
 tokenizer also strips `//` to end of line (ADR 0047) — that one *is* built in, and BACKLOG 8
@@ -163,22 +164,23 @@ This used to be `:`, because `;` was the tokenizer's comment character. ADR 0047
 op ends its own unit by arity — the `; …` becomes a fresh unit with nothing to its left. Use `//`
 for trailing comments.
 
-## Constants
+## No constants block
 
-```
-ZERO = 0                           ; /* Invariante; bleibt IMMER 0 */
-TEMP = 0
-true = 1
-false = 0
-NEGONE = 0
-_sub NEGONE 1                        /* in-place; NEGONE = -1 */
-nop = _macro _end                  ; /* leerer Rumpf, Ergebnis nil */
-```
+There used to be one, holding `ZERO`, `TEMP`, `true`, `false`, `NEGONE` and `nop` before anything
+used them. It is gone: `ZERO` and `nop` were never read by a single line of ProScript or by any
+corpus case, and `TEMP` needed no initialisation at all — every use writes it before reading it
+(`_store TEMP _get VAR`, `TEMP = ACC`), and a store creates the key. Pre-declaring it only put a
+`TEMP : value = 0` in the dictionary of every program that never touched it.
 
-`NEGONE` is built by subtraction because a negative literal does not lex — a sign is a separate
-NEG rule, not part of the number (§1.3). `_sub` writes its result back into its first operand
-(§6.1), so this is an in-place decrement that leaves `ZERO` alone. `TEMP` is a real scratch value,
-not a slot key.
+What survived moved **next to its first use**, which is where you will meet it below:
+
+- `NEGONE` opens the arithmetic layer, because `NEG_M` and `BNOT_M` are the only readers.
+- `true`/`false` open the boolean primitives, because `ISZERO_M` is the first thing that needs them.
+
+`NEGONE` is still built by subtraction rather than written down, because a negative literal does
+not lex — a sign is a separate NEG rule, not part of the number (§1.3). `_sub` writes its result
+back into its first operand (§6.1), so `NEGONE = 0` followed by `_sub NEGONE 1` is an in-place
+decrement. `TEMP` remains a real scratch value, not a slot key; it simply needs no introduction.
 
 ## Literals and `exec`
 
