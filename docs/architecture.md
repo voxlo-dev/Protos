@@ -33,7 +33,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
+| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |

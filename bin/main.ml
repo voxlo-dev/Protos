@@ -32,14 +32,17 @@ let same a b = String.equal (norm a) (norm b)
 
 (* --- per-run flags --------------------------------------------------------- *)
 
-type flags = { parse_dump : bool; max_depth : int }
-let default_flags = { parse_dump = false; max_depth = 10000 }
+(* [trace] is single-file mode only: the sectioned `=== out.dict ===` dump is the corpus
+   oracle's view, not a program's output. A plain run prints what the program printed. *)
+type flags = { parse_dump : bool; trace : bool; max_depth : int }
+let default_flags = { parse_dump = false; trace = false; max_depth = 10000 }
 
 let parse_flags ~init args =
   let f = ref init and files = ref [] in
   let rec go = function
     | [] -> ()
     | "--parse-dump" :: r -> f := { !f with parse_dump = true }; go r
+    | "--trace" :: r -> f := { !f with trace = true }; go r
     | "--max-depth" :: n :: r -> f := { !f with max_depth = int_of_string n }; go r
     | x :: r -> files := x :: !files; go r
   in
@@ -84,9 +87,11 @@ let run_file flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
   match run_source ~name:path flags (read_file path) with
   | `Ok (d, t, p) ->
-      section "out.dict" d;
-      section "out.trace" t;
-      if flags.parse_dump then section "out.parse" p
+      if flags.trace || flags.parse_dump then begin
+        if flags.trace then (section "out.dict" d; section "out.trace" t);
+        if flags.parse_dump then section "out.parse" p
+      end
+      else if t <> "" then print_endline t (* plain run: only what the program printed *)
   | `Err (cls, m) -> Printf.eprintf "%s: %s\n" cls m; exit 1
 
 (* --- corpus mode ----------------------------------------------------------- *)
@@ -242,7 +247,7 @@ let run_repl () =
 (* --- entry ----------------------------------------------------------------- *)
 
 let usage () =
-  prerr_endline "usage: protos [--parse-dump] [--max-depth N] FILE";
+  prerr_endline "usage: protos [--trace] [--parse-dump] [--max-depth N] FILE";
   prerr_endline "       protos --repl";
   prerr_endline "       protos --corpus DIR [--bless] [flags]";
   exit 2

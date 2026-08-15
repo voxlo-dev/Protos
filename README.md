@@ -36,9 +36,9 @@ _exec PRS
 
 Paths resolve against the working directory, so run examples from the repo root.
 
-This prints the final dictionary (`out.dict`) and the `_print` trace (`out.trace`). Add
-`--parse-dump` for the per-unit parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags
-and the corpus runner.
+A plain run prints only what the program printed. Add `--trace` for the full dump — the final
+dictionary (`out.dict`) and the `_print` trace (`out.trace`) — or `--parse-dump` for the per-unit
+parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags and the corpus runner.
 
 Or start an interactive session (state persists across inputs):
 
