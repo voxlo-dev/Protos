@@ -1,0 +1,8 @@
+// A RunError inside a string driven by _exec surfaces as a RunError here too (P5). The corpus
+// only checks the class (out.error); the source name / doubled-frame-chain regression is a
+// unit test (test_protos.ml), because the corpus never sees the message text.
+" bad.prs "
+_store PATH STR
+
+_read SRC PATH
+_exec SRC

@@ -1,0 +1,3 @@
+// Fixture that fails: MISSING was never bound, so this unit raises a RunError while it is
+// being driven by the caller's `_exec` (ADR 0053).
+_add MISSING 1

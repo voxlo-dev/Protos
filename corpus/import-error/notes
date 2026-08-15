@@ -1,0 +1,5 @@
+P5-Akzeptanz fuer ADR 0053: das Fehlerende. `bad.prs` referenziert eine unbekannte Key
+(MISSING) — ein RunError, der ausgeloest wird, waehrend `_exec SRC` die Fixture live treibt.
+`out.error` haelt nur die Klasse; dass die Meldung Zeile UND Quelle (`<_exec SRC>`) nennt und
+die Frame-Kette (`" in "`) genau einmal erscheint (Regression gegen doppelte Dekoration), prueft
+ein Unit-Test in test_protos.ml — der Korpus sieht den Text nie.

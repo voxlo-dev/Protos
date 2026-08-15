@@ -1284,6 +1284,68 @@ let t_exec_nil_noop () =
   Alcotest.(check string) "_exec Nil does nothing and does not abort the run"
     "int:1" (val_str (memv "DONE"))
 
+(* Regression: P5 adds a string arm to _exec, alongside Nil/Macro — Macro activation itself must
+   stay exactly as before. *)
+let t_exec_macro_still_activates () =
+  run_src (String.concat "\n" [ "M = _macro _store DONE 1 _end"; "_exec M"; "" ]);
+  Alcotest.(check string) "_exec on a macro still activates it"
+    "int:1" (val_str (memv "DONE"))
+
+(* --- _exec on a string: the core of import (ADR 0053) ----------------------
+   _exec on a string decodes, tokenizes and drives it live, unit-by-unit — a nested TOP LEVEL,
+   not a macro body. That distinction is the whole point: [ensure_body] parses a macro body whole
+   under the grammar frozen at first activation (ADR 0031), so a rule installed inside it would
+   never apply to the body's own later units. Driving live sidesteps that entirely. *)
+
+let count_sub s sub =
+  let n = String.length s and k = String.length sub in
+  let rec go i acc = if i + k > n then acc else go (i + 1) (if String.sub s i k = sub then acc + 1 else acc) in
+  go 0 0
+
+let exec_str src =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string src);
+  Eval.run_toplevel (Lex.tokenize "_exec SRC\n")
+
+let hash_rule =
+  [ "_type LACC value"; "_type LOP value"
+  ; "HASH_M = _macro _add LACC LOP _end"
+  ; "_expr 60 _pattern _nt LACC _t # _nt LOP _end HASH_M" ]
+
+(* The core of ADR 0053: a rule installed by an earlier unit of the driven string is already live
+   for a LATER unit of that same string — exactly the half a macro-body _exec could never give. *)
+let t_exec_string_installs_grammar_live () =
+  exec_str (String.concat "\n" (hash_rule @ [ "3 # 4"; "_store LIBSUM LACC"; "" ]));
+  Alcotest.(check string) "the later unit already parses under the rule its own earlier unit installed"
+    "int:7" (val_str (memv "LIBSUM"))
+
+(* And the installed rule keeps applying afterward to the CALLING stream's own later units —
+   behaviour delta 5: dict/grammar/body-id counter are shared state, not stacked/restored. *)
+let t_exec_string_grammar_persists_to_caller () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string (String.concat "\n" (hash_rule @ [ "" ])));
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n" [ "_exec SRC"; "5 # 6"; "_store R LACC"; "" ]));
+  Alcotest.(check string) "the caller's own later unit uses the rule the exec'd string installed"
+    "int:11" (val_str (memv "R"))
+
+(* Regression against double decoration — the reason the driver was split into [drive_located] /
+   [Located] / [drive_frame0] in the first place. A RunError raised while driving the string names
+   its line AND source (the <_exec KEY> name, ADR 0054's key-not-path decision), and the §10 frame
+   chain — rendered by exactly one call to [Frame.context ()] — must appear exactly once: the
+   innermost [drive_located] decorates and tags [Located]; the outer drive passes an already-tagged
+   [Located] through unchanged rather than decorating it again. *)
+let t_exec_string_error_names_source_once () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string "_add MISSING 1\n");
+  let msg =
+    try Eval.run_toplevel (Lex.tokenize "_exec SRC\n"); "no error was raised"
+    with RunError m -> m
+  in
+  Alcotest.(check bool) "names the line and the <_exec KEY> source" true
+    (contains_sub msg "(line 1 in <_exec SRC>)");
+  Alcotest.(check int) "the frame chain appears exactly once (no double decoration)" 1
+    (count_sub msg " in top-level")
+
 (* --- _quote: string literals out of the grammar (ADR 0044) ------------------ *)
 
 let quote_prelude =
@@ -1461,6 +1523,13 @@ let eval_suite =
   ; Alcotest.test_case "inline macro build-once identity" `Quick t_inline_build_once
   ; Alcotest.test_case "inline macro cap is parse-time, not build-time" `Quick t_inline_cap_is_parse_time
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
+  ; Alcotest.test_case "_exec on a macro still activates it" `Quick t_exec_macro_still_activates
+  ; Alcotest.test_case "_exec on a string installs a rule its own later unit uses" `Quick
+      t_exec_string_installs_grammar_live
+  ; Alcotest.test_case "_exec on a string: the rule persists to the caller stream" `Quick
+      t_exec_string_grammar_persists_to_caller
+  ; Alcotest.test_case "_exec on a string: error names line+source, frame chain once" `Quick
+      t_exec_string_error_names_source_once
   ; Alcotest.test_case "RunError names the frame chain" `Quick t_error_context_chain
   ; Alcotest.test_case "ParseError points into a lazy macro body" `Quick
       t_parse_error_points_into_lazy_body

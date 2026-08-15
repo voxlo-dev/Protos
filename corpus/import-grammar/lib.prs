@@ -1,0 +1,12 @@
+// Fixture for corpus/import-grammar (ADR 0053's validating case): installs the infix `#` rule,
+// then USES it itself in a later unit of this same file. That second half is the point — it is
+// exactly what a macro-body `_exec` could never do (ensure_body parses the whole body up front
+// under one frozen grammar, ADR 0031), and only a live-driven nested top-level can.
+_type LACC value
+_type LOP value
+HASH_M = _macro _add LACC LOP _end
+_expr 60 _pattern _nt LACC _t # _nt LOP _end HASH_M
+
+3 # 4
+_store LIBSUM LACC
+_print LIBSUM

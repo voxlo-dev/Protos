@@ -216,6 +216,12 @@ let ensure_body macro =
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
+(* Transport-only: marks an exception as already decorated by [drive_located] (line + source,
+   and for RunError the §10 frame chain), so an outer, enclosing drive does not decorate it a
+   second time. Never leaves this module — the §10 taxonomy stays at four classes (types.ml),
+   and the corpus runner matches on those, not on this. *)
+exception Located of exn
+
 let rec eval_node = function
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
@@ -344,13 +350,29 @@ and eval_core c =
 
 (* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
    Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can
-   `_exec` an optional sub-macro unconditionally — the empty/absent macro simply does nothing. *)
+   `_exec` an optional sub-macro unconditionally — the empty/absent macro simply does nothing.
+   A string operand (ADR 0053) is decoded, tokenized and driven live as a NESTED top-level —
+   not activated as a macro body — so unit i of the imported source can install a grammar rule
+   unit i+1 of that same source needs (the reason import can't go through [ensure_body], which
+   parses a whole macro body up front under one frozen [cap], ADR 0031). *)
+and exec_text src v = drive_located ~src (Lex.tokenize ~src (as_text v))
+
 and exec args =
   match args with
-  | [ AName k ] -> (match deref1 k with Macro m -> activate m | Nil -> Nil | _ -> raise (RunError (Printf.sprintf "%s: _exec on a non-macro" k)))
+  | [ AName k ] -> (
+      match deref1 k with
+      | Macro m -> activate m
+      | Nil -> Nil
+      | VSeq (TChar, _) as v -> exec_text ("<_exec " ^ k ^ ">") v
+      | _ -> raise (RunError (Printf.sprintf "%s: _exec on a non-macro" k)))
   | [ ADeref k ] -> (
       match deref1 k with
-      | Key k2 -> (match deref1 k2 with Macro m -> activate m | Nil -> Nil | _ -> raise (RunError "_exec _get: not a macro"))
+      | Key k2 -> (
+          match deref1 k2 with
+          | Macro m -> activate m
+          | Nil -> Nil
+          | VSeq (TChar, _) as v -> exec_text ("<_exec " ^ k2 ^ ">") v
+          | _ -> raise (RunError "_exec _get: not a macro"))
       | _ -> raise (RunError (Printf.sprintf "_exec _get %s: not a key" k)))
   | [ AMacro _ as a ] -> (match arg_value a with Macro m -> activate m | _ -> raise (RunError "inline operand is not a macro"))
   | [ ALit _ ] -> raise (RunError "_exec on a literal")
@@ -360,8 +382,11 @@ and exec args =
 
 (* Each unit is parsed with the grammar current *at that point* and evaluated immediately (§5.1,
    "top level parses live"): unit i can install the rule unit i+1 needs. Without jumps every unit
-   is reached exactly once, so there is nothing to cache and nothing to re-parse. *)
-let toplevel_unit idx u =
+   is reached exactly once, so there is nothing to cache and nothing to re-parse.
+
+   In the [let rec] chain (not a plain [let]) because [exec] reaches it via [drive_located] for a
+   nested `_exec` on a string. *)
+and toplevel_unit idx u =
   let g = !Grammar.current in
   let up = Parse.parse_unit g u in
   if !log_parses then parse_log := (idx, g.v, up) :: !parse_log;
@@ -369,15 +394,22 @@ let toplevel_unit idx u =
 
 (* Run a token stream under a fresh top-level frame 0 against the *current* global state,
    returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL
-   can drive it repeatedly on the persisting state (resetting only Frame between calls).
+   (or a nested `_exec` on a string, ADR 0053) can drive it repeatedly/recursively on the
+   persisting state.
 
    Segmentation is pulled, not precomputed (ADR 0033): unit i is fully evaluated before unit i+1's
    extent is asked for. Behaviour is identical today — [Lex.next_unit] is still purely lexical —
    but the seam now exists where a grammar-dependent boundary could be consulted.
 
    This is also the one place that formats the §10 error context: an error unwinds to here with
-   the frame stack intact, because [activate] deliberately does not pop on the error path. *)
-let drive_frame0 ?(src = "") (toks : tok array) : value =
+   the frame stack intact, because [activate] deliberately does not pop on the error path. Since a
+   nested drive (an `_exec`-on-string within this same stream) runs through this very function
+   again, its errors are decorated here TOO — first, at the innermost drive. The result is tagged
+   [Located] rather than raised bare, and the leading catch-all arm below passes an already-tagged
+   [Located] straight through unchanged: the innermost decoration wins, because [Frame.context ()]
+   reads the whole stack and so already includes every enclosing drive. [drive_frame0] is the only
+   place that unwraps [Located] back to the plain exception. *)
+and drive_located ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
   Frame.push f0;
   let c = Lex.cursor toks in
@@ -417,11 +449,17 @@ let drive_frame0 ?(src = "") (toks : tok array) : value =
      in
      go ()
    with
-   | RunError m -> raise (RunError (m ^ at m ^ Frame.context ()))
-   | ParseError m -> raise (ParseError (m ^ at m))
-   | BuildError m -> raise (BuildError (m ^ at m)));
+   | Located _ as e -> raise e
+   | RunError m -> raise (Located (RunError (m ^ at m ^ Frame.context ())))
+   | ParseError m -> raise (Located (ParseError (m ^ at m)))
+   | BuildError m -> raise (Located (BuildError (m ^ at m))));
   Frame.pop ();
   f0.result
+
+(* Public entry: unwrap [Located] back to the plain exception. Same signature/behaviour as before
+   the P5 driver split — [bin/main.ml] and the tests see exactly what they did before. *)
+let drive_frame0 ?(src = "") (toks : tok array) : value =
+  try drive_located ~src toks with Located e -> raise e
 
 let run_toplevel ?(src = "") toks = ignore (drive_frame0 ~src toks)
 
