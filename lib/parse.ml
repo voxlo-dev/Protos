@@ -140,7 +140,7 @@ and quote_literal st ~opening ~closing =
   done;
   Buffer.add_string b st.toks.(st.pos).sep;
   advance st (* past the closing delimiter *);
-  seq_of_list TChar (utf8_codepoints (trim_one (Buffer.contents b)))
+  seq_of_string (trim_one (Buffer.contents b))
 
 (* Drop AT MOST one whitespace character at each end — that whitespace is the separator which
    makes the delimiters their own tokens. "At most", not "exactly": in `" "` a single space
@@ -151,19 +151,6 @@ and trim_one s =
   let i = if n > 0 && is_ws s.[0] then 1 else 0 in
   let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
   String.sub s i (j - i)
-
-(* UTF-8 → codepoint values. Invalid bytes decode to U+FFFD rather than raising: a literal's
-   text is user data, not a lexical error. *)
-and utf8_codepoints s =
-  let n = String.length s in
-  let rec go i acc =
-    if i >= n then List.rev acc
-    else
-      let d = String.get_utf_8_uchar s i in
-      go (i + Uchar.utf_decode_length d)
-        (Val (Int (Uchar.to_int (Uchar.utf_decode_uchar d))) :: acc)
-  in
-  go 0 []
 
 (* `_ntdefer` (§4.5): the slot was parsed normally — so precedence, not a raw token scan, decided
    its extent — but the resulting node is discarded and the consumed slice [start, st.pos) is

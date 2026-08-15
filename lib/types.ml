@@ -190,3 +190,32 @@ let seq_of_list et vs =
     List.fold_left (fun (m, i) v -> (IntMap.add i v m, i + 1)) (IntMap.empty, 0) vs
   in
   VSeq (et, { len; elems })
+
+(* UTF-8 codec (ADR 0051 prep): three modules need it now — [Parse]'s `_quote` arm builds a
+   string literal, [Oracle] serialises one for the dumps, and [Eval] will read/write one at the
+   file-I/O boundary. Same reasoning as [seq_of_list] above: the representation's constructors
+   live here, not with any one of its callers. *)
+
+(* string -> string literal value. Invalid bytes decode to U+FFFD rather than raising: a
+   literal's text is user data, not a lexical error. *)
+let seq_of_string s =
+  let n = String.length s in
+  let rec go i acc =
+    if i >= n then List.rev acc
+    else
+      let d = String.get_utf_8_uchar s i in
+      go (i + Uchar.utf_decode_length d)
+        (Val (Int (Uchar.to_int (Uchar.utf_decode_uchar d))) :: acc)
+  in
+  seq_of_list TChar (go 0 [])
+
+(* codepoint sequence -> UTF-8 string. An element outside Unicode shows as '?' rather than
+   raising — a dump must never be the thing that fails a run. *)
+let string_of_seq (s : seq) =
+  let b = Buffer.create (s.len * 2) in
+  for i = 0 to s.len - 1 do
+    match IntMap.find i s.elems with
+    | Val (Int c) when Uchar.is_valid c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)
+    | _ -> Buffer.add_char b '?'
+  done;
+  Buffer.contents b

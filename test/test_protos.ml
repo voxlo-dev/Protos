@@ -1168,11 +1168,11 @@ let run_quote extra =
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (quote_prelude ^ extra))
 
-(* the literal's text, straight out of the dump — [Oracle.char_seq_text] is the encode direction *)
+(* the literal's text, straight out of the dump — [Types.string_of_seq] is the encode direction *)
 let quoted src =
   run_quote src;
   match memv "STR" with
-  | VSeq (TChar, s) -> Oracle.char_seq_text s
+  | VSeq (TChar, s) -> string_of_seq s
   | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
 
 (* The content rule: Σ (sep ^ raw) over the inner tokens + the closing delimiter's sep, then AT
@@ -1241,7 +1241,7 @@ let t_prelude_string_literal () =
   (match memv "s" with
    | VSeq (TChar, sq) ->
        Alcotest.(check string) "the literal round-trips through the prelude rule"
-         "Hallo Welt" (Oracle.char_seq_text sq)
+         "Hallo Welt" (string_of_seq sq)
    | v -> Alcotest.failf "s is not a string (%s)" (val_str v));
   Alcotest.(check string) "…and through the prelude's own print rule"
     "Hallo Welt" (Oracle.dump_trace ())
