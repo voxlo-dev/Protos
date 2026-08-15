@@ -66,7 +66,7 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 
 `file-io-names` — file I/O (`_read`/`_write` on whole files), an import bootstrap (`_exec` on a
 string, driven live), and the core-instruction rename pass. Scope in
-`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0060.
+`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0063.
 
 - **Spec 1 done** — `artefacts/file-io-names/spec_file-io-import.md`: `_read`/`_write`, `_input`,
   `_exec` on a string, `import` as a ProScript rule, source identity in errors (ADR 0051–0054, 0057).
@@ -75,7 +75,16 @@ string, driven live), and the core-instruction rename pass. Scope in
   value model, `_word` in operand and expression position, and the prelude → ProScript move with
   `--prelude` deleted (ADR 0055/0056, 0058–0060; resolves BACKLOG 7, opens BACKLOG 13).
 
-Both specs are done — the sprint is ready to close (`sprint-cycle`).
+- **Unplanned, after the specs** — a ProScript layer the sprint plan never named, driven by
+  writing real programs against it: reading and writing list access (`lengthof`, `a [ i ]`,
+  `a ( i ) = v`), the precedences that go with them, `WBODY_M` so a `while` survives an `if` in
+  its body, and `LSEQ` so reading does not coerce (ADR 0062/0063, opens BACKLOG 14).
+  `examples/bubblesort.prs` runs; guided reading in `docs/examples.md`.
+
+**Sprint closed** — scope check green (both specs done, 145 unit tests + 48 corpus cases, docs
+current). No `CHANGELOG.md` in this project, so the git history is the record. The merge to
+`main` is the user's (28 commits, clean fast-forward); the next sprint is not planned yet, so
+this pointer stays here until `sprint-cycle` moves it.
 Previous sprint `sequences-types` is closed and merged to `main`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
