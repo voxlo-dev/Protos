@@ -76,7 +76,7 @@ type role = Nud | Led
    carries its element type, so `listof listof value` is expressible and `string` is just
    [TSeq TChar]. [TChar] is a codepoint — value-like, but narrowed to ints. *)
 type ttag =
-  | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT
+  | TNil | TValue | TKey | TMacro | TPattern | TNT
   | TChar
   | TSeq of ttag
 
@@ -104,7 +104,10 @@ type value =
   | Nil
   | Val of num                       (* active: _get, key atoms (§4.4) *)
   | Key of string
-  | Term of string
+  (* no [Term]: `_t foo` yields the string "foo" (ADR 0056). A name IS expressible since
+     ADR 0039, so a constructor whose whole content is a name carries nothing extra. The
+     pattern element [PTerm] stays — a pattern body is read by Build's meta cursor, which
+     never runs the grammar, so a bare "foo" there is not an option (ADR 0041). *)
   | NT of slot
   | Pat of pelem list
   | Macro of macro

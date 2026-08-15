@@ -345,7 +345,6 @@ let val_str = function
   | Val (Int i) -> "int:" ^ string_of_int i
   | Val (Flt f) -> "flt:" ^ Printf.sprintf "%g" f
   | Key k -> "key:" ^ k
-  | Term t -> "term:" ^ t
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
   | Macro m -> Printf.sprintf "macro#%d" m.id
@@ -544,8 +543,25 @@ let t_ntcollect_needs_a_sequence () =
       | _ -> Alcotest.fail "expected a PRep with one collect slot")
   | [] -> Alcotest.fail "[ rule not installed"
 
+(* ADR 0056: `_t` in VALUE position is a string, not a [Term] of its own. The pattern element
+   is unaffected — it is read by the meta cursor, which never runs the grammar. *)
+let t_terminal_is_a_string () =
+  fresh ();
+  ignore (eb "T = _t moin");
+  match find "T" with
+  | VSeq (TChar, s) ->
+      Alcotest.(check string) "a terminal carries its own name" "moin" (Types.string_of_seq s)
+  | v -> Alcotest.failf "_t should build a string, got %s" (val_str v)
+
+(* …and the slot type it used to need is gone with it. *)
+let t_term_is_not_a_type () =
+  fresh ();
+  expect_build (fun () -> eb "_type X term")
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
+  ; Alcotest.test_case "_t builds a string" `Quick t_terminal_is_a_string
+  ; Alcotest.test_case "`term` is no longer a type" `Quick t_term_is_not_a_type
   ; Alcotest.test_case "_nt reads the declaration" `Quick t_nt_from_declaration
   ; Alcotest.test_case "_ntcollect needs a sequence type" `Quick t_ntcollect_needs_a_sequence
   ; Alcotest.test_case "_type declares" `Quick t_type_declare

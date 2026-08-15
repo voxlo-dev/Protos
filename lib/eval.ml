@@ -28,10 +28,10 @@ let deref1 k =
    no scan, and an empty sequence still knows what it is a sequence OF. *)
 let tag_ok ttag v =
   match ttag, v with
-  | TMacro, Macro _ | TPattern, Pat _ | TTerm, Term _ | TNT, NT _
+  | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _
   | TChar, Val (Int _) -> true
   | TSeq want, VSeq (got, _) -> want = got
-  | (TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar | TSeq _), _ -> false
+  | (TNil | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _), _ -> false
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
 let coerce ttag value =
@@ -43,7 +43,7 @@ let coerce ttag value =
       | Val _ -> value
       | _ -> raise (RunError "expected a value"))
   | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref *) | v -> v)
-  | TMacro | TPattern | TTerm | TNT | TChar | TSeq _ ->
+  | TMacro | TPattern | TNT | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check (TSeq ← a VList or a sequence-tagged key) *)
       let v = match value with Key k -> deref1 k | v -> v in
       if tag_ok ttag v then v else raise (RunError "type mismatch on bind")

@@ -36,7 +36,7 @@ let nt_slot k = { typ = declared k; dst = k; collect = false; defer = false }
 let collect_slot k =
   match declared k with
   | TSeq et -> { typ = et; dst = k; collect = true; defer = false }
-  | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar ->
+  | TNil | TValue | TKey | TMacro | TPattern | TNT | TChar ->
       raise (BuildError (Printf.sprintf "_ntcollect %s: declared type is not a sequence" k))
 
 (* --- cursor over a meta token stream --------------------------------------- *)
@@ -75,7 +75,7 @@ let expect st w =
 let rec read_type st : ttag =
   match read_name st with
   | "nil" -> TNil | "value" -> TValue | "key" -> TKey | "macro" -> TMacro
-  | "pattern" -> TPattern | "term" -> TTerm | "nt" -> TNT | "char" -> TChar
+  | "pattern" -> TPattern | "nt" -> TNT | "char" -> TChar
   | "string" -> TSeq TChar
   | "listof" -> TSeq (read_type st)
   | w -> raise (BuildError (Printf.sprintf "%S is not a type" w))
@@ -103,7 +103,8 @@ let rec build st : value =
   | Some (TNum n) -> badv st; Val n
   | Some (TWord "_macro") -> build_macro st
   | Some (TWord "_pattern") -> Pat (build_pattern st)
-  | Some (TWord "_t") -> badv st; Term (read_name st)
+  (* value position: a terminal IS its name, i.e. a string (ADR 0056) *)
+  | Some (TWord "_t") -> badv st; seq_of_string (read_name st)
   | Some (TWord "_nt") -> badv st; NT (nt_slot (read_name st))
   | Some (TWord "_get") ->
       (* value position ⇒ two derefs, mem[mem[X]] (§1.4) *)
@@ -156,7 +157,7 @@ and read_quote st =
   let key = read_name st in
   (match declared key with
    | TSeq TChar -> ()
-   | TNil | TValue | TKey | TMacro | TPattern | TTerm | TNT | TChar | TSeq _ ->
+   | TNil | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
        raise (BuildError (Printf.sprintf "_quote %s: the slot key must be declared string" key)));
   expect st "_t";
   let closing = read_name st in
