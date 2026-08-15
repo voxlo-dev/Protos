@@ -307,10 +307,10 @@ _type ITSEQ  nil
 _type ITBODY macro
 FOR_M = _macro
     ITID  = 0
-    ITREM = lengthof ITSEQ         // Countdown; _whilenot0 testet einen KEY, keinen Ausdruck
+    ITREM = lengthof ITSEQ
     _whilenot0 ITREM _macro        /* kein `while`: sonst waere jedes `while` im Rumpf verschachtelt */
         ITCUR = ITSEQ [ ITID ]
-        _store _get ITVAR ITCUR    // in den benannten Key schreiben, nicht in den Slot ITVAR
+        _store _get ITVAR ITCUR    /* in den benannten Key schreiben, nicht in den Slot ITVAR */
         _exec ITBODY
         ++ ITID
         -- ITREM
