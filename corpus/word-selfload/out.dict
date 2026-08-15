@@ -279,19 +279,14 @@ _rule 90 _pattern
 _end LIST_M
 
 LIST_LEN_M = _macro
-    LIST_TEMP = LIST
-    _len LIST_TEMP
-    LIST_TEMP
+    _len LIST   // schreibt in den SLOT-Key, nicht in `a` -- der Slot haelt eine Kopie
 _end
-_rule 85 _pattern _word lengthof _bind LIST _end   LIST_LEN_M   // ueber den Operatoren: sonst ist `lengthof a - i` ein `lengthof ( a - i )`
-
+_rule 85 _pattern _word lengthof _bind LIST _end   LIST_LEN_M   
 
 /* --- Listen-Zugriff --- */
 _type LIST_INDEX value
 LIST_GET_M = _macro
-    LIST_TEMP = LIST
-    _nth LIST_TEMP LIST_INDEX
-    LIST_TEMP
+    _nth LIST LIST_INDEX
 _end
 _rule 92 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M   /* Zugriff bindet fester als jeder Operator */
 

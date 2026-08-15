@@ -410,19 +410,28 @@ was `[ 1 2 3 ]` followed by `_store S LIST`. Now that the sequence opcodes exist
 ## List access — and why reading and writing use different brackets
 
 ```
-LIST_LEN_M = _macro  LIST_TEMP = LIST   _len LIST_TEMP   LIST_TEMP  _end
-_rule 50 _pattern _word lengthof _bind LIST _end   LIST_LEN_M
+LIST_LEN_M = _macro  _len LIST  _end
+_rule 85 _pattern _word lengthof _bind LIST _end   LIST_LEN_M
 
-LIST_GET_M = _macro  LIST_TEMP = LIST   _nth LIST_TEMP LIST_INDEX   LIST_TEMP  _end
-_rule 50 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M
+LIST_GET_M = _macro  _nth LIST LIST_INDEX  _end
+_rule 92 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M
 
 LIST_SET_M = _macro  _setnth _get LIST_VAR LIST_INDEX LIST_VAL   LIST_VAL  _end
 _rule 45 _pattern _bind LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
 ```
 
 All three are surface rules over opcodes that already existed (ADR 0038) — no core grows here.
-`lengthof` and the getter follow the ACC/OP idiom: `_len`/`_nth` write into their own first
-operand, so the macro copies into `LIST_TEMP`, mutates it, and reduces to it.
+
+**No scratch key is needed**, even though `_len`/`_nth` follow the ACC/OP idiom and write into
+their first operand. The first operand *is* the slot key, and a slot holds a **copy** of the
+bound value (sequences are immutable persistent maps, ADR 0037) — so `_len LIST` overwrites
+`LIST` with the length, leaves the caller's `a` untouched, and the instruction's own value makes
+the macro reduce to the length. The slot key briefly holds an `int` although it is declared
+`listof value`; that is invisible, because the next activation rebinds it.
+
+Where the write-back is genuinely load-bearing is `FOR_M`: `ITREM = ITSEQ` then `_len ITREM`
+turns the sequence into the countdown that `_whilenot0` tests. Making `_len`/`_nth` pure would
+buy nothing here and cost that.
 
 **The precedences are load-bearing.** An access is a primary expression and has to bind tighter
 than every operator, which is what 92 and 85 buy. At 50 both were broken in ways that only show
