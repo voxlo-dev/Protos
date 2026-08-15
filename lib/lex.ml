@@ -132,7 +132,13 @@ let consume_arg toks n j =
   | Some _ | None -> j + 1
 
 (* consume a unit that runs to end-of-line at balance 0 (§3.1), starting at j → exclusive end.
-   TNL inside a block (balance > 0) is kept; the terminating balance-0 TNL is excluded. *)
+   TNL inside a block (balance > 0) is kept; the terminating balance-0 TNL is excluded.
+
+   An `_end` at balance 0 closes nothing and is reported HERE, at the token itself. Letting the
+   balance go negative would silence the end-of-line stop for the rest of the stream: the unit
+   would swallow every following line and the error would surface much later, pointing at
+   whatever that garbage unit failed on — never at the stray `_end`. The counterpart of
+   [skip_block]'s "unterminated block". *)
 let consume_to_eol (toks : tok array) n j =
   let bal = ref 0 in
   let k = ref j in
@@ -142,6 +148,9 @@ let consume_to_eol (toks : tok array) n j =
      | TNL when !bal = 0 -> stop := true
      | TNL -> incr k
      | TWord w when is_end_opener w -> incr bal; incr k
+     | TWord "_end" when !bal = 0 ->
+         raise (ParseError (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_quote \
+                                            is open here" (describe_tok toks.(!k))))
      | TWord "_end" -> decr bal; incr k
      | TWord _ | TNum _ -> incr k)
   done;

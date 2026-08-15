@@ -10,6 +10,11 @@ let tok_str (t : tok) =
   | TWord w -> w
   | TNL -> "\\n"
 
+let contains_sub s sub =
+  let n = String.length s and k = String.length sub in
+  let rec go i = i + k <= n && (String.sub s i k = sub || go (i + 1)) in
+  go 0
+
 let toks_str (a : tok array) = Array.to_list a |> List.map tok_str
 let units_of s = Lex.segment (Lex.tokenize s)
 
@@ -148,8 +153,19 @@ let t_old_names_are_not_core_ops () =
     (fun w -> Alcotest.(check bool) (w ^ " is not an operand keyword") false (Lex.is_operand_kw w))
     [ "_nt"; "_t" ]
 
+(* A stray `_end` is reported at itself. Before, it drove the balance negative, which silenced
+   the end-of-line stop for the rest of the stream: the unit swallowed every following line and
+   the error surfaced wherever that garbage unit happened to fail. *)
+let t_stray_end_is_located () =
+  match units_of "_store M _macro\n  _store A 1\n_end\n_end\n_store B 2\n" with
+  | exception ParseError m ->
+      Alcotest.(check bool) ("names the stray _end and its line: " ^ m) true
+        (contains_sub m "_end" && contains_sub m "line 4")
+  | _ -> Alcotest.fail "a stray _end should be a ParseError"
+
 let lex_suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
+  ; Alcotest.test_case "a stray _end is reported at itself" `Quick t_stray_end_is_located
   ; Alcotest.test_case "a core name may contain a digit" `Quick t_digit_in_a_core_name
   ; Alcotest.test_case "the old core names are gone" `Quick t_old_names_are_not_core_ops
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
@@ -835,11 +851,6 @@ let t_cast_int_from_string () =
 let t_cast_float_from_string () =
   run_str "cs[ 49 46 53 ]\n_store S CS\n_store R _float S\n";
   Alcotest.(check string) "\"1.5\" parses to Flt 1.5" "flt:1.5" (val_str (memv "R"))
-
-let contains_sub s sub =
-  let n = String.length s and k = String.length sub in
-  let rec go i = i + k <= n && (String.sub s i k = sub || go (i + 1)) in
-  go 0
 
 let t_cast_int_from_bad_string_names_the_text () =
   let msg =

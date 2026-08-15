@@ -64,6 +64,9 @@ declaration is not program state and outlives every value the key holds (ADR 004
   first activation, because that parse is cached in the macro value (§5.2).
 - **Depends on:** nothing (pure, grammar-independent).
 - **Notes:** newline-separated units at zero `_end` balance; fixed-arity core ops self-segment.
+  An `_end` at balance 0 is a `ParseError` **at that token** — letting the balance go negative
+  would disable the end-of-line stop for the whole rest of the stream, so the unit would swallow
+  every following line and the error would surface wherever that garbage unit failed instead.
   A token is `{ k : tkind; sep; raw }` (ADR 0043): its exact source text plus the whitespace run
   immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source. This is what makes `_quote`
   possible at all — and it lives *on the token*, not as an offset, because a token slice outlives
