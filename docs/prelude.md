@@ -185,6 +185,47 @@ so that later prelude lines and every program can use them.
 `exec` lifts a macro's result register into expression position — the same way `a + b` captures
 `ADD_M`'s result (§9.2, ADR 0018). That is what makes a macro result storable: `x = exec inc`.
 
+## Import
+
+```
+_type IMPPATH string
+IMPORT_M = _macro _read IMPSRC IMPPATH   _exec IMPSRC   _delete IMPSRC _end
+_expr 95 _pattern _t import _quote _t " _nt IMPPATH _t " _end _end   IMPORT_M
+```
+
+`import "lib.prs"` loads and runs another Protos source. There is no core instruction for it and
+no `_load` opcode — it is `_read` composed with `_exec` (ADR 0053), which is why `import` appears
+in no line of OCaml. It sits here because the path literal needs the same `_quote` idiom `STR_M`
+introduces just above.
+
+**The path is a key, never a literal.** `_read IMPSRC IMPPATH` reads its operands as plain tokens:
+core operands are scanned by `Parse.parse_core`, and the Pratt parser never runs there, so a `"…"`
+in that position would be two tokens and a word, not a string. Writing `import "lib.prs"` works
+because the *rule's pattern* owns the quote and hands the finished string to `IMPPATH`. This is
+ADR 0041 being consistent rather than an awkward exception: the core does not know what a quote is.
+
+**Why `_exec` on a string and not a macro body.** A macro body is segmented and parsed in full at
+its first activation, under one frozen grammar (`ensure_body`, ADR 0031). An imported file that
+installs a rule would therefore not see that rule in its own later units — import would only work
+for files that grow no syntax, i.e. exactly the uninteresting ones. `_exec` on a string instead
+drives it like a nested top level, unit by unit, so a file can use the syntax it just installed
+(`corpus/import-grammar` is the case that pins this down).
+
+**Three consequences worth knowing:**
+
+- The grammar an imported file installs stays installed. Dict, grammar and body-id counter are
+  shared, not stacked, so the rule applies to the importing stream's later units too.
+- **No idempotence.** A file imported twice runs twice. A load-once register cannot sit on `_read`
+  — that must be free to read a data file repeatedly — so the rule is: layer preludes linearly.
+  This becomes a real question only once the prelude itself is split into layers.
+- `IMPPATH` and `IMPSRC` are ordinary global keys, so a nested import overwrites them. Harmless:
+  `_read` has finished before `_exec` runs, and `_exec` dereferences the value once before driving.
+  The trailing `_delete IMPSRC` is hygiene, not correctness — without it the full text of every
+  imported file would sit in the dict forever, and in every `out.dict` that imports one.
+
+Errors keep their position: a token carries its source name (ADR 0054), so a failure inside an
+imported file names that file and its line, not the importer's.
+
 ## Arithmetic
 
 ```

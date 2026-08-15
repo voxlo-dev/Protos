@@ -1,0 +1,11 @@
+// `import "…"` ist Zucker über _read + _exec (ADR 0053, Sprint-Plan): kein Kernbefehl, kein
+// Opcode — nur eine Prelude-Regel. Akzeptanz: `import` kommt in keiner .ml-Datei vor.
+import " lib.prs "
+
+// die importierte Datei hat gesetzt …
+_print LIBLOADED
+
+// … und Syntax gewachsen, die HIER gilt
+5 # 6
+_store R LACC
+print R

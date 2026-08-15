@@ -42,6 +42,12 @@ _type RUNMACRO macro
 RUN_M = _macro _exec RUNMACRO _end
 _expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
 
+/* --- Import, ADR 0053 --- */
+/* Zucker über _read + _exec, kein Kernbefehl; _delete räumt den Quelltext wieder weg. */
+_type IMPPATH string
+IMPORT_M = _macro _read IMPSRC IMPPATH   _exec IMPSRC   _delete IMPSRC _end
+_expr 95 _pattern _t import _quote _t " _nt IMPPATH _t " _end _end   IMPORT_M
+
 /* --- print Expression --- */
 _type PRINT nil
 PRINT_M = _macro _print PRINT _end
