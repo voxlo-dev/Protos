@@ -34,16 +34,16 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
 | `bin/main.ml` | CLI (`--prelude`, `--parse-dump`, `--max-depth`), corpus runner, `--repl` interactive loop | `main` |
-| `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs | type defs only |
+| `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
 | `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_t`/`_nt`/`_expr`/`_type`); owns the slot-type registry next to the dict | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
-| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
+| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `prelude/prelude.prs` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Read alongside `docs/prelude.md` | — |
-| `corpus/` | §9 acceptance suite (35 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
+| `corpus/` | §9 acceptance suite (40 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+prelude` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 slot-type registry `types` and the body-id counter in `build.ml`, the grammar `current` in
@@ -68,7 +68,9 @@ declaration is not program state and outlives every value the key holds (ADR 004
   immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source. This is what makes `_quote`
   possible at all — and it lives *on the token*, not as an offset, because a token slice outlives
   its source string (REPL per-input tokenisation, lazy macro-body parse). `Build.bpeek`/`Parse.peek`
-  return `tkind option`; anything needing a span indexes the array directly.
+  return `tkind option`; anything needing a span indexes the array directly. `src` (ADR 0057) rides
+  along for the same reason: `Lex.tokenize ~src` stamps every token, so a lazily-parsed body still
+  names the file it was *written* in rather than the one that activated it.
 
 ### Grammar
 
@@ -112,11 +114,23 @@ declaration is not program state and outlives every value the key holds (ADR 004
 
 - **Status:** implemented
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
-  instructions, `_exec`/`_get` (spec §6).
+  instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6).
 - **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
   `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
   invariant), builds an `NBuild` node once and memoises it — under the grammar the node was *parsed*
-  with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015).
+  with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015); on a
+  **string** it tokenizes and drives the text as a nested top level (ADR 0053) — the same loop,
+  sharing dict, grammar and body-id counter, which is what lets an imported file's rules outlive
+  the `_exec` that ran them.
+- **Notes:** the driver is split in two so the error decoration runs exactly once. `drive_located`
+  owns the pull loop and, on the way out, appends the line, the source and (for `RunError`)
+  `Frame.context ()`, then re-raises wrapped in the module-private `Located`; an already-wrapped
+  exception passes through untouched, so a nested drive is decorated by its *innermost* level. That
+  is the correct level, not merely the convenient one — `Frame.context ()` reads the whole stack and
+  therefore already covers every enclosing drive. `drive_frame0` is the public entry and the only
+  place that unwraps `Located`, so the §10 taxonomy stays four classes wide (ADR 0057). File I/O
+  translates every `Sys_error` into a `RunError` naming the path; paths resolve against the
+  process's working directory.
 - **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.
 
 ### Sequences
@@ -163,4 +177,10 @@ declaration is not program state and outlives every value the key holds (ADR 004
 ## Boundaries & cross-cutting
 
 - Error taxonomy (Lex/Parse/Build/Run) and where each is raised: spec §10 — not duplicated here.
-- No I/O beyond `_print`/`_read` and the CLI's file read; no external services.
+  Every message carries the line **and the source name** the failing token was lexed from (ADR 0057);
+  `out.error` stores only the error *class*, so the corpus can never be the net for a message-shaped
+  change — unit tests are.
+- I/O: `_print`, `_input` (stdin), `_read`/`_write` (whole files, ADR 0051) and the CLI's file read.
+  No external services. Paths resolve against the working directory, which is why the corpus runner
+  `chdir`s into each case dir around the run — that is what lets a case ship fixture files beside its
+  `in.src` and write without leaking into the repo (it sweeps `*.tmp` afterwards).

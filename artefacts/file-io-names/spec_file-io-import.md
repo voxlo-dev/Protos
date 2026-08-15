@@ -1,6 +1,6 @@
 # Spec — Datei-I/O & Import
 
-Date: 2026-08-15 · Status: approved · Plan: [sprint-plan.md](artefacts/file-io-names/sprint-plan.md)
+Date: 2026-08-15 · Status: done · Plan: [sprint-plan.md](artefacts/file-io-names/sprint-plan.md)
 
 Spec 1 von 2 im Sprint `file-io-names`. Setzt ADR **0051–0054** um. Der Rename-Pass
 (ADR 0055/0056) ist Spec 2 und fasst diese Dateien ein zweites Mal an — bewusst getrennt, damit
@@ -227,24 +227,24 @@ Sechs, in dieser Reihenfolge, Commit pro Paket. **Korpus-Bless pro Paket, nie ei
 
 ## Acceptance criteria
 
-- [ ] `_write K P` gefolgt von `_read K2 P` liefert in `K2` denselben String wie in `K` (Round-Trip,
+- [x] `_write K P` gefolgt von `_read K2 P` liefert in `K2` denselben String wie in `K` (Round-Trip,
       inklusive eines Nicht-ASCII-Zeichens).
-- [ ] `_read` auf einen nicht existierenden Pfad ist ein `RunError`, dessen Text den Pfad enthält.
-- [ ] `_read`/`_write` mit einem Nicht-String-Operanden in Pfadposition ist ein `RunError`.
-- [ ] `_input K` legt die stdin-Zeile als String (`TSeq TChar`) in `K`; eine nicht-numerische
+- [x] `_read` auf einen nicht existierenden Pfad ist ein `RunError`, dessen Text den Pfad enthält.
+- [x] `_read`/`_write` mit einem Nicht-String-Operanden in Pfadposition ist ein `RunError`.
+- [x] `_input K` legt die stdin-Zeile als String (`TSeq TChar`) in `K`; eine nicht-numerische
       Zeile ist **kein** Fehler mehr.
-- [ ] `_int X` auf einem String `" 42 "` ergibt `Int 42`; auf `"abc"` einen `RunError`.
-- [ ] `_exec` auf einem String, der `_expr …` enthält, installiert die Regel, und eine **spätere
+- [x] `_int X` auf einem String `" 42 "` ergibt `Int 42`; auf `"abc"` einen `RunError`.
+- [x] `_exec` auf einem String, der `_expr …` enthält, installiert die Regel, und eine **spätere
       Unit desselben Strings** parst bereits damit.
-- [ ] Nach einem `_exec`-auf-String gilt die installierte Regel auch für die folgenden Units des
+- [x] Nach einem `_exec`-auf-String gilt die installierte Regel auch für die folgenden Units des
       *aufrufenden* Stroms.
-- [ ] `_exec` auf einem String bleibt ein No-op für `Nil` und aktiviert Makros unverändert.
-- [ ] Ein Fehler in einem per `_exec` getriebenen String nennt Zeile **und** Quelle, und die
+- [x] `_exec` auf einem String bleibt ein No-op für `Nil` und aktiviert Makros unverändert.
+- [x] Ein Fehler in einem per `_exec` getriebenen String nennt Zeile **und** Quelle, und die
       §10-Frame-Kette erscheint **genau einmal**.
-- [ ] Ein Fehler in einem lazy geparsten Makro-Rumpf nennt die Quelle, in der der Rumpf *steht*.
-- [ ] `import "x.prs"` lädt und führt aus; `import` kommt in keiner `.ml`-Datei vor.
-- [ ] Der Korpus ist nach P1 byte-identisch zum Stand davor.
-- [ ] `dune test` grün; nach `--bless` aus dem Repo-Root ist `git status` sauber.
+- [x] Ein Fehler in einem lazy geparsten Makro-Rumpf nennt die Quelle, in der der Rumpf *steht*.
+- [x] `import "x.prs"` lädt und führt aus; `import` kommt in keiner `.ml`-Datei vor.
+- [x] Der Korpus ist nach P1 byte-identisch zum Stand davor.
+- [x] `dune test` grün; nach `--bless` aus dem Repo-Root ist `git status` sauber.
 
 ## Open questions
 

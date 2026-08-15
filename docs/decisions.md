@@ -12,6 +12,32 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0057 — The source designation sits on the token, and paths resolve against cwd
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names` · settles the mechanism 0054 left open
+- **Context:** 0054 decided *that* a source is named and left the *how* to the spec, noting the
+  designation would sit "on the stream, not on the token". Building it showed the two halves of that
+  entry pull apart: a stream-level name is wrong exactly where the decision exists for. A macro
+  defined in `lib.prs` and activated from `main.prs` is parsed lazily at activation, so it would
+  report the *caller's* stream. 0054 anticipated this in its own consequences without following it
+  through. Separately, 0054 deferred path resolution to whatever mechanism won.
+- **Decision:** `tok` gains `src` next to `line`, and `describe_tok` renders both. `frame` carries it
+  too, so `Frame.context` distinguishes a nested top level (`top-level (lib.prs)`) from the outer
+  one instead of showing two identical entries. **Paths resolve against the current working
+  directory**, not against the importing file. The name of an `_exec`-driven stream is the *key* the
+  string came from (`<_exec IMPSRC>`), because a string in the dict carries no provenance.
+- **Consequences:** the token-level choice is the same argument ADR 0043 used for spans, and costs
+  one word per token (OCaml shares the string); no match site breaks, since all ~97 match on `t.k`.
+  cwd resolution keeps `_read` honest as a *data* op — it cannot know who called it — and needs no
+  dynamically-scoped "current source", i.e. no second global state machine beside dict and grammar.
+  The price: an imported prelude cannot find its neighbour by relative path. That is acceptable only
+  while the prelude stays one file (out of scope this sprint) and is the natural moment to revisit,
+  together with idempotence. Naming a stream after its key is the honest floor, not the ceiling:
+  giving the *path* instead would mean provenance on the value, which ADR 0051 deliberately avoided.
+- **Test note:** none of this is visible to the corpus — `out.error` stores only the error *class*,
+  never the message text. Source identity is pinned by unit tests, and that gap is a property of the
+  oracle, worth remembering before trusting the corpus as the net for any message-shaped change.
+
 ## 0056 — A terminal is a string; the pattern element stays, and gains a nud
 
 - **Status:** accepted · 2026-08-15 · sprint `file-io-names` · resolves BACKLOG 7

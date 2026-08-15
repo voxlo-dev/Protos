@@ -76,12 +76,20 @@ _whilenz <key> <makro>              wiederhole makro solange key != 0
 _whilelz <key> <makro>              wiederhole makro solange key <  0
 
 Aktivierung
-_exec  <key>                        aktiviert das Makro in key (§5.3)
+_exec  <key>                        Makro: aktivieren (§5.3) · String: als Quelltext treiben (§6.5)
 
 IO
 _print <any>
-_read  <key>
+_input <key>                        eine Zeile stdin, als String
+_read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <key>
+_write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
 ```
+
+**22 Opcodes.** Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und eine Datei *ist* ein String, seit die Sequenz der Aggregattyp ist (ADR 0051). Der Preis — keine großen Dateien, kein zeilenweises Streamen — ist für einen Interpreter, dessen Dict eine Hashtable im Prozess ist, keiner.
+
+`<pfad>` ist ein **Key, der einen String hält**, nie ein Literal: Core-Operanden werden als rohe Tokens gelesen, und `"…"` ist eine Grammatikregel (§3.4a, ADR 0041) — der Kern weiß nicht, was ein Anführungszeichen ist. Die Prelude-Regel `import "…"` besitzt das Literal und reicht den fertigen String weiter. Pfade lösen gegen das **Arbeitsverzeichnis** auf, nicht gegen die importierende Datei: `_read` ist auch eine Daten-Op und weiß nicht, wer sie aufgerufen hat.
+
+`_input` liefert eine Zahl **nicht** mehr von selbst — String→Zahl macht die Operandenform `_int`/`_float`, die dafür einen String-Fall hat. Damit kann `_input` nicht mehr an „keine Zahl" scheitern; der Fehler steht dort, wo der Nutzer die Konversion hinschreibt, und ist optional statt unausweichlich (ADR 0052). Der Rename von `_read` ist dabei **erzwungen, nicht kosmetisch**: feste Arität (unten) verbietet, dass ein Kopf ein- *und* zweistellig ist.
 
 Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` (ADR 0029) — der Rumpf wird also normalerweise direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über alle Iterationen (ADR 0010).
 
@@ -492,6 +500,22 @@ Der Preis ist bewusst bezahlt; der Gegenwert ist strukturell. Ohne Vorwärtsspr�
 ### 6.4 Top-Level-Kontrollfluss
 
 Das Top-Level ist selbst ein Frame; seine Unit-Folge wächst mit dem Lesen und wird **in Lesereihenfolge genau einmal** abgearbeitet. Jede Unit parst mit der Grammatik, die zu ihrem Zeitpunkt gilt (§5.1) — Unit *i* kann also die Regel installieren, die Unit *i+1* braucht. Da keine Unit erneut erreicht wird, gibt es weder eine Re-Parse-Situation noch einen Unit-Cache (ADR 0030).
+
+### 6.5 `_exec` trägt zwei Semantiken
+
+`_exec` unterscheidet nach dem Typ seines Operanden:
+
+- **Makro** → Aktivierung: Frame pushen, Rumpf laufen lassen, Ergebnis-Register zurückgeben (§5.3). Der Rumpf ist unter dem eingefrorenen `cap` geparst (§5.1).
+- **String** → **verschachtelter Top-Level**: der Text wird tokenisiert und wie §6.4 getrieben, Unit für Unit parsen-dann-auswerten. Kein Frame-Rumpf, keine Capture.
+- **nil** → No-op (ADR 0015), damit ein Regel-Makro einen optionalen Sub-Slot bedingungslos `_exec`en kann.
+
+Die Fallunterscheidung ist verteidigbar, weil Quelltext **keine** Capture hat: er wurde nie an einer Grammatik gebaut. Sie ist trotzdem eine Fallunterscheidung an einem Kopf und steht deshalb hier.
+
+**Warum Import nicht über einen Makro-Rumpf geht** (ADR 0053): ein Rumpf wird bei der ersten Aktivierung *vollständig* segmentiert und unter *einer* eingefrorenen Grammatik geparst (§5.2, ADR 0031). Eine importierte Datei, die eine Regel installiert, sähe sie für ihre eigenen späteren Units nicht — Import wäre auf Dateien beschränkt, die keine Syntax wachsen lassen, also auf den uninteressanten Fall. Nur der Live-Trieb löst das.
+
+Dict, Grammatik und Body-Id-Zähler sind dabei **geteilt, nicht gestapelt**: was die getriebene Quelle installiert, bleibt installiert und gilt auch für die folgenden Units des aufrufenden Stroms. Genau das macht `import` (§9, Prelude-Regel über `_read` + `_exec`) zu mehr als einem Dateikopierer — und heißt zugleich, dass es **keine Idempotenz** gibt: zweimal importiert ist zweimal ausgeführt.
+
+**Fehler behalten ihre Position.** Sobald mehrere Quellen im Spiel sind, ist „Zeile 12" ohne Dateinamen nicht auflösbar; jedes Token trägt deshalb neben seiner Zeile eine Quellenbezeichnung (ADR 0054), die die Fehlerformatierung mit ausgibt. Sie sitzt am Token und nicht am Strom, damit ein lazy geparster Makro-Rumpf sie überlebt — dasselbe Argument, das die Spans ans Token gelegt hat (ADR 0043).
 
 ---
 

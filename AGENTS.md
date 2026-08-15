@@ -18,7 +18,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 - Bootstrap prelude source: `prelude/prelude.prs` (`.prs` = Protos source), explained layer by
   layer in `docs/prelude.md`
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 117 unit tests + a 35-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 133 unit tests + a 40-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -64,10 +64,14 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 ## Current sprint
 
 `file-io-names` — file I/O (`_read`/`_write` on whole files), an import bootstrap (`_exec` on a
-string, driven live), and the core-instruction rename pass (`_input`, `_del`, `_whilenot0`,
-`_whileneg`, `_rule`, `_bind*`, `_word`), including BACKLOG 7: a terminal is a string. Scope in
-`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0056. Not yet specced — run
-`dynamic-workflow` per feature.
+string, driven live), and the core-instruction rename pass. Scope in
+`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0057.
+
+- **Spec 1 done** — `artefacts/file-io-names/spec_file-io-import.md`: `_read`/`_write`, `_input`,
+  `_exec` on a string, `import` as a prelude rule, source identity in errors (ADR 0051–0054, 0057).
+- **Spec 2 open** — the rename pass (`_del`, `_whilenot0`, `_whileneg`, `_rule`, `_ruleright`,
+  `_bind*`, `_word`) incl. BACKLOG 7 (ADR 0055/0056). Not yet specced — run `dynamic-workflow`.
+  It touches `out.dict`/`out.parse` of every `+prelude` corpus case, so bless per package.
 
 Previous sprint `sequences-types` is closed and merged to `main`.
 
