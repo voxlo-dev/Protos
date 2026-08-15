@@ -148,12 +148,27 @@ token↔string is trivial.
 - **Why deferred:** the fix is one line — treat `NRule` as statically unknown, like `NKey`, and
   let the runtime `coerce` decide. But that line also **removes a good error**: `1 + 1 = 5`
   currently fails at parse time because a rule expression cannot bind to the key-typed lvalue
-  slot; afterwards it would fail at runtime instead. Narrowing the guard to "a rule may produce
-  data (`value`/`char`/`seq`) but not a meta value (`key`/`macro`/`pattern`/`term`/`nt`)" keeps
-  both, and is the shape to decide on — but it asserts something about macro result registers
-  that nothing else in the design says yet.
-- **Entangled with:** ADR 0036 (which created the case), §4.2, and the `_t` → `_word`
-  unification (item 7), which moves `term` out of the meta side of that line.
+  slot; afterwards it would fail at runtime instead.
+- **The proposed compromise is dead — measured 2026-08-15.** This entry used to recommend
+  narrowing the guard to "a rule may produce data (`value`/`char`/`seq`) but not a meta value
+  (`key`/`macro`/`pattern`/`nt`)". That shape does not work: **`{ … }` legitimately produces a
+  macro.** `BLOCKLIT_M` reduces to its `macro`-typed `BLOCK_M` slot, so the block literal is a
+  rule whose result *is* a meta value — and the narrowing would keep it forbidden forever.
+  Concretely, `if 1 > 0 then { 7 } else { 9 }` is a `ParseError` today in **both** branches,
+  because `TRUE_M`/`FALSE_M` are `macro`-typed; the only way to write a branch is
+  `_macro … _end`. ProScript's own block-literal rule is therefore unusable at the site it was
+  built for.
+- **What the one-line version actually buys (prototyped, then reverted):** `{ … }` binds in both
+  branches; the suite stays green (45/45 corpus, 143 unit tests); `1 + 1 = 5` degrades to
+  `RunError: expected a key (lvalue slot)`. Note that it does **not** fix this item's own
+  motivating case — `[ 1 [ 2 3 ] ]` merely moves from a ParseError to
+  `RunError: expected a value`, because the inner literal still meets a `value`-typed element
+  slot. So the argument for the change is the block literal, not the nested sequence.
+- **Decision 2026-08-15: not now.** Left as it is deliberately; the shape of the answer depends
+  on where a slot's sort comes from at all, which is item 11's question. Decide the two together.
+- **Entangled with:** ADR 0036 (which created the case), §4.2, item 7 (done — `term` has left the
+  meta side of that line), and above all **item 11**: if the slot sort moves into the pattern,
+  the guard's question changes shape entirely.
 
 ## 10 — Strict separated-list syntax (`[ (v (`,` v)*)? ]`)
 
