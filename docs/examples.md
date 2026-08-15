@@ -58,12 +58,14 @@ wart.
 | --- | --- |
 | 100 | `if … then … else`, `while … do`, `for … in … do` |
 | 95 | `" … "`, `/* … */`, `exec` |
+| 92 | `a [ i ]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
 | 90 | `( … )`, `{ … }`, `[ … ]` |
+| 85 | `lengthof` |
 | 81 / 80 | `~`, unary `-`, `until` |
 | 72 / 71 / 70 | `&`, `^`, `\|` |
 | 61 / 60 | `*` `/` `%`, `+` `-` |
-| 50 | `==` `!=` `<` `>` `<=` `>=`, `lengthof`, `a [ i ]` |
+| 50 | `==` `!=` `<` `>` `<=` `>=` |
 | 45 | `a ( i ) = v` |
 | 40 | `print` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
@@ -422,6 +424,17 @@ All three are surface rules over opcodes that already existed (ADR 0038) — no 
 `lengthof` and the getter follow the ACC/OP idiom: `_len`/`_nth` write into their own first
 operand, so the macro copies into `LIST_TEMP`, mutates it, and reduces to it.
 
+**The precedences are load-bearing.** An access is a primary expression and has to bind tighter
+than every operator, which is what 92 and 85 buy. At 50 both were broken in ways that only show
+up in real code:
+
+- `lengthof a - 1` became `lengthof ( a - 1 )` — the slot is last in its pattern, so it parses at
+  the rule's own precedence, and `-` (60) still folded into it.
+- `a [ j ] > a [ j + 1 ]` died at the bind guard. `>` is also 50, so `GT_M`'s `OP` slot parsed at
+  50 and `50 > 50` is false: `OP` bound the bare `a`, and the leftover `[ j + 1 ]` then folded
+  over the *finished comparison* — a value expression in the getter's `listof value` slot
+  (BACKLOG 9). `corpus/nested-loop-slots` pins both.
+
 Reading is `a [ i ]`, writing is `a ( i ) = v`. That asymmetry is **forced, not chosen**, and it
 is worth understanding because it is a property of the whole grammar, not of lists:
 
@@ -505,9 +518,10 @@ does not nest. The keys are global, so the inner activation overwrites them:
 | construct | nests? | why |
 | --- | --- | --- |
 | `if` in `if` | ✅ | needs nothing after `_exec TRUE_M`; `RUNIF`/`RUNELSE` are provably 0 after every `if` |
-| `for` in `while` | ✅ | `for` touches `ITBODY`, not the `while`'s `EVAL_M`/`TRUE_M` |
+| `if` in `while` | ✅ | since `while` got its own `WBODY_M` — see below |
+| `for` in `while` | ✅ | `for` touches `ITBODY`, not the `while`'s `EVAL_M`/`WBODY_M` |
 | `while` in `for` | ✅ | mirror image of the above |
-| `while` in `while` | ❌ | the inner one overwrites `EVAL_M`/`TRUE_M`, which the outer still needs each iteration |
+| `while` in `while` | ❌ | the inner one overwrites `EVAL_M`/`WBODY_M`, which the outer still needs each iteration |
 | `for` in `for` | ❌ | `ITIDX`/`ITREM`/`ITCUR`/`ITSEQ` are global scratch |
 
 This is why `FOR_M` uses `_whilenot0` and not `while … do`. Rewriting it on top of `while` is shorter
@@ -522,6 +536,14 @@ Documented, not caught — ADR 0038 leaves "scalar = rank 0" open.
 
 **Body slots are macro-typed.** Inline `_macro … _end` works; a `{ … }` literal only through a key
 (`B = { … }` … `for x in L do B`). BACKLOG 9, and it applies to `if`/`while` alike.
+
+**`while` needs its own body slot.** It used to bind its body to `TRUE_M`, the same key `if` uses.
+`WHILE_M` re-reads the body from the dictionary on every iteration, while an `if` in that body
+rebinds `TRUE_M` on every activation — so from round two the loop ran the if-branch instead of its
+own body, stopped incrementing, and hung. Not an error, a hang: no corpus case had ever noticed.
+The body slot is `WBODY_M` now, and `corpus/nested-loop-slots` holds it there. The same trap
+applies to any new construct that reuses an existing slot key — the real fix is macro hygiene
+(konzept.md §11).
 
 **One led rule per token.** The youngest rule installed under a head token shadows every older one
 completely — there is no ordered choice and no backtracking. That is why the list setter had to

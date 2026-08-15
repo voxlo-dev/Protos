@@ -235,6 +235,7 @@ _rule 30   _pattern _bind ACC _word or  _binddefer OPD _end   OR_M
 _type TRUE_M  macro
 _type FALSE_M macro
 _type EVAL_M  macro
+_type WBODY_M macro   /* eigener Rumpf-Slot: mit TRUE_M geteilt ersetzt ein `if` im Rumpf den Rumpf */
 
 IF_ELSE_M = _macro
     RUNELSE = true             ; /* Default; if-Zweig laeuft nicht -> else noetig */
@@ -253,7 +254,7 @@ _end
 WHILE_M = _macro
     ACC = exec EVAL_M
     _whilenot0 ACC _macro
-        _exec TRUE_M
+        _exec WBODY_M
         ACC = exec EVAL_M
    _end
 _end
@@ -265,7 +266,7 @@ _rule 100 _pattern
 _end IF_ELSE_M
 
 _rule 100 _pattern
-    _word while _binddefer EVAL_M _word do _bind TRUE_M
+    _word while _binddefer EVAL_M _word do _bind WBODY_M
 _end WHILE_M
 
 /* --- Listen-Literal --- */
@@ -282,7 +283,7 @@ LIST_LEN_M = _macro
     _len LIST_TEMP
     LIST_TEMP
 _end
-_rule 50 _pattern _word lengthof _bind LIST _end   LIST_LEN_M
+_rule 85 _pattern _word lengthof _bind LIST _end   LIST_LEN_M   // ueber den Operatoren: sonst ist `lengthof a - i` ein `lengthof ( a - i )`
 
 
 /* --- Listen-Zugriff --- */
@@ -292,23 +293,14 @@ LIST_GET_M = _macro
     _nth LIST_TEMP LIST_INDEX
     LIST_TEMP
 _end
-_rule 50 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M
+_rule 92 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M   /* Zugriff bindet fester als jeder Operator */
 
-// --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14
-// Warum runde statt eckiger Klammern: pro Token gibt es genau EINE led-Regel, die
-// juengste gewinnt (Grammar.install stellt voran). Ein Setter auf `[` wuerde
-// LIST_GET_M also nicht ergaenzen, sondern komplett verdraengen. `(` traegt bisher
-// nur eine nud-Regel (IDENT_M), und nud und led sind getrennte Maps -- die
-// Gruppierung bleibt damit unberuehrt.
-// Warum das ueberhaupt geht: der Kopf-Slot einer led-Regel kommt aus `left` und
-// bleibt ein roher Key. Er wird nicht vom Getter gefressen, wie es jedem Slot
-// passiert, der ueber `parse` laeuft. Genau diesen lvalue braucht `_setnth`, denn
-// schreiben heisst hier die NEUE Sequenz zurueckschreiben (Wertsemantik, ADR 0037).
-_type LIST_VAR key                  // Ziel-lvalue; eigene Slots, damit ein `=` im
-_type LIST_VAL nil                  // rvalue nicht ASSIGN_Ms VAR/VAL klobbert
+/* --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14 */
+_type LIST_VAR key
+_type LIST_VAL nil
 LIST_SET_M = _macro
     _setnth _get LIST_VAR LIST_INDEX LIST_VAL
-    LIST_VAL                        // Wert der Zuweisung, wie bei ASSIGN_M
+    LIST_VAL
 _end
 _rule 45 _pattern _bind LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
 

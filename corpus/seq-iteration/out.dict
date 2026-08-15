@@ -60,10 +60,10 @@ STMT : value = 0
 STMTREST : nil
 STR_M : macro#5 cap=v4
 SUB_M : macro#11 cap=v8
-TRUE_M : macro#48 cap=v40
 UNTIL_M : macro#41 cap=v39
 VAL : value = 0
 VAR : key = ACC
+WBODY_M : macro#48 cap=v40
 WHILE_M : macro#35 cap=v32
 d : value = 6
 false : value = 0
