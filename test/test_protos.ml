@@ -895,6 +895,38 @@ let t_file_roundtrip () =
       Alcotest.(check string) "_read yields the read string" "café \xce\xbb" (text_of rv);
       Alcotest.(check string) "and stores it in the target key" "café \xce\xbb" (text_of (memv "RESULT")))
 
+(* ADR 0061: an error inside a driven string names the FILE it was read from, not the key that
+   happens to hold its text. Without it, every import error read `<_exec IMPSRC>` — the same
+   string for every imported file, which is the one thing the message had to distinguish. *)
+let t_exec_names_the_source_file () =
+  with_tmp_path (fun path ->
+      Eval.reset (); Eval.preload_defaults ();
+      let oc = open_out_bin path in output_string oc "_store A 1\n_store B\n"; close_out oc;
+      Eval.store "PATH" (seq_of_string path);
+      ignore (Eval.drive_frame0 (Lex.tokenize "_read SRC PATH\n"));
+      let msg =
+        try ignore (Eval.drive_frame0 (Lex.tokenize "_exec SRC\n")); "no error was raised"
+        with LexError m | ParseError m | BuildError m | RunError m -> m
+      in
+      Alcotest.(check bool) ("names the file: " ^ msg) true (contains_sub msg path);
+      Alcotest.(check bool) "…and not the key" false (contains_sub msg "_exec SRC"))
+
+(* The origin is dropped as soon as the key holds something else, so it can never name a file the
+   text did not come from. Every dict write goes through [Build.set_mem] for exactly this. *)
+let t_exec_source_name_is_not_stale () =
+  with_tmp_path (fun path ->
+      Eval.reset (); Eval.preload_defaults ();
+      let oc = open_out_bin path in output_string oc "_store A 1\n"; close_out oc;
+      Eval.store "PATH" (seq_of_string path);
+      ignore (Eval.drive_frame0 (Lex.tokenize "_read SRC PATH\n"));
+      Eval.store "SRC" (seq_of_string "_store B\n"); (* same key, different origin *)
+      let msg =
+        try ignore (Eval.drive_frame0 (Lex.tokenize "_exec SRC\n")); "no error was raised"
+        with LexError m | ParseError m | BuildError m | RunError m -> m
+      in
+      Alcotest.(check bool) ("falls back to the key: " ^ msg) true (contains_sub msg "_exec SRC");
+      Alcotest.(check bool) "…and does not claim the old file" false (contains_sub msg path))
+
 let t_file_read_missing_names_the_path () =
   with_tmp_path (fun path ->
       Eval.reset (); Eval.preload_defaults ();
@@ -1651,6 +1683,8 @@ let eval_suite =
   ; Alcotest.test_case "_write/_read file round-trip (incl. multibyte)" `Quick t_file_roundtrip
   ; Alcotest.test_case "_read on a missing path names it in the error" `Quick
       t_file_read_missing_names_the_path
+  ; Alcotest.test_case "_exec names the file its text was read from" `Quick t_exec_names_the_source_file
+  ; Alcotest.test_case "…and drops that name when the key is rewritten" `Quick t_exec_source_name_is_not_stale
   ; Alcotest.test_case "_read/_write with a non-string path is a RunError" `Quick
       t_file_non_string_path_is_run_error
   ; Alcotest.test_case "_write with a non-string value is a RunError" `Quick

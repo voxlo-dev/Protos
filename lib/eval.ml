@@ -7,7 +7,7 @@ open Types
 
 let mem = Build.mem
 let lookup k = Hashtbl.find_opt mem k
-let store k v = Hashtbl.replace mem k v
+let store k v = Build.set_mem k v
 let is_nil = function Nil -> true | _ -> false
 
 (* _print outputs, collected in order for the trace (§8); oracle formats them. *)
@@ -322,7 +322,7 @@ and write_file path s =
 and eval_core c =
   match c.op with
   | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
-  | Delete -> (match c.args with [ t ] -> Hashtbl.remove mem (arg_target t); Nil | _ -> raise (RunError "_del needs a target"))
+  | Delete -> (match c.args with [ t ] -> let k = arg_target t in Hashtbl.remove mem k; Hashtbl.remove Build.origin k; Nil | _ -> raise (RunError "_del needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
   | Len | Nth | Setnth | Append -> seq_op c.op c.args
   | Whilenz -> do_while num_is_nonzero c.args
@@ -341,7 +341,12 @@ and eval_core c =
       | [ t; p ] ->
           let path = as_text (arg_value p) in
           let v = seq_of_string (read_file path) in
-          store (arg_target t) v; v
+          let k = arg_target t in
+          store k v;
+          (* remember where it came from, so `_exec k` can name the stream after the FILE rather
+             than after the key holding its text (ADR 0061). [store] cleared any older entry. *)
+          Hashtbl.replace Build.origin k path;
+          v
       | _ -> raise (RunError "_read needs a target and a path"))
   | Write -> (
       match c.args with
@@ -359,13 +364,21 @@ and eval_core c =
    parses a whole macro body up front under one frozen [cap], ADR 0031). *)
 and exec_text src v = drive_located ~src (Lex.tokenize ~src (as_text v))
 
+(* Name the nested stream after the file the text was read from when that is known, so an error
+   inside an imported source says WHICH source (ADR 0061). Falls back to the key, which is all
+   `_exec` can see on its own — the text is just a string by then. *)
+and stream_name k =
+  match Hashtbl.find_opt Build.origin k with
+  | Some path -> "<" ^ path ^ ">"
+  | None -> "<_exec " ^ k ^ ">"
+
 and exec args =
   match args with
   | [ AName k ] -> (
       match deref1 k with
       | Macro m -> activate m
       | Nil -> Nil
-      | VSeq (TChar, _) as v -> exec_text ("<_exec " ^ k ^ ">") v
+      | VSeq (TChar, _) as v -> exec_text (stream_name k) v
       | _ -> raise (RunError (Printf.sprintf "%s: _exec on a non-macro" k)))
   | [ ADeref k ] -> (
       match deref1 k with
@@ -373,7 +386,7 @@ and exec args =
           match deref1 k2 with
           | Macro m -> activate m
           | Nil -> Nil
-          | VSeq (TChar, _) as v -> exec_text ("<_exec " ^ k2 ^ ">") v
+          | VSeq (TChar, _) as v -> exec_text (stream_name k2) v
           | _ -> raise (RunError "_exec _get: not a macro"))
       | _ -> raise (RunError (Printf.sprintf "_exec _get %s: not a key" k)))
   | [ AMacro _ as a ] -> (match arg_value a with Macro m -> activate m | _ -> raise (RunError "inline operand is not a macro"))

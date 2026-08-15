@@ -46,10 +46,14 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `corpus/` | §9 acceptance suite (45 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
-slot-type registry `types` and the body-id counter in `build.ml`, the grammar `current` in
-`grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`.
-The type registry is deliberately a second table rather than a field on the dict entry — a
-declaration is not program state and outlives every value the key holds (ADR 0040).
+slot-type registry `types`, the read-origin table `origin` and the body-id counter in
+`build.ml`, the grammar `current` in `grammar.ml`, the frame stack in `frame.ml`, and the
+`_print`/parse-dump logs in `eval.ml`. The type registry is deliberately a second table rather
+than a field on the dict entry — a declaration is not program state and outlives every value the
+key holds (ADR 0040). `origin` (ADR 0061) maps a key to the path `_read` filled it from, so
+`_exec` can name a driven string after its **file** instead of after the key; it is diagnostics
+only, and `Build.set_mem` — the single funnel for every dict write — drops the entry on any
+other write so the name can never go stale.
 
 ## Subsystems
 

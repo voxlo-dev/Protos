@@ -19,8 +19,19 @@ let fresh_body_id () = let i = !next_body_id in incr next_body_id; i
    type declaration outlives (and precedes) any value the key ever holds. *)
 let types : (string, ttag) Hashtbl.t = Hashtbl.create 64
 
+(* Where a key's string came from: set by `_read`, read only by `_exec` when it names the stream
+   it is about to drive (ADR 0061). Diagnostics, not program state — nothing can observe it, the
+   same standing `macro.dline` has (ADR 0050). It is NOT a handle table (ADR 0051): it holds no
+   resource, and losing an entry costs a good error message, never a semantics. *)
+let origin : (string, string) Hashtbl.t = Hashtbl.create 16
+
+(* Every dict write goes through here, so a key that is overwritten by anything other than a
+   `_read` loses its origin rather than keeping a stale one. *)
+let set_mem k v = Hashtbl.remove origin k; Hashtbl.replace mem k v
+
 (* clear program state (dict + type registry + body-id counter) — fresh run / test isolation *)
-let reset () = Hashtbl.reset mem; Hashtbl.reset types; next_body_id := 1
+let reset () =
+  Hashtbl.reset mem; Hashtbl.reset types; Hashtbl.reset origin; next_body_id := 1
 
 (* `_bind k` takes the slot type from k's declaration, not from whatever k happens to hold
    (ADR 0040). The old dict snapshot is why the prelude had to preload slot keys with dummies. *)
@@ -281,8 +292,8 @@ let eval_build (toks : tok list) : value =
   match bpeek st with
   | None -> raise (BuildError "empty meta unit")
   | Some (TWord "_store") ->
-      badv st; let k = read_name st in let v = build st in Hashtbl.replace mem k v; Nil
-  | Some (TWord "_del") -> badv st; let k = read_name st in Hashtbl.remove mem k; Nil
+      badv st; let k = read_name st in let v = build st in set_mem k v; Nil
+  | Some (TWord "_del") -> badv st; let k = read_name st in Hashtbl.remove mem k; Hashtbl.remove origin k; Nil
   | Some (TWord "_type") ->
       (* declaration only — no dict write: a type is not program state (§1.1) *)
       badv st; let k = read_name st in declare_type k (read_type st); Nil
@@ -292,5 +303,5 @@ let eval_build (toks : tok list) : value =
   | Some (TNum _) -> build st
   | Some (TWord _) ->
       (* KEY = VALUE binding form *)
-      let k = read_name st in expect st "="; let v = build st in Hashtbl.replace mem k v; Nil
+      let k = read_name st in expect st "="; let v = build st in set_mem k v; Nil
   | Some TNL -> raise (BuildError "unreachable: leading newlines already skipped")

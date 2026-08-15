@@ -12,6 +12,30 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0061 — A string read from a file remembers which file, for error messages only
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names` · completes 0054/0057
+- **Context:** 0054 gave every source an identity so an error could name it, and 0057 put that
+  identity on the token. The import path fell through the gap: `_exec` names the nested stream
+  after the **key** holding the text (`<_exec IMPSRC>`), because by then the text is just a
+  string and the path is gone. Since `import` always uses the same key, *every* imported file
+  produced the same name — the one thing the message existed to distinguish. An error inside a
+  library said nothing about which library.
+- **Decision:** `_read` records `key → path` in a table beside the dict (`Build.origin`), and
+  `_exec` consults it when naming the stream: `<lib.prs>` when known, `<_exec KEY>` otherwise.
+  Every dict write goes through `Build.set_mem`, which **drops** the entry — so a key that is
+  overwritten by anything but a `_read` loses its origin rather than keeping a stale one, and the
+  message can never name a file the text did not come from.
+- **Consequences:** this is a fourth piece of interpreter state, so it needs its own defence.
+  It is **diagnostics, not program state**: no instruction can read it, no program can observe
+  it, and losing an entry costs a good message and never a semantics — the standing `macro.dline`
+  already has (0050, "not control state — nothing reads it but the error formatter"). It is
+  **not** the handle table 0051 rejected: it holds no resource, has no lifecycle, and nothing
+  must be closed. The correspondence is deliberately weak — it answers "where did this key's
+  string come from", not "what is this string" — because a string is a value and values do not
+  carry provenance. Two unit tests pin both halves: the name appears, and it disappears when the
+  key is rewritten.
+
 ## 0060 — 0056's predicted dispatch adjustment was unnecessary
 
 - **Status:** accepted · 2026-08-15 · sprint `file-io-names` · corrects a consequence of 0056

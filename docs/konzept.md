@@ -527,6 +527,8 @@ Dict, Grammatik und Body-Id-Zähler sind dabei **geteilt, nicht gestapelt**: was
 
 **Fehler behalten ihre Position.** Sobald mehrere Quellen im Spiel sind, ist „Zeile 12" ohne Dateinamen nicht auflösbar; jedes Token trägt deshalb neben seiner Zeile eine Quellenbezeichnung (ADR 0054), die die Fehlerformatierung mit ausgibt. Sie sitzt am Token und nicht am Strom, damit ein lazy geparster Makro-Rumpf sie überlebt — dasselbe Argument, das die Spans ans Token gelegt hat (ADR 0043).
 
+**Und der getriebene Strom kennt seine Datei.** `_exec` sieht nur einen String; der Pfad ist zu dem Zeitpunkt längst weg. Damit ein Fehler in einer importierten Datei nicht bei jedem Import denselben Namen trägt, merkt sich `_read`, aus welcher Datei ein Key seinen String bezogen hat, und `_exec` benennt den Strom danach (ADR 0061). Das ist reine Diagnostik — kein Programm kann die Zuordnung lesen, und sie verfällt, sobald der Key etwas anderes hält.
+
 ---
 
 ## 7. Formaler Status
