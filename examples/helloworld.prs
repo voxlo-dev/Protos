@@ -1,0 +1,5 @@
+_read PRS _word proscript.prs
+_exec PRS
+/* ^^^ ProScript laden ^^^ */
+
+print " Hello, World! "

@@ -1,0 +1,9 @@
+_store FAK_M _macro
+    _store IT ACC
+    _whilenot0 IT
+        _mul ACC IT
+        _sub IT 1
+    _end
+_end
+
+_rule 80 _pattern _bind ACC _word ! _end   FAK_M

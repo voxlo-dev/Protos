@@ -1414,35 +1414,35 @@ let quote_suite =
   ; Alcotest.test_case "missing closing delimiter is a ParseError" `Quick t_quote_unterminated
   ]
 
-(* --- the real prelude: string literals and `/* … */` are RULES ---------------
-   Everything above runs on a mini prelude; these two run on prelude/prelude.prs itself,
+(* --- the real ProScript: string literals and `/* … */` are RULES -------------
+   Everything above runs on a mini prelude; these two run on examples/proscript.prs itself,
    because the claim under test is about that file — the quote and comment delimiters reach
    the language entirely through `_quote`, with no interpreter support at all. *)
 
-let real_prelude =
-  let ic = open_in_bin "../prelude/prelude.prs" in
+let real_proscript =
+  let ic = open_in_bin "../examples/proscript.prs" in
   let s = really_input_string ic (in_channel_length ic) in
   close_in ic; s
 
-let run_prelude extra =
+let run_proscript extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  Eval.run_toplevel (Lex.tokenize (real_prelude ^ "\n" ^ extra))
+  Eval.run_toplevel (Lex.tokenize (real_proscript ^ "\n" ^ extra))
 
-let t_prelude_string_literal () =
-  run_prelude "s = \" Hallo Welt \"\nprint s\n";
+let t_proscript_string_literal () =
+  run_proscript "s = \" Hallo Welt \"\nprint s\n";
   (match memv "s" with
    | VSeq (TChar, sq) ->
-       Alcotest.(check string) "the literal round-trips through the prelude rule"
+       Alcotest.(check string) "the literal round-trips through the ProScript rule"
          "Hallo Welt" (string_of_seq sq)
    | v -> Alcotest.failf "s is not a string (%s)" (val_str v));
-  Alcotest.(check string) "…and through the prelude's own print rule"
+  Alcotest.(check string) "…and through ProScript's own print rule"
     "Hallo Welt" (Oracle.dump_trace ())
 
 (* `nop`'s body is empty, so the comment reduces to Nil — and reduces to nothing else:
    the surrounding program is untouched. *)
-let t_prelude_block_comment () =
-  run_prelude "a = 1\n/* eine ganze Zeile */\nk = /* als Operand */\nb = a + 1\nprint b\n";
+let t_proscript_block_comment () =
+  run_proscript "a = 1\n/* eine ganze Zeile */\nk = /* als Operand */\nb = a + 1\nprint b\n";
   Alcotest.(check string) "a comment expression is nil" "nil" (val_str (memv "k"));
   Alcotest.(check string) "the code around it is unaffected" "int:2" (val_str (memv "b"));
   Alcotest.(check string) "and it prints nothing of its own" "2" (Oracle.dump_trace ())
@@ -1450,16 +1450,16 @@ let t_prelude_block_comment () =
 (* `[ … ]` is an expression WITH a value: LIST_M reduces to LIST, the way IDENT_M reduces to
    ACC. Until this sprint its body was empty — a leftover from `patterns-inline`, where the
    sequence was still inert (ADR 0013) and a result value bought nothing. *)
-let t_prelude_list_literal_is_a_value () =
-  run_prelude "L = [ 1 2 3 ]\nn = 0\nfor w in [ 4 5 ] do _macro\n  n = n + w\n_end\n";
+let t_proscript_list_literal_is_a_value () =
+  run_proscript "L = [ 1 2 3 ]\nn = 0\nfor w in [ 4 5 ] do _macro\n  n = n + w\n_end\n";
   (match memv "L" with
    | VSeq (TValue, s) -> Alcotest.(check int) "the literal bound directly" 3 s.len
    | v -> Alcotest.failf "the literal did not bind a sequence (%s)" (val_str v));
   Alcotest.(check string) "…and works straight as an iteration source" "int:9" (val_str (memv "n"))
 
-(* `for … in … do` is a prelude RULE: `_whilenz` + `_len` + `_nth`, no opcode of its own. *)
-let t_prelude_for_over_list () =
-  run_prelude
+(* `for … in … do` is a ProScript RULE: `_whilenz` + `_len` + `_nth`, no opcode of its own. *)
+let t_proscript_for_over_list () =
+  run_proscript
     "L = [ 10 20 30 40 ]\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
   Alcotest.(check string) "the loop sums the sequence" "int:100" (val_str (memv "sum"));
   Alcotest.(check string) "the loop variable holds the last element" "int:40" (val_str (memv "x"));
@@ -1472,21 +1472,21 @@ let t_prelude_for_over_list () =
   Alcotest.(check string) "…and only the sum is printed" "100" (Oracle.dump_trace ())
 
 (* ADR 0039's payoff: a string is the char case of a sequence, so the SAME rule iterates it. *)
-let t_prelude_for_over_string () =
-  run_prelude "n = 0\nfor c in \" Hallo \" do _macro\n  n = n + c\n_end\nprint n\n";
+let t_proscript_for_over_string () =
+  run_proscript "n = 0\nfor c in \" Hallo \" do _macro\n  n = n + c\n_end\nprint n\n";
   Alcotest.(check string) "codepoints are ordinary values" "int:496" (val_str (memv "n"));
   Alcotest.(check string) "last codepoint bound" "int:111" (val_str (memv "c"))
 
 (* An empty sequence runs zero iterations — `_whilenz` tests before the body. *)
-let t_prelude_for_empty () =
-  run_prelude "E = [ ]\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
+let t_proscript_for_empty () =
+  run_proscript "E = [ ]\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
   Alcotest.(check string) "zero iterations" "int:0" (val_str (memv "n"))
 
 (* A scalar has length 1 (ADR 0038), so one iteration starts and `_nth` then rejects it.
    Documented limit, deliberately not caught. *)
-let t_prelude_for_scalar () =
-  (* the frame chain (ADR 0032) carries prelude macro ids, so only the reason is asserted *)
-  match (try run_prelude "for x in 5 do _macro\n  print x\n_end\n"; None
+let t_proscript_for_scalar () =
+  (* the frame chain (ADR 0032) carries ProScript macro ids, so only the reason is asserted *)
+  match (try run_proscript "for x in 5 do _macro\n  print x\n_end\n"; None
          with RunError m -> Some m) with
   | Some m ->
       let head = "expected a sequence" in
@@ -1495,14 +1495,14 @@ let t_prelude_for_scalar () =
          && String.sub m 0 (String.length head) = head)
   | None -> Alcotest.fail "for over a scalar should have raised"
 
-let prelude_suite =
-  [ Alcotest.test_case "string literal through the prelude" `Quick t_prelude_string_literal
-  ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_prelude_block_comment
-  ; Alcotest.test_case "a list literal is an expression with a value" `Quick t_prelude_list_literal_is_a_value
-  ; Alcotest.test_case "for sums a sequence" `Quick t_prelude_for_over_list
-  ; Alcotest.test_case "the same for iterates a string" `Quick t_prelude_for_over_string
-  ; Alcotest.test_case "for over an empty sequence" `Quick t_prelude_for_empty
-  ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_prelude_for_scalar
+let proscript_suite =
+  [ Alcotest.test_case "string literal through ProScript" `Quick t_proscript_string_literal
+  ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_proscript_block_comment
+  ; Alcotest.test_case "a list literal is an expression with a value" `Quick t_proscript_list_literal_is_a_value
+  ; Alcotest.test_case "for sums a sequence" `Quick t_proscript_for_over_list
+  ; Alcotest.test_case "the same for iterates a string" `Quick t_proscript_for_over_string
+  ; Alcotest.test_case "for over an empty sequence" `Quick t_proscript_for_empty
+  ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_proscript_for_scalar
   ]
 
 let eval_suite =
@@ -1645,6 +1645,6 @@ let () =
     ; ("frame", frame_suite)
     ; ("eval", eval_suite)
     ; ("quote", quote_suite)
-    ; ("prelude", prelude_suite)
+    ; ("proscript", proscript_suite)
     ; ("oracle", oracle_suite)
     ]

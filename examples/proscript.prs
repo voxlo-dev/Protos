@@ -2,7 +2,7 @@ _type CMT string
 _expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end _macro _end
 /* ^^^ Kommentar-Regel, ADR 0044 */
 /* ============================================================ */
-/* Prelude v4                                                   */
+/* ProScript v4                                                 */
 /* Konventionen; interne Keys GROSS, Makros X_M                 */
 /* ============================================================ */
 
@@ -24,13 +24,13 @@ SEQ_M = { STMTREST }
 _exprright 0 _pattern _nt STMT _t ; _nt STMTREST _end   SEQ_M
 
 /* --- Konstanten --- */
-ZERO = 0                           ; /* Invariante; bleibt IMMER 0 */
-TEMP = 0  
+ZERO = 0
+TEMP = 0
 true = 1
 false = 0
 NEGONE = 0
 _sub NEGONE 1                        /* in-place; NEGONE = -1 */
-nop = _macro _end                  ; /* leerer Rumpf, Ergebnis nil */
+nop = _macro _end
 
 /* --- String-Literal --- */
 _type STR string
@@ -43,9 +43,12 @@ RUN_M = _macro _exec RUNMACRO _end
 _expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
 
 /* --- Import, ADR 0053 --- */
-/* Zucker über _read + _exec, kein Kernbefehl; _delete räumt den Quelltext wieder weg. */
 _type IMPPATH string
-IMPORT_M = _macro _read IMPSRC IMPPATH   _exec IMPSRC   _delete IMPSRC _end
+IMPORT_M = _macro 
+    _read IMPSRC IMPPATH   
+    _exec IMPSRC   
+    _delete IMPSRC 
+_end
 _expr 95 _pattern _t import _quote _t " _nt IMPPATH _t " _end _end   IMPORT_M
 
 /* --- print Expression --- */

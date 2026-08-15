@@ -49,21 +49,24 @@ let parse_flags ~init args =
 (* --- a single run ---------------------------------------------------------- *)
 
 (* [`Ok (dict, trace, parse)] or [`Err (class, message)]; parse is "" unless --parse-dump.
-   [prelude] is the self-extension bootstrap, run BEFORE the case source and as its own token
-   stream — exactly as the REPL does it. Concatenating the two sources instead would make every
-   reported line an offset into prelude+src, i.e. useless for locating anything in the case
-   (ADR 0048). Dict, grammar and body-id counter persist across the two runs; that persistence is
-   the whole bootstrap, and it is a property of [Eval], not of the token stream. *)
-let prelude_name = "<prelude>"
+   [proscript] is the self-extension bootstrap, run BEFORE the case source and as its own token
+   stream. Concatenating the two sources instead would make every reported line an offset into
+   proscript+src, i.e. useless for locating anything in the case (ADR 0048). Dict, grammar and
+   body-id counter persist across the two runs; that persistence is the whole bootstrap, and it
+   is a property of [Eval], not of the token stream.
 
-let run_source ?(prelude = "") ~name flags src =
+   Only the corpus runner passes it. A program loads ProScript itself (`_read` + `_exec`), which
+   is why there is no --prelude switch any more: the language can do it. *)
+let proscript_name = "<proscript>"
+
+let run_source ?(proscript = "") ~name flags src =
   Eval.reset ();
   Frame.max_depth := flags.max_depth;
   Eval.log_parses := flags.parse_dump;
   try
     Eval.preload_defaults ();
-    if prelude <> "" then
-      Eval.run_toplevel ~src:prelude_name (Lex.tokenize ~src:prelude_name prelude);
+    if proscript <> "" then
+      Eval.run_toplevel ~src:proscript_name (Lex.tokenize ~src:proscript_name proscript);
     Eval.run_toplevel ~src:name (Lex.tokenize ~src:name src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
@@ -75,9 +78,11 @@ let run_source ?(prelude = "") ~name flags src =
 
 (* --- single-file mode ------------------------------------------------------ *)
 
-let run_file ?(prelude = "") flags path =
+(* No bootstrap is prepended: a program says for itself which language it speaks, by reading
+   and _exec'ing ProScript (see examples/helloworld.prs). *)
+let run_file flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
-  match run_source ~prelude ~name:path flags (read_file path) with
+  match run_source ~name:path flags (read_file path) with
   | `Ok (d, t, p) ->
       section "out.dict" d;
       section "out.trace" t;
@@ -89,13 +94,13 @@ let run_file ?(prelude = "") flags path =
 let error_class s = match String.split_on_char ':' (String.trim s) with c :: _ -> String.trim c | [] -> ""
 
 (* Run one case dir; return (pass?, one-line report). In --bless mode, (re)write expected files.
-   A case prepends [prelude] iff it carries a [+prelude] marker file (opt-in to the bootstrap).
+   A case prepends [proscript] iff it carries a [+proscript] marker file (opt-in to the bootstrap).
    A case may read/write fixture files of its own (_read/_write, ADR 0051) resolved against its
    own directory, not the repo root — so the run itself happens under a [chdir] into [dir],
    scoped tightly around [run_source] with [Fun.protect] to always chdir back. Everything else
-   (reading in.src/args/+prelude, writing out.*, [name] for error messages) stays relative to the
-   original cwd. *)
-let run_case ~bless ~global ~prelude dir =
+   (reading in.src/args/+proscript, writing out.*, [name] for error messages) stays relative to
+   the original cwd. *)
+let run_case ~bless ~global ~proscript dir =
   let path f = Filename.concat dir f in
   let case_args =
     if Sys.file_exists (path "args")
@@ -106,14 +111,14 @@ let run_case ~bless ~global ~prelude dir =
   let name = Filename.basename dir in
   let want_parse = flags.parse_dump || Sys.file_exists (path "out.parse") in
   let flags = { flags with parse_dump = want_parse } in
-  let prelude = if Sys.file_exists (path "+prelude") then prelude else "" in
+  let proscript = if Sys.file_exists (path "+proscript") then proscript else "" in
   let src = read_file (path "in.src") in
   let abs_dir = if Filename.is_relative dir then Filename.concat (Sys.getcwd ()) dir else dir in
   let outcome =
     let cwd = Sys.getcwd () in
     Sys.chdir abs_dir;
     Fun.protect ~finally:(fun () -> Sys.chdir cwd) (fun () ->
-        run_source ~prelude ~name:(path "in.src") flags src)
+        run_source ~proscript ~name:(path "in.src") flags src)
   in
   let result =
     match outcome with
@@ -150,14 +155,20 @@ let run_case ~bless ~global ~prelude dir =
   |> Array.iter (fun f -> if Filename.check_suffix f ".tmp" then Sys.remove (Filename.concat dir f));
   result
 
-let run_corpus ~bless ~global ~prelude root =
+(* TEMPORARY (spec_rename-word.md, BACKLOG): the runner is test infrastructure, so it knows where
+   ProScript lives instead of taking a switch. The path is wired here until the planned corpus
+   rework moves it — don't let it quietly become the permanent arrangement. *)
+let proscript_path = "examples/proscript.prs"
+
+let run_corpus ~bless ~global root =
+  let proscript = read_file proscript_path in
   let cases =
     Sys.readdir root |> Array.to_list |> List.sort String.compare
     |> List.map (Filename.concat root)
     |> List.filter (fun d -> Sys.is_directory d && Sys.file_exists (Filename.concat d "in.src"))
   in
   if cases = [] then (Printf.eprintf "no corpus cases (dirs with in.src) under %s\n" root; exit 1);
-  let results = List.map (run_case ~bless ~global ~prelude) cases in
+  let results = List.map (run_case ~bless ~global ~proscript) cases in
   List.iter (fun (_, msg) -> print_endline msg) results;
   let failed = List.filter (fun (ok, _) -> not ok) results in
   Printf.printf "\n%d/%d passed\n" (List.length results - List.length failed) (List.length results);
@@ -186,13 +197,12 @@ let eval_input ?(name = repl_name) src =
   Frame.reset ();
   Eval.drive_frame0 ~src:name (Lex.tokenize ~src:name src)
 
-let run_repl ~prelude =
+(* The REPL starts bare — core only, no grammar. It gets no back door to a bootstrap the language
+   has just stopped needing one for: to speak ProScript, load it like any program would
+   (`_read P _word examples/proscript.prs` then `_exec P`). *)
+let run_repl () =
   Eval.reset ();
   Eval.preload_defaults ();
-  if prelude <> "" then (
-    try ignore (eval_input ~name:prelude_name prelude)
-    with LexError m | ParseError m | BuildError m | RunError m ->
-      Printf.eprintf "prelude failed to load: %s\n" m; exit 1);
   print_endline "protos REPL — Strg-D (bzw. Strg-Z) beendet.";
   let buf = Buffer.create 64 in
   let prompt () =
@@ -232,29 +242,22 @@ let run_repl ~prelude =
 (* --- entry ----------------------------------------------------------------- *)
 
 let usage () =
-  prerr_endline "usage: protos [--prelude P] [--parse-dump] [--max-depth N] FILE";
-  prerr_endline "       protos --repl [--prelude P]";
-  prerr_endline "       protos --corpus DIR [--prelude P] [--bless] [flags]";
+  prerr_endline "usage: protos [--parse-dump] [--max-depth N] FILE";
+  prerr_endline "       protos --repl";
+  prerr_endline "       protos --corpus DIR [--bless] [flags]";
   exit 2
-
-(* Pull "--prelude PATH" out of an argv list, returning (prelude-source, rest). *)
-let rec take_prelude acc = function
-  | "--prelude" :: p :: r -> (read_file p, List.rev_append acc r)
-  | x :: r -> take_prelude (x :: acc) r
-  | [] -> ("", List.rev acc)
 
 let () =
   let args = Array.to_list Sys.argv |> List.tl in
   let bless = List.mem "--bless" args in
   let repl = List.mem "--repl" args in
   let args = List.filter (fun a -> a <> "--bless" && a <> "--repl") args in
-  let prelude, args = take_prelude [] args in
-  if repl then run_repl ~prelude
+  if repl then run_repl ()
   else
     match args with
     | "--corpus" :: dir :: rest ->
         let global, _ = parse_flags ~init:default_flags rest in
-        run_corpus ~bless ~global ~prelude dir
+        run_corpus ~bless ~global dir
     | _ ->
         let flags, files = parse_flags ~init:default_flags args in
-        (match files with [ f ] -> run_file ~prelude flags f | _ -> usage ())
+        (match files with [ f ] -> run_file flags f | _ -> usage ())

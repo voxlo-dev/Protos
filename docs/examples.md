@@ -1,19 +1,19 @@
-# The Prelude, read top to bottom
+# ProScript, read top to bottom
 
 <!-- CONTRACT (binding):
-  - PURPOSE: a guided reading of `prelude/prelude.prs` — every layer, in source order, with the
-    reasoning that the source itself cannot carry. The prelude is the proof that the surface
+  - PURPOSE: a guided reading of `examples/proscript.prs` — every layer, in source order, with the
+    reasoning that the source itself cannot carry. ProScript is the proof that the surface
     language is grown, not built in; this file is where that proof is explained.
-  - The prelude is DERIVED FROM the concept, not a second source of truth. Semantics live in
+  - ProScript is DERIVED FROM the concept, not a second source of truth. Semantics live in
     `konzept.md`, decisions in `decisions.md`. When they disagree, they win — fix this file.
-  - Order is load-bearing. Sections here MUST follow the source order of `prelude.prs`, because
+  - Order is load-bearing. Sections here MUST follow the source order of `proscript.prs`, because
     the order IS the argument (capture-at-definition, §5.1).
   - Code blocks are quoted from the source. Keep them verbatim; do not "improve" them here.
 -->
 
-Protos starts as a dictionary and 21 core instructions. Everything you would call *syntax* —
+Protos starts as a dictionary and 22 core instructions. Everything you would call *syntax* —
 assignment, arithmetic, comparison, `if`, `while`, `for`, list and string literals, even comments
-— arrives from `prelude/prelude.prs`, which is an ordinary Protos program. This document walks
+— arrives from `examples/proscript.prs`, which is an ordinary Protos program. This document walks
 that file in order and explains why each layer sits where it does.
 
 Read it beside the source. Section headings match the source's own banner comments.
@@ -180,7 +180,7 @@ _expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
 ```
 
 `"` is a terminal the rule brings, exactly like `/*`. String literals must be installed this early
-so that later prelude lines and every program can use them.
+so that later ProScript lines and every program can use them.
 
 `exec` lifts a macro's result register into expression position — the same way `a + b` captures
 `ADD_M`'s result (§9.2, ADR 0018). That is what makes a macro result storable: `x = exec inc`.
@@ -216,8 +216,8 @@ drives it like a nested top level, unit by unit, so a file can use the syntax it
 - The grammar an imported file installs stays installed. Dict, grammar and body-id counter are
   shared, not stacked, so the rule applies to the importing stream's later units too.
 - **No idempotence.** A file imported twice runs twice. A load-once register cannot sit on `_read`
-  — that must be free to read a data file repeatedly — so the rule is: layer preludes linearly.
-  This becomes a real question only once the prelude itself is split into layers.
+  — that must be free to read a data file repeatedly — so the rule is: layer them linearly.
+  This becomes a real question only once ProScript itself is split into layers.
 - `IMPPATH` and `IMPSRC` are ordinary global keys, so a nested import overwrites them. Harmless:
   `_read` has finished before `_exec` runs, and `_exec` dereferences the value once before driving.
   The trailing `_delete IMPSRC` is hygiene, not correctness — without it the full text of every
