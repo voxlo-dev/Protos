@@ -1,9 +1,26 @@
+_read PRS _word examples/proscript.prs
+_exec PRS
+/* ^^^ ProScript laden; `_bind ACC` braucht dessen `_type ACC value` ^^^ */
+
+/* Fakultaet als Postfix-Regel `n !` — der Rumpf ist reiner Kern, keine Expression. */
 _store FAK_M _macro
-    _store IT ACC
-    _whilenot0 IT
+    _store IT ACC              /* ACC haelt den Operanden */
+    _sub IT 1                  /* erst runterzaehlen: sonst multipliziert 5 zuerst mit sich selbst */
+    _whilenot0 IT _macro       /* zweistellig — der Rumpf IST der zweite Operand */
         _mul ACC IT
         _sub IT 1
     _end
+    /* Ergebnis der Regel; die Schleife selbst liefert keinen Wert. Eigene Zeile, weil ein */
+    /* nackter Ausdruck seine Unit beendet und der Kommentar sonst trailing token waere.   */
+    ACC
 _end
 
 _rule 80 _pattern _bind ACC _word ! _end   FAK_M
+
+print 5 !
+print 1 !
+print 10 !
+print 3 ! + 4 !
+
+/* Achtung: null Fakultaet laeuft ewig — IT wird negativ, und _whilenot0 triggert auf */
+/* ungleich null, zaehlt also immer weiter runter. Ein Guard braeuchte _whileneg. */
