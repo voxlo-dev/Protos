@@ -10,10 +10,10 @@ BXOR_M : macro#18 cap=v8
 CMT : string = --- until expression ---
 DIV_M : macro#13 cap=v8
 EQ_M : macro#26 cap=v23
-FOR_M : macro#37 cap=v35
+FOR_M : macro#39 cap=v37
 GE_M : macro#29 cap=v23
 GT_M : macro#30 cap=v23
-HASH_M : macro#39 cap=v37
+HASH_M : macro#41 cap=v39
 IDENT_M : macro#9 cap=v8
 IF_ELSE_M : macro#34 cap=v32
 IMPORT_M : macro#7 cap=v6
@@ -36,6 +36,8 @@ _store LIBSUM LACC
 _print LIBSUM
 
 LIBSUM : value = 7
+LIST_GET_M : macro#38 cap=v36
+LIST_LEN_M : macro#37 cap=v35
 LIST_M : macro#36 cap=v34
 LOP : value = 6
 LT_M : macro#28 cap=v23
@@ -61,8 +63,8 @@ STMTREST : nil
 STR : string = lib.prs
 STR_M : macro#5 cap=v4
 SUB_M : macro#11 cap=v8
-UNTIL_M : macro#38 cap=v36
-VAL : macro#39 cap=v37
+UNTIL_M : macro#40 cap=v38
+VAL : macro#41 cap=v39
 VAR : key = HASH_M
 WHILE_M : macro#35 cap=v32
 false : value = 0

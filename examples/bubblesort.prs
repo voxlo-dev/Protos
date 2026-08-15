@@ -1,4 +1,4 @@
-_read PRS _word proscript.prs
+_read PRS _word examples/proscript.prs
 _exec PRS
 /* ^^^ ProScript laden ^^^ */
 
@@ -10,8 +10,8 @@ for i in array do _macro
     while j < lengthof array - i do _macro
         if array [ i ] < array [ j ] then _macro
             temp = array [ i ]
-            array [ i ] = array [ j ]
-            array [ j ] = array [ i ]
+            array ( i ) = array [ j ]
+            array ( j ) = temp
         _end
         ++ j
     _end

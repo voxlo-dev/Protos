@@ -236,6 +236,30 @@ _rule 90 _pattern
     _end _word ]
 _end LIST_M
 
+LIST_LEN_M = _macro
+    LIST_TEMP = LIST
+    _len LIST_TEMP
+    LIST_TEMP
+_end
+_rule 50 _pattern _word lengthof _bind LIST _end   LIST_LEN_M
+
+
+/* --- Listen-Zugriff --- */
+_type LIST_INDEX value
+LIST_GET_M = _macro
+    LIST_TEMP = LIST
+    _nth LIST_TEMP LIST_INDEX
+    LIST_TEMP
+_end
+_rule 50 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M
+
+//LIST_SET_M = _macro
+//    LIST_TEMP = LIST
+//    _setnth LIST_TEMP LIST_INDEX VAL
+//    LIST_TEMP
+//_end
+//_rule 50 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _word = _bind VAL _end   LIST_SET_M
+
 /* --- Iteration `for … in … do` --- */
 _type ITVAR  key                   /* Schleifenvariable, lvalue (bindet roh) */
 _type ITSEQ  nil                   /* die Sequenz */
