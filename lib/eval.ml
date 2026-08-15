@@ -68,6 +68,14 @@ let rec arg_value = function
       | ToFloat, (Val (Flt _) as v) -> v
       | ToInt, (Val (Int _) as v) -> v
       | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
+      | ToInt, VSeq (TChar, s) ->
+          let text = String.trim (string_of_seq s) in
+          (try Val (Int (int_of_string text))
+           with Failure _ -> raise (RunError (Printf.sprintf "_int: %S is not a number" text)))
+      | ToFloat, VSeq (TChar, s) ->
+          let text = String.trim (string_of_seq s) in
+          (try Val (Flt (float_of_string text))
+           with Failure _ -> raise (RunError (Printf.sprintf "_float: %S is not a number" text)))
       | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
 
 (* store target: name → k; _get k → the key held in k (one indirection) *)
@@ -132,7 +140,7 @@ let seq_op op args =
       result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (arg_value b)) s.elems }))
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
-    | Whilenz | Whilelz | Exec | Print | Read), _ ->
+    | Whilenz | Whilelz | Exec | Print | Input), _ ->
       raise (RunError "not a sequence opcode")
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
@@ -162,7 +170,7 @@ let apply_arith op x y =
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Read
+  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input
   | Len | Nth | Setnth | Append -> raise (RunError "not an arithmetic opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
@@ -290,16 +298,13 @@ and eval_core c =
   | Whilelz -> do_while num_is_neg c.args
   | Exec -> exec c.args
   | Print -> (match c.args with [ v ] -> printed := arg_value v :: !printed; Nil | _ -> raise (RunError "_print takes one operand"))
-  | Read -> (
+  | Input -> (
       match c.args with
       | [ t ] ->
-          let line = try input_line stdin with End_of_file -> raise (RunError "_read: no input") in
-          let n =
-            try Int (int_of_string (String.trim line))
-            with _ -> (try Flt (float_of_string (String.trim line)) with _ -> raise (RunError "_read: not a number"))
-          in
-          store (arg_target t) (Val n); Val n
-      | _ -> raise (RunError "_read takes one operand"))
+          let line = try input_line stdin with End_of_file -> raise (RunError "_input: no input") in
+          let v = seq_of_string line in
+          store (arg_target t) v; v
+      | _ -> raise (RunError "_input takes one operand"))
 
 (* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
    Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can

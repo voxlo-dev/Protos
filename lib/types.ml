@@ -92,7 +92,7 @@ type opcode =
   | And | Or | Xor
   | Whilenz | Whilelz
   | Exec
-  | Print | Read
+  | Print | Input
   | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)

@@ -249,7 +249,7 @@ let opcode_of = function
   | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
   | "_and" -> And | "_or" -> Or | "_xor" -> Xor
   | "_whilenz" -> Whilenz | "_whilelz" -> Whilelz
-  | "_exec" -> Exec | "_print" -> Print | "_read" -> Read
+  | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
   | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
   | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
 

@@ -279,7 +279,7 @@ let op_str = function
   | Store -> "_store" | Delete -> "_delete" | Add -> "_add"
   | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Read -> "_read"
+  | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
 
 let rec arg_str = function
@@ -789,6 +789,28 @@ let t_cast_int_truncates_toward_zero () =
   Alcotest.(check string) "3.5 ⇒ 3" "int:3" (val_str (memv "PI"));
   Alcotest.(check string) "-3.5 ⇒ -3, not -4" "int:-3" (val_str (memv "NI"));
   Alcotest.(check string) "the cast does not write the operand back" "flt:-3.5" (val_str (memv "N"))
+
+(* _int/_float on a string operand (ADR 0052): conversion moves into the coercion, optional
+   rather than forced on every _input line. *)
+let t_cast_int_from_string () =
+  run_str "cs[ 32 52 50 32 ]\n_store S CS\n_store R _int S\n";
+  Alcotest.(check string) "\" 42 \" trims and parses to Int 42" "int:42" (val_str (memv "R"))
+
+let t_cast_float_from_string () =
+  run_str "cs[ 49 46 53 ]\n_store S CS\n_store R _float S\n";
+  Alcotest.(check string) "\"1.5\" parses to Flt 1.5" "flt:1.5" (val_str (memv "R"))
+
+let contains_sub s sub =
+  let n = String.length s and k = String.length sub in
+  let rec go i = i + k <= n && (String.sub s i k = sub || go (i + 1)) in
+  go 0
+
+let t_cast_int_from_bad_string_names_the_text () =
+  let msg =
+    try run_str "cs[ 97 98 99 ]\n_store S CS\n_store R _int S\n"; "no error was raised"
+    with RunError m -> m
+  in
+  Alcotest.(check bool) "the error names the unconvertible text" true (contains_sub msg "abc")
 
 let t_f_opcodes_are_gone () =
   List.iter
@@ -1402,6 +1424,10 @@ let eval_suite =
   ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii
   ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
   ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero
+  ; Alcotest.test_case "_int on a string" `Quick t_cast_int_from_string
+  ; Alcotest.test_case "_float on a string" `Quick t_cast_float_from_string
+  ; Alcotest.test_case "_int on an unconvertible string names the text" `Quick
+      t_cast_int_from_bad_string_names_the_text
   ; Alcotest.test_case "the f-opcodes are gone" `Quick t_f_opcodes_are_gone
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
   ; Alcotest.test_case "recursion via one-shot _whilenz" `Quick t_recursion
