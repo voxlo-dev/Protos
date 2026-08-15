@@ -580,8 +580,14 @@ _type ACC value
 _type OP  value
 _type VAR key               ; key-Typ → VAR bindet roh (lvalue, §4.4)
 _type VAL nil
-_type LIST listof value
+_type LIST listof value     ; Bauslot: coerciert pro Element (§3.4)
+_type LSEQ nil              ; Leseslot: coerciert nicht (ADR 0063)
 ```
+
+Der Typ eines Slot-Keys ist **kein Dokumentationsakt, sondern eine Schranke** — er entscheidet
+mit, was der statische Bind-Guard (§4.4) durchlässt. `LIST` und `LSEQ` bezeichnen dieselbe
+Sequenz und unterscheiden sich nur in der Richtung: präzise dort, wo gebaut wird, offen dort,
+wo gelesen wird.
 
 Die frühere Vorbelegung mit Dummy-Werten (`ACC = 0`, `RUNMACRO = nop`, `LIST = 0`) ist ersatzlos entfallen — sie existierte nur, damit `_bind` einen Typ zu lesen hatte (§3.3). Die Keys bekommen ihren Wert jetzt erst beim Bind.
 
@@ -591,7 +597,7 @@ Arithmetik, NEG, Klammern, Präzedenzen: unverändert wie v2 §8.2/8.3. Geänder
 
 ```
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   ; Durchschreiben (§4.4), bare VAL = Ergebnis
-_ruleright 0 _pattern _bind VAR _word = _bind VAL _end       ASSIGN_M
+_ruleright 10 _pattern _bind VAR _word = _bind VAL _end      ASSIGN_M   ; 10, nicht 0 — siehe §3
 ```
 
 Die Bool-Algebra-Regeln aus dem Sprint (`aadff83`) bleiben mechanisch unverändert gültig — sie sind gewöhnliche `_rule`-Regeln und profitieren nur davon, dass Rumpf-Grammatikbewusstsein jetzt Normalfall ist.
@@ -631,25 +637,52 @@ direkt bindbar (`S = [ 1 2 3 ]`) und direkt iterierbar. Solange die Sequenz iner
 war der Rumpf leer und das Literal deponierte nur — siehe ADR 0045 für die Korrektur und ihre
 allgemeine Lehre.
 
+**Zugriff ist ebenfalls Regel, kein Konstrukt.** Lesen und Schreiben sitzen auf `_len`/`_nth`/
+`_setnth` und sind drei Zeilen Grammatik:
+
+```
+_type LSEQ nil                      ; Leseslot: coerciert NICHT (ADR 0063)
+LIST_LEN_M = _macro _len LSEQ _end
+_rule 85 _pattern _word lengthof _bind LSEQ _end                              LIST_LEN_M
+LIST_GET_M = _macro _nth LSEQ LIST_INDEX _end
+_rule 92 _pattern _bind LSEQ _word [ _bind LIST_INDEX _word ] _end            LIST_GET_M
+LIST_SET_M = _macro _setnth _get LIST_VAR LIST_INDEX LIST_VAL   LIST_VAL _end
+_rule 45 _pattern _bind LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
+```
+
+Kein Scratch-Key nötig: der erste Operand *ist* der Slot-Key, und ein Slot hält eine Kopie
+(Sequenzen sind persistent, ADR 0037) — `_len LSEQ` überschreibt also den Slot und liefert die
+Länge, ohne die Sequenz des Aufrufers anzufassen.
+
+Zwei Details sind erzwungen und nicht Geschmack. Der **Leseslot ist `nil`**, während `LIST` beim
+Literal `listof value` bleibt: Präzision gehört dorthin, wo eine Sequenz *gebaut* wird, nicht wo
+sie gelesen wird — sonst fallen Strings und Literale aus dem Zugriff (ADR 0063). Und **geschrieben
+wird mit runden Klammern**, weil pro Token genau eine led-Regel erreichbar ist; ein Setter auf `[`
+würde den Getter nicht ergänzen, sondern löschen (ADR 0062, BACKLOG 14).
+
 **Iteration ist eine Regel, kein Konstrukt** — dieselbe Bewegung, die ADR 0026 für `if` gemacht
-hat. Eine Zählschleife aus `_whilenot0` + `_len` + `_nth`, kein neuer Opcode:
+hat. Eine Zählschleife aus `_whilenot0` über den beiden Zugriffsregeln, kein neuer Opcode:
 
 ```
 FOR_M = _macro
-    ITIDX = 0
-    ITREM = ITSEQ
-    _len ITREM                      ; ITREM <- Länge (schreibt in den ersten Operanden, §6.1)
+    ITID  = 0
+    ITREM = lengthof ITSEQ          ; Countdown UND Schleifenkey
     _whilenot0 ITREM _macro
-        ITCUR = ITSEQ
-        _nth ITCUR ITIDX
+        ITCUR = ITSEQ [ ITID ]
         _store _get ITVAR ITCUR     ; ITVAR ist key-typisiert, hält also den Key (§4.4)
         _exec ITBODY
-        ITIDX = ITIDX + 1
-        ITREM = ITREM - 1
+        ++ ITID
+        -- ITREM
     _end
 _end
 _rule 100 _pattern _word for _bind ITVAR _word in _bind ITSEQ _word do _bind ITBODY _end   FOR_M
 ```
+
+Zwei Zeilen darin sehen austauschbar aus und sind es nicht. `_whilenot0` **statt `while … do`**:
+über `while` geschrieben wäre das Makro kürzer, aber `while` hielte dann seine eigenen Slots für
+die ganze Schleife belegt, und jedes `while` im `for`-Rumpf wäre ein verschachteltes `while` —
+der Fall, den §9.3 ausschließt. Und `_store _get ITVAR ITCUR` **statt `ITVAR = …`**: eine
+Zuweisung bände `ITVAR` selbst als lvalue und schriebe das Element in den Slot statt in `x`.
 
 Weil `string` nur der char-Fall der Sequenz ist (§2), läuft **dieselbe** Regel über Text:
 `for c in " abc " do …` liefert Codepoints. Grenze: `for` schachtelt nicht — die Scratch-Keys sind
@@ -721,6 +754,15 @@ _whilenot0 FLAG RUN_M
 ```
 
 `while … do …` ergänzt das um einen `_binddefer`-Bedingungsslot (§3.4b): der Parser wickelt die nackte Bedingung in ein Makro, das die Schleife pro Iteration neu auswertet und ihr Ergebnis in den Bedingungs-Key schreibt.
+
+**Zwei Konstrukte dürfen sich keinen Rumpf-Slot teilen.** `while` liest seinen Rumpf in *jeder*
+Iteration frisch aus dem Dict, ein `if` im Rumpf bindet seinen Rumpf-Slot aber bei *jeder*
+Aktivierung neu — teilen sich beide einen Key, führt die Schleife ab der zweiten Runde den
+if-Zweig statt ihres eigenen Rumpfes aus und terminiert nicht. Kein Fehler, ein Hänger; deshalb
+hat `while` einen eigenen `WBODY_M`. Das ist keine Eigenheit dieser beiden Regeln, sondern die
+allgemeine Form der Scratch-Key-Grenze: *jedes* Konstrukt, dessen Slot eine fremde Aktivierung
+überleben muss, braucht ihn für sich allein. Welche Verschachtelungen daraus zulässig sind, führt
+`docs/examples.md` als Tabelle; die eigentliche Auflösung ist Makro-Hygiene (§11).
 
 ---
 

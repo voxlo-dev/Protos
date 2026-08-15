@@ -12,6 +12,58 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0063 — Reading a sequence does not coerce; building one does
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** ProScript's list rules all shared one slot, `LIST`, declared `listof value`
+  because `LIST_M` builds the literal through `_rep`/`_bindcollect` and that is where element
+  coercion happens. The reading rules (`lengthof`, `a [ i ]`) inherited that declaration without
+  anyone asking whether it was right for them. It was not, and it cost two things that look
+  unrelated but share one cause: a **string** could not be read (`type mismatch on bind`, even
+  though 0039 makes a string the char flavour of the same sequence and `_len`/`_nth` handle it
+  with no special case), and a **literal** could not be indexed — `[ 10 20 30 ] [ 1 ]` was a
+  `type guard` error, because the static bind guard rejects every rule expression from a `TSeq`
+  slot (BACKLOG 9), so one could only index through a key. The wart surfaced when `FOR_M` was
+  rewritten to fetch its element through the getter instead of a bare `_nth`: `corpus/string-iteration`
+  died immediately.
+- **Decision:** split the slot by **direction**, not by type. The reading rules bind their
+  sequence to `LSEQ`, declared `nil`, which coerces nothing. `LIST` keeps `listof value`, because
+  the literal genuinely constructs a typed sequence. `ITSEQ` was already `nil` for the same
+  reason and is now consistent rather than exceptional.
+- **Consequences:** a declared type on a read slot was never buying safety — `_len` and `_nth`
+  interrogate a sequence, they do not build one, and the runtime already rejects a non-sequence.
+  It was only buying restrictions. Strings and literals both read now, and `corpus/sequence-access`
+  pins all three cases. The general shape — *precision belongs where a value is constructed, not
+  where it is consumed* — is worth remembering when BACKLOG 11 dissolves `_type` into the
+  pattern, because that is the same question asked once for all slots.
+
+## 0062 — One led rule per token; the youngest wins and the rest are unreachable
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** ProScript needed a writing list access next to the reading one. The obvious
+  syntax, `a [ i ] = v`, cannot exist beside `a [ i ]`. `Grammar.install` **prepends** a rule
+  under its head token and `led_loop` takes `r :: _` — so per token exactly one led rule is
+  reachable. A setter on `[` does not extend the getter, it deletes it: measured, a plain
+  `a [ 1 ]` then dies as `expected terminal "="`. Merging both into one rule with an `_opt` tail
+  parses but cannot be implemented, because the macro would have to tell an absent `_opt` (Nil)
+  from a written `0`, and there is **no nil predicate** — `_whilenot0` on Nil raises, `_len`
+  answers 1 for both a scalar and Nil, and an absent `_opt` binds Nil rather than an empty list,
+  so the `_bindcollect` counting trick is out as well.
+- **Decision:** record the constraint and accept an asymmetric surface for now: reading is
+  `a [ i ]`, writing is `a ( i ) = v`. `(` was free on the **led** side because `IDENT_M` is a
+  nud rule and nud/led are separate maps, so grouping is untouched. This also gets the lvalue
+  for free: the head slot of a led rule comes from `left` and therefore stays a raw key, which
+  is what `_setnth` needs to write the new sequence back (0037).
+- **Consequences:** `grammar.ml` already keeps a **list** per head "to prepare PEG ordered
+  choice"; this entry is the first place that list would have paid off, and the first measured
+  cost of not having it. Unblocking `a [ i ] = v` therefore means one of two things — ordered
+  choice with backtracking, which costs the LL(1) property documented throughout `parse.ml`, or
+  a nil predicate (`_isnil`), which is far smaller and would additionally make `_opt` slots
+  testable in general (today only macro-typed ones are, via `_exec` on Nil being a no-op, 0015).
+  BACKLOG 14 holds the full account including the variants that look workable and are not;
+  `corpus/list-set` and `corpus/core-op-not-an-operand` pin the current state. The rule is not
+  about lists at all — it is a trap for **any** future infix rule that wants to share a token.
+
 ## 0061 — A string read from a file remembers which file, for error messages only
 
 - **Status:** accepted · 2026-08-15 · sprint `file-io-names` · completes 0054/0057
