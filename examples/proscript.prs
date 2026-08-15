@@ -237,17 +237,19 @@ _rule 90 _pattern
     _end _word ]
 _end LIST_M
 
+/* LSEQ statt LIST: `nil` coerciert nicht, lesen geht damit auch ueber Strings */
+_type LSEQ nil
 LIST_LEN_M = _macro
-    _len LIST   // schreibt in den SLOT-Key, nicht in `a` -- der Slot haelt eine Kopie
+    _len LSEQ
 _end
-_rule 85 _pattern _word lengthof _bind LIST _end   LIST_LEN_M   
+_rule 85 _pattern _word lengthof _bind LSEQ _end   LIST_LEN_M
 
 /* --- Listen-Zugriff --- */
 _type LIST_INDEX value
 LIST_GET_M = _macro
-    _nth LIST LIST_INDEX
+    _nth LSEQ LIST_INDEX
 _end
-_rule 92 _pattern _bind LIST _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M   /* Zugriff bindet fester als jeder Operator */
+_rule 92 _pattern _bind LSEQ _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M   /* Zugriff bindet fester als jeder Operator */
 
 /* --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14 */
 _type LIST_VAR key
@@ -259,19 +261,17 @@ _end
 _rule 45 _pattern _bind LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
 
 /* --- Iteration `for … in … do` --- */
-_type ITVAR  key                   /* Schleifenvariable, lvalue (bindet roh) */
-_type ITSEQ  nil                   /* die Sequenz */
+_type ITVAR  key
+_type ITSEQ  nil
 _type ITBODY macro
 FOR_M = _macro
-    ITIDX = 0
-    ITREM = ITSEQ
-    _len ITREM                     /* ITREM <- Laenge */
-    _whilenot0 ITREM _macro
-        ITCUR = ITSEQ
-        _nth ITCUR ITIDX           /* ITCUR <- Element */
-        _store _get ITVAR ITCUR    /* Schleifenvariable schreiben */
+    ITID  = 0
+    ITREM = lengthof ITSEQ         // Countdown; _whilenot0 testet einen KEY, keinen Ausdruck
+    _whilenot0 ITREM _macro        /* kein `while`: sonst waere jedes `while` im Rumpf verschachtelt */
+        ITCUR = ITSEQ [ ITID ]
+        _store _get ITVAR ITCUR    // in den benannten Key schreiben, nicht in den Slot ITVAR
         _exec ITBODY
-        ++ ITIDX
+        ++ ITID
         -- ITREM
     _end
 _end

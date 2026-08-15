@@ -1,0 +1,32 @@
+// `lengthof` und `a [ i ]` binden ihre Sequenz an LSEQ (`nil`), nicht an LIST
+// (`listof value`). Lesen coerciert nichts -- das schaltet drei Faelle frei, die
+// vorher am Slot-Typ starben.
+
+// --- 1. Strings. Ein String IST die char-Auspraegung einer Sequenz (ADR 0039),
+// also hat Lesen keinen Grund, eine Werteliste zu verlangen.
+s = " abc "
+print lengthof s
+print s [ 1 ]
+
+// --- 2. Literale direkt indizieren. Ein `listof value`-Slot wies jeden
+// Regelausdruck ab (BACKLOG 9), ein `nil`-Slot nimmt ihn.
+print [ 10 20 30 ] [ 1 ]
+print lengthof [ 4 5 6 7 ]
+
+// --- 3. dasselbe eine Ebene tiefer: der Index ist selbst ein Ausdruck
+i = 0
+print [ 10 20 30 ] [ i + 2 ]
+
+// --- LIST bleibt `listof value`: das Literal coerciert weiterhin pro Element
+mixed = [ 1 2 3 ]
+_print mixed
+
+// --- und `for` laeuft unveraendert ueber beide Auspraegungen
+t = 0
+for c in s do _macro
+    t = t + c
+_end
+print t
+for v in [ 5 6 ] do _macro
+    print v
+_end

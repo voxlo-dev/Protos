@@ -299,7 +299,8 @@ token↔string is trivial.
 - **Why deferred:** the lvalue question here — *does this slot bind a key or a value?* — is
   exactly item 11's question, and answering it twice would mean answering it wrong once.
 - **Entangled with:** item 11, item 9 (a value expression cannot reach a non-value slot, which is
-  also why `[ 10 20 30 ] [ 1 ]` fails today), ADR 0037 (writing means writing the new sequence
+  also why the *reading* rules had to take a `nil` slot instead of `listof value`), ADR 0037
+  (writing means writing the new sequence
   back, so the setter needs an lvalue at all), and `corpus/list-set`, which pins the current form.
 
 ---

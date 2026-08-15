@@ -1,0 +1,21 @@
+Haelt fest, was der Slot-Typ des LESENDEN Zugriffs kostet bzw. einbringt.
+
+`LIST_LEN_M` und `LIST_GET_M` binden ihre Sequenz an LSEQ mit `_type LSEQ nil`. Vorher nahmen
+sie LIST, denselben Slot wie das Listen-Literal, und der ist `listof value` -- er MUSS es sein,
+weil `LIST_M` per `_bindcollect` pro Element coerciert. Fuer das Lesen ist diese Praezision
+aber falsch, und zwar doppelt:
+
+1. Ein String ist die char-Auspraegung derselben Sequenz (ADR 0039). `listof value` wies ihn
+   ab (`type mismatch on bind`), obwohl `_len` und `_nth` ihn ohne Sonderweg verarbeiten.
+2. Ein `TSeq`-Slot weist JEDEN Regelausdruck ab (der statische Bind-Guard, BACKLOG 9), also
+   auch ein Listen-Literal. `[ 10 20 30 ] [ 1 ]` war deshalb ein `type guard`-Fehler -- man
+   konnte nur ueber einen Key indizieren.
+
+Ein `nil`-Slot nimmt beides und coerciert nichts, was beim Lesen genau richtig ist: `_len` und
+`_nth` fragen die Sequenz, sie bauen keine.
+
+Aufgefallen ist das nicht beim Nachdenken ueber Typen, sondern als FOR_M auf die beiden
+Zugriffsregeln umgestellt wurde: `corpus/string-iteration` starb sofort an Punkt 1, weil `for`
+sein Element nun ueber den Getter holt statt per nacktem `_nth`.
+
+trace: 3, 98, 20, 4, 30, die Liste, 294, 5, 6.

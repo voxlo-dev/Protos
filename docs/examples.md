@@ -441,8 +441,16 @@ up in real code:
   the rule's own precedence, and `-` (60) still folded into it.
 - `a [ j ] > a [ j + 1 ]` died at the bind guard. `>` is also 50, so `GT_M`'s `OP` slot parsed at
   50 and `50 > 50` is false: `OP` bound the bare `a`, and the leftover `[ j + 1 ]` then folded
-  over the *finished comparison* — a value expression in the getter's `listof value` slot
-  (BACKLOG 9). `corpus/nested-loop-slots` pins both.
+  over the *finished comparison* — a value expression in the getter's sequence slot, which was
+  `listof value` at the time (BACKLOG 9). `corpus/nested-loop-slots` pins both.
+
+**The sequence slot is `nil`, not `listof value`.** `LSEQ` deliberately does not coerce. `LIST`
+still must, because `LIST_M` builds the literal through `_bindcollect` and that is where element
+coercion belongs — but *reading* has no reason to demand a list of values. Making the read slot
+`nil` bought three things at once: `lengthof " abc "` and `s [ 1 ]` work (ADR 0039 — a string is
+the char flavour of a sequence, and nothing about reading should care), and `[ 10 20 30 ] [ 1 ]`
+works, because a `nil` slot accepts a rule expression where a `TSeq` slot rejected it (BACKLOG 9
+again). `corpus/sequence-access` pins all three.
 
 Reading is `a [ i ]`, writing is `a ( i ) = v`. That asymmetry is **forced, not chosen**, and it
 is worth understanding because it is a property of the whole grammar, not of lists:
@@ -469,30 +477,35 @@ rvalue may itself contain an `=`, which would otherwise clobber them mid-rule.
 
 ```
 FOR_M = _macro
-    ITIDX = 0
-    ITREM = ITSEQ
-    _len ITREM                     /* ITREM <- Laenge */
-    _whilenot0 ITREM _macro
-        ITCUR = ITSEQ
-        _nth ITCUR ITIDX           /* ITCUR <- Element */
-        _store _get ITVAR ITCUR    /* Schleifenvariable schreiben */
+    ITID  = 0
+    ITREM = lengthof ITSEQ         // Countdown; _whilenot0 testet einen KEY, keinen Ausdruck
+    _whilenot0 ITREM _macro        // kein `while`: sonst waere jedes `while` im Rumpf verschachtelt
+        ITCUR = ITSEQ [ ITID ]
+        _store _get ITVAR ITCUR    // in den benannten Key schreiben, nicht in den Slot ITVAR
         _exec ITBODY
-        ++ ITIDX
+        ++ ITID
         -- ITREM
     _end
 _end
 ```
 
 No new opcode — the core stays at 21. `for` is the same move ADR 0026 made for `if`: a counting
-loop out of `_whilenot0` + `_len` + `_nth`. `ITREM` counts the remaining length down *and* is the
-loop key. `_len` and `_nth` write their result back into their first operand (§6.1).
+loop out of `_whilenot0` plus the two access rules. `ITREM` counts the remaining length down *and*
+is the loop key.
 
-It sits on `_whilenot0` directly rather than on `while … do`, and that is not an oversight — see the
-nesting limit below.
+Two things in there look replaceable and are not:
 
-`ITSEQ` is `nil`, not `listof value`. The more precise type would be wrong in practice: the static
-bind guard treats every rule expression as a value (BACKLOG 9) and would reject `[ … ]` as an
-argument — exactly the case `for` exists for.
+- **`_whilenot0`, not `while … do`.** Written on top of `while` the macro is shorter and reads
+  better, but `while`'s own slots (`EVAL_M`/`WBODY_M`) would then be occupied for the whole loop —
+  so every `while` inside a `for` body would be a nested `while`, which is exactly the case the
+  limits table below marks ❌. Measured: `examples/bubblesort.prs` breaks, and `corpus/seq-iteration`
+  goes from `9` to `3`.
+- **`_store _get ITVAR ITCUR`, not `ITVAR = …`.** `ITVAR` is `key`-typed and holds the *name* of
+  the loop variable. An assignment would bind `ITVAR` itself as its lvalue and write the element
+  into the slot instead of into `x`, leaving `x` undefined.
+
+`ITSEQ` is `nil` for the same reason `LSEQ` is: a rule expression must be able to reach it, so
+`for x in [ 1 2 3 ] do …` and `for c in " abc " do …` both work.
 
 ## `until`
 
