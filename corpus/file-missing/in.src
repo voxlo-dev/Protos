@@ -1,0 +1,5 @@
+// _read on a path that does not exist is a RunError naming the path (behaviour delta 1).
+" does-not-exist.tmp "
+_store PATH STR
+
+_read RESULT PATH

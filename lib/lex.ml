@@ -17,7 +17,7 @@ let core_arity = function
   | "_and" | "_or" | "_xor"
   | "_whilenz" | "_whilelz" -> Some 2
   | "_exec" | "_print" | "_input" | "_len" -> Some 1
-  | "_nth" | "_append" -> Some 2
+  | "_nth" | "_append" | "_read" | "_write" -> Some 2
   | "_setnth" -> Some 3
   | _ -> None
 

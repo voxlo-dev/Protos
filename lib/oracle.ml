@@ -114,6 +114,7 @@ let opcode_str = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Whilenz -> "_whilenz" | Whilelz -> "_whilelz"
   | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
 
 let unit_parse_str = function

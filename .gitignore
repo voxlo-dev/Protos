@@ -30,3 +30,6 @@ _build/
 .merlin
 *.merlin
 .opam-switch/
+
+# Corpus fixtures written by _write during a --bless run (second net; the runner cleans these too)
+corpus/*/*.tmp

@@ -85,7 +85,9 @@ type ttag =
    promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
    float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
    [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
-   (decisions 0024–0027): `_whilenz <key> <macro>` activates the macro while key <> 0. *)
+   (decisions 0024–0027): `_whilenz <key> <macro>` activates the macro while key <> 0.
+   [Read]/[Write] (ADR 0051) move a whole file to/from a string — no handles, no streams;
+   [Read] used to be the stdin op, renamed to [Input] in P3 and reused here for files. *)
 type opcode =
   | Store | Delete
   | Add | Sub | Mul | Div | Mod
@@ -93,6 +95,7 @@ type opcode =
   | Whilenz | Whilelz
   | Exec
   | Print | Input
+  | Read | Write                  (* whole-file I/O (ADR 0051) *)
   | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)

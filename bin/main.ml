@@ -89,7 +89,12 @@ let run_file ?(prelude = "") flags path =
 let error_class s = match String.split_on_char ':' (String.trim s) with c :: _ -> String.trim c | [] -> ""
 
 (* Run one case dir; return (pass?, one-line report). In --bless mode, (re)write expected files.
-   A case prepends [prelude] iff it carries a [+prelude] marker file (opt-in to the bootstrap). *)
+   A case prepends [prelude] iff it carries a [+prelude] marker file (opt-in to the bootstrap).
+   A case may read/write fixture files of its own (_read/_write, ADR 0051) resolved against its
+   own directory, not the repo root — so the run itself happens under a [chdir] into [dir],
+   scoped tightly around [run_source] with [Fun.protect] to always chdir back. Everything else
+   (reading in.src/args/+prelude, writing out.*, [name] for error messages) stays relative to the
+   original cwd. *)
 let run_case ~bless ~global ~prelude dir =
   let path f = Filename.concat dir f in
   let case_args =
@@ -102,33 +107,48 @@ let run_case ~bless ~global ~prelude dir =
   let want_parse = flags.parse_dump || Sys.file_exists (path "out.parse") in
   let flags = { flags with parse_dump = want_parse } in
   let prelude = if Sys.file_exists (path "+prelude") then prelude else "" in
-  match run_source ~prelude ~name:(path "in.src") flags (read_file (path "in.src")) with
-  | `Err (cls, m) ->
-      if bless then (write_file (path "out.error") (cls ^ "\n"); (true, Printf.sprintf "BLESS %s (%s)" name cls))
-      else if Sys.file_exists (path "out.error") && error_class (read_file (path "out.error")) = cls
-      then (true, Printf.sprintf "PASS  %s (%s)" name cls)
-      else (false, Printf.sprintf "FAIL  %s: unexpected %s: %s" name cls m)
-  | `Ok (d, t, p) ->
-      if bless then begin
-        write_file (path "out.dict") (d ^ "\n");
-        write_file (path "out.trace") (t ^ "\n");
-        if want_parse then write_file (path "out.parse") (p ^ "\n");
-        if Sys.file_exists (path "out.error") then Sys.remove (path "out.error");
-        (true, Printf.sprintf "BLESS %s" name)
-      end
-      else if Sys.file_exists (path "out.error") then
-        (false, Printf.sprintf "FAIL  %s: expected %s, run succeeded" name (error_class (read_file (path "out.error"))))
-      else
-        let checks =
-          [ ("out.dict", d, true); ("out.trace", t, true); ("out.parse", p, want_parse) ]
-          |> List.filter (fun (_, _, on) -> on)
-          |> List.filter_map (fun (f, actual, _) ->
-                 if not (Sys.file_exists (path f)) then Some (Printf.sprintf "%s missing" f)
-                 else if same (read_file (path f)) actual then None
-                 else Some (Printf.sprintf "%s differs" f))
-        in
-        if checks = [] then (true, Printf.sprintf "PASS  %s" name)
-        else (false, Printf.sprintf "FAIL  %s: %s" name (String.concat ", " checks))
+  let src = read_file (path "in.src") in
+  let abs_dir = if Filename.is_relative dir then Filename.concat (Sys.getcwd ()) dir else dir in
+  let outcome =
+    let cwd = Sys.getcwd () in
+    Sys.chdir abs_dir;
+    Fun.protect ~finally:(fun () -> Sys.chdir cwd) (fun () ->
+        run_source ~prelude ~name:(path "in.src") flags src)
+  in
+  let result =
+    match outcome with
+    | `Err (cls, m) ->
+        if bless then (write_file (path "out.error") (cls ^ "\n"); (true, Printf.sprintf "BLESS %s (%s)" name cls))
+        else if Sys.file_exists (path "out.error") && error_class (read_file (path "out.error")) = cls
+        then (true, Printf.sprintf "PASS  %s (%s)" name cls)
+        else (false, Printf.sprintf "FAIL  %s: unexpected %s: %s" name cls m)
+    | `Ok (d, t, p) ->
+        if bless then begin
+          write_file (path "out.dict") (d ^ "\n");
+          write_file (path "out.trace") (t ^ "\n");
+          if want_parse then write_file (path "out.parse") (p ^ "\n");
+          if Sys.file_exists (path "out.error") then Sys.remove (path "out.error");
+          (true, Printf.sprintf "BLESS %s" name)
+        end
+        else if Sys.file_exists (path "out.error") then
+          (false, Printf.sprintf "FAIL  %s: expected %s, run succeeded" name (error_class (read_file (path "out.error"))))
+        else
+          let checks =
+            [ ("out.dict", d, true); ("out.trace", t, true); ("out.parse", p, want_parse) ]
+            |> List.filter (fun (_, _, on) -> on)
+            |> List.filter_map (fun (f, actual, _) ->
+                   if not (Sys.file_exists (path f)) then Some (Printf.sprintf "%s missing" f)
+                   else if same (read_file (path f)) actual then None
+                   else Some (Printf.sprintf "%s differs" f))
+          in
+          if checks = [] then (true, Printf.sprintf "PASS  %s" name)
+          else (false, Printf.sprintf "FAIL  %s: %s" name (String.concat ", " checks))
+  in
+  (* A case may have _write'd fixtures into its own dir; sweep them so --bless (run from the
+     repo root, unlike `dune test`'s _build copy) never checks in run artifacts. *)
+  Sys.readdir dir
+  |> Array.iter (fun f -> if Filename.check_suffix f ".tmp" then Sys.remove (Filename.concat dir f));
+  result
 
 let run_corpus ~bless ~global ~prelude root =
   let cases =

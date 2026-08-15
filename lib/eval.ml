@@ -48,6 +48,13 @@ let coerce ttag value =
       let v = match value with Key k -> deref1 k | v -> v in
       if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
 
+(* Read/Write path & content operands are strings, checked via the same bind guard as any
+   other slot type (§6.2) instead of a second, parallel type check. *)
+let as_text value =
+  match coerce (TSeq TChar) value with
+  | VSeq (TChar, s) -> string_of_seq s
+  | _ -> assert false (* coerce already tag-checked TSeq TChar *)
+
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
 (* value position: name → mem[k]; _get k → two derefs mem[mem[k]]; literal → itself;
@@ -140,7 +147,7 @@ let seq_op op args =
       result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (arg_value b)) s.elems }))
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
-    | Whilenz | Whilelz | Exec | Print | Input), _ ->
+    | Whilenz | Whilelz | Exec | Print | Input | Read | Write), _ ->
       raise (RunError "not a sequence opcode")
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
@@ -170,7 +177,7 @@ let apply_arith op x y =
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input
+  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append -> raise (RunError "not an arithmetic opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
@@ -288,6 +295,22 @@ and do_while cond args =
       Nil
   | _ -> raise (RunError "a loop takes a condition key and a macro")
 
+(* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Mirrors
+   bin/main.ml's read_file/write_file, but a Protos value crossed a RunError boundary — every
+   Sys_error names the path so the corpus/user sees which file failed, not just "no such file". *)
+and read_file path =
+  try
+    let ic = open_in_bin path in
+    Fun.protect ~finally:(fun () -> close_in ic) (fun () ->
+        really_input_string ic (in_channel_length ic))
+  with Sys_error m -> raise (RunError (Printf.sprintf "_read %s: %s" path m))
+
+and write_file path s =
+  try
+    let oc = open_out_bin path in
+    Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
+  with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
+
 and eval_core c =
   match c.op with
   | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
@@ -305,6 +328,19 @@ and eval_core c =
           let v = seq_of_string line in
           store (arg_target t) v; v
       | _ -> raise (RunError "_input takes one operand"))
+  | Read -> (
+      match c.args with
+      | [ t; p ] ->
+          let path = as_text (arg_value p) in
+          let v = seq_of_string (read_file path) in
+          store (arg_target t) v; v
+      | _ -> raise (RunError "_read needs a target and a path"))
+  | Write -> (
+      match c.args with
+      | [ v; p ] ->
+          let content = as_text (arg_value v) and path = as_text (arg_value p) in
+          write_file path content; Nil
+      | _ -> raise (RunError "_write needs a value and a path"))
 
 (* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
    Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can

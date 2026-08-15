@@ -280,6 +280,7 @@ let op_str = function
   | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
 
 let rec arg_str = function
@@ -816,6 +817,61 @@ let t_f_opcodes_are_gone () =
   List.iter
     (fun src -> expect_parse (fun () -> run_src (src ^ "\n")))
     [ "_addf A 2"; "_subf A 2"; "_mulf A 2"; "_divf A 2" ]
+
+(* --- whole-file I/O: _read/_write (ADR 0051) --------------------------------
+   A file is a string, moved whole; both operands are keys (never a literal, §6.2), so these
+   tests store PATH/CONTENT directly via [Eval.store] rather than going through a grammar. *)
+
+(* A fresh, not-yet-existing path under the OS temp dir; [temp_file] only exists to hand out a
+   name nothing else is using, so it is removed again immediately. *)
+let fresh_tmp_path () =
+  let p = Filename.temp_file "protos_io_" ".tmp" in
+  Sys.remove p; p
+
+let with_tmp_path f =
+  let path = fresh_tmp_path () in
+  Fun.protect ~finally:(fun () -> if Sys.file_exists path then Sys.remove path) (fun () -> f path)
+
+let text_of = function
+  | VSeq (TChar, s) -> Types.string_of_seq s
+  | _ -> Alcotest.fail "expected a string (TSeq TChar)"
+
+(* Round-trip, including a multibyte character, plus the result-value asymmetry (behaviour
+   delta 1/2): _write yields Nil, _read yields the string it just read. *)
+let t_file_roundtrip () =
+  with_tmp_path (fun path ->
+      Eval.reset (); Eval.preload_defaults ();
+      Eval.store "PATH" (seq_of_string path);
+      Eval.store "CONTENT" (seq_of_string "café \xce\xbb"); (* é and λ: multibyte both times *)
+      let wv = Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n") in
+      Alcotest.(check string) "_write yields Nil" "nil" (val_str wv);
+      let rv = Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n") in
+      Alcotest.(check string) "_read yields the read string" "café \xce\xbb" (text_of rv);
+      Alcotest.(check string) "and stores it in the target key" "café \xce\xbb" (text_of (memv "RESULT")))
+
+let t_file_read_missing_names_the_path () =
+  with_tmp_path (fun path ->
+      Eval.reset (); Eval.preload_defaults ();
+      Eval.store "PATH" (seq_of_string path);
+      let msg =
+        try ignore (Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n")); "no error was raised"
+        with RunError m -> m
+      in
+      Alcotest.(check bool) "the error names the missing path" true (contains_sub msg path))
+
+let t_file_non_string_path_is_run_error () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "PATH" (Val (Int 5)); (* not a string: neither _read nor _write can use it *)
+  Eval.store "CONTENT" (seq_of_string "x");
+  expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n")));
+  expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n")))
+
+let t_file_non_string_content_is_run_error () =
+  with_tmp_path (fun path ->
+      Eval.reset (); Eval.preload_defaults ();
+      Eval.store "PATH" (seq_of_string path);
+      Eval.store "CONTENT" (Val (Int 5)); (* not a string *)
+      expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n"))))
 
 (* --- structured loops: _whilenz/_whilelz (decisions 0024-0027) ------------- *)
 
@@ -1429,6 +1485,13 @@ let eval_suite =
   ; Alcotest.test_case "_int on an unconvertible string names the text" `Quick
       t_cast_int_from_bad_string_names_the_text
   ; Alcotest.test_case "the f-opcodes are gone" `Quick t_f_opcodes_are_gone
+  ; Alcotest.test_case "_write/_read file round-trip (incl. multibyte)" `Quick t_file_roundtrip
+  ; Alcotest.test_case "_read on a missing path names it in the error" `Quick
+      t_file_read_missing_names_the_path
+  ; Alcotest.test_case "_read/_write with a non-string path is a RunError" `Quick
+      t_file_non_string_path_is_run_error
+  ; Alcotest.test_case "_write with a non-string value is a RunError" `Quick
+      t_file_non_string_content_is_run_error
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
   ; Alcotest.test_case "recursion via one-shot _whilenz" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
