@@ -63,13 +63,13 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 
 ## Current sprint
 
-`sequences-types` — an element-typed sequence with `string` as its char case, plus the type-system
-upgrade (`_type` declare-once) that makes the element type expressible; arithmetic loses its type
-dimension. Literal syntax is bootstrapped via `_quote`, not lexed (ADR 0041/0044). Scope in
-`artefacts/sequences-types/sprint-plan.md`; built in two specs, **both done** —
-`spec_types-sequences.md` (types + sequence core) and `spec_quote-prelude.md` (`tok` spans,
-`_quote`, the prelude layer, ADR 0016). Not yet closed: run `sprint-cycle` for the scope check,
-changelog and merge to `main`.
+`file-io-names` — file I/O (`_read`/`_write` on whole files), an import bootstrap (`_exec` on a
+string, driven live), and the core-instruction rename pass (`_input`, `_del`, `_whilenot0`,
+`_whileneg`, `_rule`, `_bind*`, `_word`), including BACKLOG 7: a terminal is a string. Scope in
+`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0056. Not yet specced — run
+`dynamic-workflow` per feature.
+
+Previous sprint `sequences-types` is closed and merged to `main`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
      home: goals → the sprint's `sprint-plan.md`; open decisions → `docs/decisions.md` (Status

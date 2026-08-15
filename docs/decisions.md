@@ -12,6 +12,123 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0056 — A terminal is a string; the pattern element stays, and gains a nud
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names` · resolves BACKLOG 7
+- **Context:** `_t foo` produces a `Term` value — a meta constructor whose only content is a name.
+  Since ADR 0039 a name *is* expressible: it is a string. BACKLOG 7 proposed dropping both `Term`
+  and the `PTerm` pattern element, letting a bare `"foo"` inside a pattern mean "match this
+  terminal". That half does not work: pattern bodies are read by `Build`'s meta cursor
+  (`build.ml`), not by the Pratt parser, and `"…"` is a *grammar rule* since ADR 0041 — the meta
+  cursor never runs the grammar. A bare `"foo"` in a pattern would require `"` back in the meta
+  lexer, i.e. the exact privilege 0041 removed.
+- **Decision:** split BACKLOG 7 along that line. The **value constructor** `Term` and the slot type
+  `TTerm` go; the **pattern element** stays and is renamed `_t` → `_word` (0055). `_word foo`
+  yields the string `"foo"`. "In any position" is realised by giving `_word` a **nud** that builds
+  a string literal node via the existing `NBuild` mechanism (ADR 0010) — so `x = _word moin` binds
+  `"moin"` where it is a `trailing token "moin"` ParseError today. `_word`, not `_str`: it quotes
+  exactly one token, while `"…"` owns arbitrary text.
+- **Consequences:** one meta value leaves the model; the bind guard (§4.2) has one category less to
+  separate and the planned `_token` instruction is unnecessary. `_unpackmacro` (BACKLOG 6) becomes
+  nearly free, since token↔string turns trivial. The nud forces a dispatch adjustment: a `_word` in
+  expression position must be exempt from `has_meta_block`'s `UMeta` routing (ADR 0006/0011),
+  exactly as inline `_macro`/`_pattern` already are. `PTerm` sits in the rule-head index, in the
+  `_opt`/`_rep` structure checks and in the match — the area where a regression is least visible,
+  which is why BACKLOG 7 deferred it and why the corpus, not the unit tests, is the safety net here.
+
+## 0055 — The core instruction names are renamed in one pass
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** the instruction set grew over four sprints and carries names from eras that no longer
+  exist. `_whilenz`/`_whilelz` are branch-on-zero vocabulary from the `_brz` mechanism ADR 0027
+  deleted; `_expr` installs a grammar *rule*, not an expression; `_nt`/`_t` are BNF terms for
+  something that is not a nonterminal — `_nt` names a binding target with a precedence, which is
+  what the internal `slot` record ([types.ml:109](lib/types.ml#L109)) has always called it. A core
+  whose thesis is minimality can least afford wrong names: it has no library for them to hide in.
+- **Decision:** rename in one pass — `_read`→`_input` (forced, see 0052), `_delete`→`_del`,
+  `_whilenz`→`_whilenot0`, `_whilelz`→`_whileneg`, `_expr`→`_rule`, `_exprright`→`_ruleright`,
+  `_nt`→`_bind`, `_ntcollect`→`_bindcollect`, `_ntdefer`→`_binddefer`, `_t`→`_word` (0056).
+  `_bind` because it names the *action*, a verb like `_store`/`_append`, leaving `slot` free as the
+  name of the internal structure instead of spending one word on two layers. Semantics and arity
+  are untouched. `_and`/`_or`/`_xor` are deliberately **not** renamed, though they collide with the
+  prelude's logical `and`/`or` — keeping the blast radius reviewable.
+- **Consequences:** every name appears in `oracle.ml` (serialisation), `build.ml`/`eval.ml`
+  (dispatch), `prelude/prelude.prs`, `konzept.md` §1.4 and in every corpus `out.dict`/`out.parse` —
+  so the corpus is blessed **per package**, never once at the end. `_whilenot0` is the first core
+  name containing a digit; this is lexically free, because classification reads the *first*
+  character (§1.3) and that is `_`. BACKLOG 11 will later dissolve the `_bind` family into
+  `_collect <sort> _bind X`, renaming two of these heads a second time — the accepted price for
+  keeping this sprint clear of parser composition.
+
+## 0054 — A source has an identity, and errors name it
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names` · extends 0048
+- **Context:** once `_exec` can drive foreign source (0053), the §10 error column is incomplete:
+  `line 12` is unresolvable in a program with imports. ADR 0048 already decided *for this reason*
+  to run prelude and source as separate token streams rather than concatenating them — so that a
+  line number means something. That is only half the statement: a line means something once it is
+  said what it is a line *in*.
+- **Decision:** a token stream carries a source designation, and the error formatter emits it
+  alongside the line and the frame chain.
+- **Consequences:** the designation sits on the stream, not on the token (`tok` already has `line`).
+  A macro body parsed at first activation must still be able to name its source — the same
+  requirement that put spans on the token rather than in a source table (ADR 0043); the mechanism
+  is left to the spec. This also decides how a path resolves (relative to cwd vs. relative to the
+  importing file), which is why that question is deliberately not answered before this entry.
+
+## 0053 — Import is `_exec` on a string, driven live
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** loading another Protos program means executing source text. The obvious route — wrap
+  it in a macro and `_exec` that — cannot work: `Eval.ensure_body` segments and parses the **whole**
+  body at first activation under the macro's frozen `cap` (ADR 0031). An imported file that installs
+  grammar would not see its own rules for later units of the same body, restricting import to files
+  that grow no syntax, i.e. to the uninteresting case. Making bodies parse live is BACKLOG 4, a
+  sprint of its own. Only `drive_frame0` parses live, unit by unit — the path `bin/main.ml` already
+  takes for `--prelude`.
+- **Decision:** a string operand of `_exec` is tokenized and driven as a **nested top level**
+  (`drive_frame0`), not activated as a frame. Loading source is therefore a composition of `_read`
+  and `_exec`, and the surface `import "…"` is a prelude rule, not core support. No `_load` head:
+  an extra core head coupling I/O to execution contradicts ADR 0026.
+- **Consequences:** `_exec` carries two semantics on one head — macro means activation under a
+  frozen `cap`, string means a live drive. Defensible, because source text has no capture: it was
+  never built against a grammar. It is still a case distinction and belongs in `konzept.md` §6.5 as
+  one. No idempotence: a file imported twice runs twice. A load-once register cannot sit on `_read`
+  (which must be allowed to re-read a data file), and while the prelude stays one file (deliberately
+  out of scope this sprint) no diamond arises — so the rule is documented, not built.
+
+## 0052 — stdin becomes `_input` and yields a string
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** the rename is **forced, not cosmetic**. Fixed arity is the invariant that makes
+  separator-free segmentation possible (§1.3, §1.4), so `_read <key>` (one operand) and
+  `_read <key> <path>` (two, ADR 0051) cannot be the same head. Separately, the stdin op parses its
+  line as a number — `int_of_string` with a fallback to `float_of_string`
+  ([eval.ml:296](lib/eval.ml#L296)), which defines the number format as whatever the OCaml runtime
+  happens to accept. That was a workaround from a time when no value could hold a line of text.
+- **Decision:** the stdin op is `_input <key>` and yields the line as a **string**. String→number is
+  the existing operand form `_int`/`_float` (ADR 0042), which gains a string case. BACKLOG 6 already
+  named this residue and classified it as not a meta feature.
+- **Consequences:** `_input` can no longer fail with "not a number" — the error moves to the
+  coercion, where it belongs, and becomes optional rather than unavoidable. `_read` appears in no
+  prelude and no corpus case today, so the rename is cheap; the opcode name is asserted in
+  `test/test_protos.ml` and in the oracle's serialisation.
+
+## 0051 — File I/O is two ops on whole files, not handles
+
+- **Status:** accepted · 2026-08-15 · sprint `file-io-names`
+- **Context:** the interpreter is closed off from the world: nothing enters but one stdin line,
+  nothing leaves but `_print`. Since ADR 0039 a file's content *is* an expressible value — a string
+  is the char case of the sequence.
+- **Decision:** `_read <key> <pathstring>` and `_write <key> <pathstring>`, whole file as a string.
+  No handles, no streams, no open/close.
+- **Consequences:** a handle would be a new value type — or an int table inside the interpreter,
+  i.e. a third piece of hidden global state next to the dict and the grammar — plus four ops instead
+  of two. The price, taken deliberately: no large files, no line-wise streaming. For an interpreter
+  whose dict is an in-process hashtable that is not a real loss. A missing file is a `RunError`
+  naming the path. Corpus cases that write need a path that does not leak into the repo and a
+  cleanup rule, since the runner is a `dune test` gate and must stay reproducible.
+
 ## 0050 — The frame chain names each macro's definition line
 
 - **Status:** accepted · 2026-08-15 · sprint `sequences-types` · extends 0032
