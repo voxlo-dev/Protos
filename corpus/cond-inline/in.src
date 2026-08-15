@@ -1,5 +1,5 @@
-; Eine if-Regel, beide Formen, then/else als inline _macro (ADR 0010).
-; else fehlt + Bedingung falsch -> _opt bindet ELSEMACRO=Nil -> _exec Nil = No-op (ADR 0015).
+// Eine if-Regel, beide Formen, then/else als inline _macro (ADR 0010).
+// else fehlt + Bedingung falsch -> _opt bindet ELSEMACRO=Nil -> _exec Nil = No-op (ADR 0015).
 if 1 < 2 then _macro _print 111 _end else _macro _print 222 _end
 if 2 < 1 then _macro _print 333 _end else _macro _print 444 _end
 if 1 < 2 then _macro _print 555 _end

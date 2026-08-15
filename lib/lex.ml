@@ -69,7 +69,9 @@ let tokenize (src : string) : tok array =
   let flush () =
     if Buffer.length buf > 0 then begin
       let raw = Buffer.contents buf in
-      out := { k = classify_chunk raw !chunk_line !chunk_col; sep = take_sep (); raw } :: !out;
+      out :=
+        { k = classify_chunk raw !chunk_line !chunk_col; sep = take_sep (); raw;
+          line = !chunk_line } :: !out;
       Buffer.clear buf
     end
   in
@@ -79,11 +81,13 @@ let tokenize (src : string) : tok array =
     (match c with
      | '\n' ->
        flush ();
-       out := { k = TNL; sep = take_sep (); raw = "\n" } :: !out;
+       out := { k = TNL; sep = take_sep (); raw = "\n"; line = !line } :: !out;
        incr line; col := 0 (* reset; the trailing [incr col] makes the next line start at 1 *)
      | ' ' | '\t' | '\r' -> flush (); Buffer.add_char ws c
-     | ';' ->
-       (* comment to end of line: skip, but leave the '\n' for the next iteration.
+     | '/' when !i + 1 < n && src.[!i + 1] = '/' ->
+       (* `//` comment to end of line: skip, but leave the '\n' for the next iteration.
+          `;` is free for the grammar (statement separator); `/*` is untouched — it needs a
+          second '/' to trigger here, so the quote-based comment macro still sees its tokens.
           INVARIANT (relied on downstream): [sep] is whitespace and nothing else. The comment
           text is dropped here, and the run restarts after it — so a token's [sep] never carries
           a single character of comment. *)

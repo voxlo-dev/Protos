@@ -1,6 +1,6 @@
-; `string` ist kein eigener Typ, sondern der char-Fall der Sequenz (ADR 0039):
-; TSeq TChar. Bis `_quote` da ist (Spec 2), gibt es keine Literalsyntax — ein
-; String entsteht aus Codepoints. Genau das ist hier der Punkt.
+// `string` ist kein eigener Typ, sondern der char-Fall der Sequenz (ADR 0039):
+// TSeq TChar. Bis `_quote` da ist (Spec 2), gibt es keine Literalsyntax — ein
+// String entsteht aus Codepoints. Genau das ist hier der Punkt.
 _type CHARS string
 CHARS_M = _macro _end
 _expr 90 _pattern _t chars[ _rep _ntcollect CHARS _end _t ] _end CHARS_M
@@ -9,7 +9,7 @@ chars[ 72 97 108 108 111 ]
 _store S CHARS
 _print S
 
-; dieselben vier Ops wie auf jeder anderen Sequenz
+// dieselben vier Ops wie auf jeder anderen Sequenz
 _store N S
 _len N
 _print N
@@ -27,12 +27,12 @@ _store U S
 _setnth U 0 104
 _print U
 
-; ein Codepoint jenseits von ASCII
+// ein Codepoint jenseits von ASCII
 chars[ 955 ]
 _store L CHARS
 _print L
 
-; leerer String
+// leerer String
 chars[ ]
 _store E CHARS
 _print E

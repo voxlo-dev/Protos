@@ -25,7 +25,7 @@
 Protos is a self-extending rewriting language: a minimal dictionary-based core, grown at
 runtime through a meta layer (`_t`/`_nt`/`_pattern`/`_macro`/`_expr`) into a user-extensible
 surface syntax. Interpreter #1 (this repo) is a from-scratch OCaml implementation — a CLI that
-reads a `.txt` source (see `prelude/prelude.txt`), tokenizes, incrementally parses and
+reads a `.prs` source (see `prelude/prelude.prs`), tokenizes, incrementally parses and
 evaluates it. No external services; state lives entirely in an in-process dict + frame stack.
 Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-interpreter1.md` §12.
 
@@ -42,7 +42,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `prelude/prelude.txt` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`for`) from the core, layered by capture dependency (ADR 0007) | — |
+| `prelude/prelude.prs` | Bootstrap prelude: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Read alongside `docs/prelude.md` | — |
 | `corpus/` | §9 acceptance suite (35 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and a `+prelude` opt-in marker (ADR 0008) | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the

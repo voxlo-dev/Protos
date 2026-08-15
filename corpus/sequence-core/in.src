@@ -1,38 +1,38 @@
-; Sequenz-Kern (ADR 0036-0038): lesen, schreiben, wachsen, messen.
-; `[ … ]` bindet die Sequenz an LIST; alle vier Ops schreiben ihr Ergebnis in
-; den ERSTEN Operanden zurueck und liefern es (ACC/OP-Idiom wie `_add`).
+// Sequenz-Kern (ADR 0036-0038): lesen, schreiben, wachsen, messen.
+// `[ … ]` bindet die Sequenz an LIST// alle vier Ops schreiben ihr Ergebnis in
+// den ERSTEN Operanden zurueck und liefern es (ACC/OP-Idiom wie `_add`).
 [ 10 20 30 ]
 _store S LIST
 _print S
 
-; --- lesen
+// --- lesen
 _store A S
 _nth A 1
 _print A
 
-; --- schreiben: liefert eine NEUE Sequenz, S bleibt unangetastet (Wertsemantik)
+// --- schreiben: liefert eine NEUE Sequenz, S bleibt unangetastet (Wertsemantik)
 _store B S
 _setnth B 0 99
 _print B
 _print S
 
-; --- wachsen: ebenfalls neu
+// --- wachsen: ebenfalls neu
 _store C S
 _append C 40
 _print C
 _print S
 
-; --- Laenge
+// --- Laenge
 _store L S
 _len L
 _print L
 
-; ein Skalar hat Laenge 1, das ist kein Fehler
+// ein Skalar hat Laenge 1, das ist kein Fehler
 _store K 7
 _len K
 _print K
 
-; leere Sequenz kennt trotzdem ihren Elementtyp
+// leere Sequenz kennt trotzdem ihren Elementtyp
 [ ]
 _store E LIST
 _print E

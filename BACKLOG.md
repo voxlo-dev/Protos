@@ -128,17 +128,18 @@ is only safe once 1–2 have landed.
 - **Entangled with:** item 6 — `_unpackmacro` becomes nearly free *because* of this unification
   (token↔string turns trivial). Doing 7 then 6 as one small follow-up sprint is the natural shape.
 
-## 8 — Drop `;` from the tokenizer; comments become grammar
+## 8 — Drop `//` from the tokenizer; comments become grammar
 
 - **Effort:** S (the deletion) · **Blocked on:** items 1–2, not on code
 - **State:** `/* … */` **exists** — an ordinary prelude rule whose macro discards its slot, built
-  on `_quote` (ADR 0044). `;` is no longer the only way to write a comment. Deleting the `';'`
-  case from `lib/lex.ml` is three lines.
-- **Why deferred:** `;` is consumed at the *chunking* layer, before tokens exist, so it is the one
-  privilege a grammar-aware segmenter cannot rescue — a `;` inside a quote is gone before `_quote`
+  on `_quote` (ADR 0044). The lexical comment is no longer the only way to write one. Deleting the
+  case from `lib/lex.ml` is three lines. It moved `;` → `//` in ADR 0047 so that `;` is free for
+  the grammar; that renamed the privilege without removing it, and this item is the removal.
+- **Why deferred:** `//` is consumed at the *chunking* layer, before tokens exist, so it is the one
+  privilege a grammar-aware segmenter cannot rescue — a `//` inside a quote is gone before `_quote`
   can see it. But a grammar comment is a *unit*, and until items 1–2 land, a unit ends at the
-  newline: `/* … */` could not span lines and could not sit mid-expression the way `;` does today.
-  Deleting `;` before that trades a working comment for a worse one.
+  newline: `/* … */` could not span lines and could not sit mid-expression the way `//` does today.
+  Deleting it before that trades a working comment for a worse one.
 - **Payoff:** after this, the tokenizer knows **only whitespace** — the one character AD-8 shows to
   be genuinely irreducible. That is the end state the "no pre-assigned character" principle names.
 - **Entangled with:** items 1–2 (both), AD-8. The three together are one sprint, not three.
@@ -220,6 +221,27 @@ is only safe once 1–2 have landed.
 - **Entangled with:** ADR 0040 (superseded by this), item 7 (`_t` → `_word` moves the pattern
   element set anyway — same sprint), item 10 (its `_opt`-separated collect wants exactly this
   `_collect` split), item 9 (the guard's job shrinks once `TValue`/`TNil` merge).
+
+## 12 — A digit-initial chunk should match a number *grammar*, not merely be attempted
+
+- **Effort:** S · **Blocked on:** a decision about what diagnosis is worth
+- **State:** `Lex.classify_chunk` classifies on the first character alone: digit ⇒ the chunk **must**
+  parse as a number, and anything else is a `LexError` with line:col. So `0044)` — a perfectly
+  ordinary thing to write inside a `/* … */` comment, whose text *is* tokenized (ADR 0047) — kills
+  the load. The rule is total and decidable at character one, which is why §1.3 can state it in a
+  sentence.
+- **The change:** spell out the Protos number form and match the chunk against it in full. Matches
+  ⇒ `TNum`, otherwise `TWord`. No fallback-by-exception: "try `int_of_string`, catch `Failure`"
+  would define the number/word boundary as *whatever the OCaml runtime happens to accept* —
+  `int_of_string "1_000"` = 1000 — which is neither ours nor specifiable. An explicit grammar is
+  deterministic and closes that leak too.
+- **Why deferred:** it buys ergonomics and costs diagnosis. Today `1O` (letter O), `1,5` and
+  `0.5.2` are an immediate lexical error *with a position*; afterwards they are key names, caught
+  later as `undefined key` without one — and under `_store` not caught at all, because a store
+  creates the key. Worth doing when the annoyance is real; the number form has to be written down
+  in `konzept.md` §1.3 either way, which is the actual work.
+- **Entangled with:** item 8 (once comments are grammar their text is tokenized *too*, so this stops
+  being a comment-only irritation and starts applying to every quoted span), ADR 0047.
 
 ---
 

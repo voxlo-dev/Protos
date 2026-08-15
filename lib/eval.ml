@@ -185,8 +185,16 @@ let ensure_body macro =
   match macro.parse with
   | Some body -> body
   | None ->
+      (* A body is parsed here, on first activation — never where it was written. Say so: the
+         error's own line points into the body, but the unit the caller sees is the activation
+         site, and without this note the two look like a contradiction (ADR 0048). *)
+      let note m = m ^ " — in a macro body, parsed here on first activation" in
       let units_toks = Lex.segment (Array.of_list macro.toks) in
-      let units = Array.map (fun u -> Parse.parse_unit macro.cap u) units_toks in
+      let units =
+        try Array.map (fun u -> Parse.parse_unit macro.cap u) units_toks with
+        | ParseError m -> raise (ParseError (note m))
+        | BuildError m -> raise (BuildError (note m))
+      in
       let body = { units } in
       macro.parse <- Some body;
       body
@@ -235,7 +243,10 @@ and activate_value = function
    the §10 error context. [Frame.reset] at the start of the next run clears it (ADR 0032). *)
 and activate macro =
   let body = ensure_body macro in
-  let f = { fid = macro.id; body; result = Nil } in
+  (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
+     none and report 0, which the formatter then omits. *)
+  let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
+  let f = { fid = macro.id; body; dline; result = Nil } in
   Frame.push f;
   run f;
   Frame.pop ();
@@ -326,22 +337,44 @@ let toplevel_unit idx u =
    This is also the one place that formats the §10 error context: an error unwinds to here with
    the frame stack intact, because [activate] deliberately does not pop on the error path. *)
 let drive_frame0 (toks : tok array) : value =
-  let f0 = { fid = 0; body = { units = [||] }; result = Nil } in
+  let f0 = { fid = 0; body = { units = [||] }; dline = 0; result = Nil } in
   Frame.push f0;
   let c = Lex.cursor toks in
   let idx = ref 0 in
+  (* The unit currently being evaluated, so the handlers below can name its source line. A
+     lazily-parsed macro body (§5.2) reports the line of the unit that ACTIVATED it, not the line
+     inside the body — the token carries the finer position, but reaching it would mean touching
+     every raise site instead of this one. *)
+  let cur = ref [||] in
+  (* Fallback only: a message that already names a line names a *better* one (it had a token;
+     this has only the unit), so don't append a second, coarser position next to it. The probe is
+     for the exact string [describe_tok] emits — no other producer of these messages exists. *)
+  let has_line m =
+    let n = String.length m and p = " (line " in
+    let k = String.length p in
+    let rec scan i = i + k <= n && (String.sub m i k = p || scan (i + 1)) in
+    scan 0
+  in
+  let at m =
+    let l = Array.fold_left (fun acc t -> if acc = 0 then t.line else acc) 0 !cur in
+    if l = 0 || has_line m then "" else Printf.sprintf " (line %d)" l
+  in
   (try
      let rec go () =
        match Lex.next_unit c with
        | None -> ()
        | Some u ->
+           cur := u;
            let v = eval_unit (toplevel_unit !idx u) in
            if not (is_nil v) then f0.result <- v;
            incr idx;
            go ()
      in
      go ()
-   with RunError m -> raise (RunError (m ^ Frame.context ())));
+   with
+   | RunError m -> raise (RunError (m ^ at m ^ Frame.context ()))
+   | ParseError m -> raise (ParseError (m ^ at m))
+   | BuildError m -> raise (BuildError (m ^ at m)));
   Frame.pop ();
   f0.result
 

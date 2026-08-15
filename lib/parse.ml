@@ -249,7 +249,10 @@ and guard slot node =
 let parse_expr (g : grammar) (u : tok array) : node =
   let st = { toks = u; pos = 0; g } in
   let node = parse st Grammar.loosest in
-  if st.pos <> Array.length u then raise (ParseError "trailing tokens after expression unit");
+  if st.pos <> Array.length u then
+    raise
+      (ParseError
+         (Printf.sprintf "trailing token %s after expression unit" (describe_tok u.(st.pos))));
   node
 
 (* --- unit dispatch (§4.1) -------------------------------------------------- *)

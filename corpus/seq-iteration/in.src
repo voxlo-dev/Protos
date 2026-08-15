@@ -1,39 +1,39 @@
-; Iteration ist eine PRELUDE-Regel, kein Opcode: `for … in … do` ist eine
-; Zaehlschleife aus `_whilenz` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
-; fuer `if`). Der Kern bleibt bei 21 Instruktionen.
+// Iteration ist eine PRELUDE-Regel, kein Opcode: `for … in … do` ist eine
+// Zaehlschleife aus `_whilenz` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
+// fuer `if`). Der Kern bleibt bei 21 Instruktionen.
 
-; `[ … ]` IST ein Ausdruck mit einem Wert (LIST_M reduziert zu LIST, wie IDENT_M zu ACC),
-; also direkt bindbar — kein `[ … ]` gefolgt von `_store … LIST` mehr noetig.
+// `[ … ]` IST ein Ausdruck mit einem Wert (LIST_M reduziert zu LIST, wie IDENT_M zu ACC),
+// also direkt bindbar — kein `[ … ]` gefolgt von `_store … LIST` mehr noetig.
 L = [ 10 20 30 40 ]
 print L
 
-; --- das Akzeptanzkriterium: eine Liste summieren
+// --- das Akzeptanzkriterium: eine Liste summieren
 sum = 0
 for x in L do _macro
     sum = sum + x
 _end
 print sum
 
-; die Schleifenvariable ist ein gewoehnlicher Key und haelt nach der Schleife
-; das letzte Element (ITVAR ist key-typisiert, schreibt also in `x` selbst)
+// die Schleifenvariable ist ein gewoehnlicher Key und haelt nach der Schleife
+// das letzte Element (ITVAR ist key-typisiert, schreibt also in `x` selbst)
 print x
 
-; --- die Sequenz bleibt unangetastet (Wertsemantik, ADR 0037)
+// --- die Sequenz bleibt unangetastet (Wertsemantik, ADR 0037)
 _print L
 
-; --- der Rumpf darf jeden Ausdruck enthalten; ein `{ … }`-Literal geht ueber einen Key
+// --- der Rumpf darf jeden Ausdruck enthalten// ein `{ … }`-Literal geht ueber einen Key
 B = { print y }
 for y in L do B
 
-; --- und weil das Literal einen Wert hat, geht es direkt als Iterationsquelle:
-; genau das Sprintziel, ohne Zwischen-Key
+// --- und weil das Literal einen Wert hat, geht es direkt als Iterationsquelle:
+// genau das Sprintziel, ohne Zwischen-Key
 d = 0
 for w in [ 1 2 3 ] do _macro
     d = d + w
 _end
 print d
 
-; --- leere Sequenz: null Iterationen, kein Sonderfall
+// --- leere Sequenz: null Iterationen, kein Sonderfall
 E = [ ]
 n = 0
 for z in E do _macro
@@ -41,7 +41,7 @@ for z in E do _macro
 _end
 print n
 
-; --- `for` im Rumpf von `while` ist unproblematisch (nur `for` in `for` waere es)
+// --- `for` im Rumpf von `while` ist unproblematisch (nur `for` in `for` waere es)
 i = 0
 t = 0
 while i < 2 do _macro

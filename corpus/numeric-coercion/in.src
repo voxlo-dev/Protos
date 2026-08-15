@@ -1,15 +1,15 @@
-; Arithmetik ohne Typdimension (ADR 0035/0042): kein _divf mehr, stattdessen
-; koerziert der OPERAND. `_divf a b` schreibt sich `_div _float a b`.
+// Arithmetik ohne Typdimension (ADR 0035/0042): kein _divf mehr, stattdessen
+// koerziert der OPERAND. `_divf a b` schreibt sich `_div _float a b`.
 _store A 7
 _div _float A 2
 _print A
 
-; Gegenprobe: ohne _float bleibt es Int-Division (Promotion unveraendert).
+// Gegenprobe: ohne _float bleibt es Int-Division (Promotion unveraendert).
 _store B 7
 _div B 2
 _print B
 
-; _int trunkiert Richtung Null, nicht Richtung -inf.
+// _int trunkiert Richtung Null, nicht Richtung -inf.
 _store F 0
 _sub F 7
 _div _float F 2

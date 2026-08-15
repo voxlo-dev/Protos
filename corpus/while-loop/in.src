@@ -1,6 +1,6 @@
-; while: Bedingungs-Slot ist `_ntdefer` (ADR 0019) und nimmt beide Formen —
-; ein explizites `_macro … _end` sowie eine nackte Bedingung, die der Parser wrappt.
-; Pro Iteration wird sie via `exec` neu ausgewertet. Rumpf bleibt inline _macro.
+// while: Bedingungs-Slot ist `_ntdefer` (ADR 0019) und nimmt beide Formen —
+// ein explizites `_macro … _end` sowie eine nackte Bedingung, die der Parser wrappt.
+// Pro Iteration wird sie via `exec` neu ausgewertet. Rumpf bleibt inline _macro.
 i = 10
 while _macro i > 0 _end do _macro
     -- i
@@ -11,7 +11,7 @@ while i < 10 do _macro
     i ++
     _print i
 _end
-; zusammengesetzte Inline-Bedingung: Praezedenz greift wie im strikten Fall
+// zusammengesetzte Inline-Bedingung: Praezedenz greift wie im strikten Fall
 k = 0
 while k < 3 and true do _macro
     k ++

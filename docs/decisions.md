@@ -12,6 +12,98 @@
   - SPLIT when long → one file per decision under `decisions/NNNN-slug.md`, keep this as the index.
 -->
 
+## 0050 — The frame chain names each macro's definition line
+
+- **Status:** accepted · 2026-08-15 · sprint `sequences-types` · extends 0032
+- **Context:** `in macro#44 <- macro#37 <- top-level` names runtime identities that appear nowhere
+  in the source. A `body_id` is allocation order (ADR 0032 deliberately left it unasserted in
+  tests for that reason), so the chain told you the *shape* of the failure but not one place to
+  go and edit — which is the whole point of an error context. ADR 0048 had already made the
+  answer available: the body's tokens still carry the line they were written on.
+- **Decision:** `frame` gains `dline` — the line of its body's first token, taken at activation in
+  `Eval.activate`. `Frame.context` renders `macro#44 (line 197) <- macro#37 (line 239)
+  <- top-level`; a synthesised body (`defer_wrap`, no source) reports 0 and the line is omitted
+  rather than faked.
+- **Consequences:** two frame construction sites, one formatter, one test helper. `dline` is not
+  control state — nothing reads it but the error formatter, which is why it sits on the frame
+  rather than in a side table keyed by `body_id`. The ids stay in the message: they still
+  distinguish two activations of bodies written on the same line, which the line alone cannot.
+  `t_error_context_chain` now asserts the lines (stable) while still not asserting the ids
+  (allocation order, a churn magnet).
+
+## 0049 — An error points at its token, and says when it was parsed lazily
+
+- **Status:** accepted · 2026-08-15 · sprint `sequences-types` · refines 0048
+- **Context:** 0048's unit-level line was measurably not enough. A prelude whose macro bodies used
+  `; /* … */` comments reported `trailing tokens after expression unit (line 1)` for `1 until 10`
+  — the real fault was a stray `;` on line 197, inside `IF_ELSE_M`'s body. Two things were missing
+  and both were cheap, because 0048 had already put the line **on the token**: the *which* (the
+  message named no token) and the *when* (a body is parsed on first activation, so its line looks
+  like it contradicts the unit the caller sees). 0048 called the coarse line a limit worth living
+  with; one real debugging session says otherwise.
+- **Decision:** three additions. (1) `Types.describe_tok` formats a token as `"tok" (line N)`, used
+  by both `trailing token …` sites (`Parse.parse_expr`, `Build.build_one`) — this line is *exact*
+  inside a macro body, because the body's tokens are an `Array.sub` of the original stream.
+  (2) `Eval.ensure_body` — the one place a body is lazily parsed — appends
+  `— in a macro body, parsed here on first activation`. (3) `drive_frame0`'s unit line becomes a
+  **fallback**: appended only when the message carries no position of its own, so a token-precise
+  error never gains a second, coarser one.
+- **Consequences:** `bin/main.ml` had to stop concatenating `prelude ^ "\n" ^ src` — every reported
+  line was an offset into the combined text, so a case error read `line 430` for its line 3. The
+  prelude now runs as its own token stream first, exactly as the REPL always did; dict, grammar and
+  body-id counter persist across the two runs because that persistence lives in `Eval`, not in the
+  token stream. Corpus stayed 35/35 and needed no bless, which is the evidence that the split is
+  behaviour-preserving. The fallback's "does this message already have a position" probe is a
+  substring test on our own format — the one inelegance, and the alternative (a structured payload
+  on all four exception constructors) is a far larger change for the same output.
+
+## 0048 — Tokens carry their source line; the unit loop reports it
+
+- **Status:** accepted · 2026-08-15 · sprint `sequences-types`
+- **Context:** only `LexError` could name a position, because only the tokenizer still had one —
+  `tok` was `{ k; sep; raw }`, so the line was computed for the error message and then dropped.
+  Everything after classification (`ParseError`, `BuildError`, `RunError`) reported *what* went
+  wrong with no *where*: `prelude failed to load: trailing tokens after expression unit` over a
+  200-line prelude. ADR 0043 already established that a token is the right carrier for source
+  information — the source string is gone by the time a macro body is parsed (§5.2), so an offset
+  into a source table would dangle.
+- **Decision:** `tok` gains `line : int` (0 = synthesised, no source), filled from the position the
+  tokenizer already tracks. The report is appended in **one** place — `Eval.drive_frame0`, which
+  already formats the §10 frame-chain context and is the only function that sees both the current
+  unit and every error unwinding out of it. Its `with RunError` handler is widened to
+  `ParseError`/`BuildError` and prefixes the frame chain with ` (line N)`.
+- **Consequences:** ~15 lines. Cheap because `tok` had exactly **three** construction sites
+  (`Lex` ×2, `Types.tw`), so the record change did not ripple — the ~97 match sites match on `t.k`,
+  as ADR 0043 intended when it chose a record over a constructor argument. Two unit tests assert
+  exact error strings and were updated; the corpus stores only the error *class* in `out.error`,
+  so it needed no bless. **Limit:** the line is the *top-level unit's*, so an error inside a
+  lazily-parsed macro body names the activation site, not the line in the body. The finer position
+  is in the token and reachable — it would just mean touching every raise site instead of one.
+  Worth it only if the coarse line proves insufficient in practice. *(It proved insufficient the
+  same day — see 0049, which refines this without superseding it: the token line is now used
+  wherever a token is at hand, and this unit line remains the fallback.)*
+
+## 0047 — The tokenizer's line comment moves from `;` to `//`
+
+- **Status:** accepted · 2026-08-15 · sprint `sequences-types`
+- **Context:** `;` carried two incompatible jobs. The tokenizer discards it and everything after it
+  to end of line (chunking layer, before any token exists), while the prelude wants `;` as a
+  statement separator and writes its prose comments with the `/* … */` rule from ADR 0044. The
+  collision is not theoretical: a `;` anywhere inside a `/* … */` comment swallowed the closing
+  `*/` and produced `unterminated quote`. Deleting the tokenizer's comment outright (BACKLOG 8) is
+  the intended end state but is blocked on BACKLOG 1–2 — a grammar comment is a *unit*, so until
+  EOL loses its privilege it can neither span lines nor sit mid-expression.
+- **Decision:** the tokenizer's end-of-line comment is `//`. `;` becomes an ordinary chunk with no
+  lexical meaning, free for the grammar. `/*` is unaffected — the branch requires a second `/`, so
+  the quote-based comment rule still receives its tokens.
+- **Consequences:** three lines in `lib/lex.ml`; 28 `corpus/*/in.src` files migrated `;` → `//`
+  (mechanical — every `;` in the corpus was a comment). This is a *rename of the privilege, not its
+  removal*: the tokenizer still knows one character beyond whitespace, so BACKLOG 8 stays open and
+  now reads `//`. The two comment forms are not interchangeable and the split is deliberate:
+  `//` is positionless and dropped before classification, so prose belongs there; `/* … */` is an
+  expression and its text is tokenized, which means it stays subject to the number rule
+  (a chunk starting with a digit must be a valid number — see BACKLOG 12).
+
 ## 0046 — A macro that activates foreign code needs its own loop key
 
 - **Status:** accepted · 2026-08-10 · sprint `sequences-types`

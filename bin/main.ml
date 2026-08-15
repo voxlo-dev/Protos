@@ -49,14 +49,18 @@ let parse_flags ~init args =
 (* --- a single run ---------------------------------------------------------- *)
 
 (* [`Ok (dict, trace, parse)] or [`Err (class, message)]; parse is "" unless --parse-dump.
-   [prelude] is prepended verbatim (the self-extension bootstrap) before the case source. *)
+   [prelude] is the self-extension bootstrap, run BEFORE the case source and as its own token
+   stream — exactly as the REPL does it. Concatenating the two sources instead would make every
+   reported line an offset into prelude+src, i.e. useless for locating anything in the case
+   (ADR 0048). Dict, grammar and body-id counter persist across the two runs; that persistence is
+   the whole bootstrap, and it is a property of [Eval], not of the token stream. *)
 let run_source ?(prelude = "") flags src =
   Eval.reset ();
   Frame.max_depth := flags.max_depth;
   Eval.log_parses := flags.parse_dump;
-  let src = if prelude = "" then src else prelude ^ "\n" ^ src in
   try
     Eval.preload_defaults ();
+    if prelude <> "" then Eval.run_toplevel (Lex.tokenize prelude);
     Eval.run_toplevel (Lex.tokenize src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")

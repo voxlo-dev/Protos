@@ -36,14 +36,14 @@ Der Forth-Outer-Interpreter-Loop. „Compile" und „Run" verschmelzen pro Unit;
 
 ### 1.3 Token-Klassifikation — vier Schichten, nur eine davon hart
 
-Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` automatisch `value`; Vorzeichen via NEG-Regel; Kommentar `;` bis Zeilenende.
+Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` automatisch `value`; Vorzeichen via NEG-Regel; Kommentar `//` bis Zeilenende (ADR 0047 — `;` gehört der Grammatik).
 
 Die frühere Aussage „die lexikalische Schicht ist nicht bootstrappbar (harte Grenze)" ist zu grob und **gilt nicht mehr** (ADR 0041). Sie fasst vier trennbare Schichten zusammen, von denen genau eine unauflösbar ist:
 
 | Schicht | Was sie tut | Vorbelegtes Zeichen | Auflösbar? |
 | --- | --- | --- | --- |
-| 0 · Chunking | Quelle in Chunks schneiden | Whitespace, `;` | `;` ja (BACKLOG 8) · Whitespace **nein** |
-| 1 · Klassifikation | Chunk → Zahl oder Wort | keins (Ziffer führt) | ja, aber ohne Nutzen |
+| 0 · Chunking | Quelle in Chunks schneiden | Whitespace, `//` | `//` ja (BACKLOG 8) · Whitespace **nein** |
+| 1 · Klassifikation | Chunk → Zahl oder Wort | keins (Ziffer führt) | ja (BACKLOG 12), Preis: Diagnose |
 | 2 · Segmentierung | Chunks → Units | `\n` | ja (BACKLOG 1–2) |
 | 3 · Parse | Units → Knoten | keins | entfällt — hier war nie etwas vorbelegt |
 

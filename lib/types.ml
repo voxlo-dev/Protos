@@ -36,17 +36,28 @@ type tkind = TNum of num | TWord of string | TNL
    Carried on the token rather than as an offset into a source table because the source string
    is long gone by the time a macro body is parsed (§5.2) — the span survives every [Array.sub]
    into a body without bookkeeping. A record (not a constructor argument) so the ~97 match sites
-   keep matching exhaustively on [t.k]. *)
-type tok = { k : tkind; sep : string; raw : string }
+   keep matching exhaustively on [t.k]. [line] is the 1-based source line the chunk starts on
+   (0 = synthesised, no source); it is what lets a ParseError/BuildError name a line at all —
+   only LexError could before, because only the tokenizer still had the position. *)
+type tok = { k : tkind; sep : string; raw : string; line : int }
 
 (* Synthesised (non-lexed) tokens: [Parse.defer_wrap]'s `_macro`/`_end` wrapper. One place holds
    the convention that a synthetic word separates with a single space and is its own raw text. *)
-let tw w = { k = TWord w; sep = " "; raw = w }
+let tw w = { k = TWord w; sep = " "; raw = w; line = 0 }
+
+(* Point at a token in an error message: its source text and the line it came from. Exact even
+   inside a lazily-parsed macro body — the body's tokens are an [Array.sub] of the original
+   stream, so they still carry the line they were lexed on (ADR 0048). *)
+let describe_tok (t : tok) =
+  let what = match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw in
+  if t.line = 0 then what else Printf.sprintf "%s (line %d)" what t.line
 
 (* Error taxonomy (§10). Each carries a preformatted message with its context column:
    LexError = source position; ParseError = unit-index + gv; BuildError = unit-index;
-   RunError = frame-chain (body_id stack), appended by [Eval.drive_frame0] (ADR 0032). §10's
-   "+ ip" is void since decisions 0024–0027 — there is no instruction pointer to report.
+   RunError = frame-chain (body_id stack), appended by [Eval.drive_frame0] (ADR 0032). That same
+   function appends the failing unit's source line to all three of the latter (ADR 0048) — the
+   only place that sees both the unit and the error. §10's "+ ip" is void since decisions
+   0024–0027 — there is no instruction pointer to report.
    Kept here (not a new module) as type-level decls. *)
 exception LexError of string
 exception ParseError of string
@@ -167,7 +178,10 @@ and arg =
 
 and body = { units : unit_parse array }
 
-and frame = { fid : body_id; body : body; mutable result : value }
+(* [dline] is the source line the activated body was WRITTEN on (0 = synthesised or top level),
+   carried so the §10 context can say where each macro in the chain lives (ADR 0050). It is not
+   control state — nothing reads it but the error formatter. *)
+and frame = { fid : body_id; body : body; dline : int; mutable result : value }
 
 (* Build a sequence value from its elements in order. Lives here rather than in eval.ml because
    [Parse]'s `_quote` arm constructs a string literal and cannot depend on the evaluator. *)

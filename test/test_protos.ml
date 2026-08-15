@@ -36,7 +36,7 @@ let t_newline_tokens () =
 let t_comment_stripped () =
   Alcotest.(check (list string)) "comment to EOL dropped, newline kept"
     [ "a"; "\\n"; "b" ]
-    (toks_str (Lex.tokenize "a ; a comment here\nb"))
+    (toks_str (Lex.tokenize "a // a comment here\nb"))
 
 let t_bad_number () =
   expect_lex (fun () -> Lex.tokenize "3.4.5")
@@ -60,8 +60,8 @@ let t_span_number_raw () =
     [ "1.5"; "1.5" ] (toks_str (Lex.tokenize "1.50 1.5"))
 
 let t_span_after_comment () =
-  Alcotest.(check (list string)) "sep after a ; comment is whitespace only, never comment text"
-    [ "|a"; "|\n"; "  |b" ] (spans "a ; a comment here\n  b")
+  Alcotest.(check (list string)) "sep after a // comment is whitespace only, never comment text"
+    [ "|a"; "|\n"; "  |b" ] (spans "a // a comment here\n  b")
 
 let t_span_leading_ws () =
   let t = (Lex.tokenize "\t  a").(0) in
@@ -129,7 +129,7 @@ let lex_suite =
   ; Alcotest.test_case "bad number" `Quick t_bad_number
   ; Alcotest.test_case "span: sep and raw per token" `Quick t_span_simple
   ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
-  ; Alcotest.test_case "span: sep across a ; comment" `Quick t_span_after_comment
+  ; Alcotest.test_case "span: sep across a // comment" `Quick t_span_after_comment
   ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
   ; Alcotest.test_case "core arity" `Quick t_core_arity
   ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
@@ -553,8 +553,8 @@ let build_suite =
 
 (* --- frame: stack, depth limit ---------------------------------------------- *)
 
-let mk_frame fid : frame =
-  { fid; body = { units = [||] }; result = Nil }
+let mk_frame ?(dline = 0) fid : frame =
+  { fid; body = { units = [||] }; dline; result = Nil }
 
 let expect_run f = try ignore (f ()); Alcotest.fail "expected RunError" with RunError _ -> ()
 
@@ -987,10 +987,13 @@ let t_defer_binds_macro () =
 
 (* The trailing " in top-level" is the §10 frame-chain context (ADR 0032). It is *only* the top
    level here: slot binding resolves before the rule macro is activated (§6.3), so no macro frame
-   is on the stack yet. [t_error_context_chain] covers the nested case. *)
+   is on the stack yet. [t_error_context_chain] covers the nested case. The "(line N)" between the
+   two is the source line of the failing unit (ADR 0048); N is derived from [defer_prelude] rather
+   than written out, so growing the fixture does not break this. *)
 let t_defer_not_evaluated () =
+  let n = 1 + List.length (String.split_on_char '\n' defer_prelude) - 1 in
   Alcotest.check_raises "a strict slot derefs (and fails) where a deferred one does not"
-    (RunError "UNDEFINED_KEY: undefined key in top-level")
+    (RunError (Printf.sprintf "UNDEFINED_KEY: undefined key (line %d) in top-level" n))
     (fun () -> run_defer "eagerly UNDEFINED_KEY")
 
 (* An explicit inline `_macro … _end` passes through a deferred slot untouched (no double wrap),
@@ -1086,11 +1089,62 @@ let t_error_context_chain () =
   let count_macros =
     String.split_on_char '#' msg |> List.length |> fun n -> n - 1
   in
+  (* line 3 is `_exec OUTER` — the top-level unit that failed, not the line inside INNER's body:
+     a lazily-parsed body reports its activation site (ADR 0048). *)
   Alcotest.(check bool) "keeps the original message" true
-    (String.length msg > 0 && String.starts_with ~prefix:"MISSING: undefined key in " msg);
+    (String.length msg > 0
+     && String.starts_with ~prefix:"MISSING: undefined key (line 3) in " msg);
   Alcotest.(check int) "both activation frames are named" 2 count_macros;
   Alcotest.(check bool) "top level is the outermost link" true
-    (String.ends_with ~suffix:"<- top-level" msg)
+    (String.ends_with ~suffix:"<- top-level" msg);
+  (* ADR 0050: each link also names the line its body was WRITTEN on — INNER on line 1, OUTER on
+     line 2, innermost first. The ids stay unasserted (allocation order), the lines do not. *)
+  Alcotest.(check bool) "each macro names its definition line" true
+    (String.length msg > 0
+     && (let has s =
+           let n = String.length msg and k = String.length s in
+           let rec go i = i + k <= n && (String.sub msg i k = s || go (i + 1)) in
+           go 0
+         in
+         has "(line 1) <- " && has "(line 2) <- top-level"))
+
+(* ADR 0048/0049: a ParseError names the offending token and the line the token was lexed on —
+   which for a lazily-parsed macro body is the line INSIDE the body (3), not the activation site
+   (6). Without the note, that line looks like it contradicts the unit the caller sees. *)
+let t_parse_error_points_into_lazy_body () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let src =
+    String.concat "\n"
+      [ "BAD = _macro"; "  _store a 1"; "  _notacoreop a"; "  a"; "_end"; "_exec BAD"; "" ]
+  in
+  let msg =
+    try Eval.run_toplevel (Lex.tokenize src); "no error was raised" with ParseError m -> m
+  in
+  Alcotest.(check string) "names the token, its true line, and the lazy parse"
+    "trailing token \"a\" (line 3) after expression unit \
+     — in a macro body, parsed here on first activation"
+    msg
+
+(* The unit-level line is a *fallback*: it is appended only when the message carries no better
+   position of its own, so a token-precise error never gains a second, coarser one. *)
+let t_error_line_not_doubled () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Grammar.current := Grammar.empty;
+  let msg =
+    try Eval.run_toplevel (Lex.tokenize "_store a 1\na b c\n"); "" with ParseError m -> m
+  in
+  let count_lines =
+    let n = String.length msg and p = "(line " in
+    let k = String.length p in
+    let rec cnt i acc =
+      if i + k > n then acc else cnt (i + 1) (if String.sub msg i k = p then acc + 1 else acc)
+    in
+    cnt 0 0
+  in
+  Alcotest.(check int) "exactly one position in the message" 1 count_lines
 
 (* _exec on a Nil-valued key is a no-op (ADR 0015): no error, execution continues. This is what
    lets a single if-rule `_exec` an absent (_opt → Nil) else-branch unconditionally. *)
@@ -1168,12 +1222,12 @@ let quote_suite =
   ]
 
 (* --- the real prelude: string literals and `/* … */` are RULES ---------------
-   Everything above runs on a mini prelude; these two run on prelude/prelude.txt itself,
+   Everything above runs on a mini prelude; these two run on prelude/prelude.prs itself,
    because the claim under test is about that file — the quote and comment delimiters reach
    the language entirely through `_quote`, with no interpreter support at all. *)
 
 let real_prelude =
-  let ic = open_in_bin "../prelude/prelude.txt" in
+  let ic = open_in_bin "../prelude/prelude.prs" in
   let s = really_input_string ic (in_channel_length ic) in
   close_in ic; s
 
@@ -1277,6 +1331,9 @@ let eval_suite =
   ; Alcotest.test_case "inline macro cap is parse-time, not build-time" `Quick t_inline_cap_is_parse_time
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
   ; Alcotest.test_case "RunError names the frame chain" `Quick t_error_context_chain
+  ; Alcotest.test_case "ParseError points into a lazy macro body" `Quick
+      t_parse_error_points_into_lazy_body
+  ; Alcotest.test_case "error carries exactly one position" `Quick t_error_line_not_doubled
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith

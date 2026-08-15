@@ -265,7 +265,11 @@ let build_one ~(cap : grammar) (toks : tok list) : value =
   let st = { toks = Array.of_list toks; pos = 0; cap } in
   let v = build st in
   skip_nl st;
-  if st.pos <> Array.length st.toks then raise (BuildError "trailing tokens after inline meta value");
+  if st.pos <> Array.length st.toks then
+    raise
+      (BuildError
+         (Printf.sprintf "trailing token %s after inline meta value"
+            (describe_tok st.toks.(st.pos))));
   v
 
 (* Evaluate one UMeta unit's tokens: perform its side effect (bind / install), return its value
