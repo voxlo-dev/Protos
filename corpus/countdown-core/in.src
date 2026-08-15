@@ -1,7 +1,7 @@
 _store n 5
 _store m 0
 _sub m 6
-_whilelz m _macro
+_whileneg m _macro
     _print n
     _sub n 1
     _add m 1

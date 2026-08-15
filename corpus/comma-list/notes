@@ -1,3 +1,3 @@
-Komma als optionaler Trenner (_opt _t , _end innerhalb _rep) — same VList-Bau wie das
+Komma als optionaler Trenner (_opt _word , _end innerhalb _rep) — same VList-Bau wie das
 space-getrennte list-literal, nur mit Komma-Zucker. `[ 7 , 8 , ]` zeigt: trailing comma ok;
 `[ ]` -> leere Liste. Erganzt list-literal (space-getrennt) um die Komma-Form (ADR: siehe decisions.md).

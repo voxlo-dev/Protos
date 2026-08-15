@@ -3,7 +3,7 @@
 // weg. Der Abzug ist der Trenner, der die Delimiter erst zu eigenen Tokens macht.
 _type STR string
 STR_M = _macro _end
-_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
 // innerer Doppel-Space bleibt erhalten: "a  b", Laenge 4
 " a  b "

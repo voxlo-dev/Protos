@@ -1,4 +1,4 @@
-Ausdrucks-Block `{ e }` als Makro-Literal: ein `_ntdefer`-Slot (ADR 0019) bindet die Slice als
+Ausdrucks-Block `{ e }` als Makro-Literal: ein `_binddefer`-Slot (ADR 0019) bindet die Slice als
 Makro, BLOCKLIT_M reduziert zu genau diesem Makro (analog IDENT_M fuer Klammern). Beweist drei
 Dinge: der Block ist ein speicherbarer Wert (x haelt macro#N), er ist mehrfach aktivierbar
 (0, dann 1 — post-inc gibt den alten Wert), und der loosest floor aus ADR 0020 laesst prec-0

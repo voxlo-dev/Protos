@@ -6,16 +6,16 @@ open Types
 
 (* --- token classification (fixed, lexical) --------------------------------- *)
 
-(* Core-op arity for self-segmentation (§3.1). The meta heads (_macro/_pattern/_expr/
-   _exprright/_t/_nt) are not here — a unit with such a head runs to end-of-line (or is a
+(* Core-op arity for self-segmentation (§3.1). The meta heads (_macro/_pattern/_rule/
+   _ruleright/_word/_bind) are not here — a unit with such a head runs to end-of-line (or is a
    balanced block). The loop ops are arity-2 like the branches they replaced; their second
    operand is usually an inline `_macro … _end`, which [consume_arg] skips as a block. *)
 let core_arity = function
   | "_store" -> Some 2
-  | "_delete" -> Some 1
+  | "_del" -> Some 1
   | "_add" | "_sub" | "_mul" | "_div" | "_mod"
   | "_and" | "_or" | "_xor"
-  | "_whilenz" | "_whilelz" -> Some 2
+  | "_whilenot0" | "_whileneg" -> Some 2
   | "_exec" | "_print" | "_input" | "_len" -> Some 1
   | "_nth" | "_append" | "_read" | "_write" -> Some 2
   | "_setnth" -> Some 3
@@ -24,7 +24,7 @@ let core_arity = function
 (* Operand keywords that grab exactly one following token as part of a single argument.
    `_float`/`_int` are coercions, not units (ADR 0042): they only ever appear here. *)
 let is_operand_kw = function
-  | "_get" | "_nt" | "_t" | "_float" | "_int" -> true
+  | "_get" | "_bind" | "_word" | "_float" | "_int" -> true
   | _ -> false
 
 (* Heads that open an _end-balanced block (§1.4). *)

@@ -1,5 +1,5 @@
 // Iteration ist eine PRELUDE-Regel, kein Opcode: `for … in … do` ist eine
-// Zaehlschleife aus `_whilenz` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
+// Zaehlschleife aus `_whilenot0` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
 // fuer `if`). Der Kern bleibt bei 21 Instruktionen.
 
 // `[ … ]` IST ein Ausdruck mit einem Wert (LIST_M reduziert zu LIST, wie IDENT_M zu ACC),

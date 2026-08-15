@@ -152,7 +152,7 @@ and trim_one s =
   let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
   String.sub s i (j - i)
 
-(* `_ntdefer` (§4.5): the slot was parsed normally — so precedence, not a raw token scan, decided
+(* `_binddefer` (§4.5): the slot was parsed normally — so precedence, not a raw token scan, decided
    its extent — but the resulting node is discarded and the consumed slice [start, st.pos) is
    re-wrapped as an inline `_macro … _end`. The existing NBuild machinery then builds it once
    (memoised, §7c) and the rule macro `_exec`s it when and as often as it likes. An explicit
@@ -245,17 +245,17 @@ let parse_expr (g : grammar) (u : tok array) : node =
 (* --- unit dispatch (§4.1) -------------------------------------------------- *)
 
 let opcode_of = function
-  | "_store" -> Store | "_delete" -> Delete
+  | "_store" -> Store | "_del" -> Delete
   | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
   | "_and" -> And | "_or" -> Or | "_xor" -> Xor
-  | "_whilenz" -> Whilenz | "_whilelz" -> Whilelz
+  | "_whilenot0" -> Whilenz | "_whileneg" -> Whilelz
   | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
   | "_read" -> Read | "_write" -> Write
   | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
   | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
 
 let is_meta_head = function
-  | "_macro" | "_pattern" | "_t" | "_nt" | "_expr" | "_exprright" | "_type" -> true
+  | "_macro" | "_pattern" | "_word" | "_bind" | "_rule" | "_ruleright" | "_type" -> true
   | _ -> false
 
 let has_meta_block (u : tok array) =
@@ -315,7 +315,7 @@ let parse_core (g : grammar) (u : tok array) : coreop =
   { op; args = List.rev !args }
 
 (* Dispatch one segmented unit (ADR 0011). Route to UMeta only where eval_build genuinely owns the
-   unit: a meta head; a `_store`/`_delete` carrying a meta block (a UCore arg can't hold a macro);
+   unit: a meta head; a `_store`/`_del` carrying a meta block (a UCore arg can't hold a macro);
    or the bootstrap `KEY = <meta-block>` while `=` is not yet a grammar rule. Everything else —
    including an expression whose operand is an inline `_macro`/`_pattern` — goes to the Pratt
    parser, which emits an NBuild for that operand. Predicate order is load-bearing. *)
@@ -323,7 +323,7 @@ let parse_unit (g : grammar) (u : tok array) : unit_parse =
   if Array.length u = 0 then raise (ParseError "empty unit");
   match u.(0).k with
   | TWord w when is_meta_head w -> UMeta (Array.to_list u)
-  | TWord ("_store" | "_delete") when has_meta_block u -> UMeta (Array.to_list u)
+  | TWord ("_store" | "_del") when has_meta_block u -> UMeta (Array.to_list u)
   | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)
   | TWord w when Lex.core_arity w <> None -> UCore (parse_core g u)
   | _ -> UExpr (parse_expr g u)

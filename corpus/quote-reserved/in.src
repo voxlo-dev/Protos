@@ -5,7 +5,7 @@
 // ueber das Zeilenende hinaus und verschluckt den Rest der Datei.
 _type STR string
 STR_M = _macro _end
-_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
 " _end "
 _store S STR

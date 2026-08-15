@@ -3,7 +3,7 @@
 // Terminal, das diese Regel selbst mitbringt. Der Slot-Key muss `string` sein.
 _type STR string
 STR_M = _macro _end
-_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
 " Hallo "
 _store S STR

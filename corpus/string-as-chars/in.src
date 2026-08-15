@@ -3,7 +3,7 @@
 // String entsteht aus Codepoints. Genau das ist hier der Punkt.
 _type CHARS string
 CHARS_M = _macro _end
-_expr 90 _pattern _t chars[ _rep _ntcollect CHARS _end _t ] _end CHARS_M
+_rule 90 _pattern _word chars[ _rep _bindcollect CHARS _end _word ] _end CHARS_M
 
 chars[ 72 97 108 108 111 ]
 _store S CHARS

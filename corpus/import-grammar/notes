@@ -1,6 +1,6 @@
 P5-Akzeptanz fuer ADR 0053: `_exec` auf einem String treibt ihn live, Unit fuer Unit
 parsen-dann-auswerten — nicht als Makro-Rumpf aktiviert. `lib.prs` installiert die Infix-Regel
-`#` per `_expr` und benutzt sie danach, in einer SPAETEREN Unit derselben Datei, selbst
+`#` per `_rule` und benutzt sie danach, in einer SPAETEREN Unit derselben Datei, selbst
 (LIBSUM = 7). Das ist die Haelfte, die ueber `ensure_body` (Makro-Rumpf, unter dem beim ersten
 Aktivieren eingefrorenen `cap`, ADR 0031) unmoeglich waere.
 

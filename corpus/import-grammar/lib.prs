@@ -5,7 +5,7 @@
 _type LACC value
 _type LOP value
 HASH_M = _macro _add LACC LOP _end
-_expr 60 _pattern _nt LACC _t # _nt LOP _end HASH_M
+_rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M
 
 3 # 4
 _store LIBSUM LACC

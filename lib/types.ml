@@ -80,12 +80,12 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_t/_nt/_expr/_exprright/_type) are not
+(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_word/_bind/_rule/_ruleright/_type) are not
    opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The arithmetic ops
    promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
    float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
    [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
-   (decisions 0024–0027): `_whilenz <key> <macro>` activates the macro while key <> 0.
+   (decisions 0024–0027): `_whilenot0 <key> <macro>` activates the macro while key <> 0.
    [Read]/[Write] (ADR 0051) move a whole file to/from a string — no handles, no streams;
    [Read] used to be the stdin op, renamed to [Input] in P3 and reused here for files. *)
 type opcode =
@@ -104,7 +104,7 @@ type value =
   | Nil
   | Val of num                       (* active: _get, key atoms (§4.4) *)
   | Key of string
-  (* no [Term]: `_t foo` yields the string "foo" (ADR 0056). A name IS expressible since
+  (* no [Term]: `_word foo` yields the string "foo" (ADR 0056). A name IS expressible since
      ADR 0039, so a constructor whose whole content is a name carries nothing extra. The
      pattern element [PTerm] stays — a pattern body is read by Build's meta cursor, which
      never runs the grammar, so a bare "foo" there is not an option (ADR 0041). *)
@@ -125,7 +125,7 @@ and macro = {
   mutable parse : body option;       (* lazy body parse (§5), cache lives IN the value *)
 }
 
-(* [collect]: dead field, v4. [defer] (`_ntdefer`, §4.5): the slot is parsed normally — precedence
+(* [collect]: dead field, v4. [defer] (`_binddefer`, §4.5): the slot is parsed normally — precedence
    still decides its extent — but the consumed token slice is re-wrapped as an inline
    `_macro … _end` instead of being evaluated, so the rule macro decides *if* and *how often* it
    runs (short-circuit, loop conditions). A deferred slot therefore always has typ = TMacro. *)
@@ -163,7 +163,7 @@ and node =
 
 (* A rule's match result per slot (§6.3): variable-arity, so a plain node list no longer fits.
    [BVal] = a normal / present-_opt slot; [BNil] = an absent _opt slot → binds Nil (no eval);
-   [BCollect] = an _ntcollect slot → binds a VList of the coerced element nodes (P3). *)
+   [BCollect] = an _bindcollect slot → binds a VList of the coerced element nodes (P3). *)
 and binding =
   | BVal of slot * node
   | BNil of slot
@@ -177,7 +177,7 @@ and unit_parse =
 and coreop = { op : opcode; args : arg list }
 
 (* [AMacro] is an inline `_macro … _end` in core-operand position — needed by the loop ops,
-   whose body is written inline (`_whilenz K _macro … _end`). Built once and memoised, exactly
+   whose body is written inline (`_whilenot0 K _macro … _end`). Built once and memoised, exactly
    like [NBuild] in expression position (ADR 0010): a loop body must keep a stable identity
    across iterations instead of allocating a fresh body_id each time. Carries its parse-time
    grammar for the same reason as [NBuild] (ADR 0031). *)

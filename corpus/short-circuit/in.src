@@ -1,5 +1,5 @@
 // and/or werten den rechten Operanden nur aus, wenn das Ergebnis noch offen ist
-// (_ntdefer, ADR 0019). BUMP ist der beobachtbare Seiteneffekt: z wird hochgezaehlt.
+// (_binddefer, ADR 0019). BUMP ist der beobachtbare Seiteneffekt: z wird hochgezaehlt.
 z = 0
 BUMP = _macro z ++ _end
 

@@ -1,7 +1,7 @@
 Herkunft: Spec 2 (`artefacts/sequences-types/spec_quote-prelude.md`, §2), Paket 2 — der erste
 Fall, in dem ein String NICHT aus Codepoints zusammengesetzt wird (vgl. corpus/string-as-chars).
 
-Festgenagelt wird: `_quote _t " _nt STR _t " _end` ist eine gewoehnliche nud-Regel, deren Head
+Festgenagelt wird: `_quote _word " _bind STR _word " _end` ist eine gewoehnliche nud-Regel, deren Head
 das oeffnende Terminal ist. Das Ergebnis ist ein `TSeq TChar` wie jedes andere — `_len`,
 `_nth`, `_append` gelten unveraendert, `_nth … 0` liefert 72 (den Codepoint H), nicht "H", und
 die Wertsemantik gilt genauso (S bleibt nach `_append` unveraendert).

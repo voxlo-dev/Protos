@@ -1,7 +1,7 @@
-(* eval_build, _macro-Identitaeten, _expr — spec-interpreter1.md §7.
+(* eval_build, _macro-Identitaeten, _rule — spec-interpreter1.md §7.
    The meta layer: a small recursive-descent evaluator over the bootstrap sub-language. It
-   builds first-class meta values (_macro/_pattern/_t/_nt), handles the binding forms
-   (`_store KEY V`, `KEY = V`) and installs grammar rules (`_expr`/`_exprright`). Lookups go
+   builds first-class meta values (_macro/_pattern/_word/_bind), handles the binding forms
+   (`_store KEY V`, `KEY = V`) and installs grammar rules (`_rule`/`_ruleright`). Lookups go
    against the one dict (no B/D split, §7a). This module also owns the global program state that
    §12 leaves no other home for: the dict [mem] and the body-id counter (§12 keeps [current] in
    grammar.ml). *)
@@ -22,22 +22,22 @@ let types : (string, ttag) Hashtbl.t = Hashtbl.create 64
 (* clear program state (dict + type registry + body-id counter) — fresh run / test isolation *)
 let reset () = Hashtbl.reset mem; Hashtbl.reset types; next_body_id := 1
 
-(* `_nt k` takes the slot type from k's declaration, not from whatever k happens to hold
+(* `_bind k` takes the slot type from k's declaration, not from whatever k happens to hold
    (ADR 0040). The old dict snapshot is why the prelude had to preload slot keys with dummies. *)
 let declared k =
   match Hashtbl.find_opt types k with
   | Some t -> t
-  | None -> raise (BuildError (Printf.sprintf "_nt %s: no _type declaration for this key" k))
+  | None -> raise (BuildError (Printf.sprintf "_bind %s: no _type declaration for this key" k))
 
 let nt_slot k = { typ = declared k; dst = k; collect = false; defer = false }
 
-(* An `_ntcollect` slot coerces per *element*, so its declared type must be a sequence and the
+(* An `_bindcollect` slot coerces per *element*, so its declared type must be a sequence and the
    slot carries the element type; the dst ends up holding the whole sequence. *)
 let collect_slot k =
   match declared k with
   | TSeq et -> { typ = et; dst = k; collect = true; defer = false }
   | TNil | TValue | TKey | TMacro | TPattern | TNT | TChar ->
-      raise (BuildError (Printf.sprintf "_ntcollect %s: declared type is not a sequence" k))
+      raise (BuildError (Printf.sprintf "_bindcollect %s: declared type is not a sequence" k))
 
 (* --- cursor over a meta token stream --------------------------------------- *)
 
@@ -104,8 +104,8 @@ let rec build st : value =
   | Some (TWord "_macro") -> build_macro st
   | Some (TWord "_pattern") -> Pat (build_pattern st)
   (* value position: a terminal IS its name, i.e. a string (ADR 0056) *)
-  | Some (TWord "_t") -> badv st; seq_of_string (read_name st)
-  | Some (TWord "_nt") -> badv st; NT (nt_slot (read_name st))
+  | Some (TWord "_word") -> badv st; seq_of_string (read_name st)
+  | Some (TWord "_bind") -> badv st; NT (nt_slot (read_name st))
   | Some (TWord "_get") ->
       (* value position ⇒ two derefs, mem[mem[X]] (§1.4) *)
       badv st;
@@ -145,29 +145,29 @@ and build_pattern st =
   badv st (* past _pattern *);
   read_pelems st ~in_rep:false ~top:true
 
-(* `_quote _t <open> _nt <key> _t <close> _end` (ADR 0044). The shape is read literally — any
+(* `_quote _word <open> _bind <key> _word <close> _end` (ADR 0044). The shape is read literally — any
    deviation is a BuildError, so [PQuote]'s triple can never be built from something else. The
    key must be `string`-declared: the slot always binds a [TSeq TChar] literal, and checking it
    here is what lets [Parse] skip the bind guard entirely. *)
 and read_quote st =
   badv st (* past _quote *);
-  expect st "_t";
+  expect st "_word";
   let opening = read_name st in
-  expect st "_nt";
+  expect st "_bind";
   let key = read_name st in
   (match declared key with
    | TSeq TChar -> ()
    | TNil | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
        raise (BuildError (Printf.sprintf "_quote %s: the slot key must be declared string" key)));
-  expect st "_t";
+  expect st "_word";
   let closing = read_name st in
   expect st "_end";
   PQuote (opening, { typ = TSeq TChar; dst = key; collect = false; defer = false }, closing)
 
 (* Read a pelem sequence up to its `_end`. `_opt`/`_rep` are `_end`-closed sub-patterns, read by
    recursion (each consumes its own `_end`), analogous to `_pattern … _end` — keeping `[`/`]`
-   free as surface terminals. Gating (§ spec, LL(1)): `_opt` must be terminal-led; `_ntcollect`
-   only inside `_rep`; a plain `_nt` (like `_ntdefer`) not inside `_rep`. [top] is false inside an
+   free as surface terminals. Gating (§ spec, LL(1)): `_opt` must be terminal-led; `_bindcollect`
+   only inside `_rep`; a plain `_bind` (like `_binddefer`) not inside `_rep`. [top] is false inside an
    `_opt`/`_rep` sub-pattern — `_quote` is barred there (v1). *)
 and read_pelems st ~in_rep ~top =
   let pels = ref [] and stop = ref false in
@@ -175,20 +175,20 @@ and read_pelems st ~in_rep ~top =
     skip_nl st;
     match bpeek st with
     | Some (TWord "_end") -> badv st; stop := true
-    | Some (TWord "_t") -> badv st; pels := PTerm (read_name st) :: !pels
-    | Some (TWord "_nt") ->
+    | Some (TWord "_word") -> badv st; pels := PTerm (read_name st) :: !pels
+    | Some (TWord "_bind") ->
         badv st;
-        if in_rep then raise (BuildError "a plain _nt inside _rep must be _ntcollect");
+        if in_rep then raise (BuildError "a plain _bind inside _rep must be _bindcollect");
         pels := PSlot (nt_slot (read_name st)) :: !pels
-    | Some (TWord "_ntdefer") ->
+    | Some (TWord "_binddefer") ->
         badv st;
-        if in_rep then raise (BuildError "_ntdefer inside _rep is out of scope");
+        if in_rep then raise (BuildError "_binddefer inside _rep is out of scope");
         (* a deferred slot always binds a synthesised macro, so its type is TMacro regardless of
            the key's current dict type; [nt_slot] still enforces "preload the key" (§7b) *)
         pels := PSlot { (nt_slot (read_name st)) with typ = TMacro; defer = true } :: !pels
-    | Some (TWord "_ntcollect") ->
+    | Some (TWord "_bindcollect") ->
         badv st;
-        if not in_rep then raise (BuildError "_ntcollect is only valid inside a _rep block");
+        if not in_rep then raise (BuildError "_bindcollect is only valid inside a _rep block");
         pels := PSlot (collect_slot (read_name st)) :: !pels
     | Some (TWord "_quote") ->
         (* v1: no nesting — walk_opt expects a PTerm-led sub-pattern and walk_rep a flat body *)
@@ -211,7 +211,7 @@ and read_pelems st ~in_rep ~top =
         let sub = read_pelems st ~in_rep:true ~top:false in
         (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress *)
         if not (List.exists (function PSlot _ -> true | _ -> false) sub) then
-          raise (BuildError "_rep body must contain at least one _ntcollect slot");
+          raise (BuildError "_rep body must contain at least one _bindcollect slot");
         pels := PRep sub :: !pels
     | Some _ -> raise (BuildError "unexpected token in _pattern")
     | None -> raise (BuildError "unterminated _pattern/_opt/_rep (missing _end)")
@@ -228,19 +228,19 @@ and check_rep_stops = function
   | _ :: rest -> check_rep_stops rest
   | [] -> ()
 
-(* `_expr <prec> _pattern … _end <macro>`: resolve the macro argument NOW (snapshot into the
+(* `_rule <prec> _pattern … _end <macro>`: resolve the macro argument NOW (snapshot into the
    rule, §3.2), derive nud/led + head from pattern[0], and install (§7). *)
 and install_rule st ~right =
-  badv st (* past _expr/_exprright *);
+  badv st (* past _rule/_ruleright *);
   let prec = read_int st in
   let pattern =
     skip_nl st;
     match bpeek st with
     | Some (TWord "_pattern") -> build_pattern st
-    | _ -> raise (BuildError "_expr expects a _pattern")
+    | _ -> raise (BuildError "_rule expects a _pattern")
   in
   let macro_val = build st in
-  (match macro_val with Macro _ -> () | _ -> raise (BuildError "_expr argument is not a macro"));
+  (match macro_val with Macro _ -> () | _ -> raise (BuildError "_rule argument is not a macro"));
   let role, head =
     match pattern with
     | PTerm t :: _ -> (Nud, t)
@@ -251,7 +251,7 @@ and install_rule st ~right =
     | PSlot s :: PTerm t :: _ ->
         (* a led rule's lead slot is already parsed by [led_loop] before the rule is even known,
            so its token extent is unrecoverable — it cannot be deferred *)
-        if s.defer then raise (BuildError "a led rule's leading slot cannot be _ntdefer");
+        if s.defer then raise (BuildError "a led rule's leading slot cannot be _binddefer");
         (Led, t)
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
@@ -282,13 +282,13 @@ let eval_build (toks : tok list) : value =
   | None -> raise (BuildError "empty meta unit")
   | Some (TWord "_store") ->
       badv st; let k = read_name st in let v = build st in Hashtbl.replace mem k v; Nil
-  | Some (TWord "_delete") -> badv st; let k = read_name st in Hashtbl.remove mem k; Nil
+  | Some (TWord "_del") -> badv st; let k = read_name st in Hashtbl.remove mem k; Nil
   | Some (TWord "_type") ->
       (* declaration only — no dict write: a type is not program state (§1.1) *)
       badv st; let k = read_name st in declare_type k (read_type st); Nil
-  | Some (TWord "_expr") -> install_rule st ~right:false; Nil
-  | Some (TWord "_exprright") -> install_rule st ~right:true; Nil
-  | Some (TWord ("_macro" | "_pattern" | "_t" | "_nt" | "_get")) -> build st
+  | Some (TWord "_rule") -> install_rule st ~right:false; Nil
+  | Some (TWord "_ruleright") -> install_rule st ~right:true; Nil
+  | Some (TWord ("_macro" | "_pattern" | "_word" | "_bind" | "_get")) -> build st
   | Some (TNum _) -> build st
   | Some (TWord _) ->
       (* KEY = VALUE binding form *)

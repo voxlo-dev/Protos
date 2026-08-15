@@ -1,4 +1,4 @@
-Short-circuit fuer and/or ueber `_ntdefer OPD` (ADR 0019): der rechte Operand wird als
+Short-circuit fuer and/or ueber `_binddefer OPD` (ADR 0019): der rechte Operand wird als
 synthetisches Inline-Makro gebunden statt ausgewertet; AND_M/OR_M exect ihn nur im offenen
 Fall. Beobachtbar am Seiteneffekt-Zaehler z (0,1,1,2) und daran, dass `p and q and r` mit
 ungebundenem r durchlaeuft — strikt ausgewertet waere das ein RunError. t2..t4 zeigen, dass

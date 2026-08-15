@@ -1,6 +1,6 @@
 _store N 4
 COUNT_M = _macro
-    _whilenz N _macro
+    _whilenot0 N _macro
         _sub N 1
         _print N
         _exec COUNT_M

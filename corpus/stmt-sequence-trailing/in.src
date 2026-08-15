@@ -1,5 +1,5 @@
 // `;` ist Trenner, NICHT Terminator — ein abschliessendes `;` ist ein ParseError.
-// Die Regel ist infix (`_nt STMT _t ; _nt STMTREST`), der rechte Operand also
+// Die Regel ist infix (`_bind STMT _word ; _bind STMTREST`), der rechte Operand also
 // Pflicht. Ein optionaler rechter Slot ginge nur mit `_opt`, und eine led-Regel
 // verlangt direkt nach dem Lead-Slot ein Terminal (PSlot :: PTerm), kein _opt.
 // Bewusst offen gelassen — siehe decisions.md 0021.

@@ -3,7 +3,7 @@ Prelude-Schicht ueber `_quote`. Anders als corpus/quote-literal installiert dies
 eigene Regel: er traegt `+prelude` und benutzt, was die Prelude mitbringt.
 
 Festgenagelt wird der Payoff von AD-8: `"` und `/* … */` sind Grammatik, kein
-Interpreter-Wissen. Beide Regeln sind derselbe Bau (`_quote _t <open> _nt KEY _t <close>`),
+Interpreter-Wissen. Beide Regeln sind derselbe Bau (`_quote _word <open> _bind KEY _word <close>`),
 sie unterscheiden sich nur im Makro — `STR_M` reduziert zum Slot, der Kommentar nimmt `nop`
 und wirft ihn weg. Ein Kommentar ist damit ein AUSDRUCK: er steht als eigene Unit (druckt
 nichts) oder als Operand (`k = /* … */` bindet nil), nicht als beliebiger Text mitten in der

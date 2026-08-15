@@ -5,7 +5,7 @@ Festgenagelt wird das Akzeptanzkriterium "ein Korpus-Fall summiert eine Liste pe
 vor allem die Behauptung dahinter: `for` fuegt dem Kern KEINEN Opcode hinzu. Der Beweis steht
 in out.dict — es taucht genau ein neues Makro (FOR_M) und eine neue Regel auf, sonst nichts;
 die Instruktionsliste ist unveraendert. Mechanik: `_len ITREM` schreibt die Laenge in seinen
-ersten Operanden zurueck (§6.1), ITREM ist damit zugleich Zaehler und `_whilenz`-Bedingung.
+ersten Operanden zurueck (§6.1), ITREM ist damit zugleich Zaehler und `_whilenot0`-Bedingung.
 
 Seit dem LIST_M-Fix haelt der Fall zusaetzlich fest, dass `[ … ]` ein Ausdruck MIT Wert ist:
 `L = [ 10 20 30 40 ]` bindet direkt, und `for w in [ 1 2 3 ] do …` iteriert ohne Zwischen-Key.

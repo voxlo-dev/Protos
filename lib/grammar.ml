@@ -7,7 +7,7 @@ open Types
 
 let empty : grammar = { v = 0; nud = StrMap.empty; led = StrMap.empty }
 
-(* The interpreter's current grammar (§2). `_expr`/`_exprright` bump it via [install]; macro
+(* The interpreter's current grammar (§2). `_rule`/`_ruleright` bump it via [install]; macro
    values capture a snapshot of it at definition time; top-level units parse against it live. *)
 let current : grammar ref = ref empty
 
@@ -32,9 +32,9 @@ let find_led (g : grammar) (head : string) : rule list =
 (* The loosest possible [min_prec]: strictly below every installable rule precedence, so *every*
    led rule folds. Rule precedences are non-negative by construction — [Build.read_int] only
    accepts a [TNum (Int _)], and the tokenizer classifies a chunk as a number only when it starts
-   with a digit (a sign is a separate token, konzept §1.3), so `_expr -1 …` cannot even lex.
+   with a digit (a sign is a separate token, konzept §1.3), so `_rule -1 …` cannot even lex.
    −1 is therefore already below all of them, and it is a real min_prec value in use: an
-   `_exprright 0` rule (ASSIGN_M) parses its trailing slot at prec−1 = −1. Kept as an ordinary
+   `_ruleright 0` rule (ASSIGN_M) parses its trailing slot at prec−1 = −1. Kept as an ordinary
    int rather than [min_int] so the value stays reasonable to print and to do arithmetic on. *)
 let loosest = -1
 

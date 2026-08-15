@@ -285,7 +285,7 @@ and eval_unit = function
   | UExpr (NKey k) -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
   | UExpr node -> eval_node node
 
-(* `_whilenz K M` / `_whilelz K M`: re-test the condition key before every iteration and run one
+(* `_whilenot0 K M` / `_whileneg K M`: re-test the condition key before every iteration and run one
    full macro activation per iteration — the same path as `_exec`, so the depth limit and the
    result-register semantics are unchanged. `break` is writing K from inside the body (ADR 0024).
    The instruction itself yields Nil. *)
@@ -320,7 +320,7 @@ and write_file path s =
 and eval_core c =
   match c.op with
   | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
-  | Delete -> (match c.args with [ t ] -> Hashtbl.remove mem (arg_target t); Nil | _ -> raise (RunError "_delete needs a target"))
+  | Delete -> (match c.args with [ t ] -> Hashtbl.remove mem (arg_target t); Nil | _ -> raise (RunError "_del needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
   | Len | Nth | Setnth | Append -> seq_op c.op c.args
   | Whilenz -> do_while num_is_nonzero c.args

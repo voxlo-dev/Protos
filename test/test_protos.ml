@@ -109,8 +109,8 @@ let t_multiline_macro_keeps_tnl () =
     (toks_str u.(0))
 
 let t_expr_rule_one_unit () =
-  let u = units_of "_expr 90 _pattern _t ( _nt ACC _t ) _end IDENT_M" in
-  Alcotest.(check int) "_expr line is one unit" 1 (Array.length u);
+  let u = units_of "_rule 90 _pattern _word ( _bind ACC _word ) _end IDENT_M" in
+  Alcotest.(check int) "_rule line is one unit" 1 (Array.length u);
   Alcotest.(check int) "including its balanced _pattern block and trailing macro name" 11
     (Array.length u.(0))
 
@@ -118,22 +118,40 @@ let t_two_core_units_one_line () =
   let u = units_of "_add ACC OP _sub ACC OP" in
   Alcotest.(check int) "two core units on one line" 2 (Array.length u)
 
-(* _whilenz/_whilelz are arity-2 like the branches they replaced (decisions 0024-0027); their
+(* _whilenot0/_whileneg are arity-2 like the branches they replaced (decisions 0024-0027); their
    second operand is usually an inline `_macro … _end`, which segmentation must skip as a
    balanced block, exactly like a core op's macro-block argument. *)
 let t_loop_core_arity () =
-  let u = units_of "_whilenz K _macro _sub K 1 _end" in
+  let u = units_of "_whilenot0 K _macro _sub K 1 _end" in
   Alcotest.(check int) "one unit" 1 (Array.length u);
   Alcotest.(check int) "spans the whole inline macro block" 7 (Array.length u.(0))
 
 let t_loop_key_operand () =
-  let u = units_of "_whilelz K M" in
+  let u = units_of "_whileneg K M" in
   Alcotest.(check int) "one unit" 1 (Array.length u);
   Alcotest.(check (list string)) "key-operand form (no inline block)"
-    [ "_whilelz"; "K"; "M" ] (toks_str u.(0))
+    [ "_whileneg"; "K"; "M" ] (toks_str u.(0))
+
+(* ADR 0055: `_whilenot0` is the first core name carrying a digit. Classification reads the FIRST
+   character of a chunk (konzept §1.3) and that is `_`, so the digit never reaches the number
+   path — this test is the standing answer to "does that lex?". *)
+let t_digit_in_a_core_name () =
+  Alcotest.(check (list string)) "a digit inside a core name is part of the word"
+    [ "_whilenot0" ] (toks_str (units_of "_whilenot0 K M").(0) |> List.filteri (fun i _ -> i = 0))
+
+(* The old names are gone, not aliased: nothing answers to them any more. *)
+let t_old_names_are_not_core_ops () =
+  List.iter
+    (fun w -> Alcotest.(check bool) (w ^ " has no arity") true (Lex.core_arity w = None))
+    [ "_delete"; "_whilenz"; "_whilelz" ];
+  List.iter
+    (fun w -> Alcotest.(check bool) (w ^ " is not an operand keyword") false (Lex.is_operand_kw w))
+    [ "_nt"; "_t" ]
 
 let lex_suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
+  ; Alcotest.test_case "a core name may contain a digit" `Quick t_digit_in_a_core_name
+  ; Alcotest.test_case "the old core names are gone" `Quick t_old_names_are_not_core_ops
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
   ; Alcotest.test_case "comment stripped" `Quick t_comment_stripped
   ; Alcotest.test_case "bad number" `Quick t_bad_number
@@ -150,8 +168,8 @@ let lex_suite =
   ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
   ; Alcotest.test_case "two core units one line" `Quick t_two_core_units_one_line
-  ; Alcotest.test_case "_whilenz/_whilelz core arity (inline macro block)" `Quick t_loop_core_arity
-  ; Alcotest.test_case "_whilenz/_whilelz core arity (key operand)" `Quick t_loop_key_operand
+  ; Alcotest.test_case "_whilenot0/_whileneg core arity (inline macro block)" `Quick t_loop_core_arity
+  ; Alcotest.test_case "_whilenot0/_whileneg core arity (key operand)" `Quick t_loop_key_operand
   ]
 
 (* --- grammar: install, lookup, slot precedence ----------------------------- *)
@@ -276,10 +294,10 @@ let t_inline_guard () =
 
 (* dispatch *)
 let op_str = function
-  | Store -> "_store" | Delete -> "_delete" | Add -> "_add"
+  | Store -> "_store" | Delete -> "_del" | Add -> "_add"
   | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Whilenz -> "_whilenz" | Whilelz -> "_whilelz" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
 
@@ -302,14 +320,14 @@ let du s = ustr (Parse.parse_unit g_test (Lex.tokenize s))
 let t_dispatch_core () =
   Alcotest.(check string) "store simple" "core:_store:ACC,0" (du "_store ACC 0");
   Alcotest.(check string) "store through _get" "core:_store:*VAR,VAL" (du "_store _get VAR VAL");
-  Alcotest.(check string) "loop, key operand" "core:_whilenz:ACC,LOOP_M" (du "_whilenz ACC LOOP_M");
-  Alcotest.(check string) "loop, inline macro operand" "core:_whilelz:ACC,<macro:_macro _sub ACC 1 _end>"
-    (du "_whilelz ACC _macro _sub ACC 1 _end");
+  Alcotest.(check string) "loop, key operand" "core:_whilenot0:ACC,LOOP_M" (du "_whilenot0 ACC LOOP_M");
+  Alcotest.(check string) "loop, inline macro operand" "core:_whileneg:ACC,<macro:_macro _sub ACC 1 _end>"
+    (du "_whileneg ACC _macro _sub ACC 1 _end");
   Alcotest.(check string) "exec" "core:_exec:ISZERO_M" (du "_exec ISZERO_M")
 
 let t_dispatch_meta () =
   Alcotest.(check string) "meta head" "meta" (du "_macro _add ACC OP _end");
-  Alcotest.(check string) "_expr line" "meta" (du "_expr 60 _pattern _t + _end ADD_M");
+  Alcotest.(check string) "_rule line" "meta" (du "_rule 60 _pattern _word + _end ADD_M");
   Alcotest.(check string) "store of a macro is meta" "meta"
     (du "_store ASSIGN_M _macro _add ACC OP _end");
   (* bootstrap: `=` not yet a grammar rule ⇒ `K = _macro…` still routes to eval_build (ADR 0011c) *)
@@ -385,7 +403,7 @@ let t_nt_snapshot_and_install () =
   ignore (eb "_type OP value");
   ignore (eb "ADD_M = _macro _add ACC OP _end");
   let before = !Grammar.current in
-  ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end ADD_M");
+  ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M");
   let after = !Grammar.current in
   Alcotest.(check int) "install bumps version" (before.v + 1) after.v;
   Alcotest.(check int) "led rule for + installed" 1 (List.length (Grammar.find_led after "+"));
@@ -394,14 +412,14 @@ let t_nt_snapshot_and_install () =
       Alcotest.(check bool) "ACC slot snapshotted as TValue" true (s.typ = TValue)
   | _ -> Alcotest.fail "expected a led rule with a leading slot"
 
-let t_nt_undefined () = fresh (); expect_build (fun () -> eb "_nt UNDEF")
+let t_nt_undefined () = fresh (); expect_build (fun () -> eb "_bind UNDEF")
 
 let t_capture_grammar () =
   fresh ();
   ignore (eb "_type ACC value");
   ignore (eb "_type OP value");
   ignore (eb "M1 = _macro _add ACC OP _end");
-  ignore (eb "_expr 60 _pattern _nt ACC _t + _nt OP _end M1");
+  ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end M1");
   ignore (eb "M2 = _macro _add ACC OP _end");
   let capv k = match find k with Macro m -> m.cap.v | _ -> -99 in
   Alcotest.(check int) "M1 captured the pre-rule grammar (v0)" 0 (capv "M1");
@@ -413,7 +431,7 @@ let install_opt_rule () =
   ignore (eb "_type A value");
   ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
-  ignore (eb "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M")
+  ignore (eb "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M")
 
 let t_opt_build () =
   install_opt_rule ();
@@ -429,14 +447,14 @@ let t_opt_gating () =
   ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
   (* _opt must be terminal-led — a slot-led sub-pattern is a BuildError *)
-  expect_build (fun () -> eb "_expr 10 _pattern _t mark _nt A _opt _nt B _end _end NOOP_M")
+  expect_build (fun () -> eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _end NOOP_M")
 
-(* build_pattern parses a `_rep _ntcollect … _end` into a PRep with a collect slot. *)
+(* build_pattern parses a `_rep _bindcollect … _end` into a PRep with a collect slot. *)
 let t_rep_build () =
   fresh ();
   ignore (eb "_type E listof value");
   ignore (eb "NOOP_M = _macro _end");
-  ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word [ _rep _bindcollect E _end _word ] _end NOOP_M");
   match Grammar.find_nud !Grammar.current "[" with
   | { pattern; _ } :: _ -> (
       match List.find_opt (function PRep _ -> true | _ -> false) pattern with
@@ -446,28 +464,28 @@ let t_rep_build () =
 
 let t_rep_gating () =
   let setup () = fresh (); ignore (eb "_type E listof value"); ignore (eb "NOOP_M = _macro _end") in
-  (* _ntcollect outside _rep *)
+  (* _bindcollect outside _rep *)
   setup ();
-  expect_build (fun () -> eb "_expr 90 _pattern _t x _ntcollect E _end NOOP_M");
-  (* plain _nt inside _rep *)
+  expect_build (fun () -> eb "_rule 90 _pattern _word x _bindcollect E _end NOOP_M");
+  (* plain _bind inside _rep *)
   setup ();
-  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _nt E _end _t ] _end NOOP_M");
+  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bind E _end _word ] _end NOOP_M");
   (* _rep not followed by a stop terminal *)
   setup ();
-  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect E _end _end NOOP_M");
+  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bindcollect E _end _end NOOP_M");
   (* an _opt with a terminal-only body IS allowed inside _rep (optional separator, e.g. comma) *)
   setup ();
-  ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _end _end _t ] _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word [ _rep _bindcollect E _opt _word , _end _end _word ] _end NOOP_M");
   (* but an _opt that introduces a slot inside _rep breaks the flat rep body -> BuildError *)
   setup ();
-  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _nt E _end _end _t ] _end NOOP_M")
+  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bindcollect E _opt _word , _bind E _end _end _word ] _end NOOP_M")
 
-(* `_ntdefer` forces the slot to TMacro regardless of the key's dict type, and marks it deferred. *)
+(* `_binddefer` forces the slot to TMacro regardless of the key's dict type, and marks it deferred. *)
 let t_ntdefer_build () =
   fresh ();
   ignore (eb "_type D value"); (* value-typed key: the slot type must still come out TMacro *)
   ignore (eb "NOOP_M = _macro _end");
-  ignore (eb "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M");
+  ignore (eb "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
   | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
       Alcotest.(check bool) "slot is deferred" true s.defer;
@@ -478,10 +496,10 @@ let t_ntdefer_gating () =
   let setup () = fresh (); ignore (eb "_type D value"); ignore (eb "NOOP_M = _macro _end") in
   (* a led rule's lead slot is parsed before the rule is known — its extent is unrecoverable *)
   setup ();
-  expect_build (fun () -> eb "_expr 30 _pattern _ntdefer D _t zz _end NOOP_M");
+  expect_build (fun () -> eb "_rule 30 _pattern _binddefer D _word zz _end NOOP_M");
   (* deferring inside _rep would break walk_rep's flat one-value-per-iteration contract *)
   setup ();
-  expect_build (fun () -> eb "_expr 30 _pattern _t qq _rep _ntdefer D _end _t ww _end NOOP_M")
+  expect_build (fun () -> eb "_rule 30 _pattern _word qq _rep _binddefer D _end _word ww _end NOOP_M")
 
 (* --- _type: declaration registry (ADR 0040) -------------------------------- *)
 
@@ -522,7 +540,7 @@ let t_nt_from_declaration () =
   ignore (eb "_type S macro");
   ignore (eb "_store S 0");   (* dict says value; the declaration still says macro *)
   ignore (eb "NOOP_M = _macro _end");
-  ignore (eb "_expr 30 _pattern _t hold _nt S _end NOOP_M");
+  ignore (eb "_rule 30 _pattern _word hold _bind S _end NOOP_M");
   match Grammar.find_nud !Grammar.current "hold" with
   | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
       Alcotest.(check bool) "slot type comes from _type, not from mem" true (s.typ = TMacro)
@@ -533,8 +551,8 @@ let t_ntcollect_needs_a_sequence () =
   ignore (eb "_type P value");
   ignore (eb "_type Q listof value");
   ignore (eb "NOOP_M = _macro _end");
-  expect_build (fun () -> eb "_expr 90 _pattern _t [ _rep _ntcollect P _end _t ] _end NOOP_M");
-  ignore (eb "_expr 90 _pattern _t [ _rep _ntcollect Q _end _t ] _end NOOP_M");
+  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bindcollect P _end _word ] _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word [ _rep _bindcollect Q _end _word ] _end NOOP_M");
   match Grammar.find_nud !Grammar.current "[" with
   | { pattern; _ } :: _ -> (
       match List.find_opt (function PRep _ -> true | _ -> false) pattern with
@@ -543,15 +561,15 @@ let t_ntcollect_needs_a_sequence () =
       | _ -> Alcotest.fail "expected a PRep with one collect slot")
   | [] -> Alcotest.fail "[ rule not installed"
 
-(* ADR 0056: `_t` in VALUE position is a string, not a [Term] of its own. The pattern element
+(* ADR 0056: `_word` in VALUE position is a string, not a [Term] of its own. The pattern element
    is unaffected — it is read by the meta cursor, which never runs the grammar. *)
 let t_terminal_is_a_string () =
   fresh ();
-  ignore (eb "T = _t moin");
+  ignore (eb "T = _word moin");
   match find "T" with
   | VSeq (TChar, s) ->
       Alcotest.(check string) "a terminal carries its own name" "moin" (Types.string_of_seq s)
-  | v -> Alcotest.failf "_t should build a string, got %s" (val_str v)
+  | v -> Alcotest.failf "_word should build a string, got %s" (val_str v)
 
 (* …and the slot type it used to need is gone with it. *)
 let t_term_is_not_a_type () =
@@ -560,10 +578,10 @@ let t_term_is_not_a_type () =
 
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
-  ; Alcotest.test_case "_t builds a string" `Quick t_terminal_is_a_string
+  ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
   ; Alcotest.test_case "`term` is no longer a type" `Quick t_term_is_not_a_type
-  ; Alcotest.test_case "_nt reads the declaration" `Quick t_nt_from_declaration
-  ; Alcotest.test_case "_ntcollect needs a sequence type" `Quick t_ntcollect_needs_a_sequence
+  ; Alcotest.test_case "_bind reads the declaration" `Quick t_nt_from_declaration
+  ; Alcotest.test_case "_bindcollect needs a sequence type" `Quick t_ntcollect_needs_a_sequence
   ; Alcotest.test_case "_type declares" `Quick t_type_declare
   ; Alcotest.test_case "_type is declare-once" `Quick t_type_declare_once
   ; Alcotest.test_case "_type rejects a non-type" `Quick t_type_unknown
@@ -635,9 +653,9 @@ let mini_prelude =
     ; "ADD_M = _macro _add ACC OP _end"
     ; "MUL_M = _macro _mul ACC OP _end"
     ; "ASSIGN_M = _macro _store _get VAR VAL VAL _end"
-    ; "_exprright 0 _pattern _nt VAR _t = _nt VAL _end ASSIGN_M"
-    ; "_expr 60 _pattern _nt ACC _t + _nt OP _end ADD_M"
-    ; "_expr 61 _pattern _nt ACC _t * _nt OP _end MUL_M"
+    ; "_ruleright 0 _pattern _bind VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
+    ; "_rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
     ; ""
     ]
 
@@ -705,14 +723,14 @@ let t_precedence_eval () =
   run_src "y = 3 * 4 + 5";
   Alcotest.(check string) "post-order aliasing: (3*4)+5" "int:17" (val_str (memv "y"))
 
-(* Recursion via a one-shot `_whilenz` around the recursive `_exec` (ADR 0027): each frame's loop
+(* Recursion via a one-shot `_whilenot0` around the recursive `_exec` (ADR 0027): each frame's loop
    checks N once, and since N is shared global state, the deepest call drives it to 0 before any
    ancestor frame re-checks — so every frame's loop naturally runs exactly one iteration. *)
 let countdown_whilenz =
   String.concat "\n"
     [ "_store N 3"
     ; "COUNT_M = _macro"
-    ; "    _whilenz N _macro"
+    ; "    _whilenot0 N _macro"
     ; "        _sub N 1"
     ; "        _print N"
     ; "        _exec COUNT_M"
@@ -742,8 +760,8 @@ let t_nested_sequence () =
     [ "_type IN listof value"
     ; "_type OUT listof listof value"
     ; "NOOP_M = _macro _end"
-    ; "_expr 90 _pattern _t in[ _rep _ntcollect IN _end _t ] _end NOOP_M"
-    ; "_expr 90 _pattern _t out[ _rep _ntcollect OUT _end _t ] _end NOOP_M"
+    ; "_rule 90 _pattern _word in[ _rep _bindcollect IN _end _word ] _end NOOP_M"
+    ; "_rule 90 _pattern _word out[ _rep _bindcollect OUT _end _word ] _end NOOP_M"
     ; "in[ 1 2 ]"; "_store A IN"
     ; "in[ 3 ]"; "_store B IN"
     ; "out[ A B ]"; "_store N OUT"
@@ -763,7 +781,7 @@ let run_str extra =
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_type CS string"
     ; "NOOP_M = _macro _end"
-    ; "_expr 90 _pattern _t cs[ _rep _ntcollect CS _end _t ] _end NOOP_M"
+    ; "_rule 90 _pattern _word cs[ _rep _bindcollect CS _end _word ] _end NOOP_M"
     ; extra ]))
 
 (* Nothing about it is a special case — only the OUTPUT differs. *)
@@ -889,19 +907,19 @@ let t_file_non_string_content_is_run_error () =
       Eval.store "CONTENT" (Val (Int 5)); (* not a string *)
       expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n"))))
 
-(* --- structured loops: _whilenz/_whilelz (decisions 0024-0027) ------------- *)
+(* --- structured loops: _whilenot0/_whileneg (decisions 0024-0027) ------------- *)
 
 let t_whilenz_zero_iterations () =
   run_src (String.concat "\n"
     [ "_store K 0"; "_store HITS 0"
-    ; "_whilenz K _macro _store HITS 1 _end"; "" ]);
+    ; "_whilenot0 K _macro _store HITS 1 _end"; "" ]);
   Alcotest.(check string) "condition already false ⇒ body never runs"
     "int:0" (val_str (memv "HITS"))
 
 let t_whilenz_n_iterations () =
   run_src (String.concat "\n"
     [ "_store K 4"; "_store COUNT 0"
-    ; "_whilenz K _macro"
+    ; "_whilenot0 K _macro"
     ; "    _add COUNT 1"
     ; "    _sub K 1"
     ; "_end"; "" ]);
@@ -911,7 +929,7 @@ let t_whilenz_n_iterations () =
 let t_whilenz_break () =
   run_src (String.concat "\n"
     [ "_store K 5"; "_store COUNT 0"
-    ; "_whilenz K _macro"
+    ; "_whilenot0 K _macro"
     ; "    _add COUNT 1"
     ; "    K = 0"       (* break: writing the condition key stops the loop *)
     ; "_end"; "" ]);
@@ -921,10 +939,10 @@ let t_whilenz_break () =
 let t_nested_loops_independent () =
   run_src (String.concat "\n"
     [ "_store OUTER 3"; "_store OUTER_HITS 0"
-    ; "_whilenz OUTER _macro"
+    ; "_whilenot0 OUTER _macro"
     ; "    _add OUTER_HITS 1"
     ; "    _store INNER 2"
-    ; "    _whilenz INNER _macro"
+    ; "    _whilenot0 INNER _macro"
     ; "        _sub INNER 1"
     ; "    _end"
     ; "    _sub OUTER 1"
@@ -935,32 +953,32 @@ let t_nested_loops_independent () =
 let t_whilelz_boundaries () =
   run_src (String.concat "\n"
     [ "_store ZP 0"; "_store ZHITS 0"
-    ; "_whilelz ZP _macro _store ZHITS 1 _end"
+    ; "_whileneg ZP _macro _store ZHITS 1 _end"
     ; "_store PP 5"; "_store PHITS 0"
-    ; "_whilelz PP _macro _store PHITS 1 _end"
+    ; "_whileneg PP _macro _store PHITS 1 _end"
     ; "_store NP 0"; "_sub NP 3"; "_store NHITS 0"
-    ; "_whilelz NP _macro _add NP 1 _add NHITS 1 _end"; "" ]);
-  Alcotest.(check string) "k = 0 does not trigger _whilelz" "int:0" (val_str (memv "ZHITS"));
-  Alcotest.(check string) "k > 0 does not trigger _whilelz" "int:0" (val_str (memv "PHITS"));
-  Alcotest.(check string) "k < 0 triggers _whilelz, once per unit toward 0" "int:3" (val_str (memv "NHITS"))
+    ; "_whileneg NP _macro _add NP 1 _add NHITS 1 _end"; "" ]);
+  Alcotest.(check string) "k = 0 does not trigger _whileneg" "int:0" (val_str (memv "ZHITS"));
+  Alcotest.(check string) "k > 0 does not trigger _whileneg" "int:0" (val_str (memv "PHITS"));
+  Alcotest.(check string) "k < 0 triggers _whileneg, once per unit toward 0" "int:3" (val_str (memv "NHITS"))
 
 let t_loop_condition_not_numeric () =
   expect_run (fun () ->
       run_src (String.concat "\n"
-        [ "_store K NIL"; "_whilenz K _macro _end"; "" ]))
+        [ "_store K NIL"; "_whilenot0 K _macro _end"; "" ]))
 
 (* Same identity check as [t_inline_build_once], but for an AMacro loop-body operand: the
    inline `_macro … _end` second operand of a loop op is built once (memoised) and reactivated,
    not rebuilt, across iterations (ADR 0010). *)
 let t_loop_body_build_once () =
-  match Parse.parse_unit Grammar.empty (Lex.tokenize "_whilenz K _macro _end") with
+  match Parse.parse_unit Grammar.empty (Lex.tokenize "_whilenot0 K _macro _end") with
   | UCore { args = [ _; (AMacro _ as m) ]; _ } ->
       let idof = function Macro mm -> mm.id | _ -> -1 in
       let id1 = idof (Eval.arg_value m) in
       let id2 = idof (Eval.arg_value m) in
       Alcotest.(check int) "same AMacro loop-body operand ⇒ same identity across reactivations"
         id1 id2
-  | _ -> Alcotest.fail "expected a UCore _whilenz with an inline macro operand"
+  | _ -> Alcotest.fail "expected a UCore _whilenot0 with an inline macro operand"
 
 (* The REPL foundation: drive_frame0 evaluates a batch against persisting state and returns the
    result register; a later batch (no Eval.reset) sees the earlier dict. *)
@@ -973,7 +991,7 @@ let t_drive_persistence () =
   Alcotest.(check string) "dict persists across batches" "int:15" (val_str (memv "x"));
   Alcotest.(check string) "drive_frame0 returns the result register" "int:15" (val_str r)
 
-(* A one-rule nud with an `_opt [ plus _nt B ]` tail, both slots observable in the dict:
+(* A one-rule nud with an `_opt [ plus _bind B ]` tail, both slots observable in the dict:
    present ⇒ B binds the value, absent ⇒ B binds Nil (AD-2). NOOP_M is a no-op body — the
    binding happens before activation. *)
 let opt_prelude =
@@ -981,7 +999,7 @@ let opt_prelude =
     [ "_type A value"
     ; "_type B value"
     ; "NOOP_M = _macro _end"
-    ; "_expr 10 _pattern _t mark _nt A _opt _t plus _nt B _end _end NOOP_M"
+    ; "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M"
     ; ""
     ]
 
@@ -1000,13 +1018,13 @@ let t_opt_absent () =
   Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "A"));
   Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "B"))
 
-(* A `[ … ]` list literal via `_rep _ntcollect E _end`: the collect slot E binds a VList of the
+(* A `[ … ]` list literal via `_rep _bindcollect E _end`: the collect slot E binds a VList of the
    space-separated element values (empty for `[ ]`). *)
 let rep_prelude =
   String.concat "\n"
     [ "_type E listof value"
     ; "NOOP_M = _macro _end"
-    ; "_expr 90 _pattern _t [ _rep _ntcollect E _end _t ] _end NOOP_M"
+    ; "_rule 90 _pattern _word [ _rep _bindcollect E _end _word ] _end NOOP_M"
     ; ""
     ]
 
@@ -1027,13 +1045,13 @@ let t_rep_empty () =
   run_rep "[ ]";
   Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(value) = [  ]" (Oracle.value_str (memv "E"))
 
-(* Comma as an optional in-rep separator (Weg A): `_opt _t , _end` inside the rep body makes the
+(* Comma as an optional in-rep separator (Weg A): `_opt _word , _end` inside the rep body makes the
    comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
 let comma_prelude =
   String.concat "\n"
     [ "_type E listof value"
     ; "NOOP_M = _macro _end"
-    ; "_expr 90 _pattern _t [ _rep _ntcollect E _opt _t , _end _end _t ] _end NOOP_M"
+    ; "_rule 90 _pattern _word [ _rep _bindcollect E _opt _word , _end _end _word ] _end NOOP_M"
     ; ""
     ]
 
@@ -1079,16 +1097,16 @@ let t_seq_bounds () =
   expect_run (fun () -> run_seq "_store B S\n_setnth B 3 99\n");
   expect_run (fun () -> run_seq "_store K 7\n_nth K 0\n")
 
-(* `_ntdefer` at eval level: the slot binds a *macro* built from the consumed slice rather than
+(* `_binddefer` at eval level: the slot binds a *macro* built from the consumed slice rather than
    the slice's value, so the rule body decides whether to run it. `lazily X` never touches X;
-   `eagerly X` (plain `_nt`) does — and blows up on an undefined key, which is the contrast. *)
+   `eagerly X` (plain `_bind`) does — and blows up on an undefined key, which is the contrast. *)
 let defer_prelude =
   String.concat "\n"
     [ "_type D value"
     ; "_type V value"
     ; "NOOP_M = _macro _end"
-    ; "_expr 30 _pattern _t lazily _ntdefer D _end NOOP_M"
-    ; "_expr 30 _pattern _t eagerly _nt V _end NOOP_M"
+    ; "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M"
+    ; "_rule 30 _pattern _word eagerly _bind V _end NOOP_M"
     ; ""
     ]
 
@@ -1099,7 +1117,7 @@ let run_defer extra =
 
 let t_defer_binds_macro () =
   run_defer "lazily UNDEFINED_KEY";
-  (* bound without ever dereferencing the operand: a plain _nt slot would have raised here *)
+  (* bound without ever dereferencing the operand: a plain _bind slot would have raised here *)
   Alcotest.(check string) "deferred slot holds a macro" "macro"
     (match memv "D" with Macro _ -> "macro" | v -> val_str v)
 
@@ -1130,7 +1148,7 @@ let inline_prelude =
     [ "_type VAR key"
     ; "_type VAL nil"
     ; "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
-    ; "_exprright 0 _pattern _nt VAR _t = _nt VAL _end ASSIGN_M"
+    ; "_ruleright 0 _pattern _bind VAR _word = _bind VAL _end ASSIGN_M"
     ; "_type ACC value"
     ; ""
     ]
@@ -1173,10 +1191,10 @@ let t_inline_cap_is_parse_time () =
   let src =
     String.concat "\n"
       [ "NOOP_M = _macro _end"
-      ; "_type SLOT macro" (* so `_nt SLOT` binds a macro *)
-      ; "_expr 95 _pattern _t hold _nt SLOT _end NOOP_M"
+      ; "_type SLOT macro" (* so `_bind SLOT` binds a macro *)
+      ; "_rule 95 _pattern _word hold _bind SLOT _end NOOP_M"
       ; "OUTER = _macro"
-      ; "_expr 30 _pattern _t zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
+      ; "_rule 30 _pattern _word zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
       ; "hold _macro _end" (* inline macro, built only when execution reaches it *)
       ; "_end"
       ; "_exec OUTER"
@@ -1326,7 +1344,7 @@ let exec_str src =
 let hash_rule =
   [ "_type LACC value"; "_type LOP value"
   ; "HASH_M = _macro _add LACC LOP _end"
-  ; "_expr 60 _pattern _nt LACC _t # _nt LOP _end HASH_M" ]
+  ; "_rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M" ]
 
 (* The core of ADR 0053: a rule installed by an earlier unit of the driven string is already live
    for a LATER unit of that same string — exactly the half a macro-body _exec could never give. *)
@@ -1368,7 +1386,7 @@ let quote_prelude =
   String.concat "\n"
     [ "_type STR string"
     ; "NOOP_M = _macro _end"
-    ; "_expr 95 _pattern _quote _t \" _nt STR _t \" _end _end NOOP_M"
+    ; "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end NOOP_M"
     ; ""
     ]
 
@@ -1408,7 +1426,7 @@ let t_quote_key_must_be_string () =
   fresh ();
   ignore (eb "_type V value");
   ignore (eb "NOOP_M = _macro _end");
-  expect_build (fun () -> eb "_expr 95 _pattern _quote _t \" _nt V _t \" _end _end NOOP_M")
+  expect_build (fun () -> eb "_rule 95 _pattern _quote _word \" _bind V _word \" _end _end NOOP_M")
 
 (* v1: no nesting — walk_rep expects a flat body, walk_opt a PTerm-led sub-pattern. *)
 let t_quote_not_inside_rep () =
@@ -1416,7 +1434,7 @@ let t_quote_not_inside_rep () =
   ignore (eb "_type STR string");
   ignore (eb "NOOP_M = _macro _end");
   expect_build (fun () ->
-      eb "_expr 90 _pattern _t [ _rep _quote _t \" _nt STR _t \" _end _end _t ] _end NOOP_M")
+      eb "_rule 90 _pattern _word [ _rep _quote _word \" _bind STR _word \" _end _end _word ] _end NOOP_M")
 
 let t_quote_unterminated () =
   expect_parse (fun () -> run_quote "\" a b")
@@ -1473,7 +1491,7 @@ let t_proscript_list_literal_is_a_value () =
    | v -> Alcotest.failf "the literal did not bind a sequence (%s)" (val_str v));
   Alcotest.(check string) "…and works straight as an iteration source" "int:9" (val_str (memv "n"))
 
-(* `for … in … do` is a ProScript RULE: `_whilenz` + `_len` + `_nth`, no opcode of its own. *)
+(* `for … in … do` is a ProScript RULE: `_whilenot0` + `_len` + `_nth`, no opcode of its own. *)
 let t_proscript_for_over_list () =
   run_proscript
     "L = [ 10 20 30 40 ]\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
@@ -1493,7 +1511,7 @@ let t_proscript_for_over_string () =
   Alcotest.(check string) "codepoints are ordinary values" "int:496" (val_str (memv "n"));
   Alcotest.(check string) "last codepoint bound" "int:111" (val_str (memv "c"))
 
-(* An empty sequence runs zero iterations — `_whilenz` tests before the body. *)
+(* An empty sequence runs zero iterations — `_whilenot0` tests before the body. *)
 let t_proscript_for_empty () =
   run_proscript "E = [ ]\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
   Alcotest.(check string) "zero iterations" "int:0" (val_str (memv "n"))
@@ -1578,14 +1596,14 @@ let eval_suite =
   ; Alcotest.test_case "_write with a non-string value is a RunError" `Quick
       t_file_non_string_content_is_run_error
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
-  ; Alcotest.test_case "recursion via one-shot _whilenz" `Quick t_recursion
+  ; Alcotest.test_case "recursion via one-shot _whilenot0" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
   ; Alcotest.test_case "drive_frame0 persistence (REPL core)" `Quick t_drive_persistence
-  ; Alcotest.test_case "_whilenz: 0 iterations" `Quick t_whilenz_zero_iterations
-  ; Alcotest.test_case "_whilenz: n iterations" `Quick t_whilenz_n_iterations
-  ; Alcotest.test_case "_whilenz: break via condition-key write" `Quick t_whilenz_break
+  ; Alcotest.test_case "_whilenot0: 0 iterations" `Quick t_whilenz_zero_iterations
+  ; Alcotest.test_case "_whilenot0: n iterations" `Quick t_whilenz_n_iterations
+  ; Alcotest.test_case "_whilenot0: break via condition-key write" `Quick t_whilenz_break
   ; Alcotest.test_case "nested loops: inner does not end outer" `Quick t_nested_loops_independent
-  ; Alcotest.test_case "_whilelz: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
+  ; Alcotest.test_case "_whileneg: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
   ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
   ; Alcotest.test_case "loop-body AMacro operand is build-once" `Quick t_loop_body_build_once
   ]

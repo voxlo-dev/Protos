@@ -66,7 +66,7 @@ the left of a led rule.
 
 ```
 _type CMT string
-_expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end _macro _end
+_rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
 ```
 
 `/*` and `*/` appear in no line of the interpreter. They are ordinary terminals that this rule
@@ -93,7 +93,7 @@ The two forms are not interchangeable, and the split is deliberate:
 _type VAR key                       /* lvalue; bindet roh (§4.4) */
 _type VAL nil                       /* rvalue-Default (Deref bei Key-Atomen) */
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end
-_exprright 10 _pattern _nt VAR _t = _nt VAL _end   ASSIGN_M
+_ruleright 10 _pattern _bind VAR _word = _bind VAL _end   ASSIGN_M
 ```
 
 Written with `_store` rather than `=`, because `=` does not exist yet — this is the rule that
@@ -109,10 +109,10 @@ prec 10, not 0: prec 0 belongs to the statement separator, which must bind loose
 ```
 _type BLOCK_M macro
 BLOCKLIT_M = _macro BLOCK_M _end
-_expr 90   _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
+_rule 90   _pattern _word { _binddefer BLOCK_M _word } _end   BLOCKLIT_M
 ```
 
-`{ e }` is sugar for `_macro e _end`: the `_ntdefer` slot parses `e` normally and binds the slice
+`{ e }` is sugar for `_macro e _end`: the `_binddefer` slot parses `e` normally and binds the slice
 as a macro (ADR 0019), and the macro reduces to exactly that macro — the same move `IDENT_M` makes
 for parentheses. So a block is storable and passable: `x = { a ++ }` puts a macro in `x`, and
 `exec x` runs it.
@@ -133,13 +133,13 @@ those (ADR 0020).
 _type STMT     nil
 _type STMTREST nil
 SEQ_M = { STMTREST }
-_exprright 0 _pattern _nt STMT _t ; _nt STMTREST _end   SEQ_M
+_ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
 ```
 
 `a ; b ; c` chains expressions inside one unit; the result is the last one, like C's comma. Right
 associative, so `a ; b ; c` groups as `a ; (b ; c)` and the right slot parses at the loosest floor.
 
-A separator is structurally **infix**, not postfix: a postfix rule (`_nt STMT _t ;`) ends after the
+A separator is structurally **infix**, not postfix: a postfix rule (`_bind STMT _word ;`) ends after the
 `;`, `led_loop` then sees a nud rule and stops — "trailing token". Which is also why it is a
 separator and not a terminator: `a ; b ;` is a ParseError, deliberately (ADR 0021). EOL remains the
 statement terminator; `;` extends it to places no newline can go, above all inside `{ … }`.
@@ -172,11 +172,11 @@ not a slot key.
 ```
 _type STR string
 STR_M = { STR }
-_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
 _type RUNMACRO macro
 RUN_M = _macro _exec RUNMACRO _end
-_expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
+_rule 95 _pattern _word exec _bind RUNMACRO _end   RUN_M
 ```
 
 `"` is a terminal the rule brings, exactly like `/*`. String literals must be installed this early
@@ -189,8 +189,8 @@ so that later ProScript lines and every program can use them.
 
 ```
 _type IMPPATH string
-IMPORT_M = _macro _read IMPSRC IMPPATH   _exec IMPSRC   _delete IMPSRC _end
-_expr 95 _pattern _t import _quote _t " _nt IMPPATH _t " _end _end   IMPORT_M
+IMPORT_M = _macro _read IMPSRC IMPPATH   _exec IMPSRC   _del IMPSRC _end
+_rule 95 _pattern _word import _quote _word " _bind IMPPATH _word " _end _end   IMPORT_M
 ```
 
 `import "lib.prs"` loads and runs another Protos source. There is no core instruction for it and
@@ -220,7 +220,7 @@ drives it like a nested top level, unit by unit, so a file can use the syntax it
   This becomes a real question only once ProScript itself is split into layers.
 - `IMPPATH` and `IMPSRC` are ordinary global keys, so a nested import overwrites them. Harmless:
   `_read` has finished before `_exec` runs, and `_exec` dereferences the value once before driving.
-  The trailing `_delete IMPSRC` is hygiene, not correctness — without it the full text of every
+  The trailing `_del IMPSRC` is hygiene, not correctness — without it the full text of every
   imported file would sit in the dict forever, and in every `out.dict` that imports one.
 
 Errors keep their position: a token carries its source name (ADR 0054), so a failure inside an
@@ -266,7 +266,7 @@ second `a` already incremented (ADR 0016). That is a decision, not an accident.
 ```
 ISZERO_M = _macro
     RES = true                 /* Default; ACC == 0 (Schleife laeuft nicht an) */
-    _whilenz ACC _macro        /* Trigger genau wenn ACC != 0 */
+    _whilenot0 ACC _macro        /* Trigger genau wenn ACC != 0 */
         ACC = 0                /* break */
         RES = false
     _end
@@ -278,8 +278,8 @@ There is no branch instruction. `if` and every boolean are **one-iteration loops
 the default value covers the "loop never starts" case, and the body — which immediately writes the
 key to a non-triggering value, i.e. breaks — covers the "loop starts once" case.
 
-`ISZERO_M` and `ISNEG_M` each match the natural test direction of their loop (`_whilenz` triggers
-on ≠ 0, `_whilelz` on < 0), so neither needs a helper NOT. `NOT_M = ISZERO_M` — logical NOT and
+`ISZERO_M` and `ISNEG_M` each match the natural test direction of their loop (`_whilenot0` triggers
+on ≠ 0, `_whileneg` on < 0), so neither needs a helper NOT. `NOT_M = ISZERO_M` — logical NOT and
 "is zero" are the same operation, and it canonicalises on the way.
 
 ## Comparison
@@ -304,7 +304,7 @@ while it is still the left operand. Rescue it through `TEMP` first.
 ```
 AND_M = _macro
     RES = false                /* Default; links falsch -> Ergebnis false, OPD ungenutzt */
-    _whilenz ACC _macro        /* Trigger genau wenn links wahr */
+    _whilenot0 ACC _macro        /* Trigger genau wenn links wahr */
         ACC = exec OPD
         _exec NOT_M
         _exec NOT_M            /* kanonisieren; nonzero -> 1 , 0 -> 0 */
@@ -315,12 +315,12 @@ AND_M = _macro
 _end
 ```
 
-The right operand arrives as a macro in `OPD` via `_ntdefer` and runs **only** when the left one
+The right operand arrives as a macro in `OPD` via `_binddefer` and runs **only** when the left one
 leaves the answer open (ADR 0019). `ACC = exec OPD` reads the return value after activation, so
 the fact that the activated code clobbers `ACC`/`OP`/`OPD` itself does not matter — this part is
 nesting-safe.
 
-`and` binds straight to `_whilenz`'s natural direction ("if left is true, evaluate right"). `or` is
+`and` binds straight to `_whilenot0`'s natural direction ("if left is true, evaluate right"). `or` is
 the opposite direction, so **only `OR_M`** needs one helper NOT to flip the trigger. That is the
 flip side of `AND_M` not needing one.
 
@@ -334,12 +334,12 @@ canonicalising after it would set the loop key nonzero again and the loop would 
 IF_ELSE_M = _macro
     RUNELSE = true             /* Default; if-Zweig laeuft nicht -> else noetig */
     RUNIF = ACC                /* Bedingung festhalten, bevor der Rumpf ACC klobbert */
-    _whilenz RUNIF _macro
+    _whilenot0 RUNIF _macro
         RUNIF = 0              /* break */
         RUNELSE = false
         _exec TRUE_M
     _end
-    _whilenz RUNELSE _macro    /* else-Zweig; nur falls if-Zweig nicht lief */
+    _whilenot0 RUNELSE _macro    /* else-Zweig; nur falls if-Zweig nicht lief */
         RUNELSE = 0
         _exec FALSE_M
     _end
@@ -358,14 +358,14 @@ loop key.
 ```
 WHILE_M = _macro
     ACC = exec EVAL_M
-    _whilenz ACC _macro
+    _whilenot0 ACC _macro
         _exec TRUE_M
         ACC = exec EVAL_M
    _end
 _end
 ```
 
-The condition is an `_ntdefer` slot: `while i < 10 do …` writes it bare, and the parser wraps the
+The condition is an `_binddefer` slot: `while i < 10 do …` writes it bare, and the parser wraps the
 consumed slice into `_macro … _end` (ADR 0019), so `WHILE_M` can re-run it each iteration.
 
 ## List literal
@@ -373,14 +373,14 @@ consumed slice into `_macro … _end` (ADR 0019), so `WHILE_M` can re-run it eac
 ```
 _type LIST listof value
 LIST_M = { LIST }
-_expr 90 _pattern
-    _t [ _rep
-        _ntcollect LIST _opt _t , _end
-    _end _t ]
+_rule 90 _pattern
+    _word [ _rep
+        _bindcollect LIST _opt _word , _end
+    _end _word ]
 _end LIST_M
 ```
 
-`_rep`/`_ntcollect` gather a variable number of values into a `listof value`. The comma is optional
+`_rep`/`_bindcollect` gather a variable number of values into a `listof value`. The comma is optional
 separator sugar, so `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` and `[ ]` are all valid.
 
 The macro **reduces to `LIST`**, as `IDENT_M` does to `ACC`: a literal is an expression with a
@@ -396,7 +396,7 @@ FOR_M = _macro
     ITIDX = 0
     ITREM = ITSEQ
     _len ITREM                     /* ITREM <- Laenge */
-    _whilenz ITREM _macro
+    _whilenot0 ITREM _macro
         ITCUR = ITSEQ
         _nth ITCUR ITIDX           /* ITCUR <- Element */
         _store _get ITVAR ITCUR    /* Schleifenvariable schreiben */
@@ -408,10 +408,10 @@ _end
 ```
 
 No new opcode — the core stays at 21. `for` is the same move ADR 0026 made for `if`: a counting
-loop out of `_whilenz` + `_len` + `_nth`. `ITREM` counts the remaining length down *and* is the
+loop out of `_whilenot0` + `_len` + `_nth`. `ITREM` counts the remaining length down *and* is the
 loop key. `_len` and `_nth` write their result back into their first operand (§6.1).
 
-It sits on `_whilenz` directly rather than on `while … do`, and that is not an oversight — see the
+It sits on `_whilenot0` directly rather than on `while … do`, and that is not an oversight — see the
 nesting limit below.
 
 `ITSEQ` is `nil`, not `listof value`. The more precise type would be wrong in practice: the static
@@ -433,7 +433,7 @@ UNTIL_M = _macro
     _end
     USEQ
 _end
-_expr 80 _pattern _nt FROM _t until _nt TO _end   UNTIL_M
+_rule 80 _pattern _bind FROM _word until _bind TO _end   UNTIL_M
 ```
 
 `1 until 5` builds `[ 1 2 3 4 ]` — half-open, like Kotlin's. The bare `USEQ` at the end makes it an
@@ -456,7 +456,7 @@ does not nest. The keys are global, so the inner activation overwrites them:
 | `while` in `while` | ❌ | the inner one overwrites `EVAL_M`/`TRUE_M`, which the outer still needs each iteration |
 | `for` in `for` | ❌ | `ITIDX`/`ITREM`/`ITCUR`/`ITSEQ` are global scratch |
 
-This is why `FOR_M` uses `_whilenz` and not `while … do`. Rewriting it on top of `while` is shorter
+This is why `FOR_M` uses `_whilenot0` and not `while … do`. Rewriting it on top of `while` is shorter
 and reads better, but it would make every `for` inside a `while` a nested `while` — and
 `corpus/seq-iteration` would go from `9` to `3`. Measured, not assumed.
 

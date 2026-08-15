@@ -1,5 +1,5 @@
 _type CMT string
-_expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end _macro _end
+_rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
 /* ^^^ Kommentar-Regel, ADR 0044 */
 /* ============================================================ */
 /* ProScript v4                                                 */
@@ -10,18 +10,18 @@ _expr 95 _pattern _quote _t /* _nt CMT _t */ _end _end _macro _end
 _type VAR key                       /* lvalue; bindet roh (§4.4) */
 _type VAL nil                       /* rvalue-Default (Deref bei Key-Atomen) */
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   /* Durchschreiben + bare VAL = Ergebnis */
-_exprright 10 _pattern _nt VAR _t = _nt VAL _end   ASSIGN_M
+_ruleright 10 _pattern _bind VAR _word = _bind VAL _end   ASSIGN_M
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
 _type BLOCK_M macro
 BLOCKLIT_M = _macro BLOCK_M _end
-_expr 90   _pattern _t { _ntdefer BLOCK_M _t } _end   BLOCKLIT_M
+_rule 90   _pattern _word { _binddefer BLOCK_M _word } _end   BLOCKLIT_M
 
 /* --- Statement-Trenner `;` ADR 0021 --- */
 _type STMT     nil
 _type STMTREST nil
 SEQ_M = { STMTREST }
-_exprright 0 _pattern _nt STMT _t ; _nt STMTREST _end   SEQ_M
+_ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
 
 /* --- Konstanten --- */
 ZERO = 0
@@ -35,26 +35,26 @@ nop = _macro _end
 /* --- String-Literal --- */
 _type STR string
 STR_M = { STR }
-_expr 95 _pattern _quote _t " _nt STR _t " _end _end   STR_M
+_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
 /* --- Makro-als-Ausdruck (exec) --- */
 _type RUNMACRO macro
 RUN_M = _macro _exec RUNMACRO _end
-_expr 95 _pattern _t exec _nt RUNMACRO _end   RUN_M
+_rule 95 _pattern _word exec _bind RUNMACRO _end   RUN_M
 
 /* --- Import, ADR 0053 --- */
 _type IMPPATH string
 IMPORT_M = _macro 
     _read IMPSRC IMPPATH   
     _exec IMPSRC   
-    _delete IMPSRC 
+    _del IMPSRC 
 _end
-_expr 95 _pattern _t import _quote _t " _nt IMPPATH _t " _end _end   IMPORT_M
+_rule 95 _pattern _word import _quote _word " _bind IMPPATH _word " _end _end   IMPORT_M
 
 /* --- print Expression --- */
 _type PRINT nil
 PRINT_M = _macro _print PRINT _end
-_expr 40  _pattern _t print _nt PRINT _end   PRINT_M
+_rule 40  _pattern _word print _bind PRINT _end   PRINT_M
 
 /* --- Arithmetik / Bitwise; Makros (reiner Kern) --- */
 _type ACC value
@@ -72,17 +72,17 @@ BXOR_M    = _macro _xor ACC OP _end
 BNOT_M    = _macro _xor ACC NEGONE _end  ; /* x ^ -1 = ~x (Zweierkomplement) */
 
 /* --- Arithmetik-/Bitwise-Regeln (VOR den Vergleichen!) --- */
-_expr 90   _pattern _t ( _nt ACC _t ) _end       IDENT_M
-_expr 81   _pattern _t ~ _nt ACC _end            BNOT_M
-_expr 80   _pattern _t - _nt ACC _end            NEG_M
-_expr 72   _pattern _nt ACC _t & _nt OP _end     BAND_M
-_expr 71   _pattern _nt ACC _t ^ _nt OP _end     BXOR_M
-_expr 70   _pattern _nt ACC _t | _nt OP _end     BOR_M
-_expr 61   _pattern _nt ACC _t * _nt OP _end     MUL_M
-_expr 61   _pattern _nt ACC _t / _nt OP _end     DIV_M
-_expr 61   _pattern _nt ACC _t % _nt OP _end     MOD_M
-_expr 60   _pattern _nt ACC _t + _nt OP _end     ADD_M
-_expr 60   _pattern _nt ACC _t - _nt OP _end     SUB_M
+_rule 90   _pattern _word ( _bind ACC _word ) _end       IDENT_M
+_rule 81   _pattern _word ~ _bind ACC _end            BNOT_M
+_rule 80   _pattern _word - _bind ACC _end            NEG_M
+_rule 72   _pattern _bind ACC _word & _bind OP _end     BAND_M
+_rule 71   _pattern _bind ACC _word ^ _bind OP _end     BXOR_M
+_rule 70   _pattern _bind ACC _word | _bind OP _end     BOR_M
+_rule 61   _pattern _bind ACC _word * _bind OP _end     MUL_M
+_rule 61   _pattern _bind ACC _word / _bind OP _end     DIV_M
+_rule 61   _pattern _bind ACC _word % _bind OP _end     MOD_M
+_rule 60   _pattern _bind ACC _word + _bind OP _end     ADD_M
+_rule 60   _pattern _bind ACC _word - _bind OP _end     SUB_M
 
 /* --- Increment/Decrement (lvalue, in-place) --- */
 PRE_INC_M  = _macro _add _get VAR 1 _end
@@ -97,16 +97,16 @@ POST_DEC_M = _macro
     _sub _get VAR 1
     TEMP
 _end
-_expr 91   _pattern _t ++ _nt VAR _end           PRE_INC_M   /* ++x (prefix, nud) */
-_expr 91   _pattern _t -- _nt VAR _end           PRE_DEC_M
-_expr 91   _pattern _nt VAR _t ++ _end           POST_INC_M  /* x++ (postfix, led) */
-_expr 91   _pattern _nt VAR _t -- _end           POST_DEC_M
+_rule 91   _pattern _word ++ _bind VAR _end           PRE_INC_M   /* ++x (prefix, nud) */
+_rule 91   _pattern _word -- _bind VAR _end           PRE_DEC_M
+_rule 91   _pattern _bind VAR _word ++ _end           POST_INC_M  /* x++ (postfix, led) */
+_rule 91   _pattern _bind VAR _word -- _end           POST_DEC_M
 
-/* --- Bool-Primitive (brauchen nur `_whilenz`/`_whilelz`) --- */
+/* --- Bool-Primitive (brauchen nur `_whilenot0`/`_whileneg`) --- */
 ISZERO_M = _macro
     RES = true                 ; /* Default; ACC == 0 (Schleife laeuft nicht an) */
-    _whilenz ACC _macro        /* Trigger genau wenn ACC != 0 */
-        ACC = 0                ; /* break; 0 haelt _whilenz nicht mehr an */
+    _whilenot0 ACC _macro        /* Trigger genau wenn ACC != 0 */
+        ACC = 0                ; /* break; 0 haelt _whilenot0 nicht mehr an */
         RES = false
     _end
     ACC = RES
@@ -114,8 +114,8 @@ _end
 
 ISNEG_M = _macro
     RES = false                ; /* Default; ACC >= 0 (Schleife laeuft nicht an) */
-    _whilelz ACC _macro        /* Trigger genau wenn ACC < 0 */
-        ACC = 0                ; /* break; null ist nicht < 0 , haelt _whilelz nicht mehr an */
+    _whileneg ACC _macro        /* Trigger genau wenn ACC < 0 */
+        ACC = 0                ; /* break; null ist nicht < 0 , haelt _whileneg nicht mehr an */
         RES = true
     _end
     ACC = RES
@@ -155,19 +155,19 @@ LE_M = _macro
 _end
 
 /* --- Vergleichs-Regeln --- */
-_expr 50   _pattern _nt ACC _t ==  _nt OP _end   EQ_M
-_expr 50   _pattern _nt ACC _t !=  _nt OP _end   NE_M
-_expr 50   _pattern _nt ACC _t <   _nt OP _end   LT_M
-_expr 50   _pattern _nt ACC _t >   _nt OP _end   GT_M
-_expr 50   _pattern _nt ACC _t <=  _nt OP _end   LE_M
-_expr 50   _pattern _nt ACC _t >=  _nt OP _end   GE_M
+_rule 50   _pattern _bind ACC _word ==  _bind OP _end   EQ_M
+_rule 50   _pattern _bind ACC _word !=  _bind OP _end   NE_M
+_rule 50   _pattern _bind ACC _word <   _bind OP _end   LT_M
+_rule 50   _pattern _bind ACC _word >   _bind OP _end   GT_M
+_rule 50   _pattern _bind ACC _word <=  _bind OP _end   LE_M
+_rule 50   _pattern _bind ACC _word >=  _bind OP _end   GE_M
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT; brauchen `=` und `exec`) --- */
 _type OPD macro
 
 AND_M = _macro
     RES = false                ; /* Default; links falsch -> Ergebnis false, OPD ungenutzt */
-    _whilenz ACC _macro        /* Trigger genau wenn links wahr */
+    _whilenot0 ACC _macro        /* Trigger genau wenn links wahr */
         ACC = exec OPD
         _exec NOT_M
         _exec NOT_M            /* kanonisieren; nonzero -> 1 , 0 -> 0 */
@@ -180,7 +180,7 @@ _end
 OR_M = _macro
     RES = true                 ; /* Default; links wahr -> Ergebnis true, OPD ungenutzt */
     _exec NOT_M                /* ACC <- (links == 0 ); Trigger auf "links falsch" drehen */
-    _whilenz ACC _macro        /* Trigger genau wenn links (urspruenglich) falsch war */
+    _whilenot0 ACC _macro        /* Trigger genau wenn links (urspruenglich) falsch war */
         ACC = exec OPD
         _exec NOT_M
         _exec NOT_M            /* kanonisieren; nonzero -> 1 , 0 -> 0 */
@@ -191,9 +191,9 @@ OR_M = _macro
 _end
 
 /* --- Logik-Regeln (32 not 31 and 30 or) --- */
-_expr 32   _pattern _t not _nt ACC _end                NOT_M
-_expr 31   _pattern _nt ACC _t and _ntdefer OPD _end   AND_M
-_expr 30   _pattern _nt ACC _t or  _ntdefer OPD _end   OR_M
+_rule 32   _pattern _word not _bind ACC _end                NOT_M
+_rule 31   _pattern _bind ACC _word and _binddefer OPD _end   AND_M
+_rule 30   _pattern _bind ACC _word or  _binddefer OPD _end   OR_M
 
 /* --- Conditionals --- */
 _type TRUE_M  macro
@@ -203,12 +203,12 @@ _type EVAL_M  macro
 IF_ELSE_M = _macro
     RUNELSE = true             ; /* Default; if-Zweig laeuft nicht -> else noetig */
     RUNIF = ACC                ; /* Bedingung festhalten, bevor der Rumpf ACC klobbert */
-    _whilenz RUNIF _macro      /* if-Zweig; Trigger genau wenn Bedingung != 0 (wahr) */
+    _whilenot0 RUNIF _macro      /* if-Zweig; Trigger genau wenn Bedingung != 0 (wahr) */
         RUNIF = 0              ; /* break */
         RUNELSE = false
         _exec TRUE_M
     _end
-    _whilenz RUNELSE _macro    /* else-Zweig; nur falls if-Zweig nicht lief */
+    _whilenot0 RUNELSE _macro    /* else-Zweig; nur falls if-Zweig nicht lief */
         RUNELSE = 0            ; /* break */
         _exec FALSE_M
     _end
@@ -216,29 +216,29 @@ _end
 
 WHILE_M = _macro
     ACC = exec EVAL_M
-    _whilenz ACC _macro
+    _whilenot0 ACC _macro
         _exec TRUE_M
         ACC = exec EVAL_M
    _end
 _end
 
-_expr 100 _pattern
-    _t if _nt ACC _t then _nt TRUE_M _opt
-        _t else _nt FALSE_M
+_rule 100 _pattern
+    _word if _bind ACC _word then _bind TRUE_M _opt
+        _word else _bind FALSE_M
     _end
 _end IF_ELSE_M
 
-_expr 100 _pattern
-    _t while _ntdefer EVAL_M _t do _nt TRUE_M
+_rule 100 _pattern
+    _word while _binddefer EVAL_M _word do _bind TRUE_M
 _end WHILE_M
 
 /* --- Listen-Literal --- */
-_type LIST listof value             /* _ntcollect coerciert pro Element, bindet die Sequenz */
+_type LIST listof value             /* _bindcollect coerciert pro Element, bindet die Sequenz */
 LIST_M = { LIST }
-_expr 90 _pattern
-    _t [ _rep
-        _ntcollect LIST _opt _t , _end
-    _end _t ]
+_rule 90 _pattern
+    _word [ _rep
+        _bindcollect LIST _opt _word , _end
+    _end _word ]
 _end LIST_M
 
 /* --- Iteration `for … in … do` --- */
@@ -249,7 +249,7 @@ FOR_M = _macro
     ITIDX = 0
     ITREM = ITSEQ
     _len ITREM                     /* ITREM <- Laenge */
-    _whilenz ITREM _macro
+    _whilenot0 ITREM _macro
         ITCUR = ITSEQ
         _nth ITCUR ITIDX           /* ITCUR <- Element */
         _store _get ITVAR ITCUR    /* Schleifenvariable schreiben */
@@ -258,7 +258,7 @@ FOR_M = _macro
         -- ITREM
     _end
 _end
-_expr 100 _pattern _t for _nt ITVAR _t in _nt ITSEQ _t do _nt ITBODY _end   FOR_M
+_rule 100 _pattern _word for _bind ITVAR _word in _bind ITSEQ _word do _bind ITBODY _end   FOR_M
 
 /* --- until expression --- */
 _type FROM value
@@ -273,4 +273,4 @@ UNTIL_M = _macro
     _end
     USEQ
 _end
-_expr 80 _pattern _nt FROM _t until _nt TO _end   UNTIL_M
+_rule 80 _pattern _bind FROM _word until _bind TO _end   UNTIL_M

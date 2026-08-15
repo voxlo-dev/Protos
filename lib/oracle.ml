@@ -27,11 +27,11 @@ let rec ttag_str = function
 let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
 let rec pelem_str = function
-  | PTerm t -> Printf.sprintf "_t %s" t
-  | PSlot s -> Printf.sprintf "_nt %s" (slot_str s)
+  | PTerm t -> Printf.sprintf "_word %s" t
+  | PSlot s -> Printf.sprintf "_bind %s" (slot_str s)
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
-  | PQuote (o, s, c) -> Printf.sprintf "_quote[ _t %s _nt %s _t %s ]" o (slot_str s) c
+  | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
 and pat_str ps = String.concat " " (List.map pelem_str ps)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
@@ -108,10 +108,10 @@ let rec arg_str = function
   | ACast (ToInt, a) -> Printf.sprintf "_int %s" (arg_str a)
 
 let opcode_str = function
-  | Store -> "_store" | Delete -> "_delete"
+  | Store -> "_store" | Delete -> "_del"
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Whilenz -> "_whilenz" | Whilelz -> "_whilelz"
+  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg"
   | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"

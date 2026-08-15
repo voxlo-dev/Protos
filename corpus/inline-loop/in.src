@@ -1,11 +1,11 @@
-// Ein inline _macro als Zuweisungs-RHS, im AMacro-Schleifenrumpf von _whilelz reaktiviert.
+// Ein inline _macro als Zuweisungs-RHS, im AMacro-Schleifenrumpf von _whileneg reaktiviert.
 // Der Rumpf ist einmal gebaut (ADR 0010): STEP traegt uebers gesamte Schleifenleben eine
 // stabile Makro-Identitaet, wird aber viermal ausgefuehrt (build-once, warm cache).
 _store N 3
 _store SUM 0
 _store M 0
 _sub M 4
-_whilelz M _macro
+_whileneg M _macro
     STEP = _macro _add SUM N _end
     _exec STEP
     _sub N 1

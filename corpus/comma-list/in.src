@@ -1,5 +1,5 @@
 // Komma-getrennte Listen: das Komma ist optionaler Trenner-Zucker im _rep-Rumpf
-// (_opt _t , _end). Komma-getrennt, trailing comma, einzeln und leer sind alle gueltig.
+// (_opt _word , _end). Komma-getrennt, trailing comma, einzeln und leer sind alle gueltig.
 [ 1 , 2 , 3 ]
 _print LIST
 [ 7 , 8 , ]
