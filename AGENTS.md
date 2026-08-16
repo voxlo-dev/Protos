@@ -16,7 +16,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 - Language design & rationale: `docs/konzept.md` (v3 concept paper)
 - Interpreter implementation spec: `artefacts/spec-interpreter1.md`
 - Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), explained
-  layer by layer in `docs/examples.md`. Not part of the interpreter: a program loads it itself
+  layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
   module map — implemented; 142 unit tests + a 45-case `corpus/` acceptance suite, all via `dune test`)
@@ -56,7 +56,7 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
 | `docs/decisions.md` | durable | agent · developer | append-only ledger | ADR-lite decision log |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
-| `docs/examples.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` — every layer in source order, why it sits there, and the nesting limits |
+| `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` — every layer in source order, why it sits there, and the nesting limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/spec-interpreter1.md` | ephemeral (frozen spec) | agent · developer | single | Interpreter #1 implementation spec, referenced by architecture.md |
@@ -79,7 +79,7 @@ string, driven live), and the core-instruction rename pass. Scope in
   writing real programs against it: reading and writing list access (`lengthof`, `a [ i ]`,
   `a ( i ) = v`), the precedences that go with them, `WBODY_M` so a `while` survives an `if` in
   its body, and `LSEQ` so reading does not coerce (ADR 0062/0063, opens BACKLOG 14).
-  `examples/bubblesort.prs` runs; guided reading in `docs/examples.md`.
+  `examples/bubblesort.prs` runs; guided reading in `docs/proscript.md`.
 
 **Sprint closed** — scope check green (both specs done, 145 unit tests + 48 corpus cases, docs
 current). No `CHANGELOG.md` in this project, so the git history is the record. The merge to

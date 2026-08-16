@@ -42,7 +42,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/examples.md` | — |
+| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
 | `corpus/` | §9 acceptance suite (45 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
