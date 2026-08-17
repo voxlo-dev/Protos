@@ -136,39 +136,34 @@ token↔string is trivial.
   be genuinely irreducible. That is the end state the "no pre-assigned character" principle names.
 - **Entangled with:** items 1–2 (both), AD-8. The three together are one sprint, not three.
 
-## 9 — The static bind guard predates typed data
+## 9 — The static bind guard predates typed data — *half done, scope reduced*
 
-- **Effort:** S · **Blocked on:** a decision about what diagnosis is worth
-- **State:** `Parse.guard` (§4.2) says a *value expression* (`NLit`/`NRule`) binds only to a
-  `value`/`nil`/`char` slot. That was exact while every expression result was a number. Since
-  ADR 0036 a rule expression can produce a **sequence**, so `outer[ inner[ 1 ] ]` — a sequence
-  literal nested directly in another — is a `ParseError` even though it is well-typed. The
-  workaround is a key: bind the inner sequence first, then name it (covered by the
-  `nested sequence` unit test).
-- **Why deferred:** the fix is one line — treat `NRule` as statically unknown, like `NKey`, and
-  let the runtime `coerce` decide. But that line also **removes a good error**: `1 + 1 = 5`
-  currently fails at parse time because a rule expression cannot bind to the key-typed lvalue
-  slot; afterwards it would fail at runtime instead.
-- **The proposed compromise is dead — measured 2026-08-15.** This entry used to recommend
-  narrowing the guard to "a rule may produce data (`value`/`char`/`seq`) but not a meta value
-  (`key`/`macro`/`pattern`/`nt`)". That shape does not work: **`{ … }` legitimately produces a
-  macro.** `BLOCKLIT_M` reduces to its `macro`-typed `BLOCK_M` slot, so the block literal is a
-  rule whose result *is* a meta value — and the narrowing would keep it forbidden forever.
-  Concretely, `if 1 > 0 then { 7 } else { 9 }` is a `ParseError` today in **both** branches,
-  because `TRUE_M`/`FALSE_M` are `macro`-typed; the only way to write a branch is
-  `_macro … _end`. ProScript's own block-literal rule is therefore unusable at the site it was
-  built for.
-- **What the one-line version actually buys (prototyped, then reverted):** `{ … }` binds in both
-  branches; the suite stays green (45/45 corpus, 143 unit tests); `1 + 1 = 5` degrades to
-  `RunError: expected a key (lvalue slot)`. Note that it does **not** fix this item's own
-  motivating case — `[ 1 [ 2 3 ] ]` merely moves from a ParseError to
-  `RunError: expected a value`, because the inner literal still meets a `value`-typed element
-  slot. So the argument for the change is the block literal, not the nested sequence.
-- **Decision 2026-08-15: not now.** Left as it is deliberately; the shape of the answer depends
-  on where a slot's sort comes from at all, which is item 11's question. Decide the two together.
-- **Entangled with:** ADR 0036 (which created the case), §4.2, item 7 (done — `term` has left the
-  meta side of that line), and above all **item 11**: if the slot sort moves into the pattern,
-  the guard's question changes shape entirely.
+- **Effort:** S · **Blocked on:** item 11, now genuinely and not merely by preference
+- **Hotfixed 2026-08-17 (ADR 0064).** `NRule` joined `NKey` as statically unknown, so the guard
+  now judges only what it can see — literals and inline builds — and leaves a rule's result to
+  the runtime `coerce`. What that bought: **`{ … }` binds directly in `if`/`while`/`for`**, and a
+  rule expression reaches a `listof value` slot. What it cost: `1 + 1 = 5` was a ParseError and is
+  now `RunError: expected a key (lvalue slot)` — diagnosis, not safety, since the runtime check
+  was always there. 145 unit tests + 48 corpus cases stayed green.
+- **Why this item is still open.** The hotfix removed the *symptom that hurt daily* and left the
+  item's own motivating case untouched: a sequence literal nested directly in another
+  (`[ 1 [ 2 3 ] ]`) still fails, only now at the element slot instead of at the guard, because
+  that slot is `value`-typed and the coercion rejects a sequence. The workaround is unchanged —
+  bind the inner sequence to a key first (covered by the `nested sequence` unit test).
+- **What is left to decide**, and it is no longer a guard question:
+  - whether a `_bindcollect` element slot should accept a sequence at all, i.e. whether rank ≥ 2
+    is a thing this language has (sprint plan AD-5 deliberately left it open)
+  - whether the parse-time diagnosis the hotfix gave up is worth buying back in another form —
+    a static check that knows a rule's *result sort* would need the rule table at parse time,
+    which §7.1 forbids ("parse-Erfolg hängt pro Version nicht am Laufzeit-Dict")
+  - what `guard` is even for once **item 11** moves the sort into the pattern; the remaining
+    `NLit`/`NBuild` cases may shrink to nothing or change shape entirely
+- **The old compromise stays dead.** Narrowing the guard to "a rule may produce data but not a
+  meta value" was the earlier proposal; it fails because `{ … }` legitimately produces a macro —
+  `BLOCKLIT_M` reduces to its `macro`-typed `BLOCK_M` slot. That is precisely the case the hotfix
+  had to allow, so the narrowing is ruled out permanently, not just deferred.
+- **Entangled with:** ADR 0064 (the hotfix), ADR 0036 (which created the case), §4.2, §7.1, item 7
+  (done), and above all **item 11** — pick this up again *after* it, not beside it.
 
 ## 10 — Strict separated-list syntax (`[ (v (`,` v)*)? ]`)
 

@@ -1,8 +1,17 @@
 Ausdrucks-Block `{ e }` als Makro-Literal: ein `_binddefer`-Slot (ADR 0019) bindet die Slice als
-Makro, BLOCKLIT_M reduziert zu genau diesem Makro (analog IDENT_M fuer Klammern). Beweist drei
-Dinge: der Block ist ein speicherbarer Wert (x haelt macro#N), er ist mehrfach aktivierbar
+Makro, BLOCKLIT_M reduziert zu genau diesem Makro (analog IDENT_M fuer Klammern). Beweist vier
+Dinge, drei davon von Anfang an: der Block ist ein speicherbarer Wert (x haelt macro#N), er ist mehrfach aktivierbar
 (0, dann 1 — post-inc gibt den alten Wert), und der loosest floor aus ADR 0020 laesst prec-0
 `=` in terminal-gefolgte Slots — sowohl in `{ … }` als auch in `( … )`, was vorher ein
-ParseError war. Trace: 0 1 2 2 2 7 7.
+ParseError war. Trace: 0 1 2 2 2 7 7 11 44 0 1.
+
+Der Schlussteil haelt die vierte Sache fest, seit ADR 0064: der Block bindet DIREKT in einen
+makro-typisierten Slot. Vorher war `if … then { … } else { … }` ein ParseError in BEIDEN
+Zweigen — der statische Bind-Guard hielt jeden Regel-Ausdruck fuer einen Wert, und BLOCKLIT_M
+reduziert zu seinem macro-typisierten BLOCK_M-Slot, ist also genau so einer. Das Block-Literal
+war damit an der Stelle unbenutzbar, fuer die es gebaut wurde; nur `_macro … _end` ging. Beide
+if-Zweige stehen im Fall (11 und 44), weil vorher beide gescheitert sind. Die for-Haelfte
+derselben Aenderung steht in corpus/seq-iteration.
+
 GRENZE (bewusst nicht abgedeckt): genau ein Ausdruck pro Block; Core-Op-Units und mehrzeilige
 Rumpfe brauchen weiterhin `_macro … _end`.

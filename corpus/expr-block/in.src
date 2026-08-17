@@ -17,3 +17,12 @@ _print a
 p = ( a = 7 )
 _print p
 _print a
+
+// --- seit ADR 0064 bindet der Block DIREKT in einen makro-typisierten Slot: der
+// statische Guard urteilt nicht mehr ueber Regel-Ausdruecke. Vorher war das in BEIDEN
+// if-Zweigen ein ParseError, obwohl `{ … }` genau dafuer gebaut wurde.
+if 1 < 2 then { print 11 } else { print 22 }
+if 1 > 2 then { print 33 } else { print 44 }
+
+n = 0
+while n < 2 do { print n ; ++ n }

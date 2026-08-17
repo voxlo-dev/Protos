@@ -21,10 +21,12 @@ haelt nach der Schleife das letzte Element; die iterierte Sequenz bleibt unverae
 ITCUR/ITSEQ globale Scratch-Keys sind (in der Prelude als Grenze dokumentiert, echte Hygiene
 ist v4).
 
-Der `{ … }`-Umweg ueber `B` ist Absicht: ein Block-Literal ist ein Regel-Ausdruck und kann
-wegen des statischen Bind-Guards (BACKLOG 9) nicht direkt in einen makro-typisierten Slot —
-genau wie bei `if`/`while`. Ueber einen Key gebunden geht es. Das haelt den Zustand fest,
-damit BACKLOG 9 spaeter einen Fall zum Umdrehen hat.
+Der Rumpf nimmt seit ADR 0064 ein `{ … }`-Literal DIREKT. Bis dahin stand hier der Umweg
+ueber einen Key (`B = { print y }` und dann `for y in L do B`), weil ein Block-Literal ein
+Regel-Ausdruck ist und der statische Bind-Guard den aus jedem makro-typisierten Slot wies —
+genau wie bei `if`/`while`. Das war der Fall, den BACKLOG 9 zum Umdrehen vorgemerkt hatte;
+dies ist die Umdrehung. Der Guard urteilt nicht mehr ueber Regel-Ausdruecke, `coerce` tut es
+zur Laufzeit. Die if/while-Haelfte derselben Aenderung steht in corpus/expr-block.
 
 Der String-Fall steht bewusst separat in corpus/string-iteration: er belegt eine andere
 Behauptung (ADR 0039 — derselbe `for` laeuft ueber die char-Auspraegung), und ein Diff soll

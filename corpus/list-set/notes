@@ -12,9 +12,11 @@ letzte Zeile: sie belegt, dass die Gruppierung `( 2 + 3 ) * 4` davon unberuehrt 
 Der zweite Grund fuer die runden Klammern ist der lvalue. `_setnth` schreibt eine NEUE
 Sequenz zurueck (Wertsemantik, ADR 0037), der Setter braucht also den Key `a`, nicht dessen
 Wert. Der Kopf-Slot einer led-Regel kommt aus `left` und bleibt genau deshalb ein roher Key
--- jeder Slot, der ueber `parse` laeuft, wuerde stattdessen vom Getter gefressen und als
-Wertausdruck am Bind-Guard scheitern (BACKLOG 9). Das ist der Grund, warum auch die Variante
-mit `set`-Schluesselwort und eckigen Klammern nicht laeuft.
+-- jeder Slot, der ueber `parse` laeuft, wird stattdessen vom Getter gefressen. Vor ADR 0064
+scheiterte das als Wertausdruck am Bind-Guard (BACKLOG 9); seither scheitert es erst zur
+Laufzeit an `coerce` (`expected a key`). Die Konsequenz ist dieselbe, nur die Fehlerklasse
+aendert sich -- und das ist der Grund, warum auch die Variante mit `set`-Schluesselwort und
+eckigen Klammern nicht laeuft.
 
 Warum es nicht EINE Regel mit `_opt` ist, steht in BACKLOG 14: das Makro koennte einen leeren
 `_opt` nicht von einer geschriebenen `0` unterscheiden, es gibt kein nil-Praedikat.

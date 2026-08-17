@@ -21,9 +21,9 @@ print x
 // --- die Sequenz bleibt unangetastet (Wertsemantik, ADR 0037)
 _print L
 
-// --- der Rumpf darf jeden Ausdruck enthalten// ein `{ … }`-Literal geht ueber einen Key
-B = { print y }
-for y in L do B
+// --- der Rumpf darf jeden Ausdruck enthalten; seit ADR 0064 bindet ein `{ … }`-Literal
+// DIREKT in den Rumpf-Slot, der Umweg ueber einen Key ist nicht mehr noetig
+for y in L do { print y }
 
 // --- und weil das Literal einen Wert hat, geht es direkt als Iterationsquelle:
 // genau das Sprintziel, ohne Zwischen-Key

@@ -15,8 +15,9 @@ kein Kerneingriff -- alles drei sind Eigenschaften der Regeltabelle, nicht des I
 3. Der Getter steht auf 92 statt 50. Bei 50 traf er genau die Vergleiche: in
    `a [ j ] > a [ j + 1 ]` band der OP-Slot von GT_M nur `a` (50 ist nicht > 50), und das
    uebrige `[ j + 1 ]` faltete danach ueber dem FERTIGEN Vergleich -- ein Wertausdruck im
-   `listof value`-Slot des Getters, also `type guard` (BACKLOG 9). Ein Zugriff gehoert zu den
-   Primaerausdruecken und muss fester binden als jeder Operator.
+   `listof value`-Slot des Getters, also `type guard` (BACKLOG 9; seit ADR 0064 wuerde
+   derselbe Fehlgriff erst zur Laufzeit auffallen, die Praezedenz bleibt trotzdem falsch).
+   Ein Zugriff gehoert zu den Primaerausdruecken und muss fester binden als jeder Operator.
 
 Teil 4 ist das eigentliche Akzeptanzkriterium und zugleich der Nesting-Beleg: `for` aussen,
 `while` innen, `if` im while-Rumpf. Diese Verschachtelung ist nach der Aenderung erlaubt,

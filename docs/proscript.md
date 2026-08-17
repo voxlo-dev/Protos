@@ -426,16 +426,20 @@ das `a` des Aufrufers unberührt, und der eigene Wert der Instruktion macht das 
 **Der Lese-Slot ist `nil`, nicht `listof value`.** `LSEQ` koerziert bewusst nicht, während `LIST` beim Literal
 `listof value` bleibt: Präzision gehört dorthin, wo eine Sequenz *gebaut* wird, nicht wo sie gelesen wird. Der
 `nil`-Slot bringt drei Dinge auf einmal: `lengthof " abc "` und `s [ 1 ]` funktionieren (ein String ist der
-char-Fall der Sequenz, und Lesen sollte sich nicht darum kümmern), und `[ 10 20 30 ] [ 1 ]` funktioniert, weil
-ein `nil`-Slot einen Regel-Ausdruck akzeptiert, den ein typisierter Sequenz-Slot ablehnt. `ITSEQ` bei `for`
-ist aus demselben Grund `nil`.
+char-Fall der Sequenz, und Lesen sollte sich nicht darum kümmern), und `[ 10 20 30 ] [ 1 ]` funktioniert.
+`ITSEQ` bei `for` ist aus demselben Grund `nil`. Der dritte Punkt hatte damals einen zweiten Grund — ein
+typisierter Sequenz-Slot lehnte jeden Regel-Ausdruck schon am Bind-Guard ab —, der seit ADR 0064 entfallen
+ist; der erste Grund trägt die Entscheidung ohnehin allein: ein typisierter Slot *coerciert*, und beim Lesen
+ist das falsch (ADR 0063).
 
 **Die Präzedenzen tragen.** Ein Zugriff ist ein primärer Ausdruck und muss stärker binden als jeder Operator,
 das kaufen 92 und 85. Bei 50 wären beide auf Weisen kaputt, die nur in echtem Code auftauchen:
 
 - `lengthof a - 1` würde `lengthof ( a - 1 )` — der Slot ist letztes Pattern-Element, parst also bei der
   Regel-Präzedenz, und `-` (60) faltete sich hinein.
-- `a [ j ] > a [ j + 1 ]` stürbe am Bind-Guard, weil `>` ebenfalls 50 ist.
+- `a [ j ] > a [ j + 1 ]` bräche, weil `>` ebenfalls 50 ist: `OP` bindet nur `a`, und `[ j + 1 ]` faltet danach
+  über dem *fertigen* Vergleich. Gemessen wurde das als Bind-Guard-Fehler; seit ADR 0064 fiele derselbe
+  Fehlgriff erst zur Laufzeit auf.
 
 **Lesen ist `a [ i ]`, Schreiben ist `a ( i ) = v`.** Diese Asymmetrie ist **erzwungen, nicht gewählt**, und
 sie ist eine Eigenschaft der ganzen Grammatik, nicht der Listen:

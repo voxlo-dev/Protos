@@ -215,9 +215,9 @@ and walk_rep st r sub ~stop =
   done;
   Array.to_list (Array.mapi (fun i s -> BCollect (s, List.rev bufs.(i))) cslots)
 
-(* Static type guard (§4.2): only what is checkable without eval. NKey always matches (the
-   deref's type is a runtime question → coercion, §6.2); a value expression (NLit/NRule) binds
-   only to a value or nil slot. *)
+(* Static type guard (§4.2): only what is checkable without eval. NKey and NRule always match
+   (their type is a runtime question → coercion, §6.2); a literal binds only to a value or nil
+   slot. *)
 and guard slot node =
   match node with
   | NKey _ -> ()
@@ -228,8 +228,14 @@ and guard slot node =
       | TNil | TSeq TChar -> ()
       | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
-  | NLit _ | NRule _ -> (
-      (* TChar is value-like: an expression may yield a codepoint; [coerce] narrows it to an int *)
+  (* HOTFIX, BACKLOG 9: a rule's result type stopped being static at ADR 0036 — a rule may yield a
+     sequence, and `{ … }` reduces to a macro-typed slot, so the block literal was rejected in
+     every macro slot it was built for. Treated like NKey; [coerce] decides at runtime. The cost is
+     diagnosis: `1 + 1 = 5` was a ParseError and is now a RunError. Reopen with BACKLOG 11, which
+     decides where a slot's sort comes from at all. *)
+  | NRule _ -> ()
+  | NLit _ -> (
+      (* TChar is value-like: a literal may be a codepoint; [coerce] narrows it to an int *)
       match slot.typ with
       | TValue | TNil | TChar -> ()
       | TKey | TMacro | TPattern | TNT | TSeq _ ->

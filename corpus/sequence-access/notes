@@ -7,9 +7,12 @@ aber falsch, und zwar doppelt:
 
 1. Ein String ist die char-Auspraegung derselben Sequenz (ADR 0039). `listof value` wies ihn
    ab (`type mismatch on bind`), obwohl `_len` und `_nth` ihn ohne Sonderweg verarbeiten.
-2. Ein `TSeq`-Slot weist JEDEN Regelausdruck ab (der statische Bind-Guard, BACKLOG 9), also
+2. Ein `TSeq`-Slot wies JEDEN Regelausdruck ab (der statische Bind-Guard, BACKLOG 9), also
    auch ein Listen-Literal. `[ 10 20 30 ] [ 1 ]` war deshalb ein `type guard`-Fehler -- man
-   konnte nur ueber einen Key indizieren.
+   konnte nur ueber einen Key indizieren. Punkt 2 ist seit ADR 0064 historisch: der Guard
+   urteilt nicht mehr ueber Regel-Ausdruecke, ein Literal kaeme jetzt auch durch einen
+   `listof value`-Slot. Punkt 1 traegt die Entscheidung allein und unveraendert -- die
+   Coercion beim Lesen bleibt falsch, egal was der Guard tut.
 
 Ein `nil`-Slot nimmt beides und coerciert nichts, was beim Lesen genau richtig ist: `_len` und
 `_nth` fragen die Sequenz, sie bauen keine.

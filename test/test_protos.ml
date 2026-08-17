@@ -291,8 +291,11 @@ let t_right_assoc () =
   Alcotest.(check string) "assign binds loosest" "(= a (+ 1 2))" (pe "a = 1 + 2")
 
 let t_type_guard () =
-  (* NLit 5 cannot bind to the TKey VAR slot *)
-  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "5 = 3"))
+  (* NLit 5 cannot bind to the TKey VAR slot — the guard still judges what it can see *)
+  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "5 = 3"));
+  (* ADR 0064: an NRule is statically unknown, so it reaches the same TKey slot. The type error
+     does not disappear, it moves to the runtime coerce (see the eval suite). *)
+  Alcotest.(check string) "a rule expression passes the guard" "(= (+ 1 1) 5)" (pe "1 + 1 = 5")
 
 let t_trailing_tokens () =
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
@@ -693,6 +696,11 @@ let t_coerce () =
   Alcotest.(check string) "TNil keeps a non-key raw" "int:5" (val_str (Eval.coerce TNil (Val (Int 5))));
   expect_run (fun () -> Eval.coerce TKey (Val (Int 5)))
 
+(* ADR 0064's other half: the guard let `1 + 1 = 5` through, so the lvalue check has to be the
+   runtime one. Pins that the error moved rather than vanished. *)
+let t_rule_expr_lvalue_is_a_runtime_error () =
+  expect_run (fun () -> run_src "1 + 1 = 5\n")
+
 let t_coerce_list () =
   Eval.reset ();
   let l = Types.seq_of_list TValue [ Val (Int 1); Val (Int 2) ] in
@@ -768,8 +776,9 @@ let t_depth_limit () =
   Frame.max_depth := 10000
 
 (* A nested sequence, end to end: `listof listof value` is declarable, buildable and bindable.
-   The elements go in as KEYS — the static guard (§4.2) still rejects a rule expression in a
-   non-value slot, so `outer[ inner[ 1 ] ]` written inline is a ParseError. *)
+   The elements go in as KEYS — writing `outer[ inner[ 1 ] ]` inline still does not work, but
+   since ADR 0064 not at the guard: the `value`-typed element slot rejects the sequence at the
+   runtime coercion instead. That residue is what BACKLOG 9 still tracks. *)
 let t_nested_sequence () =
   Eval.reset ();
   Eval.preload_defaults ();
@@ -1662,6 +1671,8 @@ let eval_suite =
   ; Alcotest.test_case "error carries exactly one position" `Quick t_error_line_not_doubled
   ; Alcotest.test_case "ParseError names line and source" `Quick t_error_names_src
   ; Alcotest.test_case "no ~src ⇒ error message unchanged" `Quick t_error_no_src_unchanged
+  ; Alcotest.test_case "rule expression as lvalue ⇒ RunError, not ParseError" `Quick
+      t_rule_expr_lvalue_is_a_runtime_error
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith

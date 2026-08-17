@@ -48,7 +48,7 @@ dune exec bin/main.exe -- --repl
 The REPL starts bare — core only. Load ProScript with the same two lines to get the surface syntax.
 
 ```sh
-dune test   # 142 unit tests + a 45-case acceptance corpus
+dune test   # 146 unit tests + a 48-case acceptance corpus
 ```
 
 ## Contributing

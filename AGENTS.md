@@ -19,7 +19,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 142 unit tests + a 45-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 146 unit tests + a 48-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -86,6 +86,11 @@ current). No `CHANGELOG.md` in this project, so the git history is the record. T
 `main` is the user's (28 commits, clean fast-forward); the next sprint is not planned yet, so
 this pointer stays here until `sprint-cycle` moves it.
 Previous sprint `sequences-types` is closed and merged to `main`.
+
+**Maintenance since, branch `proscript-fixes`** (no sprint — two REPL-found bugs): `OR_M` set its
+default before `_exec NOT_M` clobbered the shared `RES` scratch, so `or` computed `(not L) and R`;
+and the static bind guard rejected every rule expression from a non-value slot, which made
+`{ … }` unusable in `if`/`while`/`for` (ADR 0064, hotfix — BACKLOG 9 stays open, reduced).
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
      home: goals → the sprint's `sprint-plan.md`; open decisions → `docs/decisions.md` (Status

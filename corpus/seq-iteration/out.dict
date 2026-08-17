@@ -2,7 +2,6 @@ ACC : value = 0
 ADD_M : macro#10 cap=v8
 AND_M : macro#32 cap=v29
 ASSIGN_M : macro#2 cap=v1
-B : macro#44 cap=v40
 BAND_M : macro#16 cap=v8
 BLOCKLIT_M : macro#3 cap=v2
 BLOCK_M : macro#44 cap=v40

@@ -11,8 +11,9 @@ zwei getrennt lesbare Diffs.
 Das Literal kommt aus der `_quote`-Regel (Paket 3), der Elementtyp aus Paket 1 — der Fall ist
 also zugleich die Nahtstelle zwischen den drei Paketen dieses Sprints. `for c in " abc " do …`
 zeigt zusaetzlich, dass ein Literal direkt in den Slot passt: ITSEQ ist `nil`-deklariert
-(ein Deref), nicht `listof value` — mit `listof value` wiese der statische Bind-Guard jeden
-Regel-Ausdruck ab (BACKLOG 9).
+(ein Deref), nicht `listof value` — mit `listof value` wies der statische Bind-Guard damals
+jeden Regel-Ausdruck ab (BACKLOG 9). Seit ADR 0064 gilt dieser Grund nicht mehr; der von
+ADR 0063 bleibt: ein `listof value`-Slot WUERDE coercieren, und beim Lesen ist das falsch.
 
 Codepoints sind gewoehnliche Werte: `sum = sum + c` summiert "Hallo" zu 496. Und der Rueckweg
 steht auch drin — `_setnth R 0 74` macht aus "Hallo" ein "Jallo", waehrend s unveraendert
