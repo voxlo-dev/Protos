@@ -334,6 +334,13 @@ nichts, dass der aktivierte Code `ACC`/`OP`/`OPD` selbst verwüstet — dieser T
 `and` bindet direkt an die natürliche Richtung von `_whilenot0` („wenn links wahr, werte rechts aus"). `or` ist
 die entgegengesetzte Richtung, nur **`OR_M`** braucht also ein Hilfs-NOT, um den Trigger zu drehen.
 
+Dieses Hilfs-NOT muss **vor** `RES = true` stehen. `NOT_M` *ist* `ISZERO_M`, und das benutzt `RES` selbst als
+Scratch — die umgekehrte Reihenfolge lässt `NOT_M` den gerade gesetzten Default überschreiben, und `or` liefert
+still `(not links) and rechts`. Der verschachtelungssichere Teil oben deckt das nicht ab: er gilt für den
+*aufgeschobenen* Operanden, dessen Rückgabewert nach der Aktivierung gelesen wird. Ein direktes `_exec` eines
+Hilfsmakros ist die andere Sorte Aufruf — sein Scratch überlappt mit dem eigenen. Dieselbe Wurzel wie die
+Verschachtelungsgrenzen unten: globales Scratch ohne Makro-Hygiene.
+
 Der Rückgabewert von `OPD` ist beliebig (nonzero = wahr), zwei NOTs kanonisieren ihn auf 0/1, bevor er `RES`
 erreicht. Die brechende `ACC`-Schreibung ist deshalb bewusst die **letzte** Rumpfzeile — danach zu
 kanonisieren würde den Schleifen-Key wieder nonzero setzen und die Schleife liefe zweimal.

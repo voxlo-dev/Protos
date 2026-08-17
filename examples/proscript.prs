@@ -173,8 +173,8 @@ AND_M = _macro
 _end
 
 OR_M = _macro
-    RES = true                 ; /* Default; links wahr -> Ergebnis true, OPD ungenutzt */
     _exec NOT_M                /* ACC <- (links == 0 ); Trigger auf "links falsch" drehen */
+    RES = true                 ; /* Default; NACH NOT_M, denn ISZERO_M nutzt RES selbst */
     _whilenot0 ACC _macro        /* Trigger genau wenn links (urspruenglich) falsch war */
         ACC = exec OPD
         _exec NOT_M
