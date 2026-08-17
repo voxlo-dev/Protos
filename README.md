@@ -5,9 +5,8 @@ that bootstraps itself from minimal core primitives and extends its own grammar 
 A small dictionary-based core is grown, through a meta layer
 (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`), into a user-extensible surface syntax.
 
-This repo holds **Interpreter #1**, a from-scratch OCaml implementation. See
-[docs/konzept.md](docs/konzept.md) for the full language design and
-[artefacts/spec-interpreter1.md](artefacts/spec-interpreter1.md) for the implementation spec.
+This repo holds a from-scratch OCaml implementation. See [Projektdokumentation.md](Projektdokumentation.md) for an Overview,
+[docs/konzept.md](docs/konzept.md) for the full language design.
 
 ## Installation
 
@@ -56,4 +55,4 @@ dune test   # 142 unit tests + a 45-case acceptance corpus
 
 Developers and AI agents: start with [AGENTS.md](./AGENTS.md) for project structure, code
 style, and conventions. Known gaps and deliberately deferred work live in
-[BACKLOG.md](./BACKLOG.md).
+[docs/backlog.md](./docs/backlog.md).
