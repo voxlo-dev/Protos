@@ -1,16 +1,18 @@
 _type CMT string
 _rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
-/* ^^^ Kommentar-Regel, ADR 0044 */
+/* ^^^ Kommentar-Regel */
 /* ============================================================ */
 /* ProScript v4                                                 */
 /* Konventionen; interne Keys GROSS, Makros X_M                 */
 /* ============================================================ */
 
 /* --- Assign Expr --- */
-_type VAR key                       /* lvalue; bindet roh (§4.4) */
-_type VAL nil                       /* rvalue-Default (Deref bei Key-Atomen) */
+_type VAR key
+_type VAL nil
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   /* Durchschreiben + bare VAL = Ergebnis */
-_ruleright 10 _pattern _bind VAR _word = _bind VAL _end   ASSIGN_M
+_ruleright 10 _pattern 
+    _bind VAR _word = _bind VAL 
+_end   ASSIGN_M
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
 _type BLOCK_M macro
@@ -33,7 +35,7 @@ _type RUNMACRO macro
 RUN_M = _macro _exec RUNMACRO _end
 _rule 95 _pattern _word exec _bind RUNMACRO _end   RUN_M
 
-/* --- Import, ADR 0053 --- */
+/* --- Import --- */
 _type IMPPATH string
 IMPORT_M = _macro 
     _read IMPSRC IMPPATH   
@@ -77,7 +79,7 @@ _rule 61   _pattern _bind ACC _word % _bind OP _end     MOD_M
 _rule 60   _pattern _bind ACC _word + _bind OP _end     ADD_M
 _rule 60   _pattern _bind ACC _word - _bind OP _end     SUB_M
 
-/* --- Increment/Decrement (lvalue, in-place) --- */
+/* --- Increment/Decrement --- */
 PRE_INC_M  = _macro _add _get VAR 1 _end
 PRE_DEC_M  = _macro _sub _get VAR 1 _end
 POST_INC_M = _macro
@@ -229,7 +231,7 @@ _rule 100 _pattern
 _end WHILE_M
 
 /* --- Listen-Literal --- */
-_type LIST listof value             /* _bindcollect coerciert pro Element, bindet die Sequenz */
+_type LIST listof value             /* _bindcollect sammelt jedes Element, bindet die Sequenz */
 LIST_M = { LIST }
 _rule 90 _pattern
     _word [ _rep
@@ -237,7 +239,6 @@ _rule 90 _pattern
     _end _word ]
 _end LIST_M
 
-/* LSEQ statt LIST: `nil` coerciert nicht, lesen geht damit auch ueber Strings */
 _type LSEQ nil
 LIST_LEN_M = _macro
     _len LSEQ

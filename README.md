@@ -2,33 +2,62 @@
 
 **Protos** (Greek *πρῶτος*, "the first / the original" — the root of *proto-*) is a language
 that bootstraps itself from minimal core primitives and extends its own grammar at runtime.
-A small dictionary-based core is grown, through a meta layer
-(`_word`/`_bind`/`_pattern`/`_macro`/`_rule`), into a user-extensible surface syntax.
+A small dictionary-based core is grown, through a meta layer, into a user-extensible surface syntax.
 
-This repo holds a from-scratch OCaml implementation. See [Projektdokumentation.md](Projektdokumentation.md) for an Overview,
+This repo holds a from-scratch OCaml implementation (Interpreter #1).
+See [Projektdokumentation.md](Projektdokumentation.md) for an overview and
 [docs/konzept.md](docs/konzept.md) for the full language design.
 
 ## Installation
 
+Protos needs OCaml (5.x) with `opam` and `dune`, plus `alcotest` for the test suite.
+
+### Linux
+
 ```sh
-opam install alcotest
-dune build
+# Debian/Ubuntu: apt install opam   |  Fedora: dnf install opam  |  Arch: pacman -S opam
+opam init                    # once per machine
+opam switch create proto 5.5.0
+eval $(opam env)
+opam install dune alcotest
 ```
 
-See [docs/dev.md](docs/dev.md) for Windows-specific PATH setup.
+### Windows
+
+opam has native Windows support (winget, or the installer from ocaml.org); it brings its own
+Cygwin/mingw toolchain.
+
+```powershell
+winget install OCaml.opam
+opam init                    # once per machine, answer yes to the Cygwin setup
+opam switch create proto 5.5.0
+opam install dune alcotest
+```
+
+Two directories must be on `PATH`: `<opam-root>\proto\bin` and `<opam-root>\.cygwin\root\bin`
+(the mingw linker). Keep `<opam-root>` on a **short** path — opam is not long-path-aware.
+[docs/dev.md](docs/dev.md) has the details and the known Windows traps (`ImageBase`/PATH
+shadowing, symlink stubs).
+
+### Build
+
+```sh
+dune build
+dune test   # 146 unit tests + a 48-case acceptance corpus
+```
 
 ## Usage
 
-Run a Protos source file:
+Run a Protos source file (`.prs` = Protos source):
 
 ```sh
 dune exec bin/main.exe -- examples/helloworld.prs
 ```
 
-A program that uses the surface syntax (arithmetic, comparisons, logic) loads **ProScript** — the
-bootstrap program — itself, in two lines; the interpreter has no switch for it:
+A program that uses the surface syntax (arithmetic, comparisons, logic, control flow) loads
+**ProScript** — the bootstrap program — itself, in two lines; the interpreter has no switch for it:
 
-```
+```prs
 _read PRS _word examples/proscript.prs
 _exec PRS
 ```
@@ -46,9 +75,29 @@ dune exec bin/main.exe -- --repl
 ```
 
 The REPL starts bare — core only. Load ProScript with the same two lines to get the surface syntax.
+Exit with Ctrl-D/Ctrl-Z.
 
-```sh
-dune test   # 146 unit tests + a 48-case acceptance corpus
+## Project outline
+
+```
+protos/
+├── bin/main.ml          ← CLI entry point (run a file, --repl, --corpus, flags)
+├── lib/                 ← the interpreter
+│   ├── types.ml         ← value & element model (ADT-heavy, exhaustive matching)
+│   ├── lex.ml           ← tokeniser
+│   ├── grammar.ml       ← runtime-extensible grammar (_pattern/_macro/_rule)
+│   ├── parse.ml         ← unit parser driven by that grammar
+│   ├── build.ml         ← parse tree → executable form
+│   ├── frame.ml         ← dictionary, scopes, frame stack
+│   ├── eval.ml          ← core instruction evaluation
+│   └── oracle.ml        ← out.dict / out.trace dumps used by the corpus
+├── examples/            ← .prs programs
+│   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
+│   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs
+├── corpus/              ← acceptance suite: in.src + hand-approved out.* (dune test gate)
+├── test/                ← Alcotest unit suite
+├── docs/                ← durable docs (concept, architecture, decisions, dev, backlog)
+└── artefacts/           ← ephemeral per-sprint working docs & the interpreter spec
 ```
 
 ## Contributing
