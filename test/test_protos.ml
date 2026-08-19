@@ -701,15 +701,31 @@ let t_nested_sequence () =
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "NOOP_M = _macro _end"
     ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end NOOP_M"
-    ; "_rule 90 _pattern _word out[ _rep _collect _bind OUT _end _word ] _end NOOP_M"
+    ; "_rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end NOOP_M"
     ; "in[ 1 2 ]"; "_store A IN"
     ; "in[ 3 ]"; "_store B IN"
     ; "out[ A B ]"; "_store N OUT"
     ; "" ]));
-  Alcotest.(check string) "a sequence of sequences, tagged nil at the outer level" "seq(nil) = [ [ 1 2 ] [ 3 ] ]"
+  Alcotest.(check string) "a sequence of sequences" "seq(seq(nil)) = [ [ 1 2 ] [ 3 ] ]"
     (Oracle.value_str (memv "N"));
-  Alcotest.(check bool) "tag_ok sees only the outer (nil) tag" true
+  Alcotest.(check bool) "and it tag-checks at the nested type" true
+    (Eval.tag_ok (TSeq (TSeq TNil)) (memv "N"));
+  Alcotest.(check bool) "one level off is a mismatch" false
     (Eval.tag_ok (TSeq TNil) (memv "N"))
+
+let t_collect_without_bind_kw_is_build_error () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  let msg =
+    try
+      Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+        [ "NOOP_M = _macro _end"
+        ; "_rule 90 _pattern _word bad[ _rep _collect _collect _word ] _end NOOP_M"
+        ; "" ]));
+      "no error was raised"
+    with LexError m | ParseError m | BuildError m | RunError m -> m
+  in
+  Alcotest.(check bool) ("names the offending word: " ^ msg) true (contains_sub msg "_word")
 
 (* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
 
@@ -1572,6 +1588,8 @@ let eval_suite =
   ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
   ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds
   ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
+  ; Alcotest.test_case "_collect not followed by a _bind* keyword is a BuildError" `Quick
+      t_collect_without_bind_kw_is_build_error
   ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence
   ; Alcotest.test_case "string element type is enforced" `Quick t_string_element_type_is_checked
   ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii

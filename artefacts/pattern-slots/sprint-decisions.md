@@ -59,9 +59,15 @@ after `_collect` disappears in favour of a fifth keyword **`_bindchar`** — the
 `nil`/`key`/`macro` redundantly with the keywords that already say them, leaving it to carry
 exactly one real case (`corpus/string-as-chars`), which is far too little to keep `read_type`'s
 word grammar alive while `_type` is being deleted for the same reason. So: five keywords,
-`_collect <bindkw> X`, and `read_type` falls without replacement. The cost is that `listof listof`
-is no longer spellable as an element sort — unbuildable today (`T-009`), and if rank ≥ 2 ever
-opens, a nested `_rep` is the better shape for it than a type word.
+`_collect <bindkw> X`, and `read_type` falls without replacement.
+
+**`_collect` nests** — `_collect _collect _bind X` is a `listof listof nil`, only the outermost one
+marking the slot as a rep-collect slot. That was not in the amendment as first written: it claimed
+rank-2 element sorts were unbuildable anyway and cost nothing. They were not. `_type OUT listof
+listof value` with `_bindcollect OUT` worked and `t_nested_sequence` covered it — `T-009`'s open
+question is the *different* one of a sequence literal nested directly in another (`[ 1 [ 2 3 ] ]`),
+which fails at the element slot; composing two rules was always fine. So the `listof` recursion is
+kept, moved out of a word grammar and into the keyword that already means "one sequence level".
 
 ## 0066 — `_opt` is gated on its own FOLLOW, not on a leading terminal
 

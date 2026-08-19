@@ -165,14 +165,21 @@ and read_pelems st ~in_rep ~top =
     | Some (TWord "_collect") ->
         badv st;
         if not in_rep then raise (BuildError "_collect is only valid inside a _rep block");
-        (match bpeek st with
-         | Some (TWord w) when bind_kw_typ w <> None ->
-             badv st;
-             pels := PSlot (mk_slot ~collect:true (Option.get (bind_kw_typ w)) (read_name st)) :: !pels
-         | Some (TWord w) ->
-             raise (BuildError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
-         | Some (TNum _) | Some TNL | None ->
-             raise (BuildError "_collect must be followed by a _bind* keyword"))
+        (* `_collect` nests: each further `_collect` before the terminal `_bind*` keyword adds
+           one more `TSeq` around the element sort (spec_slot-sorts.md, "_collect nests instead").
+           Only the outermost occurrence marks the slot rep-collect — [collect] stays [true]
+           regardless of depth, [defer] comes from the keyword unchanged. *)
+        let rec read_collect () =
+          match bpeek st with
+          | Some (TWord "_collect") -> badv st; let typ, defer = read_collect () in (TSeq typ, defer)
+          | Some (TWord w) when bind_kw_typ w <> None -> badv st; Option.get (bind_kw_typ w)
+          | Some (TWord w) ->
+              raise (BuildError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
+          | Some (TNum _) | Some TNL | None ->
+              raise (BuildError "_collect must be followed by a _bind* keyword")
+        in
+        let sort = read_collect () in
+        pels := PSlot (mk_slot ~collect:true sort (read_name st)) :: !pels
     | Some (TWord "_quote") ->
         (* v1: no nesting — walk_opt expects a PTerm-led sub-pattern and walk_rep a flat body *)
         if not top then raise (BuildError "_quote inside _opt/_rep is out of scope");

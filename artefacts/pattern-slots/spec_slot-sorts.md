@@ -65,9 +65,15 @@ in the pattern language at all.
 **`read_type` falls without replacement** (amendment to ADR 0065). An optional `<sort>` word after
 `_collect` would have duplicated `nil`/`key`/`macro` — the keywords that already say them — leaving
 the word to carry exactly one real case. Keeping a word grammar with `listof` recursion alive for
-that, while `_type` is deleted for the same redundancy, is the wrong trade. What it costs is
-`listof listof` as an element sort: unbuildable today (`T-009`), and a nested `_rep` would be the
-better shape for it if rank ≥ 2 ever opens.
+that, while `_type` is deleted for the same redundancy, is the wrong trade.
+
+**`_collect` nests instead**, which is where the `listof` recursion actually belongs:
+`_collect _collect _bind OUT` gives the element sort `listof nil`. Only the *outermost* `_collect`
+marks the slot as a rep-collect slot; every further one adds a `TSeq` level to `typ`. This is not
+a nicety — `_type OUT listof listof value` plus `_bindcollect OUT` **worked** and was covered by
+`t_nested_sequence`, so without nesting the keyword set would be a real loss of expressiveness.
+(`T-009`'s open question is a different one: a sequence literal nested *directly* in another,
+`[ 1 [ 2 3 ] ]`, which fails at the element slot. Composing two rules was always fine.)
 
 **`_collect _binddefer` costs the parser nothing.** `defer_wrap` sits in `walk`'s `PSlot` branch
 ([parse.ml:103](../../lib/parse.ml#L103)), which `walk_rep` calls once per iteration — each
@@ -96,8 +102,8 @@ once, which is precisely right — a key bound by `_bindkey` still reads back as
    keywords. The existing `_rep` constraints are unchanged: `_collect` only inside `_rep`,
    `_rep` needs ≥ 1 collect slot and a following stop terminal.
 4. A sequence-typed slot is spelled by its element keyword: `_collect _bindchar X` is a string,
-   `_collect _bind X` a `listof nil`. A rank-2 element sort is not expressible — deliberately,
-   see `T-009`.
+   `_collect _bind X` a `listof nil`. `_collect` nests — `_collect _collect _bind X` is a
+   `listof listof nil` — with only the outermost one marking the slot as a rep-collect slot.
 5. `_quote`'s slot no longer requires a declaration — it is structurally `TSeq TChar`, and the
    check was pure ceremony ([build.ml:167-172](../../lib/build.ml#L167)).
 6. All five `_bind*` keywords are standalone build values (`X = _bindmacro K` builds an `NT`),
@@ -200,6 +206,9 @@ make every incomplete match a compile error — that is the whole point of the A
 - [ ] `_collect _bindchar CHARS` inside a `_rep` yields a **string**, and an empty match yields
       an empty string distinguishable from an empty list (`corpus/string-as-chars`).
 - [ ] `_collect _binddefer X` builds, and each iteration binds a separately deferred macro.
+- [ ] `_collect _collect _bind OUT` tags its result `seq(seq(nil))`, `tag_ok (TSeq (TSeq TNil))`
+      holds and `tag_ok (TSeq TNil)` does not — i.e. `t_nested_sequence` asserts what it did
+      before the keywords landed.
 - [ ] `_collect` outside a `_rep`, and `_collect` followed by anything other than a `_bind*`
       keyword, are BuildErrors with a message naming the offending word.
 - [ ] `_quote` works on a slot key that was never declared.
