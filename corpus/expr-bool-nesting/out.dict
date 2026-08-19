@@ -49,6 +49,17 @@ STMT : value = 0
 STMTREST : nil
 STR_M : macro#5 cap=v4
 SUB_M : macro#11 cap=v8
+T_CHAR : value = 7
+T_FLOAT : value = 6
+T_INT : value = 5
+T_KEY : value = 1
+T_LIST : value = 16
+T_MACRO : value = 2
+T_NIL : value = 0
+T_NT : value = 4
+T_PATTERN : value = 3
+T_SEQ : value = 16
+T_STRING : value = 23
 UNTIL_M : macro#41 cap=v39
 VAL : value = 0
 VAR : key = ACC

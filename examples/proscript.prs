@@ -262,3 +262,16 @@ UNTIL_M = _macro
     USEQ
 _end
 _rule 80 _pattern _bind FROM _word until _bind TO _end   UNTIL_M
+
+/* --- _typeof id-Aliase; T_CHAR reserviert, char ist heute ein int, siehe BACKLOG T-020 --- */
+T_NIL     = 0
+T_KEY     = 1
+T_MACRO   = 2
+T_PATTERN = 3
+T_NT      = 4
+T_INT     = 5
+T_FLOAT   = 6
+T_CHAR    = 7
+T_SEQ     = 16
+T_STRING  = 23
+T_LIST    = 16

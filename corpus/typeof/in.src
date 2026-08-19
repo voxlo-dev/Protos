@@ -1,0 +1,37 @@
+// _typeof id-Tabelle end-to-end durch ProScript (ADR 0067, T_* aus proscript.prs)
+N = 0
+_typeof N N
+print N
+
+I = 42
+_typeof TI I
+print TI
+print I
+
+F = 3.5
+_typeof TF F
+print TF
+
+_typeof TK NIL_KEY
+print TK
+
+B = { ACC }
+_typeof TB B
+print TB
+
+SV = " Hallo "
+_typeof TS SV
+print TS
+print SV
+
+L = [ 1 2 3 ]
+_typeof TL L
+print TL
+
+// 16 + t Struktur: ein String minus die Sequenz-Stride ist T_CHAR
+print TS - T_SEQ
+print T_CHAR
+
+// "ist es eine Sequenz" ist der Vergleich gegen T_SEQ
+print TS >= T_SEQ
+print TI >= T_SEQ
