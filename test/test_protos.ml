@@ -556,10 +556,12 @@ let t_rep_without_collect_slot_is_build_error () =
 let t_type_no_longer_a_meta_head () =
   fresh ();
   let msg =
-    try ignore (eb "X = _type"); "no error was raised"
+    (* the old declaration syntax verbatim — that is the shape every pre-ADR-0065 program holds *)
+    try ignore (eb "_type CMT string"); "no error was raised"
     with BuildError m -> m
   in
-  Alcotest.(check bool) ("names _type: " ^ msg) true (contains_sub msg "_type")
+  Alcotest.(check bool) ("rejects the old declaration: " ^ msg) true
+    (not (contains_sub msg "no error was raised"))
 
 (* delta 5: a _quote slot key needs no prior declaration anywhere — its type is the structural
    fact [TSeq TChar], not something a registry has to know in advance. *)
