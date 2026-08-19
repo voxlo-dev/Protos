@@ -96,15 +96,15 @@ protos/
 │   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs · brainfck.prs
 ├── corpus/              ← acceptance suite: in.src + hand-approved out.* (dune test gate)
 ├── test/                ← Alcotest unit suite
-├── docs/                ← durable docs (konzept, architecture, decisions/, proscript, dev)
-├── tickets/             ← one file per unit of open work (T-NNN-*.md)
-├── backlog.md           ← the board: which of those tickets are Draft vs ready to pull
-└── artefacts/           ← ephemeral per-sprint working docs & the interpreter spec
+├── docs/                ← durable docs (konzept, architecture, decisions, proscript, dev)
+├── backlog/             ← the kanban: backlog.md is the board, T-NNN-*.md the tickets
+└── artefacts/           ← ephemeral per-sprint working docs (sprint file, specs, decisions)
 ```
 
 ## Contributing
 
 Developers and AI agents: start with [AGENTS.md](./AGENTS.md) for project structure, code
 style, and conventions. Known gaps and deliberately deferred work live on the board —
-[backlog.md](./backlog.md), with one ticket file each under [tickets/](./tickets/). Settled
-design decisions are indexed in [docs/decisions.md](./docs/decisions.md).
+[backlog/backlog.md](./backlog/backlog.md), with one ticket file each next to it. Settled
+design decisions are indexed in [docs/decisions.md](./docs/decisions.md), their reasoning in
+the sprint that settled them.

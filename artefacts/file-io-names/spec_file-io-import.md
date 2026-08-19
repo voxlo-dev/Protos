@@ -1,6 +1,6 @@
 # Spec — Datei-I/O & Import
 
-Date: 2026-08-15 · Status: done · Plan: [sprint-plan.md](artefacts/file-io-names/sprint-plan.md)
+Date: 2026-08-15 · Status: done · Plan: [sprint.md](artefacts/file-io-names/sprint.md)
 
 Spec 1 von 2 im Sprint `file-io-names`. Setzt ADR **0051–0054** um. Der Rename-Pass
 (ADR 0055/0056) ist Spec 2 und fasst diese Dateien ein zweites Mal an — bewusst getrennt, damit

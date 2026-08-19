@@ -4,7 +4,7 @@ Date: 2026-08-04
 Sprint: `sequences-types`
 
 *Lastenheft* (was & warum), Produkt-/Sprachebene. Erzeugt von `plan`; Eingabe für `spec-design`.
-Sprache: Deutsch wie das Schwester-Artefakt `structured-control/sprint-plan.md` und `konzept.md`,
+Sprache: Deutsch wie das Schwester-Artefakt `structured-control/sprint.md` und `konzept.md`,
 auf die dieser Plan durchgehend verweist.
 
 ## Vision / goal

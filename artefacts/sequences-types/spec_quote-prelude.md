@@ -1,6 +1,6 @@
 # Spec — `_quote`, `tok`-Spans & Prelude-Schicht
 
-Date: 2026-08-08 · Status: done · Plan: `artefacts/sequences-types/sprint-plan.md`
+Date: 2026-08-08 · Status: done · Plan: `artefacts/sequences-types/sprint.md`
 
 *Pflichtenheft* für `dynamic-workflow`. Wegwerf-Artefakt: die dauerhafte Wahrheit wandert am
 Docs-Schritt nach `konzept.md` / `architecture.md` / `decisions.md`.

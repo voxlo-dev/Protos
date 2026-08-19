@@ -1,6 +1,6 @@
 # Spec — Rename-Pass, `_word` und ProScript
 
-Date: 2026-08-15 · Status: done · Plan: [sprint-plan.md](sprint-plan.md) (AD-5, AD-6)
+Date: 2026-08-15 · Status: done · Plan: [sprint.md](sprint.md) (AD-5, AD-6)
 
 Feature spec für `dynamic-workflow` — das *Pflichtenheft*. Spec 2 von 2 im Sprint
 `file-io-names`; Spec 1 ([spec_file-io-import.md](spec_file-io-import.md)) ist done.

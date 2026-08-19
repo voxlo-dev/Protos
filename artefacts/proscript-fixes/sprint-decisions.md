@@ -1,9 +1,13 @@
-# Decisions — maintenance (0064–0064)
+# Decisions — sprint proscript-fixes
 
-Decisions taken outside a sprint — hotfixes and maintenance passes.
+Maintenance on branch `proscript-fixes`, not a sprint: two bugs found at the REPL.
+`perf-bubblesort.md` in the `artefacts/` root came out of the same session.
 
-Append-only. One entry per decision, newest on top; the one-line index over all
-sprints is [`../decisions.md`](../decisions.md).
+These sections predate the current ADR shape: each carries a `**Status:**` line — status,
+date, sprint and any supersede relation — where a section written today would carry
+`**Ticket:**`. Content is unchanged from `docs/decisions.md`; only the order was flipped to
+ascending so new sections append at the bottom. The one-line index over all decisions is
+[`docs/decisions.md`](../../docs/decisions.md).
 
 ## 0064 — A rule expression is statically untyped; the guard stops judging it
 

@@ -1,6 +1,6 @@
 # Spec — Strukturierter Kontrollfluss (`_whilenz`/`_whilelz`)
 
-Date: 2026-07-27 · Status: done · Plan: `artefacts/structured-control/sprint-plan.md`
+Date: 2026-07-27 · Status: done · Plan: `artefacts/structured-control/sprint.md`
 
 Sprint-weiter Spec (ein Spec für den ganzen Sprint, auf Wunsch). Entscheidungsgrundlage:
 `docs/decisions.md` ADR **0024–0028**. Referenz-Entwurf: `prelude/prelude_whilez.txt`

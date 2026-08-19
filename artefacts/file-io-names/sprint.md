@@ -4,7 +4,7 @@ Date: 2026-08-15
 Sprint: `file-io-names`
 
 *Lastenheft* (was & warum), Produkt-/Sprachebene. Erzeugt von `plan`; Eingabe für `spec-design`.
-Sprache: Deutsch wie die Schwester-Artefakte `sequences-types/sprint-plan.md` und `konzept.md`,
+Sprache: Deutsch wie die Schwester-Artefakte `sequences-types/sprint.md` und `konzept.md`,
 auf die dieser Plan durchgehend verweist.
 
 ## Vision / goal

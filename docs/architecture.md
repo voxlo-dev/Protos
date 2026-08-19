@@ -27,7 +27,7 @@ runtime through a meta layer (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) into 
 surface syntax. Interpreter #1 (this repo) is a from-scratch OCaml implementation — a CLI that
 reads a `.prs` source (see `examples/proscript.prs`), tokenizes, incrementally parses and
 evaluates it. No external services; state lives entirely in an in-process dict + frame stack.
-Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/spec-interpreter1.md` §12.
+Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/interpreter-init/spec-interpreter1.md` §12.
 
 ## Module map
 

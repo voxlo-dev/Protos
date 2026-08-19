@@ -6,7 +6,7 @@ Sprint: `structured-control`
 Sprint-Plan (*Lastenheft*, Produkt-/Sprachebene). Erzeugt von `plan` im sprint-plan-Modus;
 Grundlage für `spec-design`. Grundlage dieses Plans: `TODO.md`, der Entwurf
 `prelude/prelude_whilez.txt` (295 Z.), `docs/konzept.md` §1.4/§6/§9.3/§11,
-`docs/decisions.md` 0021–0023, `artefacts/spec-interpreter1.md` §6.4.
+`docs/decisions.md` 0021–0023, `artefacts/interpreter-init/spec-interpreter1.md` §6.4.
 
 ## Vision / goal
 

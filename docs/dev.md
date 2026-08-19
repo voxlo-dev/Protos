@@ -121,5 +121,5 @@ Exit with Ctrl-D/Ctrl-Z.
 ## API reference
 
 Prefer `codegraph` (after `codegraph init`) over hand-copied signatures. Module contract:
-`artefacts/spec-interpreter1.md` §12; structure map: `docs/architecture.md`. Key deviations
+`artefacts/interpreter-init/spec-interpreter1.md` §12; structure map: `docs/architecture.md`. Key deviations
 from the §1 spec sketch are logged as decisions 0004–0008 (`docs/decisions.md`).
