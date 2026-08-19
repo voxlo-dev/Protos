@@ -37,7 +37,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/inter
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
-| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_word`/`_bind`/`_rule`/`_type`); owns the slot-type registry next to the dict | — |
+| `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_word`/`_bind`/`_bindkey`/`_bindmacro`/`_bindchar`/`_binddefer`/`_rule`); a slot's sort comes from its bind keyword, no registry (ADR 0065) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
@@ -46,11 +46,10 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/inter
 | `corpus/` | §9 acceptance suite (45 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
-slot-type registry `types`, the read-origin table `origin` and the body-id counter in
-`build.ml`, the grammar `current` in `grammar.ml`, the frame stack in `frame.ml`, and the
-`_print`/parse-dump logs in `eval.ml`. The type registry is deliberately a second table rather
-than a field on the dict entry — a declaration is not program state and outlives every value the
-key holds (ADR 0040). `origin` (ADR 0061) maps a key to the path `_read` filled it from, so
+read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
+`grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`. The
+former slot-type registry is gone (ADR 0065) — a slot's sort now lives entirely in the pattern
+that binds it, so there is nothing left to track outside the dict. `origin` (ADR 0061) maps a key to the path `_read` filled it from, so
 `_exec` can name a driven string after its **file** instead of after the key; it is diagnostics
 only, and `Build.set_mem` — the single funnel for every dict write — drops the entry on any
 other write so the name can never go stale.
@@ -125,7 +124,9 @@ other write so the name can never go stale.
 
 - **Status:** implemented
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
-  instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6).
+  instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
+  backs the `Typeof` opcode (`_typeof <dst> <any>`, ADR 0067): a leaf id 0–6 per value form, a
+  sequence recursively as `16 + <element-id>`.
 - **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
   `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
   invariant), builds an `NBuild` node once and memoises it — under the grammar the node was *parsed*

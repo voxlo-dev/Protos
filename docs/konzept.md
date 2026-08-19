@@ -168,11 +168,10 @@ ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key
 
 | Typ | Bemerkung |
 |---|---|
-| `nil` | Default; steht bei `_bind` für „beliebig" |
-| `value` | int/float; uint32-Packing bleibt eine Repr-Frage |
+| `nil` | Default; steht bei `_bind` für „beliebig" — umfasst auch int/float (kein eigener `value`-Typ mehr, ADR 0065) |
 | `key` | via `_get`; nackte Identifier parsen als `key`-Atom (§4.4) |
-| `char` | ein Codepoint; wie `value`, auf int verengt |
-| `listof <typ>` | element-typisierte Sequenz, parametrisch und rekursiv: `listof listof value` ist schreibbar. Bau via `_rep`/`_bindcollect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
+| `char` | ein Codepoint; wie `nil`, auf int verengt |
+| `listof <typ>` | element-typisierte Sequenz, parametrisch und rekursiv: `listof listof nil` ist schreibbar. Bau via `_rep`/`_collect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
 | `string` | kein eigener Typ, sondern **`listof char`**. Dieselben vier Ops; `_nth` liefert einen int-Codepoint, nur die Ausgabe unterscheidet sich (`_print` dekodiert nach UTF-8) |
 | `macro` | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
 | `pattern` | first-class |
@@ -192,7 +191,10 @@ vier Ops. Damit bleiben §1.1 („Programmzustand lebt im Dict") und §4.2 („E
 wörtlich wahr: eine geteilte, mutierbare Sequenz wäre ein Dict-Key, der einen `key` hält — kein Kern-Support
 nötig.
 
-Typen werden **deklariert**, nicht aus Werten geraten: `_type <key> <typ>`, genau einmal pro Key (§3.3).
+Der Sort eines Slots wird **im Pattern gespellt**, über die Bind-Keyword (§3.3) — es gibt keine globale
+Deklaration mehr (ADR 0065, ersetzt das frühere `_type <key> <typ>`). Zur Laufzeit ist der Sort über
+`_typeof <dst> <any>` abfragbar: eine kleine int-Id pro Wertform, 0–6 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float,
+`16 + <element-id>` rekursiv für Sequenzen (`string` = 23, `listof nil` = 16) — ADR 0067.
 
 ---
 
@@ -223,37 +225,34 @@ Regeln nicht; wer die Regel ändern will, installiert neu. Hielte die Regel nur 
 Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version
 deterministisch (§7.1) und das Caching (§8) bräche.
 
-### 3.3 `_type` (declare-once) und `_bind`
+### 3.3 Die Bind-Keyword trägt den Sort (ADR 0065)
 
-`_type <key> <typ>` deklariert den Typ eines Keys — ein Meta-Head wie `_rule`, kein Opcode, mit einer eigenen
-Registry neben dem Dict. Der Dict hält *Programm*zustand (§1.1); ein Typ ist keiner und überlebt jeden Wert,
-den der Key je trägt.
+Ein Slot-Sort ist eine Eigenschaft **der Regel, nicht des Keys** — er kommt aus der Bind-Keyword an der
+Slot-Stelle im Pattern, nicht aus einer globalen Deklaration. Derselbe Key kann in zwei Regeln zwei
+verschiedene Sorts tragen.
+
+| Keyword | `slot.typ` | defer | Bemerkung |
+| --- | --- | --- | --- |
+| `_bind X` | `nil` | nein | Default, ein Deref |
+| `_bindkey X` | `key` | nein | kein Deref |
+| `_bindmacro X` | `macro` | nein | Deref plus Tag-Check |
+| `_bindchar X` | `char` | nein | wertartig; `coerce` verengt auf int-Codepoint |
+| `_binddefer X` | `macro` | ja | geparst, aber unausgewertet (§3.4b) |
 
 ```
-_type ACC value
-_type LIST listof value
-_type NAME string
+_pattern _word ACC = _bind VAL _end
 ```
 
-`_bind <key>` liest den Slot-Typ **dort**, nicht aus `mem[key]`. Ein Key kann seinen Slot-Typ damit nicht durch
-eine Zuweisung verlieren, und keine Vorbelegung mit Dummy-Werten ist nötig.
+`_bind VAL` bindet `VAL` mit Sort `nil` — ohne jede vorherige Deklaration. Es gibt keine Registry neben dem
+Dict mehr und keinen Deklarations-Fehler: der Sort ist vollständig lokal zur Pattern-Stelle, die ihn bindet.
 
-Regeln:
-
-- **Genau eine Deklaration pro Key, für immer.** Ein zweites `_type` ist ein Fehler, auch mit identischem Typ —
-  sonst könnte eine bereits installierte Regel ihre Bedeutung nachträglich ändern.
-- **`_bind K` ohne Deklaration ist ein Fehler.** Kein stiller Default.
-- Ein `_bindcollect`-Key wird mit seinem **ganzen** Typ deklariert (`listof value`); der Slot koerziert pro
-  Element, das Ziel hält am Ende die Sequenz.
-- Typausdrücke: `nil` `value` `key` `char` `macro` `pattern` `nt` · `listof <typ>` rekursiv · `string` als
-  Zucker für `listof char`.
 - **`term` ist kein Typ.** Ein Terminal *ist* sein Name, und ein Name ist ein String — ein Wertkonstruktor,
   dessen ganzer Inhalt ein Name ist, trägt nichts, was `string` nicht trägt. `_word foo` liefert deshalb in
   Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt**: ein nacktes
   `"foo"` im Pattern ginge nicht, weil Pattern-Rümpfe vom Meta-Cursor gelesen werden, der die Grammatik nie
   ausführt — und `"…"` ist eine Grammatikregel.
 
-### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_bindcollect`)
+### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_collect`)
 
 Zwei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das hielte `[`/`]`
 als Oberflächen-Terminals nicht frei):
@@ -261,17 +260,21 @@ als Oberflächen-Terminals nicht frei):
 - **`_opt _word <term> … _end`** — optionales, terminal-geführtes Sub-Pattern (LL(1), kein Backtracking): steht
   als nächstes Token genau `<term>`, wird das Sub-Pattern normal gematcht; sonst bindet **jeder** Slot darin
   `Nil`, ohne ein Token zu konsumieren. Damit koexistieren `if…then…else` und `if…then` in *einer* Regel.
-- **`_rep _bindcollect <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern wiederholt,
-  bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_bindcollect`-Slot sammelt seinen Wert über die
-  Iterationen zu einer element-typisierten Sequenz (0 Iterationen → leere Sequenz). Der Rumpf ist flach (kein
+- **`_rep _collect <bindkw> <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern
+  wiederholt, bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_collect`-Slot sammelt seinen Wert
+  über die Iterationen zu einer Sequenz, deren Element-Sort die innere Bind-Keyword bestimmt (0 Iterationen →
+  leere Sequenz). `_collect` komponiert mit allen fünf Bind-Keywords aus §3.3 und **nestet**: `_collect
+  _collect _bind X` sammelt eine `listof listof nil` — nur das äußerste `_collect` markiert den Slot als
+  Rep-Collect-Slot, jedes weitere fügt eine Sequenz-Ebene zum Element-Sort hinzu. Der Rumpf ist flach (kein
   verschachteltes `_opt`/`_rep`), braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren) und
-  verbietet ein plain `_bind`. Macht Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar.
+  verbietet ein plain `_bind`. Macht Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String
+  ist `_collect _bindchar <key>` — `string` ist kein eigener Typwort mehr, sondern genau dieses Muster.
 
 Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zweig und jede `_rep`-Iteration
 evaluieren und binden erst beim nachfolgenden `eval`. Da ein Match nun variable Arität pro Regel hat (0 Kinder
 bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum eine **binding**-Liste pro Slot: `BVal`
 (normal/present), `BNil` (abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect`
-(ein `_bindcollect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
+(ein `_collect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
 
 ### 3.4a Quotierte Slots (`_quote`) — Literalsyntax ist Grammatik
 
@@ -280,13 +283,13 @@ Quelltext zwischen zwei Delimitern, die **aus der Grammatik kommen** — kein Ze
 vorbelegt:
 
 ```
-_type STR string
 STR_M = _macro STR _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 ```
 
 Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, keine Verschachtelung, nicht
-innerhalb `_opt`/`_rep`, und der Slot muss `string` deklariert sein — alles andere ist ein Fehler. Ein `_quote`
+innerhalb `_opt`/`_rep`. Der Slot ist strukturell eine Zeichen-Sequenz (`listof char`, ADR 0065) — keine
+vorherige Deklaration nötig, das war reine Zeremonie. Ein `_quote`
 als Kopf einer led-Regel gibt es nicht; das öffnende Terminal wird der Head.
 
 **Inhaltsregel:** der exakte Quelltext zwischen den Delimitern, abzüglich **höchstens eines**
@@ -399,9 +402,11 @@ Element geraten, sondern zur Laufzeit der tatsächlich letzte Wert genommen.
 Mit aktivem `key`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifier parsen als **`key`-Atom** (kein
 Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim **Bind**, typgesteuert:
 
-- Slot-Typ `key` → bindet den Key **roh** (lvalue).
-- Slot-Typ `value` → **ein Deref** beim Bind (`mem[key]`); undefinierter Key = Laufzeitfehler.
-- Slot-Typ `nil` → roh (beliebig).
+- Slot-Typ `key` (`_bindkey`) → bindet den Key **roh** (lvalue).
+- Slot-Typ `nil` (`_bind`, Default) → **ein Deref** beim Bind (`mem[key]`); undefinierter Key = Laufzeitfehler.
+  `nil` ist seit ADR 0065 der einzige derefende Skalar-Sort — der frühere separate `value`-Sort ist darin
+  aufgegangen, weil `coerce` auf `value` Sequenzen ablehnte und damit genau die Ops sperrte, die `nil`
+  eigentlich brauchten.
 
 Das ist die lvalue/rvalue-Unterscheidung, realisiert im vorhandenen Typ-Guard-Mechanismus — kein neues
 Konstrukt. Eine Zuweisung, die durch den in einem `key`-Slot gehaltenen Key schreibt, gibt echte Variablen;

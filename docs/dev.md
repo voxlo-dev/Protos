@@ -113,6 +113,14 @@ Exit with Ctrl-D/Ctrl-Z.
   marker to opt into the bootstrap (the runner reads `examples/proscript.prs` — a wired path,
   BACKLOG 13). Comparison is CRLF-agnostic (Windows checkout-safe).
 
+## OCaml gotchas
+
+- **Argument evaluation order is unspecified — never rely on it for side-effecting reads.**
+  `mk_slot ~collect:true (read_collect ()) (read_name st)` desynced the token cursor because
+  both arguments read off the same mutable cursor and OCaml is free to evaluate either first.
+  Bind each read to its own `let` in the intended order, then call the function with the
+  already-evaluated values.
+
 ## External dependencies
 
 - `alcotest` (+ transitive `cmdliner`, `fmt`, `re`, `stdlib-shims`, `ocaml-syntax-shims`) —

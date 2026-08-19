@@ -1,6 +1,6 @@
 # Spec — Slot sorts become first-class
 
-Date: 2026-08-19 · Status: draft · Tickets: `T-011`, `T-018`
+Date: 2026-08-19 · Status: done · Tickets: `T-011`, `T-018`
 
 Feature spec for `dynamic-workflow` — the *Pflichtenheft*, written by `spec-design`.
 **A throwaway artifact:** its durable truth graduates at the docs step — behaviour →
@@ -197,27 +197,27 @@ make every incomplete match a compile error — that is the whole point of the A
 
 ## Acceptance criteria
 
-- [ ] `_type` is a BuildError; `types`, `declared`, `declare_type` and `read_type` no longer exist,
+- [x] `_type` is a BuildError; `types`, `declared`, `declare_type` and `read_type` no longer exist,
       and no sort word (`nil`, `value`, `listof`, …) is accepted anywhere in a pattern.
-- [ ] `TValue` no longer exists; `_bind X` binds with `TNil` and accepts a sequence.
-- [ ] `_bindkey` / `_bindmacro` / `_bindchar` / `_binddefer` produce `TKey` / `TMacro` / `TChar` /
+- [x] `TValue` no longer exists; `_bind X` binds with `TNil` and accepts a sequence.
+- [x] `_bindkey` / `_bindmacro` / `_bindchar` / `_binddefer` produce `TKey` / `TMacro` / `TChar` /
       `TMacro`+defer without any declaration, and the same key carries different sorts in two
       different rules.
-- [ ] `_collect _bindchar CHARS` inside a `_rep` yields a **string**, and an empty match yields
+- [x] `_collect _bindchar CHARS` inside a `_rep` yields a **string**, and an empty match yields
       an empty string distinguishable from an empty list (`corpus/string-as-chars`).
-- [ ] `_collect _binddefer X` builds, and each iteration binds a separately deferred macro.
-- [ ] `_collect _collect _bind OUT` tags its result `seq(seq(nil))`, `tag_ok (TSeq (TSeq TNil))`
+- [x] `_collect _binddefer X` builds, and each iteration binds a separately deferred macro.
+- [x] `_collect _collect _bind OUT` tags its result `seq(seq(nil))`, `tag_ok (TSeq (TSeq TNil))`
       holds and `tag_ok (TSeq TNil)` does not — i.e. `t_nested_sequence` asserts what it did
       before the keywords landed.
-- [ ] `_collect` outside a `_rep`, and `_collect` followed by anything other than a `_bind*`
+- [x] `_collect` outside a `_rep`, and `_collect` followed by anything other than a `_bind*`
       keyword, are BuildErrors with a message naming the offending word.
-- [ ] `_quote` works on a slot key that was never declared.
-- [ ] `examples/proscript.prs` loads with zero `_type` lines and the full `corpus/` suite is green.
-- [ ] `_typeof T X` writes the id into `T` and leaves `X` unchanged.
-- [ ] `type_id` answers 0/1/2/3/4/5/6 for `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float, 23 for a
+- [x] `_quote` works on a slot key that was never declared.
+- [x] `examples/proscript.prs` loads with zero `_type` lines and the full `corpus/` suite is green.
+- [x] `_typeof T X` writes the id into `T` and leaves `X` unchanged.
+- [x] `type_id` answers 0/1/2/3/4/5/6 for `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float, 23 for a
       string, 16 for a `listof nil`, and 39 for a `listof string`.
-- [ ] `T_STRING` and friends resolve in ProScript and compare with `_sub`.
-- [ ] `dune build` emits no incomplete-match warning and no `_` wildcard was added to a match on
+- [x] `T_STRING` and friends resolve in ProScript and compare with `_sub`.
+- [x] `dune build` emits no incomplete-match warning and no `_` wildcard was added to a match on
       `ttag`, `value`, `opcode` or `pelem`.
 
 ## Open questions

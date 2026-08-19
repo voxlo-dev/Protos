@@ -79,7 +79,6 @@ Ausdrücke ist.
 ## Kommentare kommen zuerst
 
 ```
-_type CMT string
 _rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
 ```
 
@@ -99,23 +98,23 @@ Die zwei Kommentarformen sind nicht austauschbar, und die Aufteilung ist bewusst
 ## Zuweisung
 
 ```
-_type VAR key                       /* lvalue; bindet roh (§4.4) */
-_type VAL nil                       /* rvalue-Default (Deref bei Key-Atomen) */
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end
-_ruleright 10 _pattern _bind VAR _word = _bind VAL _end   ASSIGN_M
+_ruleright 10 _pattern
+    _bindkey VAR _word = _bind VAL
+_end   ASSIGN_M
 ```
 
 Mit `_store` geschrieben statt mit `=`, weil `=` noch nicht existiert — dies ist die Regel, die es installiert.
-`VAR` ist key-typisiert, bindet also den *Bezeichner* statt seines Werts (konzept.md §4.4); `VAL` ist `nil`,
-der „beliebig"-Slot mit genau einem Deref. Das nackte `VAL` am Ende des Rumpfs ist das Ergebnis — das macht
-die Zuweisung zu einem Ausdruck und lässt `a = b = 1` funktionieren.
+`VAR` trägt `_bindkey`, bindet also den *Bezeichner* statt seines Werts (konzept.md §4.4, §3.3); `VAL` trägt
+`_bind`, der Default-Sort mit genau einem Deref — keine Deklaration nötig, der Sort kommt aus der Keyword an
+der Slot-Stelle selbst (ADR 0065). Das nackte `VAL` am Ende des Rumpfs ist das Ergebnis — das macht die
+Zuweisung zu einem Ausdruck und lässt `a = b = 1` funktionieren.
 
 prec 10, nicht 0: prec 0 gehört dem Statement-Trenner, der loser binden muss als alles andere.
 
 ## Block-Literal `{ … }`
 
 ```
-_type BLOCK_M macro
 BLOCKLIT_M = _macro BLOCK_M _end
 _rule 90   _pattern _word { _binddefer BLOCK_M _word } _end   BLOCKLIT_M
 ```
@@ -137,8 +136,6 @@ scheitern an der rein lexikalischen Segmentierung — für die bleibt `_macro �
 ## Statement-Trenner `;`
 
 ```
-_type STMT     nil
-_type STMTREST nil
 SEQ_M = { STMTREST }
 _ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
 ```
@@ -158,13 +155,11 @@ gestellte Kommentare `//` benutzen.
 ## String-Literal und `exec`
 
 ```
-_type STR string
 STR_M = { STR }
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
-_type RUNMACRO macro
 RUN_M = _macro _exec RUNMACRO _end
-_rule 95 _pattern _word exec _bind RUNMACRO _end   RUN_M
+_rule 95 _pattern _word exec _bindmacro RUNMACRO _end   RUN_M
 ```
 
 `"` ist ein Terminal, das die Regel mitbringt, genau wie `/*`. String-Literale müssen so früh installiert
@@ -175,10 +170,13 @@ einfängt (konzept.md §4.3). Das macht ein Makro-Resultat speicherbar: `x = exe
 Core-Op ist und Core-Op-Operanden flach sind und nicht komponieren — `x = _exec inc` ist keine gültige Syntax.
 Komposition ist bewusst Aufgabe der Grammatik-Schicht.
 
+`RUNMACRO` trägt `_bindmacro` statt des generischen `_bind`: `exec` erwartet einen Makro-Wert, und diese
+Keyword sagt das an der Slot-Stelle selbst — Deref plus Tag-Check, statt einer separaten Deklaration
+(konzept.md §3.3, ADR 0065).
+
 ## Import
 
 ```
-_type IMPPATH string
 IMPORT_M = _macro _read IMPSRC IMPPATH   _exec IMPSRC   _del IMPSRC _end
 _rule 95 _pattern _word import _quote _word " _bind IMPPATH _word " _end _end   IMPORT_M
 ```
@@ -216,7 +214,6 @@ benennt also diese Datei und ihre Zeile, nicht die des Importeurs (konzept.md §
 ## print
 
 ```
-_type PRINT nil
 PRINT_M = _macro _print PRINT _end
 _rule 40  _pattern _word print _bind PRINT _end   PRINT_M
 ```
@@ -230,8 +227,6 @@ und `print a == b` das Erwartete drucken.
 ```
 NEGONE = 0
 _sub NEGONE 1                        /* in-place; NEGONE = -1 */
-_type ACC value
-_type OP  value
 IDENT_M   = _macro ACC _end
 ADD_M     = _macro _add ACC OP _end
 …
@@ -241,8 +236,8 @@ BNOT_M    = _macro _xor ACC NEGONE _end  /* x ^ -1 = ~x (Zweierkomplement) */
 Erst alle elf Makros, dann alle elf Regeln. Sie müssen getrennte Durchläufe sein: die Makros benutzen nur
 Core-Ops, die Regeln installieren die Syntax, die die *nächste* Schicht braucht.
 
-`ACC` und `OP` sind deklariert, nicht vorbelegt — ein Typ ist kein Programmzustand (konzept.md §3.3). Sie
-bekommen einen Wert, wenn eine Regel sie bindet.
+`ACC` und `OP` sind nicht vorbelegt — sie bekommen erst Sort und Wert, wenn eine der Regeln unten sie mit
+`_bind` bindet (konzept.md §3.3, ADR 0065). Es gibt keine Deklaration mehr, die vorher lesbar wäre.
 
 `NEGONE` wird per Subtraktion gebaut statt hingeschrieben, weil ein negatives Literal nicht lext — ein
 Vorzeichen ist eine eigene NEG-Regel, kein Teil der Zahl (konzept.md §1.3). `_sub` schreibt sein Ergebnis in
@@ -388,17 +383,17 @@ konsumierte Slice in `_macro … _end`, `WHILE_M` kann sie also pro Iteration ne
 ## Listen-Literal
 
 ```
-_type LIST listof value
 LIST_M = { LIST }
 _rule 90 _pattern
     _word [ _rep
-        _bindcollect LIST _opt _word , _end
+        _collect _bind LIST _opt _word , _end
     _end _word ]
 _end LIST_M
 ```
 
-`_rep`/`_bindcollect` sammeln eine variable Anzahl Werte zu einem `listof value`. Das Komma ist optionaler
-Trenner-Zucker, `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` und `[ ]` sind also alle gültig.
+`_rep`/`_collect _bind` sammeln eine variable Anzahl Werte zu einer `listof nil` (konzept.md §3.4, ADR 0065).
+Das Komma ist optionaler Trenner-Zucker, `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` und `[ ]` sind also alle
+gültig.
 
 Das Makro **reduziert zu `LIST`**, wie `IDENT_M` zu `ACC`: ein Literal ist ein Ausdruck mit einem Wert, nicht
 nur eine Deponierung. `S = [ 1 2 3 ]` bindet die Sequenz, `for x in [ 1 2 3 ] do …` iteriert darüber.
@@ -423,8 +418,9 @@ schreiben. Der erste Operand *ist* der Slot-Key, und ein Slot hält eine **Kopie
 (Sequenzen sind persistente, unveränderliche Maps) — `_len LSEQ` überschreibt also `LSEQ` mit der Länge, lässt
 das `a` des Aufrufers unberührt, und der eigene Wert der Instruktion macht das Makro zur Länge reduzieren.
 
-**Der Lese-Slot ist `nil`, nicht `listof value`.** `LSEQ` koerziert bewusst nicht, während `LIST` beim Literal
-`listof value` bleibt: Präzision gehört dorthin, wo eine Sequenz *gebaut* wird, nicht wo sie gelesen wird. Der
+**Der Lese-Slot ist `_bind` (nil), nicht `_collect _bind` (listof nil).** `LSEQ` koerziert bewusst nicht,
+während `LIST` beim Literal eine Sequenz sammelt: Präzision gehört dorthin, wo eine Sequenz *gebaut* wird,
+nicht wo sie gelesen wird. Der
 `nil`-Slot bringt drei Dinge auf einmal: `lengthof " abc "` und `s [ 1 ]` funktionieren (ein String ist der
 char-Fall der Sequenz, und Lesen sollte sich nicht darum kümmern), und `[ 10 20 30 ] [ 1 ]` funktioniert.
 `ITSEQ` bei `for` ist aus demselben Grund `nil`. Der dritte Punkt hatte damals einen zweiten Grund — ein
@@ -468,8 +464,12 @@ FOR_M = _macro
         -- ITREM
     _end
 _end
-_rule 100 _pattern _word for _bind ITVAR _word in _bind ITSEQ _word do _bind ITBODY _end   FOR_M
+_rule 100 _pattern _word for _bindkey ITVAR _word in _bind ITSEQ _word do _bindmacro ITBODY _end   FOR_M
 ```
+
+`ITVAR` trägt `_bindkey` (die Laufvariable ist ein lvalue, kein deref'ter Wert) und `ITBODY` `_bindmacro` (ein
+Makro-Wert, `_exec`-fähig) — beide vormals per `_type` deklariert, jetzt an der Slot-Stelle selbst gespellt
+(ADR 0065).
 
 Kein neuer Opcode — dieselbe Bewegung, die aus `if` eine Regel machte: eine Zählschleife aus `_whilenot0` plus
 den beiden Zugriffsregeln. `ITREM` zählt die Restlänge herunter *und* ist der Schleifen-Key.
@@ -489,9 +489,6 @@ liefert Codepoints.
 ## `until`
 
 ```
-_type FROM value
-_type TO   value
-_type USEQ listof value
 UNTIL_M = _macro
     USEQ = [ ]
     UCUR = FROM
@@ -504,12 +501,37 @@ _end
 _rule 80 _pattern _bind FROM _word until _bind TO _end   UNTIL_M
 ```
 
+`FROM`/`TO` bleiben `_bind` (nil) — keine Deklaration nötig, sie werden erst beim Match dieser Regel gebunden.
+`USEQ` selbst trägt keine Bind-Keyword: es ist ein reiner Rumpf-Scratch-Key, kein Slot.
+
 `1 until 5` baut `[ 1 2 3 4 ]` — halboffen, wie Kotlins. Das nackte `USEQ` am Ende macht es zu einem Ausdruck
 mit einem Wert, es komponiert also: `for i in 0 until 10 do …`.
 
 Das ist die neueste Schicht und die, die den Sinn der ganzen Datei am besten zeigt. Sie ist in *Oberflächen*-
 Protos geschrieben — `[ ]`, `while … do`, `<`, `++` — jedes Stück davon installiert von einer Zeile darüber.
 Genau deshalb muss sie zuletzt stehen.
+
+## `_typeof`-Id-Aliase
+
+```
+T_NIL     = 0
+T_KEY     = 1
+T_MACRO   = 2
+T_PATTERN = 3
+T_NT      = 4
+T_INT     = 5
+T_FLOAT   = 6
+T_CHAR    = 7
+T_SEQ     = 16
+T_STRING  = 23
+T_LIST    = 16
+```
+
+Reine Zahlen-Aliase auf die `_typeof`-Id-Tabelle (konzept.md §2, ADR 0067) — SHOUTY geschrieben wie `NEGONE`,
+weil eine nackte `nil`/`key`/`macro` hier wie ein Sort-Wort läse, obwohl die Pattern-Sprache seit ADR 0065
+keine Sort-Wörter mehr kennt. `T_CHAR` ist reserviert (`T-020`; ein Zeichen ist heute ein int), `T_SEQ` ist der
+Stride für rekursive Sequenz-Ids (`16 + <Element-Id>`), `T_STRING`/`T_LIST` sind die häufigsten konkreten
+Fälle. `_typeof T x` vergleicht mit `_sub`, es gibt keine eigene `==` für Ids.
 
 ## Grenzen, ehrlich benannt
 
