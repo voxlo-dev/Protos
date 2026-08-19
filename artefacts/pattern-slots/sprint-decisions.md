@@ -52,6 +52,17 @@ instead of from the key's current dict value. New capability that falls out: `_c
 and `_collect _binddefer X`, the latter being what `examples/brainfck.prs` was written against and
 what `build.ml`'s "`_binddefer` inside `_rep` is out of scope" rejects today.
 
+**Amendment (2026-08-19, while speccing it — `spec_slot-sorts.md`).** Two names sharpened, one
+sublanguage dropped. `_ntmacro` becomes **`_bindmacro`**: it belongs to the `_bind*` family and
+spelling it otherwise was the same kind of outlier the ADR removes. And the `<elem-sort>` word
+after `_collect` disappears in favour of a fifth keyword **`_bindchar`** — the word covered
+`nil`/`key`/`macro` redundantly with the keywords that already say them, leaving it to carry
+exactly one real case (`corpus/string-as-chars`), which is far too little to keep `read_type`'s
+word grammar alive while `_type` is being deleted for the same reason. So: five keywords,
+`_collect <bindkw> X`, and `read_type` falls without replacement. The cost is that `listof listof`
+is no longer spellable as an element sort — unbuildable today (`T-009`), and if rank ≥ 2 ever
+opens, a nested `_rep` is the better shape for it than a type word.
+
 ## 0066 — `_opt` is gated on its own FOLLOW, not on a leading terminal
 
 - **Ticket:** `T-010` (and `T-016`, which shares the construct)

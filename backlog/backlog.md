@@ -36,6 +36,7 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 - [`T-015`](T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — destructive `_len`/`_nth`, no way to make a sequence in the core, and `_append` taking only an element · decision · medium · S per piece
 - [`T-019`](T-019-overloaded-plus.md) `+` overloads on the sort of its operands — `" a " + " b "` is a RunError; with `_typeof` available, `ADD_M` can dispatch on its operands' sort and concatenate strings and lists instead of failing · feature · medium · S + M · depends on `T-018`
 - [`T-020`](T-020-char-as-value-subtype.md) Is a character its own value, or just an int? — a character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number; revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float · decision · medium · M · depends on `T-018`
+- [`T-021`](T-021-rep-at-pattern-end.md) `check_rep_stops` rejects a `_rep` that ends a pattern, although `walk_rep` already stops at end-of-unit — a rule whose whole body is "zero or more of X" is unwritable · feature · medium · S
 
 <!-- ENTANGLEMENT, carried over from the old backlog's ordering note:
   T-001 · T-002 · T-003 are one knot, not three independent tickets — ADR 0028 and 0023 both
