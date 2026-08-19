@@ -1,5 +1,3 @@
-_type ACC value
-_type OP value
 PLUS_M = _macro _add ACC OP _end
 _rule 60 _pattern _bind ACC _word # _bind OP _end PLUS_M
 USER_M = _macro

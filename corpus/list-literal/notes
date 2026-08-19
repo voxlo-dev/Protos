@@ -1,2 +1,2 @@
-Variable-Length-Konstrukt via _rep/_bindcollect -> VList. N Elemente -> Liste der Laenge N,
+Variable-Length-Konstrukt via _rep/_collect _bind -> VList. N Elemente -> Liste der Laenge N,
 `[ ]` -> leere Liste. VList ist bindbar und ganz-druckbar (deterministischer Trace).

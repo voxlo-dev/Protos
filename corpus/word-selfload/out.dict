@@ -39,8 +39,7 @@ PRE_DEC_M : macro#21 cap=v19
 PRE_INC_M : macro#20 cap=v19
 PRINT : string = Hello, World!
 PRINT_M : macro#8 cap=v7
-PRS : string = _type CMT string
-_rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
+PRS : string = _rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
 /* ^^^ Kommentar-Regel */
 /* ============================================================ */
 /* ProScript v4                                                 */
@@ -48,37 +47,29 @@ _rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
 /* ============================================================ */
 
 /* --- Assign Expr --- */
-_type VAR key
-_type VAL nil
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   /* Durchschreiben + bare VAL = Ergebnis */
-_ruleright 10 _pattern 
-    _bind VAR _word = _bind VAL 
+_ruleright 10 _pattern
+    _bindkey VAR _word = _bind VAL
 _end   ASSIGN_M
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
-_type BLOCK_M macro
 BLOCKLIT_M = _macro BLOCK_M _end
 _rule 90   _pattern _word { _binddefer BLOCK_M _word } _end   BLOCKLIT_M
 
 /* --- Statement-Trenner `;` ADR 0021 --- */
-_type STMT     nil
-_type STMTREST nil
 SEQ_M = { STMTREST }
 _ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
 
 /* --- String-Literal --- */
-_type STR string
 STR_M = { STR }
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
 /* --- Makro-als-Ausdruck (exec) --- */
-_type RUNMACRO macro
 RUN_M = _macro _exec RUNMACRO _end
-_rule 95 _pattern _word exec _bind RUNMACRO _end   RUN_M
+_rule 95 _pattern _word exec _bindmacro RUNMACRO _end   RUN_M
 
 /* --- Import --- */
-_type IMPPATH string
-IMPORT_M = _macro 
+IMPORT_M = _macro
     _read IMPSRC IMPPATH   
     _exec IMPSRC   
     _del IMPSRC 
@@ -86,15 +77,12 @@ _end
 _rule 95 _pattern _word import _quote _word " _bind IMPPATH _word " _end _end   IMPORT_M
 
 /* --- print Expression --- */
-_type PRINT nil
 PRINT_M = _macro _print PRINT _end
 _rule 40  _pattern _word print _bind PRINT _end   PRINT_M
 
 /* --- Arithmetik / Bitwise; Makros (reiner Kern) --- */
 NEGONE = 0
 _sub NEGONE 1                        /* in-place; NEGONE = -1; ein negatives Literal lext nicht */
-_type ACC value
-_type OP  value
 IDENT_M   = _macro ACC _end             ; /* Identitaet, reduziert zu ACC */
 ADD_M     = _macro _add ACC OP _end
 SUB_M     = _macro _sub ACC OP _end
@@ -133,10 +121,10 @@ POST_DEC_M = _macro
     _sub _get VAR 1
     TEMP
 _end
-_rule 91   _pattern _word ++ _bind VAR _end           PRE_INC_M   /* ++x (prefix, nud) */
-_rule 91   _pattern _word -- _bind VAR _end           PRE_DEC_M
-_rule 91   _pattern _bind VAR _word ++ _end           POST_INC_M  /* x++ (postfix, led) */
-_rule 91   _pattern _bind VAR _word -- _end           POST_DEC_M
+_rule 91   _pattern _word ++ _bindkey VAR _end           PRE_INC_M   /* ++x (prefix, nud) */
+_rule 91   _pattern _word -- _bindkey VAR _end           PRE_DEC_M
+_rule 91   _pattern _bindkey VAR _word ++ _end           POST_INC_M  /* x++ (postfix, led) */
+_rule 91   _pattern _bindkey VAR _word -- _end           POST_DEC_M
 
 /* --- Bool-Primitive (brauchen nur `_whilenot0`/`_whileneg`) --- */
 true = 1
@@ -201,8 +189,6 @@ _rule 50   _pattern _bind ACC _word <=  _bind OP _end   LE_M
 _rule 50   _pattern _bind ACC _word >=  _bind OP _end   GE_M
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT; brauchen `=` und `exec`) --- */
-_type OPD macro
-
 AND_M = _macro
     RES = false                ; /* Default; links falsch -> Ergebnis false, OPD ungenutzt */
     _whilenot0 ACC _macro        /* Trigger genau wenn links wahr */
@@ -234,11 +220,6 @@ _rule 31   _pattern _bind ACC _word and _binddefer OPD _end   AND_M
 _rule 30   _pattern _bind ACC _word or  _binddefer OPD _end   OR_M
 
 /* --- Conditionals --- */
-_type TRUE_M  macro
-_type FALSE_M macro
-_type EVAL_M  macro
-_type WBODY_M macro   /* eigener Rumpf-Slot: mit TRUE_M geteilt ersetzt ein `if` im Rumpf den Rumpf */
-
 IF_ELSE_M = _macro
     RUNELSE = true             ; /* Default; if-Zweig laeuft nicht -> else noetig */
     RUNIF = ACC                ; /* Bedingung festhalten, bevor der Rumpf ACC klobbert */
@@ -262,50 +243,42 @@ WHILE_M = _macro
 _end
 
 _rule 100 _pattern
-    _word if _bind ACC _word then _bind TRUE_M _opt
-        _word else _bind FALSE_M
+    _word if _bind ACC _word then _bindmacro TRUE_M _opt
+        _word else _bindmacro FALSE_M
     _end
 _end IF_ELSE_M
 
 _rule 100 _pattern
-    _word while _binddefer EVAL_M _word do _bind WBODY_M
+    _word while _binddefer EVAL_M _word do _bindmacro WBODY_M
 _end WHILE_M
 
 /* --- Listen-Literal --- */
-_type LIST listof value             /* _bindcollect sammelt jedes Element, bindet die Sequenz */
 LIST_M = { LIST }
 _rule 90 _pattern
     _word [ _rep
-        _bindcollect LIST _opt _word , _end
+        _collect _bind LIST _opt _word , _end
     _end _word ]
 _end LIST_M
 
-_type LSEQ nil
 LIST_LEN_M = _macro
     _len LSEQ
 _end
 _rule 85 _pattern _word lengthof _bind LSEQ _end   LIST_LEN_M
 
 /* --- Listen-Zugriff --- */
-_type LIST_INDEX value
 LIST_GET_M = _macro
     _nth LSEQ LIST_INDEX
 _end
 _rule 92 _pattern _bind LSEQ _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M   /* Zugriff bindet fester als jeder Operator */
 
 /* --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14 */
-_type LIST_VAR key
-_type LIST_VAL nil
 LIST_SET_M = _macro
     _setnth _get LIST_VAR LIST_INDEX LIST_VAL
     LIST_VAL
 _end
-_rule 45 _pattern _bind LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
+_rule 45 _pattern _bindkey LIST_VAR _word ( _bind LIST_INDEX _word ) _word = _bind LIST_VAL _end   LIST_SET_M
 
 /* --- Iteration `for … in … do` --- */
-_type ITVAR  key
-_type ITSEQ  nil
-_type ITBODY macro
 FOR_M = _macro
     ITID  = 0
     ITREM = lengthof ITSEQ
@@ -317,12 +290,9 @@ FOR_M = _macro
         -- ITREM
     _end
 _end
-_rule 100 _pattern _word for _bind ITVAR _word in _bind ITSEQ _word do _bind ITBODY _end   FOR_M
+_rule 100 _pattern _word for _bindkey ITVAR _word in _bind ITSEQ _word do _bindmacro ITBODY _end   FOR_M
 
 /* --- until expression --- */
-_type FROM value
-_type TO   value
-_type USEQ listof value
 UNTIL_M = _macro
     USEQ = [ ]
     UCUR = FROM

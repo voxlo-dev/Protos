@@ -8,7 +8,6 @@
 // Dass `.x` ein einziges Token ist, kostet nichts: der Tokenizer trennt nur an Whitespace.
 
 // --- Lesen: p .x -----------------------------------------------------------
-_type PVAR nil                      // die Sequenz// `nil` = ein Deref, wie VAL/ITSEQ
 PT_X_M = _macro _nth PVAR 0 _end    // _nth liefert das Element als Makro-Ergebnis
 PT_Y_M = _macro _nth PVAR 1 _end
 _rule 95 _pattern _bind PVAR _word .x _end   PT_X_M
@@ -18,12 +17,10 @@ _rule 95 _pattern _bind PVAR _word .y _end   PT_Y_M
 // Eigener Head pro Feld UND pro Richtung. `set p .x to 5` ginge nicht: der Slot vor
 // einem Terminal parst beim loosest floor (ADR 0020), also wuerde die Leseregel `.x`
 // in ihn hineinfalten und das Muster danach das `.x` vermissen.
-_type SVAR key                      // lvalue: haelt den Key, nicht den Wert (§4.4)
-_type SVAL nil
 SETX_M = _macro _setnth _get SVAR 0 SVAL _end   // schreibt in den Key, den SVAR haelt
 SETY_M = _macro _setnth _get SVAR 1 SVAL _end
-_rule 20 _pattern _word setx _bind SVAR _word to _bind SVAL _end   SETX_M
-_rule 20 _pattern _word sety _bind SVAR _word to _bind SVAL _end   SETY_M
+_rule 20 _pattern _word setx _bindkey SVAR _word to _bind SVAL _end   SETX_M
+_rule 20 _pattern _word sety _bindkey SVAR _word to _bind SVAL _end   SETY_M
 
 // --- ein Punkt ist eine Sequenz, sonst nichts ------------------------------
 p = [ 3 4 ]

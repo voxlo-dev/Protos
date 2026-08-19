@@ -423,8 +423,6 @@ let t_body_id_increments () =
 
 let t_nt_snapshot_and_install () =
   fresh ();
-  ignore (eb "_type ACC value");
-  ignore (eb "_type OP value");
   ignore (eb "ADD_M = _macro _add ACC OP _end");
   let before = !Grammar.current in
   ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M");
@@ -436,12 +434,8 @@ let t_nt_snapshot_and_install () =
       Alcotest.(check bool) "ACC slot snapshotted as TNil" true (s.typ = TNil)
   | _ -> Alcotest.fail "expected a led rule with a leading slot"
 
-let t_nt_undefined () = fresh (); expect_build (fun () -> eb "_bind UNDEF")
-
 let t_capture_grammar () =
   fresh ();
-  ignore (eb "_type ACC value");
-  ignore (eb "_type OP value");
   ignore (eb "M1 = _macro _add ACC OP _end");
   ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end M1");
   ignore (eb "M2 = _macro _add ACC OP _end");
@@ -452,8 +446,6 @@ let t_capture_grammar () =
 (* build_pattern parses an `_opt [ … ]` sub-pattern into a POpt pelem. *)
 let install_opt_rule () =
   fresh ();
-  ignore (eb "_type A value");
-  ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M")
 
@@ -467,18 +459,15 @@ let t_opt_build () =
 
 let t_opt_gating () =
   fresh ();
-  ignore (eb "_type A value");
-  ignore (eb "_type B value");
   ignore (eb "NOOP_M = _macro _end");
   (* _opt must be terminal-led — a slot-led sub-pattern is a BuildError *)
   expect_build (fun () -> eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _end NOOP_M")
 
-(* build_pattern parses a `_rep _bindcollect … _end` into a PRep with a collect slot. *)
+(* build_pattern parses a `_rep _collect _bind … _end` into a PRep with a collect slot. *)
 let t_rep_build () =
   fresh ();
-  ignore (eb "_type E listof value");
   ignore (eb "NOOP_M = _macro _end");
-  ignore (eb "_rule 90 _pattern _word [ _rep _bindcollect E _end _word ] _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end NOOP_M");
   match Grammar.find_nud !Grammar.current "[" with
   | { pattern; _ } :: _ -> (
       match List.find_opt (function PRep _ -> true | _ -> false) pattern with
@@ -487,27 +476,26 @@ let t_rep_build () =
   | [] -> Alcotest.fail "[ rule not installed"
 
 let t_rep_gating () =
-  let setup () = fresh (); ignore (eb "_type E listof value"); ignore (eb "NOOP_M = _macro _end") in
-  (* _bindcollect outside _rep *)
+  let setup () = fresh (); ignore (eb "NOOP_M = _macro _end") in
+  (* _collect outside _rep *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word x _bindcollect E _end NOOP_M");
+  expect_build (fun () -> eb "_rule 90 _pattern _word x _collect _bind E _end NOOP_M");
   (* plain _bind inside _rep *)
   setup ();
   expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bind E _end _word ] _end NOOP_M");
   (* _rep not followed by a stop terminal *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bindcollect E _end _end NOOP_M");
+  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _end NOOP_M");
   (* an _opt with a terminal-only body IS allowed inside _rep (optional separator, e.g. comma) *)
   setup ();
-  ignore (eb "_rule 90 _pattern _word [ _rep _bindcollect E _opt _word , _end _end _word ] _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M");
   (* but an _opt that introduces a slot inside _rep breaks the flat rep body -> BuildError *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bindcollect E _opt _word , _bind E _end _end _word ] _end NOOP_M")
+  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _bind E _end _end _word ] _end NOOP_M")
 
-(* `_binddefer` forces the slot to TMacro regardless of the key's dict type, and marks it deferred. *)
+(* `_binddefer` always yields TMacro (deferred), regardless of anything the key currently holds. *)
 let t_ntdefer_build () =
   fresh ();
-  ignore (eb "_type D value"); (* value-typed key: the slot type must still come out TMacro *)
   ignore (eb "NOOP_M = _macro _end");
   ignore (eb "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
@@ -517,73 +505,13 @@ let t_ntdefer_build () =
   | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
 
 let t_ntdefer_gating () =
-  let setup () = fresh (); ignore (eb "_type D value"); ignore (eb "NOOP_M = _macro _end") in
+  let setup () = fresh (); ignore (eb "NOOP_M = _macro _end") in
   (* a led rule's lead slot is parsed before the rule is known — its extent is unrecoverable *)
   setup ();
   expect_build (fun () -> eb "_rule 30 _pattern _binddefer D _word zz _end NOOP_M");
   (* deferring inside _rep would break walk_rep's flat one-value-per-iteration contract *)
   setup ();
   expect_build (fun () -> eb "_rule 30 _pattern _word qq _rep _binddefer D _end _word ww _end NOOP_M")
-
-(* --- _type: declaration registry (ADR 0040) -------------------------------- *)
-
-let decl_of k = Hashtbl.find_opt Build.types k
-
-let t_type_declare () =
-  fresh ();
-  ignore (eb "_type X value");
-  ignore (eb "_type L listof listof value");
-  ignore (eb "_type S string");
-  ignore (eb "_type C char");
-  Alcotest.(check bool) "leaf type" true (decl_of "X" = Some TNil);
-  Alcotest.(check bool) "nested listof is right-recursive" true
-    (decl_of "L" = Some (TSeq (TSeq TNil)));
-  Alcotest.(check bool) "string is sugar for listof char" true (decl_of "S" = Some (TSeq TChar));
-  Alcotest.(check bool) "char is a leaf" true (decl_of "C" = Some TChar);
-  Alcotest.(check bool) "a declaration writes no dict entry" true
-    (Hashtbl.find_opt Build.mem "X" = None)
-
-let t_type_declare_once () =
-  fresh ();
-  ignore (eb "_type X value");
-  (* the same type twice is still an error: last-write-wins on types is gone *)
-  expect_build (fun () -> eb "_type X value");
-  expect_build (fun () -> eb "_type X key");
-  Alcotest.(check bool) "the first declaration stands" true (decl_of "X" = Some TNil)
-
-let t_type_unknown () =
-  fresh ();
-  expect_build (fun () -> eb "_type X listofvalue");
-  expect_build (fun () -> eb "_type X listof");
-  Alcotest.(check bool) "a failed declaration registers nothing" true (decl_of "X" = None)
-
-(* The declaration wins over whatever the key currently holds — that decoupling is the whole
-   point: no dummy preload, and a key's slot type cannot drift with its value. *)
-let t_nt_from_declaration () =
-  fresh ();
-  ignore (eb "_type S macro");
-  ignore (eb "_store S 0");   (* dict says value; the declaration still says macro *)
-  ignore (eb "NOOP_M = _macro _end");
-  ignore (eb "_rule 30 _pattern _word hold _bind S _end NOOP_M");
-  match Grammar.find_nud !Grammar.current "hold" with
-  | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
-      Alcotest.(check bool) "slot type comes from _type, not from mem" true (s.typ = TMacro)
-  | _ -> Alcotest.fail "hold rule not installed"
-
-let t_ntcollect_needs_a_sequence () =
-  fresh ();
-  ignore (eb "_type P value");
-  ignore (eb "_type Q listof value");
-  ignore (eb "NOOP_M = _macro _end");
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bindcollect P _end _word ] _end NOOP_M");
-  ignore (eb "_rule 90 _pattern _word [ _rep _bindcollect Q _end _word ] _end NOOP_M");
-  match Grammar.find_nud !Grammar.current "[" with
-  | { pattern; _ } :: _ -> (
-      match List.find_opt (function PRep _ -> true | _ -> false) pattern with
-      | Some (PRep [ PSlot s ]) ->
-          Alcotest.(check bool) "a collect slot carries the ELEMENT type" true (s.typ = TNil)
-      | _ -> Alcotest.fail "expected a PRep with one collect slot")
-  | [] -> Alcotest.fail "[ rule not installed"
 
 (* ADR 0056: `_word` in VALUE position is a string, not a [Term] of its own. The pattern element
    is unaffected — it is read by the meta cursor, which never runs the grammar. *)
@@ -595,24 +523,12 @@ let t_terminal_is_a_string () =
       Alcotest.(check string) "a terminal carries its own name" "moin" (Types.string_of_seq s)
   | v -> Alcotest.failf "_word should build a string, got %s" (val_str v)
 
-(* …and the slot type it used to need is gone with it. *)
-let t_term_is_not_a_type () =
-  fresh ();
-  expect_build (fun () -> eb "_type X term")
-
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
-  ; Alcotest.test_case "`term` is no longer a type" `Quick t_term_is_not_a_type
-  ; Alcotest.test_case "_bind reads the declaration" `Quick t_nt_from_declaration
-  ; Alcotest.test_case "_bindcollect needs a sequence type" `Quick t_ntcollect_needs_a_sequence
-  ; Alcotest.test_case "_type declares" `Quick t_type_declare
-  ; Alcotest.test_case "_type is declare-once" `Quick t_type_declare_once
-  ; Alcotest.test_case "_type rejects a non-type" `Quick t_type_unknown
   ; Alcotest.test_case "macro value" `Quick t_build_macro
   ; Alcotest.test_case "body id increments" `Quick t_body_id_increments
   ; Alcotest.test_case "nt snapshot + install" `Quick t_nt_snapshot_and_install
-  ; Alcotest.test_case "nt undefined" `Quick t_nt_undefined
   ; Alcotest.test_case "grammar capture" `Quick t_capture_grammar
   ; Alcotest.test_case "opt sub-pattern builds (POpt)" `Quick t_opt_build
   ; Alcotest.test_case "opt terminal-led gating" `Quick t_opt_gating
@@ -670,14 +586,10 @@ let frame_suite =
 
 let mini_prelude =
   String.concat "\n"
-    [ "_type ACC value"
-    ; "_type OP value"
-    ; "_type VAR key"
-    ; "_type VAL nil"
-    ; "ADD_M = _macro _add ACC OP _end"
+    [ "ADD_M = _macro _add ACC OP _end"
     ; "MUL_M = _macro _mul ACC OP _end"
     ; "ASSIGN_M = _macro _store _get VAR VAL VAL _end"
-    ; "_ruleright 0 _pattern _bind VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
     ; "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
     ; "_rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
     ; ""
@@ -721,7 +633,7 @@ let t_coerce_list () =
 let t_ttag_parametric () =
   Alcotest.(check string) "flat" "seq(nil)" (Oracle.ttag_str (TSeq TNil));
   Alcotest.(check string) "nested" "seq(seq(nil))" (Oracle.ttag_str (TSeq (TSeq TNil)));
-  (* the char case gets its surface name back, so a dump round-trips through `_type … string` *)
+  (* the char case gets its surface name back, so a dump round-trips through `_bindchar`/`_collect` *)
   Alcotest.(check string) "string is the char case" "string" (Oracle.ttag_str (TSeq TChar));
   Alcotest.(check bool) "distinct element types are distinct tags" false
     (TSeq TNil = TSeq TChar)
@@ -779,28 +691,24 @@ let t_depth_limit () =
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
 
-(* A nested sequence, end to end: `listof listof value` is declarable, buildable and bindable.
-   The elements go in as KEYS — writing `outer[ inner[ 1 ] ]` inline still does not work, but
-   since ADR 0064 not at the guard: the `value`-typed element slot rejects the sequence at the
-   runtime coercion instead. That residue is what BACKLOG 9 still tracks. *)
+(* A nested sequence, end to end: `_collect _bind` elements go in as KEYS whose values happen to
+   be sequences themselves — TNil accepts a sequence (P1), so this builds without a rank-2 element
+   sort. A genuine `listof listof …` element sort stays unexpressible in the pattern language
+   (T-009); the outer collect is TNil-tagged either way. *)
 let t_nested_sequence () =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "_type IN listof value"
-    ; "_type OUT listof listof value"
-    ; "NOOP_M = _macro _end"
-    ; "_rule 90 _pattern _word in[ _rep _bindcollect IN _end _word ] _end NOOP_M"
-    ; "_rule 90 _pattern _word out[ _rep _bindcollect OUT _end _word ] _end NOOP_M"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end NOOP_M"
+    ; "_rule 90 _pattern _word out[ _rep _collect _bind OUT _end _word ] _end NOOP_M"
     ; "in[ 1 2 ]"; "_store A IN"
     ; "in[ 3 ]"; "_store B IN"
     ; "out[ A B ]"; "_store N OUT"
     ; "" ]));
-  Alcotest.(check string) "a sequence of sequences" "seq(seq(nil)) = [ [ 1 2 ] [ 3 ] ]"
+  Alcotest.(check string) "a sequence of sequences, tagged nil at the outer level" "seq(nil) = [ [ 1 2 ] [ 3 ] ]"
     (Oracle.value_str (memv "N"));
-  Alcotest.(check bool) "and it tag-checks at the nested type" true
-    (Eval.tag_ok (TSeq (TSeq TNil)) (memv "N"));
-  Alcotest.(check bool) "one level off is a mismatch" false
+  Alcotest.(check bool) "tag_ok sees only the outer (nil) tag" true
     (Eval.tag_ok (TSeq TNil) (memv "N"))
 
 (* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
@@ -809,9 +717,8 @@ let run_str extra =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "_type CS string"
-    ; "NOOP_M = _macro _end"
-    ; "_rule 90 _pattern _word cs[ _rep _bindcollect CS _end _word ] _end NOOP_M"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word cs[ _rep _collect _bindchar CS _end _word ] _end NOOP_M"
     ; extra ]))
 
 (* Nothing about it is a special case — only the OUTPUT differs. *)
@@ -1053,9 +960,7 @@ let t_drive_persistence () =
    binding happens before activation. *)
 let opt_prelude =
   String.concat "\n"
-    [ "_type A value"
-    ; "_type B value"
-    ; "NOOP_M = _macro _end"
+    [ "NOOP_M = _macro _end"
     ; "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M"
     ; ""
     ]
@@ -1075,13 +980,12 @@ let t_opt_absent () =
   Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "A"));
   Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "B"))
 
-(* A `[ … ]` list literal via `_rep _bindcollect E _end`: the collect slot E binds a VList of the
+(* A `[ … ]` list literal via `_rep _collect _bind E _end`: the collect slot E binds a VList of the
    space-separated element values (empty for `[ ]`). *)
 let rep_prelude =
   String.concat "\n"
-    [ "_type E listof value"
-    ; "NOOP_M = _macro _end"
-    ; "_rule 90 _pattern _word [ _rep _bindcollect E _end _word ] _end NOOP_M"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end NOOP_M"
     ; ""
     ]
 
@@ -1106,9 +1010,8 @@ let t_rep_empty () =
    comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
 let comma_prelude =
   String.concat "\n"
-    [ "_type E listof value"
-    ; "NOOP_M = _macro _end"
-    ; "_rule 90 _pattern _word [ _rep _bindcollect E _opt _word , _end _end _word ] _end NOOP_M"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M"
     ; ""
     ]
 
@@ -1159,9 +1062,7 @@ let t_seq_bounds () =
    `eagerly X` (plain `_bind`) does — and blows up on an undefined key, which is the contrast. *)
 let defer_prelude =
   String.concat "\n"
-    [ "_type D value"
-    ; "_type V value"
-    ; "NOOP_M = _macro _end"
+    [ "NOOP_M = _macro _end"
     ; "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M"
     ; "_rule 30 _pattern _word eagerly _bind V _end NOOP_M"
     ; ""
@@ -1202,11 +1103,8 @@ let t_defer_explicit_macro_passthrough () =
    parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
 let inline_prelude =
   String.concat "\n"
-    [ "_type VAR key"
-    ; "_type VAL nil"
-    ; "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
-    ; "_ruleright 0 _pattern _bind VAR _word = _bind VAL _end ASSIGN_M"
-    ; "_type ACC value"
+    [ "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
+    ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
     ; ""
     ]
 
@@ -1248,8 +1146,7 @@ let t_inline_cap_is_parse_time () =
   let src =
     String.concat "\n"
       [ "NOOP_M = _macro _end"
-      ; "_type SLOT macro" (* so `_bind SLOT` binds a macro *)
-      ; "_rule 95 _pattern _word hold _bind SLOT _end NOOP_M"
+      ; "_rule 95 _pattern _word hold _bindmacro SLOT _end NOOP_M"
       ; "OUTER = _macro"
       ; "_rule 30 _pattern _word zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
       ; "hold _macro _end" (* inline macro, built only when execution reaches it *)
@@ -1399,8 +1296,7 @@ let exec_str src =
   Eval.run_toplevel (Lex.tokenize "_exec SRC\n")
 
 let hash_rule =
-  [ "_type LACC value"; "_type LOP value"
-  ; "HASH_M = _macro _add LACC LOP _end"
+  [ "HASH_M = _macro _add LACC LOP _end"
   ; "_rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M" ]
 
 (* The core of ADR 0053: a rule installed by an earlier unit of the driven string is already live
@@ -1441,8 +1337,7 @@ let t_exec_string_error_names_source_once () =
 
 let quote_prelude =
   String.concat "\n"
-    [ "_type STR string"
-    ; "NOOP_M = _macro _end"
+    [ "NOOP_M = _macro _end"
     ; "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end NOOP_M"
     ; ""
     ]
@@ -1479,16 +1374,9 @@ let t_quote_non_ascii () =
       Alcotest.(check string) "U+03BB" "int:955" (val_str (IntMap.find 0 s.elems))
   | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
 
-let t_quote_key_must_be_string () =
-  fresh ();
-  ignore (eb "_type V value");
-  ignore (eb "NOOP_M = _macro _end");
-  expect_build (fun () -> eb "_rule 95 _pattern _quote _word \" _bind V _word \" _end _end NOOP_M")
-
 (* v1: no nesting — walk_rep expects a flat body, walk_opt a PTerm-led sub-pattern. *)
 let t_quote_not_inside_rep () =
   fresh ();
-  ignore (eb "_type STR string");
   ignore (eb "NOOP_M = _macro _end");
   expect_build (fun () ->
       eb "_rule 90 _pattern _word [ _rep _quote _word \" _bind STR _word \" _end _end _word ] _end NOOP_M")
@@ -1500,7 +1388,6 @@ let quote_suite =
   [ Alcotest.test_case "content rule: at most one edge space" `Quick t_quote_whitespace
   ; Alcotest.test_case "raw text beats the parsed number" `Quick t_quote_raw_number
   ; Alcotest.test_case "non-ASCII survives" `Quick t_quote_non_ascii
-  ; Alcotest.test_case "slot key must be declared string" `Quick t_quote_key_must_be_string
   ; Alcotest.test_case "_quote inside _rep is a BuildError" `Quick t_quote_not_inside_rep
   ; Alcotest.test_case "missing closing delimiter is a ParseError" `Quick t_quote_unterminated
   ]

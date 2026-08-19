@@ -1,7 +1,6 @@
 // `_quote` macht String-Literale zu Grammatik statt zu Lexer-Wissen (ADR 0044):
 // `"` kommt in keiner Zeile von lib/lex.ml vor — es ist hier ein ganz gewoehnliches
-// Terminal, das diese Regel selbst mitbringt. Der Slot-Key muss `string` sein.
-_type STR string
+// Terminal, das diese Regel selbst mitbringt.
 STR_M = _macro _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 

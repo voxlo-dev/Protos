@@ -246,7 +246,8 @@ let rec eval_node = function
         (function
           | `Val (s, v) -> store s.dst (coerce s.typ v)
           | `Nil s -> store s.dst Nil
-          (* [s.typ] is the ELEMENT type here (Build.collect_slot); the dst holds the sequence *)
+          (* [s.typ] is the ELEMENT type here (the `_collect <bindkw>` keyword); the dst holds
+             the whole sequence *)
           | `Collect (s, vs) -> store s.dst (seq_of_list s.typ (List.map (coerce s.typ) vs)))
         resolved;
       activate_value r.macro

@@ -1,9 +1,7 @@
 // `string` ist kein eigener Typ, sondern der char-Fall der Sequenz (ADR 0039):
-// TSeq TChar. Bis `_quote` da ist (Spec 2), gibt es keine Literalsyntax — ein
-// String entsteht aus Codepoints. Genau das ist hier der Punkt.
-_type CHARS string
+// TSeq TChar, gespannt durch `_collect _bindchar`. Ein String entsteht aus Codepoints.
 CHARS_M = _macro _end
-_rule 90 _pattern _word chars[ _rep _bindcollect CHARS _end _word ] _end CHARS_M
+_rule 90 _pattern _word chars[ _rep _collect _bindchar CHARS _end _word ] _end CHARS_M
 
 chars[ 72 97 108 108 111 ]
 _store S CHARS

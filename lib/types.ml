@@ -81,7 +81,7 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_word/_bind/_rule/_ruleright/_type) are not
+(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_word/_bind*/_rule/_ruleright) are not
    opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The arithmetic ops
    promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
    float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
@@ -164,7 +164,7 @@ and node =
 
 (* A rule's match result per slot (§6.3): variable-arity, so a plain node list no longer fits.
    [BVal] = a normal / present-_opt slot; [BNil] = an absent _opt slot → binds Nil (no eval);
-   [BCollect] = an _bindcollect slot → binds a VList of the coerced element nodes (P3). *)
+   [BCollect] = a `_collect`-bound slot → binds a VList of the coerced element nodes (P3). *)
 and binding =
   | BVal of slot * node
   | BNil of slot

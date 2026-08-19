@@ -24,7 +24,8 @@ let core_arity = function
 (* Operand keywords that grab exactly one following token as part of a single argument.
    `_float`/`_int` are coercions, not units (ADR 0042): they only ever appear here. *)
 let is_operand_kw = function
-  | "_get" | "_bind" | "_word" | "_float" | "_int" -> true
+  | "_get" | "_bind" | "_bindkey" | "_bindmacro" | "_bindchar" | "_binddefer"
+  | "_word" | "_float" | "_int" -> true
   | _ -> false
 
 (* Heads that open an _end-balanced block (§1.4). *)

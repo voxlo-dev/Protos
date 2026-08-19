@@ -1,7 +1,5 @@
 // Fixture für corpus/import-prelude. Wächst Syntax: die `#`-Regel gilt danach auch für den
 // importierenden Strom — genau das, was `import` liefern muss, um mehr als ein Dateikopierer zu sein.
-_type LACC value
-_type LOP value
 HASH_M = _macro _add LACC LOP _end
 _rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M
 

@@ -1,8 +1,8 @@
 Haelt fest, was der Slot-Typ des LESENDEN Zugriffs kostet bzw. einbringt.
 
-`LIST_LEN_M` und `LIST_GET_M` binden ihre Sequenz an LSEQ mit `_type LSEQ nil`. Vorher nahmen
-sie LIST, denselben Slot wie das Listen-Literal, und der ist `listof value` -- er MUSS es sein,
-weil `LIST_M` per `_bindcollect` pro Element coerciert. Fuer das Lesen ist diese Praezision
+`LIST_LEN_M` und `LIST_GET_M` binden ihre Sequenz an LSEQ mit plain `_bind` (nil). Vorher nahmen
+sie LIST, denselben Slot wie das Listen-Literal, dessen Elemente `LIST_M` per `_collect _bind`
+coerciert. Fuer das Lesen ist diese Praezision
 aber falsch, und zwar doppelt:
 
 1. Ein String ist die char-Auspraegung derselben Sequenz (ADR 0039). `listof value` wies ihn
