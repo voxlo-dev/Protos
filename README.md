@@ -93,15 +93,18 @@ protos/
 │   └── oracle.ml        ← out.dict / out.trace dumps used by the corpus
 ├── examples/            ← .prs programs
 │   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
-│   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs
+│   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs · brainfck.prs
 ├── corpus/              ← acceptance suite: in.src + hand-approved out.* (dune test gate)
 ├── test/                ← Alcotest unit suite
-├── docs/                ← durable docs (concept, architecture, decisions, dev, backlog)
+├── docs/                ← durable docs (konzept, architecture, decisions/, proscript, dev)
+├── tickets/             ← one file per unit of open work (T-NNN-*.md)
+├── backlog.md           ← the board: which of those tickets are Draft vs ready to pull
 └── artefacts/           ← ephemeral per-sprint working docs & the interpreter spec
 ```
 
 ## Contributing
 
 Developers and AI agents: start with [AGENTS.md](./AGENTS.md) for project structure, code
-style, and conventions. Known gaps and deliberately deferred work live in
-[docs/backlog.md](./docs/backlog.md).
+style, and conventions. Known gaps and deliberately deferred work live on the board —
+[backlog.md](./backlog.md), with one ticket file each under [tickets/](./tickets/). Settled
+design decisions are indexed in [docs/decisions.md](./docs/decisions.md).

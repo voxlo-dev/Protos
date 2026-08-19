@@ -251,7 +251,7 @@ Protos ist bei weitem nicht abgeschlossen und ein Prototyp. Einige Konzeptionell
 
 ### Bestehende Probleme
 
-Für die meisten Probleme gibt es schon eine Lösungsidee (backlog.md)[docs/backlog.md] für die keine Zeit mehr war. Kernproblem ist aktuell das der Interpreter Instruktionen und Ausdrücke getrennt parsed und diese nicht als eine Einheit behandelt. Weiterhin müssen Ausdrücke durch Zeilenumbrüche getrennt werden, echte Blockstatements gehen aktuell nicht, das Makro inlining ist hier eine temporäre Lösung.
+Für die meisten Probleme gibt es schon eine Lösungsidee [backlog.md](backlog.md) für die keine Zeit mehr war. Kernproblem ist aktuell das der Interpreter Instruktionen und Ausdrücke getrennt parsed und diese nicht als eine Einheit behandelt. Weiterhin müssen Ausdrücke durch Zeilenumbrüche getrennt werden, echte Blockstatements gehen aktuell nicht, das Makro inlining ist hier eine temporäre Lösung.
 
 ## Ausblick
 

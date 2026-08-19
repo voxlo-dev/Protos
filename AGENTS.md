@@ -46,52 +46,36 @@ simple one-branch-per-sprint workflow — see global CLAUDE.md.
 
 ## Doc map
 
-Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped system, versioned with the code); `artefacts/` is EPHEMERAL (process/working memory, frozen per sprint).
+Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped system, versioned with the code); `artefacts/` is EPHEMERAL (process/working memory, frozen per sprint). Work items are neither — they live on the kanban (`backlog.md` + `tickets/`).
 
 | Doc | Tier | Audience | Form | Content |
 | --- | --- | --- | --- | --- |
 | `README.md` | — | user | single | user-facing entry point |
 | `AGENTS.md` | — | coding agent | single | this file: domain, structure, code style, conventions |
-| `docs/backlog.md` | durable | agent · developer | single | deliberately deferred work that outlives a sprint — why it waits and what it is entangled with |
+| `Projektdokumentation.md` | — | examiner | single | German course write-up (THM). A snapshot of the project, not a maintained doc — never a source of truth |
+| `backlog.md` | board | agent · developer | single | the index of everything open: Draft · Backlog, one line per ticket |
+| `tickets/` | board | agent · developer | per-ticket files | `T-NNN-{slug}.md` — one unit of work in full, written once then frozen. IDs match the old "BACKLOG N" numbering |
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
-| `docs/decisions.md` | durable | agent · developer | append-only ledger | ADR-lite decision log |
+| `docs/decisions.md` | durable | agent · developer | append-only index | one line per settled decision, grouped by the sprint that took it |
+| `docs/decisions/{sprint}.md` | durable | agent · developer | append-only, one file per sprint | the ADR bodies: context, decision, consequences |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
 | `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` — every layer in source order, why it sits there, and the nesting limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/spec-interpreter1.md` | ephemeral (frozen spec) | agent · developer | single | Interpreter #1 implementation spec, referenced by architecture.md |
-| `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | future workflow run artifacts (plan/spec/e2e/impl-report/…), bound to their sprint |
+| `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | workflow run artifacts (plan/spec/e2e/impl-report/…) and the sprint board, bound to their sprint |
+
+Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG.md` (no releases — the git history is the record), `ASSETS.md` and `docs/design/` (no frontend).
 
 ## Current sprint
 
-`file-io-names` — file I/O (`_read`/`_write` on whole files), an import bootstrap (`_exec` on a
-string, driven live), and the core-instruction rename pass. Scope in
-`artefacts/file-io-names/sprint-plan.md`, decisions ADR 0051–0063.
+None. Last closed: `file-io-names`, merged to `main` — file I/O, the `_exec`-driven import, the
+core-instruction rename, plus an unplanned ProScript list-access layer (ADR 0051–0063). Since
+then, maintenance only: two REPL-found bugs on branch `proscript-fixes` (ADR 0064).
 
-- **Spec 1 done** — `artefacts/file-io-names/spec_file-io-import.md`: `_read`/`_write`, `_input`,
-  `_exec` on a string, `import` as a ProScript rule, source identity in errors (ADR 0051–0054, 0057).
-- **Spec 2 done** — `artefacts/file-io-names/spec_rename-word.md`: the rename pass (`_del`,
-  `_whilenot0`, `_whileneg`, `_rule`, `_ruleright`, `_bind*`, `_word`), `Term`/`TTerm` out of the
-  value model, `_word` in operand and expression position, and the prelude → ProScript move with
-  `--prelude` deleted (ADR 0055/0056, 0058–0060; resolves BACKLOG 7, opens BACKLOG 13).
-
-- **Unplanned, after the specs** — a ProScript layer the sprint plan never named, driven by
-  writing real programs against it: reading and writing list access (`lengthof`, `a [ i ]`,
-  `a ( i ) = v`), the precedences that go with them, `WBODY_M` so a `while` survives an `if` in
-  its body, and `LSEQ` so reading does not coerce (ADR 0062/0063, opens BACKLOG 14).
-  `examples/bubblesort.prs` runs; guided reading in `docs/proscript.md`.
-
-**Sprint closed** — scope check green (both specs done, 145 unit tests + 48 corpus cases, docs
-current). No `CHANGELOG.md` in this project, so the git history is the record. The merge to
-`main` is the user's (28 commits, clean fast-forward); the next sprint is not planned yet, so
-this pointer stays here until `sprint-cycle` moves it.
-Previous sprint `sequences-types` is closed and merged to `main`.
-
-**Maintenance since, branch `proscript-fixes`** (no sprint — two REPL-found bugs): `OR_M` set its
-default before `_exec NOT_M` clobbered the shared `RES` scratch, so `or` computed `(not L) and R`;
-and the static bind guard rejected every rule expression from a non-value slot, which made
-`{ … }` unusable in `if`/`while`/`for` (ADR 0064, hotfix — BACKLOG 9 stays open, reduced).
+Open work is on the board — `backlog.md`, 17 tickets. Next step is `open-sprint`.
 
 <!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
-     home: goals → the sprint's `sprint-plan.md`; open decisions → `docs/decisions.md` (Status
-     `proposed`); gotchas/learnings → project memory (`maintain-memory`). -->
+     home: goals → the sprint's `sprint.md`; open work and open decisions → `backlog.md` +
+     `tickets/`; settled decisions → `docs/decisions.md`; gotchas/learnings → project memory
+     (`maintain-memory`). -->
