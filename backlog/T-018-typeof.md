@@ -56,18 +56,19 @@ One id space serves both value forms and element tags, sequences composed as `16
 | 4 | `NT` | `slot` |
 | 5 | `Val (Int _)` | — |
 | 6 | `Val (Flt _)` | — |
-| 7 | *never* | `char` |
+| 7 | *not yet* — see `T-020` | `char` |
 | `16 + t` | `VSeq (tag, _)` | — |
 
 So `string` = 23, `listof value` = 16, `listof key` = 17, `listof macro` = 18 (which is what
 `examples/brainfck.prs`'s `_collect _binddefer INNER` produces). "Is it a sequence" is `t >= 16`,
 the element sort is `t - 16`.
 
-**Id 7 is never returned for a value, by design.** A character *is* an int at runtime —
+**Id 7 is not returned for a value today.** A character *is* an int at runtime —
 `seq_of_string` builds `Val (Int codepoint)` ([types.ml:227](../lib/types.ml#L227)) and
 `tag_ok TChar (Val (Int _))` holds ([eval.ml:32](../lib/eval.ml#L32)). ADR 0037 puts the tag on
 the sequence, not on the element, so `char` is meaningful only as a tag. Writing that down is the
-point; hiding it would make the table lie.
+point; hiding it would make the table lie. Whether it *stays* true is `T-020` — the id is reserved
+rather than forbidden, so the table survives that decision either way.
 
 Also in scope: named aliases for the ids in `proscript.prs`, so programs compare against a name
 rather than a magic number.
@@ -90,4 +91,5 @@ rather than a magic number.
 ## Links
 
 Supersedes the `_isnil` proposal in ADR 0067. ADR 0037 (the tag rides on the value), ADR 0015,
-ADR 0065. Related: `T-014` (its actual unblocker), `T-019`, `T-009`, `T-015`.
+ADR 0065. Related: `T-014` (its actual unblocker), `T-019`, `T-020` (owns id 7's future),
+`T-009`, `T-015`.

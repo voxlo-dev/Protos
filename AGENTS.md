@@ -76,4 +76,4 @@ observability (ADR 0067, `_typeof`). Frame, decisions and board:
 `artefacts/pattern-slots/sprint.md`. Six tickets — T-011 · T-016 · T-010 · T-018 · T-014 · T-009.
 
 Acceptance signal: `examples/brainfck.prs` runs; it was written against the syntax this sprint
-introduces. Everything not pulled stays on the board — `backlog/backlog.md`, 13 tickets.
+introduces. Everything not pulled stays on the board — `backlog/backlog.md`, 14 tickets.
