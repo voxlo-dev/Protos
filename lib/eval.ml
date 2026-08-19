@@ -31,18 +31,13 @@ let tag_ok ttag v =
   | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _
   | TChar, Val (Int _) -> true
   | TSeq want, VSeq (got, _) -> want = got
-  | (TNil | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _), _ -> false
+  | (TNil | TKey | TMacro | TPattern | TNT | TChar | TSeq _), _ -> false
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
 let coerce ttag value =
   match ttag with
   | TKey -> (match value with Key _ -> value | _ -> raise (RunError "expected a key (lvalue slot)"))
-  | TValue -> (
-      match value with
-      | Key k -> (match deref1 k with Val _ as v -> v | _ -> raise (RunError (Printf.sprintf "%s: not a value" k)))
-      | Val _ -> value
-      | _ -> raise (RunError "expected a value"))
-  | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref *) | v -> v)
+  | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref, permissive *) | v -> v)
   | TMacro | TPattern | TNT | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check (TSeq ← a VList or a sequence-tagged key) *)
       let v = match value with Key k -> deref1 k | v -> v in

@@ -1,4 +1,4 @@
-seq(value) = [ 1 2 3 ]
-seq(value) = [ 7 8 ]
-seq(value) = [ 42 ]
-seq(value) = [  ]
+seq(nil) = [ 1 2 3 ]
+seq(nil) = [ 7 8 ]
+seq(nil) = [ 42 ]
+seq(nil) = [  ]

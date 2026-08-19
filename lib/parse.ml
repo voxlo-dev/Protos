@@ -226,7 +226,7 @@ and guard slot node =
   | NLit (VSeq (TChar, _)) -> (
       match slot.typ with
       | TNil | TSeq TChar -> ()
-      | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
+      | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
   (* HOTFIX, BACKLOG 9: a rule's result type stopped being static at ADR 0036 — a rule may yield a
      sequence, and `{ … }` reduces to a macro-typed slot, so the block literal was rejected in
@@ -237,7 +237,7 @@ and guard slot node =
   | NLit _ -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] narrows it to an int *)
       match slot.typ with
-      | TValue | TNil | TChar -> ()
+      | TNil | TChar -> ()
       | TKey | TMacro | TPattern | TNT | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
@@ -246,12 +246,12 @@ and guard slot node =
       | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
-          | TValue | TKey | TPattern | TNT | TChar | TSeq _ ->
+          | TKey | TPattern | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
       | { k = TWord "_pattern"; _ } :: _ -> (
           match slot.typ with
           | TPattern | TNil -> ()
-          | TValue | TKey | TMacro | TNT | TChar | TSeq _ ->
+          | TKey | TMacro | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _pattern binds only to a pattern/nil slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
 

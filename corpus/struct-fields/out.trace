@@ -1,7 +1,7 @@
 3
 4
 25
-seq(value) = [ 10 5 ]
+seq(nil) = [ 10 5 ]
 10
-seq(value) = [ 10 5 ]
-seq(value) = [ 99 5 ]
+seq(nil) = [ 10 5 ]
+seq(nil) = [ 99 5 ]

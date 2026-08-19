@@ -1,9 +1,9 @@
-seq(value) = [ 1 99 3 ]
+seq(nil) = [ 1 99 3 ]
 99
 1
-seq(value) = [ 7 2 3 ]
-seq(value) = [ 1 2 3 ]
+seq(nil) = [ 7 2 3 ]
+seq(nil) = [ 1 2 3 ]
 5
-seq(value) = [ 10 20 20 ]
-seq(value) = [ 10 20 30 40 ]
+seq(nil) = [ 10 20 20 ]
+seq(nil) = [ 10 20 30 40 ]
 20

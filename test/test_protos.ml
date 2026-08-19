@@ -243,10 +243,10 @@ let mk ~prec ~right ~role ~head ~pattern : rule = { prec; right; role; head; pat
 let g_test =
   let open Grammar in
   List.fold_left install empty
-    [ mk ~prec:60 ~right:false ~role:Led ~head:"+" ~pattern:[ sl TValue "ACC"; PTerm "+"; sl TValue "OP" ]
-    ; mk ~prec:61 ~right:false ~role:Led ~head:"*" ~pattern:[ sl TValue "ACC"; PTerm "*"; sl TValue "OP" ]
-    ; mk ~prec:80 ~right:false ~role:Nud ~head:"-" ~pattern:[ PTerm "-"; sl TValue "ACC" ]
-    ; mk ~prec:90 ~right:false ~role:Nud ~head:"(" ~pattern:[ PTerm "("; sl TValue "ACC"; PTerm ")" ]
+    [ mk ~prec:60 ~right:false ~role:Led ~head:"+" ~pattern:[ sl TNil "ACC"; PTerm "+"; sl TNil "OP" ]
+    ; mk ~prec:61 ~right:false ~role:Led ~head:"*" ~pattern:[ sl TNil "ACC"; PTerm "*"; sl TNil "OP" ]
+    ; mk ~prec:80 ~right:false ~role:Nud ~head:"-" ~pattern:[ PTerm "-"; sl TNil "ACC" ]
+    ; mk ~prec:90 ~right:false ~role:Nud ~head:"(" ~pattern:[ PTerm "("; sl TNil "ACC"; PTerm ")" ]
     ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TKey "VAR"; PTerm "="; sl TNil "VAL" ]
     ]
 
@@ -308,8 +308,12 @@ let t_inline_nud () =
     "(( 5)" (pe "( 5 )")
 
 let t_inline_guard () =
-  (* the `(...)` rule's ACC slot is TValue; an inline _macro is Macro-typed ⇒ guard rejects it *)
-  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "( _macro _end )"))
+  (* TValue/TNil merged (P1): TNil is now permissive, so `(...)`'s ACC slot no longer rejects an
+     inline _macro. The guard still rejects a non-nil, non-macro slot type — exercise that on a
+     TKey slot instead. *)
+  let g_key = Grammar.install g_test (mk ~prec:90 ~right:false ~role:Nud ~head:"@"
+    ~pattern:[ PTerm "@"; sl TKey "K" ]) in
+  expect_parse (fun () -> Parse.parse_expr g_key (Lex.tokenize "@ _macro _end"))
 
 (* dispatch *)
 let op_str = function
@@ -429,7 +433,7 @@ let t_nt_snapshot_and_install () =
   Alcotest.(check int) "led rule for + installed" 1 (List.length (Grammar.find_led after "+"));
   match Grammar.find_led after "+" with
   | { pattern = PSlot s :: _; _ } :: _ ->
-      Alcotest.(check bool) "ACC slot snapshotted as TValue" true (s.typ = TValue)
+      Alcotest.(check bool) "ACC slot snapshotted as TNil" true (s.typ = TNil)
   | _ -> Alcotest.fail "expected a led rule with a leading slot"
 
 let t_nt_undefined () = fresh (); expect_build (fun () -> eb "_bind UNDEF")
@@ -531,9 +535,9 @@ let t_type_declare () =
   ignore (eb "_type L listof listof value");
   ignore (eb "_type S string");
   ignore (eb "_type C char");
-  Alcotest.(check bool) "leaf type" true (decl_of "X" = Some TValue);
+  Alcotest.(check bool) "leaf type" true (decl_of "X" = Some TNil);
   Alcotest.(check bool) "nested listof is right-recursive" true
-    (decl_of "L" = Some (TSeq (TSeq TValue)));
+    (decl_of "L" = Some (TSeq (TSeq TNil)));
   Alcotest.(check bool) "string is sugar for listof char" true (decl_of "S" = Some (TSeq TChar));
   Alcotest.(check bool) "char is a leaf" true (decl_of "C" = Some TChar);
   Alcotest.(check bool) "a declaration writes no dict entry" true
@@ -545,7 +549,7 @@ let t_type_declare_once () =
   (* the same type twice is still an error: last-write-wins on types is gone *)
   expect_build (fun () -> eb "_type X value");
   expect_build (fun () -> eb "_type X key");
-  Alcotest.(check bool) "the first declaration stands" true (decl_of "X" = Some TValue)
+  Alcotest.(check bool) "the first declaration stands" true (decl_of "X" = Some TNil)
 
 let t_type_unknown () =
   fresh ();
@@ -577,7 +581,7 @@ let t_ntcollect_needs_a_sequence () =
   | { pattern; _ } :: _ -> (
       match List.find_opt (function PRep _ -> true | _ -> false) pattern with
       | Some (PRep [ PSlot s ]) ->
-          Alcotest.(check bool) "a collect slot carries the ELEMENT type" true (s.typ = TValue)
+          Alcotest.(check bool) "a collect slot carries the ELEMENT type" true (s.typ = TNil)
       | _ -> Alcotest.fail "expected a PRep with one collect slot")
   | [] -> Alcotest.fail "[ rule not installed"
 
@@ -691,7 +695,7 @@ let t_coerce () =
   Eval.reset ();
   Eval.store "x" (Val (Int 7));
   Alcotest.(check string) "TKey keeps a key raw" "key:a" (val_str (Eval.coerce TKey (Key "a")));
-  Alcotest.(check string) "TValue derefs a key to its value" "int:7" (val_str (Eval.coerce TValue (Key "x")));
+  Alcotest.(check string) "TNil derefs a key to its value" "int:7" (val_str (Eval.coerce TNil (Key "x")));
   Alcotest.(check string) "TNil rvalue-derefs a key" "int:7" (val_str (Eval.coerce TNil (Key "x")));
   Alcotest.(check string) "TNil keeps a non-key raw" "int:5" (val_str (Eval.coerce TNil (Val (Int 5))));
   expect_run (fun () -> Eval.coerce TKey (Val (Int 5)))
@@ -703,24 +707,24 @@ let t_rule_expr_lvalue_is_a_runtime_error () =
 
 let t_coerce_list () =
   Eval.reset ();
-  let l = Types.seq_of_list TValue [ Val (Int 1); Val (Int 2) ] in
+  let l = Types.seq_of_list TNil [ Val (Int 1); Val (Int 2) ] in
   Eval.store "L" l;
-  Alcotest.(check string) "TSeq keeps a raw sequence" "list[2]" (val_str (Eval.coerce (TSeq TValue) l));
+  Alcotest.(check string) "TSeq keeps a raw sequence" "list[2]" (val_str (Eval.coerce (TSeq TNil) l));
   Alcotest.(check string) "TSeq derefs a sequence-tagged key" "list[2]"
-    (val_str (Eval.coerce (TSeq TValue) (Key "L")));
-  Alcotest.(check bool) "tag_ok: TSeq accepts a matching sequence" true (Eval.tag_ok (TSeq TValue) l);
+    (val_str (Eval.coerce (TSeq TNil) (Key "L")));
+  Alcotest.(check bool) "tag_ok: TSeq accepts a matching sequence" true (Eval.tag_ok (TSeq TNil) l);
   Alcotest.(check bool) "tag_ok: the ELEMENT type must match too" false (Eval.tag_ok (TSeq TChar) l);
-  Alcotest.(check bool) "tag_ok: TSeq rejects a value" false (Eval.tag_ok (TSeq TValue) (Val (Int 1)));
-  expect_run (fun () -> Eval.coerce (TSeq TValue) (Val (Int 5)))
+  Alcotest.(check bool) "tag_ok: TSeq rejects a value" false (Eval.tag_ok (TSeq TNil) (Val (Int 1)));
+  expect_run (fun () -> Eval.coerce (TSeq TNil) (Val (Int 5)))
 
 (* Nesting must round-trip through the tag; the element type is part of the value's identity. *)
 let t_ttag_parametric () =
-  Alcotest.(check string) "flat" "seq(value)" (Oracle.ttag_str (TSeq TValue));
-  Alcotest.(check string) "nested" "seq(seq(value))" (Oracle.ttag_str (TSeq (TSeq TValue)));
+  Alcotest.(check string) "flat" "seq(nil)" (Oracle.ttag_str (TSeq TNil));
+  Alcotest.(check string) "nested" "seq(seq(nil))" (Oracle.ttag_str (TSeq (TSeq TNil)));
   (* the char case gets its surface name back, so a dump round-trips through `_type … string` *)
   Alcotest.(check string) "string is the char case" "string" (Oracle.ttag_str (TSeq TChar));
   Alcotest.(check bool) "distinct element types are distinct tags" false
-    (TSeq TValue = TSeq TChar)
+    (TSeq TNil = TSeq TChar)
 
 let t_coerce_char () =
   Eval.reset ();
@@ -792,12 +796,12 @@ let t_nested_sequence () =
     ; "in[ 3 ]"; "_store B IN"
     ; "out[ A B ]"; "_store N OUT"
     ; "" ]));
-  Alcotest.(check string) "a sequence of sequences" "seq(seq(value)) = [ [ 1 2 ] [ 3 ] ]"
+  Alcotest.(check string) "a sequence of sequences" "seq(seq(nil)) = [ [ 1 2 ] [ 3 ] ]"
     (Oracle.value_str (memv "N"));
   Alcotest.(check bool) "and it tag-checks at the nested type" true
-    (Eval.tag_ok (TSeq (TSeq TValue)) (memv "N"));
+    (Eval.tag_ok (TSeq (TSeq TNil)) (memv "N"));
   Alcotest.(check bool) "one level off is a mismatch" false
-    (Eval.tag_ok (TSeq TValue) (memv "N"))
+    (Eval.tag_ok (TSeq TNil) (memv "N"))
 
 (* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
 
@@ -824,8 +828,8 @@ let t_string_element_type_is_checked () =
   expect_run (fun () -> run_str "cs[ 1.5 ]\n");
   (* and a char sequence is not interchangeable with a value sequence *)
   run_str "cs[ 65 ]\n_store S CS\n";
-  Alcotest.(check bool) "TSeq TValue does not accept a string" false
-    (Eval.tag_ok (TSeq TValue) (memv "S"));
+  Alcotest.(check bool) "TSeq TNil does not accept a string" false
+    (Eval.tag_ok (TSeq TNil) (memv "S"));
   Alcotest.(check bool) "TSeq TChar does" true (Eval.tag_ok (TSeq TChar) (memv "S"))
 
 let t_string_non_ascii () =
@@ -1088,15 +1092,15 @@ let run_rep extra =
 
 let t_rep_many () =
   run_rep "[ 1 2 3 ]";
-  Alcotest.(check string) "3 elements ⇒ sequence of length 3" "seq(value) = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "3 elements ⇒ sequence of length 3" "seq(nil) = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_one () =
   run_rep "[ 5 ]";
-  Alcotest.(check string) "1 element" "seq(value) = [ 5 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "1 element" "seq(nil) = [ 5 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_empty () =
   run_rep "[ ]";
-  Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(value) = [  ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(nil) = [  ]" (Oracle.value_str (memv "E"))
 
 (* Comma as an optional in-rep separator (Weg A): `_opt _word , _end` inside the rep body makes the
    comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
@@ -1115,9 +1119,9 @@ let run_comma extra =
 
 let t_rep_comma () =
   run_comma "[ 1 , 2 , 3 ]";
-  Alcotest.(check string) "comma-separated ⇒ sequence of length 3" "seq(value) = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
+  Alcotest.(check string) "comma-separated ⇒ sequence of length 3" "seq(nil) = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
   run_comma "[ 7 , 8 , ]";
-  Alcotest.(check string) "trailing comma tolerated" "seq(value) = [ 7 8 ]" (Oracle.value_str (memv "E"))
+  Alcotest.(check string) "trailing comma tolerated" "seq(nil) = [ 7 8 ]" (Oracle.value_str (memv "E"))
 
 (* --- sequence core: _len/_nth/_setnth/_append (ADR 0036-0038) -------------- *)
 
@@ -1136,11 +1140,11 @@ let t_seq_len_of_scalar () =
 (* The property a pointer representation would break: the source binding must not move. *)
 let t_seq_value_semantics () =
   run_seq "_store B S\n_setnth B 0 99\n_store C S\n_append C 40\n";
-  Alcotest.(check string) "_setnth produced a new sequence" "seq(value) = [ 99 20 30 ]"
+  Alcotest.(check string) "_setnth produced a new sequence" "seq(nil) = [ 99 20 30 ]"
     (Oracle.value_str (memv "B"));
-  Alcotest.(check string) "_append produced a new sequence" "seq(value) = [ 10 20 30 40 ]"
+  Alcotest.(check string) "_append produced a new sequence" "seq(nil) = [ 10 20 30 40 ]"
     (Oracle.value_str (memv "C"));
-  Alcotest.(check string) "and the original is untouched by both" "seq(value) = [ 10 20 30 ]"
+  Alcotest.(check string) "and the original is untouched by both" "seq(nil) = [ 10 20 30 ]"
     (Oracle.value_str (memv "S"))
 
 let t_seq_bounds () =
@@ -1540,7 +1544,7 @@ let t_proscript_block_comment () =
 let t_proscript_list_literal_is_a_value () =
   run_proscript "L = [ 1 2 3 ]\nn = 0\nfor w in [ 4 5 ] do _macro\n  n = n + w\n_end\n";
   (match memv "L" with
-   | VSeq (TValue, s) -> Alcotest.(check int) "the literal bound directly" 3 s.len
+   | VSeq (TNil, s) -> Alcotest.(check int) "the literal bound directly" 3 s.len
    | v -> Alcotest.failf "the literal did not bind a sequence (%s)" (val_str v));
   Alcotest.(check string) "…and works straight as an iteration source" "int:9" (val_str (memv "n"))
 
@@ -1742,11 +1746,11 @@ let t_dict_macro () =
 
 let t_dict_list () =
   Eval.reset ();
-  Eval.store "L" (Types.seq_of_list TValue [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
-  Eval.store "E" (Types.seq_of_list TValue []);
+  Eval.store "L" (Types.seq_of_list TNil [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
+  Eval.store "E" (Types.seq_of_list TNil []);
   (* the element type is part of the dump: an empty sequence still says what it holds *)
   Alcotest.(check string) "sequence prints elements bare, tagged with its element type"
-    "E : seq(value) = [  ]\nL : seq(value) = [ 1 2 3 ]"
+    "E : seq(nil) = [  ]\nL : seq(nil) = [ 1 2 3 ]"
     (Oracle.dump_dict ());
   (* part-1 "comparability": two structurally-equal sequences produce identical dumps *)
   Alcotest.(check bool) "structural equality ⇒ identical repr" true
@@ -1764,7 +1768,7 @@ let t_node_str () =
        (let s t = { typ = t; dst = "x"; collect = false; defer = false } in
         NRule
           ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; macro = Nil }
-          , [ BVal (s TValue, NLit (Val (Int 3))); BVal (s TValue, NKey "a") ] )))
+          , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
 
 let oracle_suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed

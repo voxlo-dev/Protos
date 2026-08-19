@@ -47,7 +47,7 @@ let nt_slot k = { typ = declared k; dst = k; collect = false; defer = false }
 let collect_slot k =
   match declared k with
   | TSeq et -> { typ = et; dst = k; collect = true; defer = false }
-  | TNil | TValue | TKey | TMacro | TPattern | TNT | TChar ->
+  | TNil | TKey | TMacro | TPattern | TNT | TChar ->
       raise (BuildError (Printf.sprintf "_bindcollect %s: declared type is not a sequence" k))
 
 (* --- cursor over a meta token stream --------------------------------------- *)
@@ -85,7 +85,7 @@ let expect st w =
    sugar for `listof char` — the char case of a sequence is not a separate type (ADR 0039). *)
 let rec read_type st : ttag =
   match read_name st with
-  | "nil" -> TNil | "value" -> TValue | "key" -> TKey | "macro" -> TMacro
+  | "nil" | "value" -> TNil | "key" -> TKey | "macro" -> TMacro
   | "pattern" -> TPattern | "nt" -> TNT | "char" -> TChar
   | "string" -> TSeq TChar
   | "listof" -> TSeq (read_type st)
@@ -168,7 +168,7 @@ and read_quote st =
   let key = read_name st in
   (match declared key with
    | TSeq TChar -> ()
-   | TNil | TValue | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
+   | TNil | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
        raise (BuildError (Printf.sprintf "_quote %s: the slot key must be declared string" key)));
   expect st "_word";
   let closing = read_name st in

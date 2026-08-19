@@ -74,9 +74,10 @@ type role = Nud | Led
 
 (* Type tag: the bind-guard/coercion target (§4.4, §6.2). Recursive since ADR 0036: [TSeq]
    carries its element type, so `listof listof value` is expressible and `string` is just
-   [TSeq TChar]. [TChar] is a codepoint — value-like, but narrowed to ints. *)
+   [TSeq TChar]. [TChar] is a codepoint — value-like, but narrowed to ints. [TNil] is also the
+   permissive/untyped tag (former [TValue], merged per spec_slot-sorts.md P1): "any value". *)
 type ttag =
-  | TNil | TValue | TKey | TMacro | TPattern | TNT
+  | TNil | TKey | TMacro | TPattern | TNT
   | TChar
   | TSeq of ttag
 

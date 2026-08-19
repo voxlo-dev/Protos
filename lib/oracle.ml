@@ -19,7 +19,7 @@ let num_str = function
       else s ^ ".0"
 
 let rec ttag_str = function
-  | TNil -> "nil" | TValue -> "value" | TKey -> "key" | TMacro -> "macro"
+  | TNil -> "nil" | TKey -> "key" | TMacro -> "macro"
   | TPattern -> "pattern" | TNT -> "nt" | TChar -> "char"
   | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
   | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
@@ -45,7 +45,7 @@ let rec value_str = function
   | Pat ps -> Printf.sprintf "pattern = [ %s ]" (pat_str ps)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
-  | VSeq (((TNil | TValue | TKey | TMacro | TPattern | TNT | TSeq _) as et), s) ->
+  | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
         (String.concat " " (List.map elem_str (Eval.seq_list s)))
 
