@@ -323,6 +323,7 @@ let op_str = function
   | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
+  | Typeof -> "_typeof"
 
 let rec arg_str = function
   | AName k -> k
@@ -782,6 +783,53 @@ let t_nested_sequence () =
     (Eval.tag_ok (TSeq (TSeq TNil)) (memv "N"));
   Alcotest.(check bool) "one level off is a mismatch" false
     (Eval.tag_ok (TSeq TNil) (memv "N"))
+
+(* type_id (ADR 0067): every value form and the recursive sequence case. *)
+let t_type_id_leaves () =
+  let g = { v = 1; nud = StrMap.empty; led = StrMap.empty } in
+  Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
+  Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; parse = None }));
+  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat []));
+  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; defer = false }));
+  Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
+  Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
+
+let t_type_id_sequences () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word chars[ _rep _collect _bindchar CH _end _word ] _end NOOP_M"
+    ; "_rule 90 _pattern _word macs[ _rep _collect _binddefer D _end _word ] _end NOOP_M"
+    ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end NOOP_M"
+    ; "_rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end NOOP_M"
+    ; "chars[ ]"; "_store S CH"
+    ; "macs[ ]"; "_store LM D"
+    ; "in[ 1 2 ]"; "_store A IN"
+    ; "in[ 3 ]"; "_store B IN"
+    ; "out[ A B ]"; "_store N OUT"
+    ; "" ]));
+  Alcotest.(check int) "string" 23 (Eval.type_id (memv "S"));
+  Alcotest.(check int) "listof macro" 18 (Eval.type_id (memv "LM"));
+  Alcotest.(check int) "listof nil" 16 (Eval.type_id (memv "A"));
+  Alcotest.(check int) "listof listof nil" 32 (Eval.type_id (memv "N"))
+
+let t_typeof_writes_dst_leaves_src () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize "_store X 42\n_typeof T X\n");
+  Alcotest.(check string) "T holds the id (5, an int)" "value = 5" (Oracle.value_str (memv "T"));
+  Alcotest.(check string) "X is untouched" "value = 42" (Oracle.value_str (memv "X"))
+
+let t_typeof_on_bound_key_answers_key () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word askey _bindkey K _end NOOP_M"
+    ; "askey Z"
+    ; "_typeof T K"
+    ; "" ]));
+  Alcotest.(check string) "one deref does not flatten a key into its value" "value = 1"
+    (Oracle.value_str (memv "T"))
 
 (* `_collect _binddefer` is the new capability examples/brainfck.prs was written against: each
    _rep iteration must get its OWN deferred macro, not one shared body re-bound in place — so the
@@ -1682,6 +1730,12 @@ let eval_suite =
   ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
   ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds
   ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
+  ; Alcotest.test_case "type_id: leaf value forms" `Quick t_type_id_leaves
+  ; Alcotest.test_case "type_id: sequences, incl. the recursive case" `Quick t_type_id_sequences
+  ; Alcotest.test_case "_typeof writes dst and leaves src untouched" `Quick
+      t_typeof_writes_dst_leaves_src
+  ; Alcotest.test_case "_typeof on a _bindkey slot answers key, not the pointee" `Quick
+      t_typeof_on_bound_key_answers_key
   ; Alcotest.test_case "_collect not followed by a _bind* keyword is a BuildError" `Quick
       t_collect_without_bind_kw_is_build_error
   ; Alcotest.test_case "_collect _binddefer: each iteration binds a separately deferred macro" `Quick

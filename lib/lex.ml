@@ -19,6 +19,7 @@ let core_arity = function
   | "_exec" | "_print" | "_input" | "_len" -> Some 1
   | "_nth" | "_append" | "_read" | "_write" -> Some 2
   | "_setnth" -> Some 3
+  | "_typeof" -> Some 2
   | _ -> None
 
 (* Operand keywords that grab exactly one following token as part of a single argument.

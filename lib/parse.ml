@@ -274,6 +274,7 @@ let opcode_of = function
   | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
   | "_read" -> Read | "_write" -> Write
   | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
+  | "_typeof" -> Typeof
   | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
 
 let is_meta_head = function

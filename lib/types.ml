@@ -98,6 +98,7 @@ type opcode =
   | Print | Input
   | Read | Write                  (* whole-file I/O (ADR 0051) *)
   | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
+  | Typeof                        (* what-is-this-value, ADR 0067 *)
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 

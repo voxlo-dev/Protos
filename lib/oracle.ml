@@ -116,6 +116,7 @@ let opcode_str = function
   | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
+  | Typeof -> "_typeof"
 
 let unit_parse_str = function
   | UCore c ->

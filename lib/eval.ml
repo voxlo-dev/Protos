@@ -33,6 +33,28 @@ let tag_ok ttag v =
   | TSeq want, VSeq (got, _) -> want = got
   | (TNil | TKey | TMacro | TPattern | TNT | TChar | TSeq _), _ -> false
 
+(* Runtime "what is this" (ADR 0067): one id space for value forms and element tags, a sequence
+   composing as 16 + <element id>. 7 is reserved for [TChar] as a value — a char is an int at
+   runtime, so no value ever answers 7 today (T-020). *)
+let rec type_id = function
+  | Nil -> 0
+  | Key _ -> 1
+  | Macro _ -> 2
+  | Pat _ -> 3
+  | NT _ -> 4
+  | Val (Int _) -> 5
+  | Val (Flt _) -> 6
+  | VSeq (t, _) -> 16 + tag_id t
+
+and tag_id = function
+  | TNil -> 0
+  | TKey -> 1
+  | TMacro -> 2
+  | TPattern -> 3
+  | TNT -> 4
+  | TChar -> 7
+  | TSeq t -> 16 + tag_id t
+
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
 let coerce ttag value =
   match ttag with
@@ -144,7 +166,7 @@ let seq_op op args =
       result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (arg_value b)) s.elems }))
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
-    | Whilenz | Whilelz | Exec | Print | Input | Read | Write), _ ->
+    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof), _ ->
       raise (RunError "not a sequence opcode")
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
@@ -175,7 +197,7 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append -> raise (RunError "not an arithmetic opcode")
+  | Len | Nth | Setnth | Append | Typeof -> raise (RunError "not an arithmetic opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
 let arith op args =
@@ -321,6 +343,10 @@ and eval_core c =
   | Delete -> (match c.args with [ t ] -> let k = arg_target t in Hashtbl.remove mem k; Hashtbl.remove Build.origin k; Nil | _ -> raise (RunError "_del needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
   | Len | Nth | Setnth | Append -> seq_op c.op c.args
+  | Typeof -> (
+      match c.args with
+      | [ t; v ] -> let r = Val (Int (type_id (arg_value v))) in store (arg_target t) r; r
+      | _ -> raise (RunError "_typeof needs a target and a value"))
   | Whilenz -> do_while num_is_nonzero c.args
   | Whilelz -> do_while num_is_neg c.args
   | Exec -> exec c.args
