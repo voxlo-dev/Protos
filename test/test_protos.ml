@@ -513,6 +513,66 @@ let t_ntdefer_gating () =
   setup ();
   expect_build (fun () -> eb "_rule 30 _pattern _word qq _rep _binddefer D _end _word ww _end NOOP_M")
 
+(* ADR 0065: all five _bind* keywords are standalone build values, matching _bind (which already
+   did this). Reuses bind_kw_typ/mk_slot, so this pins the (typ, defer) table once for the value
+   position rather than re-deriving it. *)
+let t_bindkw_standalone_values () =
+  fresh ();
+  let typ_of s =
+    ignore (eb s);
+    match find "X" with NT s -> (s.typ, s.defer) | v -> Alcotest.failf "not an NT: %s" (val_str v)
+  in
+  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "X = _bind K" = (TNil, false));
+  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "X = _bindkey K" = (TKey, false));
+  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "X = _bindmacro K" = (TMacro, false));
+  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "X = _bindchar K" = (TChar, false));
+  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "X = _binddefer K" = (TMacro, true))
+
+(* ADR 0065's whole point: the sort lives on the keyword in the rule, not on the key — so the
+   same key spells a different sort in two different rules with no registry to conflict. *)
+let t_same_key_different_sorts_in_different_rules () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_rule 90 _pattern _word askey _bindkey K _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word asmacro _bindmacro K _end NOOP_M");
+  let typ_at head =
+    match Grammar.find_nud !Grammar.current head with
+    | { pattern = [ PTerm _; PSlot s ]; _ } :: _ -> s.typ
+    | _ -> Alcotest.failf "%s rule not installed with a trailing slot" head
+  in
+  Alcotest.(check bool) "askey binds K as TKey" true (typ_at "askey" = TKey);
+  Alcotest.(check bool) "asmacro binds the same key K as TMacro" true (typ_at "asmacro" = TMacro)
+
+(* _rep with a body that never collects anything has nothing for walk_rep to gather per
+   iteration — a terminal-only _rep body is a BuildError, not a silent no-op loop. *)
+let t_rep_without_collect_slot_is_build_error () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M")
+
+(* ADR 0065's `_type` deletion: no meta head reads that word anymore, so a program using it fails
+   like any other undefined name, naming the offending word. *)
+let t_type_no_longer_a_meta_head () =
+  fresh ();
+  let msg =
+    try ignore (eb "X = _type"); "no error was raised"
+    with BuildError m -> m
+  in
+  Alcotest.(check bool) ("names _type: " ^ msg) true (contains_sub msg "_type")
+
+(* delta 5: a _quote slot key needs no prior declaration anywhere — its type is the structural
+   fact [TSeq TChar], not something a registry has to know in advance. *)
+let t_quote_slot_needs_no_declaration () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_rule 95 _pattern _quote _word \" _bind NEVER_DECLARED _word \" _end _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "\"" with
+  | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
+      Alcotest.(check bool) "quote slot key installed with no prior declaration" true
+        (s.dst = "NEVER_DECLARED" && s.typ = TSeq TChar)
+  | _ -> Alcotest.fail "quote rule not installed"
+
 (* ADR 0056: `_word` in VALUE position is a string, not a [Term] of its own. The pattern element
    is unaffected — it is read by the meta cursor, which never runs the grammar. *)
 let t_terminal_is_a_string () =
@@ -536,6 +596,14 @@ let build_suite =
   ; Alcotest.test_case "rep gating errors" `Quick t_rep_gating
   ; Alcotest.test_case "ntdefer slot builds (TMacro + defer)" `Quick t_ntdefer_build
   ; Alcotest.test_case "ntdefer gating errors" `Quick t_ntdefer_gating
+  ; Alcotest.test_case "all five _bind* keywords are standalone build values" `Quick
+      t_bindkw_standalone_values
+  ; Alcotest.test_case "the same key carries different sorts in different rules" `Quick
+      t_same_key_different_sorts_in_different_rules
+  ; Alcotest.test_case "_rep with no collect slot is a BuildError" `Quick
+      t_rep_without_collect_slot_is_build_error
+  ; Alcotest.test_case "_type is no longer a meta head" `Quick t_type_no_longer_a_meta_head
+  ; Alcotest.test_case "_quote slot needs no declaration" `Quick t_quote_slot_needs_no_declaration
   ]
 
 (* --- frame: stack, depth limit ---------------------------------------------- *)
@@ -712,6 +780,30 @@ let t_nested_sequence () =
     (Eval.tag_ok (TSeq (TSeq TNil)) (memv "N"));
   Alcotest.(check bool) "one level off is a mismatch" false
     (Eval.tag_ok (TSeq TNil) (memv "N"))
+
+(* `_collect _binddefer` is the new capability examples/brainfck.prs was written against: each
+   _rep iteration must get its OWN deferred macro, not one shared body re-bound in place — so the
+   collected elements have to be distinct Macro values, not merely a list that ran once. *)
+let defer_rep_prelude =
+  String.concat "\n"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word [ _rep _collect _binddefer D _opt _word , _end _end _word ] _end NOOP_M"
+    ; ""
+    ]
+
+let t_collect_binddefer_distinct_per_iteration () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (defer_rep_prelude ^ "[ 1 , 2 , 3 ]\n_store BODIES D\n"));
+  match memv "BODIES" with
+  | VSeq (TMacro, s) ->
+      Alcotest.(check int) "one deferred macro per iteration" 3 s.len;
+      let ids =
+        List.init 3 (fun i -> match IntMap.find i s.elems with Macro m -> m.id | _ -> -1)
+      in
+      Alcotest.(check int) "each iteration's macro id is distinct" 3
+        (List.length (List.sort_uniq compare ids))
+  | v -> Alcotest.failf "BODIES should be a sequence of macros, got %s" (val_str v)
 
 let t_collect_without_bind_kw_is_build_error () =
   Eval.reset ();
@@ -1590,6 +1682,8 @@ let eval_suite =
   ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
   ; Alcotest.test_case "_collect not followed by a _bind* keyword is a BuildError" `Quick
       t_collect_without_bind_kw_is_build_error
+  ; Alcotest.test_case "_collect _binddefer: each iteration binds a separately deferred macro" `Quick
+      t_collect_binddefer_distinct_per_iteration
   ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence
   ; Alcotest.test_case "string element type is enforced" `Quick t_string_element_type_is_checked
   ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii

@@ -90,7 +90,8 @@ let rec build st : value =
   | Some (TWord "_pattern") -> Pat (build_pattern st)
   (* value position: a terminal IS its name, i.e. a string (ADR 0056) *)
   | Some (TWord "_word") -> badv st; seq_of_string (read_name st)
-  | Some (TWord "_bind") -> badv st; NT (mk_slot ~collect:false (TNil, false) (read_name st))
+  | Some (TWord w) when bind_kw_typ w <> None ->
+      badv st; NT (mk_slot ~collect:false (Option.get (bind_kw_typ w)) (read_name st))
   | Some (TWord "_get") ->
       (* value position ⇒ two derefs, mem[mem[X]] (§1.4) *)
       badv st;
@@ -275,7 +276,8 @@ let eval_build (toks : tok list) : value =
   | Some (TWord "_del") -> badv st; let k = read_name st in Hashtbl.remove mem k; Hashtbl.remove origin k; Nil
   | Some (TWord "_rule") -> install_rule st ~right:false; Nil
   | Some (TWord "_ruleright") -> install_rule st ~right:true; Nil
-  | Some (TWord ("_macro" | "_pattern" | "_word" | "_bind" | "_get")) -> build st
+  | Some (TWord ("_macro" | "_pattern" | "_word" | "_bind" | "_bindkey" | "_bindmacro"
+                | "_bindchar" | "_binddefer" | "_get")) -> build st
   | Some (TNum _) -> build st
   | Some (TWord _) ->
       (* KEY = VALUE binding form *)
