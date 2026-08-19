@@ -1,0 +1,128 @@
+# Decisions — sprint pattern-slots
+
+<!-- CONTRACT (binding):
+  - The reasoning behind every decision this sprint SETTLED — the detail behind the
+    one-liners in `docs/decisions.md`. One `##` section each, ~15 lines, newest at the bottom.
+  - Exists only where the project has `docs/decisions.md`; NNNN comes from that index.
+  - WRITTEN LIVE: whoever settles a decision appends its section here and its index line there
+    in the same move, so the rest of the sprint stops re-litigating it. Writers: `open-sprint`
+    · `maintain-docs` · `close-sprint` (only what's still missing).
+  - A `decision` ticket dissolves once its section stands here. Decisions settled *without* a
+    ticket (in a plan, a spec, a run) get a section too — this file is their home as well.
+  - Frozen with the sprint. To overturn one, decide again in the current sprint and mark the
+    old index line `superseded by NNNN`.
+-->
+
+## 0065 — Sort and arity are properties of the pattern, not of the key
+
+- **Ticket:** `T-011`
+
+`_type <key> <sort>` (ADR 0040) declares a slot's sort once, globally, per key. It works only
+because every ProScript slot key happens to have exactly one role, and the design already
+contradicts itself: `defer` and `typ` are both fields of `slot` and both are binding modes, yet
+`_binddefer` is spelled at the use site while sort-ness is declared globally. `_binddefer` is the
+precedent; `_type` is the outlier. What is actually missing is not an ability but a composition —
+a `_collect` over *keys* is not expressible at all, and ADR 0066's separated-list grammar wants
+exactly that split.
+
+**Decided:** the sort moves into the pattern, and `_type`, the `types` registry, `declared`,
+`declare_type` and the declare-once BuildError all disappear. Four binding keywords, the sort
+fixed by the keyword except where it cannot be, plus `_collect` as an orthogonal arity prefix:
+
+- `_bind X` — one deref, the default sort · `_bindkey X` — no deref · `_binddefer X` — do not
+  evaluate, re-wrap · `_ntmacro X` — an already-built macro value
+- `_collect <elem-sort> _bind X` replaces `_bindcollect X`; with `_bindkey`/`_binddefer`/`_ntmacro`
+  the element sort is fixed by the keyword and is not spelled
+
+Three findings constrain it, and all three survived into the decision. **`_bind`'s default is
+today's `TNil`, not `TValue`** — `coerce TValue` rejects sequences, which is why `ITSEQ`/`PVAR`/
+`SVAL`/`PRINT`/`VAL`/`STMT` are all `nil` and why `print " hi "` failed until `PRINT` was widened;
+so `TValue` and `TNil` **merge**, and "must be a scalar" stays where the core ops already check
+it. **Only three of the four keywords are modes** — `_ntmacro` is `coerce`'s deref plus a tag
+check, a check in mode's clothing; it is kept as convenience sugar rather than promoted, because
+without it `while c do 5` degrades from a ParseError to a RunError and that would be the second
+diagnosis regression after ADR 0064. **The element sort is spelled, never inferred** —
+`corpus/string-as-chars` collects codepoints into a *string*, and its deciding case is the empty
+one, where there is no element to infer from and an empty string must still differ from an empty
+list (same reason ADR 0037 puts the tag on the value).
+
+This **supersedes ADR 0040 rather than reverting it**: 0040's real win was killing the pre-seeding
+wart (`OPD = nop`, `LIST = 0`), and the wart stays dead — the sort now comes from the pattern
+instead of from the key's current dict value. New capability that falls out: `_collect _bindkey X`
+and `_collect _binddefer X`, the latter being what `examples/brainfck.prs` was written against and
+what `build.ml`'s "`_binddefer` inside `_rep` is out of scope" rejects today.
+
+## 0066 — `_opt` is gated on its own FOLLOW, not on a leading terminal
+
+- **Ticket:** `T-010` (and `T-016`, which shares the construct)
+
+`_opt` must begin with a terminal (`build.ml`: "`_opt` sub-pattern must be terminal-led"), for
+LL(1) (ADR 0014). Two tickets die on that same restriction, which neither of them noticed:
+`T-016`'s trailing `:` needs `_opt _bind STMTREST _end` — an `_opt` beginning with a *slot* — and
+`T-010`'s strict list needs an optional *leading value*. `T-010` therefore specified a fourth
+pattern element next to `_opt`/`_rep`/`_quote`, gated on FIRST.
+
+**Decided:** no fourth element. The terminal-led restriction is dropped and `_opt` is gated on its
+own **FOLLOW**, computed locally from the enclosing pattern. The insight that makes this cheap:
+for a slot-led `_opt` the gate can only ever be *negative*, because a value's FIRST set is
+effectively every token — so the useful test is "the next token is not what follows this `_opt`".
+That FOLLOW is one terminal read straight off the pattern, not a global grammar analysis, so §7.1
+holds (parse success still does not depend on the runtime dict) and there is no backtracking.
+A terminal-led `_opt` keeps its current behaviour as the special case where FIRST is also decisive.
+
+A structural build check keeps it decidable, in the style of the existing `check_rep_stops`: an
+`_opt` must be followed by a terminal, by a `_rep` (whose stop terminal is the FOLLOW), or by
+nothing (end-of-unit is the FOLLOW). Anything else is a BuildError. Verified against both target
+cases: `a : b :` → trailing `_opt`, unit exhausted, absent; `[ ]` → next token is the `_rep`'s
+stop `]`, absent; `[ a, b ]` → next is `a`, present. Chosen over the fourth element because
+ADR 0022 warns about pattern-element sprawl by name, and one construct serving both tickets is
+the outcome that warning asks for.
+
+Also settled here, since it is the same absence semantics: for a **collect** slot an absent `_opt`
+binds an **empty sequence**, not `Nil` — matching `walk_rep`, which already binds the empty list
+for zero iterations. Scalar slots keep binding `Nil`.
+
+## 0067 — The sort becomes observable at runtime, rather than buying backtracking
+
+- **Ticket:** `T-018` (settled in the sprint planning; `T-014` is the caller that forced it)
+
+ProScript reads a list with `a [ i ]` but writes with `a ( i ) = v`. That asymmetry is forced, not
+chosen: `Grammar.install` prepends and `led_loop` takes `r :: _`, so **one led rule per token wins**
+(ADR 0062) — a setter on `[` does not extend the getter, it deletes it. The single-rule fix
+`a [ i ] _opt = v _end` parses fine but cannot be *implemented*: the macro would have to tell "the
+`_opt` was absent" from "the value was `0`", and **a program cannot ask what it is holding**.
+`_whilenot0` on Nil raises rather than answering false; `_len` answers 1 for a scalar and for Nil
+alike; the `_bindcollect` counting trick is out because an absent `_opt` binds Nil, not an empty
+list. The only sort testable today is *macro*, via `_exec` on Nil being a no-op (ADR 0015).
+
+The two routes for `T-014` alone were: give `find_led` real ordered choice with backtracking —
+anticipated by a comment in `grammar.ml`, but it costs the LL(1) property documented across
+`parse.ml` and reopens ADR 0062 — or add the missing interrogation.
+
+**Decided: interrogation, and general rather than special.** A `_isnil` predicate was the first
+proposal and is dropped; the op is **`_typeof <any>`**, arity 1, answering a small int id, and
+`_typeof X = 0` is the nil test. The generalisation costs nothing in the core — the same arity-1
+op, a match over `value` instead of one comparison — and buys the thing `_isnil` could never
+reach: a rule macro that branches on the *sort* of what it was handed, which is what makes
+operator overloading possible at all (`T-019`).
+
+**Int ids, not names.** A string answer would require string equality to be bootstrapped first,
+i.e. a character loop placed ahead of everything that uses characters. Ints make the comparison a
+`_sub`, and `proscript.prs` gives the ids named aliases.
+
+**One id space, sequences composed as `16 + <elem-id>`:** `0` nil · `1` key · `2` macro ·
+`3` pattern · `4` slot · `5` int · `6` float · `7` char · `16 + t` a sequence with element tag
+`t`. So `string` = 23 and `listof macro` = 18 — the latter being what `examples/brainfck.prs`
+produces. Composite rather than flat `string`/`list` ids because the element sort is exactly what
+ADR 0065 just made spellable, and a runtime answer that could not see it would contradict the
+sprint's own thesis. **Id 7 is never returned for a value**: a character *is* an int at runtime
+(`seq_of_string` builds `Val (Int codepoint)`, and `tag_ok TChar (Val (Int _))` holds), because
+ADR 0037 puts the tag on the sequence rather than on the element. The table states that instead of
+papering over it.
+
+Consequences: PEG ordered choice loses its last consumer in the backlog and is a non-goal.
+`VSeq (TSeq _, _)` has no id — nesting is `T-009`'s open rank ≥ 2 question, and `T-018`'s spec
+must give it a defined behaviour rather than an accident. And the **result convention is
+deliberately left to that spec**: every arity-1 core op writes into its first operand's target, so
+`_typeof ACC` destroys `ACC` before a dispatch can use it; `_typeof` is the first core op that is a
+predicate rather than a transformation, and the call sites decide better than the planning can.

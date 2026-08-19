@@ -17,9 +17,12 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0065. Every entry below predates the ticket board, so none
+     Next free number: 0068. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0067** The sort becomes observable at runtime via `_typeof`, rather than buying backtracking · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
+- **0066** `_opt` is gated on its own FOLLOW, not on a leading terminal · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
+- **0065** Sort and arity are properties of the pattern, not of the key · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0064** A rule expression is statically untyped; the guard stops judging it · `accepted` 2026-08-17 · [proscript-fixes](../artefacts/proscript-fixes/sprint-decisions.md)
 - **0063** Reading a sequence does not coerce; building one does · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0062** One led rule per token; the youngest wins and the rest are unreachable · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
@@ -44,7 +47,7 @@
 - **0043** `tok` carries its source text, not an offset · `accepted` 2026-08-10 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0042** `_float`/`_int` are operand keywords, not opcodes · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0041** `_quote`: literal syntax is bootstrapped; no character is pre-assigned · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
-- **0040** `_type` comes before sequence consumption · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
+- **0040** `_type` comes before sequence consumption · `accepted` 2026-08-08 · `superseded by 0065` · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0039** `string` is the char case of the sequence; zero string instructions · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0038** The sequence core is four opcodes; iteration and allocation are derived · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0037** Value semantics with structure sharing; a reference is a key · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)

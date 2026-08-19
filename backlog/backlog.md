@@ -31,14 +31,10 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 - [`T-005`](T-005-collapse-body-record.md) Collapse the `body` record — a one-field record whose collapse is trivial and must wait for `T-004` · chore · low · XS
 - [`T-006`](T-006-unpack-unpackmacro.md) `_unpack` / `_unpackmacro` — `_unpackmacro` turns a token sequence into a macro value (nearly free); `_unpack` feeds one back into the parser at runtime (risky, own ADR) · feature · medium · S + L
 - [`T-008`](T-008-drop-line-comment-from-lexer.md) Drop `//` from the tokenizer — `/* … */` already exists as an ordinary ProScript rule, so the lexical comment is a removable privilege; afterwards the tokenizer knows only whitespace · refactor · medium · S
-- [`T-009`](T-009-static-bind-guard.md) The static bind guard predates typed data — after the ADR 0064 hotfix the motivating case is still open: a sequence literal nested directly in another fails at the element slot · decision · medium · S
-- [`T-010`](T-010-strict-list-syntax.md) Strict separated-list syntax — the comma is optional-separator sugar today, so nothing rejects a malformed list; a strict grammar needs a FIRST-gated optional leading value, which `_opt` cannot express · feature · low · M
-- [`T-011`](T-011-slot-sort-in-pattern.md) The slot sort belongs in the pattern — `_type` declares a sort globally per key, but the sort is a property of *the rule*; move it into the pattern and `_type`, the `types` registry and the declare-once BuildError all disappear · decision · high · M
 - [`T-012`](T-012-number-grammar-for-chunks.md) A digit-initial chunk should match a number *grammar* — `Lex.classify_chunk` classifies on the first character alone, so `0044)` inside a comment is a fatal LexError · feature · medium · S
 - [`T-013`](T-013-corpus-proscript-path.md) The corpus runner's wired ProScript path — `bin/main.ml` holds the path as a constant, the last place where one program is privileged · chore · low · S
-- [`T-014`](T-014-list-setter-syntax.md) The list setter writes with `( )` — ProScript reads with `a [ i ]` but writes with `a ( i ) = v`, because one led rule per token wins and a setter on `[` would delete the getter · decision · medium · S + M–L
 - [`T-015`](T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — destructive `_len`/`_nth`, no way to make a sequence in the core, and `_append` taking only an element · decision · medium · S per piece
-- [`T-016`](T-016-statement-separator-trailing.md) `:` separates, it does not terminate — `a : b :` is a ParseError; fixing it needs a led rule to accept `_opt` after its lead slot · feature · low · S
+- [`T-019`](T-019-overloaded-plus.md) `+` overloads on the sort of its operands — `" a " + " b "` is a RunError; with `_typeof` available, `ADD_M` can dispatch on its operands' sort and concatenate strings and lists instead of failing · feature · medium · S + M · depends on `T-018`
 
 <!-- ENTANGLEMENT, carried over from the old backlog's ordering note:
   T-001 · T-002 · T-003 are one knot, not three independent tickets — ADR 0028 and 0023 both
@@ -47,5 +43,6 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
   AD-8) and is only safe once T-001 and T-002 have landed.
 
   T-011 is the second hinge: T-007, T-009, T-010, T-014 and parts of T-015 all wait on where a
-  slot's sort comes from.
+  slot's sort comes from. T-011, T-016, T-010, T-018, T-014 and T-009 were pulled into the
+  `pattern-slots` sprint on 2026-08-19; T-007 still waits here for the same answer.
 -->

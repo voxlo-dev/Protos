@@ -44,3 +44,7 @@ macro-typed slots are (via `_exec` on Nil being a no-op, ADR 0015).
 
 Old `docs/backlog.md` item 14 ("BACKLOG 14"). ADR 0062 (one led rule per token), ADR 0037,
 ADR 0015, `corpus/list-set` (pins the current form). Related: `T-011`, `T-009`.
+
+Sprint `pattern-slots`: ADR 0067 picked the nil-predicate route over ordered choice and then
+generalised it — the actual unblocker is `T-018` (`_typeof`), which must land first. The
+"M–L in the interpreter" estimate above priced the ordered-choice route and no longer applies.

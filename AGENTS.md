@@ -70,14 +70,10 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-None. Last closed: `file-io-names`, merged to `main` — file I/O, the `_exec`-driven import, the
-core-instruction rename, plus an unplanned ProScript list-access layer (ADR 0051–0063). Since
-then, maintenance only: two REPL-found bugs on branch `proscript-fixes` (ADR 0064).
+`pattern-slots` — the pattern becomes the complete declaration of a slot: its sort (ADR 0065,
+`_type` dissolves), its optionality (ADR 0066, `_opt` gated on its own FOLLOW) and its runtime
+observability (ADR 0067, `_typeof`). Frame, decisions and board:
+`artefacts/pattern-slots/sprint.md`. Six tickets — T-011 · T-016 · T-010 · T-018 · T-014 · T-009.
 
-Open work is on the board — `backlog/backlog.md`, 17 tickets. Next step is `open-sprint`.
-
-<!-- The only living pointer that belongs in AGENTS.md. Other living state has a lifespan-correct
-     home: goals → the sprint's `sprint.md`; open work and open decisions → `backlog/`;
-     settled decisions → `docs/decisions.md` + `artefacts/{sprint}/sprint-decisions.md`;
-     gotchas/learnings → project memory
-     (`maintain-memory`). -->
+Acceptance signal: `examples/brainfck.prs` runs; it was written against the syntax this sprint
+introduces. Everything not pulled stays on the board — `backlog/backlog.md`, 13 tickets.
