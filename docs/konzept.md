@@ -308,7 +308,7 @@ vorbelegt:
 
 ```
 STR_M = _macro STR _end
-_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
+_rule 95 _quote _word " _bind STR _word " _end   STR_M
 ```
 
 Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, keine Verschachtelung, nicht

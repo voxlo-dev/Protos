@@ -103,9 +103,7 @@ Die zwei Kommentarformen sind nicht austauschbar, und die Aufteilung ist bewusst
 
 ```
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end
-_ruleright 10 _pattern
-    _bindkey VAR _word = _bind VAL
-_end   ASSIGN_M
+_ruleright 10 _pattern _bindkey VAR _word = _bind VAL _end   ASSIGN_M
 ```
 
 Mit `_store` geschrieben statt mit `=`, weil `=` noch nicht existiert — dies ist die Regel, die es installiert.
@@ -164,7 +162,7 @@ gestellte Kommentare `//` benutzen.
 
 ```
 STR_M = { STR }
-_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
+_rule 95 _quote _word " _bind STR _word " _end   STR_M
 
 RUN_M = _macro _exec RUNMACRO _end
 _rule 95 _pattern _word exec _bindmacro RUNMACRO _end   RUN_M
