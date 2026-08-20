@@ -152,9 +152,18 @@ it loses only its token cursor. `parse.ml` gains the nuds. No new module, no mer
 - **Implementation — execution:** subagent-driven: dynamic
 
 **Corpus rule for every package: bless within the package, never collected at the end.** A
-reviewable diff has exactly one cause. Expect `(meta ...)` to become real node dumps in every
-`out.parse` that has one, and several `out.err` to change class. Measure the blast radius **by
-running the suite**, not by grepping — the failing run is the complete inventory (project memory).
+reviewable diff has exactly one cause. Measure the blast radius **by running the suite**, not by
+grepping — the failing run is the complete inventory (project memory).
+
+**Corrected after P1** — this paragraph predicted the wrong blast radius, and the correction is
+worth more than the prediction was. The expectation files a case can carry are `out.dict` (49),
+`out.trace` (49) and `out.error` (8); **there is no `out.parse` in the corpus at all**, so the
+oracle's node dump is a unit-test surface only, and none of the eight `out.error` cases involves a
+meta sort, so no error class moved. P1's actual corpus diff was 11 `in.src` sources (the dying
+bootstrap form) plus one `out.dict` — `word-selfload`, which `_read`s `examples/proscript.prs` and
+embeds its text verbatim, so any edit to the prelude reflects into it. P2 and P3 should expect the
+same shape: source edits plus whatever `word-selfload` mirrors, not a wave of re-blessed
+expectations.
 
 ## Implement packages
 
@@ -201,7 +210,7 @@ running the suite**, not by grepping — the failing run is the complete invento
 - [ ] A rule operand of the wrong sort (a non-macro third operand, a non-pattern second) is a
       `RunError`.
 - [ ] A multi-line `_pattern … _end` still parses (the TNL skip).
-- [ ] `dune build` clean, `dune test` green, corpus blessed per package with a diff whose every
+- [x] `dune build` clean, `dune test` green, corpus blessed per package with a diff whose every
       entry has one of the two documented causes (dump shape, error class).
 
 ## Open questions
