@@ -1,0 +1,8 @@
+An *unseparated* `_rep` body — one slot, no terminal between iterations (ADR 0069, T-024). The
+element's `slot_prec` used to be the rule's own precedence, so any led rule binding tighter than
+that folded the *next* element into the current one. `-` is deliberately both: a nud rule (the
+element) and a led rule at precedence 60, over a `_rule 2` repetition.
+
+Pins three iterations and zero. Before the fix `run - - - stop` folded into `7 - 7 - stop` and
+died at the bare `stop` key; `examples/brainfck.prs` failed the same way, one level further in,
+as `RunError: arithmetic on a non-value`.

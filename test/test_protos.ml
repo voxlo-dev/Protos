@@ -219,12 +219,17 @@ let t_slot_prec () =
   (* a terminal re-anchors the slot, so it parses at the loosest floor — low enough that even a
      precedence-0 operator (`=`) folds inside it, e.g. `( x = 1 )` (ADR 0020) *)
   Alcotest.(check int) "followed by terminal ⇒ loosest" Grammar.loosest
-    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:true);
+    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:true ~atom:false);
   Alcotest.(check bool) "loosest is below every installable precedence" true (Grammar.loosest < 0);
   Alcotest.(check int) "left-assoc ⇒ prec" 60
-    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:false);
+    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:false ~atom:false);
   Alcotest.(check int) "right-assoc ⇒ prec-1" 59
-    (Grammar.slot_prec ~prec:60 ~right:true ~next_is_term:false)
+    (Grammar.slot_prec ~prec:60 ~right:true ~next_is_term:false ~atom:false);
+  (* an unseparated `_rep` element has no anchor at all and parses as one atom (ADR 0069) *)
+  Alcotest.(check int) "atom ⇒ tightest" Grammar.tightest
+    (Grammar.slot_prec ~prec:2 ~right:false ~next_is_term:false ~atom:true);
+  Alcotest.(check bool) "tightest is above every installable precedence" true
+    (Grammar.tightest > 1_000_000)
 
 (* --- grammar: follow_of (spec_follow-gate.md) ------------------------------- *)
 
@@ -1866,6 +1871,32 @@ let t_proscript_word_nud () =
    | v -> Alcotest.failf "_word should bind a string, got %s" (val_str v));
   Alcotest.(check string) "…and prints as one" "moin" (Oracle.dump_trace ())
 
+(* The sprint's acceptance program (T-024), run whole against the real prelude: brainfck.prs is
+   the only thing that exercises an unseparated `_rep` of nud rules end to end, and the loop line
+   is what ADR 0069 unblocked. Its first two lines load the prelude, which [run_proscript]
+   already did — they are dropped, everything else runs verbatim. *)
+let brainfck_body =
+  let ic = open_in_bin "../examples/brainfck.prs" in
+  let s = really_input_string ic (in_channel_length ic) in
+  close_in ic;
+  match String.split_on_char '
+' s with
+  | _load :: _exec :: rest -> String.concat "
+" rest
+  | _ -> Alcotest.fail "examples/brainfck.prs is too short to be the acceptance program"
+
+let t_proscript_brainfck () =
+  run_proscript (brainfck_body ^ "
+");
+  (* + + + + . = 4 · > + + . = 2 · < - . = 3 · then the loop counts 3 down to 0 *)
+  Alcotest.(check string) "the acceptance program prints its tape" "4
+2
+3
+4
+6
+8"
+    (Oracle.dump_trace ())
+
 let proscript_suite =
   [ Alcotest.test_case "string literal through ProScript" `Quick t_proscript_string_literal
   ; Alcotest.test_case "_word binds in expression position" `Quick t_proscript_word_nud
@@ -1875,6 +1906,7 @@ let proscript_suite =
   ; Alcotest.test_case "the same for iterates a string" `Quick t_proscript_for_over_string
   ; Alcotest.test_case "for over an empty sequence" `Quick t_proscript_for_empty
   ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_proscript_for_scalar
+  ; Alcotest.test_case "brainfck.prs runs whole, loop included" `Quick t_proscript_brainfck
   ]
 
 (* ADR 0056/BACKLOG 7: `_word <token>` is one operand carrying that token's text. This is what

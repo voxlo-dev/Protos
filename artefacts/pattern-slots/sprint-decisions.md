@@ -212,3 +212,45 @@ accepting three spellings of the same list by accident, which is the thing `T-01
 from the start.
 
 **Supersedes ADR 0016.**
+
+## 0069 — A `_rep` element's precedence comes from its separator, not from the rule
+
+**Ticket:** `T-024`. **Accepted** 2026-08-20.
+
+`Grammar.slot_prec` had two answers: a slot followed by a terminal parses at `loosest` (the
+terminal re-anchors and stops the fold, ADR 0020), any other slot at the rule's own precedence.
+For a slot that *ends a `_rep` body* neither was right, and the two failure modes point in
+opposite directions:
+
+- `_rep _word , _collect _bind LIST _end` at `_rule 90` — the element parsed at 90, above `+`'s
+  60, so `[ 1 + 2 , 3 ]` was a ParseError. The list literal could hold only atoms.
+- `_rep _collect _binddefer INNER _end` at `_rule 2` — the element parsed at 2, below everything,
+  so `[ > + + . < - ]` folded the whole line into one arithmetic expression over macro values.
+  That is `examples/brainfck.prs`'s `RunError: arithmetic on a non-value`.
+
+The rule's precedence describes how the rule binds *in its context*. It says nothing about how
+loose its interior may be, and for a repetition body the answer does not come from the rule at
+all — it comes from **what separates two iterations**:
+
+- **terminal-led body** (`, _collect _bind L`): every boundary is a terminal, the stop included.
+  Identical to the ADR 0020 case, so the element parses at `loosest` and may be a full
+  expression.
+- **slot-led body** (`_collect _binddefer INNER`): the next token *is* the next element. Nothing
+  anchors a fold, and any fold swallows a sibling. The element can only be one nud atom —
+  `Grammar.tightest` (`max_int`), the mirror of `loosest`.
+
+`Parse.rep_pos` (`Outside | Separated | Adjacent`) carries the distinction down from `walk_rep`,
+replacing the boolean `~in_rep` that already existed for the collect-binding decision. The same
+threading fixes the third case for free: a slot ending an `_opt` body now consults the inherited
+FOLLOW (`outer`) instead of assuming none, which is what makes the leading element of the strict
+list an expression too.
+
+**Options weighed.** *Make brainfck use a high precedence* — works (90 > 60) and needs no code,
+but leaves `[ 1 + 2 , 3 ]` broken and makes a rule's precedence mean two unrelated things, so a
+program has to guess a number above every operator it does not control. *Backtrack on a failed
+fold* — buys the general case, and costs ADR 0062. Rejected on the spot.
+
+**Cost.** "Element of an unseparated `_rep`" is now a genuinely restricted position: it holds an
+atom, and a program that wants an expression there must put a separator in the pattern. That is
+not a limitation so much as a statement of what the grammar could already parse — the previous
+behaviour did not accept expressions there either, it mis-parsed them.

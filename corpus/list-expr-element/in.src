@@ -1,0 +1,11 @@
+// ADR 0069: a `_rep` element separated by a terminal may be a full expression — the separator
+// (or the stop) re-anchors the parse, exactly as for a slot followed by a terminal. Before the
+// fix the element parsed at the rule's own precedence (90), so `1 + 2` was a ParseError.
+SUB_M = _macro _sub A B _end
+_rule 60 _pattern _bind A _word - _bind B _end SUB_M
+LIST_M = _macro _store OUT L _end
+_rule 90 _pattern _word [ _opt _collect _bind L _end _rep _word , _collect _bind L _end _word ] _end LIST_M
+[ 9 - 4 , 3 , 8 - 1 ]
+_print OUT
+[ ]
+_print OUT

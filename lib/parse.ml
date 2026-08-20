@@ -15,6 +15,14 @@ open Types
    slot with no FOLLOW at all. *)
 type pstate = { toks : tok array; mutable pos : int; g : grammar; mutable pending : string list }
 
+(* Where a [walk] sits relative to a `_rep`, which decides two unrelated things: whether a
+   collect slot binds here or is collected by [walk_rep]'s own loop, and what anchors the end of
+   a body-final slot (ADR 0069). [Separated] is a terminal-led body (`_rep _word , _bind X _end`):
+   every iteration boundary is a terminal, so the element may be a full expression. [Adjacent] is
+   a slot-led one (`_rep _collect _binddefer X _end`): the next token is the next element and
+   nothing stops a fold, so the element can only be an atom. *)
+type rep_pos = Outside | Separated | Adjacent
+
 (* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
 let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
 let advance st = st.pos <- st.pos + 1
@@ -77,7 +85,7 @@ and capture_build st =
 and apply_nud st r =
   (* pattern[0] is the head terminal; [walk] consumes it and the rest. Top level: FOLLOW is
      end-of-unit (spec_follow-gate.md). *)
-  NRule (r, walk st r r.pattern ~in_rep:false ~outer:None [])
+  NRule (r, walk st r r.pattern ~rep:Outside ~outer:None [])
 
 and apply_led st r left =
   (* pattern[0] is the leading slot, already parsed as [left]; the rest starts with the head
@@ -85,7 +93,7 @@ and apply_led st r left =
   match r.pattern with
   | PSlot lead :: rest ->
       guard lead left;
-      NRule (r, BVal (lead, left) :: walk st r rest ~in_rep:false ~outer:None [])
+      NRule (r, BVal (lead, left) :: walk st r rest ~rep:Outside ~outer:None [])
   | _ -> raise (ParseError "led rule pattern must begin with a slot")
 
 (* Walk the remaining pelems into one binding per slot (§6.3): match terminals literally, parse
@@ -94,17 +102,17 @@ and apply_led st r left =
    enclosing `_opt`/`_rep`, [None] at top level — threaded through so a nested `_opt`/`_rep`'s own
    FOLLOW ([Grammar.follow_of]) matches exactly what [Build.check_follow] validated at install
    time. [acc] is reverse-accumulated. *)
-(* [~in_rep] is true only for the direct call [walk_rep] makes over its body: that call's own
-   loop does the per-iteration collecting into a VList, so a collect slot inside it must still
-   come back as a plain [BVal] (spec_follow-gate.md P2) — [walk_rep] raises on anything else. A
-   collect slot reached any other way (top level, inside an `_opt`) is a *scalar-position* collect
-   and binds a one-element sequence, [BCollect (slot, [node])]. *)
-and walk st r pels ~in_rep ~outer acc =
+(* [~rep] is [Separated]/[Adjacent] only for the direct call [walk_rep] makes over its body:
+   that call's own loop does the per-iteration collecting into a VList, so a collect slot inside
+   it must still come back as a plain [BVal] (spec_follow-gate.md P2) — [walk_rep] raises on
+   anything else. A collect slot reached any other way ([Outside]: top level, inside an `_opt`)
+   is a *scalar-position* collect and binds a one-element sequence, [BCollect (slot, [node])]. *)
+and walk st r pels ~rep ~outer acc =
   match pels with
   | [] -> List.rev acc
   | PTerm t :: rest -> (
       match peek st with
-      | Some (TWord w) when String.equal w t -> advance st; walk st r rest ~in_rep ~outer acc
+      | Some (TWord w) when String.equal w t -> advance st; walk st r rest ~rep ~outer acc
       | _ -> raise (ParseError (Printf.sprintf "expected terminal %S" t)))
   | PSlot slot :: rest ->
       (* a PQuote counts as a terminal here: it is terminal-led by construction. A terminal-led
@@ -113,7 +121,13 @@ and walk st r pels ~in_rep ~outer acc =
          its content (if present) is itself an expression with no fixed anchor. *)
       let next_is_term =
         match rest with
-        | [] -> false
+        (* end of this pattern list: what follows is the enclosing `_opt`'s FOLLOW, or — inside a
+           `_rep` — the next iteration's separator or the stop, both terminals (ADR 0069) *)
+        | [] -> (
+            match rep with
+            | Separated -> true
+            | Adjacent -> false
+            | Outside -> (match outer with Some _ -> true | None -> false))
         | PTerm _ :: _ -> true
         | PQuote _ :: _ -> true
         | PSlot _ :: _ -> false
@@ -123,7 +137,10 @@ and walk st r pels ~in_rep ~outer acc =
             | PTerm _ :: _ -> true
             | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | [] -> false)
       in
-      let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term in
+      (* nothing anchors this slot's end: it is an element of an unseparated `_rep` with no
+         terminal after it, so it must be a single atom (ADR 0069) *)
+      let atom = (match rep with Adjacent -> not next_is_term | Separated | Outside -> false) in
+      let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term ~atom in
       (* This slot's own FOLLOW, inherited by whatever rule ends up parsing it (P1b): a nested
          rule's trailing `_opt`/`_rep` cannot see past its own pattern otherwise. Undecidable
          shapes (another slot or `_opt` right after) push nothing — [Grammar.follow_of] would
@@ -146,20 +163,22 @@ and walk st r pels ~in_rep ~outer acc =
       let node = if slot.defer then defer_wrap st start node else node in
       guard slot node;
       let binding =
-        if slot.collect && not in_rep then BCollect (slot, [ node ]) else BVal (slot, node)
+        match rep with
+        | Outside when slot.collect -> BCollect (slot, [ node ])
+        | Outside | Separated | Adjacent -> BVal (slot, node)
       in
-      walk st r rest ~in_rep ~outer (binding :: acc)
+      walk st r rest ~rep ~outer (binding :: acc)
   | POpt sub :: rest ->
       let follow = Grammar.follow_of ~outer rest in
-      walk st r rest ~in_rep ~outer (List.rev_append (walk_opt st r sub ~follow) acc)
+      walk st r rest ~rep ~outer (List.rev_append (walk_opt st r sub ~follow) acc)
   | PRep sub :: rest ->
       let stop = Grammar.follow_of ~outer rest in
-      walk st r rest ~in_rep ~outer (List.rev_append (walk_rep st r sub ~stop) acc)
+      walk st r rest ~rep ~outer (List.rev_append (walk_rep st r sub ~stop) acc)
   | PQuote (opening, slot, closing) :: rest ->
       let node = NLit (quote_literal st ~opening ~closing) in
       (* no [guard]: the produced type is structurally TSeq TChar and [Build.read_quote] already
          checked the key's declaration against it *)
-      walk st r rest ~in_rep ~outer (BVal (slot, node) :: acc)
+      walk st r rest ~rep ~outer (BVal (slot, node) :: acc)
 
 (* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
    match stays side-effect-free (§4.1) — an immutable literal value is constructed, exactly as
@@ -230,11 +249,11 @@ and walk_opt st r sub ~follow =
   match sub with
   | PTerm t :: _ -> (
       match peek st with
-      | Some (TWord w) when String.equal w t -> walk st r sub ~in_rep:false ~outer:follow []
+      | Some (TWord w) when String.equal w t -> walk st r sub ~rep:Outside ~outer:follow []
       | _ -> absent_bindings sub)
   | PQuote (opening, _, _) :: _ -> (
       match peek st with
-      | Some (TWord w) when String.equal w opening -> walk st r sub ~in_rep:false ~outer:follow []
+      | Some (TWord w) when String.equal w opening -> walk st r sub ~rep:Outside ~outer:follow []
       | _ -> absent_bindings sub)
   | PSlot _ :: _ ->
       let enter =
@@ -252,7 +271,7 @@ and walk_opt st r sub ~follow =
             | None -> (
                 match st.pending with t :: _ -> not (String.equal w t) | [] -> true))
       in
-      if enter then walk st r sub ~in_rep:false ~outer:follow [] else absent_bindings sub
+      if enter then walk st r sub ~rep:Outside ~outer:follow [] else absent_bindings sub
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
   | [] -> absent_bindings sub
@@ -279,6 +298,11 @@ and opt_slots pels =
    slot gathering its per-iteration node across iterations into a VList (BCollect). Zero
    iterations ⇒ every collect slot binds an empty list. LL(1), no backtracking. *)
 and walk_rep st r sub ~stop =
+  let body_pos =
+    match sub with
+    | (PTerm _ | PQuote _) :: _ -> Separated
+    | (PSlot _ | POpt _ | PRep _) :: _ | [] -> Adjacent
+  in
   let cslots = Array.of_list (opt_slots sub) in
   let bufs = Array.make (Array.length cslots) [] in
   let go = ref true in
@@ -293,7 +317,7 @@ and walk_rep st r sub ~stop =
             match b with
             | BVal (_, n) -> bufs.(i) <- n :: bufs.(i)
             | BNil _ | BCollect _ -> raise (ParseError "unexpected nested binding inside _rep"))
-          (walk st r sub ~in_rep:true ~outer:stop [])
+          (walk st r sub ~rep:body_pos ~outer:stop [])
   done;
   Array.to_list (Array.mapi (fun i s -> BCollect (s, List.rev bufs.(i))) cslots)
 

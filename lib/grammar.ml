@@ -38,14 +38,25 @@ let find_led (g : grammar) (head : string) : rule list =
    int rather than [min_int] so the value stays reasonable to print and to do arithmetic on. *)
 let loosest = -1
 
+(* The mirror of [loosest]: strictly above every installable rule precedence, so *no* led rule
+   folds and the slot parses exactly one nud atom. Used for an element of an *unseparated*
+   `_rep` (ADR 0069) — with the next element sitting immediately after it, a fold would swallow
+   that element instead of stopping. [max_int] rather than a printable constant: rule
+   precedences are ordinary ints read from the source, so nothing smaller is safe. *)
+let tightest = max_int
+
 (* Slot precedence for parsing a PSlot's sub-expression (§2, §4.2): a slot immediately followed
    by a terminal parses at [loosest] — the terminal re-anchors the parse and has no led rule of
    its own, so it stops the fold regardless; capping at 0 instead would only, arbitrarily, lock
    the loosest operators (the statement separator `:`) out of such slots (ADR 0020). Otherwise the slot parses at
    the rule's precedence (prec−1 for right-associative rules, so the operator to the right binds
-   tighter). *)
-let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) : int =
-  if next_is_term then loosest else if right then prec - 1 else prec
+   tighter). [~atom] overrides both: an unseparated `_rep` element has no anchor at all
+   (ADR 0069) and parses at [tightest]. *)
+let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) ~(atom : bool) : int =
+  if atom then tightest
+  else if next_is_term then loosest
+  else if right then prec - 1
+  else prec
 
 (* What terminal (if any) follows a position in a pattern (spec_follow-gate.md): the shared
    notion behind both gates — `_opt`'s FIRST/FOLLOW decision and `_rep`'s stop terminal. [~outer]

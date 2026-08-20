@@ -210,6 +210,14 @@ Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_rule -1 …` lexed also gar ni
 willkürlich die losesten Operatoren aus jedem terminal-gefolgten Slot aus; das Lockern ist gefahrlos, weil das
 folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet.
 
+**Elemente einer `_rep`-Wiederholung** bekommen ihre Präzedenz nicht von der Regel, sondern vom **Trenner**
+(ADR 0069). Ist der Rumpf terminal-geführt (`_rep _word , _collect _bind L _end`), ist jede Iterationsgrenze
+ein Terminal — der Fall oben, also `loosest`: das Element darf ein voller Ausdruck sein (`[ 1 + 2 , 3 ]`). Ist
+der Rumpf slot-geführt (`_rep _collect _binddefer INNER _end`), steht direkt hinter einem Element das
+nächste; nichts verankert einen Fold, und jeder Fold verschluckte das Geschwister-Element. Ein solches Element
+parst deshalb beim **`tightest` ceiling** — genau ein nud-Atom, keine led-Regel greift. Die Regel-Präzedenz
+beschreibt, wie die Regel in ihrem *Kontext* bindet, und sagt über die Weite ihres Inneren nichts aus.
+
 ### 3.1 Grammatik als persistente, versionierte Map
 
 Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit
