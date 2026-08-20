@@ -38,7 +38,7 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/inter
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence, and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
 | `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065) and installing a grammar rule from evaluated values (`install_rule`) | — |
-| `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0076) | — |
+| `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) | — |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
@@ -103,7 +103,7 @@ other write so the name can never go stale.
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
   tree (spec §4); a match now yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
   `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
-- **Interface:** `parse_expr(g, unit)` is the sole entry point (ADR 0076) — there is no per-unit
+- **Interface:** `parse_expr(g, unit)` is the sole entry point (ADR 0074) — there is no per-unit
   dispatch any more: every unit, core-op and meta alike, is one Pratt parse over `parse(minPrec)`.
   The nud for `_macro` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) — built once
   and memoised on first `eval_node` reach, not at parse time. An `_binddefer` slot reuses exactly
@@ -116,9 +116,9 @@ other write so the name can never go stale.
   no grammar loaded. Core instructions **are** expressions (ADR 0071): each is a built-in nud
   reading its fixed arity of operands at `Grammar.tightest` — exactly one nud atom each (ADR 0075)
   — so they nest freely while a surface led operator in operand position needs `( )`.
-  `corpus/core-op-nests` and `corpus/operand-is-one-atom` pin both halves. Since ADR 0076,
+  `corpus/core-op-nests` and `corpus/operand-is-one-atom` pin both halves. Since ADR 0074,
   `_rule`/`_ruleright` are nuds too (`NCore (Rule|Ruleright, [prec; pattern; macro])`, operands at
-  `Grammar.tightest`), and `_bind*`/`_collect` are literal nuds (`NLit (NT slot)`, ADR 0076) — the
+  `Grammar.tightest`), and `_bind*`/`_collect` are literal nuds (`NLit (NT slot)`, ADR 0074/0065) — the
   slot is fully known at parse time, so they need no evaluator arm at all. Since ADR 0077,
   `_pattern`/`_opt`/`_rep`/`_quote` are element-reading nuds too (`NCore (Pattern|Opt|Rep|Quote,
   elems)`): each element parses at `Grammar.tightest` like any other operand, and its *value*
@@ -142,7 +142,7 @@ other write so the name can never go stale.
 ### Meta value building (`build.ml`)
 
 - **Status:** implemented
-- **Purpose:** since ADR 0076/0077 the meta layer's units — `_macro`, `_pattern`/`_opt`/`_rep`/
+- **Purpose:** since ADR 0074/0077 the meta layer's units — `_macro`, `_pattern`/`_opt`/`_rep`/
   `_quote`, the `_bind*` family, `_rule`/`_ruleright` — parse and evaluate exactly like any other
   expression through `parse.ml`/`eval.ml`; there is no second reader over a unit any more. What
   is left in `build.ml` is what neither of those two owns: the one value form whose construction
