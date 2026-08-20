@@ -1,8 +1,7 @@
-// Komma-getrennte Listen: das Komma ist optionaler Trenner-Zucker im _rep-Rumpf
-// (_opt _word , _end). Komma-getrennt, trailing comma, einzeln und leer sind alle gueltig.
+// Komma-getrennte Listen (ADR 0068, strenge Grammatik): das Komma ist Pflicht-Trenner
+// zwischen Elementen, kein optionaler Zucker mehr. Ein Element, mehrere Elemente und
+// die leere Liste sind gueltig.
 [ 1 , 2 , 3 ]
-_print LIST
-[ 7 , 8 , ]
 _print LIST
 [ 42 ]
 _print LIST

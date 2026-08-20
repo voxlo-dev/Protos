@@ -1,7 +1,7 @@
 // Schreibender Listenzugriff `a ( i ) = v` (LIST_SET_M). Die runden Klammern sind
 // eine erzwungene Zwischenform, nicht die Zielsyntax -- siehe BACKLOG 14.
 
-a = [ 1 2 3 ]
+a = [ 1 , 2 , 3 ]
 a ( 1 ) = 99
 _print a
 
@@ -11,24 +11,24 @@ print a [ 1 ]
 print a [ 0 ]
 
 // Wertsemantik (ADR 0037): eine zweite Bindung sieht die Schreibung NICHT
-b = [ 1 2 3 ]
+b = [ 1 , 2 , 3 ]
 c = b
 b ( 0 ) = 7
 _print b
 _print c
 
 // die Zuweisung ist ein Ausdruck und liefert den geschriebenen Wert, wie ASSIGN_M
-d = [ 0 0 ]
+d = [ 0 , 0 ]
 print d ( 0 ) = 5
 
 // Index und rvalue sind volle Ausdruecke, kein blosses Literal
-e = [ 10 20 30 ]
+e = [ 10 , 20 , 30 ]
 i = 1
 e ( i + 1 ) = e [ 0 ] * 2
 _print e
 
 // Schreiben in der Schleife; der Getter darf rechts vom Setter stehen
-f = [ 1 2 3 4 ]
+f = [ 1 , 2 , 3 , 4 ]
 k = 0
 while k < lengthof f do _macro
     f ( k ) = f [ k ] * 10

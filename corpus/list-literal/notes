@@ -1,2 +1,5 @@
-Variable-Length-Konstrukt via _rep/_collect _bind -> VList. N Elemente -> Liste der Laenge N,
-`[ ]` -> leere Liste. VList ist bindbar und ganz-druckbar (deterministischer Trace).
+NEGATIVFALL — haelt ADR 0068 fest: die strenge Listen-Grammatik verlangt ein Komma
+zwischen Elementen (`_rep _word , _collect _bind LIST _end`), also ist das alte
+space-getrennte `[ 1 2 3 ]` (frueher gueltig unter ADR 0016) jetzt ein ParseError bei
+`expected terminal ","`. Die positive Komma-Form steht in `comma-list`, die andere
+Negativform (trailing comma) in `list-trailing-comma`.

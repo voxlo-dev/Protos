@@ -17,9 +17,10 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0068. Every entry below predates the ticket board, so none
+     Next free number: 0069. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0068** The list grammar becomes strict; the comma is a mandatory separator, not optional sugar · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0067** The sort becomes observable at runtime via `_typeof`, rather than buying backtracking · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0066** `_opt` is gated on its own FOLLOW, not on a leading terminal · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0065** Sort and arity are properties of the pattern, not of the key · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
@@ -71,7 +72,7 @@
 - **0019** `_ntdefer`: a deferred slot is a re-wrapped inline `_macro`, not a new value type · `accepted` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0018** Capturing a macro's result via a surface `exec` operator, not a core change · `accepted` 2026-07-22 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0017** Increment/Decrement: lvalue key-slot, immediate (non-deferred) write-back · `accepted` 2026-07-22 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
-- **0016** Strict separated-list syntax stays in backlog (comma is optional-separator sugar) · `accepted` 2026-08-10 (proposed 2026-07-22) · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
+- **0016** Strict separated-list syntax stays in backlog (comma is optional-separator sugar) · `accepted` 2026-08-10 (proposed 2026-07-22) · `superseded by 0068` · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0015** `_exec` on Nil is a no-op · `accepted` 2026-07-22 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0014** Pattern engine: `_opt`/`_rep`/`_ntcollect` go live · `accepted` 2026-07-22 (proposed 2026-07-20) · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0013** `listofvalue` value type (`VList`/`TList`), build + collection only · `accepted` 2026-07-22 (proposed 2026-07-20) · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)

@@ -24,7 +24,7 @@ _typeof TS SV
 print TS
 print SV
 
-L = [ 1 2 3 ]
+L = [ 1 , 2 , 3 ]
 _typeof TL L
 print TL
 

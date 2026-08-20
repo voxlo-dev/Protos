@@ -4,7 +4,7 @@
 
 // `[ … ]` IST ein Ausdruck mit einem Wert (LIST_M reduziert zu LIST, wie IDENT_M zu ACC),
 // also direkt bindbar — kein `[ … ]` gefolgt von `_store … LIST` mehr noetig.
-L = [ 10 20 30 40 ]
+L = [ 10 , 20 , 30 , 40 ]
 print L
 
 // --- das Akzeptanzkriterium: eine Liste summieren
@@ -28,7 +28,7 @@ for y in L do { print y }
 // --- und weil das Literal einen Wert hat, geht es direkt als Iterationsquelle:
 // genau das Sprintziel, ohne Zwischen-Key
 d = 0
-for w in [ 1 2 3 ] do _macro
+for w in [ 1 , 2 , 3 ] do _macro
     d = d + w
 _end
 print d

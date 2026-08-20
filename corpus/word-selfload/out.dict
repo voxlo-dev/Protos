@@ -255,9 +255,9 @@ _end WHILE_M
 /* --- Listen-Literal --- */
 LIST_M = { LIST }
 _rule 90 _pattern
-    _word [ _rep
-        _collect _bind LIST _opt _word , _end
-    _end _word ]
+    _word [ _opt _collect _bind LIST _end
+        _rep _word , _collect _bind LIST _end
+    _word ]
 _end LIST_M
 
 LIST_LEN_M = _macro

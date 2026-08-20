@@ -1,7 +1,7 @@
 // Sequenz-Kern (ADR 0036-0038): lesen, schreiben, wachsen, messen.
 // `[ … ]` bindet die Sequenz an LIST// alle vier Ops schreiben ihr Ergebnis in
 // den ERSTEN Operanden zurueck und liefern es (ACC/OP-Idiom wie `_add`).
-[ 10 20 30 ]
+[ 10 , 20 , 30 ]
 _store S LIST
 _print S
 

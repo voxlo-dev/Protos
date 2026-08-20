@@ -1233,12 +1233,15 @@ let t_rep_empty () =
   run_rep "[ ]";
   Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(nil) = [  ]" (Oracle.value_str (memv "E"))
 
-(* Comma as an optional in-rep separator (Weg A): `_opt _word , _end` inside the rep body makes the
-   comma optional sugar — comma-separated, trailing comma and space-separated all collect the same. *)
+(* ADR 0068: the strict list grammar. A leading slot-led `_opt` collects the first element (if
+   any), then a `_rep` requires a `,` before every further one — so the comma is a mandatory
+   separator, not optional sugar. This overturns what this test asserted before P3 (trailing
+   comma "tolerated"): it is now a ParseError, same as a missing comma. *)
 let comma_prelude =
   String.concat "\n"
     [ "NOOP_M = _macro _end"
-    ; "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M"
+    ; "_rule 90 _pattern _word [ _opt _collect _bind E _end _rep _word , _collect _bind E _end \
+       _word ] _end NOOP_M"
     ; ""
     ]
 
@@ -1250,8 +1253,7 @@ let run_comma extra =
 let t_rep_comma () =
   run_comma "[ 1 , 2 , 3 ]";
   Alcotest.(check string) "comma-separated ⇒ sequence of length 3" "seq(nil) = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
-  run_comma "[ 7 , 8 , ]";
-  Alcotest.(check string) "trailing comma tolerated" "seq(nil) = [ 7 8 ]" (Oracle.value_str (memv "E"))
+  expect_parse (fun () -> run_comma "[ 7 , 8 , ]")
 
 (* P2 (spec_follow-gate.md delta 5): `_collect _bind X` in scalar position — outside any `_rep` —
    binds a one-element sequence when present. Absent (inside an `_opt`) binds the empty sequence,
@@ -1740,7 +1742,7 @@ let t_proscript_block_comment () =
    ACC. Until this sprint its body was empty — a leftover from `patterns-inline`, where the
    sequence was still inert (ADR 0013) and a result value bought nothing. *)
 let t_proscript_list_literal_is_a_value () =
-  run_proscript "L = [ 1 2 3 ]\nn = 0\nfor w in [ 4 5 ] do _macro\n  n = n + w\n_end\n";
+  run_proscript "L = [ 1 , 2 , 3 ]\nn = 0\nfor w in [ 4 , 5 ] do _macro\n  n = n + w\n_end\n";
   (match memv "L" with
    | VSeq (TNil, s) -> Alcotest.(check int) "the literal bound directly" 3 s.len
    | v -> Alcotest.failf "the literal did not bind a sequence (%s)" (val_str v));
@@ -1749,7 +1751,7 @@ let t_proscript_list_literal_is_a_value () =
 (* `for … in … do` is a ProScript RULE: `_whilenot0` + `_len` + `_nth`, no opcode of its own. *)
 let t_proscript_for_over_list () =
   run_proscript
-    "L = [ 10 20 30 40 ]\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
+    "L = [ 10 , 20 , 30 , 40 ]\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
   Alcotest.(check string) "the loop sums the sequence" "int:100" (val_str (memv "sum"));
   Alcotest.(check string) "the loop variable holds the last element" "int:40" (val_str (memv "x"));
   (match memv "L" with

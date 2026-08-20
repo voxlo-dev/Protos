@@ -1,7 +1,4 @@
-// `[ a b c ]` sammelt via _rep/_collect _bind ein listofvalue (VList) in LIST.
+// NEGATIVFALL (ADR 0068): die alte space-getrennte Listen-Form ist mit der strengen
+// Grammatik kein gueltiger Listen-Ausdruck mehr -- das Komma ist Pflicht-Trenner.
 [ 1 2 3 ]
-_print LIST
-[ ]
-_print LIST
-[ 7 8 ]
 _print LIST

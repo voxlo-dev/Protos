@@ -173,3 +173,42 @@ must give it a defined behaviour rather than an accident. And the **result conve
 deliberately left to that spec**: every arity-1 core op writes into its first operand's target, so
 `_typeof ACC` destroys `ACC` before a dispatch can use it; `_typeof` is the first core op that is a
 predicate rather than a transformation, and the call sites decide better than the planning can.
+
+## 0068 — The list grammar becomes strict; the comma is a mandatory separator
+
+- **Ticket:** `T-010`
+
+ADR 0016 kept the comma as optional separator sugar (`_collect _bind LIST _opt _word , _end`
+inside the `_rep` body): `[ a b ]`, `[ a, b ]` and `[ a, b, ]` all collected identically, and
+that was the right call *then* — `_opt` had to be terminal-led (pre-ADR-0066), so the only
+place a comma could be spelled at all was after each element, and nothing could gate on
+whether an element came first without a comma already consumed. A strict grammar was
+unwritable, not merely unwanted.
+
+**Decided: respell `LIST_M`'s pattern to the strict form** — an optional leading value, then
+zero or more `, value` pairs, both collecting into the same `dst`:
+
+```
+_word [ _opt _collect _bind LIST _end
+    _rep _word , _collect _bind LIST _end
+_word ]
+```
+
+What changed since ADR 0016: ADR 0066 gates `_opt` on its own FOLLOW rather than requiring a
+terminal lead, so a slot-led `_opt _collect _bind LIST _end` in front of the `_rep` is now
+buildable — it is absent iff the next token is the `_rep`'s stop `]` (`follow_of`'s `PRep _ ::
+rest` case, verified in P1/P1b). ADR 0065/P2 makes `_collect` legal in that scalar position
+(one-element sequence when present, empty when absent) and lets two `LIST`-keyed collect
+bindings concatenate in pattern order instead of the last one winning. Neither existed when
+0016 was written; both are exactly what makes the fourth pattern element 0066 explicitly
+declined to add unnecessary.
+
+**Cost, stated plainly:** `[ a b ]` (space-separated, ADR 0016's whole point) and `[ a, b, ]`
+(trailing comma, previously tolerated) are now ParseErrors instead of quietly succeeding. Any
+program written against the old grammar needs commas inserted and trailing ones removed —
+`examples/proscript.prs` itself (`LIST_SET_M`'s corpus case) and several corpus cases moved for
+exactly this reason. Traded for a grammar that actually rejects malformed lists rather than
+accepting three spellings of the same list by accident, which is the thing `T-010` asked for
+from the start.
+
+**Supersedes ADR 0016.**

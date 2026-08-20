@@ -1,0 +1,4 @@
+// NEGATIVFALL (ADR 0068): eine trailing comma war unter ADR 0016 stillschweigend
+// toleriert; die strenge Grammatik erwartet nach dem letzten Element direkt `]`.
+[ 1 , 2 , ]
+_print LIST

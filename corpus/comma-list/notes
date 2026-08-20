@@ -1,3 +1,7 @@
-Komma als optionaler Trenner (_opt _word , _end innerhalb _rep) — same VList-Bau wie das
-space-getrennte list-literal, nur mit Komma-Zucker. `[ 7 , 8 , ]` zeigt: trailing comma ok;
-`[ ]` -> leere Liste. Erganzt list-literal (space-getrennt) um die Komma-Form (ADR: siehe decisions.md).
+Komma als Pflicht-Trenner (ADR 0068: `_word [ _opt _collect _bind LIST _end _rep _word ,
+_collect _bind LIST _end _word ]` in `proscript.prs`) — same VList-Bau wie das
+space-getrennte list-literal frueher, jetzt aber die einzig gueltige Mehrelement-Form.
+`[ 1 , 2 , 3 ]` mehrere Elemente, `[ 42 ]` ein Element (der fuehrende `_opt`), `[ ]` leere
+Liste (der `_opt` bleibt aus, der `_rep` laeuft nullmal). Das fruehere trailing-comma-
+tolerant-Verhalten ist weg — siehe `list-trailing-comma` (jetzt ParseError) und
+`list-literal` (space-getrennt, jetzt ebenfalls ParseError).
