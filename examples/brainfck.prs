@@ -40,4 +40,4 @@ _rule 2 _pattern _word [ _rep _collect _binddefer INNER _end _word ] _end RUNLOO
 -
 .
 
-// [ > + + . < - ]
+[ > + + . < - ]

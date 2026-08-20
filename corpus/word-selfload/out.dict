@@ -48,21 +48,19 @@ PRS : string = _rule 95 _quote _word /* _bind CMT _word */ _end   _macro _end
 
 /* --- Assign Expr --- */
 _store ASSIGN_M _macro _store _get VAR VAL VAL _end   /* Durchschreiben + bare VAL = Ergebnis */
-_ruleright 10 _pattern
-    _bindkey VAR _word = _bind VAL
-_end   ASSIGN_M
+_ruleright 10 _pattern _bindkey VAR _word = _bind VAL _end   ASSIGN_M
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
 BLOCKLIT_M = _macro BLOCK_M _end
 _rule 90   _pattern _word { _binddefer BLOCK_M _word } _end   BLOCKLIT_M
 
-/* --- Statement-Trenner `;` ADR 0021 --- */
+/* --- Statement-Trenner `;` --- */
 SEQ_M = { STMTREST }
 _ruleright 0 _pattern _bind STMT _word ; _opt _bind STMTREST _end _end   SEQ_M
 
 /* --- String-Literal --- */
 STR_M = { STR }
-_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
+_rule 95 _quote _word " _bind STR _word " _end   STR_M
 
 /* --- Makro-als-Ausdruck (exec) --- */
 RUN_M = _macro _exec RUNMACRO _end
