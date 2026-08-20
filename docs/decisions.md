@@ -17,9 +17,10 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0076. Every entry below predates the ticket board, so none
+     Next free number: 0077. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0076** Die Bootstrap-Zuweisung `KEY = <meta-block>` fällt; `_store NAME _macro … _end` bindet vor `=` · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0075** Ein nebeneinandergestellter Operand ist ein Atom: eine Konstante (`tightest`) für Kern-Ops, `_pattern` und `_rule` (generalises 0069) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0074** Inline und benannt sind dasselbe: die Meta-Ebene ist die Ausdrucks-Ebene (generalises 0010) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0073** Ein Makro liefert den Wert seiner letzten Unit, ohne Nil-Sonderregel · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)

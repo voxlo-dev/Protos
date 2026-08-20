@@ -2,11 +2,11 @@
 // nud rule (the element) and a led rule (subtraction); at the rule's own precedence the led
 // would fold the next element into the previous one instead of stopping — the bug that made
 // examples/brainfck.prs raise "arithmetic on a non-value" (T-024).
-SUB_M = _macro _sub A B _end
+_store SUB_M _macro _sub A B _end
 _rule 60 _pattern _bind A _word - _bind B _end SUB_M
-TICK = _macro 7 _end
+_store TICK _macro 7 _end
 _rule 3 _pattern _word - _end TICK
-RUN = _macro _store OUT ITEMS _end
+_store RUN _macro _store OUT ITEMS _end
 _rule 2 _pattern _word run _rep _collect _bind ITEMS _end _word stop _end RUN
 run - - - stop
 _print OUT

@@ -83,9 +83,11 @@ POST_DEC_M = _macro
     _sub _get VAR 1
     TEMP
 _end
-_rule 91   _pattern _word ++ _bindkey VAR _end           PRE_INC_M   /* ++x (prefix, nud) */
+/* ++x (prefix, nud) */
+_rule 91   _pattern _word ++ _bindkey VAR _end           PRE_INC_M
 _rule 91   _pattern _word -- _bindkey VAR _end           PRE_DEC_M
-_rule 91   _pattern _bindkey VAR _word ++ _end           POST_INC_M  /* x++ (postfix, led) */
+/* x++ (postfix, led) */
+_rule 91   _pattern _bindkey VAR _word ++ _end           POST_INC_M
 _rule 91   _pattern _bindkey VAR _word -- _end           POST_DEC_M
 
 /* --- Bool-Primitive (brauchen nur `_whilenot0`/`_whileneg`) --- */
@@ -234,7 +236,8 @@ _rule 85 _pattern _word lengthof _bind LSEQ _end   LIST_LEN_M
 LIST_GET_M = _macro
     _nth LSEQ LIST_INDEX
 _end
-_rule 92 _pattern _bind LSEQ _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M   /* Zugriff bindet fester als jeder Operator */
+/* Zugriff bindet fester als jeder Operator */
+_rule 92 _pattern _bind LSEQ _word [ _bind LIST_INDEX _word ] _end   LIST_GET_M
 
 /* --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14 */
 LIST_SET_M = _macro

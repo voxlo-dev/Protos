@@ -1,6 +1,6 @@
 // `string` ist kein eigener Typ, sondern der char-Fall der Sequenz (ADR 0039):
 // TSeq TChar, gespannt durch `_collect _bindchar`. Ein String entsteht aus Codepoints.
-CHARS_M = _macro _end
+_store CHARS_M _macro _end
 _rule 90 _pattern _word chars[ _rep _collect _bindchar CHARS _end _word ] _end CHARS_M
 
 chars[ 72 97 108 108 111 ]

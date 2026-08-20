@@ -167,3 +167,48 @@ Preis, bewusst getragen: `_append ARR [ CUR ] 0` ist ab jetzt zu klammern
 Kern-Konstante auch eine zur Laufzeit setzbare Operand-Präzedenz: sie machte die Weite eines
 Operanden von der Grammatik-Version abhängig und damit dieselbe Quelle je nach Ladereihenfolge
 verschieden lesbar.
+
+## 0076 — Die Bootstrap-Zuweisung `KEY = <meta-block>` fällt
+
+- **Ticket:** `T-026` (P1)
+
+Vor ADR 0074 hatte ein Unit-Dispatch drei Fragen zu beantworten, bevor überhaupt geparst wurde:
+ist der Kopf ein Meta-Kopf, trägt `_store`/`_del` einen Meta-Block, oder ist die Unit die
+Bootstrap-Form `KEY = <meta-block>` — gültig **nur solange** `=` noch keine Grammatik-Regel ist
+(`is_assign_bootstrap`, ADR 0011c). Diese dritte Frage brauchte einen zweiten Leser: sie fragte
+die Grammatik, ob `=` schon installiert ist, und wich dem Pratt-Parser aus, solange die Antwort
+"nein" lautete — genau die Umgehung, die P1 abschafft. Mit `Build.eval_build` fällt der einzige
+Ausführungspfad, der diese Form je bediente.
+
+Entschieden: die Bootstrap-Form fällt ersatzlos. Ein Name, der gebunden werden muss, bevor `=`
+existiert, wird `_store NAME _macro … _end` geschrieben — exakt die Form, die
+`examples/proscript.prs` an der einzigen Stelle, wo `=` selbst installiert wird (Zeile 10,
+`_store ASSIGN_M _macro …`), schon immer benutzt hat. `KEY = <meta-block>` ohne installiertes
+`=` wird ein gewöhnlicher ParseError: `KEY` parst als bare `NKey`, `led_loop` findet keine
+Led-Regel für `=` (die Grammatik ist leer oder trägt `=` noch nicht) und bricht mit „trailing
+token" ab — kein Sonderpfad drumherum.
+
+**Elf `corpus/`-Quellen ohne `+proscript`-Marker** benutzten die sterbende Form, weil ihre
+Mini-Präludien selbst kein `=` installieren: `depth-limit`, `grammar-capture`,
+`list-expr-element`, `quote-literal`, `quote-reserved`, `quote-whitespace`, `recursion`,
+`rep-adjacent-atom`, `rep-trailing`, `sequence-nests-in-itself`, `string-as-chars` — plus die
+Test-Präludien in `test/test_protos.ml`. Jedes `X = _macro … _end` wird zu
+`_store X _macro … _end`; die erwarteten `out.dict`/`out.trace` ändern sich dabei nicht, weil
+beide Formen dasselbe binden.
+
+**Fund während der Umsetzung, im Zug des Pakets behoben:** `examples/proscript.prs` selbst
+braucht für die Bootstrap-Form keine Änderung (bestätigt: Zeile 10 schrieb bereits `_store
+ASSIGN_M _macro`). Drei `_rule`-Zeilen (86, 88, 237) trugen jedoch einen nachgestellten
+`/* … */`-Kommentar ohne ein voranstehendes `;` — eine Form, die nur lief, weil `_rule` bis P1
+nachsichtig über `eval_build` dispatcht wurde, das nie prüfte, ob eine Unit vollständig konsumiert
+war. Seit P1 ist eine `_rule`-Unit ein gewöhnlicher Ausdruck: `Parse.parse_expr` verlangt volle
+Konsumption wie bei jeder anderen Unit, und genau das macht den nachgestellten Kommentar zum
+ParseError — nicht ein Fehler dieses Pakets, sondern die Konsequenz, dass es jetzt nur noch einen
+Leser gibt. `docs/proscript.md` (Abschnitt „Statement-Trenner `;`") dokumentiert dieselbe Lücke für
+Core-Ops bereits seit `patterns-inline`, dort für `//`. Hier bleibt die Form `/* … */`, denn sie
+ist ProScript-eigene Grammatik (installiert auf Zeile 1, nicht die Lexer-Form `//`) — die drei
+Kommentare ziehen auf ihre eigene Zeile um, exakt das Muster, das T-003 für dieselbe Fehlerklasse
+schon gesetzt hat (`84c8f88`/`f344b07`). Layout only, wie dort: gleiche Units, gleiche Semantik.
+Davon betroffen war auch `corpus/word-selfload/out.dict` neu zu segnen — dieser Fall liest
+`examples/proscript.prs` per `_read` und dumpt seinen Inhalt roh, also spiegelt der Diff exakt
+die drei verschobenen Zeilen.

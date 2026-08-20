@@ -82,7 +82,7 @@ and led_loop st min_prec left =
 and nud st =
   match peek st with
   | Some (TNum n) -> advance st; NLit (Val n)
-  | Some (TWord ("_macro" | "_pattern")) -> capture_build st
+  | Some (TWord ("_macro" | "_pattern" | "_opt" | "_rep" | "_quote")) -> capture_build st
   (* `_word <token>` is a string literal in expression position (ADR 0056) — the same value the
      pattern element [PTerm] stands for, so a terminal reads the same
      everywhere. Built in, not a grammar rule: it must work before any grammar is loaded. *)
@@ -92,6 +92,44 @@ and nud st =
        | Some (TWord w) -> advance st; NLit (seq_of_string w)
        | Some (TNum _) -> let raw = st.toks.(st.pos).raw in advance st; NLit (seq_of_string raw)
        | Some TNL | None -> raise (ParseError "_word expects one token"))
+  (* A `_bind*` element is a literal, not a computation (T-026): its sort comes from the keyword
+     (ADR 0065) and its name from the very next token — one literal, like `_word` — never an
+     expression (that would let an installed nud rule shadow a slot name). *)
+  | Some (TWord w) when Build.bind_kw_typ w <> None ->
+      advance st;
+      let typ, defer = Option.get (Build.bind_kw_typ w) in
+      (match peek st with
+       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:false (typ, defer) name))
+       | Some (TNum _) | Some TNL | None ->
+           raise (ParseError (Printf.sprintf "%s expects one name" w)))
+  (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
+     `_collect` adds one more [TSeq] around the element sort. Still a literal — the whole slot is
+     known once the keyword chain and the name are read. *)
+  | Some (TWord "_collect") ->
+      advance st;
+      let rec read_collect () =
+        match peek st with
+        | Some (TWord "_collect") -> advance st; let typ, defer = read_collect () in (TSeq typ, defer)
+        | Some (TWord w) when Build.bind_kw_typ w <> None -> advance st; Option.get (Build.bind_kw_typ w)
+        | Some (TWord w) ->
+            raise (ParseError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
+        | Some (TNum _) | Some TNL | None ->
+            raise (ParseError "_collect must be followed by a _bind* keyword")
+      in
+      let sort = read_collect () in
+      (match peek st with
+       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:true sort name))
+       | Some (TNum _) | Some TNL | None -> raise (ParseError "_collect expects a name"))
+  (* Built in, ahead of the grammar lookup: `_rule`/`_ruleright` install a rule, so no installed
+     rule can ever shadow them. Three operands, each one nud atom (ADR 0075) — same law, same
+     reading, as every other core op. *)
+  | Some (TWord ("_rule" | "_ruleright" as w)) ->
+      let op = if String.equal w "_rule" then Rule else Ruleright in
+      advance st;
+      let prec = parse st Grammar.tightest in
+      let pattern = parse st Grammar.tightest in
+      let macro = parse st Grammar.tightest in
+      NCore (op, [ prec; pattern; macro ])
   (* Built in, ahead of the grammar lookup: a core op is not installable, so no `_rule` can
      shadow one. Operands are read left to right — an explicit loop, because [List.init]'s
      evaluation order is unspecified and these calls consume the token stream. *)
@@ -109,9 +147,11 @@ and nud st =
   | Some TNL -> raise (ParseError "unexpected newline inside an expression unit")
   | None -> raise (ParseError "unexpected end of expression unit")
 
-(* Inline `_macro`/`_pattern` operand (§7c, ADR 0010): capture the raw `… _end` slice *including*
-   the wrapper tokens, balancing `_end` like [build_macro]. Parse stays pure — nothing is built
-   here (building allocates a body_id); [eval_node] builds it once (memoised). The grammar
+(* Inline `_macro`/`_pattern`/`_opt`/`_rep`/`_quote` operand (§7c, ADR 0010, T-026): capture the
+   raw `… _end` slice *including* the wrapper tokens, balancing `_end` via [Lex.is_end_opener]
+   like [Build.build_macro]. Parse stays pure — nothing is built here (building allocates a
+   body_id for a macro, and a pattern needs its structural checks); [eval_node] builds it once
+   (memoised). The grammar
    [st.g] is snapshotted into the node and becomes the built macro's [cap] (ADR 0031) — taking
    a persistent grammar's value is pure, so the §4.1 invariant holds. *)
 and capture_build st =
@@ -403,21 +443,28 @@ and guard slot node =
       | TKey | TMacro | TPattern | TNT | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
-      (* produced type is static: the leading token decides it (§7c) *)
+      (* produced type is static: the leading token decides it (§7c). Since T-026 that leading
+         token is `_macro`, or one of the pattern heads `_pattern`/`_opt`/`_rep`/`_quote` — all
+         four build to [Pat], so they share one arm. *)
       match toks with
       | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
           | TKey | TPattern | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
-      | { k = TWord "_pattern"; _ } :: _ -> (
+      | { k = TWord ("_pattern" | "_opt" | "_rep" | "_quote"); _ } :: _ -> (
           match slot.typ with
           | TPattern | TNil -> ()
           | TKey | TMacro | TNT | TChar | TSeq _ ->
               (* [TPattern] above is unreachable, so in practice: only an unsorted `_bind` slot *)
-              raise (ParseError "type guard: an inline _pattern binds only to an unsorted _bind slot"))
-      | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
+              raise (ParseError "type guard: an inline pattern binds only to an unsorted _bind slot"))
+      | _ -> raise (ParseError "inline build node must begin with _macro, _pattern, _opt, _rep or _quote"))
 
+(* The only entry point (T-026): every top-level unit and every macro-body unit goes through this
+   one Pratt parse. The old unit dispatch ([is_meta_head]/[has_meta_block]/[is_assign_bootstrap]
+   choosing between this and [Build.eval_build]) is gone with the second reader that needed it —
+   the bootstrap assignment `KEY = <meta-block>` falls with it (ADR 0076): binding a name before
+   `=` is installed is `_store NAME _macro … _end`. *)
 let parse_expr (g : grammar) (u : tok array) : node =
   let st = { toks = u; pos = 0; g; pending = [] } in
   let node = parse st Grammar.loosest in
@@ -426,35 +473,3 @@ let parse_expr (g : grammar) (u : tok array) : node =
       (ParseError
          (Printf.sprintf "trailing token %s after expression unit" (describe_tok u.(st.pos))));
   node
-
-(* --- unit dispatch (§4.1) -------------------------------------------------- *)
-
-let is_meta_head = function
-  | "_macro" | "_pattern" | "_word" | "_bind" | "_rule" | "_ruleright" -> true
-  | _ -> false
-
-let has_meta_block (u : tok array) =
-  Array.exists (fun t -> match t.k with TWord ("_macro" | "_pattern") -> true | _ -> false) u
-
-(* Bootstrap-only assignment form `KEY = <meta-block>`, valid to route to eval_build ONLY while
-   `=` is not yet a grammar rule (before ASSIGN_M installs it). Once `=` is a led rule the Pratt
-   parser owns it and the RHS macro becomes an inline NBuild (ADR 0011, case c). *)
-let is_assign_bootstrap (g : grammar) (u : tok array) =
-  Array.length u >= 2
-  && (match u.(1).k with TWord "=" -> true | _ -> false)
-  && (match Grammar.find_led g "=" with [] -> true | _ :: _ -> false)
-
-(* Dispatch one segmented unit (ADR 0011). Route to UMeta only where eval_build genuinely owns the
-   unit: a meta head; a `_store`/`_del` carrying a meta block; or the bootstrap `KEY = <meta-block>`
-   while `=` is not yet a grammar rule. Everything else — core ops included since T-003 — goes to
-   the Pratt parser, which emits an NBuild for an inline `_macro`/`_pattern` operand.
-   The `_store`/`_del` predicate no longer has a reason of its own (the Pratt parser handles that
-   shape now), but it still decides which evaluator sees the unit; it falls together with the two
-   others in T-026. Predicate order is load-bearing. *)
-let parse_unit (g : grammar) (u : tok array) : unit_parse =
-  if Array.length u = 0 then raise (ParseError "empty unit");
-  match u.(0).k with
-  | TWord w when is_meta_head w -> UMeta (Array.to_list u)
-  | TWord ("_store" | "_del") when has_meta_block u -> UMeta (Array.to_list u)
-  | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)
-  | _ -> UExpr (parse_expr g u)

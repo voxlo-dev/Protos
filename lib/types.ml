@@ -81,8 +81,11 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_word/_bind*/_rule/_ruleright) are not
-   opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The arithmetic ops
+(* Core opcodes (§1.4). `_word`/`_bind*`/`_collect` stay outside this type — they are parse-time
+   literals (§7c, T-026), never a runtime operation. `_rule`/`_ruleright` are opcodes since T-026:
+   the meta layer lost its own reader, so installing a rule is an ordinary expression like any
+   other core op — its operands are nodes, evaluated and coerced exactly like a slot bind. The
+   arithmetic ops
    promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
    float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
    [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
@@ -105,6 +108,11 @@ type opcode =
      operand-position numeric coercion of ADR 0042. Both are pure. *)
   | Get
   | Cast of numcast
+  (* Install a grammar rule (§7, T-026): the meta layer's own reader is gone, so `_rule`/
+     `_ruleright` are nuds like any other core op (parse.ml), and installing is [eval_core]'s job.
+     [right] is folded into the opcode rather than a node field, so the arity table and the nud
+     dispatch stay a single lookup, same as every other core op. *)
+  | Rule | Ruleright
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -179,11 +187,10 @@ and binding =
   | BNil of slot
   | BCollect of slot * node list
 
-and unit_parse =
-  | UMeta of tok list                (* head ∈ meta: raw, eval_build at runtime (§7) *)
-  | UExpr of node                    (* Pratt parse — everything else, core ops included *)
-
-and body = { units : unit_parse array }
+(* A unit's parse, top level and macro body alike (T-026): the Pratt parser is the only reader,
+   so a body is nothing more than its nodes — the [UMeta]/[UExpr] split it used to carry is gone
+   along with the second reader that motivated it. *)
+and body = { units : node array }
 
 (* [dline] is the source line the activated body was WRITTEN on (0 = synthesised or top level),
    carried so the §10 context can say where each macro in the chain lives (ADR 0050). It is not

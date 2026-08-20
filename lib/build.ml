@@ -1,10 +1,12 @@
-(* eval_build, _macro-Identitaeten, _rule — spec-interpreter1.md §7.
-   The meta layer: a small recursive-descent evaluator over the bootstrap sub-language. It
-   builds first-class meta values (_macro/_pattern/_word/_bind), handles the binding forms
-   (`_store KEY V`, `KEY = V`) and installs grammar rules (`_rule`/`_ruleright`). Lookups go
-   against the one dict (no B/D split, §7a). This module also owns the global program state that
-   §12 leaves no other home for: the dict [mem] and the body-id counter (§12 keeps [current] in
-   grammar.ml). *)
+(* _macro-Identitaeten, _rule, pattern reader — spec-interpreter1.md §7.
+   Since T-026 the Pratt parser (parse.ml) is the ONLY reader of a unit — this module no longer
+   runs its own cursor over a whole meta unit. What survives is what parse.ml cannot do itself:
+   building the two value forms whose construction needs more than one token ([Macro], via
+   [build_macro]; [Pat], via [build_pattern]/[read_pelems] and friends — a pattern body is still
+   read from a captured token slice in P1, T-007 turns it into expressions too) and installing a
+   grammar rule ([install_rule], now over already-evaluated values). This module also owns the
+   global program state that §12 leaves no other home for: the dict [mem] and the body-id counter
+   (§12 keeps [current] in grammar.ml). *)
 
 open Types
 
@@ -41,12 +43,11 @@ let bind_kw_typ = function
 
 let mk_slot ~collect (typ, defer) k = { typ; dst = k; collect; defer }
 
-(* --- cursor over a meta token stream --------------------------------------- *)
+(* --- cursor over a captured pattern/macro slice ----------------------------- *)
 
-(* [cap] is the grammar every `_macro` built by this cursor freezes (ADR 0031). For a UMeta unit
-   it is the grammar current at execution — an executed definition captures where it runs. For an
-   inline slice it is the grammar the enclosing unit was parsed under, threaded in by [build_one].
-   A nested `_macro` inside the slice runs on the same cursor and therefore inherits it. *)
+(* [cap] is the grammar every `_macro` built by this cursor freezes (ADR 0031) — the grammar the
+   enclosing [NBuild] node was PARSED under (ADR 0031), threaded in by [build_one]. A nested
+   `_macro` inside the slice runs on the same cursor and therefore inherits it. *)
 type bstate = { toks : tok array; mutable pos : int; cap : grammar }
 
 (* peeks the token KIND — nothing in the meta layer needs a token's source span *)
@@ -59,12 +60,6 @@ let read_name st =
   match bpeek st with
   | Some (TWord w) -> badv st; w
   | _ -> raise (BuildError "expected a name")
-
-let read_int st =
-  skip_nl st;
-  match bpeek st with
-  | Some (TNum (Int i)) -> badv st; i
-  | _ -> raise (BuildError "expected an integer precedence")
 
 let expect st w =
   skip_nl st;
@@ -82,38 +77,10 @@ let rec pattern_has_slot = function
 
 (* --- value building + rule install ----------------------------------------- *)
 
-let rec build st : value =
-  skip_nl st;
-  match bpeek st with
-  | Some (TNum n) -> badv st; Val n
-  | Some (TWord "_macro") -> build_macro st
-  | Some (TWord "_pattern") -> Pat (build_pattern st)
-  (* value position: a terminal IS its name, i.e. a string (ADR 0056) *)
-  | Some (TWord "_word") -> badv st; seq_of_string (read_name st)
-  | Some (TWord w) when bind_kw_typ w <> None ->
-      badv st; NT (mk_slot ~collect:false (Option.get (bind_kw_typ w)) (read_name st))
-  | Some (TWord "_get") ->
-      (* value position ⇒ two derefs, mem[mem[X]] (§1.4) *)
-      badv st;
-      let k = read_name st in
-      (match Hashtbl.find_opt mem k with
-       | Some (Key k2) -> (
-           match Hashtbl.find_opt mem k2 with
-           | Some v -> v
-           | None -> raise (BuildError (Printf.sprintf "_get %s: %s is undefined" k k2)))
-       | Some _ -> raise (BuildError (Printf.sprintf "_get %s: not a key" k))
-       | None -> raise (BuildError (Printf.sprintf "_get %s: undefined" k)))
-  | Some (TWord name) ->
-      badv st;
-      (match Hashtbl.find_opt mem name with
-       | Some v -> v
-       | None -> raise (BuildError (Printf.sprintf "%s: undefined key" name)))
-  | Some TNL -> raise (BuildError "unexpected newline building a value")
-  | None -> raise (BuildError "unexpected end of meta unit")
-
 (* `_macro`: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5, §7c).
-   The raw body slice keeps its internal TNL for lazy segmentation at first activation. *)
-and build_macro st =
+   The raw body slice keeps its internal TNL for lazy segmentation at first activation. Stands
+   alone (not part of the [build_pattern] recursion below) — it never reads a pattern element. *)
+let build_macro st =
   badv st (* past _macro *);
   let start = st.pos in
   let bal = ref 1 in
@@ -127,7 +94,7 @@ and build_macro st =
   let body = Array.sub st.toks start (st.pos - 1 - start) (* excludes the closing _end *) in
   Macro { id = fresh_body_id (); toks = Array.to_list body; cap = st.cap; parse = None }
 
-and build_pattern st =
+let rec build_pattern st =
   badv st (* past _pattern *);
   let pels = read_pelems st ~in_rep:false ~top:true in
   check_follow ~outer:None pels;
@@ -261,26 +228,14 @@ and check_dst_sorts pels =
       | Some _ -> ())
     (all_slots pels)
 
-(* `_rule <prec> _pattern … _end <macro>`: resolve the macro argument NOW (snapshot into the
-   rule, §3.2), derive nud/led + head from pattern[0], and install (§7). *)
-and install_rule st ~right =
-  badv st (* past _rule/_ruleright *);
-  let prec = read_int st in
-  let pattern =
-    skip_nl st;
-    match bpeek st with
-    | Some (TWord "_pattern") -> build_pattern st
-    (* P4 sugar (spec_follow-gate.md, T-022): a rule's whole pattern may itself be one bare
-       `_opt`/`_rep`/`_quote` — the `_pattern … _end` wrapper carries no information when there
-       is exactly one top-level element, so skip it and read that element directly. *)
-    | Some (TWord ("_opt" | "_rep" | "_quote")) ->
-        let pels = [ read_subpattern st ~in_rep:false ~top:true ] in
-        check_follow ~outer:None pels;
-        check_dst_sorts pels;
-        pels
-    | _ -> raise (BuildError "_rule expects a _pattern, _opt, _rep or _quote")
-  in
-  let macro_val = build st in
+(* Install a grammar rule from already-EVALUATED operand values (T-026): the rule's operands are
+   ordinary expressions now, so [Eval.eval_core]'s Rule/Ruleright arm resolves and [coerce]s them
+   before this ever runs — a sort mismatch is a RunError raised there, not here. What is left is
+   exactly the static part that was always about the pattern's own shape: derive nud/led + head
+   from pattern[0], and install (§7). Role/head derivation and every error message are unchanged
+   from the old token-cursor version — only where the pattern and macro come from moved. *)
+let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
+  let pattern = match pattern_val with Pat p -> p | _ -> raise (BuildError "_rule argument is not a pattern") in
   (match macro_val with Macro _ -> () | _ -> raise (BuildError "_rule argument is not a macro"));
   let role, head =
     match pattern with
@@ -306,13 +261,27 @@ and install_rule st ~right =
   Grammar.current :=
     Grammar.install !Grammar.current { prec; right; role; head; pattern; macro = macro_val }
 
-(* Build one first-class value from a raw token slice (an inline `_macro … _end` / `_pattern … _end`
-   captured by the Pratt parser, §7c). A fresh cursor reuses [build] verbatim, so the inline form
-   allocates its body_id exactly like a named one — at first eval, not at install. [cap] is passed
-   in rather than read from [Grammar.current]: the node froze it at parse time (ADR 0031). *)
+(* Build one first-class value from a raw token slice (an inline `_macro … _end` / pattern-headed
+   `… _end` captured by the Pratt parser, §7c, T-026). The leading token is structurally known —
+   [Parse.guard] already checked it — so this dispatches on it directly instead of running a
+   general value reader: [build_macro] for `_macro`, [build_pattern] for `_pattern`, and
+   [read_subpattern] wrapped in a one-element pattern for the P4 sugar (`_opt`/`_rep`/`_quote`
+   standing alone for the whole pattern, spec_follow-gate.md T-022). [cap] is passed in rather
+   than read from [Grammar.current]: the node froze it at parse time (ADR 0031). *)
 let build_one ~(cap : grammar) (toks : tok list) : value =
   let st = { toks = Array.of_list toks; pos = 0; cap } in
-  let v = build st in
+  let v =
+    match bpeek st with
+    | Some (TWord "_macro") -> build_macro st
+    | Some (TWord "_pattern") -> Pat (build_pattern st)
+    | Some (TWord ("_opt" | "_rep" | "_quote")) ->
+        let pels = [ read_subpattern st ~in_rep:false ~top:true ] in
+        check_follow ~outer:None pels;
+        check_dst_sorts pels;
+        Pat pels
+    | Some (TWord _) | Some (TNum _) | Some TNL | None ->
+        raise (BuildError "inline meta value must begin with _macro, _pattern, _opt, _rep or _quote")
+  in
   skip_nl st;
   if st.pos <> Array.length st.toks then
     raise
@@ -320,23 +289,3 @@ let build_one ~(cap : grammar) (toks : tok list) : value =
          (Printf.sprintf "trailing token %s after inline meta value"
             (describe_tok st.toks.(st.pos))));
   v
-
-(* Evaluate one UMeta unit's tokens: perform its side effect (bind / install), return its value
-   (Nil for bindings and installs, §6.1; the built value for a bare value form). *)
-let eval_build (toks : tok list) : value =
-  let st = { toks = Array.of_list toks; pos = 0; cap = !Grammar.current } in
-  skip_nl st;
-  match bpeek st with
-  | None -> raise (BuildError "empty meta unit")
-  | Some (TWord "_store") ->
-      badv st; let k = read_name st in let v = build st in set_mem k v; Nil
-  | Some (TWord "_del") -> badv st; let k = read_name st in Hashtbl.remove mem k; Hashtbl.remove origin k; Nil
-  | Some (TWord "_rule") -> install_rule st ~right:false; Nil
-  | Some (TWord "_ruleright") -> install_rule st ~right:true; Nil
-  | Some (TWord ("_macro" | "_pattern" | "_word" | "_bind" | "_bindkey" | "_bindmacro"
-                | "_bindchar" | "_binddefer" | "_get")) -> build st
-  | Some (TNum _) -> build st
-  | Some (TWord _) ->
-      (* KEY = VALUE binding form *)
-      let k = read_name st in expect st "="; let v = build st in set_mem k v; Nil
-  | Some TNL -> raise (BuildError "unreachable: leading newlines already skipped")

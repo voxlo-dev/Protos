@@ -17,7 +17,7 @@ let printed : value list ref = ref []
    Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
    The gv column is the regression net for "unit i parses under the grammar unit i-1 installed". *)
 let log_parses = ref false
-let parse_log : (int * gv * unit_parse) list ref = ref []
+let parse_log : (int * gv * node) list ref = ref []
 
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
@@ -136,7 +136,7 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ ->
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -156,7 +156,7 @@ let ensure_body macro =
       let note m = m ^ " — in a macro body, parsed here on first activation" in
       let units_toks = Lex.segment (Array.of_list macro.toks) in
       let units =
-        try Array.map (fun u -> Parse.parse_unit macro.cap u) units_toks with
+        try Array.map (fun u -> Parse.parse_expr macro.cap u) units_toks with
         | ParseError m -> raise (ParseError (note m))
         | BuildError m -> raise (BuildError (note m))
       in
@@ -271,7 +271,8 @@ and seq_op op args =
       result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems }))
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
-    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _), _ ->
+    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
+    | Rule | Ruleright), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
@@ -308,10 +309,16 @@ and run f =
     (fun u -> let v = eval_unit u in if not (is_nil v) then f.result <- v)
     f.body.units
 
+(* Every unit is a node now (T-026: the Pratt parser is the only reader). The bare-atom rule
+   survives unchanged — a unit that is nothing but a key derefs as an rvalue (§6.1) — spelled out
+   per constructor rather than a catch-all [node -> eval_node node], so a new [node] case is a
+   compile error here too (AGENTS.md). *)
 and eval_unit = function
-  | UMeta toks -> Build.eval_build toks
-  | UExpr (NKey k) -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
-  | UExpr node -> eval_node node
+  | NKey k -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
+  | NCore _ as n -> eval_node n
+  | NLit _ as n -> eval_node n
+  | NRule _ as n -> eval_node n
+  | NBuild _ as n -> eval_node n
 
 (* `_whilenot0 K M` / `_whileneg K M`: re-test the condition key before every iteration and run one
    full macro activation per iteration — the same path as `_exec`, so the depth limit and the
@@ -344,6 +351,26 @@ and write_file path s =
     let oc = open_out_bin path in
     Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
   with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
+
+(* `_rule`/`_ruleright <prec> <pattern> <macro>` (T-026): the three operands are ordinary nodes
+   now — evaluate all three, [coerce] the second to [TPattern] and the third to [TMacro] (a sort
+   mismatch is therefore a RunError, [coerce]'s verdict, not a BuildError any more), take the
+   first as an int, and hand the evaluated values to [Build.install_rule]. Installing itself still
+   happens at eval time, exactly as the old [eval_build] did, so grammar-version sequencing is
+   unchanged (behaviour delta 8). *)
+and eval_rule ~right args =
+  match args with
+  | [ prec_n; pattern_n; macro_n ] ->
+      let prec =
+        match value_of prec_n with
+        | Val (Int i) -> i
+        | _ -> raise (RunError "_rule/_ruleright: precedence must be an int")
+      in
+      let pattern_v = coerce TPattern (eval_node pattern_n) in
+      let macro_v = coerce TMacro (eval_node macro_n) in
+      Build.install_rule ~right ~prec pattern_v macro_v;
+      Nil
+  | _ -> raise (RunError "_rule/_ruleright takes three operands")
 
 and eval_core op args =
   match op with
@@ -394,6 +421,8 @@ and eval_core op args =
           | Key _ as k -> k
           | _ -> raise (RunError "_get: expected a key, got a non-key value"))
       | _ -> raise (RunError "_get takes one operand"))
+  | Rule -> eval_rule ~right:false args
+  | Ruleright -> eval_rule ~right:true args
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast cast -> (
       match args with
@@ -470,9 +499,9 @@ and exec args =
    nested `_exec` on a string. *)
 and toplevel_unit idx u =
   let g = !Grammar.current in
-  let up = Parse.parse_unit g u in
-  if !log_parses then parse_log := (idx, g.v, up) :: !parse_log;
-  up
+  let node = Parse.parse_expr g u in
+  if !log_parses then parse_log := (idx, g.v, node) :: !parse_log;
+  node
 
 (* Run a token stream under a fresh top-level frame 0 against the *current* global state,
    returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL

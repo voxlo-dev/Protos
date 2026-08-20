@@ -93,6 +93,7 @@ let opcode_str = function
   | Typeof -> "_typeof"
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
+  | Rule -> "_rule" | Ruleright -> "_ruleright"
 
 (* A core op dumps as its head plus its operand NODES — the shape it now has (ADR 0071). The old
    unit-level `(core _add ACC OP)` line is gone with [UCore]; an operand is an ordinary node. *)
@@ -116,17 +117,15 @@ and binding_str = function
   | BNil _ -> "(opt-absent)"
   | BCollect (_, ns) -> Printf.sprintf "(collect %s)" (String.concat " " (List.map node_str ns))
 
-let unit_parse_str = function
-  | UMeta _ -> "(meta ...)"
-  | UExpr n -> node_str n
-
-(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
-let parse_line ~idx ~gv up =
-  Printf.sprintf "(unit %d gv=%d %s)" idx gv (unit_parse_str up)
+(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). Since T-026 every unit is a node — the
+   old "(meta ...)" placeholder is gone, a rule install dumps as an ordinary core node with its
+   operands (behaviour delta 9). *)
+let parse_line ~idx ~gv node =
+  Printf.sprintf "(unit %d gv=%d %s)" idx gv (node_str node)
 
 (* out.parse: every logged top-level parse event, in run order (Eval.parse_log is newest-first). *)
 let dump_parse () =
   !Eval.parse_log
   |> List.rev
-  |> List.map (fun (idx, gv, up) -> parse_line ~idx ~gv up)
+  |> List.map (fun (idx, gv, node) -> parse_line ~idx ~gv node)
   |> String.concat "\n"
