@@ -79,7 +79,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (165 cases) and the corpus gate (55 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (168 cases) and the corpus gate (59 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
   ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
@@ -115,16 +115,22 @@ Exit with Ctrl-D/Ctrl-Z.
   installs: `_print 9 - 4` is a trailing-token ParseError because `-` is a ProScript rule, not
   because `_print`'s operand is special. Each operand is exactly one nud atom (ADR 0075), so a
   surface operator in operand position needs `( )` — which is itself a rule, hence unavailable
-  here. `KEY = …` exists before ASSIGN_M only for a meta block (`M = _macro … _end`); anything
-  else needs `_store`. Install the rules the case is about and drive them from a bare unit.
+  here. `KEY = …` needs the `=` rule installed (ASSIGN_M); before that — or for anything not
+  going through `=` — bind with `_store KEY <expr>` (ADR 0076: the old `KEY = <meta-block>`
+  bootstrap form is gone). Install the rules the case is about and drive them from a bare unit.
 - **One unit per line.** A unit boundary is purely lexical (`_end`-balance 0 to end of line), so
   a second op — or a trailing `/* … */`, which is a rule and not a lexeme — on the same line is
   a trailing token. Inside a `{ }` block, where no newline can reach, the statement separator
   `;` is the only way to get a second unit.
-- A case is a dir with `in.src`; expected `out.dict`/`out.trace`, or `out.error` (first token =
-  error class) for negative cases; optional `args` (extra per-case flags) and a `+proscript`
-  marker to opt into the bootstrap (the runner reads `examples/proscript.prs` — a wired path,
-  BACKLOG 13). Comparison is CRLF-agnostic (Windows checkout-safe).
+- A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
+  `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
+  flags) and a `+proscript` marker to opt into the bootstrap (the runner reads
+  `examples/proscript.prs` — a wired path, BACKLOG 13). Comparison is CRLF-agnostic (Windows
+  checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-
+  test surface only, not part of the corpus gate.
+- `corpus/word-selfload/out.dict` embeds `examples/proscript.prs` **verbatim** (the case `_read`s
+  it and dumps the string). Any prelude edit reflects straight into this expected file — bless it
+  alongside, don't hand-patch it.
 
 ## OCaml gotchas
 

@@ -287,9 +287,11 @@ Dict mehr und keinen Deklarations-Fehler: der Sort ist vollständig lokal zur Pa
 
 - **`term` ist kein Typ.** Ein Terminal *ist* sein Name, und ein Name ist ein String — ein Wertkonstruktor,
   dessen ganzer Inhalt ein Name ist, trägt nichts, was `string` nicht trägt. `_word foo` liefert deshalb in
-  Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt**: ein nacktes
-  `"foo"` im Pattern ginge nicht, weil Pattern-Rümpfe vom Meta-Cursor gelesen werden, der die Grammatik nie
-  ausführt — und `"…"` ist eine Grammatikregel.
+  Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt** (`PTerm`), aber
+  sein Produzent ist seit ADR 0077 nicht mehr auf `_word` beschränkt: ein Pattern-Rumpf ist eine Folge von
+  Operanden wie jeder andere auch, und ein Operand-*Wert* entscheidet über das Pelem — ein String wird
+  `PTerm`, ein `NT` wird `PSlot`, ein `Pat` spliced. `_pattern " foo " _end` installiert damit eine Regel mit
+  Head `"foo"`, weil die installierte `"`-Regel einen String liefert wie jeder andere Wertproduzent.
 
 ### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_collect`)
 

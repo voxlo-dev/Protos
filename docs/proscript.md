@@ -155,8 +155,10 @@ Ein Trenner ist strukturell **infix**, nicht postfix: eine Postfix-Regel (`_bind
 `;` erweitert ihn dorthin, wo kein Newline hinkann — vor allem in `{ … }`.
 
 **Wo es nicht funktioniert:** nach einer Core-Op. `_print 1 ; /* c */` ist ein ParseError, weil eine Core-Op
-ihre eigene Unit per Arität beendet — das `; …` wird eine frische Unit mit nichts zu ihrer Linken. Für nach-
-gestellte Kommentare `//` benutzen.
+ihre eigene Unit per Arität beendet — das `; …` wird eine frische Unit mit nichts zu ihrer Linken. Dieselbe
+Klasse trifft `_rule`/`_ruleright`: seit sie selbst Core-Ops sind (konzept.md §3.1), beendet auch eine
+`_rule`-Zeile ihre Unit exakt bei ihrem letzten Operanden — ein nachgestellter `/* … */`-Kommentar muss also
+auf seine eigene Zeile. Für nachgestellte Kommentare `//` benutzen.
 
 ## String-Literal und `exec`
 
