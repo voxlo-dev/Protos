@@ -226,12 +226,41 @@ let t_slot_prec () =
   Alcotest.(check int) "right-assoc ⇒ prec-1" 59
     (Grammar.slot_prec ~prec:60 ~right:true ~next_is_term:false)
 
+(* --- grammar: follow_of (spec_follow-gate.md) ------------------------------- *)
+
+let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; defer = false }
+
+let t_follow_of_decidable () =
+  Alcotest.(check (option string)) "terminal ⇒ itself" (Some "+")
+    (Grammar.follow_of ~outer:None [ PTerm "+"; a_slot ]);
+  Alcotest.(check (option string)) "_quote ⇒ its opener" (Some "\"")
+    (Grammar.follow_of ~outer:None
+       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; defer = false }, "\"") ]);
+  Alcotest.(check (option string)) "_rep is transparent ⇒ recurse into what follows it" (Some ";")
+    (Grammar.follow_of ~outer:None [ PRep [ a_slot ]; PTerm ";" ]);
+  Alcotest.(check (option string)) "a _rep at the tail ⇒ outer" (Some "$")
+    (Grammar.follow_of ~outer:(Some "$") [ PRep [ a_slot ] ]);
+  Alcotest.(check (option string)) "empty tail ⇒ outer, Some" (Some "$")
+    (Grammar.follow_of ~outer:(Some "$") []);
+  Alcotest.(check (option string)) "empty tail ⇒ outer, None (end of unit)" None
+    (Grammar.follow_of ~outer:None [])
+
+let t_follow_of_undecidable () =
+  let raises f = try ignore (f ()); false with BuildError _ -> true in
+  Alcotest.(check bool) "a slot tail is undecidable" true
+    (raises (fun () -> Grammar.follow_of ~outer:None [ a_slot ]));
+  Alcotest.(check bool) "an _opt tail is undecidable" true
+    (raises (fun () -> Grammar.follow_of ~outer:None [ POpt [ PTerm "x" ] ]))
+
 let grammar_suite =
   [ Alcotest.test_case "install bumps version" `Quick t_install_bumps_version
   ; Alcotest.test_case "redefine prepends" `Quick t_redefine_prepends
   ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
   ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
   ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
+  ; Alcotest.test_case "follow_of: every decidable shape" `Quick t_follow_of_decidable
+  ; Alcotest.test_case "follow_of: slot tail and _opt tail are BuildError" `Quick
+      t_follow_of_undecidable
   ]
 
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
@@ -458,11 +487,27 @@ let t_opt_build () =
         (List.exists (function POpt _ -> true | _ -> false) pattern)
   | [] -> Alcotest.fail "mark rule not installed"
 
+(* ADR 0066: `_opt` is no longer required to be terminal-led — its gate is now `follow_of`
+   (spec_follow-gate.md), so a slot-led sub builds as long as its own FOLLOW is decidable. *)
 let t_opt_gating () =
   fresh ();
   ignore (eb "NOOP_M = _macro _end");
-  (* _opt must be terminal-led — a slot-led sub-pattern is a BuildError *)
-  expect_build (fun () -> eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _end NOOP_M")
+  (* slot-led, FOLLOW = end-of-unit (outer = None) — decidable, builds *)
+  ignore (eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _end NOOP_M");
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  (* slot-led, FOLLOW = a trailing terminal — decidable, builds *)
+  ignore (eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _word ! _end NOOP_M");
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  (* a bare slot directly follows the _opt in the enclosing pattern — undecidable FOLLOW *)
+  expect_build (fun () ->
+      eb "_rule 10 _pattern _word mark _opt _bind A _end _bind B _end NOOP_M");
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  (* two adjacent _opt's — the first one's FOLLOW is the second _opt itself, undecidable *)
+  expect_build (fun () ->
+      eb "_rule 10 _pattern _word mark _opt _bind A _end _opt _bind B _end _end NOOP_M")
 
 (* build_pattern parses a `_rep _collect _bind … _end` into a PRep with a collect slot. *)
 let t_rep_build () =
@@ -484,9 +529,13 @@ let t_rep_gating () =
   (* plain _bind inside _rep *)
   setup ();
   expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bind E _end _word ] _end NOOP_M");
-  (* _rep not followed by a stop terminal *)
+  (* a _rep may now end a pattern (spec_follow-gate.md): its stop is end-of-unit *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _end NOOP_M");
+  (* two adjacent _rep's — no gate exists between them, stays a BuildError *)
+  setup ();
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
   (* an _opt with a terminal-only body IS allowed inside _rep (optional separator, e.g. comma) *)
   setup ();
   ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M");

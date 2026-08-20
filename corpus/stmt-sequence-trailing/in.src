@@ -1,6 +1,5 @@
-// `;` ist Trenner, NICHT Terminator — ein abschliessendes `;` ist ein ParseError.
-// Die Regel ist infix (`_bind STMT _word ; _bind STMTREST`), der rechte Operand also
-// Pflicht. Ein optionaler rechter Slot ginge nur mit `_opt`, und eine led-Regel
-// verlangt direkt nach dem Lead-Slot ein Terminal (PSlot :: PTerm), kein _opt.
-// Bewusst offen gelassen — siehe decisions.md 0021.
+// `;` ist Trenner UND jetzt optionaler Terminator (T-016, ADR 0066): ein abschliessendes
+// `;` parst, statt ein ParseError zu sein — SEQ_M's `_bind STMTREST` wird `_opt`.
+// Beide Zuweisungen laufen trotzdem als Statements: x landet auf 2.
 x = 1 ; x = 2 ;
+_print x

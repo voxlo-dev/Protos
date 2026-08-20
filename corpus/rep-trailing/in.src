@@ -1,0 +1,10 @@
+// A `_rep` may now end a pattern (spec_follow-gate.md, T-021): its stop is end-of-unit,
+// exactly like `walk_rep` already treated end-of-unit for a bracket-stopped list.
+SUM_M = _macro _store LIST E _end
+_rule 90 _pattern _word sum _rep _collect _bind E _end _end SUM_M
+sum
+_print LIST
+sum 1 2 3
+_print LIST
+sum 7
+_print LIST

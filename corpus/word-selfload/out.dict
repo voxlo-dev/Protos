@@ -58,7 +58,7 @@ _rule 90   _pattern _word { _binddefer BLOCK_M _word } _end   BLOCKLIT_M
 
 /* --- Statement-Trenner `;` ADR 0021 --- */
 SEQ_M = { STMTREST }
-_ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
+_ruleright 0 _pattern _bind STMT _word ; _opt _bind STMTREST _end _end   SEQ_M
 
 /* --- String-Literal --- */
 STR_M = { STR }

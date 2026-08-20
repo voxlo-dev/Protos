@@ -46,3 +46,20 @@ let loosest = -1
    tighter). *)
 let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) : int =
   if next_is_term then loosest else if right then prec - 1 else prec
+
+(* What terminal (if any) follows a position in a pattern (spec_follow-gate.md): the shared
+   notion behind both gates — `_opt`'s FIRST/FOLLOW decision and `_rep`'s stop terminal. [~outer]
+   is the FOLLOW inherited from the enclosing `_opt`/`_rep`; at top level it is [None], meaning
+   the unit ends there. A `_rep` in the tail is transparent — its own stop is whatever follows
+   IT, so an `_opt`/`_rep` before a `_rep` gates on the `_rep`'s stop (ADR 0066). A slot or
+   another `_opt` in the tail makes the FOLLOW undecidable: a slot's FIRST is effectively every
+   token, and an `_opt`'s own gate needs FIRST *and* FOLLOW of what comes after it — out of scope
+   (v1), same as two adjacent `_rep`s (`Build.check_follow`'s job, not this function's). *)
+let rec follow_of ~(outer : string option) (pels : pelem list) : string option =
+  match pels with
+  | PTerm t :: _ -> Some t
+  | PQuote (opening, _, _) :: _ -> Some opening
+  | PRep _ :: rest -> follow_of ~outer rest
+  | [] -> outer
+  | PSlot _ :: _ -> raise (BuildError "a slot cannot be a FOLLOW (undecidable: FIRST is every token)")
+  | POpt _ :: _ -> raise (BuildError "an _opt cannot be a FOLLOW (needs its own FIRST and FOLLOW)")

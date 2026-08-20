@@ -1,0 +1,7 @@
+A `_rep` with nothing after it in the pattern (spec_follow-gate.md, T-021): `follow_of` gives
+its stop as end-of-unit (`outer = None` at the top level), matching what `walk_rep` already did
+for a bracket-stopped list at end-of-input. Before P1 this was a BuildError
+("_rep must be immediately followed by a stop terminal").
+
+Pins zero, one, and several iterations all consuming to end-of-unit: `sum` (0), `sum 7` (1),
+`sum 1 2 3` (3) — LIST prints the collected VList each time.

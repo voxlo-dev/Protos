@@ -129,7 +129,9 @@ and build_macro st =
 
 and build_pattern st =
   badv st (* past _pattern *);
-  read_pelems st ~in_rep:false ~top:true
+  let pels = read_pelems st ~in_rep:false ~top:true in
+  check_follow ~outer:None pels;
+  pels
 
 (* `_quote _word <open> _bind <key> _word <close> _end` (ADR 0044). The shape is read literally — any
    deviation is a BuildError, so [PQuote]'s triple can never be built from something else. The
@@ -148,7 +150,8 @@ and read_quote st =
 
 (* Read a pelem sequence up to its `_end`. `_opt`/`_rep` are `_end`-closed sub-patterns, read by
    recursion (each consumes its own `_end`), analogous to `_pattern … _end` — keeping `[`/`]`
-   free as surface terminals. Gating (§ spec, LL(1)): `_opt` must be terminal-led; `_collect <kw>`
+   free as surface terminals. Gating (§ spec, LL(1)): `_opt`'s FOLLOW is checked separately by
+   [check_follow] once the whole pattern is assembled (spec_follow-gate.md); `_collect <kw>`
    only inside `_rep`; a plain `_bind*` keyword (including `_binddefer`) not inside `_rep`. [top]
    is false inside an `_opt`/`_rep` sub-pattern — `_quote` is barred there (v1). *)
 and read_pelems st ~in_rep ~top =
@@ -188,9 +191,6 @@ and read_pelems st ~in_rep ~top =
     | Some (TWord "_opt") ->
         badv st;
         let sub = read_pelems st ~in_rep:false ~top:false in
-        (match sub with
-         | PTerm _ :: _ -> ()
-         | _ -> raise (BuildError "_opt sub-pattern must be terminal-led"));
         (* inside _rep an _opt may only gate terminals (e.g. an optional separator), else its
            slot bindings would break walk_rep's flat one-value-per-iteration contract *)
         if in_rep && pattern_has_slot sub then
@@ -207,17 +207,22 @@ and read_pelems st ~in_rep ~top =
     | Some _ -> raise (BuildError "unexpected token in _pattern")
     | None -> raise (BuildError "unterminated _pattern/_opt/_rep (missing _end)")
   done;
-  let ordered = List.rev !pels in
-  check_rep_stops ordered;
-  ordered
+  List.rev !pels
 
-(* LL(1) gating: a `_rep` block must be immediately followed by a *stop terminal* in its
-   enclosing pattern — the match repeats until it sees that terminal (no backtracking). *)
-and check_rep_stops = function
-  | PRep _ :: (PTerm _ :: _ as rest) -> check_rep_stops rest
-  | PRep _ :: _ -> raise (BuildError "_rep must be immediately followed by a stop terminal")
-  | _ :: rest -> check_rep_stops rest
+(* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable
+   FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole
+   [pels] list is what a trailing element resolves to — [None] only at the very top). Two
+   adjacent `_rep`s have no gate between them (T-021, explicitly out of scope) so they are
+   rejected directly rather than through [follow_of]. *)
+and check_follow ~outer = function
   | [] -> ()
+  | PRep _ :: PRep _ :: _ ->
+      raise (BuildError "two adjacent _rep blocks have no gate between them")
+  | (POpt sub | PRep sub) :: rest ->
+      let sub_outer = Grammar.follow_of ~outer rest in
+      check_follow ~outer:sub_outer sub;
+      check_follow ~outer rest
+  | (PTerm _ | PSlot _ | PQuote _) :: rest -> check_follow ~outer rest
 
 (* `_rule <prec> _pattern … _end <macro>`: resolve the macro argument NOW (snapshot into the
    rule, §3.2), derive nud/led + head from pattern[0], and install (§7). *)
