@@ -124,3 +124,46 @@ Konsequenz: ein `_pattern` ist auswertbar, Grammatik wird zur Laufzeit konstruie
 (`_unpack`) näher rückt, ohne es zu entscheiden. Dritte: die BuildError-Population wandert
 grossteils nach RunError, die §10-Taxonomie bleibt vierklassig, aber etliche `corpus/*/out.error`
 wechseln die Klasse.
+
+## 0075 — Ein nebeneinandergestellter Operand ist ein Atom
+
+- **Ticket:** `T-025`
+
+Sobald ein Kern-Op ein Ausdruck ist (ADR 0071), stehen `A` und `B` in `_add A B` ohne
+Trennterminal nebeneinander, und allein die Präzedenz entscheidet, wo der erste endet. Dieselbe
+Frage stellen `_pattern`-Elemente und `_rule`-Argumente. Zu klären war eine Zahl, ein Satz, und
+ob es derselbe Begriff ist wie `Grammar.slot_prec`.
+
+Vorweg die Entwarnung, die die Frage kleiner macht, als sie aussieht: **Verschachtelung ist
+gratis.** `parse` betritt ein Nud unabhängig von `min_prec`, also parsen `_store K _add A B` und
+`_len s + 1` in *jeder* Variante korrekt. Offen ist allein die Weite eines *einzelnen* Operanden.
+
+Ein hypothetisches `P` müsste `72 ≤ P < 92` erfüllen: unten, damit `_add A + B C` nicht `A + B`
+als ersten Operanden frisst; oben, damit `_append ARR [ CUR ] 0` noch parst. Der Unterschied
+zwischen dem strengsten zulässigen Wert und `tightest` ist damit exakt das Band 72–91, und darin
+liegen nur `[ ]` (92, knapp darüber) und postfix `++`/`--` (91). Die Frage ist also gar keine
+Zahlenwahl, sondern ein Ja/Nein: **darf ein Operand einen Zugriffs- oder Postfix-Operator
+mitschlucken?**
+
+Entschieden: **nein** — ein juxtaponierter Operand parst beim `tightest` ceiling, genau ein
+Nud-Atom. Drei Gründe. Erstens existiert das Gesetz bereits geschrieben: konzept §3 sagt für das
+slot-geführte `_rep`-Element (ADR 0069) genau das, samt Begründung — *„Die Regel-Präzedenz
+beschreibt, wie die Regel in ihrem Kontext bindet, und sagt über die Weite ihres Inneren nichts
+aus."* Ein Kern-Op-Operand ist derselbe Fall; das Gesetz wird verallgemeinert, nicht erfunden.
+Zweitens sind 72 und 92 keine Sprachkonstanten, sondern Zahlen, die `proscript.prs` zur Laufzeit
+per `_rule` wählt: sie im Kern zu verdrahten schriebe die Präzedenz-Konvention *eines Programms*
+in den Interpreter, gegen ADR 0058. Drittens braucht das Abnahmesignal des Sprints sie nicht —
+bei `_rule 3 _pattern " + " _end { … }` sind alle drei Argumente nud-geführt (Zahlliteral,
+`_pattern`-Nud, `{ }`-Nud), es läuft kein `led_loop` dazwischen.
+
+Es bleibt bei **einer** Konstante, `Grammar.tightest`; ein zweiter Name für dieselbe Zahl wäre
+eine Verschlechterung. `slot_prec` ist der *Slot-Eingang* in dieses Gesetz (`~atom:true`), nicht
+das Gesetz — ein Operand ausserhalb eines Patterns hat keinen `rule`-Record und ruft
+`parse st Grammar.tightest` direkt.
+
+Preis, bewusst getragen: `_append ARR [ CUR ] 0` ist ab jetzt zu klammern
+(`_append ARR ( ARR [ CUR ] ) 0`). Reiner Kern-Code komponiert weiterhin klammerfrei
+(`_append ARR _nth ARR CUR 0`), weil Nud-Eintritt gratis ist. Verworfen wurde neben der
+Kern-Konstante auch eine zur Laufzeit setzbare Operand-Präzedenz: sie machte die Weite eines
+Operanden von der Grammatik-Version abhängig und damit dieselbe Quelle je nach Ladereihenfolge
+verschieden lesbar.

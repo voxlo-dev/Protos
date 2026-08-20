@@ -218,6 +218,18 @@ nächste; nichts verankert einen Fold, und jeder Fold verschluckte das Geschwist
 parst deshalb beim **`tightest` ceiling** — genau ein nud-Atom, keine led-Regel greift. Die Regel-Präzedenz
 beschreibt, wie die Regel in ihrem *Kontext* bindet, und sagt über die Weite ihres Inneren nichts aus.
 
+**Juxtaposition ⇒ Atom** (ADR 0075). Das ist kein Sonderfall der `_rep`, sondern das allgemeine Gesetz für
+jeden **nebeneinandergestellten Operanden**: trennt kein Terminal ihn von dem, was folgt, verankert nichts
+einen Fold, und jeder Fold verschluckte den Nachbarn. Ein solcher Operand parst beim `tightest` ceiling. Es
+gilt für das slot-geführte `_rep`-Element ebenso wie für die Operanden eines Kern-Ops (`_add A B`), die
+Elemente eines `_pattern` und die Argumente eines `_rule` — **eine** Konstante für alle vier, keine
+Kern-eigene Zahl aus dem Präzedenz-Band eines Programms (ADR 0058).
+
+**Verschachtelung bleibt gratis.** Ein nud wird unabhängig von `min_prec` betreten, also ist nur die Weite
+*eines einzelnen* Operanden betroffen, nie die Schachtelbarkeit: `_store K _add A B` und `_len s + 1` parsen
+in jeder Variante korrekt, und reiner Kern-Code komponiert klammerfrei (`_append ARR _nth ARR CUR 0`). Was
+nicht ohne Klammern geht, ist ein Oberflächen-led-Operator in Operandenposition: `_append ARR ( ARR [ CUR ] ) 0`.
+
 ### 3.1 Grammatik als persistente, versionierte Map
 
 Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit

@@ -58,10 +58,11 @@ zwischen jeder Regel und ihrem Rumpf stehen.
 - **0072** — Kein Kern-Op schreibt implizit zurück; ein Effekt wird geschrieben · [sprint-decisions.md](sprint-decisions.md#0072--kein-kern-op-schreibt-implizit-zurück-ein-effekt-wird-geschrieben)
 - **0073** — Ein Makro liefert den Wert seiner letzten Unit · [sprint-decisions.md](sprint-decisions.md#0073--ein-makro-liefert-den-wert-seiner-letzten-unit)
 - **0074** — Inline und benannt sind dasselbe: die Meta-Ebene ist die Ausdrucks-Ebene · [sprint-decisions.md](sprint-decisions.md#0074--inline-und-benannt-sind-dasselbe-die-meta-ebene-ist-die-ausdrucks-ebene)
+- **0075** — Ein nebeneinandergestellter Operand ist ein Atom · [sprint-decisions.md](sprint-decisions.md#0075--ein-nebeneinandergestellter-operand-ist-ein-atom)
 
-`T-025`, das eine offene `decision`-Ticket des Sprints, ist bewusst *nicht* vorentschieden: die
+`T-025`, das eine offene `decision`-Ticket des Sprints, war bewusst *nicht* vorentschieden: die
 Operand-Präzedenz braucht eine Zahl und einen Satz, und die Projekt-Memory hält fest, dass genau
-dort die Parser-Bugs dieses Projekts landen.
+dort die Parser-Bugs dieses Projekts landen. Es ist im Sprint als ADR 0075 gefallen.
 
 ---
 

@@ -334,6 +334,38 @@ let t_type_guard () =
 let t_trailing_tokens () =
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
 
+(* --- the operand precedence (ADR 0075) ------------------------------------- *)
+
+(* [g_test] plus the tightest shape a program can install: ProScript's `[ ]` getter at 92, the
+   upper end of its band. Nothing above it exists to test against — that is the point of
+   [tightest] being [max_int] rather than a number picked from these tiers. *)
+let g_tight =
+  Grammar.install g_test
+    (mk ~prec:92 ~right:false ~role:Led ~head:"["
+       ~pattern:[ sl TNil "ARR"; PTerm "["; sl TNil "I"; PTerm "]" ])
+
+(* parse ONE operand off the front and report where it stopped — the juxtaposition case: what
+   follows is the next operand, not a continuation of this one *)
+let operand s =
+  let toks = Lex.tokenize s in
+  let st = { Parse.toks; pos = 0; g = g_tight; pending = [] } in
+  let n = Parse.parse st Grammar.tightest in
+  (node_str n, st.Parse.pos)
+
+let t_operand_prec () =
+  Alcotest.(check (pair string int)) "`_add A + B C` does not eat `A + B`" ("A", 1)
+    (operand "A + B C");
+  Alcotest.(check (pair string int)) "not even the tightest installable rule folds" ("A", 1)
+    (operand "A [ I ] 0");
+  (* the counterpart, and the reason one atom is affordable: nud entry ignores min_prec *)
+  Alcotest.(check (pair string int)) "a nud operand is entered whole" ("(( (+ A B))", 5)
+    (operand "( A + B ) C");
+  Alcotest.(check (pair string int)) "a prefix nud carries its own operand" ("(- 3)", 2)
+    (operand "- 3 4");
+  (* the same law, reached through the pattern side: `slot_prec ~atom:true` (ADR 0069) *)
+  Alcotest.(check int) "one law, one constant" Grammar.tightest
+    (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
+
 (* inline _macro/_pattern operand → NBuild node, wrapper tokens and all (ADR 0010) *)
 let t_inline_nud () =
   Alcotest.(check string) "inline _macro as an operand parses to an NBuild node"
@@ -408,6 +440,7 @@ let parse_suite =
   ; Alcotest.test_case "right associativity" `Quick t_right_assoc
   ; Alcotest.test_case "type guard" `Quick t_type_guard
   ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "operand precedence (ADR 0075)" `Quick t_operand_prec
   ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
   ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
   ; Alcotest.test_case "dispatch core" `Quick t_dispatch_core
