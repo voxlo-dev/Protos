@@ -66,7 +66,9 @@ other write so the name can never go stale.
   before unit *i+1*'s extent is computed (ADR 0033); macro-body parse *drains* the whole body at
   first activation, because that parse is cached in the macro value (§5.2).
 - **Depends on:** nothing (pure, grammar-independent).
-- **Notes:** newline-separated units at zero `_end` balance; fixed-arity core ops self-segment.
+- **Notes:** newline-separated units at zero `_end` balance — and, since ADR 0071, nothing else:
+  the arity table that used to cut a core-op unit short moved to `parse.ml`'s nud side, so a unit
+  boundary is purely lexical again.
   An `_end` at balance 0 is a `ParseError` **at that token** — letting the balance go negative
   would disable the end-of-line stop for the whole rest of the stream, so the unit would swallow
   every following line and the error would surface wherever that garbage unit failed instead.
@@ -101,17 +103,20 @@ other write so the name can never go stale.
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
   tree (spec §4); a match now yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
   `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
-- **Interface:** `parse(minPrec)`, per-unit dispatch (`UCore`/`UMeta`/`UExpr`, ADR 0011).
+- **Interface:** `parse(minPrec)`, per-unit dispatch (`UMeta`/`UExpr`, ADR 0011/0071).
   The nud for `_macro`/`_pattern` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) —
   built once and memoised on first `eval_node` reach, not at parse time. An `_binddefer` slot reuses
   exactly that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic
   inline `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator
-  change. A core operand may itself be an inline `_macro … _end` (`AMacro`, ADR 0029) — the loop
-  ops' body form, memoised the same way. `_word <token>` is an operand keyword (`AWord`) *and* a
+  change. A core operand may itself be an inline `_macro … _end` — the loop ops' body form, and since
+  ADR 0071 an ordinary `NBuild` like any other, memoised the same way. `_word <token>` is a
   built-in nud producing a string `NLit`, so a terminal reads the same in every position
   (ADR 0056/0059); built in rather than installed as a rule, because the bootstrap loader must be
-  able to name a path with no grammar loaded. Core instructions do **not** nest as operands —
-  the operand keywords are a closed category, pinned by `corpus/core-op-not-an-operand`. `PQuote` is the one pattern element the *match* turns
+  able to name a path with no grammar loaded. Core instructions **are** expressions (ADR 0071):
+  each is a built-in nud reading its fixed arity of operands at `Grammar.tightest` — exactly one
+  nud atom each (ADR 0075) — so they nest freely while a surface led operator in operand position
+  needs `( )`. `corpus/core-op-nests` and `corpus/operand-is-one-atom` pin both halves.
+  `PQuote` is the one pattern element the *match* turns
   into a value: it scans raw tokens to the closing delimiter, reassembles the source from their
   spans, strips at most one whitespace character per end and decodes UTF-8 into an
   `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is a literal.

@@ -19,7 +19,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 165 unit tests + a 55-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 166 unit tests + a 57-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -80,8 +80,11 @@ T-026 · T-007 · T-028).
 
 Abnahmesignal: `examples/brainfck.prs` läuft mit inline geschriebenen Regeln —
 `_rule 3 _pattern " + " _end { … }`, ohne die benannten Zwischenmakros. **Erwartet:** Prelude,
-alle Beispielprogramme, 165 Unit-Tests und 54 der 55 Corpus-Fälle werden neu geschrieben; pro
+alle Beispielprogramme, die Unit-Tests und fast der ganze Corpus werden neu geschrieben; pro
 Ticket blessen, nie gesammelt am Ende.
+
+Stand: `T-025` (ADR 0075) und `T-003` sind gebaut — ein Kern-Op ist ein Ausdrucksknoten, ein
+juxtaponierter Operand ist genau ein Nud-Atom. Der Write-Back lebt bis `T-027`.
 
 Der Vorgänger `pattern-slots` ist geschlossen und in `main` gemerged. Alles nicht Gezogene bleibt
 in `backlog/backlog.md` (14 Tickets).

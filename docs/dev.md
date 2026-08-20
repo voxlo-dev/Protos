@@ -109,11 +109,18 @@ Exit with Ctrl-D/Ctrl-Z.
 - Regenerate expected files after an intended semantics change: add `--bless` (then hand-review
   the diff before committing — the corpus is a hand-approved oracle, spec §9).
 - **Writing a core-only case** (no `+proscript`) means writing *core*, and core is not the
-  surface language: a unit headed by a core opcode is core-parsed, so its operands are flat
-  operands and not Pratt expressions (`_print 9 - 4` is a trailing-token ParseError, and
-  `_store N _add N 1` nests one core op inside another and is too). `KEY = …` exists before
-  ASSIGN_M only for a meta block (`M = _macro … _end`); anything else needs `_store`. Install
-  the rules the case is about and drive them from a bare unit.
+  surface language — but since ADR 0071 the difference is the missing *grammar*, not a second
+  parser. A core op is a nud, so it nests freely (`_store N _add N 1` is fine) and stands
+  wherever an expression may. What a core-only case still cannot use is anything a `_rule`
+  installs: `_print 9 - 4` is a trailing-token ParseError because `-` is a ProScript rule, not
+  because `_print`'s operand is special. Each operand is exactly one nud atom (ADR 0075), so a
+  surface operator in operand position needs `( )` — which is itself a rule, hence unavailable
+  here. `KEY = …` exists before ASSIGN_M only for a meta block (`M = _macro … _end`); anything
+  else needs `_store`. Install the rules the case is about and drive them from a bare unit.
+- **One unit per line.** A unit boundary is purely lexical (`_end`-balance 0 to end of line), so
+  a second op — or a trailing `/* … */`, which is a rule and not a lexeme — on the same line is
+  a trailing token. Inside a `{ }` block, where no newline can reach, the statement separator
+  `;` is the only way to get a second unit.
 - A case is a dir with `in.src`; expected `out.dict`/`out.trace`, or `out.error` (first token =
   error class) for negative cases; optional `args` (extra per-case flags) and a `+proscript`
   marker to opt into the bootstrap (the runner reads `examples/proscript.prs` — a wired path,

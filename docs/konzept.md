@@ -125,11 +125,15 @@ _read PRS _word examples/proscript.prs
 _exec PRS
 ```
 
-**Kernbefehle schachteln nicht.** `_exec _read PRS _word <pfad>` ist ein Fehler. Operandenschlüsselwörter —
-`_get`, `_int`, `_float`, `_bind`, `_word` — sind eine **geschlossene Kategorie**: Schlüsselwort plus genau
-ein Token, von der Segmentierung als `j + 2` verbucht. Allgemeine Schachtelung würde die Aritätsbuchhaltung
-rekursiv machen, also genau die Eigenschaft aufgeben, für die die feste Arität bezahlt wird — und sie spart
-nichts, weil das Ziel ohnehin explizit im ersten Operanden steht.
+**Kernbefehle schachteln** (ADR 0071, ersetzt das frühere Verbot). Ein Kern-Op ist ein **Nud im
+Pratt-Parser**, und ein Nud wird unabhängig von `min_prec` betreten — `_exec _read PRS _word <pfad>` ist
+damit eine gültige Zeile. Das alte Verbot ruhte darauf, dass die *Segmentierung* Aritäten zählte und
+Schachtelung sie rekursiv gemacht hätte; diese Buchhaltung gibt es nicht mehr, also fällt auch ihr Preis
+weg. `_get`, `_int`, `_float` sind keine „Operandenschlüsselwörter" mehr, sondern gewöhnliche unäre Ops.
+
+Was bleibt, ist die **Weite** eines einzelnen Operanden: er parst als genau ein Nud-Atom (§3,
+„Juxtaposition ⇒ Atom", ADR 0075). Kern-Code komponiert deshalb klammerfrei, ein Oberflächen-Operator in
+Operandenposition braucht `( )`.
 
 `_input` liefert einen String, keine Zahl; String→Zahl macht die Operandenform `_int`/`_float`, die dafür
 einen String-Fall hat. Damit kann `_input` nicht an „keine Zahl" scheitern — der Fehler steht dort, wo der
@@ -138,21 +142,30 @@ Nutzer die Konversion hinschreibt, und ist optional statt unausweichlich.
 Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` — der Rumpf wird also normalerweise
 direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über alle Iterationen.
 
-**Feste Arität** ist die Invariante für separatorfreie Segmentierung. Meta-Instruktionen variabler Länge
-(`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+**Feste Arität** sagt, wie viele Operanden der Nud liest — seit ADR 0071 nur noch das. Die Unit-Grenze
+weiß nichts mehr davon: sie läuft bis Zeilenende bei `_end`-Bilanz 0 (§3.1). Meta-Instruktionen variabler
+Länge (`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+Folge für die Schreibweise: **eine Unit pro Zeile** — was hinter einem vollständigen Kern-Ausdruck in
+derselben Zeile steht (ein zweiter Op, ein nachgestelltes `/* … */`), ist ein Trailing-Token. Der
+Statement-Trenner der Oberfläche trennt, wo kein Zeilenende hinkann.
 
 **Arithmetik hat keine Typdimension.** Die Ops promoten bei gemischt int/float. Float erzwingt der
-**Operand**: `_float` / `_int` sind Operandenformen wie `_get`, keine Opcodes und keine Units. `_div _float a b`
+**Operand**: `_float` / `_int` sind unäre Ops wie `_get`, die einen Wert koerzieren statt eine Zelle zu
+schreiben. `_div _float a b`
 zwingt die Division ins Float; die Koerzierung ist rein, das Zurückschreiben macht wie immer die umgebende
 Operation. `_int` trunkiert Richtung Null.
 
 Alle wertliefernden Ops (Arithmetik wie Sequenz) schreiben ihr Ergebnis in den **ersten Operanden** zurück und
-liefern es. Operanden komponieren nicht: ein Core-Op-Operand ist flach (Name, Deref oder Literal), kein
-Core-Op kann einen anderen enthalten. Komposition ist bewusst Aufgabe der Grammatik-Schicht (§9).
+liefern es. Operanden komponieren seit ADR 0071 (siehe oben) — mit einer Grenze, die der Write-Back zieht,
+solange es ihn gibt: ein geschachtelter Op darf in Wertposition stehen, nicht in der ersten,
+**Target**position, denn ein berechnetes Ergebnis benennt keine Zelle. `_add _mul N 3 2` ist ein RunError.
+Diese Grenze fällt mit dem Write-Back selbst.
 
-**`_get <key>` — Operandenform, kein Opcode:** in jeder Argumentposition verwendbar, zählt als *ein* Argument
-(Arität gewahrt). Als Store-Ziel ein Deref (`mem[X]` ist der Zielkey), in Wertposition zwei Derefs
-(`mem[mem[X]]`). Realisiert den `key`-Pointer-Typ (§2).
+**`_get <key>`** — unärer Op, in jeder Operandenposition verwendbar. Er liefert **einen** Deref: den Key
+`mem[X]`. Der zweite Deref in Wertposition ist keine Eigenschaft von `_get`, sondern die der Bind-Koerzierung
+(§6.2): `nil` derefiert einen Key einmal, `key` nimmt ihn wie er ist. Damit fallen Wert- und Targetposition
+aus derselben Regel, die auch jeden Slot bindet — der Grund, warum es keine zweite Operanden-Auflösung mehr
+gibt (ADR 0071). Realisiert den `key`-Pointer-Typ (§2).
 
 ### 1.5 Turing-Vollständigkeit
 
@@ -505,7 +518,7 @@ ausgeführte Makro-Definition dynamisch.
 ### 5.2 Rumpf-Parse: lazy, gecacht
 
 Der Rumpf wird bei der **ersten Aktivierung** mit der Capture-Version geparst (Unit-Segmentierung im Rumpf wie
-Top-Level: Arität für Core-Ops, `_end`-Bilanz, Zeilen). Cache-Key ist die **Wert-Identität des Makros** (nicht
+Top-Level: `_end`-Bilanz und Zeilen — seit ADR 0071 sonst nichts). Cache-Key ist die **Wert-Identität des Makros** (nicht
 der Name — Namen sind umbindbar) zusammen mit der Capture-Version; da die Version im Wert eingefroren ist,
 invalidiert der Cache **nie**. Jede weitere Aktivierung läuft auf dem gecachten Parse.
 
