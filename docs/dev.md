@@ -79,7 +79,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (142 cases) and the corpus gate (45 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (164 cases) and the corpus gate (54 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
   ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
@@ -108,6 +108,12 @@ Exit with Ctrl-D/Ctrl-Z.
 - Run: `dune exec bin/main.exe -- --corpus corpus`
 - Regenerate expected files after an intended semantics change: add `--bless` (then hand-review
   the diff before committing — the corpus is a hand-approved oracle, spec §9).
+- **Writing a core-only case** (no `+proscript`) means writing *core*, and core is not the
+  surface language: a unit headed by a core opcode is core-parsed, so its operands are flat
+  operands and not Pratt expressions (`_print 9 - 4` is a trailing-token ParseError, and
+  `_store N _add N 1` nests one core op inside another and is too). `KEY = …` exists before
+  ASSIGN_M only for a meta block (`M = _macro … _end`); anything else needs `_store`. Install
+  the rules the case is about and drive them from a bare unit.
 - A case is a dir with `in.src`; expected `out.dict`/`out.trace`, or `out.error` (first token =
   error class) for negative cases; optional `args` (extra per-case flags) and a `+proscript`
   marker to opt into the bootstrap (the runner reads `examples/proscript.prs` — a wired path,
