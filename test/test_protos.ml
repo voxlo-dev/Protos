@@ -643,6 +643,55 @@ let t_quote_slot_needs_no_declaration () =
         (s.dst = "NEVER_DECLARED" && s.typ = TSeq TChar)
   | _ -> Alcotest.fail "quote rule not installed"
 
+(* P4 (spec_follow-gate.md, T-022): `_rule <prec>` may take a bare `_opt`/`_rep`/`_quote` in
+   place of `_pattern … _end` — the wrapper carries no information when the whole pattern is one
+   element. A bare `_quote` is terminal-led by construction (its opener is the head) and installs
+   exactly like the same `_quote` written inside `_pattern … _end`. *)
+let t_bare_quote_rule_installs () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_rule 95 _quote _word \" _bind STR _word \" _end   NOOP_M");
+  match Grammar.find_nud !Grammar.current "\"" with
+  | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
+      Alcotest.(check bool) "bare _quote installs with a one-element pattern" true
+        (s.dst = "STR" && s.typ = TSeq TChar)
+  | _ -> Alcotest.fail "bare _quote rule not installed"
+
+(* Regression: `_pattern … _end` wrapping the same `_quote` still builds identically — the P4
+   sugar is an alternative, not a replacement. *)
+let t_wrapped_quote_rule_unaffected () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end   NOOP_M");
+  match Grammar.find_nud !Grammar.current "\"" with
+  | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
+      Alcotest.(check bool) "_pattern … _end wrapper is unaffected by the P4 sugar" true
+        (s.dst = "STR" && s.typ = TSeq TChar)
+  | _ -> Alcotest.fail "wrapped _quote rule not installed"
+
+(* A bare `_rep`/`_opt` has no head terminal — the nud table is keyed by head, so it stays a
+   BuildError. P4 only changes the message: it must name the actual reason (T-023), not the old
+   generic "need a leading terminal (nud) or slot+terminal (led)" catch-all. *)
+let t_bare_rep_rule_names_missing_head () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  let msg =
+    try ignore (eb "_rule 1 _rep _collect _binddefer LINE _end   NOOP_M"); "no error was raised"
+    with BuildError m -> m
+  in
+  Alcotest.(check bool) ("names the missing head terminal and T-023: " ^ msg) true
+    (contains_sub msg "T-023")
+
+let t_bare_opt_rule_names_missing_head () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  let msg =
+    try ignore (eb "_rule 1 _opt _bind A _end   NOOP_M"); "no error was raised"
+    with BuildError m -> m
+  in
+  Alcotest.(check bool) ("names the missing head terminal and T-023: " ^ msg) true
+    (contains_sub msg "T-023")
+
 (* ADR 0056: `_word` in VALUE position is a string, not a [Term] of its own. The pattern element
    is unaffected — it is read by the meta cursor, which never runs the grammar. *)
 let t_terminal_is_a_string () =
@@ -676,6 +725,13 @@ let build_suite =
       t_rep_without_collect_slot_is_build_error
   ; Alcotest.test_case "_type is no longer a meta head" `Quick t_type_no_longer_a_meta_head
   ; Alcotest.test_case "_quote slot needs no declaration" `Quick t_quote_slot_needs_no_declaration
+  ; Alcotest.test_case "bare _quote rule installs (P4)" `Quick t_bare_quote_rule_installs
+  ; Alcotest.test_case "_pattern-wrapped _quote rule unaffected by P4" `Quick
+      t_wrapped_quote_rule_unaffected
+  ; Alcotest.test_case "bare _rep rule names the missing head (T-023)" `Quick
+      t_bare_rep_rule_names_missing_head
+  ; Alcotest.test_case "bare _opt rule names the missing head (T-023)" `Quick
+      t_bare_opt_rule_names_missing_head
   ]
 
 (* --- frame: stack, depth limit ---------------------------------------------- *)
@@ -1697,12 +1753,27 @@ let t_quote_not_inside_rep () =
 let t_quote_unterminated () =
   expect_parse (fun () -> run_quote "\" a b")
 
+(* P4's bare-`_quote` sugar end to end: a rule installed with no `_pattern … _end` wrapper
+   actually matches and binds, not merely installs. *)
+let t_bare_quote_rule_matches () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 95 _quote _word \" _bind STR _word \" _end   NOOP_M"
+    ; "\" hi \""
+    ; "" ]));
+  match memv "STR" with
+  | VSeq (TChar, s) -> Alcotest.(check string) "bare _quote rule captured the text" "hi" (string_of_seq s)
+  | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
+
 let quote_suite =
   [ Alcotest.test_case "content rule: at most one edge space" `Quick t_quote_whitespace
   ; Alcotest.test_case "raw text beats the parsed number" `Quick t_quote_raw_number
   ; Alcotest.test_case "non-ASCII survives" `Quick t_quote_non_ascii
   ; Alcotest.test_case "_quote inside _rep is a BuildError" `Quick t_quote_not_inside_rep
   ; Alcotest.test_case "missing closing delimiter is a ParseError" `Quick t_quote_unterminated
+  ; Alcotest.test_case "bare _quote rule (P4) matches end to end" `Quick t_bare_quote_rule_matches
   ]
 
 (* --- the real ProScript: string literals and `/* … */` are RULES -------------

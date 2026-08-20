@@ -149,6 +149,34 @@ and read_quote st =
   expect st "_end";
   PQuote (opening, { typ = TSeq TChar; dst = key; collect = false; defer = false }, closing)
 
+(* Read one `_quote`/`_opt`/`_rep` sub-pattern element (each consumes its own `_end`). Shared by
+   [read_pelems]'s loop and by [install_rule]'s P4 sugar (`_rule <prec> _opt/_rep/_quote … _end`,
+   spec_follow-gate.md) — one reader, two call sites. [top] and [in_rep] carry the same meaning
+   they have in [read_pelems]. *)
+and read_subpattern st ~in_rep ~top =
+  match bpeek st with
+  | Some (TWord "_quote") ->
+      (* v1: no nesting — walk_opt expects a PTerm-led sub-pattern and walk_rep a flat body *)
+      if not top then raise (BuildError "_quote inside _opt/_rep is out of scope");
+      read_quote st
+  | Some (TWord "_opt") ->
+      badv st;
+      let sub = read_pelems st ~in_rep:false ~top:false in
+      (* inside _rep an _opt may only gate terminals (e.g. an optional separator), else its
+         slot bindings would break walk_rep's flat one-value-per-iteration contract *)
+      if in_rep && pattern_has_slot sub then
+        raise (BuildError "_opt inside _rep may only contain terminals (no slots)");
+      POpt sub
+  | Some (TWord "_rep") ->
+      badv st;
+      if in_rep then raise (BuildError "nested _rep is out of scope");
+      let sub = read_pelems st ~in_rep:true ~top:false in
+      (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress *)
+      if not (List.exists (function PSlot _ -> true | _ -> false) sub) then
+        raise (BuildError "_rep body must contain at least one _collect slot");
+      PRep sub
+  | _ -> raise (BuildError "expected _quote, _opt or _rep")
+
 (* Read a pelem sequence up to its `_end`. `_opt`/`_rep` are `_end`-closed sub-patterns, read by
    recursion (each consumes its own `_end`), analogous to `_pattern … _end` — keeping `[`/`]`
    free as surface terminals. Gating (§ spec, LL(1)): `_opt`'s FOLLOW is checked separately by
@@ -186,26 +214,8 @@ and read_pelems st ~in_rep ~top =
         in
         let sort = read_collect () in
         pels := PSlot (mk_slot ~collect:true sort (read_name st)) :: !pels
-    | Some (TWord "_quote") ->
-        (* v1: no nesting — walk_opt expects a PTerm-led sub-pattern and walk_rep a flat body *)
-        if not top then raise (BuildError "_quote inside _opt/_rep is out of scope");
-        pels := read_quote st :: !pels
-    | Some (TWord "_opt") ->
-        badv st;
-        let sub = read_pelems st ~in_rep:false ~top:false in
-        (* inside _rep an _opt may only gate terminals (e.g. an optional separator), else its
-           slot bindings would break walk_rep's flat one-value-per-iteration contract *)
-        if in_rep && pattern_has_slot sub then
-          raise (BuildError "_opt inside _rep may only contain terminals (no slots)");
-        pels := POpt sub :: !pels
-    | Some (TWord "_rep") ->
-        badv st;
-        if in_rep then raise (BuildError "nested _rep is out of scope");
-        let sub = read_pelems st ~in_rep:true ~top:false in
-        (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress *)
-        if not (List.exists (function PSlot _ -> true | _ -> false) sub) then
-          raise (BuildError "_rep body must contain at least one _collect slot");
-        pels := PRep sub :: !pels
+    | Some (TWord ("_quote" | "_opt" | "_rep")) ->
+        pels := read_subpattern st ~in_rep ~top :: !pels
     | Some _ -> raise (BuildError "unexpected token in _pattern")
     | None -> raise (BuildError "unterminated _pattern/_opt/_rep (missing _end)")
   done;
@@ -260,7 +270,15 @@ and install_rule st ~right =
     skip_nl st;
     match bpeek st with
     | Some (TWord "_pattern") -> build_pattern st
-    | _ -> raise (BuildError "_rule expects a _pattern")
+    (* P4 sugar (spec_follow-gate.md, T-022): a rule's whole pattern may itself be one bare
+       `_opt`/`_rep`/`_quote` — the `_pattern … _end` wrapper carries no information when there
+       is exactly one top-level element, so skip it and read that element directly. *)
+    | Some (TWord ("_opt" | "_rep" | "_quote")) ->
+        let pels = [ read_subpattern st ~in_rep:false ~top:true ] in
+        check_follow ~outer:None pels;
+        check_dst_sorts pels;
+        pels
+    | _ -> raise (BuildError "_rule expects a _pattern, _opt, _rep or _quote")
   in
   let macro_val = build st in
   (match macro_val with Macro _ -> () | _ -> raise (BuildError "_rule argument is not a macro"));
@@ -276,6 +294,13 @@ and install_rule st ~right =
            so its token extent is unrecoverable — it cannot be deferred *)
         if s.defer then raise (BuildError "a led rule's leading slot cannot be _binddefer");
         (Led, t)
+    (* the nud table is a StrMap keyed by head terminal; a _rep/_opt-led pattern offers none to
+       key on — "this rule matches the whole unit" needs a dispatch mode beside Nud/Led, which
+       T-023 has open. Not fixed here. *)
+    | (PRep _ | POpt _) :: _ ->
+        raise
+          (BuildError
+             "a _rep/_opt-led rule has no head terminal to key the nud table on (see T-023)")
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
   Grammar.current :=

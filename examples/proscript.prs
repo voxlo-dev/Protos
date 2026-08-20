@@ -1,4 +1,4 @@
-_rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
+_rule 95 _quote _word /* _bind CMT _word */ _end   _macro _end
 /* ^^^ Kommentar-Regel */
 /* ============================================================ */
 /* ProScript v4                                                 */

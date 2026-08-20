@@ -39,7 +39,7 @@ PRE_DEC_M : macro#21 cap=v19
 PRE_INC_M : macro#20 cap=v19
 PRINT : string = Hello, World!
 PRINT_M : macro#8 cap=v7
-PRS : string = _rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
+PRS : string = _rule 95 _quote _word /* _bind CMT _word */ _end   _macro _end
 /* ^^^ Kommentar-Regel */
 /* ============================================================ */
 /* ProScript v4                                                 */
