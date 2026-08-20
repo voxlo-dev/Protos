@@ -74,48 +74,16 @@ let as_text value =
 
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
-(* value position: name → mem[k]; _get k → two derefs mem[mem[k]]; literal → itself;
-   inline _macro → built once and memoised, so a loop body keeps one identity (ADR 0010). *)
-let rec arg_value = function
-  | ALit n -> Val n
-  | AName k -> deref1 k
-  | ADeref k -> (
-      match deref1 k with
-      | Key k2 -> deref1 k2
-      | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
-  | AWord w -> seq_of_string w
-  | AMacro (_, _, { contents = Some v }) -> v
-  | AMacro (toks, cap, memo) -> let v = Build.build_one ~cap toks in memo := Some v; v
-  (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
-  | ACast (cast, a) -> (
-      match cast, arg_value a with
-      | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
-      | ToFloat, (Val (Flt _) as v) -> v
-      | ToInt, (Val (Int _) as v) -> v
-      | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
-      | ToInt, VSeq (TChar, s) ->
-          let text = String.trim (string_of_seq s) in
-          (try Val (Int (int_of_string text))
-           with Failure _ -> raise (RunError (Printf.sprintf "_int: %S is not a number" text)))
-      | ToFloat, VSeq (TChar, s) ->
-          let text = String.trim (string_of_seq s) in
-          (try Val (Flt (float_of_string text))
-           with Failure _ -> raise (RunError (Printf.sprintf "_float: %S is not a number" text)))
-      | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
+(* Since T-003 there is no second operand language: an operand IS a node, and the two positions
+   are the two [coerce] targets a slot bind already uses (ADR 0065/0071). Value position is
+   [coerce TNil] — one deref on a key atom; target position is [coerce TKey]. Both live below,
+   next to their callers, because [value_of] needs [eval_node] and lands in the [let rec] chain.
 
-(* store target: name → k; _get k → the key held in k (one indirection) *)
-let rec arg_target = function
-  | AName k -> k
-  | ADeref k -> (
-      match deref1 k with
-      | Key k2 -> k2
-      | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
-  | ALit _ -> raise (RunError "a store target cannot be a literal")
-  | AWord _ -> raise (RunError "a store target cannot be a _word literal")
-  | AMacro _ -> raise (RunError "a store target cannot be an inline macro")
-  (* transparent: `_float A` names the same cell, it only reads it differently. Arithmetic
-     writes into its first operand (§6.1), so `_div _float A 2` lands in A like `_divf` did. *)
-  | ACast (_, a) -> arg_target a
+   [target_of] is the one thing that does NOT fall out of [coerce]: a cast is TRANSPARENT as a
+   target (`_div _float A 2` writes into A, ADR 0042), but evaluating it yields a number, and
+   [coerce TKey] on a number can only fail. So the target is read STRUCTURALLY, off the node,
+   before any evaluation. It dies with the write-back itself (T-027) — without it there is no
+   target left to determine. *)
 
 let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-value")
 
@@ -139,35 +107,6 @@ let as_index = function
 let in_range s i =
   if i < 0 || i >= s.len then
     raise (RunError (Printf.sprintf "sequence index %d out of range (length %d)" i s.len))
-
-(* All four write their result into the first operand's target and return it, exactly like
-   arithmetic (§6.1) — `_nth ACC OP` is the same ACC/OP idiom the prelude's operator macros use.
-   Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq, so any other key holding the
-   old one is untouched; the persistent map makes that free. *)
-let seq_op op args =
-  let result a v = store (arg_target a) v; v in
-  match op, args with
-  | Len, [ a ] ->
-      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
-      let n = match arg_value a with VSeq (_, s) -> s.len | _ -> 1 in
-      result a (Val (Int n))
-  | Nth, [ a; b ] ->
-      let _, s = as_seq (arg_value a) in
-      let i = as_index (arg_value b) in
-      in_range s i;
-      result a (IntMap.find i s.elems)
-  | Setnth, [ a; b; c ] ->
-      let et, s = as_seq (arg_value a) in
-      let i = as_index (arg_value b) in
-      in_range s i;
-      result a (VSeq (et, { s with elems = IntMap.add i (coerce et (arg_value c)) s.elems }))
-  | Append, [ a; b ] ->
-      let et, s = as_seq (arg_value a) in
-      result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (arg_value b)) s.elems }))
-  | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
-  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
-    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof), _ ->
-      raise (RunError "not a sequence opcode")
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
 
@@ -197,16 +136,8 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof -> raise (RunError "not an arithmetic opcode")
-
-(* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
-let arith op args =
-  match args with
-  | [ a; b ] ->
-      let r = apply_arith op (as_num (arg_value a)) (as_num (arg_value b)) in
-      store (arg_target a) (Val r);
-      Val r
-  | _ -> raise (RunError "an arithmetic op takes exactly two operands")
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ ->
+      raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
 
@@ -242,6 +173,7 @@ let ensure_body macro =
 exception Located of exn
 
 let rec eval_node = function
+  | NCore (op, args) -> eval_core op args
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
   | NBuild (_, _, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
@@ -295,6 +227,62 @@ let rec eval_node = function
         (List.rev !collect_order);
       activate_value r.macro
 
+and value_of n = coerce TNil (eval_node n)
+
+(* store target, read off the NODE (see the section note above): a bare key names itself,
+   `_get X` names the key held in X, and a cast is transparent — it renames nothing, it only
+   reads the cell differently. Re-evaluating the inner node here is harmless: both forms that
+   reach it are side-effect-free. *)
+and target_of = function
+  | NKey k -> k
+  | NCore (Get, [ n ]) -> (
+      match value_of n with
+      | Key k -> k
+      | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+  | NCore (Cast _, [ n ]) -> target_of n
+  | NCore _ -> raise (RunError "a store target cannot be a core-op result")
+  | NLit _ -> raise (RunError "a store target cannot be a literal")
+  | NRule _ -> raise (RunError "a store target cannot be a rule expression")
+  | NBuild _ -> raise (RunError "a store target cannot be an inline macro")
+
+(* All four write their result into the first operand's target and return it, exactly like
+   arithmetic (§6.1) — `_nth ACC OP` is the same ACC/OP idiom the prelude's operator macros use.
+   Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq, so any other key holding the
+   old one is untouched; the persistent map makes that free. *)
+and seq_op op args =
+  let result a v = store (target_of a) v; v in
+  match op, args with
+  | Len, [ a ] ->
+      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
+      let n = match value_of a with VSeq (_, s) -> s.len | _ -> 1 in
+      result a (Val (Int n))
+  | Nth, [ a; b ] ->
+      let _, s = as_seq (value_of a) in
+      let i = as_index (value_of b) in
+      in_range s i;
+      result a (IntMap.find i s.elems)
+  | Setnth, [ a; b; c ] ->
+      let et, s = as_seq (value_of a) in
+      let i = as_index (value_of b) in
+      in_range s i;
+      result a (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }))
+  | Append, [ a; b ] ->
+      let et, s = as_seq (value_of a) in
+      result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems }))
+  | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
+  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _), _ ->
+      raise (RunError "not a sequence opcode")
+
+(* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
+and arith op args =
+  match args with
+  | [ a; b ] ->
+      let r = apply_arith op (as_num (value_of a)) (as_num (value_of b)) in
+      store (target_of a) (Val r);
+      Val r
+  | _ -> raise (RunError "an arithmetic op takes exactly two operands")
+
 and activate_value = function
   | Macro m -> activate m
   | _ -> raise (RunError "attempt to activate a non-macro rule value")
@@ -322,7 +310,6 @@ and run f =
 
 and eval_unit = function
   | UMeta toks -> Build.eval_build toks
-  | UCore c -> eval_core c
   | UExpr (NKey k) -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
   | UExpr node -> eval_node node
 
@@ -332,7 +319,7 @@ and eval_unit = function
    The instruction itself yields Nil. *)
 and do_while cond args =
   let test k =
-    match arg_value k with
+    match value_of k with
     | Val n -> cond n
     | _ -> raise (RunError "a loop condition must be a numeric key")
   in
@@ -358,33 +345,33 @@ and write_file path s =
     Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
   with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
 
-and eval_core c =
-  match c.op with
-  | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
-  | Delete -> (match c.args with [ t ] -> let k = arg_target t in Hashtbl.remove mem k; Hashtbl.remove Build.origin k; Nil | _ -> raise (RunError "_del needs a target"))
-  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
-  | Len | Nth | Setnth | Append -> seq_op c.op c.args
+and eval_core op args =
+  match op with
+  | Store -> (match args with [ t; v ] -> store (target_of t) (value_of v); Nil | _ -> raise (RunError "_store needs a target and a value"))
+  | Delete -> (match args with [ t ] -> let k = target_of t in Hashtbl.remove mem k; Hashtbl.remove Build.origin k; Nil | _ -> raise (RunError "_del needs a target"))
+  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith op args
+  | Len | Nth | Setnth | Append -> seq_op op args
   | Typeof -> (
-      match c.args with
-      | [ t; v ] -> let r = Val (Int (type_id (arg_value v))) in store (arg_target t) r; r
+      match args with
+      | [ t; v ] -> let r = Val (Int (type_id (value_of v))) in store (target_of t) r; r
       | _ -> raise (RunError "_typeof needs a target and a value"))
-  | Whilenz -> do_while num_is_nonzero c.args
-  | Whilelz -> do_while num_is_neg c.args
-  | Exec -> exec c.args
-  | Print -> (match c.args with [ v ] -> printed := arg_value v :: !printed; Nil | _ -> raise (RunError "_print takes one operand"))
+  | Whilenz -> do_while num_is_nonzero args
+  | Whilelz -> do_while num_is_neg args
+  | Exec -> exec args
+  | Print -> (match args with [ v ] -> printed := value_of v :: !printed; Nil | _ -> raise (RunError "_print takes one operand"))
   | Input -> (
-      match c.args with
+      match args with
       | [ t ] ->
           let line = try input_line stdin with End_of_file -> raise (RunError "_input: no input") in
           let v = seq_of_string line in
-          store (arg_target t) v; v
+          store (target_of t) v; v
       | _ -> raise (RunError "_input takes one operand"))
   | Read -> (
-      match c.args with
+      match args with
       | [ t; p ] ->
-          let path = as_text (arg_value p) in
+          let path = as_text (value_of p) in
           let v = seq_of_string (read_file path) in
-          let k = arg_target t in
+          let k = target_of t in
           store k v;
           (* remember where it came from, so `_exec k` can name the stream after the FILE rather
              than after the key holding its text (ADR 0061). [store] cleared any older entry. *)
@@ -392,11 +379,40 @@ and eval_core c =
           v
       | _ -> raise (RunError "_read needs a target and a path"))
   | Write -> (
-      match c.args with
+      match args with
       | [ v; p ] ->
-          let content = as_text (arg_value v) and path = as_text (arg_value p) in
+          let content = as_text (value_of v) and path = as_text (value_of p) in
           write_file path content; Nil
       | _ -> raise (RunError "_write needs a value and a path"))
+  (* `_get X` yields the KEY held in X — one indirection, not two. The second one is [coerce]'s
+     job and happens only in value position, which is exactly what makes [arg_value]/[arg_target]
+     unnecessary (ADR 0071). *)
+  | Get -> (
+      match args with
+      | [ n ] -> (
+          match value_of n with
+          | Key _ as k -> k
+          | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+      | _ -> raise (RunError "_get takes one operand"))
+  (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
+  | Cast cast -> (
+      match args with
+      | [ n ] -> (
+          match cast, value_of n with
+          | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
+          | ToFloat, (Val (Flt _) as v) -> v
+          | ToInt, (Val (Int _) as v) -> v
+          | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
+          | ToInt, VSeq (TChar, sq) ->
+              let text = String.trim (string_of_seq sq) in
+              (try Val (Int (int_of_string text))
+               with Failure _ -> raise (RunError (Printf.sprintf "_int: %S is not a number" text)))
+          | ToFloat, VSeq (TChar, sq) ->
+              let text = String.trim (string_of_seq sq) in
+              (try Val (Flt (float_of_string text))
+               with Failure _ -> raise (RunError (Printf.sprintf "_float: %S is not a number" text)))
+          | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
+      | _ -> raise (RunError "_float/_int takes one operand"))
 
 (* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
    Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can
@@ -417,23 +433,31 @@ and stream_name k =
 
 and exec args =
   match args with
-  | [ AName k ] -> (
-      match deref1 k with
+  | [ n ] -> (
+      (* the key an imported stream should be NAMED after, when the operand shape names one at
+         all (ADR 0061). Both shapes re-evaluate below; both are side-effect-free. *)
+      let named =
+        match n with
+        | NKey k -> Some k
+        | NCore (Get, [ i ]) -> (
+            match value_of i with
+            | Key k -> Some k
+            | _ -> raise (RunError "_exec _get: not a key"))
+        | NCore _ | NLit _ | NRule _ | NBuild _ -> None
+      in
+      match value_of n with
       | Macro m -> activate m
       | Nil -> Nil
-      | VSeq (TChar, _) as v -> exec_text (stream_name k) v
-      | _ -> raise (RunError (Printf.sprintf "%s: _exec on a non-macro" k)))
-  | [ ADeref k ] -> (
-      match deref1 k with
-      | Key k2 -> (
-          match deref1 k2 with
-          | Macro m -> activate m
-          | Nil -> Nil
-          | VSeq (TChar, _) as v -> exec_text (stream_name k2) v
-          | _ -> raise (RunError "_exec _get: not a macro"))
-      | _ -> raise (RunError (Printf.sprintf "_exec _get %s: not a key" k)))
-  | [ AMacro _ as a ] -> (match arg_value a with Macro m -> activate m | _ -> raise (RunError "inline operand is not a macro"))
-  | [ ALit _ ] -> raise (RunError "_exec on a literal")
+      | VSeq (TChar, _) as v -> (
+          match named with
+          | Some k -> exec_text (stream_name k) v
+          | None -> exec_text "<_exec>" v)
+      | Val _ | Key _ | Pat _ | NT _ | VSeq _ ->
+          raise
+            (RunError
+               (match named with
+                | Some k -> Printf.sprintf "%s: _exec on a non-macro" k
+                | None -> "_exec on a non-macro")))
   | _ -> raise (RunError "_exec takes one operand")
 
 (* --- top-level driver: frame 0, parse-then-eval per unit (§6.3, §6.6) ------- *)

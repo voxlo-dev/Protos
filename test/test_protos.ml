@@ -95,10 +95,16 @@ let t_get_is_one_arg () =
   Alcotest.(check (list string)) "_get X counts as one arg"
     [ "_store"; "_get"; "VAR"; "VAL" ] (toks_str u.(0))
 
+(* A `_macro` block operand keeps the whole unit together across lines: [consume_to_eol] retains
+   TNL while the `_end` balance is > 0, and that is all it takes — no arity knowledge (B4). *)
 let t_macro_block_arg () =
-  let u = units_of "_store ASSIGN_M _macro _store _get VAR VAL VAL _end" in
+  let u = units_of "_store ASSIGN_M _macro
+_store _get VAR VAL
+VAL
+_end" in
   Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check int) "spans the whole _macro block" 9 (Array.length u.(0))
+  Alcotest.(check int) "spans the whole multi-line _macro block, TNL included" 12
+    (Array.length u.(0))
 
 let t_expr_to_eol () =
   let u = units_of "ACC = false" in
@@ -119,9 +125,13 @@ let t_expr_rule_one_unit () =
   Alcotest.(check int) "including its balanced _pattern block and trailing macro name" 11
     (Array.length u.(0))
 
-let t_two_core_units_one_line () =
+(* B4 (ADR 0071): a unit boundary knows nothing about arities any more, so two core ops on one
+   line are ONE unit — and a ParseError, because the second one is a trailing token. The
+   statement separator `:` is what separates them now. *)
+let t_two_core_ops_one_line () =
   let u = units_of "_add ACC OP _sub ACC OP" in
-  Alcotest.(check int) "two core units on one line" 2 (Array.length u)
+  Alcotest.(check int) "one unit, to end of line" 1 (Array.length u);
+  expect_parse (fun () -> Parse.parse_unit Grammar.empty u.(0))
 
 (* _whilenot0/_whileneg are arity-2 like the branches they replaced (decisions 0024-0027); their
    second operand is usually an inline `_macro … _end`, which segmentation must skip as a
@@ -146,12 +156,11 @@ let t_digit_in_a_core_name () =
 
 (* The old names are gone, not aliased: nothing answers to them any more. *)
 let t_old_names_are_not_core_ops () =
+  (* the arity table lives in [Parse] since T-003 — it says how many operands a nud reads, and
+     no longer where a unit ends *)
   List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " has no arity") true (Lex.core_arity w = None))
-    [ "_delete"; "_whilenz"; "_whilelz" ];
-  List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " is not an operand keyword") false (Lex.is_operand_kw w))
-    [ "_nt"; "_t" ]
+    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_arity w = None))
+    [ "_delete"; "_whilenz"; "_whilelz"; "_nt"; "_t" ]
 
 (* A stray `_end` is reported at itself. Before, it drove the balance negative, which silenced
    the end-of-line stop for the rest of the stream: the unit swallowed every following line and
@@ -183,7 +192,7 @@ let lex_suite =
   ; Alcotest.test_case "expr to EOL" `Quick t_expr_to_eol
   ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
-  ; Alcotest.test_case "two core units one line" `Quick t_two_core_units_one_line
+  ; Alcotest.test_case "two core ops on one line are one unit" `Quick t_two_core_ops_one_line
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (inline macro block)" `Quick t_loop_core_arity
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (key operand)" `Quick t_loop_key_operand
   ]
@@ -284,7 +293,21 @@ let g_test =
     ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TKey "VAR"; PTerm "="; sl TNil "VAL" ]
     ]
 
+let op_str = function
+  | Store -> "_store" | Delete -> "_del" | Add -> "_add"
+  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | Read -> "_read" | Write -> "_write"
+  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
+  | Typeof -> "_typeof"
+  | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
+
 let rec node_str = function
+  | NCore (op, args) ->
+      "(" ^ op_str op
+      ^ (match args with [] -> "" | _ -> " " ^ String.concat " " (List.map node_str args))
+      ^ ")"
   | NLit (Val (Int i)) -> string_of_int i
   | NLit (Val (Flt f)) -> Printf.sprintf "%g" f
   | NLit _ -> "lit?"
@@ -382,39 +405,32 @@ let t_inline_guard () =
   expect_parse (fun () -> Parse.parse_expr g_key (Lex.tokenize "@ _macro _end"))
 
 (* dispatch *)
-let op_str = function
-  | Store -> "_store" | Delete -> "_del" | Add -> "_add"
-  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
-  | Read -> "_read" | Write -> "_write"
-  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
-  | Typeof -> "_typeof"
-
-let rec arg_str = function
-  | AName k -> k
-  | ADeref k -> "*" ^ k
-  | ALit (Int i) -> string_of_int i
-  | ALit (Flt f) -> Printf.sprintf "%g" f
-  | AWord w -> "w(" ^ w ^ ")"
-  | AMacro (toks, _, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
-  | ACast (ToFloat, a) -> "f(" ^ arg_str a ^ ")"
-  | ACast (ToInt, a) -> "i(" ^ arg_str a ^ ")"
-
 let ustr = function
-  | UCore { op; args } -> "core:" ^ op_str op ^ ":" ^ String.concat "," (List.map arg_str args)
   | UMeta _ -> "meta"
   | UExpr _ -> "expr"
 
 let du s = ustr (Parse.parse_unit g_test (Lex.tokenize s))
 
+(* the parsed SHAPE of a unit, for the core-op cases where "expr" says too little *)
+let dn s =
+  match Parse.parse_unit g_test (Lex.tokenize s) with
+  | UExpr n -> node_str n
+  | UMeta _ -> "meta"
+
+(* A core op is an expression now (ADR 0071): the unit dispatch says "expr", and the shape lives
+   in the node tree — `_get`/`_float`/`_int` among the operands as ordinary unary ops. *)
 let t_dispatch_core () =
-  Alcotest.(check string) "store simple" "core:_store:ACC,0" (du "_store ACC 0");
-  Alcotest.(check string) "store through _get" "core:_store:*VAR,VAL" (du "_store _get VAR VAL");
-  Alcotest.(check string) "loop, key operand" "core:_whilenot0:ACC,LOOP_M" (du "_whilenot0 ACC LOOP_M");
-  Alcotest.(check string) "loop, inline macro operand" "core:_whileneg:ACC,<macro:_macro _sub ACC 1 _end>"
-    (du "_whileneg ACC _macro _sub ACC 1 _end");
-  Alcotest.(check string) "exec" "core:_exec:ISZERO_M" (du "_exec ISZERO_M")
+  Alcotest.(check string) "a core op dispatches as an expression" "expr" (du "_store ACC 0");
+  Alcotest.(check string) "store simple" "(_store ACC 0)" (dn "_store ACC 0");
+  Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (dn "_store _get VAR VAL");
+  Alcotest.(check string) "operand cast" "(_div (_float A) 2)" (dn "_div _float A 2");
+  Alcotest.(check string) "loop, key operand" "(_whilenot0 ACC LOOP_M)" (dn "_whilenot0 ACC LOOP_M");
+  Alcotest.(check string) "loop, inline macro operand" "(_whileneg ACC <_macro>)"
+    (dn "_whileneg ACC _macro _sub ACC 1 _end");
+  Alcotest.(check string) "exec" "(_exec ISZERO_M)" (dn "_exec ISZERO_M");
+  (* nesting is free — a nud is entered regardless of min_prec (ADR 0075) *)
+  Alcotest.(check string) "a core op nests without brackets" "(_store K (_add A B))"
+    (dn "_store K _add A B")
 
 let t_dispatch_meta () =
   Alcotest.(check string) "meta head" "meta" (du "_macro _add ACC OP _end");
@@ -822,7 +838,10 @@ let mini_prelude =
   String.concat "\n"
     [ "ADD_M = _macro _add ACC OP _end"
     ; "MUL_M = _macro _mul ACC OP _end"
-    ; "ASSIGN_M = _macro _store _get VAR VAL VAL _end"
+    ; "ASSIGN_M = _macro
+_store _get VAR VAL
+VAL
+_end"
     ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
     ; "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
     ; "_rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
@@ -1242,7 +1261,11 @@ let t_whilelz_boundaries () =
     ; "_store PP 5"; "_store PHITS 0"
     ; "_whileneg PP _macro _store PHITS 1 _end"
     ; "_store NP 0"; "_sub NP 3"; "_store NHITS 0"
-    ; "_whileneg NP _macro _add NP 1 _add NHITS 1 _end"; "" ]);
+      (* two core ops need two units since B4 — a unit boundary knows no arities any more *)
+    ; "_whileneg NP _macro
+_add NP 1
+_add NHITS 1
+_end"; "" ]);
   Alcotest.(check string) "k = 0 does not trigger _whileneg" "int:0" (val_str (memv "ZHITS"));
   Alcotest.(check string) "k > 0 does not trigger _whileneg" "int:0" (val_str (memv "PHITS"));
   Alcotest.(check string) "k < 0 triggers _whileneg, once per unit toward 0" "int:3" (val_str (memv "NHITS"))
@@ -1252,18 +1275,18 @@ let t_loop_condition_not_numeric () =
       run_src (String.concat "\n"
         [ "_store K NIL"; "_whilenot0 K _macro _end"; "" ]))
 
-(* Same identity check as [t_inline_build_once], but for an AMacro loop-body operand: the
-   inline `_macro … _end` second operand of a loop op is built once (memoised) and reactivated,
-   not rebuilt, across iterations (ADR 0010). *)
+(* Same identity check as [t_inline_build_once], but for a loop-body operand: the inline
+   `_macro … _end` second operand of a loop op is built once (memoised) and reactivated, not
+   rebuilt, across iterations (ADR 0010). Since T-003 that operand is an ordinary [NBuild] — the
+   memoisation is the same machinery expression position always used, not a second one. *)
 let t_loop_body_build_once () =
   match Parse.parse_unit Grammar.empty (Lex.tokenize "_whilenot0 K _macro _end") with
-  | UCore { args = [ _; (AMacro _ as m) ]; _ } ->
+  | UExpr (NCore (Whilenz, [ _; (NBuild _ as m) ])) ->
       let idof = function Macro mm -> mm.id | _ -> -1 in
-      let id1 = idof (Eval.arg_value m) in
-      let id2 = idof (Eval.arg_value m) in
-      Alcotest.(check int) "same AMacro loop-body operand ⇒ same identity across reactivations"
-        id1 id2
-  | _ -> Alcotest.fail "expected a UCore _whilenot0 with an inline macro operand"
+      let id1 = idof (Eval.value_of m) in
+      let id2 = idof (Eval.value_of m) in
+      Alcotest.(check int) "same loop-body operand ⇒ same identity across reactivations" id1 id2
+  | _ -> Alcotest.fail "expected a _whilenot0 expression with an inline macro operand"
 
 (* The REPL foundation: drive_frame0 evaluates a batch against persisting state and returns the
    result register; a later batch (no Eval.reset) sees the earlier dict. *)
@@ -1510,7 +1533,10 @@ let t_defer_explicit_macro_passthrough () =
    parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
 let inline_prelude =
   String.concat "\n"
-    [ "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
+    [ "_store ASSIGN_M _macro
+_store _get VAR VAL
+VAL
+_end"
     ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
     ; ""
     ]
@@ -2080,7 +2106,7 @@ let eval_suite =
   ; Alcotest.test_case "nested loops: inner does not end outer" `Quick t_nested_loops_independent
   ; Alcotest.test_case "_whileneg: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
   ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
-  ; Alcotest.test_case "loop-body AMacro operand is build-once" `Quick t_loop_body_build_once
+  ; Alcotest.test_case "loop-body macro operand is build-once" `Quick t_loop_body_build_once
   ]
 
 (* --- oracle: dict / trace / parse dumps (§8) ------------------------------- *)

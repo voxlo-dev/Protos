@@ -99,6 +99,12 @@ type opcode =
   | Read | Write                  (* whole-file I/O (ADR 0051) *)
   | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
   | Typeof                        (* what-is-this-value, ADR 0067 *)
+  (* Operand keywords, opcodes since T-003: with core ops parsed as expressions there is no
+     second operand language left for them to live in. [Get] is one indirection (`_get X` yields
+     the KEY held in X, so value and target position fall out of [coerce] alone); [Cast] is the
+     operand-position numeric coercion of ADR 0042. Both are pure. *)
+  | Get
+  | Cast of numcast
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -155,6 +161,8 @@ and rule = {
 }
 
 and node =
+  | NCore of opcode * node list      (* core op, fixed arity, operands at [Grammar.tightest]
+                                        (ADR 0071/0075): a core op IS an expression *)
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
@@ -172,27 +180,8 @@ and binding =
   | BCollect of slot * node list
 
 and unit_parse =
-  | UCore of coreop                  (* fixed arity, operands resolved as [arg] *)
   | UMeta of tok list                (* head ∈ meta: raw, eval_build at runtime (§7) *)
-  | UExpr of node                    (* Pratt parse *)
-
-and coreop = { op : opcode; args : arg list }
-
-(* [AMacro] is an inline `_macro … _end` in core-operand position — needed by the loop ops,
-   whose body is written inline (`_whilenot0 K _macro … _end`). Built once and memoised, exactly
-   like [NBuild] in expression position (ADR 0010): a loop body must keep a stable identity
-   across iterations instead of allocating a fresh body_id each time. Carries its parse-time
-   grammar for the same reason as [NBuild] (ADR 0031). *)
-and arg =
-  | AName of string
-  | ADeref of string                 (* _get X *)
-  | ALit of num
-  | AMacro of tok list * grammar * value option ref
-  | ACast of numcast * arg           (* _float X / _int X: operand-position coercion (ADR 0042) *)
-  (* `_word <token>`: the token's own text as a string, in core-operand position (ADR 0056).
-     The one way to name a path (or any text) with no grammar loaded — which is what the
-     bootstrap loader needs, since `"…"` is itself a grammar rule (ADR 0041). *)
-  | AWord of string
+  | UExpr of node                    (* Pratt parse — everything else, core ops included *)
 
 and body = { units : unit_parse array }
 

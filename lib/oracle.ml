@@ -82,7 +82,24 @@ let dump_trace () =
 
 (* --- out.parse: optional node dump (§8) ----------------------------------- *)
 
+let opcode_str = function
+  | Store -> "_store" | Delete -> "_del"
+  | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg"
+  | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | Read -> "_read" | Write -> "_write"
+  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
+  | Typeof -> "_typeof"
+  | Get -> "_get"
+  | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
+
+(* A core op dumps as its head plus its operand NODES — the shape it now has (ADR 0071). The old
+   unit-level `(core _add ACC OP)` line is gone with [UCore]; an operand is an ordinary node. *)
 let rec node_str = function
+  | NCore (op, args) ->
+      Printf.sprintf "(core %s%s)" (opcode_str op)
+        (match args with [] -> "" | _ -> " " ^ String.concat " " (List.map node_str args))
   | NLit (Val n) -> Printf.sprintf "(lit %s)" (num_str n)
   | NLit v -> Printf.sprintf "(lit %s)" (value_str v)
   | NKey k -> Printf.sprintf "(key %s)" k
@@ -99,30 +116,7 @@ and binding_str = function
   | BNil _ -> "(opt-absent)"
   | BCollect (_, ns) -> Printf.sprintf "(collect %s)" (String.concat " " (List.map node_str ns))
 
-let rec arg_str = function
-  | AName k -> k
-  | ADeref k -> Printf.sprintf "_get %s" k
-  | ALit n -> num_str n
-  | AWord w -> Printf.sprintf "_word %s" w
-  | AMacro _ -> "(inline _macro)"
-  | ACast (ToFloat, a) -> Printf.sprintf "_float %s" (arg_str a)
-  | ACast (ToInt, a) -> Printf.sprintf "_int %s" (arg_str a)
-
-let opcode_str = function
-  | Store -> "_store" | Delete -> "_del"
-  | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg"
-  | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
-  | Read -> "_read" | Write -> "_write"
-  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
-  | Typeof -> "_typeof"
-
 let unit_parse_str = function
-  | UCore c ->
-      let a = List.map arg_str c.args in
-      Printf.sprintf "(core %s%s)" (opcode_str c.op)
-        (if a = [] then "" else " " ^ String.concat " " a)
   | UMeta _ -> "(meta ...)"
   | UExpr n -> node_str n
 

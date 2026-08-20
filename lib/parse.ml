@@ -23,6 +23,41 @@ type pstate = { toks : tok array; mutable pos : int; g : grammar; mutable pendin
    nothing stops a fold, so the element can only be an atom. *)
 type rep_pos = Outside | Separated | Adjacent
 
+(* --- core ops as nuds (ADR 0071) ------------------------------------------- *)
+
+(* A core op's fixed arity. It used to live in [Lex] and cut the unit boundary before any parser
+   saw the head (§3.1); since T-003 it does the one job it was ever about — how many operands
+   this nud reads. [Get] and the two casts are here too: they are ordinary unary ops now, not a
+   separate operand language.
+   Every operand is read at [Grammar.tightest], so exactly one nud atom (ADR 0075). Nesting is
+   unaffected — a nud is entered regardless of [min_prec] — so `_store K _add A B` still parses
+   without brackets; only a surface led operator in operand position needs `( )`. *)
+let opcode_of = function
+  | "_store" -> Store | "_del" -> Delete
+  | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
+  | "_and" -> And | "_or" -> Or | "_xor" -> Xor
+  | "_whilenot0" -> Whilenz | "_whileneg" -> Whilelz
+  | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
+  | "_read" -> Read | "_write" -> Write
+  | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
+  | "_typeof" -> Typeof
+  | "_get" -> Get
+  | "_float" -> Cast ToFloat | "_int" -> Cast ToInt
+  | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
+
+let core_arity = function
+  | "_store" -> Some 2
+  | "_del" -> Some 1
+  | "_add" | "_sub" | "_mul" | "_div" | "_mod"
+  | "_and" | "_or" | "_xor"
+  | "_whilenot0" | "_whileneg" -> Some 2
+  | "_exec" | "_print" | "_input" | "_len" -> Some 1
+  | "_nth" | "_append" | "_read" | "_write" -> Some 2
+  | "_setnth" -> Some 3
+  | "_typeof" -> Some 2
+  | "_get" | "_float" | "_int" -> Some 1
+  | _ -> None
+
 (* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
 let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
 let advance st = st.pos <- st.pos + 1
@@ -49,7 +84,7 @@ and nud st =
   | Some (TNum n) -> advance st; NLit (Val n)
   | Some (TWord ("_macro" | "_pattern")) -> capture_build st
   (* `_word <token>` is a string literal in expression position (ADR 0056) — the same value the
-     core-operand [AWord] and the pattern element [PTerm] stand for, so a terminal reads the same
+     pattern element [PTerm] stands for, so a terminal reads the same
      everywhere. Built in, not a grammar rule: it must work before any grammar is loaded. *)
   | Some (TWord "_word") ->
       advance st;
@@ -57,6 +92,16 @@ and nud st =
        | Some (TWord w) -> advance st; NLit (seq_of_string w)
        | Some (TNum _) -> let raw = st.toks.(st.pos).raw in advance st; NLit (seq_of_string raw)
        | Some TNL | None -> raise (ParseError "_word expects one token"))
+  (* Built in, ahead of the grammar lookup: a core op is not installable, so no `_rule` can
+     shadow one. Operands are read left to right — an explicit loop, because [List.init]'s
+     evaluation order is unspecified and these calls consume the token stream. *)
+  | Some (TWord w) when core_arity w <> None ->
+      let op = opcode_of w in
+      let a = match core_arity w with Some a -> a | None -> assert false in
+      advance st;
+      let ops = ref [] in
+      for _ = 1 to a do ops := parse st Grammar.tightest :: !ops done;
+      NCore (op, List.rev !ops)
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
       | r :: _ -> apply_nud st r
@@ -233,7 +278,7 @@ and trim_one s =
 and defer_wrap st start node =
   match node with
   | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
-  | NLit _ | NKey _ | NRule _ | NBuild _ ->
+  | NCore _ | NLit _ | NKey _ | NRule _ | NBuild _ ->
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
       NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
 
@@ -347,6 +392,10 @@ and guard slot node =
      like NKey; [coerce] decides at runtime. The cost is diagnosis (`1 + 1 = 5` is a RunError,
      not a ParseError) and it is not buyable back: not even "a rule never yields a key" holds. *)
   | NRule _ -> ()
+  (* same reasoning, same verdict: a core op's result sort is a runtime question (`_get X` yields
+     a key, `_nth` whatever the element is), so the guard has nothing static to judge and
+     [coerce] decides at bind time. *)
+  | NCore _ -> ()
   | NLit _ -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] narrows it to an int *)
       match slot.typ with
@@ -380,17 +429,6 @@ let parse_expr (g : grammar) (u : tok array) : node =
 
 (* --- unit dispatch (§4.1) -------------------------------------------------- *)
 
-let opcode_of = function
-  | "_store" -> Store | "_del" -> Delete
-  | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
-  | "_and" -> And | "_or" -> Or | "_xor" -> Xor
-  | "_whilenot0" -> Whilenz | "_whileneg" -> Whilelz
-  | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
-  | "_read" -> Read | "_write" -> Write
-  | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
-  | "_typeof" -> Typeof
-  | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
-
 let is_meta_head = function
   | "_macro" | "_pattern" | "_word" | "_bind" | "_rule" | "_ruleright" -> true
   | _ -> false
@@ -406,67 +444,17 @@ let is_assign_bootstrap (g : grammar) (u : tok array) =
   && (match u.(1).k with TWord "=" -> true | _ -> false)
   && (match Grammar.find_led g "=" with [] -> true | _ :: _ -> false)
 
-(* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
-   a bare word is an AName, a number an ALit; an inline `_macro … _end` is one AMacro operand
-   (the loop ops' body form), which snapshots [g] as its build-time cap exactly like [NBuild]
-   (ADR 0031). Segmentation already skipped the block, so the slice is balanced. *)
-let parse_core (g : grammar) (u : tok array) : coreop =
-  let op = match u.(0).k with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
-  let n = Array.length u in
-  (* extent of the balanced block opening at [j] → index past its `_end` *)
-  let block_end j =
-    let bal = ref 0 and k = ref j and stop = ref false in
-    while (not !stop) && !k < n do
-      (match u.(!k).k with
-       | TWord w when Lex.is_end_opener w -> incr bal
-       | TWord "_end" -> decr bal
-       | _ -> ());
-      incr k;
-      if !bal = 0 then stop := true
-    done;
-    if not !stop then raise (ParseError "unterminated _macro in a core operand");
-    !k
-  in
-  let args = ref [] and i = ref 1 in
-  while !i < n do
-    (match u.(!i).k with
-     | TWord "_get" -> (
-         match if !i + 1 < n then Some u.(!i + 1).k else None with
-         | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
-         | _ -> raise (ParseError "_get expects a key"))
-     | TWord "_word" -> (
-         (* keyword + one token, counted as j+2 by [Lex.consume_arg] like _get/_int/_float *)
-         match if !i + 1 < n then Some u.(!i + 1) else None with
-         | Some { k = TWord w; _ } -> args := AWord w :: !args; i := !i + 2
-         | Some ({ k = TNum _; _ } as t) -> args := AWord t.raw :: !args; i := !i + 2
-         | Some { k = TNL; _ } | None -> raise (ParseError "_word expects one token"))
-     | TWord (("_float" | "_int") as c) -> (
-         (* one plain operand token, like _get — segmentation counts it as keyword+1 (ADR 0042) *)
-         let cast = if String.equal c "_float" then ToFloat else ToInt in
-         match if !i + 1 < n then Some u.(!i + 1).k else None with
-         | Some (TWord k) -> args := ACast (cast, AName k) :: !args; i := !i + 2
-         | Some (TNum num) -> args := ACast (cast, ALit num) :: !args; i := !i + 2
-         | Some TNL | None -> raise (ParseError (c ^ " expects one operand")))
-     | TWord "_macro" ->
-         let e = block_end !i in
-         args := AMacro (Array.to_list (Array.sub u !i (e - !i)), g, ref None) :: !args;
-         i := e
-     | TWord k -> args := AName k :: !args; incr i
-     | TNum num -> args := ALit num :: !args; incr i
-     | TNL -> incr i)
-  done;
-  { op; args = List.rev !args }
-
 (* Dispatch one segmented unit (ADR 0011). Route to UMeta only where eval_build genuinely owns the
-   unit: a meta head; a `_store`/`_del` carrying a meta block (a UCore arg can't hold a macro);
-   or the bootstrap `KEY = <meta-block>` while `=` is not yet a grammar rule. Everything else —
-   including an expression whose operand is an inline `_macro`/`_pattern` — goes to the Pratt
-   parser, which emits an NBuild for that operand. Predicate order is load-bearing. *)
+   unit: a meta head; a `_store`/`_del` carrying a meta block; or the bootstrap `KEY = <meta-block>`
+   while `=` is not yet a grammar rule. Everything else — core ops included since T-003 — goes to
+   the Pratt parser, which emits an NBuild for an inline `_macro`/`_pattern` operand.
+   The `_store`/`_del` predicate no longer has a reason of its own (the Pratt parser handles that
+   shape now), but it still decides which evaluator sees the unit; it falls together with the two
+   others in T-026. Predicate order is load-bearing. *)
 let parse_unit (g : grammar) (u : tok array) : unit_parse =
   if Array.length u = 0 then raise (ParseError "empty unit");
   match u.(0).k with
   | TWord w when is_meta_head w -> UMeta (Array.to_list u)
   | TWord ("_store" | "_del") when has_meta_block u -> UMeta (Array.to_list u)
   | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)
-  | TWord w when Lex.core_arity w <> None -> UCore (parse_core g u)
   | _ -> UExpr (parse_expr g u)

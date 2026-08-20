@@ -6,7 +6,11 @@ _rule 95 _quote _word /* _bind CMT _word */ _end   _macro _end
 /* ============================================================ */
 
 /* --- Assign Expr --- */
-_store ASSIGN_M _macro _store _get VAR VAL VAL _end   /* Durchschreiben + bare VAL = Ergebnis */
+/* Durchschreiben + bare VAL = Ergebnis */
+_store ASSIGN_M _macro
+    _store _get VAR VAL
+    VAL
+_end
 _ruleright 10 _pattern _bindkey VAR _word = _bind VAL _end   ASSIGN_M
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
@@ -39,7 +43,8 @@ _rule 40  _pattern _word print _bind PRINT _end   PRINT_M
 
 /* --- Arithmetik / Bitwise; Makros (reiner Kern) --- */
 NEGONE = 0
-_sub NEGONE 1                        /* in-place; NEGONE = -1; ein negatives Literal lext nicht */
+/* in-place; NEGONE = -1; ein negatives Literal lext nicht */
+_sub NEGONE 1
 IDENT_M   = _macro ACC _end             ; /* Identitaet, reduziert zu ACC */
 ADD_M     = _macro _add ACC OP _end
 SUB_M     = _macro _sub ACC OP _end
@@ -151,7 +156,8 @@ AND_M = _macro
     _whilenot0 ACC _macro        /* Trigger genau wenn links wahr */
         ACC = exec OPD
         _exec NOT_M
-        _exec NOT_M            /* kanonisieren; nonzero -> 1 , 0 -> 0 */
+        /* kanonisieren; nonzero -> 1 , 0 -> 0 */
+        _exec NOT_M
         RES = ACC
         ACC = 0                ; /* break (muss die letzte ACC-Schreibung sein) */
     _end
@@ -159,12 +165,14 @@ AND_M = _macro
 _end
 
 OR_M = _macro
-    _exec NOT_M                /* ACC <- (links == 0 ); Trigger auf "links falsch" drehen */
+    /* ACC <- (links == 0 ); Trigger auf "links falsch" drehen */
+    _exec NOT_M
     RES = true                 ; /* Default; NACH NOT_M, denn ISZERO_M nutzt RES selbst */
     _whilenot0 ACC _macro        /* Trigger genau wenn links (urspruenglich) falsch war */
         ACC = exec OPD
         _exec NOT_M
-        _exec NOT_M            /* kanonisieren; nonzero -> 1 , 0 -> 0 */
+        /* kanonisieren; nonzero -> 1 , 0 -> 0 */
+        _exec NOT_M
         RES = ACC
         ACC = 0                ; /* break (muss die letzte ACC-Schreibung sein) */
     _end
@@ -241,7 +249,8 @@ FOR_M = _macro
     ITREM = lengthof ITSEQ
     _whilenot0 ITREM _macro        /* kein `while`: sonst waere jedes `while` im Rumpf verschachtelt */
         ITCUR = ITSEQ [ ITID ]
-        _store _get ITVAR ITCUR    /* in den benannten Key schreiben, nicht in den Slot ITVAR */
+        /* in den benannten Key schreiben, nicht in den Slot ITVAR */
+        _store _get ITVAR ITCUR
         _exec ITBODY
         ++ ITID
         -- ITREM
