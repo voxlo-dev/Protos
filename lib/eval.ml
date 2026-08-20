@@ -136,7 +136,8 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright ->
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright
+  | Pattern | Opt | Rep | Quote ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -182,7 +183,7 @@ let rec eval_node = function
          deviation for inline macros), then memoise. [cap] is the grammar the node was PARSED
          under, not the one current here: the value is built once, so a build-time freeze would
          pin it to whichever activation happened to reach this site first (ADR 0031). *)
-      let v = Build.build_one ~cap toks in
+      let v = Build.make_macro ~cap toks in
       memo := Some v;
       v
   | NRule (r, bs) ->
@@ -272,7 +273,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright), _ ->
+    | Rule | Ruleright | Pattern | Opt | Rep | Quote), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
@@ -352,6 +353,107 @@ and write_file path s =
     Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
   with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
 
+(* One pattern element's VALUE decides the [pelem] it stands for (P2, ADR 0077, T-007): a string
+   is a terminal (this is what makes a quoted-string element inside `_pattern … _end` install a
+   rule headed by that text — the installed quote rule yields a string like any other, and a
+   pattern element reads it the same way an operand does), an [NT] is a slot literally as
+   `_bind*` produced it, and a [Pat] SPLICES —
+   its own pelems fold straight into the enclosing list, so a named pattern fragment composes.
+   Anything else has no pattern meaning: a [RunError], not a [BuildError] — this is a VALUE
+   mismatch (§6.2's territory), not a shape defect in an already-built pattern. *)
+and pelem_of_value = function
+  | VSeq (TChar, s) -> [ PTerm (string_of_seq s) ]
+  | NT slot -> [ PSlot slot ]
+  | Pat pels -> pels
+  | Nil | Val _ | Key _ | Macro _ | VSeq _ ->
+      raise (RunError "a pattern element must be a string, a bind, or a pattern")
+
+(* Evaluate a `_pattern`/`_opt`/`_rep`'s element nodes into one flat [pelem list], STRICTLY left to
+   right: a string element can activate a rule macro with side effects (e.g. binding a key), and
+   [List.map]'s evaluation order is unspecified — this cost real time earlier in the sprint
+   (docs/dev.md's OCaml-gotchas section), so an explicit fold replaces it here on purpose.
+   [value_of], not raw [eval_node]: an element is a VALUE position, same as any other operand
+   (§6.1) — a bare key derefs to what it holds, which is what lets a stored [Pat] be referenced by
+   name and splice in. *)
+and eval_pattern_elems nodes =
+  List.rev
+    (List.fold_left
+       (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
+       [] nodes)
+
+(* The keyword a [PSlot] would have come from, reconstructed from its (typ, defer) pair — the
+   inverse of [Build.bind_kw_typ]. Only used to name the offending keyword in the `_rep` message
+   below; every [PSlot] a pattern element can produce comes from exactly one of these five
+   keywords (parse.ml's literal `_bind*`/`_collect` nuds), so the fallback arms are unreachable in
+   practice, not a silent wildcard over the sort space. *)
+and bind_kw_of (typ, defer) =
+  match typ, defer with
+  | TNil, false -> "_bind"
+  | TKey, false -> "_bindkey"
+  | TMacro, false -> "_bindmacro"
+  | TChar, false -> "_bindchar"
+  | TMacro, true -> "_binddefer"
+  | (TNil | TKey | TChar), true
+  | TPattern, _ | TNT, _ | TSeq _, _ -> "_bind*" (* unreachable: see comment above *)
+
+(* Build a [Pat] from a pattern-block's element nodes (P2, ADR 0077, T-007). The four opcodes
+   share [eval_pattern_elems]/[pelem_of_value] for assembling their own [pelem list]; what differs
+   is which structural checks apply — the same checks [Build.read_pelems]/[read_subpattern] used
+   to make while scanning raw tokens (P1 and earlier), now made here because the [pelem list] only
+   exists once every element has been evaluated. *)
+and eval_pattern op args =
+  match op with
+  | Pattern ->
+      let pels = eval_pattern_elems args in
+      Build.check_follow ~outer:None pels;
+      Build.check_dst_sorts pels;
+      Pat pels
+  | Opt ->
+      let pels = eval_pattern_elems args in
+      List.iter
+        (function
+          | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PTerm _ | PSlot _ | POpt _ | PRep _ -> ())
+        pels;
+      Pat [ POpt pels ]
+  | Rep ->
+      let pels = eval_pattern_elems args in
+      List.iter
+        (function
+          | PSlot s when not s.collect ->
+              let kw = bind_kw_of (s.typ, s.defer) in
+              raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
+          | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PRep _ -> raise (BuildError "nested _rep is out of scope")
+          | POpt sub ->
+              if Build.pattern_has_slot sub then
+                raise (BuildError "_opt inside _rep may only contain terminals (no slots)")
+          | PTerm _ | PSlot _ -> ())
+        pels;
+      (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress. Reaching
+         this line already means every direct [PSlot] is collect (the loop above rejected the
+         other case), so "any slot at all" and "any collect slot" coincide here. *)
+      if not (List.exists (function PSlot _ -> true | _ -> false) pels) then
+        raise (BuildError "_rep body must contain at least one _collect slot");
+      Pat [ PRep pels ]
+  | Quote -> (
+      match args with
+      | [ a; b; c ] ->
+          let mismatch () =
+            raise (BuildError "_quote expects _word <opening> _bind <key> _word <closing>")
+          in
+          let opening = match value_of a with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          let slot = match value_of b with NT s -> s | _ -> mismatch () in
+          let closing = match value_of c with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          (* the slot is structurally TSeq TChar regardless of which _bind* keyword produced it
+             (ADR 0044) — nothing to declare, nothing to check *)
+          Pat [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ]
+      | _ -> raise (BuildError "_quote expects exactly three elements"))
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
+  | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
+  | Cast _ | Rule | Ruleright ->
+      raise (RunError "not a pattern opcode")
+
 (* `_rule`/`_ruleright <prec> <pattern> <macro>` (T-026): the three operands are ordinary nodes
    now — evaluate all three, [coerce] the second to [TPattern] and the third to [TMacro] (a sort
    mismatch is therefore a RunError, [coerce]'s verdict, not a BuildError any more), take the
@@ -423,6 +525,7 @@ and eval_core op args =
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
+  | Pattern | Opt | Rep | Quote -> eval_pattern op args
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast cast -> (
       match args with

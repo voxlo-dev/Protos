@@ -84,8 +84,10 @@ type ttag =
 (* Core opcodes (§1.4). `_word`/`_bind*`/`_collect` stay outside this type — they are parse-time
    literals (§7c, T-026), never a runtime operation. `_rule`/`_ruleright` are opcodes since T-026:
    the meta layer lost its own reader, so installing a rule is an ordinary expression like any
-   other core op — its operands are nodes, evaluated and coerced exactly like a slot bind. The
-   arithmetic ops
+   other core op — its operands are nodes, evaluated and coerced exactly like a slot bind.
+   `Pattern`/`Opt`/`Rep`/`Quote` join them in P2 (T-007, ADR 0077): a pattern BODY is a sequence of
+   element expressions now too, not a token slice `Build` reads on its own — so installing a
+   pattern is [eval_core]'s job exactly like installing a rule is. The arithmetic ops
    promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
    float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
    [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
@@ -113,6 +115,13 @@ type opcode =
      [right] is folded into the opcode rather than a node field, so the arity table and the nud
      dispatch stay a single lookup, same as every other core op. *)
   | Rule | Ruleright
+  (* Build a pattern value (§7, P2, ADR 0077): `_pattern`/`_opt`/`_rep`/`_quote` read a variable
+     number of ELEMENT operands (one nud atom each, ADR 0075) instead of a fixed arity — the same
+     shape [NCore] already carries for anything else with a node list. [eval_core]'s
+     [pelem_of_value] turns each element's evaluated value into a [pelem] (or splices a [Pat]);
+     the pattern-shape checks that used to run while `Build` scanned raw tokens ([check_follow],
+     `_rep` needs ≥1 collect slot, …) now run here, over the assembled [pelem list]. *)
+  | Pattern | Opt | Rep | Quote
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 

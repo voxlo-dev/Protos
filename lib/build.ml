@@ -1,12 +1,15 @@
-(* _macro-Identitaeten, _rule, pattern reader — spec-interpreter1.md §7.
-   Since T-026 the Pratt parser (parse.ml) is the ONLY reader of a unit — this module no longer
-   runs its own cursor over a whole meta unit. What survives is what parse.ml cannot do itself:
-   building the two value forms whose construction needs more than one token ([Macro], via
-   [build_macro]; [Pat], via [build_pattern]/[read_pelems] and friends — a pattern body is still
-   read from a captured token slice in P1, T-007 turns it into expressions too) and installing a
-   grammar rule ([install_rule], now over already-evaluated values). This module also owns the
-   global program state that §12 leaves no other home for: the dict [mem] and the body-id counter
-   (§12 keeps [current] in grammar.ml). *)
+(* _macro-Identitaeten, _rule, pattern helpers — spec-interpreter1.md §7.
+   Since T-026 the Pratt parser (parse.ml) is the ONLY reader of a unit — this module runs no
+   cursor over a whole meta unit any more. Since P2 (T-007, ADR 0077) a pattern body is read as
+   element EXPRESSIONS too, so even the pattern-reading cursor is gone: [eval.ml]'s [Pattern]/
+   [Opt]/[Rep]/[Quote] arms assemble a [Pat] from already-evaluated element values. What is left
+   here is exactly what neither [parse.ml] nor [eval.ml] owns: building the one value form whose
+   construction still needs raw tokens ([Macro], via [make_macro]), the pattern's static shape
+   checks shared by more than one caller ([check_follow], [check_dst_sorts], [pattern_has_slot]),
+   the sole source of a slot's sort ([bind_kw_typ], [mk_slot]), and installing a grammar rule
+   ([install_rule], over already-evaluated values). This module also owns the global program state
+   that §12 leaves no other home for: the dict [mem] and the body-id counter (§12 keeps [current]
+   in grammar.ml). *)
 
 open Types
 
@@ -43,30 +46,6 @@ let bind_kw_typ = function
 
 let mk_slot ~collect (typ, defer) k = { typ; dst = k; collect; defer }
 
-(* --- cursor over a captured pattern/macro slice ----------------------------- *)
-
-(* [cap] is the grammar every `_macro` built by this cursor freezes (ADR 0031) — the grammar the
-   enclosing [NBuild] node was PARSED under (ADR 0031), threaded in by [build_one]. A nested
-   `_macro` inside the slice runs on the same cursor and therefore inherits it. *)
-type bstate = { toks : tok array; mutable pos : int; cap : grammar }
-
-(* peeks the token KIND — nothing in the meta layer needs a token's source span *)
-let bpeek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
-let badv st = st.pos <- st.pos + 1
-let skip_nl st = while (match bpeek st with Some TNL -> true | _ -> false) do badv st done
-
-let read_name st =
-  skip_nl st;
-  match bpeek st with
-  | Some (TWord w) -> badv st; w
-  | _ -> raise (BuildError "expected a name")
-
-let expect st w =
-  skip_nl st;
-  match bpeek st with
-  | Some (TWord x) when String.equal x w -> badv st
-  | _ -> raise (BuildError (Printf.sprintf "expected %S" w))
-
 (* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
 let rec pattern_has_slot = function
@@ -77,123 +56,25 @@ let rec pattern_has_slot = function
 
 (* --- value building + rule install ----------------------------------------- *)
 
-(* `_macro`: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5, §7c).
-   The raw body slice keeps its internal TNL for lazy segmentation at first activation. Stands
-   alone (not part of the [build_pattern] recursion below) — it never reads a pattern element. *)
-let build_macro st =
-  badv st (* past _macro *);
-  let start = st.pos in
-  let bal = ref 1 in
-  while !bal > 0 do
-    match bpeek st with
-    | None -> raise (BuildError "unterminated _macro")
-    | Some (TWord w) when Lex.is_end_opener w -> incr bal; badv st
-    | Some (TWord "_end") -> decr bal; badv st
-    | Some _ -> badv st
-  done;
-  let body = Array.sub st.toks start (st.pos - 1 - start) (* excludes the closing _end *) in
-  Macro { id = fresh_body_id (); toks = Array.to_list body; cap = st.cap; parse = None }
-
-let rec build_pattern st =
-  badv st (* past _pattern *);
-  let pels = read_pelems st ~in_rep:false ~top:true in
-  check_follow ~outer:None pels;
-  check_dst_sorts pels;
-  pels
-
-(* `_quote _word <open> _bind <key> _word <close> _end` (ADR 0044). The shape is read literally — any
-   deviation is a BuildError, so [PQuote]'s triple can never be built from something else. The
-   slot is structurally [TSeq TChar] regardless of the key — nothing to declare, nothing to
-   check; [Parse] skips the bind guard entirely because that structural type is a static fact. *)
-and read_quote st =
-  badv st (* past _quote *);
-  expect st "_word";
-  let opening = read_name st in
-  expect st "_bind";
-  let key = read_name st in
-  expect st "_word";
-  let closing = read_name st in
-  expect st "_end";
-  PQuote (opening, { typ = TSeq TChar; dst = key; collect = false; defer = false }, closing)
-
-(* Read one `_quote`/`_opt`/`_rep` sub-pattern element (each consumes its own `_end`). Shared by
-   [read_pelems]'s loop and by [install_rule]'s P4 sugar (`_rule <prec> _opt/_rep/_quote … _end`,
-   spec_follow-gate.md) — one reader, two call sites. [top] and [in_rep] carry the same meaning
-   they have in [read_pelems]. *)
-and read_subpattern st ~in_rep ~top =
-  match bpeek st with
-  | Some (TWord "_quote") ->
-      (* v1: no nesting — walk_opt expects a PTerm-led sub-pattern and walk_rep a flat body *)
-      if not top then raise (BuildError "_quote inside _opt/_rep is out of scope");
-      read_quote st
-  | Some (TWord "_opt") ->
-      badv st;
-      let sub = read_pelems st ~in_rep:false ~top:false in
-      (* inside _rep an _opt may only gate terminals (e.g. an optional separator), else its
-         slot bindings would break walk_rep's flat one-value-per-iteration contract *)
-      if in_rep && pattern_has_slot sub then
-        raise (BuildError "_opt inside _rep may only contain terminals (no slots)");
-      POpt sub
-  | Some (TWord "_rep") ->
-      badv st;
-      if in_rep then raise (BuildError "nested _rep is out of scope");
-      let sub = read_pelems st ~in_rep:true ~top:false in
-      (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress *)
-      if not (List.exists (function PSlot _ -> true | _ -> false) sub) then
-        raise (BuildError "_rep body must contain at least one _collect slot");
-      PRep sub
-  | _ -> raise (BuildError "expected _quote, _opt or _rep")
-
-(* Read a pelem sequence up to its `_end`. `_opt`/`_rep` are `_end`-closed sub-patterns, read by
-   recursion (each consumes its own `_end`), analogous to `_pattern … _end` — keeping `[`/`]`
-   free as surface terminals. Gating (§ spec, LL(1)): `_opt`'s FOLLOW is checked separately by
-   [check_follow] once the whole pattern is assembled (spec_follow-gate.md); `_collect <kw>`
-   only inside `_rep`; a plain `_bind*` keyword (including `_binddefer`) not inside `_rep`. [top]
-   is false inside an `_opt`/`_rep` sub-pattern — `_quote` is barred there (v1). *)
-and read_pelems st ~in_rep ~top =
-  let pels = ref [] and stop = ref false in
-  while not !stop do
-    skip_nl st;
-    match bpeek st with
-    | Some (TWord "_end") -> badv st; stop := true
-    | Some (TWord "_word") -> badv st; pels := PTerm (read_name st) :: !pels
-    | Some (TWord w) when bind_kw_typ w <> None ->
-        badv st;
-        if in_rep then
-          raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" w w));
-        pels := PSlot (mk_slot ~collect:false (Option.get (bind_kw_typ w)) (read_name st)) :: !pels
-    | Some (TWord "_collect") ->
-        badv st;
-        (* P2 (spec_follow-gate.md): `_collect` is no longer confined to `_rep` — a scalar-position
-           collect slot binds a one-element sequence when present, the empty one when absent inside
-           an `_opt` (parse.ml). `_collect` nests: each further `_collect` before the terminal
-           `_bind*` keyword adds one more `TSeq` around the element sort (spec_slot-sorts.md,
-           "_collect nests instead"). Only the outermost occurrence marks the slot rep-collect —
-           [collect] stays [true] regardless of depth, [defer] comes from the keyword unchanged. *)
-        let rec read_collect () =
-          match bpeek st with
-          | Some (TWord "_collect") -> badv st; let typ, defer = read_collect () in (TSeq typ, defer)
-          | Some (TWord w) when bind_kw_typ w <> None -> badv st; Option.get (bind_kw_typ w)
-          | Some (TWord w) ->
-              raise (BuildError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
-          | Some (TNum _) | Some TNL | None ->
-              raise (BuildError "_collect must be followed by a _bind* keyword")
-        in
-        let sort = read_collect () in
-        pels := PSlot (mk_slot ~collect:true sort (read_name st)) :: !pels
-    | Some (TWord ("_quote" | "_opt" | "_rep")) ->
-        pels := read_subpattern st ~in_rep ~top :: !pels
-    | Some _ -> raise (BuildError "unexpected token in _pattern")
-    | None -> raise (BuildError "unterminated _pattern/_opt/_rep (missing _end)")
-  done;
-  List.rev !pels
+(* `_macro … _end`: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5,
+   §7c). Since P2 this is the only value [Parse.capture_build] ever hands here — the pattern heads
+   build straight to [Pat] in [eval.ml] now — so [toks] is exactly the balanced `_macro … _end`
+   span [capture_build] captured: strip the wrapper, no cursor needed to find where it ends. The
+   raw body slice keeps its internal TNL for lazy segmentation at first activation. *)
+let make_macro ~(cap : grammar) (toks : tok list) : value =
+  match toks with
+  | { k = TWord "_macro"; _ } :: _ ->
+      let arr = Array.of_list toks in
+      let body = Array.sub arr 1 (Array.length arr - 2) (* drop the `_macro` head, the `_end` tail *) in
+      Macro { id = fresh_body_id (); toks = Array.to_list body; cap; parse = None }
+  | _ -> raise (BuildError "inline meta value must begin with _macro")
 
 (* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole
    [pels] list is what a trailing element resolves to — [None] only at the very top). Two
    adjacent `_rep`s have no gate between them (T-021, explicitly out of scope) so they are
    rejected directly rather than through [follow_of]. *)
-and check_follow ~outer = function
+let rec check_follow ~outer = function
   | [] -> ()
   | PRep _ :: PRep _ :: _ ->
       raise (BuildError "two adjacent _rep blocks have no gate between them")
@@ -260,32 +141,3 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
   in
   Grammar.current :=
     Grammar.install !Grammar.current { prec; right; role; head; pattern; macro = macro_val }
-
-(* Build one first-class value from a raw token slice (an inline `_macro … _end` / pattern-headed
-   `… _end` captured by the Pratt parser, §7c, T-026). The leading token is structurally known —
-   [Parse.guard] already checked it — so this dispatches on it directly instead of running a
-   general value reader: [build_macro] for `_macro`, [build_pattern] for `_pattern`, and
-   [read_subpattern] wrapped in a one-element pattern for the P4 sugar (`_opt`/`_rep`/`_quote`
-   standing alone for the whole pattern, spec_follow-gate.md T-022). [cap] is passed in rather
-   than read from [Grammar.current]: the node froze it at parse time (ADR 0031). *)
-let build_one ~(cap : grammar) (toks : tok list) : value =
-  let st = { toks = Array.of_list toks; pos = 0; cap } in
-  let v =
-    match bpeek st with
-    | Some (TWord "_macro") -> build_macro st
-    | Some (TWord "_pattern") -> Pat (build_pattern st)
-    | Some (TWord ("_opt" | "_rep" | "_quote")) ->
-        let pels = [ read_subpattern st ~in_rep:false ~top:true ] in
-        check_follow ~outer:None pels;
-        check_dst_sorts pels;
-        Pat pels
-    | Some (TWord _) | Some (TNum _) | Some TNL | None ->
-        raise (BuildError "inline meta value must begin with _macro, _pattern, _opt, _rep or _quote")
-  in
-  skip_nl st;
-  if st.pos <> Array.length st.toks then
-    raise
-      (BuildError
-         (Printf.sprintf "trailing token %s after inline meta value"
-            (describe_tok st.toks.(st.pos))));
-  v

@@ -303,6 +303,7 @@ let op_str = function
   | Typeof -> "_typeof"
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
   | Rule -> "_rule" | Ruleright -> "_ruleright"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
 
 let rec node_str = function
   | NCore (op, args) ->
@@ -390,7 +391,9 @@ let t_operand_prec () =
   Alcotest.(check int) "one law, one constant" Grammar.tightest
     (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
 
-(* inline _macro/_pattern operand → NBuild node, wrapper tokens and all (ADR 0010) *)
+(* inline _macro operand → NBuild node, wrapper tokens and all (ADR 0010). Since P2 the pattern
+   heads (_pattern/_opt/_rep/_quote) no longer capture a raw slice this way — they read their
+   elements directly into an NCore (see the _rule/_macro node-shapes test below). *)
 let t_inline_nud () =
   Alcotest.(check string) "inline _macro as an operand parses to an NBuild node"
     "<_macro>" (pe "_macro _add ACC OP _end");
@@ -425,8 +428,11 @@ let t_core_op_shapes () =
 let t_rule_shape () =
   Alcotest.(check string) "a top-level `_macro` block parses to NBuild, wrapper tokens and all"
     "<_macro>" (pe "_macro _add ACC OP _end");
+  (* Since P2 (T-007, ADR 0077) the pattern operand is itself an NCore(Pattern, elems) — no more
+     NBuild wrapper — so its dump reflects the one element (`_word +`, an [NLit] this local
+     [node_str] doesn't decode beyond "lit?"), not a raw-slice placeholder. *)
   Alcotest.(check string) "`_rule` is an ordinary NCore(Rule, [prec; pattern; macro])"
-    "(_rule 60 <_pattern> ADD_M)" (pe "_rule 60 _pattern _word + _end ADD_M");
+    "(_rule 60 (_pattern lit?) ADD_M)" (pe "_rule 60 _pattern _word + _end ADD_M");
   Alcotest.(check string) "`_store` of an inline macro is one node, no separate meta form"
     "(_store ASSIGN_M <_macro>)" (pe "_store ASSIGN_M _macro _add ACC OP _end")
 
@@ -691,6 +697,40 @@ let t_quote_slot_needs_no_declaration () =
         (s.dst = "NEVER_DECLARED" && s.typ = TSeq TChar)
   | _ -> Alcotest.fail "quote rule not installed"
 
+(* T-007 (P2, ADR 0077): a pattern element is an expression now, so a bare STRING VALUE can serve
+   as the head terminal — not just `_word <token>`. `pelem_of_value` turns any string-valued
+   element into a [PTerm] of its text, so an installed quote rule's result works exactly the same
+   way `_word` always did. This is what `_pattern " foo " _end` needs to install a rule headed
+   "foo": the string rule's macro must actually YIELD the bound text (`{ STR }`, ADR 0073's "a
+   macro returns its last unit's value") — an empty macro body would bind STR as a side effect but
+   return Nil, and the pattern element would see that Nil, not the string. *)
+let t_pattern_string_element_is_terminal () =
+  fresh ();
+  ignore (eb "_store STR_M _macro STR _end");
+  ignore (eb "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end STR_M");
+  ignore (eb "_store FOO_M _macro _store OK 1 _end");
+  ignore (eb "_rule 90 _pattern \" foo \" _end FOO_M");
+  (match Grammar.find_nud !Grammar.current "foo" with
+   | { pattern = [ PTerm "foo" ]; _ } :: _ -> ()
+   | _ -> Alcotest.fail "expected a nud rule headed foo with a one-element PTerm pattern");
+  ignore (eb "foo");
+  Alcotest.(check string) "the installed rule actually fires when invoked" "int:1"
+    (val_str (find "OK"))
+
+(* A pattern element that evaluates to a [Pat] SPLICES (P2, konzept delta): a named pattern
+   fragment's own pelems fold straight into the enclosing pattern, so fragments compose. *)
+let t_pattern_element_splices_named_pattern () =
+  fresh ();
+  ignore (eb "_store FRAG _pattern _word x _end");
+  ignore (eb "_store NOOP_M _macro _end");
+  ignore (eb "_rule 90 _pattern _word pre FRAG _word post _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "pre" with
+  | { pattern; _ } :: _ ->
+      Alcotest.(check (list string)) "FRAG's one PTerm splices in between the two literal _word's"
+        [ "pre"; "x"; "post" ]
+        (List.map (function PTerm t -> t | _ -> "?") pattern)
+  | [] -> Alcotest.fail "pre rule not installed"
+
 (* P4 (spec_follow-gate.md, T-022): `_rule <prec>` may take a bare `_opt`/`_rep`/`_quote` in
    place of `_pattern … _end` — the wrapper carries no information when the whole pattern is one
    element. A bare `_quote` is terminal-led by construction (its opener is the head) and installs
@@ -773,6 +813,10 @@ let build_suite =
       t_rep_without_collect_slot_is_build_error
   ; Alcotest.test_case "_type is no longer a meta head" `Quick t_type_no_longer_a_meta_head
   ; Alcotest.test_case "_quote slot needs no declaration" `Quick t_quote_slot_needs_no_declaration
+  ; Alcotest.test_case "a string-valued pattern element is a terminal (T-007)" `Quick
+      t_pattern_string_element_is_terminal
+  ; Alcotest.test_case "a pattern-valued element splices" `Quick
+      t_pattern_element_splices_named_pattern
   ; Alcotest.test_case "bare _quote rule installs (P4)" `Quick t_bare_quote_rule_installs
   ; Alcotest.test_case "_pattern-wrapped _quote rule unaffected by P4" `Quick
       t_wrapped_quote_rule_unaffected
@@ -1031,11 +1075,13 @@ let t_collect_binddefer_distinct_per_iteration () =
         (List.length (List.sort_uniq compare ids))
   | v -> Alcotest.failf "BODIES should be a sequence of macros, got %s" (val_str v)
 
-(* T-026: the pattern operand is now CAPTURED as a balanced `… _end` slice at parse time
-   ([Parse.capture_build]), before [Build.build_pattern] ever runs its semantic checks at eval
-   time — so the source needs its own closing `_end` for the `_pattern` wrapper (one for the
-   `_rep`, one for the `_pattern` itself), unlike the old token-by-token cursor which stopped at
-   the first semantic error and never needed to find it. *)
+(* P2 (T-007, ADR 0077): the pattern operand's elements are read one nud atom at a time at parse
+   time ([Parse.parse_pattern_block]) — `_rep`/`_opt`/`_quote` are themselves nuds, so each reads
+   through its OWN `_end` regardless of what its content turns out to mean. The semantic checks
+   (here: `_collect` must be followed by a `_bind*` keyword) only run once every element has been
+   evaluated, at `_rule`'s eval — so the source still needs its own closing `_end` for the
+   `_pattern` wrapper (one for the `_rep`, one for the `_pattern` itself); a malformed element
+   inside does not shortcut that. *)
 let t_collect_without_bind_kw_is_build_error () =
   Eval.reset ();
   Eval.preload_defaults ();

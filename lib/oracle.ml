@@ -94,6 +94,7 @@ let opcode_str = function
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
   | Rule -> "_rule" | Ruleright -> "_ruleright"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
 
 (* A core op dumps as its head plus its operand NODES — the shape it now has (ADR 0071). The old
    unit-level `(core _add ACC OP)` line is gone with [UCore]; an operand is an ordinary node. *)

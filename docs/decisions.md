@@ -17,9 +17,10 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0077. Every entry below predates the ticket board, so none
+     Next free number: 0078. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0077** Ein Pattern-Element ist ein Ausdruck (T-007) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0076** Die Bootstrap-Zuweisung `KEY = <meta-block>` fällt; `_store NAME _macro … _end` bindet vor `=` · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0075** Ein nebeneinandergestellter Operand ist ein Atom: eine Konstante (`tightest`) für Kern-Ops, `_pattern` und `_rule` (generalises 0069) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0074** Inline und benannt sind dasselbe: die Meta-Ebene ist die Ausdrucks-Ebene (generalises 0010) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
@@ -40,7 +41,7 @@
 - **0059** `_word` is an operand keyword; core instructions stay unnestable · `accepted`, superseded by 0071 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0058** ProScript is a program, not part of the interpreter · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0057** The source designation sits on the token, and paths resolve against cwd · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
-- **0056** A terminal is a string; the pattern element stays, and gains a nud · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
+- **0056** A terminal is a string; the pattern element stays, and gains a nud · `accepted`, superseded by 0077 for the claim that a pattern body never sees the grammar (the rest — `PTerm` survives, `_word` is its nud — stands) 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0055** The core instruction names are renamed in one pass · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0054** A source has an identity, and errors name it · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0053** Import is `_exec` on a string, driven live · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
@@ -55,7 +56,7 @@
 - **0044** `_quote`: literal syntax is bootstrapped, no character is pre-assigned · `accepted` 2026-08-10 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0043** `tok` carries its source text, not an offset · `accepted` 2026-08-10 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0042** `_float`/`_int` are operand keywords, not opcodes · `accepted`, superseded by 0071 (the semantics stand; they are opcodes now) 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
-- **0041** `_quote`: literal syntax is bootstrapped; no character is pre-assigned · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
+- **0041** `_quote`: literal syntax is bootstrapped; no character is pre-assigned · `accepted`, superseded by 0077 for the claim that a pattern body never sees the grammar (the rest — `_quote` stays grammar-driven, not lexical — stands) 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0040** `_type` comes before sequence consumption · `accepted` 2026-08-08 · `superseded by 0065` · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0039** `string` is the char case of the sequence; zero string instructions · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0038** The sequence core is four opcodes; iteration and allocation are derived · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)

@@ -212,3 +212,50 @@ schon gesetzt hat (`84c8f88`/`f344b07`). Layout only, wie dort: gleiche Units, g
 Davon betroffen war auch `corpus/word-selfload/out.dict` neu zu segnen — dieser Fall liest
 `examples/proscript.prs` per `_read` und dumpt seinen Inhalt roh, also spiegelt der Diff exakt
 die drei verschobenen Zeilen.
+
+## 0077 — Ein Pattern-Element ist ein Ausdruck
+
+- **Ticket:** `T-026` (P2), `T-007`
+
+ADR 0074/0076 hat den zweiten Leser aus der UNIT-Ebene entfernt: `_macro`/`_pattern`/`_rule`
+selbst sind seither Nuds. Was blieb, war der RUMPF eines `_pattern`/`_opt`/`_rep`/`_quote`-Blocks
+— `Build.read_pelems` scannte ihn weiterhin token-fuer-token aus einem von `Parse.capture_build`
+eingefrorenen Slice, ohne die Grammatik je zu befragen. Das war genau die Einschraenkung, die
+ADR 0041 begruendete und ADR 0056 fortschrieb: ein blosses `"foo"` in einem Pattern ist unschreibbar,
+weil der Pattern-Leser `"` nicht als Regel kennt — `PTerm` blieb deshalb bestehen, obwohl
+ADR 0056 den Wert-Konstruktor `Term` schon abgeschafft hatte.
+
+Entschieden: der Rumpf wird gelesen wie jeder andere Operand auch. `_pattern`/`_opt`/`_rep`/
+`_quote` lesen jetzt eine variable Zahl von ELEMENT-Operanden, je einem Nud-Atom (ADR 0075) —
+genau die Form, die `NCore` fuer core-op-operanden bereits hat. Gebaut wird bei der Auswertung:
+jedes Element ist eine Value-Position (`value_of`, wie jeder andere Operand auch — ein blosser
+Key dereferenziert), und ein Helfer `pelem_of_value` entscheidet anhand des WERTS, was das
+Element bedeutet — ein String wird `PTerm`, ein `NT` wird `PSlot`, ein `Pat` SPLICED (seine
+eigenen Pelems fliessen direkt in die umgebende Liste), alles andere ist ein `RunError` (eine
+Wert-Nichtuebereinstimmung, keine Form-Verletzung eines bereits gebauten Patterns). Damit installiert
+`_pattern " foo " _end` eine Regel mit Head "foo" (`T-007`): die installierte `"`-Regel liefert
+einen String wie jeder andere Wertproduzent, und ein String-Element liest sich seither genau wie
+`_word` es immer tat.
+
+Die statischen Form-Pruefungen, die vorher waehrend des Token-Scans liefen (`_rep` braucht
+mindestens einen Collect-Slot, ein blosses `_bind*` in `_rep` muss `_collect` sein, `_opt` in
+`_rep` darf nur Terminals enthalten, kein verschachteltes `_rep`, kein `_quote` in `_opt`/`_rep`),
+laufen jetzt in `eval_core`s eigenen `Opt`/`Rep`-Zweigen, ueber der bereits ausgewerteten
+Pelem-Liste — mit denselben Fehlermeldungen, soweit sie nicht an ein konkretes Token gebunden
+waren. Eine Ausnahme: die "`_bind* muss _collect sein`"-Meldung nannte frueher das tatsaechlich
+gelesene Keyword; da zur Auswertungszeit nur noch `(typ, defer)` des Slots vorliegt, rekonstruiert
+`bind_kw_of` das Keyword daraus (eine totale, aber praktisch nur ueber fuenf erreichbare Faelle
+gehende Umkehrung von `Build.bind_kw_typ`) statt das Original-Token zu zitieren.
+
+**Verhaeltnis zu ADR 0041/0056.** Beide begruenden ihre Entscheidung (u.a.) damit, dass der
+Pattern-Rumpf vom Meta-Cursor gelesen wird und die Grammatik nie sieht — genau dieser Teil faellt
+hier. Der Rest beider Entscheidungen steht: `_quote` bleibt eine grammatikgetriebene, nicht
+lexikalische Konstruktion (0041), und `PTerm` bleibt als Pattern-Element bestehen, `_word` bleibt
+sein Nud (0056) — nur sein PRODUZENT hat sich geaendert. `docs/decisions.md` markiert beide Zeilen
+entsprechend, nicht pauschal.
+
+Verworfen: `pelem_of_value`-Fehler als `BuildError` statt `RunError` zu fassen. Die Spec-Logik
+(§ Behaviour delta 7 von `spec_meta-as-expressions.md`) unterscheidet scharf: eine Form-Verletzung
+eines bereits assemblierten Patterns ist `BuildError` (Auswertungszeit einer bekannten Struktur),
+ein Wert, der gar nicht als Element taugt, ist ein `RunError` — dieselbe Unterscheidung, die
+`coerce` an jeder anderen Operanden-Position schon trifft.

@@ -82,7 +82,12 @@ and led_loop st min_prec left =
 and nud st =
   match peek st with
   | Some (TNum n) -> advance st; NLit (Val n)
-  | Some (TWord ("_macro" | "_pattern" | "_opt" | "_rep" | "_quote")) -> capture_build st
+  | Some (TWord "_macro") -> capture_build st
+  (* A pattern body is a sequence of element expressions (P2, ADR 0077, T-007): unlike `_macro`,
+     which stays a raw captured slice built once at first eval, these four read their elements
+     right here at parse time — each one nud atom (ADR 0075) — and build an [NCore] with the
+     element nodes, exactly the shape every other core op already has. *)
+  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_quote" as w)) -> parse_pattern_block st w
   (* `_word <token>` is a string literal in expression position (ADR 0056) — the same value the
      pattern element [PTerm] stands for, so a terminal reads the same
      everywhere. Built in, not a grammar rule: it must work before any grammar is loaded. *)
@@ -147,13 +152,13 @@ and nud st =
   | Some TNL -> raise (ParseError "unexpected newline inside an expression unit")
   | None -> raise (ParseError "unexpected end of expression unit")
 
-(* Inline `_macro`/`_pattern`/`_opt`/`_rep`/`_quote` operand (§7c, ADR 0010, T-026): capture the
-   raw `… _end` slice *including* the wrapper tokens, balancing `_end` via [Lex.is_end_opener]
-   like [Build.build_macro]. Parse stays pure — nothing is built here (building allocates a
-   body_id for a macro, and a pattern needs its structural checks); [eval_node] builds it once
-   (memoised). The grammar
-   [st.g] is snapshotted into the node and becomes the built macro's [cap] (ADR 0031) — taking
-   a persistent grammar's value is pure, so the §4.1 invariant holds. *)
+(* Inline `_macro … _end` operand (§7c, ADR 0010, T-026): capture the raw `… _end` slice
+   *including* the wrapper tokens, balancing `_end` via [Lex.is_end_opener]. Parse stays pure —
+   nothing is built here (building allocates a body_id); [eval_node] builds it once (memoised).
+   The grammar [st.g] is snapshotted into the node and becomes the built macro's [cap] (ADR 0031)
+   — taking a persistent grammar's value is pure, so the §4.1 invariant holds. Since P2 this is
+   `_macro`'s alone: the pattern heads (`_pattern`/`_opt`/`_rep`/`_quote`) no longer capture a raw
+   slice, they read their elements directly ([parse_pattern_block], T-007). *)
 and capture_build st =
   let start = st.pos in
   advance st (* past the _macro/_pattern opener *);
@@ -166,6 +171,32 @@ and capture_build st =
     | Some _ -> advance st
   done;
   NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), st.g, ref None)
+
+(* `_pattern`/`_opt`/`_rep`/`_quote … _end` (P2, ADR 0077, T-007): read a variable number of
+   ELEMENT operands, each one nud atom (ADR 0075) — no different from a core op's fixed-arity
+   operand list except in count. The block keeps its internal newlines (the segmenter retains
+   [TNL] at `_end`-balance > 0, same as a captured `_macro`), and [nud] raises on [TNL], so each
+   iteration must skip it explicitly before deciding whether the next token is `_end` or another
+   element. Building the actual [Pat] value — turning each element's VALUE into a [pelem], the
+   `_quote` triple, the `_rep`/`_opt` structural checks — is [eval_core]'s job (eval.ml): parsing
+   stays pure, nothing here evaluates anything (§4.1). *)
+and parse_pattern_block st w =
+  let op =
+    match w with
+    | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_quote" -> Quote
+    | w -> raise (ParseError (Printf.sprintf "not a pattern-block opener: %S" w))
+  in
+  advance st (* past the block's own opener *);
+  let rec skip_tnl () = match peek st with Some TNL -> advance st; skip_tnl () | _ -> () in
+  let elems = ref [] and stop = ref false in
+  while not !stop do
+    skip_tnl ();
+    match peek st with
+    | Some (TWord "_end") -> advance st; stop := true
+    | None -> raise (ParseError (Printf.sprintf "unterminated %s (missing _end)" w))
+    | Some _ -> elems := parse st Grammar.tightest :: !elems
+  done;
+  NCore (op, List.rev !elems)
 
 and apply_nud st r =
   (* pattern[0] is the head terminal; [walk] consumes it and the rest. Top level: FOLLOW is
@@ -261,8 +292,9 @@ and walk st r pels ~rep ~outer acc =
       walk st r rest ~rep ~outer (List.rev_append (walk_rep st r sub ~stop) acc)
   | PQuote (opening, slot, closing) :: rest ->
       let node = NLit (quote_literal st ~opening ~closing) in
-      (* no [guard]: the produced type is structurally TSeq TChar and [Build.read_quote] already
-         checked the key's declaration against it *)
+      (* no [guard]: the produced type is structurally TSeq TChar, forced at [PQuote]'s
+         construction ([eval_core]'s [Quote] arm) regardless of which `_bind*` keyword the
+         pattern used for the middle element *)
       walk st r rest ~rep ~outer (BVal (slot, node) :: acc)
 
 (* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
@@ -327,7 +359,8 @@ and defer_wrap st start node =
    (FIRST is decisive). Slot-led → the gate can only be negative, since a value's FIRST is
    effectively every token: enter iff a next token exists AND it is not [follow]; [follow = None]
    degenerates to "enter iff the unit is not exhausted". An `_opt`/`_rep`-led sub is out of scope
-   (v1) — `Build.read_pelems` no longer restricts the shape, but nothing builds one yet. Absent →
+   (v1) — nothing in [eval_core]'s pattern arms restricts the shape either, but nothing builds one
+   yet. Absent →
    each inner slot binds Nil (BNil) for a scalar slot, or the empty sequence (BCollect (s, []))
    for a collect slot (ADR 0066), consuming nothing. No backtracking (LL(1)). *)
 and walk_opt st r sub ~follow =
@@ -443,22 +476,16 @@ and guard slot node =
       | TKey | TMacro | TPattern | TNT | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
-      (* produced type is static: the leading token decides it (§7c). Since T-026 that leading
-         token is `_macro`, or one of the pattern heads `_pattern`/`_opt`/`_rep`/`_quote` — all
-         four build to [Pat], so they share one arm. *)
+      (* produced type is static: the leading token decides it (§7c). Since P2 an [NBuild] is
+         always an inline `_macro … _end` capture — the pattern heads build straight to [NCore]
+         now ([Parse.parse_pattern_block]) and never reach here. *)
       match toks with
       | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
           | TKey | TPattern | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
-      | { k = TWord ("_pattern" | "_opt" | "_rep" | "_quote"); _ } :: _ -> (
-          match slot.typ with
-          | TPattern | TNil -> ()
-          | TKey | TMacro | TNT | TChar | TSeq _ ->
-              (* [TPattern] above is unreachable, so in practice: only an unsorted `_bind` slot *)
-              raise (ParseError "type guard: an inline pattern binds only to an unsorted _bind slot"))
-      | _ -> raise (ParseError "inline build node must begin with _macro, _pattern, _opt, _rep or _quote"))
+      | _ -> raise (ParseError "inline build node must begin with _macro"))
 
 (* The only entry point (T-026): every top-level unit and every macro-body unit goes through this
    one Pratt parse. The old unit dispatch ([is_meta_head]/[has_meta_block]/[is_assign_bootstrap]
