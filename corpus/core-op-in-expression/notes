@@ -1,0 +1,11 @@
+The acceptance case for T-003. Before ADR 0071 a core-op head was self-segmented by
+`Lex.core_arity` and never reached the Pratt parser, so `i = i - 1 ; _print i` was a ParseError
+while `x = 1 ; print 5` worked — one surface rule, one core op, the same shape, two answers.
+
+Three positions in one case: after `;`, inside a `{ }` block (where no newline can reach, so
+the separator is the only way to get a second unit in), and as the operand of a surface rule
+(`print _len S`).
+
+`_len` still writes back (T-027), so S is 5 afterwards, not the string.
+
+Trace: 4 3 13 5

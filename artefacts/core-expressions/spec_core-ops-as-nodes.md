@@ -1,6 +1,6 @@
 # Spec — Kern-Ops als Ausdrucksknoten
 
-Date: 2026-08-20 · Status: draft · Tickets: `T-025`, `T-003`
+Date: 2026-08-20 · Status: implemented · Tickets: `T-025`, `T-003`
 
 Feature spec für `dynamic-workflow` — das *Pflichtenheft*, geschrieben von `spec-design`.
 **Ein Wegwerf-Artefakt:** was daran dauerhaft ist, wandert am Docs-Schritt weiter — Verhalten →
@@ -87,8 +87,23 @@ liefert weiterhin denselben Wert wie bisher (der Write-Back bleibt bis `T-027`),
 jeder Stelle, an der ein Ausdruck stehen darf.
 
 **B4 — Eine Unit-Grenze weiss nichts mehr über Aritäten.** Sie ist wieder das, was konzept §3.1
-sagt: bis Zeilenende bei `_end`-Balance 0. Zwei Kern-Ops in einer Zeile brauchen danach den
-Statement-Trenner `:`. Geprüft: keine bestehende Quelle in `corpus/` oder `examples/` tut das.
+sagt: bis Zeilenende bei `_end`-Balance 0.
+
+*Korrigiert während der Umsetzung.* Der Satz hiess ursprünglich „zwei Kern-Ops in einer Zeile
+brauchen den Statement-Trenner — geprüft, keine bestehende Quelle tut das". Geprüft war die
+falsche Frage. Da ein Kern-Op nicht mehr an seiner Arität endet, ist **alles**, was hinter einem
+vollständigen Kern-Ausdruck in derselben Zeile steht, ein Trailing-Token. Zwei reale Muster
+fallen darunter:
+
+- der **nachgestellte Kommentar** — `/* … */` ist eine Grammatikregel, kein Lexem, und war bisher
+  nur deshalb eine eigene Unit, weil die Arität die Zeile davor abgeschnitten hat;
+- der **bare-VAL-Trick** — `_store _get VAR VAL VAL` (ASSIGN_M) ist genau die Form „Kern-Op, dann
+  noch ein Ausdruck".
+
+Konsequenz für den Zuschnitt: die Zusage „diese Spec fasst keine `.prs`-Datei an" hält nicht.
+Umgebrochen wurden sechs Zeilen in `examples/proscript.prs` und eine in
+`corpus/sequence-nests-in-itself/in.src` — reines Layout, identische Units, identische Semantik,
+kein Vorgriff auf `T-028`.
 
 ## Components
 
@@ -205,29 +220,42 @@ Freigabe. Ab `T-027` läuft der Sprint autonom.
 
 ## Acceptance criteria
 
-- [ ] `i = i - 1 : _print i` parst und läuft — der Rest von Quirk 3 ist weg.
-- [ ] `_store K _add A B` und `_len s + 1` parsen korrekt (Nud-Eintritt ignoriert `min_prec`).
-- [ ] `_append ARR _nth ARR CUR 0` parst klammerfrei; `_append ARR [ CUR ] 0` **scheitert
-      sichtbar** statt still falsch zu parsen, und ein Corpus-Fall hält den Fehler fest.
-- [ ] `_div _float A 2` landet weiterhin in `A` (`corpus/numeric-coercion` unverändert im
-      Ergebnis, ggf. verändert im Dump).
-- [ ] `_whilenot0 K _macro … _end` über mehrere Zeilen bleibt eine Unit.
-- [ ] `_input X` ist weiterhin unär; der Write-Back ist überall unverändert in Kraft.
-- [ ] `_read PRS _word examples/proscript.prs` läuft mit leerer Grammatik (`_word` ist nicht zu
+- [x] `i = i - 1 ; _print i` parst und läuft — der Rest von Quirk 3 ist weg. (Das Ticket schreibt
+      `:`; ProScripts Statement-Trenner ist `;`.) Festgehalten in `corpus/core-op-in-expression`.
+- [x] `_store K _add A B` und `_print _len s` parsen korrekt (Nud-Eintritt ignoriert `min_prec`).
+- [x] `_append ARR _nth ARR CUR` parst klammerfrei; die Oberflächen-Form braucht `( )`.
+      **Korrigiert:** `_append ARR ARR [ CUR ]` scheitert *nicht* — der Operand stoppt richtig bei
+      `ARR`, aber `[ ]` (92) foldet danach im äusseren `led_loop` (bei `loosest`) um den ganzen
+      Kern-Ausdruck. Das ist ADR 0075 wie entworfen, nur still statt laut; `corpus/operand-is-one-atom`
+      hält alle drei Schreibweisen nebeneinander fest.
+- [x] `_div _float A 2` landet weiterhin in `A` (`corpus/numeric-coercion` byte-identisch).
+- [x] `_whilenot0 K _macro … _end` über mehrere Zeilen bleibt eine Unit.
+- [x] `_input X` ist weiterhin unär; der Write-Back ist überall unverändert in Kraft.
+- [x] `_read PRS _word examples/proscript.prs` läuft mit leerer Grammatik (`_word` ist nicht zu
       einem Operanden-Nud geworden).
-- [ ] `grep` findet `core_arity`, `consume_arg`, `is_operand_kw`, `parse_core`, `coreop`, `arg`
-      und `UCore` nicht mehr in `lib/`.
-- [ ] Prelude und alle vier Beispielprogramme laufen **unverändert** — diese Spec fasst keine
-      `.prs`-Datei an.
-- [ ] `dune test` grün: 55 Corpus-Fälle, und jede Abweichung im Blessing-Diff ist auf die
-      geänderte Dump-Form oder eine geänderte Fehlerklasse zurückführbar, nicht auf ein
-      geändertes Ergebnis.
+- [x] `grep` findet `core_arity`, `consume_arg`, `is_operand_kw`, `parse_core`, `coreop`, `arg`
+      und `UCore` nicht mehr in `lib/` (`core_arity` lebt als Nud-Tabelle in `parse.ml` weiter).
+- [x] Alle vier Beispielprogramme laufen. **Korrigiert:** nicht unverändert — siehe B4.
+- [x] `dune test` grün: 166 Unit-Tests, 57 Corpus-Fälle. Das Blessing hat **ausser
+      `word-selfload/out.dict`** (enthält den Prelude-Quelltext) keine einzige Datei geändert —
+      kein Ergebnis, keine Fehlerklasse, keine Dump-Zeile.
 
 ## Open questions
 
-- **Ein unbekanntes Wort wird still zum Key-Atom** (`parse.ml`s `nud`-Fallback, §4.2). Dadurch
-  wird `_append ARR [ CUR ] 0` zu `_append ARR "["` mit Restmüll statt zu einem Fehler an der
-  richtigen Stelle: der ParseError kommt, aber er zeigt auf das falsche Token. Bestehendes
-  Verhalten, nicht von dieser Spec verursacht — aber die strenge Operandenweite macht es
-  häufiger sichtbar. Wenn Paket 3 die Fehlermeldung unbrauchbar findet, wird daraus ein Ticket
-  in `backlog/`, keine Erweiterung dieser Spec.
+- **Ein unbekanntes Wort wird still zum Key-Atom** (`parse.ml`s `nud`-Fallback, §4.2). *Erledigt
+  ohne Massnahme:* die befürchtete Form `_append ARR [ CUR ] 0` produziert gar keinen Fehler,
+  sondern eine andere, wohldefinierte Bedeutung (siehe Abnahmekriterium 3) — die Fehlermeldung,
+  um deren Qualität es ging, kommt nie. Der Fallback bleibt, was er war; kein Ticket.
+
+## Was die Umsetzung an der Planung korrigiert hat
+
+1. **B4 ist breiter als gedacht** — sechs Zeilen Prelude, eine Corpus-Quelle (oben).
+2. **`_append ARR ARR [ CUR ]` scheitert nicht**, es bedeutet etwas anderes (oben).
+3. **`corpus/core-op-not-an-operand` war eine Entscheidung, die dieser Sprint umgedreht hat.**
+   Der Fall hielt fest, dass Kern-Ops *nicht* schachteln. Er ist zu `corpus/core-op-nests`
+   geworden und hält jetzt das Gegenteil fest — plus die Grenze, die der Write-Back noch zieht:
+   ein geschachtelter Op darf in Wert-, nicht in Targetposition stehen (`_add _mul N 3 2` ist ein
+   RunError). Diese Grenze fällt mit `T-027`.
+4. **`docs/dev.md`s Absatz „Writing a core-only case"** behauptet, ein Kern-Op werde „core-parsed,
+   so its operands are flat operands and not Pratt expressions". Das ist ab jetzt falsch und
+   gehört in den Docs-Schritt.

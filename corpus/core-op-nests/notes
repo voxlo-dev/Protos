@@ -1,0 +1,16 @@
+Was `core-op-not-an-operand`, which pinned the decision AGAINST nesting core ops in operand
+position. ADR 0071 overturned it: a core op is a nud, and a nud is entered regardless of
+`min_prec`, so nesting costs nothing and needs no recursive arity count in the segmenter —
+the objection that decision rested on is gone together with the arity table itself.
+
+What the case also pins is the boundary the write-back still draws while it lives: a nested op
+may stand in VALUE position (`_add M _mul K 3`), but not in the first, TARGET position — an
+`_add _mul N 3 2` is a RunError, because there is no cell for the result to land in. That
+restriction goes with the write-back itself (T-027), not with this ticket.
+
+`_add N 1` leaves 2 in N as well as yielding it, so `_print N` and `_print K` both say 2.
+`_len S` reports 4 — and, being a reader with a write-back, replaces S by its own length
+(T-015's complaint, deliberately still visible here). `_mul K 3` folds K to 6 and `_add M`
+lands 16 in M.
+
+Trace: 2 2 4 16

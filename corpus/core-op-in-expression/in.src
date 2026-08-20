@@ -1,0 +1,12 @@
+// The rest of Quirk 3 (T-003): a core op reaches the Pratt parser, so it may stand
+// wherever an expression may — behind a statement separator, inside a block, as an operand.
+i = 5
+i = i - 1 ; _print i
+
+// inside a `{ }` block, which is a single EOL-bounded slice: no newline can go here
+blk = { i = i - 1 ; _print i ; _print _add i 10 }
+exec blk
+
+// as an operand of a surface rule
+_store S " abcde "
+print _len S

@@ -1,0 +1,14 @@
+// A core op IS an expression (ADR 0071), so one nests inside another as an operand.
+// Core-only: no grammar is loaded, and none is needed — a nud is entered regardless of
+// min_prec, so nesting costs no brackets.
+_store N 1
+_store K _add N 1
+_print N
+_print K
+_store S _word abcd
+_print _len S
+// nesting in the VALUE position of a writing op; the first operand still has to name a cell,
+// because the write-back is still in force here (T-027 takes it, not T-003)
+_store M 10
+_add M _mul K 3
+_print M

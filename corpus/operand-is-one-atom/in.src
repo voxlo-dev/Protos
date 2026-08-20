@@ -1,0 +1,21 @@
+// ADR 0075: a juxtaposed operand parses at the `tightest` ceiling — exactly one nud atom,
+// because nothing separates it from the operand that follows and any fold would swallow that
+// one instead of stopping.
+ARR = [ 7 , 8 ]
+CUR = 0
+
+// core ops compose without brackets: nud entry ignores min_prec, so only the WIDTH of a
+// single operand is capped, never the nesting
+_append ARR _nth ARR CUR
+_print ARR
+
+// a surface led operator in operand position needs `( )`
+_append ARR ( ARR [ CUR ] )
+_print ARR
+
+// and without them the meaning changes SILENTLY rather than failing: the operand stops at
+// `ARR`, and `[ ]` (prec 92) then folds around the whole core expression in the OUTER
+// led_loop, which runs at loosest. This is the price the ADR names and accepts.
+B = [ 1 , 2 ]
+_append B B [ CUR ]
+_print B
