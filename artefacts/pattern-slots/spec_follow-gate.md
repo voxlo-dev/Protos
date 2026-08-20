@@ -1,6 +1,6 @@
 # Spec — one FOLLOW notion for `_opt` and `_rep`
 
-Date: 2026-08-20 · Status: approved · Tickets: `T-016`, `T-021`, `T-010`, `T-022`
+Date: 2026-08-20 · Status: done · Tickets: `T-016`, `T-021`, `T-010`, `T-022`
 
 Feature spec for `dynamic-workflow` — the *Pflichtenheft*, written by `spec-design`.
 **A throwaway artifact:** its durable truth graduates at the docs step — behaviour →
@@ -169,28 +169,28 @@ recorded here rather than made ad hoc.
 
 ## Acceptance criteria
 
-- [ ] `follow_of` returns `Some t` for a terminal, the opener for a `_quote`, the following
+- [x] `follow_of` returns `Some t` for a terminal, the opener for a `_quote`, the following
       `_rep`'s stop for a `_rep`, and `outer` for the empty tail.
-- [ ] `follow_of` raises `BuildError` on a slot tail, on an `_opt` tail, and on `PRep :: PRep`.
-- [ ] `_opt _bind X _end` builds; "`_opt` sub-pattern must be terminal-led" no longer exists.
-- [ ] A slot-led `_opt` with FOLLOW `Some t` is absent iff the next token is `t`; with FOLLOW
+- [x] `follow_of` raises `BuildError` on a slot tail, on an `_opt` tail, and on `PRep :: PRep`.
+- [x] `_opt _bind X _end` builds; "`_opt` sub-pattern must be terminal-led" no longer exists.
+- [x] A slot-led `_opt` with FOLLOW `Some t` is absent iff the next token is `t`; with FOLLOW
       `None` it is absent iff the unit is exhausted.
-- [ ] A terminal-led `_opt` behaves exactly as before (no corpus case moves for that reason).
-- [ ] `_pattern _rep _collect _bind X _end _end` builds, and matches zero as well as several
+- [x] A terminal-led `_opt` behaves exactly as before (no corpus case moves for that reason).
+- [x] `_pattern _rep _collect _bind X _end _end` builds, and matches zero as well as several
       iterations up to end-of-unit.
-- [ ] Two adjacent `_rep`s are a BuildError.
-- [ ] An absent `_opt` binds `Nil` for a scalar slot and an empty sequence for a collect slot.
-- [ ] `_collect _bind X` outside a `_rep` binds a one-element sequence when present.
-- [ ] Two collect slots sharing `dst` concatenate in pattern order; a collect/scalar mix on one
+- [x] Two adjacent `_rep`s are a BuildError.
+- [x] An absent `_opt` binds `Nil` for a scalar slot and an empty sequence for a collect slot.
+- [x] `_collect _bind X` outside a `_rep` binds a one-element sequence when present.
+- [x] Two collect slots sharing `dst` concatenate in pattern order; a collect/scalar mix on one
       `dst` is a BuildError.
-- [ ] `x = 1 ; x = 2 ;` parses and runs; `corpus/stmt-sequence-trailing` is a positive case.
-- [ ] `[ ]`, `[ a ]`, `[ a, b ]` run; `[ a b ]` and `[ a, b, ]` are ParseErrors — one corpus case
+- [x] `x = 1 ; x = 2 ;` parses and runs; `corpus/stmt-sequence-trailing` is a positive case.
+- [x] `[ ]`, `[ a ]`, `[ a, b ]` run; `[ a b ]` and `[ a, b, ]` are ParseErrors — one corpus case
       each.
-- [ ] ADR 0068 is written and indexed, ADR 0016's index line marked `superseded by 0068`.
-- [ ] `_rule 95 _quote _word /* _bind CMT _word */ _end _macro _end` installs and the comment
+- [x] ADR 0068 is written and indexed, ADR 0016's index line marked `superseded by 0068`.
+- [x] `_rule 95 _quote _word /* _bind CMT _word */ _end _macro _end` installs and the comment
       rule works; `_rule 1 _rep _collect _binddefer LINE _end RUNLINE` is still a BuildError, and
       its message names the missing head terminal.
-- [ ] `dune test` green and the corpus blessed after **each** package, one cause per diff.
+- [x] `dune test` green and the corpus blessed after **each** package, one cause per diff.
 
 ## Open questions
 

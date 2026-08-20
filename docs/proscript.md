@@ -79,7 +79,7 @@ Ausdrücke ist.
 ## Kommentare kommen zuerst
 
 ```
-_rule 95 _pattern _quote _word /* _bind CMT _word */ _end _end _macro _end
+_rule 95 _quote _word /* _bind CMT _word */ _end   _macro _end
 ```
 
 `/*` und `*/` stehen in keiner Zeile des Interpreters. Sie sind gewöhnliche Terminals, die diese Regel
@@ -87,6 +87,10 @@ mitbringt, und `_quote` (konzept.md §3.4a) reicht der Regel die rohe Spanne daz
 `_macro _end` — es wirft den Slot weg und reduziert zu nil, was einen Kommentar zu einem Ausdruck macht, der
 zu nichts auswertet. Inline geschrieben, weil ein benanntes `nop` vor dieser Regel definiert sein müsste, also
 bevor `=` existiert.
+
+Das Pattern ist ein **nackter** `_quote` — kein `_pattern … _end`-Wrapper. `_rule <prec>` akzeptiert ein
+`_opt`/`_rep`/`_quote` direkt als sein ganzes Pattern (§3.1); ein `_quote` installiert, weil sein öffnendes
+Terminal der Head ist, ein `_opt`/`_rep` allein könnte es nicht (kein Head-Terminal, `T-023`).
 
 Die zwei Kommentarformen sind nicht austauschbar, und die Aufteilung ist bewusst:
 
@@ -137,16 +141,20 @@ scheitern an der rein lexikalischen Segmentierung — für die bleibt `_macro �
 
 ```
 SEQ_M = { STMTREST }
-_ruleright 0 _pattern _bind STMT _word ; _bind STMTREST _end   SEQ_M
+_ruleright 0 _pattern _bind STMT _word ; _opt _bind STMTREST _end _end   SEQ_M
 ```
 
 `a ; b ; c` verkettet Ausdrücke innerhalb *einer* Unit; das Ergebnis ist der letzte, wie Cs Komma-Operator.
 Rechtsassoziativ, `a ; b ; c` gruppiert also als `a ; (b ; c)`, und der rechte Slot parst beim `loosest` floor.
 
+Der rechte Operand steht in einem `_opt` (konzept.md §3.4), FOLLOW-gegatet auf das Unit-Ende: `a ; b ;` parst
+jetzt, statt ein ParseError zu sein. Fehlt `STMTREST`, bindet `_opt` `Nil`, und die Unit selbst wertet zu `Nil`
+aus — ein trailing `;` verwirft also den Wert von `a ; b`, bewusst außerhalb dieses Runs repariert (`_typeof`,
+falls gebraucht).
+
 Ein Trenner ist strukturell **infix**, nicht postfix: eine Postfix-Regel (`_bind STMT _word ;`) endet nach dem
-`;`, `led_loop` sieht dann eine nud-Regel und stoppt — „trailing token". Das ist auch der Grund, warum es ein
-Trenner ist und kein Terminator: `a ; b ;` ist ein ParseError, der rechte Operand ist Pflicht. EOL bleibt der
-Instruktions-Terminator; `;` erweitert ihn dorthin, wo kein Newline hinkann — vor allem in `{ … }`.
+`;`, `led_loop` sieht dann eine nud-Regel und stoppt — „trailing token". EOL bleibt der Instruktions-Terminator;
+`;` erweitert ihn dorthin, wo kein Newline hinkann — vor allem in `{ … }`.
 
 **Wo es nicht funktioniert:** nach einer Core-Op. `_print 1 ; /* c */` ist ein ParseError, weil eine Core-Op
 ihre eigene Unit per Arität beendet — das `; …` wird eine frische Unit mit nichts zu ihrer Linken. Für nach-
@@ -385,15 +393,18 @@ konsumierte Slice in `_macro … _end`, `WHILE_M` kann sie also pro Iteration ne
 ```
 LIST_M = { LIST }
 _rule 90 _pattern
-    _word [ _rep
-        _collect _bind LIST _opt _word , _end
-    _end _word ]
+    _word [ _opt _collect _bind LIST _end
+        _rep _word , _collect _bind LIST _end
+    _word ]
 _end LIST_M
 ```
 
 `_rep`/`_collect _bind` sammeln eine variable Anzahl Werte zu einer `listof nil` (konzept.md §3.4, ADR 0065).
-Das Komma ist optionaler Trenner-Zucker, `[ a b c ]`, `[ a, b, c ]`, `[ a, b, c, ]` und `[ ]` sind also alle
-gültig.
+Das Komma ist **Pflicht-Trenner** (ADR 0068, löst ADR 0016 ab): ein optionaler führender Wert (`_opt
+_collect`, außerhalb eines `_rep` — konzept.md §3.4), gefolgt von `, Wert`-Paaren. `[ ]`, `[ a ]` und
+`[ a, b ]` sind gültig; `[ a b ]` (fehlendes Komma) und `[ a, b, ]` (trailing Komma) sind ParseErrors. Die
+beiden `_collect`-Slots teilen `dst = LIST` und konkatenieren — der optionale erste Wert plus die `_rep`-Folge
+ergeben zusammen eine Sequenz.
 
 Das Makro **reduziert zu `LIST`**, wie `IDENT_M` zu `ACC`: ein Literal ist ein Ausdruck mit einem Wert, nicht
 nur eine Deponierung. `S = [ 1 2 3 ]` bindet die Sequenz, `for x in [ 1 2 3 ] do …` iteriert darüber.

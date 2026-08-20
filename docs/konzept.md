@@ -225,6 +225,12 @@ Regeln nicht; wer die Regel ändern will, installiert neu. Hielte die Regel nur 
 Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version
 deterministisch (§7.1) und das Caching (§8) bräche.
 
+`<pattern>` ist entweder `_pattern … _end`, oder — Zucker — direkt ein nackter `_opt`/`_rep`/`_quote`, wenn das
+ganze Pattern aus genau diesem einen Element besteht. Ein nackter `_quote` installiert, weil sein öffnendes
+Terminal der Head ist; ein nackter `_opt`/`_rep` kann nicht installieren, weil die nud-Tabelle über das
+Kopf-Terminal indiziert ist und ein `_opt`/`_rep`-Kopf keins hat (kein Backtracking, das erst zur Laufzeit
+klärt — `T-023`).
+
 ### 3.3 Die Bind-Keyword trägt den Sort (ADR 0065)
 
 Ein Slot-Sort ist eine Eigenschaft **der Regel, nicht des Keys** — er kommt aus der Bind-Keyword an der
@@ -257,24 +263,42 @@ Dict mehr und keinen Deklarations-Fehler: der Sort ist vollständig lokal zur Pa
 Zwei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das hielte `[`/`]`
 als Oberflächen-Terminals nicht frei):
 
-- **`_opt _word <term> … _end`** — optionales, terminal-geführtes Sub-Pattern (LL(1), kein Backtracking): steht
-  als nächstes Token genau `<term>`, wird das Sub-Pattern normal gematcht; sonst bindet **jeder** Slot darin
-  `Nil`, ohne ein Token zu konsumieren. Damit koexistieren `if…then…else` und `if…then` in *einer* Regel.
-- **`_rep _collect <bindkw> <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern
-  wiederholt, bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_collect`-Slot sammelt seinen Wert
-  über die Iterationen zu einer Sequenz, deren Element-Sort die innere Bind-Keyword bestimmt (0 Iterationen →
-  leere Sequenz). `_collect` komponiert mit allen fünf Bind-Keywords aus §3.3 und **nestet**: `_collect
-  _collect _bind X` sammelt eine `listof listof nil` — nur das äußerste `_collect` markiert den Slot als
-  Rep-Collect-Slot, jedes weitere fügt eine Sequenz-Ebene zum Element-Sort hinzu. Der Rumpf ist flach (kein
-  verschachteltes `_opt`/`_rep`), braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren) und
-  verbietet ein plain `_bind`. Macht Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String
-  ist `_collect _bindchar <key>` — `string` ist kein eigener Typwort mehr, sondern genau dieses Muster.
+- **`_opt … _end`** — optionales Sub-Pattern (LL(1), kein Backtracking), **gegatet auf sein FOLLOW**
+  (`Grammar.follow_of`, ADR 0066 + Amendment): das Terminal, das dem `_opt` in der umgebenden Regel folgt — ein
+  Terminal, der Stop eines nachfolgenden `_rep`, oder das FOLLOW der einschließenden Regel/Slot-Stelle, wenn das
+  `_opt` selbst am Ende steht. Ein Terminal-geführtes Sub-Pattern (`_opt _word <term> … _end`) gated **positiv**:
+  steht `<term>` als nächstes Token an, wird normal gematcht. Ein Slot-geführtes Sub-Pattern gated **negativ**,
+  weil ein Wert praktisch jedes Token als FIRST hat: es wird gematcht, wenn ein nächstes Token existiert **und**
+  es nicht das FOLLOW ist. Steht kein FOLLOW zur Verfügung (Unit-Ende), heißt das Gate schlicht "Unit nicht
+  erschöpft". Nicht genommen bindet **jeder** Slot darin `Nil` bzw. — für einen `_collect`-Slot — die leere
+  Sequenz, ohne ein Token zu konsumieren. Ein Slot als FOLLOW oder ein zweites `_opt` als FOLLOW sind
+  unentscheidbar und ein `BuildError` bei Regel-Installation. Damit koexistieren `if…then…else` und `if…then`
+  in *einer* Regel, und ein trailing `_opt` funktioniert auch **innerhalb eines Slots** (`{ y = 1 ; y = 2 ; }`)
+  — das FOLLOW vererbt sich über die Slot-Grenze aus der einschließenden Regel.
+- **`_rep _collect <bindkw> <key> … _end`** — matched sein Sub-Pattern wiederholt, bis sein Stop-Terminal
+  ansteht. Der Stop ist entweder ein explizites folgendes Terminal, oder — steht der `_rep` selbst am Ende des
+  Patterns — das Ende der Unit; zwei unmittelbar aufeinanderfolgende `_rep`s sind unentscheidbar (kein Gate
+  zwischen ihnen) und ein `BuildError`. Jeder `_collect`-Slot sammelt seinen Wert über die Iterationen zu einer
+  Sequenz, deren Element-Sort die innere Bind-Keyword bestimmt (0 Iterationen → leere Sequenz). `_collect`
+  komponiert mit allen fünf Bind-Keywords aus §3.3 und **nestet**: `_collect _collect _bind X` sammelt eine
+  `listof listof nil` — nur das äußerste `_collect` markiert den Slot als Rep-Collect-Slot, jedes weitere fügt
+  eine Sequenz-Ebene zum Element-Sort hinzu. Der Rumpf ist flach (kein verschachteltes `_opt`/`_rep`) und
+  braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht Variable-Length-Konstrukte
+  wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindchar <key>` — `string` ist kein eigener
+  Typwort mehr, sondern genau dieses Muster.
+- **`_collect` auch außerhalb eines `_rep`** ist erlaubt: an einer skalaren Pattern-Stelle bindet ein
+  vorhandener `_collect`-Slot eine Ein-Element-Sequenz (typischerweise innerhalb eines `_opt`, wo "abwesend"
+  dann die leere Sequenz bindet statt `Nil`). Mehrere Bindings, die denselben `dst` teilen, **konkatenieren in
+  Pattern-Reihenfolge** statt dass die letzte gewinnt — das macht z. B. eine optionale führende Sequenz plus
+  eine `_rep`-Fortsetzung auf einem Slot ausdrückbar. Ein `dst`, der sowohl von einem `_collect`- als auch von
+  einem skalaren Slot gebunden wird, ist ein `BuildError` bei Regel-Installation.
 
 Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zweig und jede `_rep`-Iteration
 evaluieren und binden erst beim nachfolgenden `eval`. Da ein Match nun variable Arität pro Regel hat (0 Kinder
 bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum eine **binding**-Liste pro Slot: `BVal`
-(normal/present), `BNil` (abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect`
-(ein `_collect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
+(normal/present), `BNil` (abwesender `_opt`-Slot, skalarer Slot → `eval` bindet `Nil`, ohne zu evaluieren) und
+`BCollect` (ein `_collect`-Slot, present oder abwesend → `eval` bindet die coerced Elementliste als Sequenz,
+leer wenn abwesend).
 
 ### 3.4a Quotierte Slots (`_quote`) — Literalsyntax ist Grammatik
 
