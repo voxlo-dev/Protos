@@ -78,7 +78,9 @@ once the sort comes from the pattern, and whether a collect element slot may hol
 Ordered: `T-011` is the hinge and lands first; `T-016` is the smallest consumer of ADR 0066 and
 proves the gate; `T-010` then exhausts it — both are specced together with `T-021` and `T-022`,
 pulled in on 2026-08-20 because one FOLLOW notion serves all four
-([spec](spec_follow-gate.md)); `T-018` and `T-014` are the runtime half and are independent of
+([spec](spec_follow-gate.md)); `T-024` was pulled in on 2026-08-20 as a mid-sprint bug — it is
+the acceptance signal itself, and its cause turned out to be one line of the same
+`slot_prec` the four above rewrote (ADR 0069, `minimal-workflow`, no spec); `T-018` and `T-014` are the runtime half and are independent of
 the `_opt` work, `T-014` consuming `T-018`; `T-009` is re-asked last, on ground the
 other five have moved.
 
@@ -87,6 +89,7 @@ other five have moved.
 - [`T-010`](../../backlog/T-010-strict-list-syntax.md) Strict separated-list syntax — the comma is optional-separator sugar today, so nothing rejects a malformed list; a strict grammar needs a FIRST-gated optional leading value, which `_opt` cannot express · feature · low · M · [spec](spec_follow-gate.md) · to test
 - [`T-021`](../../backlog/T-021-rep-at-pattern-end.md) `check_rep_stops` rejects a `_rep` that ends a pattern, although `walk_rep` already stops at end-of-unit — a rule whose whole body is "zero or more of X" is unwritable · feature · medium · S · [spec](spec_follow-gate.md) · to test
 - [`T-022`](../../backlog/T-022-rule-takes-a-bare-sub-pattern.md) `_rule` demands a `_pattern … _end` wrapper even where the pattern is a single `_end`-closed element — `_opt`, `_rep` and `_quote` delimit themselves and should be accepted bare, so the four pattern forms read alike · feature · low · S · [spec](spec_follow-gate.md) · to test
+- [`T-024`](../../backlog/T-024-brainfck-loop-runerror.md) `examples/brainfck.prs` runs its linear part correctly, but the one loop line is commented out because it raises `RunError: arithmetic on a non-value` — the sprint's acceptance program is green only up to `[ … ]` · bug · high · M · to test
 - [`T-018`](../../backlog/T-018-typeof.md) A program cannot ask what it is holding — `_typeof` answers with a small int id, making an absent `_opt`, a string-vs-list and a macro-vs-value distinction testable from ProScript for the first time · feature · high · S + S · [spec](spec_slot-sorts.md) · to test
 - [`T-014`](../../backlog/T-014-list-setter-syntax.md) The list setter writes with `( )` — ProScript reads with `a [ i ]` but writes with `a ( i ) = v`, because one led rule per token wins and a setter on `[` would delete the getter · decision · medium · S + M–L · open
 - [`T-009`](../../backlog/T-009-static-bind-guard.md) The static bind guard predates typed data — after the ADR 0064 hotfix the motivating case is still open: a sequence literal nested directly in another fails at the element slot · decision · medium · S · open

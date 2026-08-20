@@ -56,3 +56,9 @@ Fix, then uncomment the line and make the whole program part of the acceptance c
 Found while speccing `T-016`/`T-010`/`T-021`
 (`artefacts/pattern-slots/spec_follow-gate.md`). Related: `T-014` (one head terminal, two rules),
 `T-015` (the sequence core by hand).
+
+Settled 2026-08-20 as **ADR 0069** (`artefacts/pattern-slots/sprint-decisions.md`): neither lead
+above was the cause. `ARR [ CUR ]` and the three rules on `[` are both fine — the loop line was
+folded into one arithmetic expression before it ever ran, because a `_rep` element parsed at the
+rule's own precedence (2), below `+`'s 60. The same line of `slot_prec` also kept the list
+literal from holding `[ 1 + 2 , 3 ]`.
