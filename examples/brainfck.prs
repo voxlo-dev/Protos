@@ -3,16 +3,41 @@ _exec PRS
 
 /* Brainf*ck interpreter in ProScript (Backlog 11 required) */
 
-ARR = [ ]
+ARR = [ 0 ]
 CUR = 0
 
-_rule 3 _pattern _word + _end { ARR ( CUR ) ++ }
-_rule 3 _pattern _word - _end { ARR ( CUR ) -- }
-_rule 3 _pattern _word < _end { -- CUR }
-_rule 3 _pattern _word > _end { ++ CUR }
+GROW = _macro _append ARR 0 _end
 
-_rule 3 _pattern _word . _end { print ARR [ CUR ] }
+PLUS = { ARR ( CUR ) = ARR [ CUR ] + 1 }
+MINUS = { ARR ( CUR ) = ARR [ CUR ] - 1 }
+LEFT = { -- CUR }
+RIGHT = { ++ CUR ; if lengthof ARR <= CUR then { exec GROW } }
+PRINT = { print ARR [ CUR ] }
 
-_rule 2 _pattern _word [ _rep _collect _binddefer INNER _end _word ] _end { while ARR [ CUR ] != 0 do { for m in INNER do { exec INNER } } }
+_rule 3 _pattern _word + _end PLUS
+_rule 3 _pattern _word - _end MINUS
+_rule 3 _pattern _word < _end LEFT
+_rule 3 _pattern _word > _end RIGHT
+_rule 3 _pattern _word . _end PRINT
 
-_rule 1 _rep _collect _binddefer LINE _end { for m in LINE do { exec LiNE } }
+RUNLOOP = { while ARR [ CUR ] != 0 do { for m in INNER do { exec m } } }
+RUNLINE = { for m in LINE do { exec m } }
+
+_rule 2 _pattern _word [ _rep _collect _binddefer INNER _end _word ] _end RUNLOOP
+// _rule 1 _pattern _rep _collect _binddefer LINE _end _end RUNLINE
+
++
++
++
++
+.
+
+> 
++ 
++ 
+. 
+< 
+-
+.
+
+// [ > + + . < - ]
