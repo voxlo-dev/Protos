@@ -24,7 +24,7 @@ RUNLOOP = { while ARR [ CUR ] != 0 do { for m in INNER do { exec m } } }
 RUNLINE = { for m in LINE do { exec m } }
 
 _rule 2 _pattern _word [ _rep _collect _binddefer INNER _end _word ] _end RUNLOOP
-// _rule 1 _pattern _rep _collect _binddefer LINE _end _end RUNLINE
+//_rule 1 _rep _collect _binddefer LINE _end RUNLINE
 
 +
 +

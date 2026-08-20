@@ -80,9 +80,14 @@ proves the gate; `T-010` then exhausts it — both are specced together with `T-
 pulled in on 2026-08-20 because one FOLLOW notion serves all four
 ([spec](spec_follow-gate.md)); `T-024` was pulled in on 2026-08-20 as a mid-sprint bug — it is
 the acceptance signal itself, and its cause turned out to be one line of the same
-`slot_prec` the four above rewrote (ADR 0069, `minimal-workflow`, no spec); `T-018` and `T-014` are the runtime half and are independent of
-the `_opt` work, `T-014` consuming `T-018`; `T-009` is re-asked last, on ground the
-other five have moved.
+`slot_prec` the four above rewrote (ADR 0069, `minimal-workflow`, no spec); `T-018` is the
+runtime half and independent of the `_opt` work; `T-009` is re-asked last, on ground the
+others have moved.
+
+`T-014` was pushed back to `backlog.md` unstarted on 2026-08-20: with `_typeof` shipped the
+syntax swap it asks for is reachable, but it would spend the one led slot on `[` before the
+question underneath is asked — `a [ i ] ++` needs a *compound lvalue*, not a rearrangement of
+the `[` rules. See the ticket's 2026-08-20 update.
 
 - [`T-011`](../../backlog/T-011-slot-sort-in-pattern.md) The slot sort belongs in the pattern — `_type` declares a sort globally per key, but the sort is a property of *the rule*; move it into the pattern and `_type`, the `types` registry and the declare-once BuildError all disappear · decision · high · M · [spec](spec_slot-sorts.md) · to test
 - [`T-016`](../../backlog/T-016-statement-separator-trailing.md) `:` separates, it does not terminate — `a : b :` is a ParseError; fixing it needs a led rule to accept `_opt` after its lead slot · feature · low · S · [spec](spec_follow-gate.md) · to test
@@ -91,5 +96,4 @@ other five have moved.
 - [`T-022`](../../backlog/T-022-rule-takes-a-bare-sub-pattern.md) `_rule` demands a `_pattern … _end` wrapper even where the pattern is a single `_end`-closed element — `_opt`, `_rep` and `_quote` delimit themselves and should be accepted bare, so the four pattern forms read alike · feature · low · S · [spec](spec_follow-gate.md) · to test
 - [`T-024`](../../backlog/T-024-brainfck-loop-runerror.md) `examples/brainfck.prs` runs its linear part correctly, but the one loop line is commented out because it raises `RunError: arithmetic on a non-value` — the sprint's acceptance program is green only up to `[ … ]` · bug · high · M · to test
 - [`T-018`](../../backlog/T-018-typeof.md) A program cannot ask what it is holding — `_typeof` answers with a small int id, making an absent `_opt`, a string-vs-list and a macro-vs-value distinction testable from ProScript for the first time · feature · high · S + S · [spec](spec_slot-sorts.md) · to test
-- [`T-014`](../../backlog/T-014-list-setter-syntax.md) The list setter writes with `( )` — ProScript reads with `a [ i ]` but writes with `a ( i ) = v`, because one led rule per token wins and a setter on `[` would delete the getter · decision · medium · S + M–L · open
 - [`T-009`](../../backlog/T-009-static-bind-guard.md) The static bind guard predates typed data — after the ADR 0064 hotfix the motivating case is still open: a sequence literal nested directly in another fails at the element slot · decision · medium · S · open

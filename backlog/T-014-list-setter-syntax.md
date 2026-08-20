@@ -48,3 +48,30 @@ ADR 0015, `corpus/list-set` (pins the current form). Related: `T-011`, `T-009`.
 Sprint `pattern-slots`: ADR 0067 picked the nil-predicate route over ordered choice and then
 generalised it — the actual unblocker is `T-018` (`_typeof`), which must land first. The
 "M–L in the interpreter" estimate above priced the ordered-choice route and no longer applies.
+
+## Update — 2026-08-20: the ticket as written is a hotfix
+
+Pushed back out of sprint `pattern-slots` by the user, unstarted. What the ticket asks for —
+swap `a ( i ) = v` for `a [ i ] = v` — is reachable now that `_typeof` exists, and it would
+close the *symptom*. It does not answer the question underneath, and shipping it would spend the
+one led slot on `[` before that question is asked.
+
+The question is **what may be an lvalue**. `a [ i ] ++` has to work eventually, and it is not the
+setter problem in another costume:
+
+- `POST_INC_M` is `_rule 91 _pattern _bindkey VAR _word ++ _end` (`examples/proscript.prs:83`).
+  Its lead slot is `_bindkey`, which binds a **bare identifier** — the key guard takes an atom,
+  not a rule node. `a [ i ]` parses to an `NRule` over `LIST_GET_M`, so `++` cannot bind it no
+  matter how the `[` rules are arranged.
+- Merging get and set into one `[` rule with a nil-tested `_opt` tail therefore buys nothing for
+  `++`: after the merge, `a [ i ]` is still a value-producing rule node in an lvalue position.
+- So the real shape is a **compound lvalue**: a slot that binds *a place* — a key plus a path
+  into it — rather than a key or a value. Every writer would take it: `=`, `++`/`--`, a future
+  `+=`, and the setter itself. That is a language-level decision (a third bind sort beside
+  `_bind`/`_bindkey`? a `_bindplace`?), not a syntax swap, and it interacts with ADR 0064's
+  guard and with `T-009`.
+
+Consequence for this ticket: the `( )` form stays as the documented temporary syntax, and the
+`S` estimate for "the syntax swap" is not the work. Re-scope before pulling it again — either
+split the compound-lvalue decision off as its own `decision` ticket and make this one depend on
+it, or rewrite this ticket to *be* that decision.

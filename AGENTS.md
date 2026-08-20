@@ -73,7 +73,8 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 `pattern-slots` — the pattern becomes the complete declaration of a slot: its sort (ADR 0065,
 `_type` dissolves), its optionality (ADR 0066, `_opt` gated on its own FOLLOW) and its runtime
 observability (ADR 0067, `_typeof`). Frame, decisions and board:
-`artefacts/pattern-slots/sprint.md`. Six tickets — T-011 · T-016 · T-010 · T-018 · T-014 · T-009.
+`artefacts/pattern-slots/sprint.md`. Board: T-011 · T-016 · T-010 · T-021 · T-022 · T-024 · T-018 done or to test, T-009 open; T-014 pushed back to the backlog.
 
-Acceptance signal: `examples/brainfck.prs` runs; it was written against the syntax this sprint
-introduces. Everything not pulled stays on the board — `backlog/backlog.md`, 15 tickets.
+Acceptance signal: `examples/brainfck.prs` runs — **met** since ADR 0069/T-024, loop line
+included, and pinned as a test. Everything not pulled stays on the board — `backlog/backlog.md`,
+16 tickets.
