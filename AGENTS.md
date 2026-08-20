@@ -19,7 +19,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 146 unit tests + a 48-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 165 unit tests + a 55-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -73,8 +73,10 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 `pattern-slots` — the pattern becomes the complete declaration of a slot: its sort (ADR 0065,
 `_type` dissolves), its optionality (ADR 0066, `_opt` gated on its own FOLLOW) and its runtime
 observability (ADR 0067, `_typeof`). Frame, decisions and board:
-`artefacts/pattern-slots/sprint.md`. Board: T-011 · T-016 · T-010 · T-021 · T-022 · T-024 · T-018 · T-009 all at `to test`; T-014 pushed back to the backlog.
+`artefacts/pattern-slots/sprint.md`. **Closed 2026-08-20** — all eight tickets done (T-011 · T-016 · T-010 · T-021 · T-022 ·
+T-024 · T-018 · T-009), their ticket files dissolved; T-014 went back to the backlog
+unstarted. The branch `pattern-slots` is ready to merge — merging is yours (global CLAUDE.md).
 
 Acceptance signal: `examples/brainfck.prs` runs — **met** since ADR 0069/T-024, loop line
 included, and pinned as a test. Everything not pulled stays on the board — `backlog/backlog.md`,
-16 tickets.
+16 tickets. Next: `open-sprint` moves this pointer.

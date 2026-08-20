@@ -36,14 +36,14 @@ Full design rationale: `docs/konzept.md`. Full module contract: `artefacts/inter
 | `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
-| `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence | — |
+| `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence, and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
 | `lib/build.ml` | `eval_build` — meta layer (`_macro`/`_pattern`/`_word`/`_bind`/`_bindkey`/`_bindmacro`/`_bindchar`/`_binddefer`/`_rule`); a slot's sort comes from its bind keyword, no registry (ADR 0065) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free), unit dispatch | — |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `corpus/` | §9 acceptance suite (45 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
+| `corpus/` | §9 acceptance suite (55 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
@@ -86,6 +86,14 @@ other write so the name can never go stale.
 - **Interface:** `install`, rule lookup by head; macro values capture a grammar snapshot at
   definition time (closure-over-grammar semantics).
 - **Depends on:** `types.ml`.
+- **Notes:** two pure functions here are shared vocabulary rather than grammar state, and they
+  live in this module because `build.ml` and `parse.ml` both depend on it and neither depends on
+  the other (§12). `slot_prec` answers *how far a slot parses* between the two sentinels
+  `loosest` (−1, below every installable precedence) and `tightest` (`max_int`, above all of
+  them — exactly one nud atom, ADR 0069). `follow_of ~outer` answers *what terminal follows a
+  position in a pattern*: `build.ml` validates a pattern against it at install time and
+  `parse.ml` gates on it at match time, so the two can never disagree about where an `_opt` or a
+  `_rep` ends.
 
 ### Parser
 
@@ -108,6 +116,36 @@ other write so the name can never go stale.
   spans, strips at most one whitespace character per end and decodes UTF-8 into an
   `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is a literal.
 - **Depends on:** `lex.ml`, `grammar.ml`.
+- **Notes:** the match walk carries two pieces of context a pattern cannot see from inside
+  itself. `~outer` is the FOLLOW inherited from the enclosing `_opt`/`_rep`, and `rep_pos`
+  (`Outside | Separated | Adjacent`) says whether the walk is a repetition body and whether its
+  iterations are terminal-separated — which decides both the collect binding shape and a
+  body-final slot's precedence (ADR 0069). Beyond one rule's pattern there is `pstate.pending`,
+  a stack of the FOLLOW of every slot currently being parsed: a rule parsed *inside* another
+  rule's slot has no other way to see the enclosing terminal, which is what an `_opt` at the end
+  of a nested pattern must gate on (ADR 0066). Pushed and popped in the `PSlot` branch around
+  the recursive `parse`, including on the exception path.
+
+### Meta layer (`build.ml`)
+
+- **Status:** implemented
+- **Purpose:** the layer the language grows itself through — `eval_build` reads a meta unit
+  (`_macro`/`_pattern`/`_word`/the `_bind*` family/`_rule`/`_ruleright`) and produces a macro
+  value, a pattern, or an installed rule (spec §7).
+- **Interface:** a cursor over the meta token stream (`bpeek`/`badv`), `read_pelems` recursing
+  into the `_end`-closed sub-patterns, and `install_rule` deriving a rule's `(role, head)` from
+  `pattern[0]`. `read_subpattern` is that recursion factored out so `_opt`/`_rep`/`_quote` can
+  also stand bare after `_rule <prec>` (T-022). `set_mem` is the single funnel for every dict
+  write.
+- **Depends on:** `lex.ml`, `grammar.ml`, `types.ml`.
+- **Notes:** this module is where a pattern is *validated*, and since ADR 0065 it is also the
+  only place a slot's sort comes from — `bind_kw_typ` maps the binding keyword to it, and
+  `_collect` composes with any of them by wrapping one `TSeq` per level. There is no registry
+  and no declaration step left. Two static checks run over the finished pattern: `check_follow`
+  walks it top-down with the inherited FOLLOW and rejects what `follow_of` cannot decide (a slot
+  or an `_opt` where a stop terminal is needed, two adjacent `_rep`s), and `check_dst_sorts`
+  rejects one `dst` bound by both a collect and a scalar slot. Both raise `BuildError` at
+  install time, which is the point: an unparseable pattern never reaches the parser.
 
 ### Frames & activation
 
@@ -129,7 +167,10 @@ other write so the name can never go stale.
   sequence recursively as `16 + <element-id>`.
 - **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
   `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
-  invariant), builds an `NBuild` node once and memoises it — under the grammar the node was *parsed*
+  invariant); in that second phase, several collect bindings sharing one `dst` concatenate in
+  pattern order into a single sequence, coerced against the first-seen slot's element sort
+  (ADR 0068's strict list is one rule with two such slots). It builds an `NBuild` node once and
+  memoises it — under the grammar the node was *parsed*
   with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015); on a
   **string** it tokenizes and drives the text as a nested top level (ADR 0053) — the same loop,
   sharing dict, grammar and body-id counter, which is what lets an imported file's rules outlive

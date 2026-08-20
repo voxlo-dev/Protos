@@ -17,7 +17,7 @@
 - **Category:** feature
 - **Importance:** medium
 - **Effort:** S (the dispatch) + M (the concatenation itself)
-- **Depends on:** `T-018`
+- **Depends on:** `T-018` — **met**, shipped in sprint `pattern-slots` (2026-08-20); the ticket file dissolved at close, the record is the frozen board plus its ADRs
 
 ## Why
 

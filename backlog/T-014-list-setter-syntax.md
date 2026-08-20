@@ -4,7 +4,7 @@
 - **Category:** decision
 - **Importance:** medium
 - **Effort:** S in ProScript (the syntax swap) · M–L in the interpreter (what actually unblocks it)
-- **Depends on:** ordered choice in the grammar, or `T-011`
+- **Depends on:** ordered choice in the grammar, or `T-011`. — **met**, shipped in sprint `pattern-slots` (2026-08-20); the ticket file dissolved at close, the record is the frozen board plus its ADRs. Re-scoped 2026-08-20, see the Update below — the real dependency is a compound-lvalue decision that does not exist yet
 
 ## Why
 

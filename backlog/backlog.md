@@ -46,7 +46,10 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
   off the same knot as its last step (dissolve every pre-assigned character down to whitespace,
   AD-8) and is only safe once T-001 and T-002 have landed.
 
-  T-011 is the second hinge: T-007, T-009, T-010, T-014 and parts of T-015 all wait on where a
-  slot's sort comes from. T-011, T-016, T-010, T-018, T-014 and T-009 were pulled into the
-  `pattern-slots` sprint on 2026-08-19; T-007 still waits here for the same answer.
+  T-011 WAS the second hinge — where a slot's sort comes from — and it is answered: the binding
+  keyword IS the sort (ADR 0065). It shipped in `pattern-slots` together with T-016, T-010,
+  T-018, T-021, T-022, T-024 and T-009, all dissolved at close on 2026-08-20. T-007 and parts of
+  T-015 were waiting on that answer and are now free to be pulled. T-014 came back out of the
+  sprint unstarted: its dependency turned out not to be T-011 at all but a compound-lvalue
+  decision nobody has written yet (`a [ i ] ++`), so re-scope it before pulling it again.
 -->

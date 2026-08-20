@@ -4,7 +4,7 @@
 - **Category:** feature
 - **Importance:** low
 - **Effort:** M
-- **Depends on:** `T-011` — the pattern element set moves there anyway
+- **Depends on:** `T-011` — the pattern element set moves there anyway. — **met**, shipped in sprint `pattern-slots` (2026-08-20); the ticket file dissolved at close, the record is the frozen board plus its ADRs
 
 ## Why
 

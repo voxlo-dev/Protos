@@ -17,7 +17,7 @@
 - **Category:** decision
 - **Importance:** medium
 - **Effort:** M
-- **Depends on:** `T-018` — its id table is what makes the confusion measurable
+- **Depends on:** `T-018` — its id table is what makes the confusion measurable. — **met**, shipped in sprint `pattern-slots` (2026-08-20); the ticket file dissolved at close, the record is the frozen board plus its ADRs
 
 ## Why
 

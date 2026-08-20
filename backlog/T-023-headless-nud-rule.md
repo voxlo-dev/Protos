@@ -19,7 +19,7 @@
 - **Category:** decision
 - **Importance:** medium
 - **Effort:** M
-- **Depends on:** `T-021` (the trailing `_rep` it would consume)
+- **Depends on:** `T-021` (the trailing `_rep` it would consume). — **met**, shipped in sprint `pattern-slots` (2026-08-20); the ticket file dissolved at close, the record is the frozen board plus its ADRs
 
 ## Why
 
