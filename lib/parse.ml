@@ -8,7 +8,12 @@ open Types
 
 (* --- Pratt parser + side-effect-free pattern match (§4.2) ------------------ *)
 
-type pstate = { toks : tok array; mutable pos : int; g : grammar }
+(* [pending] carries the FOLLOW of every slot currently being parsed, innermost first — the
+   enclosing rules' terminals a nested rule's own pattern cannot see (spec_follow-gate.md P1b).
+   Pushed/popped in [walk]'s [PSlot] branch around the recursive [parse] call; a slot whose own
+   FOLLOW is undecidable (the next element is itself a slot/`_opt`) pushes nothing, same as a
+   slot with no FOLLOW at all. *)
+type pstate = { toks : tok array; mutable pos : int; g : grammar; mutable pending : string list }
 
 (* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
 let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
@@ -114,8 +119,25 @@ and walk st r pels ~outer acc =
             | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | [] -> false)
       in
       let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term in
+      (* This slot's own FOLLOW, inherited by whatever rule ends up parsing it (P1b): a nested
+         rule's trailing `_opt`/`_rep` cannot see past its own pattern otherwise. Undecidable
+         shapes (another slot or `_opt` right after) push nothing — [Grammar.follow_of] would
+         raise on them, and there is nothing sound to hand down anyway. *)
+      let slot_follow =
+        match rest with
+        | PSlot _ :: _ | POpt _ :: _ -> None
+        | _ -> Grammar.follow_of ~outer rest
+      in
+      (match slot_follow with Some t -> st.pending <- t :: st.pending | None -> ());
       let start = st.pos in
-      let node = parse st sp in
+      let node =
+        match parse st sp with
+        | node -> node
+        | exception e ->
+            (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
+            raise e
+      in
+      (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
       let node = if slot.defer then defer_wrap st start node else node in
       guard slot node;
       walk st r rest ~outer (BVal (slot, node) :: acc)
@@ -213,7 +235,14 @@ and walk_opt st r sub ~follow =
         | Some TNL -> false
         | Some (TNum _) -> true
         | Some (TWord w) -> (
-            match follow with Some t -> not (String.equal w t) | None -> true)
+            match follow with
+            | Some t -> not (String.equal w t)
+            (* No FOLLOW of our own (end-of-*pattern*, spec_follow-gate.md): a rule parsed
+               inside another rule's slot inherits that enclosing terminal via [st.pending]
+               (P1b) instead of degenerating to "always enter". True top level has nothing
+               pending, so this still reduces to P1's "enter iff a token is left". *)
+            | None -> (
+                match st.pending with t :: _ -> not (String.equal w t) | [] -> true))
       in
       if enter then walk st r sub ~outer:follow [] else absent_bindings sub
   | (POpt _ | PRep _) :: _ ->
@@ -301,7 +330,7 @@ and guard slot node =
       | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
 
 let parse_expr (g : grammar) (u : tok array) : node =
-  let st = { toks = u; pos = 0; g } in
+  let st = { toks = u; pos = 0; g; pending = [] } in
   let node = parse st Grammar.loosest in
   if st.pos <> Array.length u then
     raise

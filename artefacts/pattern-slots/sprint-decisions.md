@@ -99,6 +99,36 @@ Also settled here, since it is the same absence semantics: for a **collect** slo
 binds an **empty sequence**, not `Nil` — matching `walk_rep`, which already binds the empty list
 for zero iterations. Scalar slots keep binding `Nil`.
 
+**Amendment, 2026-08-20 (P1b, `spec_follow-gate.md`):** "computed locally from the enclosing
+pattern" was incomplete. `follow_of`'s own `[] -> outer` case already threads an inherited FOLLOW
+through a pattern's *own* nested `_opt`/`_rep` — but every rule application starts a fresh parse
+of its pattern with `~outer:None` (`apply_nud`/`apply_led`), so a rule with a trailing slot-led
+`_opt` and nothing after it in its own pattern always computed `None`, even when that rule was
+itself being parsed inside another rule's slot with a real terminal still to come. `BLOCKLIT_M`'s
+`{ … }` and `IDENT_M`'s `( … )` both wrap `;`-chained `SEQ_M` applications this way: `SEQ_M`'s
+pattern ends at its own `_opt`, so it cannot see the enclosing `}`/`)` — its FOLLOW is genuinely a
+property of *where this parse of the pattern is happening*, not of the pattern alone.
+
+Fixed by carrying it on the parser state instead of only within one pattern's walk: `pstate`
+gains `pending : string list`, a stack of inherited terminals. `walk`'s `PSlot` branch computes
+that slot's own FOLLOW (`Grammar.follow_of ~outer rest`, skipping the call entirely — not raising
+— when `rest` is itself undecidable, i.e. begins with another slot or `_opt`) and pushes it before
+recursing into the slot's own parse, popping after (including on the exception path — a raised
+`ParseError` aborts the unit regardless, so there is nothing to clean up beyond restoring
+`pending` for the caller). `walk_opt`'s slot-led gate, on a static FOLLOW of `None`, now reads the
+head of `pending` instead of degenerating straight to "any token is a value": absent iff the next
+token is either end-of-unit or that inherited terminal. An empty `pending` — true top level, or a
+rule whose own tail already carried a static FOLLOW — reduces to exactly P1's rule, so every
+terminal-led `_opt` and every pre-P1 gate is unaffected.
+
+Why this only surfaced now, after P1's corpus and unit tests both went green: every `_opt` gate
+before P1 was terminal-led, hence a **positive** FIRST match — "is the next token exactly this
+terminal" needs no notion of "what comes after", so nesting was never exercised. P1's own new
+slot-led gate is the first **negative** one, and a negative gate is precisely the shape that needs
+the true boundary, not just *a* boundary local to the smallest pattern in scope. §7.1 and ADR 0062
+both still hold: `pending` is parser state exactly like `pos`, read from nowhere but the pattern
+and the call stack, and the gate remains one token of lookahead with no backtracking.
+
 ## 0067 — The sort becomes observable at runtime, rather than buying backtracking
 
 - **Ticket:** `T-018` (settled in the sprint planning; `T-014` is the caller that forced it)

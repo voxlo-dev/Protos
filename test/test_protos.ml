@@ -1233,6 +1233,47 @@ let t_rep_comma () =
   run_comma "[ 7 , 8 , ]";
   Alcotest.(check string) "trailing comma tolerated" "seq(nil) = [ 7 8 ]" (Oracle.value_str (memv "E"))
 
+(* P1b: a slot-led trailing `_opt`'s own FOLLOW is `None` (its pattern tail is empty), so it must
+   inherit the enclosing slot's FOLLOW via [pstate.pending] rather than degenerate to "always
+   enter" — the gap P1's `follow_of` (purely static, local to one pattern) could not close.
+   SEQ_M mirrors ProScript's `;` rule; BLOCK_M mirrors `{ … }`, whose INNER slot's own FOLLOW is
+   `}` and must be pushed onto [pending] before SEQ_M (and any of its recursive applications) is
+   parsed inside it. *)
+let follow_gate_prelude =
+  String.concat "\n"
+    [ "SEQ_M = _macro _end"
+    ; "BLOCK_M = _macro _end"
+    ; "_ruleright 0 _pattern _bind STMT _word ; _opt _bind REST _end _end SEQ_M"
+    ; "_rule 90 _pattern _word { _bind INNER _word } _end BLOCK_M"
+    ; ""
+    ]
+
+let run_follow_gate extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (follow_gate_prelude ^ extra))
+
+(* Enclosed, trailing `;`: REST's own FOLLOW is `None` (nothing after it in SEQ_M's pattern), but
+   `}` is on [pending] from BLOCK_M's INNER slot, so the gate reads "next is `}`" ⇒ absent — `}`
+   itself is left for BLOCK_M's own [PTerm] to consume, not swallowed as if REST were present. *)
+let t_follow_gate_enclosed_absent () =
+  run_follow_gate "{ 1 ; 2 ; }";
+  Alcotest.(check string) "innermost REST absent ⇒ Nil" "nil" (val_str (memv "REST"))
+
+(* The same pattern at true top level: [pending] is empty (nothing pushed — there is no enclosing
+   slot), so the gate falls back exactly to P1's "enter iff a token is left". *)
+let t_follow_gate_top_level_absent () =
+  run_follow_gate "1 ; 2 ;";
+  Alcotest.(check string) "top-level REST absent at end of unit ⇒ Nil" "nil" (val_str (memv "REST"))
+
+(* Enclosed, with a real value before the closing `}`: the gate must still enter when the next
+   token is neither the unit's end nor the pending `}`. A single level (no nested SEQ_M
+   application) keeps REST's binding from being overwritten by a recursive activation's own
+   store, so the dict value is unambiguous. *)
+let t_follow_gate_enclosed_present () =
+  run_follow_gate "{ 1 ; 3 }";
+  Alcotest.(check string) "REST present ⇒ bound, not swallowed as absent" "int:3" (val_str (memv "REST"))
+
 (* --- sequence core: _len/_nth/_setnth/_append (ADR 0036-0038) -------------- *)
 
 (* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
@@ -1749,6 +1790,9 @@ let eval_suite =
   ; Alcotest.test_case "rep collects 1 element" `Quick t_rep_one
   ; Alcotest.test_case "rep empty list" `Quick t_rep_empty
   ; Alcotest.test_case "rep comma separator (optional)" `Quick t_rep_comma
+  ; Alcotest.test_case "follow gate: enclosed trailing _opt absent" `Quick t_follow_gate_enclosed_absent
+  ; Alcotest.test_case "follow gate: top-level trailing _opt absent" `Quick t_follow_gate_top_level_absent
+  ; Alcotest.test_case "follow gate: enclosed trailing _opt present" `Quick t_follow_gate_enclosed_present
   ; Alcotest.test_case "ntdefer binds a macro, not a value" `Quick t_defer_binds_macro
   ; Alcotest.test_case "strict slot evaluates (contrast)" `Quick t_defer_not_evaluated
   ; Alcotest.test_case "ntdefer passes an explicit _macro through" `Quick t_defer_explicit_macro_passthrough

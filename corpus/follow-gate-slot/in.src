@@ -1,0 +1,12 @@
+// P1b (spec_follow-gate.md): a slot-led trailing `_opt`'s own FOLLOW is `None` (its pattern
+// tail is empty) whenever the rule sits inside another rule's slot — BLOCK_M's `{ … }` and
+// IDENT_M's `( … )` both have a real terminal after that slot, but SEQ_M's own pattern cannot
+// see it. Without inheriting it via pstate.pending, the trailing `_opt` swallows the enclosing
+// terminal as if it were another statement's value, then the enclosing rule's own terminal match
+// fails. Both bracket forms, each ending SEQ_M with a trailing `;`.
+C = { y = 1 ; y = 2 ; }
+exec C
+_print y
+
+D = ( z = 1 ; z = 2 ; )
+_print z
