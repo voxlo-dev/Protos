@@ -8,23 +8,14 @@ CUR = 0
 
 GROW = _macro _append ARR 0 _end
 
-PLUS = { ARR ( CUR ) = ARR [ CUR ] + 1 }
-MINUS = { ARR ( CUR ) = ARR [ CUR ] - 1 }
-LEFT = { -- CUR }
-RIGHT = { ++ CUR ; if lengthof ARR <= CUR then { exec GROW } }
-PRINT = { print ARR [ CUR ] }
+_rule 3 _pattern " + " _end { ARR ( CUR ) = ARR [ CUR ] + 1 }
+_rule 3 _pattern " - " _end { ARR ( CUR ) = ARR [ CUR ] - 1 }
+_rule 3 _pattern " < " _end { -- CUR }
+_rule 3 _pattern " > " _end { ++ CUR ; if lengthof ARR <= CUR then { exec GROW } }
+_rule 3 _pattern " . " _end { print ARR [ CUR ] }
 
-_rule 3 _pattern _word + _end PLUS
-_rule 3 _pattern _word - _end MINUS
-_rule 3 _pattern _word < _end LEFT
-_rule 3 _pattern _word > _end RIGHT
-_rule 3 _pattern _word . _end PRINT
-
-RUNLOOP = { while ARR [ CUR ] != 0 do { for m in INNER do { exec m } } }
-RUNLINE = { for m in LINE do { exec m } }
-
-_rule 2 _pattern _word [ _rep _collect _binddefer INNER _end _word ] _end RUNLOOP
-//_rule 1 _rep _collect _binddefer LINE _end RUNLINE
+_rule 2 _pattern _word [ _rep _collect _binddefer INNER _end _word ] _end { while ARR [ CUR ] != 0 do { for m in INNER do { exec m } } }
+//_rule 1 _rep _collect _binddefer LINE _end { for m in LINE do { exec m } }
 
 +
 +

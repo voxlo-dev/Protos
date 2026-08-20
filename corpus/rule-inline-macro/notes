@@ -1,0 +1,12 @@
+T-026 (`artefacts/core-expressions/spec_meta-as-expressions.md`, P3 / ADR 0074): pins the
+acceptance form itself — `_rule <prec> _pattern … _end { … }` installs and fires with the macro
+body written inline, which is what `examples/brainfck.prs` now does for all six of its rules
+instead of naming an intermediate macro per rule.
+
+`{ … }` is an ordinary nud (the prelude's `BLOCK_M` rule), so it is entered regardless of the
+`min_prec` `_rule` reads its third operand at — the same argument that already let a named macro
+key or an inline `_macro … _end` serve as that operand. `pattern-string-terminal` pins the
+`" foo "` head-terminal half (T-007); this case pins the inline-body half so the two together
+cover the acceptance form's exact shape.
+
+trace: it worked.

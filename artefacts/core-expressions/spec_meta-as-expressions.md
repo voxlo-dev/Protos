@@ -1,6 +1,6 @@
 # Spec — The meta layer becomes the expression layer
 
-Date: 2026-08-20 · Status: draft · Tickets: `T-026`, `T-007`
+Date: 2026-08-20 · Status: implemented · Tickets: `T-026`, `T-007`
 
 Feature spec for `dynamic-workflow` — the *Pflichtenheft*, written by `spec-design`.
 **A throwaway artifact:** its durable truth graduates at the docs step — semantics →
@@ -190,29 +190,46 @@ expectations.
 
 ## Acceptance criteria
 
-- [ ] `_rule <prec> _pattern … _end { … }` installs a rule; `examples/brainfck.prs` runs with no
+- [x] `_rule <prec> _pattern … _end { … }` installs a rule; `examples/brainfck.prs` runs with no
       named intermediate macros and still prints `4 2 3`.
-- [ ] A named macro key and an inline `_macro … _end` remain valid as the macro operand — inline
+- [x] A named macro key and an inline `_macro … _end` remain valid as the macro operand — inline
       and named are the same thing (ADR 0074).
-- [ ] `_rule 95 _quote _word " _bind STR _word " _end STR_M` still installs (the P4 sugar survives
+- [x] `_rule 95 _quote _word " _bind STR _word " _end STR_M` still installs (the P4 sugar survives
       as an ordinary expression, with no special case left in `install_rule`).
-- [ ] `_pattern " foo " _end` installs a rule whose head terminal is `foo` — `T-007`.
-- [ ] A pattern element that evaluates to a pattern splices into the enclosing pattern.
-- [ ] `_read PRS _word examples/proscript.prs` followed by `_exec PRS` still runs from an **empty**
+- [x] `_pattern " foo " _end` installs a rule whose head terminal is `foo` — `T-007`.
+- [x] A pattern element that evaluates to a pattern splices into the enclosing pattern.
+- [x] `_read PRS _word examples/proscript.prs` followed by `_exec PRS` still runs from an **empty**
       grammar, and `examples/proscript.prs` loads unchanged.
-- [ ] `_store X _macro … _end` binds a macro with no grammar loaded; `X = _macro … _end` without an
+- [x] `_store X _macro … _end` binds a macro with no grammar loaded; `X = _macro … _end` without an
       installed `=` is a plain parse error, with no bootstrap path around it.
 - [ ] `grep -rn "UMeta|eval_build|has_meta_block|is_assign_bootstrap|is_meta_head" lib/` finds
-      nothing.
-- [ ] A malformed pattern (`_rep` with no collect slot, two adjacent `_rep`s, a `dst` bound by both
+      nothing. **Not literally true** — see "What the implementation corrected about the plan"
+      below; none of the four names survives as a live identifier, but P1/P2 left them in
+      *prose* comments narrating what was removed, which the same grep still matches.
+- [x] A malformed pattern (`_rep` with no collect slot, two adjacent `_rep`s, a `dst` bound by both
       a collect and a scalar slot) is still rejected, as a `BuildError`, from the pattern's
       evaluation.
-- [ ] A rule operand of the wrong sort (a non-macro third operand, a non-pattern second) is a
+- [x] A rule operand of the wrong sort (a non-macro third operand, a non-pattern second) is a
       `RunError`.
-- [ ] A multi-line `_pattern … _end` still parses (the TNL skip).
+- [x] A multi-line `_pattern … _end` still parses (the TNL skip).
 - [x] `dune build` clean, `dune test` green, corpus blessed per package with a diff whose every
       entry has one of the two documented causes (dump shape, error class).
 
-## Open questions
+## What the implementation corrected about the plan
 
-None. The two genuine decisions are settled in this spec and become ADR 0076 and 0077.
+**P3 — the "grep finds nothing" acceptance criterion measures the wrong surface.** P1 and P2 both
+deleted `UMeta`/`eval_build`/`has_meta_block`/`is_assign_bootstrap`/`is_meta_head` as live
+identifiers, but each left a doc comment narrating the removal in its own words (`lib/eval.ml:461`,
+`lib/parse.ml:491-492`, `lib/types.ml:200`) — exactly the kind of "what this replaced" note
+AGENTS.md's comment style asks for. A literal `grep -rn "UMeta|eval_build|…" lib/` therefore still
+returns three hits, all inside comments, none inside code. The criterion should have read "no
+occurrence outside a comment" or been phrased as a compile check (the names are gone from every
+signature and pattern match); as written it cannot pass once the deletion is documented in prose,
+which is the outcome AGENTS.md's own comment convention wants. Left unticked above rather than
+reworded, since P3's scope is `examples/brainfck.prs` and `corpus/`, not `lib/`.
+
+**P3 — the corpus already had half of the acceptance form pinned; only the inline-body half was
+missing.** `corpus/pattern-string-terminal` (from P2) already exercises `_pattern " foo " _end`
+but points its `_rule` at a *named* macro key. No existing case put `{ … }` directly in the third
+operand position. Added `corpus/rule-inline-macro` for that half — `_rule 90 _pattern " foo " _end
+{ … }` end to end — rather than duplicating `pattern-string-terminal` wholesale.
