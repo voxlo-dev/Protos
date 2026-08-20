@@ -523,9 +523,9 @@ let t_rep_build () =
 
 let t_rep_gating () =
   let setup () = fresh (); ignore (eb "NOOP_M = _macro _end") in
-  (* _collect outside _rep *)
+  (* _collect outside _rep is legal since P2 (spec_follow-gate.md delta 5) — scalar-position *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word x _collect _bind E _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word x _collect _bind E _end NOOP_M");
   (* plain _bind inside _rep *)
   setup ();
   expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bind E _end _word ] _end NOOP_M");
@@ -542,6 +542,24 @@ let t_rep_gating () =
   (* but an _opt that introduces a slot inside _rep breaks the flat rep body -> BuildError *)
   setup ();
   expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _bind E _end _end _word ] _end NOOP_M")
+
+(* P2 (spec_follow-gate.md delta 6): a `dst` bound by both a collect slot and a scalar slot in the
+   same pattern is undecidable at the binder and rejected at build time (check_dst_sorts). Two
+   collect slots, or two scalar slots, sharing a `dst` are both left alone. *)
+let t_collect_scalar_dst_mix_is_build_error () =
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word tag _collect _bind X _word mid _bind X _end NOOP_M");
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  (* order reversed: scalar first, collect second — still rejected *)
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word tag _bind X _word mid _collect _bind X _end NOOP_M");
+  fresh ();
+  ignore (eb "NOOP_M = _macro _end");
+  (* two collect slots on one dst: fine, that is the feature (concatenation, tested at eval level) *)
+  ignore (eb "_rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end NOOP_M")
 
 (* `_binddefer` always yields TMacro (deferred), regardless of anything the key currently holds. *)
 let t_ntdefer_build () =
@@ -646,6 +664,8 @@ let build_suite =
   ; Alcotest.test_case "opt terminal-led gating" `Quick t_opt_gating
   ; Alcotest.test_case "rep sub-pattern builds (PRep)" `Quick t_rep_build
   ; Alcotest.test_case "rep gating errors" `Quick t_rep_gating
+  ; Alcotest.test_case "collect/scalar dst mix is a BuildError" `Quick
+      t_collect_scalar_dst_mix_is_build_error
   ; Alcotest.test_case "ntdefer slot builds (TMacro + defer)" `Quick t_ntdefer_build
   ; Alcotest.test_case "ntdefer gating errors" `Quick t_ntdefer_gating
   ; Alcotest.test_case "all five _bind* keywords are standalone build values" `Quick
@@ -1233,6 +1253,49 @@ let t_rep_comma () =
   run_comma "[ 7 , 8 , ]";
   Alcotest.(check string) "trailing comma tolerated" "seq(nil) = [ 7 8 ]" (Oracle.value_str (memv "E"))
 
+(* P2 (spec_follow-gate.md delta 5): `_collect _bind X` in scalar position — outside any `_rep` —
+   binds a one-element sequence when present. Absent (inside an `_opt`) binds the empty sequence,
+   matching what walk_rep already does for zero iterations (ADR 0066). *)
+let scalar_collect_prelude =
+  String.concat "\n"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word tag _collect _bind X _end NOOP_M"
+    ; "_rule 90 _pattern _word opttag _opt _collect _bind Y _end _end NOOP_M"
+    ; ""
+    ]
+
+let run_scalar_collect extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (scalar_collect_prelude ^ extra))
+
+let t_scalar_collect_present () =
+  run_scalar_collect "tag 9";
+  Alcotest.(check string) "present scalar-position collect ⇒ one-element sequence"
+    "seq(nil) = [ 9 ]" (Oracle.value_str (memv "X"))
+
+let t_scalar_collect_absent () =
+  run_scalar_collect "opttag";
+  Alcotest.(check string) "absent (inside _opt) ⇒ empty sequence"
+    "seq(nil) = [  ]" (Oracle.value_str (memv "Y"))
+
+(* P2 delta 6: two collect slots sharing one `dst` concatenate in pattern order — the eval.ml
+   NRule binder groups `Collect resolutions by dst instead of letting the last one win. Two
+   distinct values pin down the order (1 before 2, not 2 before 1). *)
+let concat_dst_prelude =
+  String.concat "\n"
+    [ "NOOP_M = _macro _end"
+    ; "_rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end NOOP_M"
+    ; ""
+    ]
+
+let t_collect_concat_by_dst () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (concat_dst_prelude ^ "tag 1 mid 2"));
+  Alcotest.(check string) "two collect slots sharing dst concatenate in pattern order"
+    "seq(nil) = [ 1 2 ]" (Oracle.value_str (memv "X"))
+
 (* P1b: a slot-led trailing `_opt`'s own FOLLOW is `None` (its pattern tail is empty), so it must
    inherit the enclosing slot's FOLLOW via [pstate.pending] rather than degenerate to "always
    enter" — the gap P1's `follow_of` (purely static, local to one pattern) could not close.
@@ -1786,6 +1849,12 @@ let eval_suite =
   ; Alcotest.test_case "coerce/tag codepoint (TChar)" `Quick t_coerce_char
   ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
   ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
+  ; Alcotest.test_case "scalar-position _collect present ⇒ one-element sequence" `Quick
+      t_scalar_collect_present
+  ; Alcotest.test_case "scalar-position _collect absent ⇒ empty sequence" `Quick
+      t_scalar_collect_absent
+  ; Alcotest.test_case "two collect slots sharing dst concatenate in pattern order" `Quick
+      t_collect_concat_by_dst
   ; Alcotest.test_case "rep collects N elements" `Quick t_rep_many
   ; Alcotest.test_case "rep collects 1 element" `Quick t_rep_one
   ; Alcotest.test_case "rep empty list" `Quick t_rep_empty

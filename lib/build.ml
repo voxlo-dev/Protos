@@ -131,6 +131,7 @@ and build_pattern st =
   badv st (* past _pattern *);
   let pels = read_pelems st ~in_rep:false ~top:true in
   check_follow ~outer:None pels;
+  check_dst_sorts pels;
   pels
 
 (* `_quote _word <open> _bind <key> _word <close> _end` (ADR 0044). The shape is read literally — any
@@ -168,11 +169,12 @@ and read_pelems st ~in_rep ~top =
         pels := PSlot (mk_slot ~collect:false (Option.get (bind_kw_typ w)) (read_name st)) :: !pels
     | Some (TWord "_collect") ->
         badv st;
-        if not in_rep then raise (BuildError "_collect is only valid inside a _rep block");
-        (* `_collect` nests: each further `_collect` before the terminal `_bind*` keyword adds
-           one more `TSeq` around the element sort (spec_slot-sorts.md, "_collect nests instead").
-           Only the outermost occurrence marks the slot rep-collect — [collect] stays [true]
-           regardless of depth, [defer] comes from the keyword unchanged. *)
+        (* P2 (spec_follow-gate.md): `_collect` is no longer confined to `_rep` — a scalar-position
+           collect slot binds a one-element sequence when present, the empty one when absent inside
+           an `_opt` (parse.ml). `_collect` nests: each further `_collect` before the terminal
+           `_bind*` keyword adds one more `TSeq` around the element sort (spec_slot-sorts.md,
+           "_collect nests instead"). Only the outermost occurrence marks the slot rep-collect —
+           [collect] stays [true] regardless of depth, [defer] comes from the keyword unchanged. *)
         let rec read_collect () =
           match bpeek st with
           | Some (TWord "_collect") -> badv st; let typ, defer = read_collect () in (TSeq typ, defer)
@@ -223,6 +225,31 @@ and check_follow ~outer = function
       check_follow ~outer:sub_outer sub;
       check_follow ~outer rest
   | (PTerm _ | PSlot _ | PQuote _) :: rest -> check_follow ~outer rest
+
+(* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
+and all_slots = function
+  | [] -> []
+  | PSlot s :: rest -> s :: all_slots rest
+  | PQuote (_, s, _) :: rest -> s :: all_slots rest
+  | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
+  | PTerm _ :: rest -> all_slots rest
+
+(* A `dst` bound by both a collect slot and a scalar slot in the same pattern is undecidable at
+   the binder (eval.ml phase 2 either concatenates or stores-last, never both) — reject it here,
+   where every slot of the pattern is in hand. Two collect slots (concatenation) or two scalar
+   slots (today's last-one-wins) sharing a `dst` are both left alone. *)
+and check_dst_sorts pels =
+  let seen : (string, bool) Hashtbl.t = Hashtbl.create 8 in
+  List.iter
+    (fun s ->
+      match Hashtbl.find_opt seen s.dst with
+      | None -> Hashtbl.add seen s.dst s.collect
+      | Some collect when collect <> s.collect ->
+          raise
+            (BuildError
+               (Printf.sprintf "%s is bound by both a collect slot and a scalar slot" s.dst))
+      | Some _ -> ())
+    (all_slots pels)
 
 (* `_rule <prec> _pattern … _end <macro>`: resolve the macro argument NOW (snapshot into the
    rule, §3.2), derive nud/led + head from pattern[0], and install (§7). *)
