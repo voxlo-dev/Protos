@@ -17,9 +17,13 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0071. Every entry below predates the ticket board, so none
+     Next free number: 0075. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0074** Inline und benannt sind dasselbe: die Meta-Ebene ist die Ausdrucks-Ebene (generalises 0010) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0073** Ein Makro liefert den Wert seiner letzten Unit, ohne Nil-Sonderregel · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0072** Kein Kern-Op schreibt implizit zurück; ein Effekt wird geschrieben · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0071** Die Kategorie-Trennung fällt: ein Kern-Op ist ein Ausdruck (supersedes 0023) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0070** Rank is not a property of the language; the static guard judges only literals · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0069** A `_rep` element's precedence comes from its separator, not from the rule · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0068** The list grammar becomes strict; the comma is a mandatory separator, not optional sugar · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
@@ -67,7 +71,7 @@
 - **0026** `if` stays derivable: no `_ifz`/`_ifnz` core instruction · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0025** Loop polarity is positive: `_whilenz` / `_whilelz` · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0024** The loop condition is a key, not a macro · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0023** Quirk 3 is only half-solved: core ops are units, expressions are not (supersedes 0012) · `proposed` 2026-07-26 · open as [`T-003`](../backlog/T-003-quirk3-core-ops-are-units.md) · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
+- **0023** Quirk 3 is only half-solved: core ops are units, expressions are not (supersedes 0012) · `superseded by 0071` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0022** List consumption and strings become their own sprint; the instruction set is not fixed · `superseded by 0036, 0038` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0021** Statements are a grammar rule, not an engine feature: infix `:` at prec 0, `=`/`#jmp` moved to 10 · `accepted` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0020** `slotPrec`'s terminal-followed floor is `loosest` (−1), not 0; `{ … }` is an expression block · `accepted` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)

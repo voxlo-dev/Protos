@@ -19,14 +19,12 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 
 ## Draft
 
-- [`T-007`](T-007-bare-string-in-pattern.md) A bare `"foo"` inside a pattern body — the `_t` → `_word` unification shipped except for its pattern half: `PTerm` stayed, because pattern bodies are read by `Build`'s meta cursor, which never runs the grammar · feature · low
 - [`T-017`](T-017-non-local-exit.md) Non-local exit has no replacement — `return`/`break` across frame boundaries went away with the labels; the one-shot-loop idiom covers it at the cost of readability · decision · low
 
 ## Backlog
 
 - [`T-001`](T-001-runtime-block-delimiters.md) Runtime block delimiters — block delimiters become a runtime table instead of hardcoded lists in `lib/lex.ml`, so `{ … }` may span lines · decision · high · M
 - [`T-002`](T-002-eol-loses-privilege.md) EOL loses its privileged status — a grammar-aware segmenter makes "runs to end of line" a default rather than a law, allowing multi-line expressions and rule definitions · decision · medium · M–L
-- [`T-003`](T-003-quirk3-core-ops-are-units.md) The rest of Quirk 3 — `i = i - 1 : _print i` is still a ParseError because a core-op head is self-segmented by `Lex.core_arity` and never reaches the Pratt parser · decision · medium · M
 - [`T-004`](T-004-macro-bodies-parse-live.md) Macro bodies parse live — a macro body is segmented and parsed whole at first activation under a frozen `cap`; making it live means dropping both the freeze and the unconditional cache · feature · low · L
 - [`T-005`](T-005-collapse-body-record.md) Collapse the `body` record — a one-field record whose collapse is trivial and must wait for `T-004` · chore · low · XS
 - [`T-006`](T-006-unpack-unpackmacro.md) `_unpack` / `_unpackmacro` — `_unpackmacro` turns a token sequence into a macro value (nearly free); `_unpack` feeds one back into the parser at runtime (risky, own ADR) · feature · medium · S + L
@@ -41,15 +39,22 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 - [`T-023`](T-023-headless-nud-rule.md) A rule whose pattern begins with `_rep` or `_opt` has no head terminal, so the head-keyed nud table cannot hold it — "this rule matches the whole unit" is a different dispatch, not a missing case · decision · medium · M · depends on `T-021`
 
 <!-- ENTANGLEMENT, carried over from the old backlog's ordering note:
-  T-001 · T-002 · T-003 are one knot, not three independent tickets — ADR 0028 and 0023 both
-  say so ("should be decided together, not piecemeal"). T-001 is the entry point. T-008 hangs
-  off the same knot as its last step (dissolve every pre-assigned character down to whitespace,
-  AD-8) and is only safe once T-001 and T-002 have landed.
+  T-001 · T-002 · T-003 WERE one knot, and ADR 0028/0023 said so ("should be decided together,
+  not piecemeal"). T-003 was pulled into `core-expressions` on 2026-08-20 and settled there as
+  ADR 0071 — the category boundary falls, `core_arity`/`consume_arg`/`is_operand_kw`/
+  `is_block_opener` leave `lex.ml`. That is half of the hardcoded-list problem T-001 names, and
+  it prejudges neither mechanism: `_end` balancing and `consume_to_eol` survive untouched, so
+  multi-line `{ … }` still does not exist. The knot is now T-001 · T-002, with T-001 still the
+  entry point. T-008 hangs off it as its last step (dissolve every pre-assigned character down
+  to whitespace, AD-8) and is only safe once T-001 and T-002 have landed.
 
   T-011 WAS the second hinge — where a slot's sort comes from — and it is answered: the binding
   keyword IS the sort (ADR 0065). It shipped in `pattern-slots` together with T-016, T-010,
-  T-018, T-021, T-022, T-024 and T-009, all dissolved at close on 2026-08-20. T-007 and parts of
-  T-015 were waiting on that answer and are now free to be pulled. T-014 came back out of the
+  T-018, T-021, T-022, T-024 and T-009, all dissolved at close on 2026-08-20. T-007 was waiting
+  on that answer and went into `core-expressions`, where the meta layer becomes the expression
+  layer (T-026) and PTerm's reason to exist disappears. Of T-015 only the "non-destructive
+  readers" half is being taken (as T-027); the sequence initialiser, `_append` as concatenation
+  and `_char` stay here — that sprint deliberately leaves characters alone. T-014 came back out of the
   sprint unstarted: its dependency turned out not to be T-011 at all but a compound-lvalue
   decision nobody has written yet (`a [ i ] ++`), so re-scope it before pulling it again.
 -->

@@ -1,0 +1,126 @@
+# Decisions — sprint core-expressions
+
+<!-- CONTRACT (binding):
+  - The reasoning behind every decision this sprint SETTLED — the detail behind the
+    one-liners in `docs/decisions.md`. One `##` section each, ~15 lines, newest at the bottom.
+  - Exists only where the project has `docs/decisions.md`; NNNN comes from that index.
+  - WRITTEN LIVE: whoever settles a decision appends its section here and its index line there
+    in the same move, so the rest of the sprint stops re-litigating it. Writers: `open-sprint`
+    · `maintain-docs` · `close-sprint` (only what's still missing).
+  - A `decision` ticket dissolves once its section stands here. Decisions settled *without* a
+    ticket (in a plan, a spec, a run) get a section too — this file is their home as well.
+  - Frozen with the sprint. To overturn one, decide again in the current sprint and mark the
+    old index line `superseded by NNNN`.
+-->
+
+## 0071 — Die Kategorie-Trennung fällt: ein Kern-Op ist ein Ausdruck
+
+- **Ticket:** `T-003` — die Frage stand seit ADR 0012 offen, ADR 0023 hat sie 2026-07-26 neu
+  gestellt und auf zwei Routen zugespitzt
+
+ADR 0023 liess zwei Wege offen: **(a)** über `T-001` einen mehrzeiligen `{ … }`-Block einführen,
+der Units halten kann, und damit die halbe Lücke schliessen, ohne die Kategorien anzurühren; oder
+**(b)** die Kategoriegrenze einreissen — `nud` fällt bei einem Kern-Op-Kopf auf `parse_core`
+zurück, und `node` bekommt eine `NCore`-Form. Der Backlog hielt beide für gleich gültig und die
+Entscheidung für an `T-001` gekettet.
+
+Gewählt ist **(b)**, und in einer schärferen Form als ADR 0023 sie beschrieb: nicht ein
+Rückfall von `nud` auf `parse_core`, sondern die Abschaffung von `parse_core`. Der Grund ist ein
+Befund, den ADR 0023 noch nicht haben konnte, weil ADR 0065 danach kam: **`arg` ist ein Duplikat
+von `node` + `coerce`.** `AName k` in Wertposition ist `coerce TNil (Key k)`, in Targetposition
+`coerce TKey (Key k)`; `ACast` ist ein Nud, `AWord` ist der Nud, den `parse.ml` bereits hat,
+`AMacro` ist `NBuild`. Liefert `_get X` einen Key statt eines doppelt dereferenzierten Werts,
+fallen beide Positionen ohne Zutun richtig heraus. Die zweite Operanden-Auflösung
+(`arg_value`/`arg_target`) existiert also nur, weil es eine zweite Kategorie gibt — nicht
+umgekehrt. Eine `NCore`-Form wäre die Konservierung genau dieser Redundanz gewesen.
+
+Konsequenzen: `UCore`, `coreop`, `arg` und `parse_core` fallen; `Lex.core_arity`, `consume_arg`,
+`is_operand_kw` und `is_block_opener` fallen aus der Segmentierung, womit eine Unit-Grenze
+nichts mehr über Aritäten wissen muss. `_input` wird nullstellig. `T-001` und `T-002` bleiben
+offen — `_end`-Balancierung und `consume_to_eol` sind unberührt, mehrzeiliges `{ … }` gibt es
+danach immer noch nicht. Der Knoten aus ADR 0023/0028 schrumpft von vier Tickets auf zwei,
+statt aufzugehen.
+
+## 0072 — Kein Kern-Op schreibt implizit zurück; ein Effekt wird geschrieben
+
+- **Ticket:** `T-027`
+
+konzept §6.1 verlangt, dass jeder Kern-Op sein Ergebnis in das Target seines ersten Operanden
+schreibt. Die Regel war keine Designwahl, sondern eine Notwendigkeit: eine Unit liefert nichts
+weiter, also musste das Ergebnis irgendwo landen, und die ACC/OP-Idiomatik der Prelude ist
+darauf gebaut. Mit ADR 0071 hat ein Kern-Op einen Ort für sein Ergebnis, und die Notwendigkeit
+verfällt.
+
+Was bleibt, ist der Preis der Regel, und `T-015` hat ihn dokumentiert: `_len s` ersetzt `s`
+durch seine Länge. Die Prelude merkt es nie, weil `lengthof` und `[ ]` vorher in ein TEMP
+kopieren — die Zerstörung ist von der Oberfläche aus unsichtbar und trifft ausschliesslich den,
+der den Kern von Hand schreibt. Das ist die schlechteste Sorte von Fehler: unsichtbar für die
+Testfläche, die es gibt, und sicher für die, die es nicht gibt.
+
+Entschieden: die *Rechner* (`_add` … `_xor`, `_len`, `_nth`, `_typeof`, `_input`, `_read`)
+liefern nur noch. Die *Effekt-Ops*, deren Zweck der Effekt ist (`_store`, `_del`, `_setnth`,
+`_append`, `_write`, `_print`), behalten ihn und liefern zusätzlich einen Wert. Die Alternative
+— nur `_len`/`_nth` entschärfen — wurde verworfen, weil sie aus einer Regel einen Sonderfall
+macht: §6.1 gälte dann für sieben Ops und für zwei nicht, ohne dass die Grenze irgendwo
+begründbar wäre.
+
+Nicht berührt: ADR 0037 (Wertsemantik mit Structure Sharing). Die Frage war nie, *was* ein Op
+konstruiert, sondern ob er es zusätzlich zurückschreibt.
+
+Konsequenz, bewusst akzeptiert: die Schichten 3–7 der Prelude brechen **stumm** — `ACC - OP` in
+`EQ_M` rechnet weiter fehlerfrei, das Ergebnis landet nur nirgends. Deshalb steht `T-028`
+eigenständig auf dem Board und nicht als Nacharbeit in diesem Ticket.
+
+## 0073 — Ein Makro liefert den Wert seiner letzten Unit
+
+- **Ticket:** none, settled in the sprint planning
+
+`eval.ml`s `run` hält heute fest: `if not (is_nil v) then f.result <- v` — der letzte
+*nicht-nil*-Wert gewinnt. Diese Regel ist kein Sprachmerkmal, sie ist eine Schutzmassnahme: sie
+existiert, damit `_store` und `_del` das Ergebnisregister nicht klobbern. Nach ADR 0072 liefern
+diese Ops einen Wert, und der Schutz greift ins Leere.
+
+Entschieden: die letzte Unit eines Rumpfes bestimmt sein Ergebnis, ohne Nil-Sonderregel. Der
+Preis ist der grössere: potenziell ändert sich das Ergebnis *jedes* Makros, weil jedes bisher
+eine zufällige letzte Zeile haben durfte. Die Alternative — Effekt-Ops liefern weiter `nil` —
+hätte den Diff kleiner gehalten und widerspricht der eigenen Signaturliste des Users
+(`_store <key> <value> : value`); sie wurde verworfen, weil sie die Frage „was liefert dieses
+Makro?" wieder von der letzten Zeile auf eine Suche rückwärts durch den Rumpf verschiebt.
+
+Konsequenz: die „bare `VAL` = Ergebnis"-Konvention aus `ASSIGN_M` wird überflüssig, und jedes
+Makro der Prelude braucht eine bewusst gewählte letzte Zeile. Das fällt mit `T-028` zusammen an.
+
+## 0074 — Inline und benannt sind dasselbe: die Meta-Ebene ist die Ausdrucks-Ebene
+
+- **Ticket:** `T-026`
+
+Der Interpreter hat zwei Leser für einen Tokenstrom: den Pratt-Parser und `build.ml`s eigenen
+Cursor, der die Grammatik nicht kennt. Die Doppelung kostet Sprachsubstanz, nicht nur Zeilen —
+ein `" foo "` im Pattern ist unschreibbar (`T-007`), und ein `_rule` kann seinen Makro-Operanden
+nicht als `{ … }` schreiben, weil beides Grammatik-Regeln sind. Deshalb steht vor jeder Regel in
+`brainfck.prs` eine benannte Zwischenstufe.
+
+Entschieden: `_macro`, `_pattern`, `_opt`, `_rep`, `_quote`, `_collect`, die `_bind*`-Familie,
+`_rule` und `_ruleright` werden Nuds. `Build.eval_build`, der Meta-Cursor, `UMeta`,
+`has_meta_block` und `is_assign_bootstrap` fallen. `PTerm` wird zum String-Element.
+
+**Verhältnis zu ADR 0010.** Danach sind ein inline geschriebenes und ein benanntes Makro
+derselbe Pfad: `NBuild`, gebaut bei der ersten Auswertung, memoisiert, mit der Grammatik der
+Parse-Stelle als `cap` (ADR 0031). ADR 0010 wird damit **verallgemeinert, nicht gestürzt** — die
+dort als „deliberate §4.1 deviation" bezeichnete Ausnahme hört auf, eine Ausnahme zu sein, weil
+sie der einzige Weg wird. Die §4.1-Invariante (ein Parse ist rein) bleibt intakt: gebaut wird
+bei der Auswertung, nicht beim Parsen.
+
+Was erhalten bleiben *muss*, weil der Bootstrap sonst nicht trägt: `_word` bleibt literal
+(ADR 0056) — ein Token, ohne Deref, denn `_read PRS _word examples/proscript.prs` läuft mit
+leerer Grammatik. `_bind*` nimmt immer einen Key; die Sorte nennt das Keyword (ADR 0065).
+`_ruleright` überlebt als eigene Form. Die statischen Pattern-Prüfungen `check_follow` und
+`check_dst_sorts` laufen künftig bei der Auswertung von `_pattern`.
+
+Konsequenz für `T-004`: es gibt danach *eine* Konstruktionsstelle für Makros statt zwei, also
+auch nur eine, an der ein gv-versionierter Body-Cache einzubauen wäre. Der `cap`-Freeze und der
+unbedingte Cache bleiben trotzdem stehen — `T-004` wird billiger, nicht erledigt. Zweite
+Konsequenz: ein `_pattern` ist auswertbar, Grammatik wird zur Laufzeit konstruierbar, was `T-006`
+(`_unpack`) näher rückt, ohne es zu entscheiden. Dritte: die BuildError-Population wandert
+grossteils nach RunError, die §10-Taxonomie bleibt vierklassig, aber etliche `corpus/*/out.error`
+wechseln die Klasse.

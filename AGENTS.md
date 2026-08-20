@@ -70,13 +70,18 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`pattern-slots` — the pattern becomes the complete declaration of a slot: its sort (ADR 0065,
-`_type` dissolves), its optionality (ADR 0066, `_opt` gated on its own FOLLOW) and its runtime
-observability (ADR 0067, `_typeof`). Frame, decisions and board:
-`artefacts/pattern-slots/sprint.md`. **Closed 2026-08-20** — all eight tickets done (T-011 · T-016 · T-010 · T-021 · T-022 ·
-T-024 · T-018 · T-009), their ticket files dissolved; T-014 went back to the backlog
-unstarted. The branch `pattern-slots` is ready to merge — merging is yours (global CLAUDE.md).
+`core-expressions` — es gibt nur noch Ausdrücke. Die Kategorie-Trennung `UCore`/`UMeta`/`UExpr`
+fällt: Kern-Ops und die Meta-Ebene werden Nuds im Pratt-Parser (ADR 0071, 0074), der implizite
+Write-Back aus konzept §6.1 fällt (ADR 0072), und ein Makro liefert den Wert seiner letzten Unit
+(ADR 0073). Tragender Befund: `arg` ist ein Duplikat von `node` + `coerce` — Wert- und
+Target-Position fallen seit ADR 0065 von selbst aus dem Slot-Sort-Guard. Frame, Entscheidungen
+und Board: `artefacts/core-expressions/sprint.md`, sechs Tickets (T-025 · T-003 · T-027 ·
+T-026 · T-007 · T-028).
 
-Acceptance signal: `examples/brainfck.prs` runs — **met** since ADR 0069/T-024, loop line
-included, and pinned as a test. Everything not pulled stays on the board — `backlog/backlog.md`,
-16 tickets. Next: `open-sprint` moves this pointer.
+Abnahmesignal: `examples/brainfck.prs` läuft mit inline geschriebenen Regeln —
+`_rule 3 _pattern " + " _end { … }`, ohne die benannten Zwischenmakros. **Erwartet:** Prelude,
+alle Beispielprogramme, 165 Unit-Tests und 54 der 55 Corpus-Fälle werden neu geschrieben; pro
+Ticket blessen, nie gesammelt am Ende.
+
+Der Vorgänger `pattern-slots` ist geschlossen und in `main` gemerged. Alles nicht Gezogene bleibt
+in `backlog/backlog.md` (14 Tickets).
