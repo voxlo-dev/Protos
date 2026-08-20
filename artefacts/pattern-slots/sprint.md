@@ -54,9 +54,11 @@ the reason the ordering below puts `T-011` first.
 - **0065** — Sort and arity are properties of the pattern, not of the key; `_type` dissolves · [sprint-decisions.md](sprint-decisions.md#0065--sort-and-arity-are-properties-of-the-pattern-not-of-the-key)
 - **0066** — `_opt` is gated on its own FOLLOW, computed locally from the pattern · [sprint-decisions.md](sprint-decisions.md#0066--_opt-is-gated-on-its-own-follow-not-on-a-leading-terminal)
 - **0067** — `_typeof`: the sort becomes observable at runtime, instead of buying backtracking · [sprint-decisions.md](sprint-decisions.md#0067--the-sort-becomes-observable-at-runtime-rather-than-buying-backtracking)
+- **0068** — The list grammar becomes strict; the comma is a mandatory separator · [sprint-decisions.md](sprint-decisions.md#0068--the-list-grammar-becomes-strict-the-comma-is-a-mandatory-separator-not-optional-sugar)
+- **0069** — A `_rep` element's precedence comes from its separator, not from the rule · [sprint-decisions.md](sprint-decisions.md#0069--a-_rep-elements-precedence-comes-from-its-separator-not-from-the-rule)
+- **0070** — Rank is not a property of the language; the static guard judges only literals · [sprint-decisions.md](sprint-decisions.md#0070--rank-is-not-a-property-of-the-language-the-static-guard-judges-only-literals)
 
-Still open, and on the board as a `decision` ticket: `T-009` — what the static bind guard is for
-once the sort comes from the pattern, and whether a collect element slot may hold a sequence.
+`T-009`, the sprint's one open `decision` ticket, is settled by 0070.
 
 ---
 
@@ -96,4 +98,4 @@ the `[` rules. See the ticket's 2026-08-20 update.
 - [`T-022`](../../backlog/T-022-rule-takes-a-bare-sub-pattern.md) `_rule` demands a `_pattern … _end` wrapper even where the pattern is a single `_end`-closed element — `_opt`, `_rep` and `_quote` delimit themselves and should be accepted bare, so the four pattern forms read alike · feature · low · S · [spec](spec_follow-gate.md) · to test
 - [`T-024`](../../backlog/T-024-brainfck-loop-runerror.md) `examples/brainfck.prs` runs its linear part correctly, but the one loop line is commented out because it raises `RunError: arithmetic on a non-value` — the sprint's acceptance program is green only up to `[ … ]` · bug · high · M · to test
 - [`T-018`](../../backlog/T-018-typeof.md) A program cannot ask what it is holding — `_typeof` answers with a small int id, making an absent `_opt`, a string-vs-list and a macro-vs-value distinction testable from ProScript for the first time · feature · high · S + S · [spec](spec_slot-sorts.md) · to test
-- [`T-009`](../../backlog/T-009-static-bind-guard.md) The static bind guard predates typed data — after the ADR 0064 hotfix the motivating case is still open: a sequence literal nested directly in another fails at the element slot · decision · medium · S · open
+- [`T-009`](../../backlog/T-009-static-bind-guard.md) The static bind guard predates typed data — after the ADR 0064 hotfix the motivating case is still open: a sequence literal nested directly in another fails at the element slot · decision · medium · S · to test

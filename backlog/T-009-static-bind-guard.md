@@ -43,3 +43,9 @@ Pick this up *after* `T-011`, not beside it.
 
 Old `docs/backlog.md` item 9 ("BACKLOG 9"). ADR 0064 (the hotfix), ADR 0036 (created the case),
 konzept §4.2, §7.1. Related: `T-011`, `T-014`.
+
+Settled 2026-08-20 as **ADR 0070**. Two of the three questions the sprint had already answered in
+code: rank ≥ 2 works since ADR 0065 (`corpus/sequence-nests-in-itself`) and the parse-time
+diagnosis is not buyable back, because "a rule never yields a key" is false — `exec K = 7`
+assigns through a computed lvalue. No interpreter behaviour changed; `Parse.guard`'s reachable
+slot-sort domain is now written down and its one impossible error message fixed.

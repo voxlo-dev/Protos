@@ -79,7 +79,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (164 cases) and the corpus gate (54 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (165 cases) and the corpus gate (55 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
   ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against

@@ -17,9 +17,10 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0070. Every entry below predates the ticket board, so none
+     Next free number: 0071. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0070** Rank is not a property of the language; the static guard judges only literals · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0069** A `_rep` element's precedence comes from its separator, not from the rule · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0068** The list grammar becomes strict; the comma is a mandatory separator, not optional sugar · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0067** The sort becomes observable at runtime via `_typeof`, rather than buying backtracking · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)

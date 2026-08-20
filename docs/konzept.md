@@ -290,7 +290,12 @@ als Oberflächen-Terminals nicht frei):
   Sequenz, deren Element-Sort die innere Bind-Keyword bestimmt (0 Iterationen → leere Sequenz). `_collect`
   komponiert mit allen fünf Bind-Keywords aus §3.3 und **nestet**: `_collect _collect _bind X` sammelt eine
   `listof listof nil` — nur das äußerste `_collect` markiert den Slot als Rep-Collect-Slot, jedes weitere fügt
-  eine Sequenz-Ebene zum Element-Sort hinzu. Der Rumpf ist flach (kein verschachteltes `_opt`/`_rep`) und
+  eine Sequenz-Ebene zum Element-Sort hinzu. Davon zu unterscheiden ist der **ungezwungene** Fall: ein
+  einfaches `_collect _bind X` sammelt `listof nil`, und `nil` heißt *unbeschränkt* — ein Element darf selbst
+  eine Sequenz sein. Eine Listen-Regel nestet damit in sich selbst (`[ 1 , [ 2 , 3 ] , 4 ]` hat Länge 3), ohne
+  dass Rang irgendwo deklariert würde. Vor ADR 0065 scheiterte das an der Element-Koerzierung; ADR 0070 hält
+  fest, dass es bleibt — Rang ist keine Eigenschaft, die diese Sprache kennt, sondern das Ergebnis dessen, was
+  ein Slot über seine Elemente *sagt*. Der Rumpf ist flach (kein verschachteltes `_opt`/`_rep`) und
   braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht Variable-Length-Konstrukte
   wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindchar <key>` — `string` ist kein eigener
   Typwort mehr, sondern genau dieses Muster.
@@ -443,6 +448,24 @@ Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung pas
 Das ist die lvalue/rvalue-Unterscheidung, realisiert im vorhandenen Typ-Guard-Mechanismus — kein neues
 Konstrukt. Eine Zuweisung, die durch den in einem `key`-Slot gehaltenen Key schreibt, gibt echte Variablen;
 `a = b = 5` funktioniert ohne Sonderfälle.
+
+**Der lvalue kann berechnet sein** (ADR 0064/0070). Ein Regel-Ausdruck ist statisch sortlos — er darf jede
+Wertform liefern, einen `key` eingeschlossen —, also greift der Guard bei ihm nicht und `coerce` entscheidet
+zur Laufzeit:
+
+```
+K = _macro NIL_KEY _end
+exec K = 7            /* schreibt nach NIL */
+```
+
+Der Preis ist die Diagnose-Phase, nicht die Sicherheit: `1 + 1 = 5` ist ein RunError statt eines ParseErrors,
+weil der Laufzeit-Check ohnehin immer da war. Zurückkaufen lässt sich das nicht — nicht einmal die engste
+Fassung („eine Regel liefert nie einen Key") stimmt, wie das Beispiel zeigt.
+
+**Der statische Guard urteilt daher nur über zwei Knotenformen:** ein Literal (dessen Sort auf der Hand liegt)
+und einen Inline-Build (dessen führendes Schlüsselwort ihn festlegt, §7c). Die überhaupt erreichbaren
+Slot-Sorten sind genau die der fünf Bind-Schlüsselwörter — `nil` · `key` · `macro` · `char` — plus
+`listof …` aus `_collect`/`_quote`. `pattern` und `nt` sind reine **Wert**-Tags: kein Slot trägt sie.
 
 ---
 

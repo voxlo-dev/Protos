@@ -1897,6 +1897,16 @@ let t_proscript_brainfck () =
 8"
     (Oracle.dump_trace ())
 
+(* ADR 0070: the diagnosis ADR 0064 gave up cannot be bought back even in the narrowest form.
+   "A rule never yields a key" looks statically true and is not — a computed lvalue is a real
+   capability of the language, not an accident of the hotfix. *)
+let t_rule_result_can_be_a_key () =
+  run_proscript "K = _macro NIL_KEY _end
+exec K = 7
+";
+  Alcotest.(check string) "the rule expression assigned through to its key" "int:7"
+    (val_str (memv "NIL"))
+
 let proscript_suite =
   [ Alcotest.test_case "string literal through ProScript" `Quick t_proscript_string_literal
   ; Alcotest.test_case "_word binds in expression position" `Quick t_proscript_word_nud
@@ -1907,6 +1917,7 @@ let proscript_suite =
   ; Alcotest.test_case "for over an empty sequence" `Quick t_proscript_for_empty
   ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_proscript_for_scalar
   ; Alcotest.test_case "brainfck.prs runs whole, loop included" `Quick t_proscript_brainfck
+  ; Alcotest.test_case "a rule expression may be an lvalue" `Quick t_rule_result_can_be_a_key
   ]
 
 (* ADR 0056/BACKLOG 7: `_word <token>` is one operand carrying that token's text. This is what

@@ -1,0 +1,7 @@
+E : seq(nil) = [ 2 3 ]
+L : seq(nil) = [ [ [ 5 ] ] ]
+LIST_M : macro#1 cap=v0
+N : value = 3
+NIL : nil
+NIL_KEY : key = NIL
+OUT : seq(nil) = [ [ [ 5 ] ] ]

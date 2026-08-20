@@ -254,3 +254,51 @@ fold* — buys the general case, and costs ADR 0062. Rejected on the spot.
 atom, and a program that wants an expression there must put a separator in the pattern. That is
 not a limitation so much as a statement of what the grammar could already parse — the previous
 behaviour did not accept expressions there either, it mis-parsed them.
+
+## 0070 — Rank is not a property of the language; the static guard judges only literals
+
+**Ticket:** `T-009`. **Accepted** 2026-08-20.
+
+`T-009` asked three questions. Two of them the sprint had already answered in code without
+anyone writing it down, which is the reason this decision ratifies more than it decides.
+
+**Does this language have rank ≥ 2?** Yes, and it has had it since ADR 0065. The ticket's
+motivating case failed because a collect element slot carried a `value` sort from the `_type`
+registry, so coercing a sequence into it was an error. The registry is gone; `_collect _bind`
+means "a sequence of *unconstrained* elements" (`TSeq TNil`), and a sequence is an element like
+any other. One list rule now nests in itself — `[ 1 , [ 2 , 3 ] , 4 ]` has length 3 and gives
+`[ 2 3 ]` back at index 1, to any depth (`corpus/sequence-nests-in-itself`).
+
+Rank was never a decision the language took. It fell out of a registry entry, and it fell back
+out when the registry went. Deliberately **not** introduced: a rank-aware `_collect`, a way to
+declare "elements must be scalars". A slot that wants a specific element sort already says so
+(`_collect _bindchar` is a string, `_collect _collect _bind` is rank 2 by declaration, pinned by
+`t_nested_sequence`); a slot that says `_bind` said "unconstrained" and gets it.
+
+**Is the parse-time diagnosis worth buying back?** No, and not because §7.1 forbids reading the
+runtime dict — because the claim would be false. The narrowest surviving form, *a rule never
+yields a key, so an `NRule` may be rejected in a `_bindkey` slot*, is wrong:
+
+```
+K = _macro NIL_KEY _end
+exec K = 7            /* NIL is 7 */
+```
+
+The lvalue is a rule expression whose result is a key. ADR 0064 did not merely trade diagnosis
+for `{ … }` in `if`/`while` — it made **computed lvalues** a capability, and that is the corner
+`T-014`'s compound lvalue will have to live in. `1 + 1 = 5` stays a RunError, permanently, and
+`Parse.guard`'s `NRule -> ()` arm stops being a hotfix.
+
+**What is `guard` for, then?** Exactly what its name says and nothing more: it judges the two
+node shapes whose sort is on their face — a literal, and an inline build (whose leading keyword
+fixes it, §7c). Everything else is the runtime's. The cleanup this decision carries is
+documentation, not behaviour: the reachable slot sorts are precisely what `Build.bind_kw_typ`
+produces (`TNil` · `TKey` · `TMacro` · `TChar`) plus `TSeq _` from `_collect`/`_quote`, so
+`TPattern` and `TNT` are **value tags only** — no binding keyword yields them. The arms naming
+them stay spelled out (a new sort must break the build, AGENTS.md), and the one error message
+that promised an impossible "pattern slot" now names the `_bind` slot it actually means.
+
+**Cost.** A malformed lvalue is diagnosed one phase later than in 2026-08-16, and there is no
+route back. Weighed against `{ … }` binding directly in `if`/`while`/`for`, against rule
+expressions reaching sequence slots, and against computed lvalues existing at all — the trade
+was already made and this decision only stops re-opening it.

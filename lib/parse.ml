@@ -321,9 +321,17 @@ and walk_rep st r sub ~stop =
   done;
   Array.to_list (Array.mapi (fun i s -> BCollect (s, List.rev bufs.(i))) cslots)
 
-(* Static type guard (§4.2): only what is checkable without eval. NKey and NRule always match
-   (their type is a runtime question → coercion, §6.2); a literal binds only to a value or nil
-   slot. *)
+(* Static type guard (§4.2): only what is checkable without eval — a literal's sort, and an
+   inline build's, which its leading keyword fixes (§7c). NKey and NRule always match: their sort
+   is a runtime question (→ [Eval.coerce], §6.2), and after ADR 0064/0070 that is not a
+   concession but the truth — a rule may yield any value form, a key included (`exec K = 7`
+   assigns through a computed lvalue).
+
+   The reachable slot sorts are exactly what [Build.bind_kw_typ] can produce — [TNil] (`_bind`,
+   unconstrained), [TKey], [TMacro], [TChar] — plus [TSeq _] from `_collect`/`_quote`.
+   [TPattern] and [TNT] are value tags only: no binding keyword yields them, so the arms naming
+   them below are unreachable, and are spelled out rather than folded into a wildcard because
+   that is what makes a new sort a compile error here (AGENTS.md). *)
 and guard slot node =
   match node with
   | NKey _ -> ()
@@ -334,11 +342,10 @@ and guard slot node =
       | TNil | TSeq TChar -> ()
       | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
-  (* HOTFIX, BACKLOG 9: a rule's result type stopped being static at ADR 0036 — a rule may yield a
-     sequence, and `{ … }` reduces to a macro-typed slot, so the block literal was rejected in
-     every macro slot it was built for. Treated like NKey; [coerce] decides at runtime. The cost is
-     diagnosis: `1 + 1 = 5` was a ParseError and is now a RunError. Reopen with BACKLOG 11, which
-     decides where a slot's sort comes from at all. *)
+  (* ADR 0064, ratified by ADR 0070 (T-009): a rule's result sort stopped being static at
+     ADR 0036 — a rule may yield a sequence, and `{ … }` reduces to a macro-typed slot. Treated
+     like NKey; [coerce] decides at runtime. The cost is diagnosis (`1 + 1 = 5` is a RunError,
+     not a ParseError) and it is not buyable back: not even "a rule never yields a key" holds. *)
   | NRule _ -> ()
   | NLit _ -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] narrows it to an int *)
@@ -358,7 +365,8 @@ and guard slot node =
           match slot.typ with
           | TPattern | TNil -> ()
           | TKey | TMacro | TNT | TChar | TSeq _ ->
-              raise (ParseError "type guard: an inline _pattern binds only to a pattern/nil slot"))
+              (* [TPattern] above is unreachable, so in practice: only an unsorted `_bind` slot *)
+              raise (ParseError "type guard: an inline _pattern binds only to an unsorted _bind slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
 
 let parse_expr (g : grammar) (u : tok array) : node =

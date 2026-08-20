@@ -1,0 +1,9 @@
+`T-009`'s motivating case (ADR 0070). `[ 1 [ 2 3 ] ]` used to fail at the element slot: the slot
+carried a `value` sort from the `_type` registry, and coercing a sequence into it was an error.
+ADR 0065 dissolved the registry, `_collect _bind` now means "a sequence of *unconstrained*
+elements" (`TSeq TNil`), and a sequence is an element like any other.
+
+ONE rule, applied to itself — that is the point, and it is what separates this from
+`t_nested_sequence` in the unit suite, where two rules declare rank 1 and rank 2 explicitly.
+Pins the length (3, not 4 — the inner sequence is one element), reading the element back out,
+and three levels of nesting to show that nothing about the depth is special.
