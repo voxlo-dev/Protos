@@ -25,7 +25,7 @@ _rule 40 _pattern " println " _bind PRINT _end { _print PRINT }
 _ruleright 10 _pattern _bindkey VAR " = " _bind VAL _end { _store _get VAR VAL }
 
 /* --- Import --- */
-_rule 95 _pattern " import " _bind STR _end { run _read IMPPATH }
+_rule 95 _pattern " import " _bind STR _end { run _read STR }
 
 /* --- _typeof id-Aliase; T_CHAR reserviert, char ist heute ein int, siehe BACKLOG T-020 --- */
 T_NIL     = 0

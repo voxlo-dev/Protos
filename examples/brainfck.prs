@@ -1,20 +1,18 @@
 _read PRS _word examples/proscript.prs
 _exec PRS
 
-/* Brainf*ck interpreter in ProScript (Backlog 11 required) */
+/* Brainf*ck interpreter in ProScript */
 
 ARR = [ 0 ]
 CUR = 0
 
-GROW = _macro _append ARR 0 _end
-
 _rule 3 _pattern " + " _end { ARR ( CUR ) = ARR [ CUR ] + 1 }
 _rule 3 _pattern " - " _end { ARR ( CUR ) = ARR [ CUR ] - 1 }
 _rule 3 _pattern " < " _end { -- CUR }
-_rule 3 _pattern " > " _end { ++ CUR ; if lengthof ARR <= CUR then { exec GROW } }
+_rule 3 _pattern " > " _end { ++ CUR ; if lengthof ARR <= CUR then { ARR = _append ARR 0 } }
 _rule 3 _pattern " . " _end { print ARR [ CUR ] }
 
-_rule 2 _pattern _word [ _rep _collect _binddefer INNER _end _word ] _end { while ARR [ CUR ] != 0 do { for m in INNER do { exec m } } }
+_rule 2 _pattern " [ " _rep _collect _binddefer INNER _end " ] " _end { while ARR [ CUR ] != 0 do { for m in INNER do { exec m } } }
 //_rule 1 _rep _collect _binddefer LINE _end { for m in LINE do { exec m } }
 
 +
