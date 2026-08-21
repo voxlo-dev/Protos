@@ -38,6 +38,9 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 
 - [`T-023`](T-023-headless-nud-rule.md) A rule whose pattern begins with `_rep` or `_opt` has no head terminal, so the head-keyed nud table cannot hold it — "this rule matches the whole unit" is a different dispatch, not a missing case · decision · medium · M · depends on `T-021`
 - [`T-029`](T-029-result-register-split.md) Das Result-Register ist gespalten: Makro-Frame vs. Frame 0 — ein Makro-Rumpf liefert seit ADR 0073 den Wert seiner letzten Unit, aber der Top-Level-Frame nimmt weiterhin den letzten *nicht-nil*-Wert · decision · medium · S
+- [`T-030`](T-030-activation-namespace.md) Eine Regelaktivierung hat keinen eigenen Namensraum — die Slots einer Regel binden unter ihren NT-Namen in den einen globalen Dict, also klobbert jede innere Aktivierung die äussere; verschachteltes `while` ist deshalb heute schon kaputt · decision · high · M
+- [`T-031`](T-031-block-as-scope.md) Ist ein Block ein Scope? — hat Protos sichtbare Scope-Syntax, oder bleibt Lokalität unsichtbar an der Aktivierung · decision · medium · M · depends on `T-030`
+- [`T-032`](T-032-functions.md) Funktionen: Parameter und Lokalität — das letzte fehlende ProScript-Feature; die Rückgabe-Hälfte steht seit ADR 0073 · feature · high · L · depends on `T-030`
 
 <!-- ENTANGLEMENT, carried over from the old backlog's ordering note:
   T-001 · T-002 · T-003 WERE one knot, and ADR 0028/0023 said so ("should be decided together,
