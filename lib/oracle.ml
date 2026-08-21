@@ -1,4 +1,4 @@
-(* Dict-/Trace-/Parse-Dump — spec-interpreter1.md §8.
+(* Dict/trace/parse dumps — see docs/architecture.md, "Oracle / corpus runner".
    Three deterministic artifacts: out.dict (end dict, keys sorted), out.trace (_print outputs
    one per line, in order), out.parse (optional per-unit node dump — a parser regression net,
    not a conformance criterion). Reads the one dict (Build.mem) and the print log (Eval.printed).

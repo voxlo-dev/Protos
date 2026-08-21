@@ -1,4 +1,4 @@
-(* Pratt, match (seiteneffektfrei), Unit-Dispatch — spec-interpreter1.md §4.
+(* Pratt parser and side-effect-free pattern match — see docs/architecture.md, "Parser".
    A unit's parse is pure: the pattern match binds nothing in the dict, evaluates nothing, and
    touches no discarded branch (§4.1 invariant). Bare identifiers become NKey atoms with no
    lookup (§4.2, §7.1) — the type behind a key is a runtime question, resolved at bind

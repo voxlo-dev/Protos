@@ -1,5 +1,12 @@
 # Implementierungs-Spec — Interpreter #1 (Rewrite)
 
+> **Historical snapshot (frozen).** This is the pre-implementation sketch of Interpreter #1.
+> It is *not* the module contract — that is the **Module map** in `docs/architecture.md`.
+> §12 in particular describes a `cache.ml` that was never built and names (`unit_parse`,
+> `eval_build`) that no longer exist. Read it for the original reasoning, never as truth
+> about the shipped system.
+
+
 Ergänzt `konzept.md` v3, wiederholt es nicht; `§n` referenziert das Konzeptpapier. Kein Port des Prototyps (v3 §7.2/§10) — Wertemodell, Frames und Caches sind strukturell anders. Sprache: **OCaml**; erschöpfendes ADT-Matching macht fehlende Element×Rolle×Typ-Kombinationen zu Compile-Fehlern, und die Kombinatorik ist durch `key`/`lbl`/Frames gewachsen.
 
 ---

@@ -1,4 +1,4 @@
-(* Unit-Eval, eval_node, coerce, Core-Ops, _exec, _get — spec-interpreter1.md §6.
+(* Unit eval, eval_node, coerce, core ops, _exec, _get — see docs/architecture.md, "Evaluator".
    The evaluator. Post-order node evaluation flows results on the interpreter stack (no temps);
    bind coercion realises the lvalue/rvalue split over slot types; the frame result register
    carries the last non-nil unit value. Shares the one dict with build.ml (Build.mem). *)

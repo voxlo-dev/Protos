@@ -14,7 +14,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 (no port of any prior prototype — see `docs/decisions.md` 0002).
 
 - Language design & rationale: `docs/konzept.md` (v3 concept paper)
-- Interpreter implementation spec: `artefacts/interpreter-init/spec-interpreter1.md`
+- Interpreter structure & module contract: `docs/architecture.md`
 - Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), explained
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
@@ -37,9 +37,9 @@ simple one-branch-per-sprint workflow — see global CLAUDE.md.
 ### Code style
 
 - OCaml: exhaustive pattern matching (no wildcard `_` catch-alls on ADTs central to the
-  interpreter — the whole point of the ADT-heavy design in `artefacts/interpreter-init/spec-interpreter1.md`
-  is that missing element×role×type combinations become compile errors).
-- Module boundaries follow `artefacts/interpreter-init/spec-interpreter1.md` §12 exactly — don't merge or
+  interpreter — the whole point of the ADT-heavy design is that missing element×role×type
+  combinations become compile errors).
+- Module boundaries follow the **Module map** in `docs/architecture.md` exactly — don't merge or
   split modules ad hoc; if the boundary is wrong, that's a decision (`docs/decisions.md`),
   not a refactor.
 - Comments: short and precise; skip restating what the type/name already says.
@@ -64,7 +64,7 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
 | `artefacts/{sprint}/sprint-decisions.md` | ephemeral (frozen with the sprint) | agent · developer | append-only, one per sprint | the reasoning behind each decision `docs/decisions.md` indexes |
 | `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | specs and the rest of a sprint's run artifacts, bound to their sprint |
-| `artefacts/interpreter-init/` | ephemeral (frozen) | agent · developer | stacking | the phase before the sprint cycle: `spec-interpreter1.md` (the Interpreter #1 spec, referenced by architecture.md) and ADR 0001–0012 |
+| `artefacts/interpreter-init/` | ephemeral (frozen) | agent · developer | stacking | the phase before the sprint cycle: `spec-interpreter1.md` (the original Interpreter #1 sketch) and ADR 0001–0012. A **historical snapshot** — it describes modules that were never built (`cache.ml`) and names that are gone (`unit_parse`, `eval_build`); nothing durable may cite it |
 
 Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG.md` (no releases — the git history is the record), `ASSETS.md` and `docs/design/` (no frontend).
 

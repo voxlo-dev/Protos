@@ -1,4 +1,4 @@
-(* _macro-Identitaeten, _rule, pattern helpers — spec-interpreter1.md §7.
+(* Macro identities, _rule install, pattern helpers — see docs/architecture.md, "Meta value building".
    Since T-026 the Pratt parser (parse.ml) is the ONLY reader of a unit — this module runs no
    cursor over a whole meta unit any more. Since P2 (T-007, ADR 0077) a pattern body is read as
    element EXPRESSIONS too, so even the pattern-reading cursor is gone: [eval.ml]'s [Pattern]/

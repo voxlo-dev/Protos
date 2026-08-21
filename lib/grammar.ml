@@ -1,4 +1,4 @@
-(* persistente Maps, install, slotPrec — spec-interpreter1.md §2.
+(* Persistent nud/led maps, install, slot precedence — see docs/architecture.md, "Grammar".
    The grammar is a persistent (immutable, structurally-shared) nud/led rule map: install
    produces a fresh version in O(log r), old versions stay valid, snapshots are O(1) (§3.1).
    [current] is the interpreter's live grammar ref; [install] itself is pure. *)

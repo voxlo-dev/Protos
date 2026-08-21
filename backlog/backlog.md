@@ -37,6 +37,7 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 - [`T-020`](T-020-char-as-value-subtype.md) Is a character its own value, or just an int? — a character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number; revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float · decision · medium · M · depends on `T-018`
 
 - [`T-023`](T-023-headless-nud-rule.md) A rule whose pattern begins with `_rep` or `_opt` has no head terminal, so the head-keyed nud table cannot hold it — "this rule matches the whole unit" is a different dispatch, not a missing case · decision · medium · M · depends on `T-021`
+- [`T-029`](T-029-result-register-split.md) Das Result-Register ist gespalten: Makro-Frame vs. Frame 0 — ein Makro-Rumpf liefert seit ADR 0073 den Wert seiner letzten Unit, aber der Top-Level-Frame nimmt weiterhin den letzten *nicht-nil*-Wert · decision · medium · S
 
 <!-- ENTANGLEMENT, carried over from the old backlog's ordering note:
   T-001 · T-002 · T-003 WERE one knot, and ADR 0028/0023 said so ("should be decided together,

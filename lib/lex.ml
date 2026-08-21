@@ -1,4 +1,4 @@
-(* Tokenizer, Segmentierung, Pre-Scan (Unit-Grenzen, Top-Labels) — spec-interpreter1.md §3.
+(* Tokenizer and unit segmentation — see docs/architecture.md, "Lexer & pre-scan".
    Purely lexical: no grammar is consulted (konzept §1.3). The same [segment] function serves
    both the top-level source and macro bodies (§5, "eine Funktion, zwei Aufrufer"). *)
 

@@ -1,4 +1,4 @@
-(* value/macro/slot/pelem/ttag/rule/grammar/node/unit_parse/frame — spec-interpreter1.md §1,§2,§4.1,§5.
+(* value/macro/slot/pelem/ttag/rule/grammar/node/body/frame — see docs/architecture.md, Module map.
    Type definitions (plus [tw], the one smart constructor a type invariant needs): the whole
    point of the ADT-heavy design is that missing element×role×type combinations become compile
    errors (AGENTS.md code style). *)

@@ -1,4 +1,4 @@
-(* CLI + corpus runner — spec-interpreter1.md §9, §12.
+(* CLI + corpus runner — see docs/architecture.md, "Oracle / corpus runner".
    Two modes:
      protos [flags] FILE        run one source, dump out.dict/out.trace (+out.parse) to stdout
      protos --corpus DIR [...]  run every case under DIR, diff against its expected files
