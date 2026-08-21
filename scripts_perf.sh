@@ -8,7 +8,7 @@ gen() { # $1 = N -> schreibt .prs
   n=$1; f=$2
   {
     printf '_read PRS _word examples/proscript.prs\n_exec PRS\n\narray = [ '
-    awk -v n="$n" 'BEGIN{srand(42); for(i=0;i<n;i++) printf "%d ", int(rand()*10000)}'
+    awk -v n="$n" 'BEGIN{srand(42); for(i=0;i<n;i++) printf "%s%d", (i?" , ":""), int(rand()*10000); printf " "}'
     printf ']\n\n'
     cat <<'BODY'
 for i in 0 until lengthof array do _macro

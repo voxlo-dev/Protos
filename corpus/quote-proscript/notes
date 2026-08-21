@@ -15,3 +15,6 @@ wiese jede Sequenz ab. Sonst ist das Literal eine gewoehnliche Sequenz: `_len` =
 `_nth … 0` = 72 (Codepoint H), genau wie in corpus/quote-literal.
 
 trace: Hallo Welt, direkt, 10, 72, nil, 3.
+
+P2 (ADR 0072): calculators no longer write back, so _len/_nth/_append results above are
+captured explicitly via _store.

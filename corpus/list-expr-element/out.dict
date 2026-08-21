@@ -1,4 +1,4 @@
-A : value = 7
+A : value = 8
 B : value = 1
 L : seq(nil) = [  ]
 LIST_M : macro#2 cap=v1

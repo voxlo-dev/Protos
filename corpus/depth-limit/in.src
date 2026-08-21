@@ -1,2 +1,2 @@
-LOOP_M = _macro _exec LOOP_M _end
+_store LOOP_M _macro _exec LOOP_M _end
 _exec LOOP_M

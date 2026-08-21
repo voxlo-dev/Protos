@@ -11,3 +11,6 @@ Kein `+prelude`: der Fall bringt seine eigene Sammelregel mit, weil die Prelude-
 `[ … ]` auf `listof value` deklariert ist.
 
 trace: Hallo, 5, 72, Hallo!, Hallo, hallo, lambda, "", 0.
+
+P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
+captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).

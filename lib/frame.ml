@@ -1,4 +1,4 @@
-(* Frame-Stack, Tiefenlimit, Fehlerkontext — spec-interpreter1.md §5, §10.
+(* Frame stack, depth limit, error context — see docs/architecture.md, "Frames & activation".
    The frame stack is the interpreter's control state (konzept §1.1): not addressable, not in
    the dict. This module holds the stack primitives; the activation loop that pushes/runs/pops a
    frame lives in eval.ml (it needs unit evaluation). Since decisions 0024–0027 a frame has no

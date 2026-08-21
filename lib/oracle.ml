@@ -1,4 +1,4 @@
-(* Dict-/Trace-/Parse-Dump — spec-interpreter1.md §8.
+(* Dict/trace/parse dumps — see docs/architecture.md, "Oracle / corpus runner".
    Three deterministic artifacts: out.dict (end dict, keys sorted), out.trace (_print outputs
    one per line, in order), out.parse (optional per-unit node dump — a parser regression net,
    not a conformance criterion). Reads the one dict (Build.mem) and the print log (Eval.printed).
@@ -82,7 +82,26 @@ let dump_trace () =
 
 (* --- out.parse: optional node dump (§8) ----------------------------------- *)
 
+let opcode_str = function
+  | Store -> "_store" | Delete -> "_del"
+  | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg"
+  | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | Read -> "_read" | Write -> "_write"
+  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
+  | Typeof -> "_typeof"
+  | Get -> "_get"
+  | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
+  | Rule -> "_rule" | Ruleright -> "_ruleright"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+
+(* A core op dumps as its head plus its operand NODES — the shape it now has (ADR 0071). The old
+   unit-level `(core _add ACC OP)` line is gone with [UCore]; an operand is an ordinary node. *)
 let rec node_str = function
+  | NCore (op, args) ->
+      Printf.sprintf "(core %s%s)" (opcode_str op)
+        (match args with [] -> "" | _ -> " " ^ String.concat " " (List.map node_str args))
   | NLit (Val n) -> Printf.sprintf "(lit %s)" (num_str n)
   | NLit v -> Printf.sprintf "(lit %s)" (value_str v)
   | NKey k -> Printf.sprintf "(key %s)" k
@@ -99,40 +118,15 @@ and binding_str = function
   | BNil _ -> "(opt-absent)"
   | BCollect (_, ns) -> Printf.sprintf "(collect %s)" (String.concat " " (List.map node_str ns))
 
-let rec arg_str = function
-  | AName k -> k
-  | ADeref k -> Printf.sprintf "_get %s" k
-  | ALit n -> num_str n
-  | AWord w -> Printf.sprintf "_word %s" w
-  | AMacro _ -> "(inline _macro)"
-  | ACast (ToFloat, a) -> Printf.sprintf "_float %s" (arg_str a)
-  | ACast (ToInt, a) -> Printf.sprintf "_int %s" (arg_str a)
-
-let opcode_str = function
-  | Store -> "_store" | Delete -> "_del"
-  | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg"
-  | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
-  | Read -> "_read" | Write -> "_write"
-  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
-  | Typeof -> "_typeof"
-
-let unit_parse_str = function
-  | UCore c ->
-      let a = List.map arg_str c.args in
-      Printf.sprintf "(core %s%s)" (opcode_str c.op)
-        (if a = [] then "" else " " ^ String.concat " " a)
-  | UMeta _ -> "(meta ...)"
-  | UExpr n -> node_str n
-
-(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
-let parse_line ~idx ~gv up =
-  Printf.sprintf "(unit %d gv=%d %s)" idx gv (unit_parse_str up)
+(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). Since T-026 every unit is a node — the
+   old "(meta ...)" placeholder is gone, a rule install dumps as an ordinary core node with its
+   operands (behaviour delta 9). *)
+let parse_line ~idx ~gv node =
+  Printf.sprintf "(unit %d gv=%d %s)" idx gv (node_str node)
 
 (* out.parse: every logged top-level parse event, in run order (Eval.parse_log is newest-first). *)
 let dump_parse () =
   !Eval.parse_log
   |> List.rev
-  |> List.map (fun (idx, gv, up) -> parse_line ~idx ~gv up)
+  |> List.map (fun (idx, gv, node) -> parse_line ~idx ~gv node)
   |> String.concat "\n"

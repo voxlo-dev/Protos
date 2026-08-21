@@ -1,0 +1,14 @@
+// A core op IS an expression (ADR 0071), so one nests inside another as an operand.
+// Core-only: no grammar is loaded, and none is needed — a nud is entered regardless of
+// min_prec, so nesting costs no brackets.
+_store N 1
+_store K _add N 1
+_print N
+_print K
+_store S _word abcd
+_print _len S
+// nesting in the VALUE position of a calculator (T-027: no write-back any more, ADR 0072) —
+// the result is captured explicitly, M itself is left untouched by the nested _add/_mul
+_store M 10
+_store M _add M _mul K 3
+_print M

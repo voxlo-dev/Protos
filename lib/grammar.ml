@@ -1,4 +1,4 @@
-(* persistente Maps, install, slotPrec — spec-interpreter1.md §2.
+(* Persistent nud/led maps, install, slot precedence — see docs/architecture.md, "Grammar".
    The grammar is a persistent (immutable, structurally-shared) nud/led rule map: install
    produces a fresh version in O(log r), old versions stay valid, snapshots are O(1) (§3.1).
    [current] is the interpreter's live grammar ref; [install] itself is pure. *)
@@ -39,10 +39,16 @@ let find_led (g : grammar) (head : string) : rule list =
 let loosest = -1
 
 (* The mirror of [loosest]: strictly above every installable rule precedence, so *no* led rule
-   folds and the slot parses exactly one nud atom. Used for an element of an *unseparated*
-   `_rep` (ADR 0069) — with the next element sitting immediately after it, a fold would swallow
-   that element instead of stopping. [max_int] rather than a printable constant: rule
-   precedences are ordinary ints read from the source, so nothing smaller is safe. *)
+   folds and the parse takes exactly one nud atom. This is the precedence of a *juxtaposed*
+   operand — one that no terminal separates from what comes after it, so nothing anchors a fold
+   and any fold would swallow the neighbour instead of stopping (ADR 0075, konzept §3). Two
+   constructs have that shape: an element of an *unseparated* `_rep` (ADR 0069), which reaches
+   it through [slot_prec ~atom:true], and an operand written next to its siblings, which passes
+   this value to [Parse.parse] directly. Nesting stays free either way — a nud is entered
+   regardless of [min_prec], so only the width of a *single* operand is at stake.
+   [max_int] rather than a printable constant: rule precedences are ordinary ints read from the
+   source, so nothing smaller is safe — least of all a number lifted from ProScript's own tiers,
+   which are one program's convention and not the interpreter's (ADR 0058). *)
 let tightest = max_int
 
 (* Slot precedence for parsing a PSlot's sub-expression (§2, §4.2): a slot immediately followed
@@ -51,7 +57,9 @@ let tightest = max_int
    the loosest operators (the statement separator `:`) out of such slots (ADR 0020). Otherwise the slot parses at
    the rule's precedence (prec−1 for right-associative rules, so the operator to the right binds
    tighter). [~atom] overrides both: an unseparated `_rep` element has no anchor at all
-   (ADR 0069) and parses at [tightest]. *)
+   (ADR 0069) and parses at [tightest] — this function is the *slot* entry into that law, not
+   the law itself (ADR 0075), which is why a juxtaposed operand outside a pattern uses
+   [tightest] directly instead of routing through here. *)
 let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) ~(atom : bool) : int =
   if atom then tightest
   else if next_is_term then loosest

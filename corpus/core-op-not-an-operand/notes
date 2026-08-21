@@ -1,5 +1,0 @@
-Pins the decision AGAINST nesting core ops in operand position. Operand keywords
-(_get/_int/_float/_bind/_word) are a closed category — keyword plus exactly one token — not
-general nesting: making them nest would turn the segmenter arity count recursive, and the
-two-line form (`_read PRS _word <path>` then `_exec PRS`) already reads fine.
-Here `_read` is taken as _exec s operand, i.e. as a key name, and there is no such key.

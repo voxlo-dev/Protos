@@ -1,5 +1,5 @@
 // `_word <token>` is one operand: a string, with no grammar loaded at all.
 _store S _word hallo
 _print S
-_append S 33
+_store S _append S 33
 _print S

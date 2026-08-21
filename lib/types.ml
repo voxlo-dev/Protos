@@ -1,4 +1,4 @@
-(* value/macro/slot/pelem/ttag/rule/grammar/node/unit_parse/frame — spec-interpreter1.md §1,§2,§4.1,§5.
+(* value/macro/slot/pelem/ttag/rule/grammar/node/body/frame — see docs/architecture.md, Module map.
    Type definitions (plus [tw], the one smart constructor a type invariant needs): the whole
    point of the ADT-heavy design is that missing element×role×type combinations become compile
    errors (AGENTS.md code style). *)
@@ -81,8 +81,13 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). The meta heads (_macro/_pattern/_word/_bind*/_rule/_ruleright) are not
-   opcodes (they dispatch to [UMeta] and are handled by eval_build, §7). The arithmetic ops
+(* Core opcodes (§1.4). `_word`/`_bind*`/`_collect` stay outside this type — they are parse-time
+   literals (§7c, T-026), never a runtime operation. `_rule`/`_ruleright` are opcodes since T-026:
+   the meta layer lost its own reader, so installing a rule is an ordinary expression like any
+   other core op — its operands are nodes, evaluated and coerced exactly like a slot bind.
+   `Pattern`/`Opt`/`Rep`/`Quote` join them in P2 (T-007, ADR 0077): a pattern BODY is a sequence of
+   element expressions now too, not a token slice `Build` reads on its own — so installing a
+   pattern is [eval_core]'s job exactly like installing a rule is. The arithmetic ops
    promote on mixed int/float (forced by the §9 test `1.5 < 2` flowing through `_sub`); forcing
    float is the operand's job now (`_float`, ADR 0042), not a second set of opcodes.
    [Whilenz]/[Whilelz] are the structured loops that replaced `_label`/`_brz`/`_brlz`
@@ -99,6 +104,24 @@ type opcode =
   | Read | Write                  (* whole-file I/O (ADR 0051) *)
   | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
   | Typeof                        (* what-is-this-value, ADR 0067 *)
+  (* Operand keywords, opcodes since T-003: with core ops parsed as expressions there is no
+     second operand language left for them to live in. [Get] is one indirection (`_get X` yields
+     the KEY held in X, so value and target position fall out of [coerce] alone); [Cast] is the
+     operand-position numeric coercion of ADR 0042. Both are pure. *)
+  | Get
+  | Cast of numcast
+  (* Install a grammar rule (§7, T-026): the meta layer's own reader is gone, so `_rule`/
+     `_ruleright` are nuds like any other core op (parse.ml), and installing is [eval_core]'s job.
+     [right] is folded into the opcode rather than a node field, so the arity table and the nud
+     dispatch stay a single lookup, same as every other core op. *)
+  | Rule | Ruleright
+  (* Build a pattern value (§7, P2, ADR 0077): `_pattern`/`_opt`/`_rep`/`_quote` read a variable
+     number of ELEMENT operands (one nud atom each, ADR 0075) instead of a fixed arity — the same
+     shape [NCore] already carries for anything else with a node list. [eval_core]'s
+     [pelem_of_value] turns each element's evaluated value into a [pelem] (or splices a [Pat]);
+     the pattern-shape checks that used to run while `Build` scanned raw tokens ([check_follow],
+     `_rep` needs ≥1 collect slot, …) now run here, over the assembled [pelem list]. *)
+  | Pattern | Opt | Rep | Quote
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -155,6 +178,8 @@ and rule = {
 }
 
 and node =
+  | NCore of opcode * node list      (* core op, fixed arity, operands at [Grammar.tightest]
+                                        (ADR 0071/0075): a core op IS an expression *)
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
@@ -171,30 +196,10 @@ and binding =
   | BNil of slot
   | BCollect of slot * node list
 
-and unit_parse =
-  | UCore of coreop                  (* fixed arity, operands resolved as [arg] *)
-  | UMeta of tok list                (* head ∈ meta: raw, eval_build at runtime (§7) *)
-  | UExpr of node                    (* Pratt parse *)
-
-and coreop = { op : opcode; args : arg list }
-
-(* [AMacro] is an inline `_macro … _end` in core-operand position — needed by the loop ops,
-   whose body is written inline (`_whilenot0 K _macro … _end`). Built once and memoised, exactly
-   like [NBuild] in expression position (ADR 0010): a loop body must keep a stable identity
-   across iterations instead of allocating a fresh body_id each time. Carries its parse-time
-   grammar for the same reason as [NBuild] (ADR 0031). *)
-and arg =
-  | AName of string
-  | ADeref of string                 (* _get X *)
-  | ALit of num
-  | AMacro of tok list * grammar * value option ref
-  | ACast of numcast * arg           (* _float X / _int X: operand-position coercion (ADR 0042) *)
-  (* `_word <token>`: the token's own text as a string, in core-operand position (ADR 0056).
-     The one way to name a path (or any text) with no grammar loaded — which is what the
-     bootstrap loader needs, since `"…"` is itself a grammar rule (ADR 0041). *)
-  | AWord of string
-
-and body = { units : unit_parse array }
+(* A unit's parse, top level and macro body alike (T-026): the Pratt parser is the only reader,
+   so a body is nothing more than its nodes — the [UMeta]/[UExpr] split it used to carry is gone
+   along with the second reader that motivated it. *)
+and body = { units : node array }
 
 (* [dline] is the source line the activated body was WRITTEN on (0 = synthesised or top level),
    carried so the §10 context can say where each macro in the chain lives (ADR 0050). It is not

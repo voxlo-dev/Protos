@@ -101,7 +101,7 @@ _exec  <key>                        Makro: aktivieren (§5.3) · String: als Que
 
 IO
 _print <any>
-_input <key>                        eine Zeile stdin, als String
+_input                               eine Zeile stdin, als String
 _read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <key>
 _write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
 ```
@@ -125,11 +125,15 @@ _read PRS _word examples/proscript.prs
 _exec PRS
 ```
 
-**Kernbefehle schachteln nicht.** `_exec _read PRS _word <pfad>` ist ein Fehler. Operandenschlüsselwörter —
-`_get`, `_int`, `_float`, `_bind`, `_word` — sind eine **geschlossene Kategorie**: Schlüsselwort plus genau
-ein Token, von der Segmentierung als `j + 2` verbucht. Allgemeine Schachtelung würde die Aritätsbuchhaltung
-rekursiv machen, also genau die Eigenschaft aufgeben, für die die feste Arität bezahlt wird — und sie spart
-nichts, weil das Ziel ohnehin explizit im ersten Operanden steht.
+**Kernbefehle schachteln** (ADR 0071, ersetzt das frühere Verbot). Ein Kern-Op ist ein **Nud im
+Pratt-Parser**, und ein Nud wird unabhängig von `min_prec` betreten — `_exec _read PRS _word <pfad>` ist
+damit eine gültige Zeile. Das alte Verbot ruhte darauf, dass die *Segmentierung* Aritäten zählte und
+Schachtelung sie rekursiv gemacht hätte; diese Buchhaltung gibt es nicht mehr, also fällt auch ihr Preis
+weg. `_get`, `_int`, `_float` sind keine „Operandenschlüsselwörter" mehr, sondern gewöhnliche unäre Ops.
+
+Was bleibt, ist die **Weite** eines einzelnen Operanden: er parst als genau ein Nud-Atom (§3,
+„Juxtaposition ⇒ Atom", ADR 0075). Kern-Code komponiert deshalb klammerfrei, ein Oberflächen-Operator in
+Operandenposition braucht `( )`.
 
 `_input` liefert einen String, keine Zahl; String→Zahl macht die Operandenform `_int`/`_float`, die dafür
 einen String-Fall hat. Damit kann `_input` nicht an „keine Zahl" scheitern — der Fehler steht dort, wo der
@@ -138,21 +142,47 @@ Nutzer die Konversion hinschreibt, und ist optional statt unausweichlich.
 Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` — der Rumpf wird also normalerweise
 direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über alle Iterationen.
 
-**Feste Arität** ist die Invariante für separatorfreie Segmentierung. Meta-Instruktionen variabler Länge
-(`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+**Feste Arität** sagt, wie viele Operanden der Nud liest — seit ADR 0071 nur noch das. Die Unit-Grenze
+weiß nichts mehr davon: sie läuft bis Zeilenende bei `_end`-Bilanz 0 (§3.1). Meta-Instruktionen variabler
+Länge (`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+Folge für die Schreibweise: **eine Unit pro Zeile** — was hinter einem vollständigen Kern-Ausdruck in
+derselben Zeile steht (ein zweiter Op, ein nachgestelltes `/* … */`), ist ein Trailing-Token. Der
+Statement-Trenner der Oberfläche trennt, wo kein Zeilenende hinkann.
 
 **Arithmetik hat keine Typdimension.** Die Ops promoten bei gemischt int/float. Float erzwingt der
-**Operand**: `_float` / `_int` sind Operandenformen wie `_get`, keine Opcodes und keine Units. `_div _float a b`
-zwingt die Division ins Float; die Koerzierung ist rein, das Zurückschreiben macht wie immer die umgebende
-Operation. `_int` trunkiert Richtung Null.
+**Operand**: `_float` / `_int` sind unäre Ops wie `_get`, die einen Wert koerzieren statt eine Zelle zu
+schreiben. `_div _float a b`
+zwingt die Division ins Float; die Koerzierung ist rein — ob und wohin das Gesamtergebnis geschrieben wird,
+entscheidet allein die umgebende Operation: ein Rechner (siehe unten) gar nicht, ein Effekt-Op in sein eigenes
+Ziel. `_int` trunkiert Richtung Null.
 
-Alle wertliefernden Ops (Arithmetik wie Sequenz) schreiben ihr Ergebnis in den **ersten Operanden** zurück und
-liefern es. Operanden komponieren nicht: ein Core-Op-Operand ist flach (Name, Deref oder Literal), kein
-Core-Op kann einen anderen enthalten. Komposition ist bewusst Aufgabe der Grammatik-Schicht (§9).
+**Zwei Op-Klassen, seit ADR 0072/0078.** *Rechner* — `_add` `_sub` `_mul` `_div` `_mod` `_and` `_or` `_xor`
+`_len` `_nth` `_typeof` `_input` `_append` — schreiben nirgendwo zurück: sie berechnen und liefern, jeder
+Operand bleibt unangetastet (`_len s` lässt `s` eine Sequenz, zweimal `_len s` liefert zweimal dieselbe Zahl).
+*Effekt-Ops* — `_store` `_del` `_setnth` `_write` `_print` `_read` — behalten ihr benanntes Ziel und liefern
+zusätzlich einen Wert: `_store` den gespeicherten Wert, `_del`/`_setnth` den verdrängten **alten** Wert,
+`_read`/`_input` den gelesenen Text, `_write` den geschriebenen Inhalt, `_print` den gedruckten Wert. Kein
+Effekt-Op liefert mehr `nil`.
 
-**`_get <key>` — Operandenform, kein Opcode:** in jeder Argumentposition verwendbar, zählt als *ein* Argument
-(Arität gewahrt). Als Store-Ziel ein Deref (`mem[X]` ist der Zielkey), in Wertposition zwei Derefs
-(`mem[mem[X]]`). Realisiert den `key`-Pointer-Typ (§2).
+Die Klassengrenze ist Oberflächen-, nicht Implementierungssemantik: `_setnth` und `_append` bauen unter
+ADR 0037 beide eine frische Sequenz (Structure Sharing, §2), `_setnth` gilt trotzdem als Effekt-Op, weil es
+die *benannte* Liste am Zielkey ersetzt — die Oberfläche sieht eine Mutation. `_append` konstruiert dagegen
+eine neue, längere Sequenz und schreibt sie nirgendwo hin; wer das Ergebnis behalten will, weist es explizit
+zu (`s = _append s v`). `_read` bleibt aus einem eigenen Grund ein Effekt-Op: sein Zielkey ist der Schlüssel,
+unter dem `Build.origin` sich merkt, aus welcher Datei der Text stammt (§6.5) — ohne benannten Zielort gäbe es
+nichts, worunter dieser Eintrag stehen könnte (ADR 0078).
+
+Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos frei (ADR 0071) — die Grenze,
+die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
+mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss weiterhin ein Key
+sein, kein berechnetes Ergebnis — `_store _add 1 2 v` ist weiterhin ein RunError, weil ein Ergebnis keine
+Zelle benennt.
+
+**`_get <key>`** — unärer Op, in jeder Operandenposition verwendbar. Er liefert **einen** Deref: den Key
+`mem[X]`. Der zweite Deref in Wertposition ist keine Eigenschaft von `_get`, sondern die der Bind-Koerzierung
+(§6.2): `nil` derefiert einen Key einmal, `key` nimmt ihn wie er ist. Damit fallen Wert- und Targetposition
+aus derselben Regel, die auch jeden Slot bindet — der Grund, warum es keine zweite Operanden-Auflösung mehr
+gibt (ADR 0071). Realisiert den `key`-Pointer-Typ (§2).
 
 ### 1.5 Turing-Vollständigkeit
 
@@ -193,7 +223,7 @@ nötig.
 
 Der Sort eines Slots wird **im Pattern gespellt**, über die Bind-Keyword (§3.3) — es gibt keine globale
 Deklaration mehr (ADR 0065, ersetzt das frühere `_type <key> <typ>`). Zur Laufzeit ist der Sort über
-`_typeof <dst> <any>` abfragbar: eine kleine int-Id pro Wertform, 0–6 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float,
+`_typeof <any>` abfragbar: eine kleine int-Id pro Wertform, 0–6 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float,
 `16 + <element-id>` rekursiv für Sequenzen (`string` = 23, `listof nil` = 16) — ADR 0067.
 
 ---
@@ -217,6 +247,18 @@ der Rumpf slot-geführt (`_rep _collect _binddefer INNER _end`), steht direkt hi
 nächste; nichts verankert einen Fold, und jeder Fold verschluckte das Geschwister-Element. Ein solches Element
 parst deshalb beim **`tightest` ceiling** — genau ein nud-Atom, keine led-Regel greift. Die Regel-Präzedenz
 beschreibt, wie die Regel in ihrem *Kontext* bindet, und sagt über die Weite ihres Inneren nichts aus.
+
+**Juxtaposition ⇒ Atom** (ADR 0075). Das ist kein Sonderfall der `_rep`, sondern das allgemeine Gesetz für
+jeden **nebeneinandergestellten Operanden**: trennt kein Terminal ihn von dem, was folgt, verankert nichts
+einen Fold, und jeder Fold verschluckte den Nachbarn. Ein solcher Operand parst beim `tightest` ceiling. Es
+gilt für das slot-geführte `_rep`-Element ebenso wie für die Operanden eines Kern-Ops (`_add A B`), die
+Elemente eines `_pattern` und die Argumente eines `_rule` — **eine** Konstante für alle vier, keine
+Kern-eigene Zahl aus dem Präzedenz-Band eines Programms (ADR 0058).
+
+**Verschachtelung bleibt gratis.** Ein nud wird unabhängig von `min_prec` betreten, also ist nur die Weite
+*eines einzelnen* Operanden betroffen, nie die Schachtelbarkeit: `_store K _add A B` und `_len s + 1` parsen
+in jeder Variante korrekt, und reiner Kern-Code komponiert klammerfrei (`_append ARR _nth ARR CUR 0`). Was
+nicht ohne Klammern geht, ist ein Oberflächen-led-Operator in Operandenposition: `_append ARR ( ARR [ CUR ] ) 0`.
 
 ### 3.1 Grammatik als persistente, versionierte Map
 
@@ -262,9 +304,11 @@ Dict mehr und keinen Deklarations-Fehler: der Sort ist vollständig lokal zur Pa
 
 - **`term` ist kein Typ.** Ein Terminal *ist* sein Name, und ein Name ist ein String — ein Wertkonstruktor,
   dessen ganzer Inhalt ein Name ist, trägt nichts, was `string` nicht trägt. `_word foo` liefert deshalb in
-  Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt**: ein nacktes
-  `"foo"` im Pattern ginge nicht, weil Pattern-Rümpfe vom Meta-Cursor gelesen werden, der die Grammatik nie
-  ausführt — und `"…"` ist eine Grammatikregel.
+  Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt** (`PTerm`), aber
+  sein Produzent ist seit ADR 0077 nicht mehr auf `_word` beschränkt: ein Pattern-Rumpf ist eine Folge von
+  Operanden wie jeder andere auch, und ein Operand-*Wert* entscheidet über das Pelem — ein String wird
+  `PTerm`, ein `NT` wird `PSlot`, ein `Pat` spliced. `_pattern " foo " _end` installiert damit eine Regel mit
+  Head `"foo"`, weil die installierte `"`-Regel einen String liefert wie jeder andere Wertproduzent.
 
 ### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_collect`)
 
@@ -427,12 +471,26 @@ Operanden `3, 4` → 12. ✓
 > als Operand in einer Expression auftauchen, die ihn bindet.** Muss ein Makro den alten Wert nutzen, rettet es
 > ihn erst in einen Hilfs-Key.
 
-### 4.3 Ergebnis-Semantik: letzter Nicht-nil-Wert, dynamisch
+### 4.3 Ergebnis-Semantik: der Wert der letzten Unit
 
-Das Substitut ist das Reduktionsergebnis des Rumpfs; Effekt-Instruktionen ergeben nil. Jeder Frame führt ein
-Result-Register, das jede Nicht-nil-Unit-Auswertung überschreibt; der Frame-Rückgabewert ist sein Endstand.
-Damit funktioniert die Semantik auch bei Rümpfen mit Branches — es wird nicht statisch das textuell letzte
-Element geraten, sondern zur Laufzeit der tatsächlich letzte Wert genommen.
+Das Substitut ist das Reduktionsergebnis des Rumpfs. Ein **Makro-Frame** — eine Aktivierung durch `_exec`/
+`run` oder als Regel-Reduktion (§4.2) — führt ein Result-Register, das **jede** Unit-Auswertung überschreibt,
+ohne Nil-Sonderfall (ADR 0073): die letzte Unit gewinnt, ob ihr Wert `nil` ist oder nicht. Das war nicht immer
+so — die Regel existierte ursprünglich als Schutz dafür, dass die reinen Effekt-Instruktionen (`_store`,
+`_del`, …) das Register nicht mit `nil` klobbern; seit sie selbst einen Wert liefern (§1.4, ADR 0072), greift
+dieser Schutz ins Leere und die Sonderregel fiel mit ihm. Konsequenz: jedes Makro braucht eine bewusst
+gewählte letzte Zeile, und ein Rumpf, dessen letzte Unit ein `_store` oder eine reine Effekt-Op ist, reicht
+deren Wert unverändert nach oben durch.
+
+Der **Top-Level-Frame** (Frame 0, §6.4) — die laufende Datei selbst, der REPL, und ein `_exec` auf einem
+String (§6.5), der denselben Mechanismus verschachtelt treibt — bleibt bei der älteren Regel: der letzte
+*nicht-nil*-Wert gewinnt. ADR 0073 galt der Frage, was eine Makro-*Aktivierung* liefert, nicht dem, was eine
+Top-Level-Unit-Folge zeigt, in der Kommentar- und Regel-installierende Zeilen (beide reduzieren zu `nil`) mit
+bedeutungstragenden gemischt vorkommen; ohne die alte Regel würde dort jede `/* … */`-Zeile das zuletzt
+sichtbare Ergebnis verdecken.
+
+Beide Varianten bleiben dynamisch: es wird nicht statisch das textuell letzte Element geraten, sondern zur
+Laufzeit der tatsächlich letzte (Makro-Frame) bzw. tatsächlich letzte nicht-nil (Top-Level) Wert genommen.
 
 ### 4.4 Bind-Koerzierung: lvalue/rvalue über den Slot-Typ
 
@@ -493,7 +551,7 @@ ausgeführte Makro-Definition dynamisch.
 ### 5.2 Rumpf-Parse: lazy, gecacht
 
 Der Rumpf wird bei der **ersten Aktivierung** mit der Capture-Version geparst (Unit-Segmentierung im Rumpf wie
-Top-Level: Arität für Core-Ops, `_end`-Bilanz, Zeilen). Cache-Key ist die **Wert-Identität des Makros** (nicht
+Top-Level: `_end`-Bilanz und Zeilen — seit ADR 0071 sonst nichts). Cache-Key ist die **Wert-Identität des Makros** (nicht
 der Name — Namen sind umbindbar) zusammen mit der Capture-Version; da die Version im Wert eingefroren ist,
 invalidiert der Cache **nie**. Jede weitere Aktivierung läuft auf dem gecachten Parse.
 

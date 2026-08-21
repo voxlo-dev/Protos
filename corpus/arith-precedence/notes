@@ -1,1 +1,5 @@
 migrated projekt/corpus/arith. Precedence chain -> 4.
+
+P2 (ADR 0072): calculators no longer write back, so the result is captured explicitly via
+_store rather than read back off ACC (which after this expression is just the outermost
+"+"'s left operand, not the computed sum).

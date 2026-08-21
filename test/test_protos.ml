@@ -95,10 +95,16 @@ let t_get_is_one_arg () =
   Alcotest.(check (list string)) "_get X counts as one arg"
     [ "_store"; "_get"; "VAR"; "VAL" ] (toks_str u.(0))
 
+(* A `_macro` block operand keeps the whole unit together across lines: [consume_to_eol] retains
+   TNL while the `_end` balance is > 0, and that is all it takes — no arity knowledge (B4). *)
 let t_macro_block_arg () =
-  let u = units_of "_store ASSIGN_M _macro _store _get VAR VAL VAL _end" in
+  let u = units_of "_store ASSIGN_M _macro
+_store _get VAR VAL
+VAL
+_end" in
   Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check int) "spans the whole _macro block" 9 (Array.length u.(0))
+  Alcotest.(check int) "spans the whole multi-line _macro block, TNL included" 12
+    (Array.length u.(0))
 
 let t_expr_to_eol () =
   let u = units_of "ACC = false" in
@@ -107,10 +113,10 @@ let t_expr_to_eol () =
     [ "ACC"; "="; "false" ] (toks_str u.(0))
 
 let t_multiline_macro_keeps_tnl () =
-  let u = units_of "M = _macro\n_add ACC OP\n_end" in
+  let u = units_of "_store M _macro\n_add ACC OP\n_end" in
   Alcotest.(check int) "one unit spanning lines" 1 (Array.length u);
   Alcotest.(check (list string)) "internal TNL retained for lazy body segmentation"
-    [ "M"; "="; "_macro"; "\\n"; "_add"; "ACC"; "OP"; "\\n"; "_end" ]
+    [ "_store"; "M"; "_macro"; "\\n"; "_add"; "ACC"; "OP"; "\\n"; "_end" ]
     (toks_str u.(0))
 
 let t_expr_rule_one_unit () =
@@ -119,9 +125,13 @@ let t_expr_rule_one_unit () =
   Alcotest.(check int) "including its balanced _pattern block and trailing macro name" 11
     (Array.length u.(0))
 
-let t_two_core_units_one_line () =
+(* B4 (ADR 0071): a unit boundary knows nothing about arities any more, so two core ops on one
+   line are ONE unit — and a ParseError, because the second one is a trailing token. The
+   statement separator `:` is what separates them now. *)
+let t_two_core_ops_one_line () =
   let u = units_of "_add ACC OP _sub ACC OP" in
-  Alcotest.(check int) "two core units on one line" 2 (Array.length u)
+  Alcotest.(check int) "one unit, to end of line" 1 (Array.length u);
+  expect_parse (fun () -> Parse.parse_expr Grammar.empty u.(0))
 
 (* _whilenot0/_whileneg are arity-2 like the branches they replaced (decisions 0024-0027); their
    second operand is usually an inline `_macro … _end`, which segmentation must skip as a
@@ -146,12 +156,11 @@ let t_digit_in_a_core_name () =
 
 (* The old names are gone, not aliased: nothing answers to them any more. *)
 let t_old_names_are_not_core_ops () =
+  (* the arity table lives in [Parse] since T-003 — it says how many operands a nud reads, and
+     no longer where a unit ends *)
   List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " has no arity") true (Lex.core_arity w = None))
-    [ "_delete"; "_whilenz"; "_whilelz" ];
-  List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " is not an operand keyword") false (Lex.is_operand_kw w))
-    [ "_nt"; "_t" ]
+    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_arity w = None))
+    [ "_delete"; "_whilenz"; "_whilelz"; "_nt"; "_t" ]
 
 (* A stray `_end` is reported at itself. Before, it drove the balance negative, which silenced
    the end-of-line stop for the rest of the stream: the unit swallowed every following line and
@@ -183,7 +192,7 @@ let lex_suite =
   ; Alcotest.test_case "expr to EOL" `Quick t_expr_to_eol
   ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
-  ; Alcotest.test_case "two core units one line" `Quick t_two_core_units_one_line
+  ; Alcotest.test_case "two core ops on one line are one unit" `Quick t_two_core_ops_one_line
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (inline macro block)" `Quick t_loop_core_arity
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (key operand)" `Quick t_loop_key_operand
   ]
@@ -284,7 +293,23 @@ let g_test =
     ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TKey "VAR"; PTerm "="; sl TNil "VAL" ]
     ]
 
+let op_str = function
+  | Store -> "_store" | Delete -> "_del" | Add -> "_add"
+  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | Read -> "_read" | Write -> "_write"
+  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
+  | Typeof -> "_typeof"
+  | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
+  | Rule -> "_rule" | Ruleright -> "_ruleright"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+
 let rec node_str = function
+  | NCore (op, args) ->
+      "(" ^ op_str op
+      ^ (match args with [] -> "" | _ -> " " ^ String.concat " " (List.map node_str args))
+      ^ ")"
   | NLit (Val (Int i)) -> string_of_int i
   | NLit (Val (Flt f)) -> Printf.sprintf "%g" f
   | NLit _ -> "lit?"
@@ -334,7 +359,41 @@ let t_type_guard () =
 let t_trailing_tokens () =
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
 
-(* inline _macro/_pattern operand → NBuild node, wrapper tokens and all (ADR 0010) *)
+(* --- the operand precedence (ADR 0075) ------------------------------------- *)
+
+(* [g_test] plus the tightest shape a program can install: ProScript's `[ ]` getter at 92, the
+   upper end of its band. Nothing above it exists to test against — that is the point of
+   [tightest] being [max_int] rather than a number picked from these tiers. *)
+let g_tight =
+  Grammar.install g_test
+    (mk ~prec:92 ~right:false ~role:Led ~head:"["
+       ~pattern:[ sl TNil "ARR"; PTerm "["; sl TNil "I"; PTerm "]" ])
+
+(* parse ONE operand off the front and report where it stopped — the juxtaposition case: what
+   follows is the next operand, not a continuation of this one *)
+let operand s =
+  let toks = Lex.tokenize s in
+  let st = { Parse.toks; pos = 0; g = g_tight; pending = [] } in
+  let n = Parse.parse st Grammar.tightest in
+  (node_str n, st.Parse.pos)
+
+let t_operand_prec () =
+  Alcotest.(check (pair string int)) "`_add A + B C` does not eat `A + B`" ("A", 1)
+    (operand "A + B C");
+  Alcotest.(check (pair string int)) "not even the tightest installable rule folds" ("A", 1)
+    (operand "A [ I ] 0");
+  (* the counterpart, and the reason one atom is affordable: nud entry ignores min_prec *)
+  Alcotest.(check (pair string int)) "a nud operand is entered whole" ("(( (+ A B))", 5)
+    (operand "( A + B ) C");
+  Alcotest.(check (pair string int)) "a prefix nud carries its own operand" ("(- 3)", 2)
+    (operand "- 3 4");
+  (* the same law, reached through the pattern side: `slot_prec ~atom:true` (ADR 0069) *)
+  Alcotest.(check int) "one law, one constant" Grammar.tightest
+    (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
+
+(* inline _macro operand → NBuild node, wrapper tokens and all (ADR 0010). Since P2 the pattern
+   heads (_pattern/_opt/_rep/_quote) no longer capture a raw slice this way — they read their
+   elements directly into an NCore (see the _rule/_macro node-shapes test below). *)
 let t_inline_nud () =
   Alcotest.(check string) "inline _macro as an operand parses to an NBuild node"
     "<_macro>" (pe "_macro _add ACC OP _end");
@@ -349,56 +408,39 @@ let t_inline_guard () =
     ~pattern:[ PTerm "@"; sl TKey "K" ]) in
   expect_parse (fun () -> Parse.parse_expr g_key (Lex.tokenize "@ _macro _end"))
 
-(* dispatch *)
-let op_str = function
-  | Store -> "_store" | Delete -> "_del" | Add -> "_add"
-  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
-  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
-  | Read -> "_read" | Write -> "_write"
-  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
-  | Typeof -> "_typeof"
+(* T-026: the meta layer lost its own reader, so there is no more dispatch to speak of — every
+   unit, `_rule`/`_macro`/`_store`/plain arithmetic alike, is one Pratt parse. What used to be
+   [t_dispatch_core]/[t_dispatch_meta]/[t_dispatch_expr] collapses into node-shape assertions:
+   `_get`/`_float`/`_int` among the operands as ordinary unary ops, `_rule` as an ordinary
+   NCore(Rule, …), an inline `_macro` operand as an NBuild — one tree, no separate meta form. *)
+let t_core_op_shapes () =
+  Alcotest.(check string) "store simple" "(_store ACC 0)" (pe "_store ACC 0");
+  Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (pe "_store _get VAR VAL");
+  Alcotest.(check string) "operand cast" "(_div (_float A) 2)" (pe "_div _float A 2");
+  Alcotest.(check string) "loop, key operand" "(_whilenot0 ACC LOOP_M)" (pe "_whilenot0 ACC LOOP_M");
+  Alcotest.(check string) "loop, inline macro operand" "(_whileneg ACC <_macro>)"
+    (pe "_whileneg ACC _macro _sub ACC 1 _end");
+  Alcotest.(check string) "exec" "(_exec ISZERO_M)" (pe "_exec ISZERO_M");
+  (* nesting is free — a nud is entered regardless of min_prec (ADR 0075) *)
+  Alcotest.(check string) "a core op nests without brackets" "(_store K (_add A B))"
+    (pe "_store K _add A B")
 
-let rec arg_str = function
-  | AName k -> k
-  | ADeref k -> "*" ^ k
-  | ALit (Int i) -> string_of_int i
-  | ALit (Flt f) -> Printf.sprintf "%g" f
-  | AWord w -> "w(" ^ w ^ ")"
-  | AMacro (toks, _, _) -> "<macro:" ^ String.concat " " (List.map tok_str toks) ^ ">"
-  | ACast (ToFloat, a) -> "f(" ^ arg_str a ^ ")"
-  | ACast (ToInt, a) -> "i(" ^ arg_str a ^ ")"
+let t_rule_shape () =
+  Alcotest.(check string) "a top-level `_macro` block parses to NBuild, wrapper tokens and all"
+    "<_macro>" (pe "_macro _add ACC OP _end");
+  (* Since P2 (T-007, ADR 0077) the pattern operand is itself an NCore(Pattern, elems) — no more
+     NBuild wrapper — so its dump reflects the one element (`_word +`, an [NLit] this local
+     [node_str] doesn't decode beyond "lit?"), not a raw-slice placeholder. *)
+  Alcotest.(check string) "`_rule` is an ordinary NCore(Rule, [prec; pattern; macro])"
+    "(_rule 60 (_pattern lit?) ADD_M)" (pe "_rule 60 _pattern _word + _end ADD_M");
+  Alcotest.(check string) "`_store` of an inline macro is one node, no separate meta form"
+    "(_store ASSIGN_M <_macro>)" (pe "_store ASSIGN_M _macro _add ACC OP _end")
 
-let ustr = function
-  | UCore { op; args } -> "core:" ^ op_str op ^ ":" ^ String.concat "," (List.map arg_str args)
-  | UMeta _ -> "meta"
-  | UExpr _ -> "expr"
-
-let du s = ustr (Parse.parse_unit g_test (Lex.tokenize s))
-
-let t_dispatch_core () =
-  Alcotest.(check string) "store simple" "core:_store:ACC,0" (du "_store ACC 0");
-  Alcotest.(check string) "store through _get" "core:_store:*VAR,VAL" (du "_store _get VAR VAL");
-  Alcotest.(check string) "loop, key operand" "core:_whilenot0:ACC,LOOP_M" (du "_whilenot0 ACC LOOP_M");
-  Alcotest.(check string) "loop, inline macro operand" "core:_whileneg:ACC,<macro:_macro _sub ACC 1 _end>"
-    (du "_whileneg ACC _macro _sub ACC 1 _end");
-  Alcotest.(check string) "exec" "core:_exec:ISZERO_M" (du "_exec ISZERO_M")
-
-let t_dispatch_meta () =
-  Alcotest.(check string) "meta head" "meta" (du "_macro _add ACC OP _end");
-  Alcotest.(check string) "_rule line" "meta" (du "_rule 60 _pattern _word + _end ADD_M");
-  Alcotest.(check string) "store of a macro is meta" "meta"
-    (du "_store ASSIGN_M _macro _add ACC OP _end");
-  (* bootstrap: `=` not yet a grammar rule ⇒ `K = _macro…` still routes to eval_build (ADR 0011c) *)
-  Alcotest.(check string) "= binding a macro is meta pre-ASSIGN" "meta"
-    (ustr (Parse.parse_unit Grammar.empty (Lex.tokenize "M = _macro _add ACC OP _end")))
-
-let t_dispatch_expr () =
-  Alcotest.(check string) "assignment expression" "expr" (du "ACC = 5");
-  Alcotest.(check string) "arithmetic expression" "expr" (du "3 + 4");
-  (* ADR 0011: once `=` is installed, an inline _macro RHS is a Pratt NBuild operand, not meta *)
-  Alcotest.(check string) "= binding a macro is expr post-ASSIGN" "expr"
-    (du "M = _macro _add ACC OP _end")
+(* ADR 0076: the bootstrap assignment `KEY = <meta-block>` is gone with the second reader that
+   made it possible — no predicate resurrects it once `=` is not yet installed. *)
+let t_bootstrap_assignment_is_gone () =
+  expect_parse (fun () ->
+      Parse.parse_expr Grammar.empty (Lex.tokenize "M = _macro _add ACC OP _end"))
 
 let parse_suite =
   [ Alcotest.test_case "atoms" `Quick t_atoms
@@ -408,14 +450,16 @@ let parse_suite =
   ; Alcotest.test_case "right associativity" `Quick t_right_assoc
   ; Alcotest.test_case "type guard" `Quick t_type_guard
   ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "operand precedence (ADR 0075)" `Quick t_operand_prec
   ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
   ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
-  ; Alcotest.test_case "dispatch core" `Quick t_dispatch_core
-  ; Alcotest.test_case "dispatch meta" `Quick t_dispatch_meta
-  ; Alcotest.test_case "dispatch expr" `Quick t_dispatch_expr
+  ; Alcotest.test_case "core op node shapes" `Quick t_core_op_shapes
+  ; Alcotest.test_case "_rule/_macro node shapes" `Quick t_rule_shape
+  ; Alcotest.test_case "bootstrap assignment is gone (ADR 0076)" `Quick
+      t_bootstrap_assignment_is_gone
   ]
 
-(* --- build: eval_build meta layer ------------------------------------------ *)
+(* --- build: pattern/macro construction, rule install (T-026) ---------------- *)
 
 let val_str = function
   | Nil -> "nil"
@@ -427,7 +471,10 @@ let val_str = function
   | Macro m -> Printf.sprintf "macro#%d" m.id
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
-let eb s = Build.eval_build (Array.to_list (Lex.tokenize s))
+(* One unit, parsed and evaluated directly (no [drive_frame0]/[drive_located] location
+   decoration) — the same "raw exception" shape [Build.eval_build] used to have, now that the
+   Pratt parser is the only reader (T-026): parse against the current grammar, evaluate the node. *)
+let eb s = Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize s))
 let fresh () = Build.reset (); Grammar.current := Grammar.empty
 let find k = Hashtbl.find Build.mem k
 
@@ -441,7 +488,7 @@ let t_build_store () =
 
 let t_build_macro () =
   fresh ();
-  ignore (eb "ADD_M = _macro _add ACC OP _end");
+  ignore (eb "_store ADD_M _macro _add ACC OP _end");
   match find "ADD_M" with
   | Macro m ->
       Alcotest.(check (list string)) "raw body tokens"
@@ -451,14 +498,14 @@ let t_build_macro () =
 
 let t_body_id_increments () =
   fresh ();
-  ignore (eb "A = _macro _end");
-  ignore (eb "B = _macro _end");
+  ignore (eb "_store A _macro _end");
+  ignore (eb "_store B _macro _end");
   let idof k = match find k with Macro m -> m.id | _ -> -1 in
   Alcotest.(check bool) "each _macro gets a fresh, increasing id" true (idof "B" = idof "A" + 1)
 
 let t_nt_snapshot_and_install () =
   fresh ();
-  ignore (eb "ADD_M = _macro _add ACC OP _end");
+  ignore (eb "_store ADD_M _macro _add ACC OP _end");
   let before = !Grammar.current in
   ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M");
   let after = !Grammar.current in
@@ -471,9 +518,9 @@ let t_nt_snapshot_and_install () =
 
 let t_capture_grammar () =
   fresh ();
-  ignore (eb "M1 = _macro _add ACC OP _end");
+  ignore (eb "_store M1 _macro _add ACC OP _end");
   ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end M1");
-  ignore (eb "M2 = _macro _add ACC OP _end");
+  ignore (eb "_store M2 _macro _add ACC OP _end");
   let capv k = match find k with Macro m -> m.cap.v | _ -> -99 in
   Alcotest.(check int) "M1 captured the pre-rule grammar (v0)" 0 (capv "M1");
   Alcotest.(check int) "M2 captured the post-rule grammar (v1)" 1 (capv "M2")
@@ -481,7 +528,7 @@ let t_capture_grammar () =
 (* build_pattern parses an `_opt [ … ]` sub-pattern into a POpt pelem. *)
 let install_opt_rule () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M")
 
 let t_opt_build () =
@@ -496,20 +543,20 @@ let t_opt_build () =
    (spec_follow-gate.md), so a slot-led sub builds as long as its own FOLLOW is decidable. *)
 let t_opt_gating () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   (* slot-led, FOLLOW = end-of-unit (outer = None) — decidable, builds *)
   ignore (eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _end NOOP_M");
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   (* slot-led, FOLLOW = a trailing terminal — decidable, builds *)
   ignore (eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _word ! _end NOOP_M");
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   (* a bare slot directly follows the _opt in the enclosing pattern — undecidable FOLLOW *)
   expect_build (fun () ->
       eb "_rule 10 _pattern _word mark _opt _bind A _end _bind B _end NOOP_M");
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   (* two adjacent _opt's — the first one's FOLLOW is the second _opt itself, undecidable *)
   expect_build (fun () ->
       eb "_rule 10 _pattern _word mark _opt _bind A _end _opt _bind B _end _end NOOP_M")
@@ -517,7 +564,7 @@ let t_opt_gating () =
 (* build_pattern parses a `_rep _collect _bind … _end` into a PRep with a collect slot. *)
 let t_rep_build () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end NOOP_M");
   match Grammar.find_nud !Grammar.current "[" with
   | { pattern; _ } :: _ -> (
@@ -527,7 +574,7 @@ let t_rep_build () =
   | [] -> Alcotest.fail "[ rule not installed"
 
 let t_rep_gating () =
-  let setup () = fresh (); ignore (eb "NOOP_M = _macro _end") in
+  let setup () = fresh (); ignore (eb "_store NOOP_M _macro _end") in
   (* _collect outside _rep is legal since P2 (spec_follow-gate.md delta 5) — scalar-position *)
   setup ();
   ignore (eb "_rule 90 _pattern _word x _collect _bind E _end NOOP_M");
@@ -553,23 +600,23 @@ let t_rep_gating () =
    collect slots, or two scalar slots, sharing a `dst` are both left alone. *)
 let t_collect_scalar_dst_mix_is_build_error () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   expect_build (fun () ->
       eb "_rule 90 _pattern _word tag _collect _bind X _word mid _bind X _end NOOP_M");
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   (* order reversed: scalar first, collect second — still rejected *)
   expect_build (fun () ->
       eb "_rule 90 _pattern _word tag _bind X _word mid _collect _bind X _end NOOP_M");
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   (* two collect slots on one dst: fine, that is the feature (concatenation, tested at eval level) *)
   ignore (eb "_rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end NOOP_M")
 
 (* `_binddefer` always yields TMacro (deferred), regardless of anything the key currently holds. *)
 let t_ntdefer_build () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
   | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
@@ -578,7 +625,7 @@ let t_ntdefer_build () =
   | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
 
 let t_ntdefer_gating () =
-  let setup () = fresh (); ignore (eb "NOOP_M = _macro _end") in
+  let setup () = fresh (); ignore (eb "_store NOOP_M _macro _end") in
   (* a led rule's lead slot is parsed before the rule is known — its extent is unrecoverable *)
   setup ();
   expect_build (fun () -> eb "_rule 30 _pattern _binddefer D _word zz _end NOOP_M");
@@ -595,17 +642,17 @@ let t_bindkw_standalone_values () =
     ignore (eb s);
     match find "X" with NT s -> (s.typ, s.defer) | v -> Alcotest.failf "not an NT: %s" (val_str v)
   in
-  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "X = _bind K" = (TNil, false));
-  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "X = _bindkey K" = (TKey, false));
-  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "X = _bindmacro K" = (TMacro, false));
-  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "X = _bindchar K" = (TChar, false));
-  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "X = _binddefer K" = (TMacro, true))
+  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (TNil, false));
+  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "_store X _bindkey K" = (TKey, false));
+  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (TMacro, false));
+  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (TChar, false));
+  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (TMacro, true))
 
 (* ADR 0065's whole point: the sort lives on the keyword in the rule, not on the key — so the
    same key spells a different sort in two different rules with no registry to conflict. *)
 let t_same_key_different_sorts_in_different_rules () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 90 _pattern _word askey _bindkey K _end NOOP_M");
   ignore (eb "_rule 90 _pattern _word asmacro _bindmacro K _end NOOP_M");
   let typ_at head =
@@ -620,18 +667,20 @@ let t_same_key_different_sorts_in_different_rules () =
    iteration — a terminal-only _rep body is a BuildError, not a silent no-op loop. *)
 let t_rep_without_collect_slot_is_build_error () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   expect_build (fun () ->
       eb "_rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M")
 
 (* ADR 0065's `_type` deletion: no meta head reads that word anymore, so a program using it fails
-   like any other undefined name, naming the offending word. *)
+   like any other undefined name. Since T-026 there is no meta cursor left to raise a BuildError
+   over it either — `_type` parses as a bare key atom (no installed nud), so the old declaration
+   shape is simply too many trailing tokens: a ParseError, same as any other unrecognised head. *)
 let t_type_no_longer_a_meta_head () =
   fresh ();
   let msg =
     (* the old declaration syntax verbatim — that is the shape every pre-ADR-0065 program holds *)
     try ignore (eb "_type CMT string"); "no error was raised"
-    with BuildError m -> m
+    with ParseError m -> m
   in
   Alcotest.(check bool) ("rejects the old declaration: " ^ msg) true
     (not (contains_sub msg "no error was raised"))
@@ -640,7 +689,7 @@ let t_type_no_longer_a_meta_head () =
    fact [TSeq TChar], not something a registry has to know in advance. *)
 let t_quote_slot_needs_no_declaration () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 95 _pattern _quote _word \" _bind NEVER_DECLARED _word \" _end _end NOOP_M");
   match Grammar.find_nud !Grammar.current "\"" with
   | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
@@ -648,13 +697,47 @@ let t_quote_slot_needs_no_declaration () =
         (s.dst = "NEVER_DECLARED" && s.typ = TSeq TChar)
   | _ -> Alcotest.fail "quote rule not installed"
 
+(* T-007 (P2, ADR 0077): a pattern element is an expression now, so a bare STRING VALUE can serve
+   as the head terminal — not just `_word <token>`. `pelem_of_value` turns any string-valued
+   element into a [PTerm] of its text, so an installed quote rule's result works exactly the same
+   way `_word` always did. This is what `_pattern " foo " _end` needs to install a rule headed
+   "foo": the string rule's macro must actually YIELD the bound text (`{ STR }`, ADR 0073's "a
+   macro returns its last unit's value") — an empty macro body would bind STR as a side effect but
+   return Nil, and the pattern element would see that Nil, not the string. *)
+let t_pattern_string_element_is_terminal () =
+  fresh ();
+  ignore (eb "_store STR_M _macro STR _end");
+  ignore (eb "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end STR_M");
+  ignore (eb "_store FOO_M _macro _store OK 1 _end");
+  ignore (eb "_rule 90 _pattern \" foo \" _end FOO_M");
+  (match Grammar.find_nud !Grammar.current "foo" with
+   | { pattern = [ PTerm "foo" ]; _ } :: _ -> ()
+   | _ -> Alcotest.fail "expected a nud rule headed foo with a one-element PTerm pattern");
+  ignore (eb "foo");
+  Alcotest.(check string) "the installed rule actually fires when invoked" "int:1"
+    (val_str (find "OK"))
+
+(* A pattern element that evaluates to a [Pat] SPLICES (P2, konzept delta): a named pattern
+   fragment's own pelems fold straight into the enclosing pattern, so fragments compose. *)
+let t_pattern_element_splices_named_pattern () =
+  fresh ();
+  ignore (eb "_store FRAG _pattern _word x _end");
+  ignore (eb "_store NOOP_M _macro _end");
+  ignore (eb "_rule 90 _pattern _word pre FRAG _word post _end NOOP_M");
+  match Grammar.find_nud !Grammar.current "pre" with
+  | { pattern; _ } :: _ ->
+      Alcotest.(check (list string)) "FRAG's one PTerm splices in between the two literal _word's"
+        [ "pre"; "x"; "post" ]
+        (List.map (function PTerm t -> t | _ -> "?") pattern)
+  | [] -> Alcotest.fail "pre rule not installed"
+
 (* P4 (spec_follow-gate.md, T-022): `_rule <prec>` may take a bare `_opt`/`_rep`/`_quote` in
    place of `_pattern … _end` — the wrapper carries no information when the whole pattern is one
    element. A bare `_quote` is terminal-led by construction (its opener is the head) and installs
    exactly like the same `_quote` written inside `_pattern … _end`. *)
 let t_bare_quote_rule_installs () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 95 _quote _word \" _bind STR _word \" _end   NOOP_M");
   match Grammar.find_nud !Grammar.current "\"" with
   | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
@@ -666,7 +749,7 @@ let t_bare_quote_rule_installs () =
    sugar is an alternative, not a replacement. *)
 let t_wrapped_quote_rule_unaffected () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end   NOOP_M");
   match Grammar.find_nud !Grammar.current "\"" with
   | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
@@ -679,7 +762,7 @@ let t_wrapped_quote_rule_unaffected () =
    generic "need a leading terminal (nud) or slot+terminal (led)" catch-all. *)
 let t_bare_rep_rule_names_missing_head () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   let msg =
     try ignore (eb "_rule 1 _rep _collect _binddefer LINE _end   NOOP_M"); "no error was raised"
     with BuildError m -> m
@@ -689,7 +772,7 @@ let t_bare_rep_rule_names_missing_head () =
 
 let t_bare_opt_rule_names_missing_head () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   let msg =
     try ignore (eb "_rule 1 _opt _bind A _end   NOOP_M"); "no error was raised"
     with BuildError m -> m
@@ -701,7 +784,7 @@ let t_bare_opt_rule_names_missing_head () =
    is unaffected — it is read by the meta cursor, which never runs the grammar. *)
 let t_terminal_is_a_string () =
   fresh ();
-  ignore (eb "T = _word moin");
+  ignore (eb "_store T _word moin");
   match find "T" with
   | VSeq (TChar, s) ->
       Alcotest.(check string) "a terminal carries its own name" "moin" (Types.string_of_seq s)
@@ -730,6 +813,10 @@ let build_suite =
       t_rep_without_collect_slot_is_build_error
   ; Alcotest.test_case "_type is no longer a meta head" `Quick t_type_no_longer_a_meta_head
   ; Alcotest.test_case "_quote slot needs no declaration" `Quick t_quote_slot_needs_no_declaration
+  ; Alcotest.test_case "a string-valued pattern element is a terminal (T-007)" `Quick
+      t_pattern_string_element_is_terminal
+  ; Alcotest.test_case "a pattern-valued element splices" `Quick
+      t_pattern_element_splices_named_pattern
   ; Alcotest.test_case "bare _quote rule installs (P4)" `Quick t_bare_quote_rule_installs
   ; Alcotest.test_case "_pattern-wrapped _quote rule unaffected by P4" `Quick
       t_wrapped_quote_rule_unaffected
@@ -787,9 +874,12 @@ let frame_suite =
 
 let mini_prelude =
   String.concat "\n"
-    [ "ADD_M = _macro _add ACC OP _end"
-    ; "MUL_M = _macro _mul ACC OP _end"
-    ; "ASSIGN_M = _macro _store _get VAR VAL VAL _end"
+    [ "_store ADD_M _macro _add ACC OP _end"
+    ; "_store MUL_M _macro _mul ACC OP _end"
+    ; "_store ASSIGN_M _macro
+_store _get VAR VAL
+VAL
+_end"
     ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
     ; "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
     ; "_rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
@@ -871,9 +961,9 @@ let t_precedence_eval () =
 let countdown_whilenz =
   String.concat "\n"
     [ "_store N 3"
-    ; "COUNT_M = _macro"
+    ; "_store COUNT_M _macro"
     ; "    _whilenot0 N _macro"
-    ; "        _sub N 1"
+    ; "        _store N _sub N 1" (* calculators no longer write back (ADR 0072); store explicitly *)
     ; "        _print N"
     ; "        _exec COUNT_M"
     ; "    _end"
@@ -888,7 +978,7 @@ let t_recursion () =
 
 let t_depth_limit () =
   Frame.max_depth := 50;
-  let loop = "LOOP_M = _macro _exec LOOP_M _end\n_exec LOOP_M" in
+  let loop = "_store LOOP_M _macro _exec LOOP_M _end\n_exec LOOP_M" in
   expect_run (fun () -> run_src loop);
   Frame.max_depth := 10000
 
@@ -900,7 +990,7 @@ let t_nested_sequence () =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end NOOP_M"
     ; "_rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end NOOP_M"
     ; "in[ 1 2 ]"; "_store A IN"
@@ -928,7 +1018,7 @@ let t_type_id_leaves () =
 let t_type_id_sequences () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word chars[ _rep _collect _bindchar CH _end _word ] _end NOOP_M"
     ; "_rule 90 _pattern _word macs[ _rep _collect _binddefer D _end _word ] _end NOOP_M"
     ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end NOOP_M"
@@ -944,29 +1034,39 @@ let t_type_id_sequences () =
   Alcotest.(check int) "listof nil" 16 (Eval.type_id (memv "A"));
   Alcotest.(check int) "listof listof nil" 32 (Eval.type_id (memv "N"))
 
-let t_typeof_writes_dst_leaves_src () =
+let t_typeof_leaves_src_untouched () =
   Eval.reset (); Eval.preload_defaults ();
-  Eval.run_toplevel (Lex.tokenize "_store X 42\n_typeof T X\n");
+  Eval.run_toplevel (Lex.tokenize "_store X 42\n_store T _typeof X\n");
   Alcotest.(check string) "T holds the id (5, an int)" "value = 5" (Oracle.value_str (memv "T"));
   Alcotest.(check string) "X is untouched" "value = 42" (Oracle.value_str (memv "X"))
 
 let t_typeof_on_bound_key_answers_key () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word askey _bindkey K _end NOOP_M"
     ; "askey Z"
-    ; "_typeof T K"
+    ; "_store T _typeof K"
     ; "" ]));
   Alcotest.(check string) "one deref does not flatten a key into its value" "value = 1"
     (Oracle.value_str (memv "T"))
+
+let t_typeof_old_two_operand_form_is_error () =
+  expect_parse (fun () -> run_src "_store X 42\n_typeof T X\n")
+
+let t_typeof_bare_form_parses_and_evaluates () =
+  run_src "_store X 42\n_store T _typeof X\n";
+  Alcotest.(check string) "bare _typeof yields the id" "int:5" (val_str (memv "T"))
+
+let t_input_old_one_operand_form_is_error () =
+  expect_parse (fun () -> run_src "_store T 0\n_input T\n")
 
 (* `_collect _binddefer` is the new capability examples/brainfck.prs was written against: each
    _rep iteration must get its OWN deferred macro, not one shared body re-bound in place — so the
    collected elements have to be distinct Macro values, not merely a list that ran once. *)
 let defer_rep_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word [ _rep _collect _binddefer D _opt _word , _end _end _word ] _end NOOP_M"
     ; ""
     ]
@@ -985,14 +1085,21 @@ let t_collect_binddefer_distinct_per_iteration () =
         (List.length (List.sort_uniq compare ids))
   | v -> Alcotest.failf "BODIES should be a sequence of macros, got %s" (val_str v)
 
+(* P2 (T-007, ADR 0077): the pattern operand's elements are read one nud atom at a time at parse
+   time ([Parse.parse_pattern_block]) — `_rep`/`_opt`/`_quote` are themselves nuds, so each reads
+   through its OWN `_end` regardless of what its content turns out to mean. The semantic checks
+   (here: `_collect` must be followed by a `_bind*` keyword) only run once every element has been
+   evaluated, at `_rule`'s eval — so the source still needs its own closing `_end` for the
+   `_pattern` wrapper (one for the `_rep`, one for the `_pattern` itself); a malformed element
+   inside does not shortcut that. *)
 let t_collect_without_bind_kw_is_build_error () =
   Eval.reset ();
   Eval.preload_defaults ();
   let msg =
     try
       Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-        [ "NOOP_M = _macro _end"
-        ; "_rule 90 _pattern _word bad[ _rep _collect _collect _word ] _end NOOP_M"
+        [ "_store NOOP_M _macro _end"
+        ; "_rule 90 _pattern _word bad[ _rep _collect _collect _word ] _end _end NOOP_M"
         ; "" ]));
       "no error was raised"
     with LexError m | ParseError m | BuildError m | RunError m -> m
@@ -1005,13 +1112,14 @@ let run_str extra =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word cs[ _rep _collect _bindchar CS _end _word ] _end NOOP_M"
     ; extra ]))
 
 (* Nothing about it is a special case — only the OUTPUT differs. *)
 let t_string_is_a_sequence () =
-  run_str "cs[ 72 105 ]\n_store S CS\n_store N S\n_len N\n_store C S\n_nth C 0\n_store T S\n_append T 33\n";
+  run_str "cs[ 72 105 ]\n_store S CS\n_store N S\n_store N _len N\n_store C S\n_store C _nth C 0\n\
+           _store T S\n_store T _append T 33\n";
   Alcotest.(check string) "_print/dump decodes to text" "string = Hi" (Oracle.value_str (memv "S"));
   Alcotest.(check string) "_len counts characters" "int:2" (val_str (memv "N"));
   Alcotest.(check string) "_nth yields a codepoint, not a character" "int:72" (val_str (memv "C"));
@@ -1034,18 +1142,18 @@ let t_string_non_ascii () =
 
 (* --- numeric coercion in operand position (ADR 0035/0042) ------------------ *)
 
-(* `_div _float A 2` must land in A exactly as the removed `_divf A 2` did: the cast is
-   transparent for the store target, it only changes how the operand READS. *)
+(* `_div _float A 2` reads A as a float; the cast changes only how the operand READS. Since
+   calculators no longer write back (ADR 0072), the result needs an explicit _store. *)
 let t_cast_float () =
-  run_src (String.concat "\n" [ "_store A 7"; "_div _float A 2"; "" ]);
-  Alcotest.(check string) "_float forces float division, in place" "flt:3.5" (val_str (memv "A"));
-  run_src (String.concat "\n" [ "_store B 7"; "_div B 2"; "" ]);
+  run_src (String.concat "\n" [ "_store A 7"; "_store A _div _float A 2"; "" ]);
+  Alcotest.(check string) "_float forces float division" "flt:3.5" (val_str (memv "A"));
+  run_src (String.concat "\n" [ "_store B 7"; "_store B _div B 2"; "" ]);
   Alcotest.(check string) "without it, int division is unchanged" "int:3" (val_str (memv "B"))
 
 let t_cast_int_truncates_toward_zero () =
   run_src (String.concat "\n"
-    [ "_store P 0"; "_add P 35"; "_div _float P 10"; "_store PI _int P"
-    ; "_store N 0"; "_sub N 35"; "_div _float N 10"; "_store NI _int N"; "" ]);
+    [ "_store P 0"; "_store P _add P 35"; "_store P _div _float P 10"; "_store PI _int P"
+    ; "_store N 0"; "_store N _sub N 35"; "_store N _div _float N 10"; "_store NI _int N"; "" ]);
   Alcotest.(check string) "3.5 ⇒ 3" "int:3" (val_str (memv "PI"));
   Alcotest.(check string) "-3.5 ⇒ -3, not -4" "int:-3" (val_str (memv "NI"));
   Alcotest.(check string) "the cast does not write the operand back" "flt:-3.5" (val_str (memv "N"))
@@ -1090,15 +1198,15 @@ let text_of = function
   | VSeq (TChar, s) -> Types.string_of_seq s
   | _ -> Alcotest.fail "expected a string (TSeq TChar)"
 
-(* Round-trip, including a multibyte character, plus the result-value asymmetry (behaviour
-   delta 1/2): _write yields Nil, _read yields the string it just read. *)
+(* Round-trip, including a multibyte character: both effect ops yield a value now (ADR 0072/0078,
+   behaviour delta 4) — _write yields the content it wrote, _read yields the string it just read. *)
 let t_file_roundtrip () =
   with_tmp_path (fun path ->
       Eval.reset (); Eval.preload_defaults ();
       Eval.store "PATH" (seq_of_string path);
       Eval.store "CONTENT" (seq_of_string "café \xce\xbb"); (* é and λ: multibyte both times *)
       let wv = Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n") in
-      Alcotest.(check string) "_write yields Nil" "nil" (val_str wv);
+      Alcotest.(check string) "_write yields the content written" "café \xce\xbb" (text_of wv);
       let rv = Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n") in
       Alcotest.(check string) "_read yields the read string" "café \xce\xbb" (text_of rv);
       Alcotest.(check string) "and stores it in the target key" "café \xce\xbb" (text_of (memv "RESULT")))
@@ -1168,12 +1276,13 @@ let t_whilenz_zero_iterations () =
   Alcotest.(check string) "condition already false ⇒ body never runs"
     "int:0" (val_str (memv "HITS"))
 
+(* Calculators no longer write back (ADR 0072): every counter update needs an explicit _store. *)
 let t_whilenz_n_iterations () =
   run_src (String.concat "\n"
     [ "_store K 4"; "_store COUNT 0"
     ; "_whilenot0 K _macro"
-    ; "    _add COUNT 1"
-    ; "    _sub K 1"
+    ; "    _store COUNT _add COUNT 1"
+    ; "    _store K _sub K 1"
     ; "_end"; "" ]);
   Alcotest.(check string) "condition checked before every iteration, incl. the last (K=1)"
     "int:4" (val_str (memv "COUNT"))
@@ -1182,7 +1291,7 @@ let t_whilenz_break () =
   run_src (String.concat "\n"
     [ "_store K 5"; "_store COUNT 0"
     ; "_whilenot0 K _macro"
-    ; "    _add COUNT 1"
+    ; "    _store COUNT _add COUNT 1"
     ; "    K = 0"       (* break: writing the condition key stops the loop *)
     ; "_end"; "" ]);
   Alcotest.(check string) "writing the condition key inside the body ends the loop after that iteration"
@@ -1192,12 +1301,12 @@ let t_nested_loops_independent () =
   run_src (String.concat "\n"
     [ "_store OUTER 3"; "_store OUTER_HITS 0"
     ; "_whilenot0 OUTER _macro"
-    ; "    _add OUTER_HITS 1"
+    ; "    _store OUTER_HITS _add OUTER_HITS 1"
     ; "    _store INNER 2"
     ; "    _whilenot0 INNER _macro"
-    ; "        _sub INNER 1"
+    ; "        _store INNER _sub INNER 1"
     ; "    _end"
-    ; "    _sub OUTER 1"
+    ; "    _store OUTER _sub OUTER 1"
     ; "_end"; "" ]);
   Alcotest.(check string) "the inner loop's own termination does not end the outer loop"
     "int:3" (val_str (memv "OUTER_HITS"))
@@ -1208,8 +1317,12 @@ let t_whilelz_boundaries () =
     ; "_whileneg ZP _macro _store ZHITS 1 _end"
     ; "_store PP 5"; "_store PHITS 0"
     ; "_whileneg PP _macro _store PHITS 1 _end"
-    ; "_store NP 0"; "_sub NP 3"; "_store NHITS 0"
-    ; "_whileneg NP _macro _add NP 1 _add NHITS 1 _end"; "" ]);
+    ; "_store NP 0"; "_store NP _sub NP 3"; "_store NHITS 0"
+      (* two core ops need two units since B4 — a unit boundary knows no arities any more *)
+    ; "_whileneg NP _macro
+_store NP _add NP 1
+_store NHITS _add NHITS 1
+_end"; "" ]);
   Alcotest.(check string) "k = 0 does not trigger _whileneg" "int:0" (val_str (memv "ZHITS"));
   Alcotest.(check string) "k > 0 does not trigger _whileneg" "int:0" (val_str (memv "PHITS"));
   Alcotest.(check string) "k < 0 triggers _whileneg, once per unit toward 0" "int:3" (val_str (memv "NHITS"))
@@ -1219,18 +1332,18 @@ let t_loop_condition_not_numeric () =
       run_src (String.concat "\n"
         [ "_store K NIL"; "_whilenot0 K _macro _end"; "" ]))
 
-(* Same identity check as [t_inline_build_once], but for an AMacro loop-body operand: the
-   inline `_macro … _end` second operand of a loop op is built once (memoised) and reactivated,
-   not rebuilt, across iterations (ADR 0010). *)
+(* Same identity check as [t_inline_build_once], but for a loop-body operand: the inline
+   `_macro … _end` second operand of a loop op is built once (memoised) and reactivated, not
+   rebuilt, across iterations (ADR 0010). Since T-003 that operand is an ordinary [NBuild] — the
+   memoisation is the same machinery expression position always used, not a second one. *)
 let t_loop_body_build_once () =
-  match Parse.parse_unit Grammar.empty (Lex.tokenize "_whilenot0 K _macro _end") with
-  | UCore { args = [ _; (AMacro _ as m) ]; _ } ->
+  match Parse.parse_expr Grammar.empty (Lex.tokenize "_whilenot0 K _macro _end") with
+  | NCore (Whilenz, [ _; (NBuild _ as m) ]) ->
       let idof = function Macro mm -> mm.id | _ -> -1 in
-      let id1 = idof (Eval.arg_value m) in
-      let id2 = idof (Eval.arg_value m) in
-      Alcotest.(check int) "same AMacro loop-body operand ⇒ same identity across reactivations"
-        id1 id2
-  | _ -> Alcotest.fail "expected a UCore _whilenot0 with an inline macro operand"
+      let id1 = idof (Eval.value_of m) in
+      let id2 = idof (Eval.value_of m) in
+      Alcotest.(check int) "same loop-body operand ⇒ same identity across reactivations" id1 id2
+  | _ -> Alcotest.fail "expected a _whilenot0 expression with an inline macro operand"
 
 (* The REPL foundation: drive_frame0 evaluates a batch against persisting state and returns the
    result register; a later batch (no Eval.reset) sees the earlier dict. *)
@@ -1239,7 +1352,7 @@ let t_drive_persistence () =
   Eval.preload_defaults ();
   let run s = Eval.drive_frame0 (Lex.tokenize s) in
   ignore (run "_store x 10");
-  let r = run "_add x 5" in
+  let r = run "_store x _add x 5" in
   Alcotest.(check string) "dict persists across batches" "int:15" (val_str (memv "x"));
   Alcotest.(check string) "drive_frame0 returns the result register" "int:15" (val_str r)
 
@@ -1248,7 +1361,7 @@ let t_drive_persistence () =
    binding happens before activation. *)
 let opt_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M"
     ; ""
     ]
@@ -1272,7 +1385,7 @@ let t_opt_absent () =
    space-separated element values (empty for `[ ]`). *)
 let rep_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end NOOP_M"
     ; ""
     ]
@@ -1300,7 +1413,7 @@ let t_rep_empty () =
    comma "tolerated"): it is now a ParseError, same as a missing comma. *)
 let comma_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word [ _opt _collect _bind E _end _rep _word , _collect _bind E _end \
        _word ] _end NOOP_M"
     ; ""
@@ -1321,7 +1434,7 @@ let t_rep_comma () =
    matching what walk_rep already does for zero iterations (ADR 0066). *)
 let scalar_collect_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word tag _collect _bind X _end NOOP_M"
     ; "_rule 90 _pattern _word opttag _opt _collect _bind Y _end _end NOOP_M"
     ; ""
@@ -1347,7 +1460,7 @@ let t_scalar_collect_absent () =
    distinct values pin down the order (1 before 2, not 2 before 1). *)
 let concat_dst_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end NOOP_M"
     ; ""
     ]
@@ -1367,8 +1480,8 @@ let t_collect_concat_by_dst () =
    parsed inside it. *)
 let follow_gate_prelude =
   String.concat "\n"
-    [ "SEQ_M = _macro _end"
-    ; "BLOCK_M = _macro _end"
+    [ "_store SEQ_M _macro _end"
+    ; "_store BLOCK_M _macro _end"
     ; "_ruleright 0 _pattern _bind STMT _word ; _opt _bind REST _end _end SEQ_M"
     ; "_rule 90 _pattern _word { _bind INNER _word } _end BLOCK_M"
     ; ""
@@ -1405,18 +1518,20 @@ let t_follow_gate_enclosed_present () =
 (* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
 let run_seq extra = run_rep ("[ 10 20 30 ]\n_store S E\n" ^ extra)
 
+(* _len/_nth are calculators now (ADR 0072): they yield, they don't write back — explicit _store. *)
 let t_seq_read () =
-  run_seq "_store A S\n_nth A 1\n_store N S\n_len N\n";
+  run_seq "_store A S\n_store A _nth A 1\n_store N S\n_store N _len N\n";
   Alcotest.(check string) "_nth reads through the first operand" "int:20" (val_str (memv "A"));
   Alcotest.(check string) "_len measures" "int:3" (val_str (memv "N"))
 
 let t_seq_len_of_scalar () =
-  run_seq "_store K 7\n_len K\n";
+  run_seq "_store K 7\n_store K _len K\n";
   Alcotest.(check string) "a scalar has length 1, it is not an error" "int:1" (val_str (memv "K"))
 
-(* The property a pointer representation would break: the source binding must not move. *)
+(* The property a pointer representation would break: the source binding must not move.
+   _setnth keeps its write-back (it mutates); _append is a calculator now, so it needs _store. *)
 let t_seq_value_semantics () =
-  run_seq "_store B S\n_setnth B 0 99\n_store C S\n_append C 40\n";
+  run_seq "_store B S\n_setnth B 0 99\n_store C S\n_store C _append C 40\n";
   Alcotest.(check string) "_setnth produced a new sequence" "seq(nil) = [ 99 20 30 ]"
     (Oracle.value_str (memv "B"));
   Alcotest.(check string) "_append produced a new sequence" "seq(nil) = [ 10 20 30 40 ]"
@@ -1436,7 +1551,7 @@ let t_seq_bounds () =
    `eagerly X` (plain `_bind`) does — and blows up on an undefined key, which is the contrast. *)
 let defer_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M"
     ; "_rule 30 _pattern _word eagerly _bind V _end NOOP_M"
     ; ""
@@ -1477,7 +1592,10 @@ let t_defer_explicit_macro_passthrough () =
    parser and its RHS is an inline NBuild — built without pre-binding, then executable. *)
 let inline_prelude =
   String.concat "\n"
-    [ "_store ASSIGN_M _macro _store _get VAR VAL VAL _end"
+    [ "_store ASSIGN_M _macro
+_store _get VAR VAL
+VAL
+_end"
     ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
     ; ""
     ]
@@ -1488,7 +1606,7 @@ let run_inline extra =
   Eval.run_toplevel (Lex.tokenize (inline_prelude ^ extra))
 
 let t_inline_assign_rhs () =
-  run_inline (String.concat "\n" [ "M = _macro _store ACC 42 _end"; "_exec M"; "" ]);
+  run_inline (String.concat "\n" [ "_store M _macro _store ACC 42 _end"; "_exec M"; "" ]);
   (match memv "M" with Macro _ -> () | v -> Alcotest.failf "M should be a macro, got %s" (val_str v));
   Alcotest.(check string) "inline macro RHS bound without pre-binding, then executable"
     "int:42" (val_str (memv "ACC"))
@@ -1519,9 +1637,9 @@ let t_inline_cap_is_parse_time () =
   Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
-      [ "NOOP_M = _macro _end"
+      [ "_store NOOP_M _macro _end"
       ; "_rule 95 _pattern _word hold _bindmacro SLOT _end NOOP_M"
-      ; "OUTER = _macro"
+      ; "_store OUTER _macro"
       ; "_rule 30 _pattern _word zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
       ; "hold _macro _end" (* inline macro, built only when execution reaches it *)
       ; "_end"
@@ -1545,7 +1663,7 @@ let t_error_context_chain () =
   Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
-      [ "INNER = _macro _add MISSING 1 _end"; "OUTER = _macro _exec INNER _end"; "_exec OUTER"; "" ]
+      [ "_store INNER _macro _add MISSING 1 _end"; "_store OUTER _macro _exec INNER _end"; "_exec OUTER"; "" ]
   in
   let msg =
     try Eval.run_toplevel (Lex.tokenize src); "no error was raised" with RunError m -> m
@@ -1581,7 +1699,7 @@ let t_parse_error_points_into_lazy_body () =
   Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
-      [ "BAD = _macro"; "  _store a 1"; "  _notacoreop a"; "  a"; "_end"; "_exec BAD"; "" ]
+      [ "_store BAD _macro"; "  _store a 1"; "  _notacoreop a"; "  a"; "_end"; "_exec BAD"; "" ]
   in
   let msg =
     try Eval.run_toplevel (Lex.tokenize src); "no error was raised" with ParseError m -> m
@@ -1649,7 +1767,7 @@ let t_exec_nil_noop () =
 (* Regression: P5 adds a string arm to _exec, alongside Nil/Macro — Macro activation itself must
    stay exactly as before. *)
 let t_exec_macro_still_activates () =
-  run_src (String.concat "\n" [ "M = _macro _store DONE 1 _end"; "_exec M"; "" ]);
+  run_src (String.concat "\n" [ "_store M _macro _store DONE 1 _end"; "_exec M"; "" ]);
   Alcotest.(check string) "_exec on a macro still activates it"
     "int:1" (val_str (memv "DONE"))
 
@@ -1670,7 +1788,8 @@ let exec_str src =
   Eval.run_toplevel (Lex.tokenize "_exec SRC\n")
 
 let hash_rule =
-  [ "HASH_M = _macro _add LACC LOP _end"
+  (* _add no longer writes back (ADR 0072): store explicitly so LACC still holds the running sum *)
+  [ "_store HASH_M _macro _store LACC _add LACC LOP _end"
   ; "_rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M" ]
 
 (* The core of ADR 0053: a rule installed by an earlier unit of the driven string is already live
@@ -1711,7 +1830,7 @@ let t_exec_string_error_names_source_once () =
 
 let quote_prelude =
   String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end NOOP_M"
     ; ""
     ]
@@ -1751,7 +1870,7 @@ let t_quote_non_ascii () =
 (* v1: no nesting — walk_rep expects a flat body, walk_opt a PTerm-led sub-pattern. *)
 let t_quote_not_inside_rep () =
   fresh ();
-  ignore (eb "NOOP_M = _macro _end");
+  ignore (eb "_store NOOP_M _macro _end");
   expect_build (fun () ->
       eb "_rule 90 _pattern _word [ _rep _quote _word \" _bind STR _word \" _end _end _word ] _end NOOP_M")
 
@@ -1764,7 +1883,7 @@ let t_bare_quote_rule_matches () =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "NOOP_M = _macro _end"
+    [ "_store NOOP_M _macro _end"
     ; "_rule 95 _quote _word \" _bind STR _word \" _end   NOOP_M"
     ; "\" hi \""
     ; "" ]));
@@ -1901,8 +2020,8 @@ let t_proscript_brainfck () =
    "A rule never yields a key" looks statically true and is not — a computed lvalue is a real
    capability of the language, not an accident of the hotfix. *)
 let t_rule_result_can_be_a_key () =
-  run_proscript "K = _macro NIL_KEY _end
-exec K = 7
+  run_proscript "_store K _macro NIL_KEY _end
+run K = 7
 ";
   Alcotest.(check string) "the rule expression assigned through to its key" "int:7"
     (val_str (memv "NIL"))
@@ -2010,10 +2129,16 @@ let eval_suite =
   ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
   ; Alcotest.test_case "type_id: leaf value forms" `Quick t_type_id_leaves
   ; Alcotest.test_case "type_id: sequences, incl. the recursive case" `Quick t_type_id_sequences
-  ; Alcotest.test_case "_typeof writes dst and leaves src untouched" `Quick
-      t_typeof_writes_dst_leaves_src
+  ; Alcotest.test_case "_typeof leaves its operand untouched" `Quick
+      t_typeof_leaves_src_untouched
   ; Alcotest.test_case "_typeof on a _bindkey slot answers key, not the pointee" `Quick
       t_typeof_on_bound_key_answers_key
+  ; Alcotest.test_case "_typeof's old 2-operand form is a ParseError" `Quick
+      t_typeof_old_two_operand_form_is_error
+  ; Alcotest.test_case "bare _typeof parses and evaluates" `Quick
+      t_typeof_bare_form_parses_and_evaluates
+  ; Alcotest.test_case "_input's old 1-operand form is a ParseError" `Quick
+      t_input_old_one_operand_form_is_error
   ; Alcotest.test_case "_collect not followed by a _bind* keyword is a BuildError" `Quick
       t_collect_without_bind_kw_is_build_error
   ; Alcotest.test_case "_collect _binddefer: each iteration binds a separately deferred macro" `Quick
@@ -2047,7 +2172,7 @@ let eval_suite =
   ; Alcotest.test_case "nested loops: inner does not end outer" `Quick t_nested_loops_independent
   ; Alcotest.test_case "_whileneg: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
   ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
-  ; Alcotest.test_case "loop-body AMacro operand is build-once" `Quick t_loop_body_build_once
+  ; Alcotest.test_case "loop-body macro operand is build-once" `Quick t_loop_body_build_once
   ]
 
 (* --- oracle: dict / trace / parse dumps (§8) ------------------------------- *)

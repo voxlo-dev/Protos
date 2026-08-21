@@ -1,1 +1,4 @@
 §9: strict and/or/not canonicalise any value to 0/1. trace 1,1,0.
+
+P2 (ADR 0072/0073): each result is captured explicitly via _store rather than read back off
+ACC afterward — AND_M/OR_M/NOT_M no longer end on an explicit `ACC = RES` write.

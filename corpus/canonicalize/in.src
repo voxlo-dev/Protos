@@ -1,6 +1,6 @@
-2 and 3
-_print ACC
-0 or 7
-_print ACC
-not 5
-_print ACC
+_store R1 ( 2 and 3 )
+_print R1
+_store R2 ( 0 or 7 )
+_print R2
+_store R3 ( not 5 )
+_print R3

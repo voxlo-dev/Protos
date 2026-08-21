@@ -87,8 +87,8 @@ protos/
 │   ├── lex.ml           ← tokeniser
 │   ├── grammar.ml       ← runtime-extensible grammar (_pattern/_macro/_rule)
 │   ├── parse.ml         ← unit parser driven by that grammar
-│   ├── build.ml         ← parse tree → executable form
-│   ├── frame.ml         ← dictionary, scopes, frame stack
+│   ├── build.ml         ← macro values from tokens, pattern checks, rule install
+│   ├── frame.ml         ← frame stack, depth limit, error context
 │   ├── eval.ml          ← core instruction evaluation
 │   └── oracle.ml        ← out.dict / out.trace dumps used by the corpus
 ├── examples/            ← .prs programs

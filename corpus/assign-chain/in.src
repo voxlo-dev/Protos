@@ -1,5 +1,5 @@
 a = b = 5
 _print a
 _print b
-a + b
-_print ACC
+_store R ( a + b )
+_print R

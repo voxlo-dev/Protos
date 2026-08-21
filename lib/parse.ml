@@ -1,4 +1,4 @@
-(* Pratt, match (seiteneffektfrei), Unit-Dispatch — spec-interpreter1.md §4.
+(* Pratt parser and side-effect-free pattern match — see docs/architecture.md, "Parser".
    A unit's parse is pure: the pattern match binds nothing in the dict, evaluates nothing, and
    touches no discarded branch (§4.1 invariant). Bare identifiers become NKey atoms with no
    lookup (§4.2, §7.1) — the type behind a key is a runtime question, resolved at bind
@@ -22,6 +22,42 @@ type pstate = { toks : tok array; mutable pos : int; g : grammar; mutable pendin
    a slot-led one (`_rep _collect _binddefer X _end`): the next token is the next element and
    nothing stops a fold, so the element can only be an atom. *)
 type rep_pos = Outside | Separated | Adjacent
+
+(* --- core ops as nuds (ADR 0071) ------------------------------------------- *)
+
+(* A core op's fixed arity. It used to live in [Lex] and cut the unit boundary before any parser
+   saw the head (§3.1); since T-003 it does the one job it was ever about — how many operands
+   this nud reads. [Get] and the two casts are here too: they are ordinary unary ops now, not a
+   separate operand language.
+   Every operand is read at [Grammar.tightest], so exactly one nud atom (ADR 0075). Nesting is
+   unaffected — a nud is entered regardless of [min_prec] — so `_store K _add A B` still parses
+   without brackets; only a surface led operator in operand position needs `( )`. *)
+let opcode_of = function
+  | "_store" -> Store | "_del" -> Delete
+  | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
+  | "_and" -> And | "_or" -> Or | "_xor" -> Xor
+  | "_whilenot0" -> Whilenz | "_whileneg" -> Whilelz
+  | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
+  | "_read" -> Read | "_write" -> Write
+  | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
+  | "_typeof" -> Typeof
+  | "_get" -> Get
+  | "_float" -> Cast ToFloat | "_int" -> Cast ToInt
+  | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
+
+let core_arity = function
+  | "_store" -> Some 2
+  | "_del" -> Some 1
+  | "_add" | "_sub" | "_mul" | "_div" | "_mod"
+  | "_and" | "_or" | "_xor"
+  | "_whilenot0" | "_whileneg" -> Some 2
+  | "_exec" | "_print" | "_len" -> Some 1
+  | "_nth" | "_append" | "_read" | "_write" -> Some 2
+  | "_setnth" -> Some 3
+  | "_typeof" -> Some 1
+  | "_input" -> Some 0
+  | "_get" | "_float" | "_int" -> Some 1
+  | _ -> None
 
 (* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
 let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
@@ -47,9 +83,14 @@ and led_loop st min_prec left =
 and nud st =
   match peek st with
   | Some (TNum n) -> advance st; NLit (Val n)
-  | Some (TWord ("_macro" | "_pattern")) -> capture_build st
+  | Some (TWord "_macro") -> capture_build st
+  (* A pattern body is a sequence of element expressions (P2, ADR 0077, T-007): unlike `_macro`,
+     which stays a raw captured slice built once at first eval, these four read their elements
+     right here at parse time — each one nud atom (ADR 0075) — and build an [NCore] with the
+     element nodes, exactly the shape every other core op already has. *)
+  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_quote" as w)) -> parse_pattern_block st w
   (* `_word <token>` is a string literal in expression position (ADR 0056) — the same value the
-     core-operand [AWord] and the pattern element [PTerm] stand for, so a terminal reads the same
+     pattern element [PTerm] stands for, so a terminal reads the same
      everywhere. Built in, not a grammar rule: it must work before any grammar is loaded. *)
   | Some (TWord "_word") ->
       advance st;
@@ -57,6 +98,54 @@ and nud st =
        | Some (TWord w) -> advance st; NLit (seq_of_string w)
        | Some (TNum _) -> let raw = st.toks.(st.pos).raw in advance st; NLit (seq_of_string raw)
        | Some TNL | None -> raise (ParseError "_word expects one token"))
+  (* A `_bind*` element is a literal, not a computation (T-026): its sort comes from the keyword
+     (ADR 0065) and its name from the very next token — one literal, like `_word` — never an
+     expression (that would let an installed nud rule shadow a slot name). *)
+  | Some (TWord w) when Build.bind_kw_typ w <> None ->
+      advance st;
+      let typ, defer = Option.get (Build.bind_kw_typ w) in
+      (match peek st with
+       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:false (typ, defer) name))
+       | Some (TNum _) | Some TNL | None ->
+           raise (ParseError (Printf.sprintf "%s expects one name" w)))
+  (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
+     `_collect` adds one more [TSeq] around the element sort. Still a literal — the whole slot is
+     known once the keyword chain and the name are read. *)
+  | Some (TWord "_collect") ->
+      advance st;
+      let rec read_collect () =
+        match peek st with
+        | Some (TWord "_collect") -> advance st; let typ, defer = read_collect () in (TSeq typ, defer)
+        | Some (TWord w) when Build.bind_kw_typ w <> None -> advance st; Option.get (Build.bind_kw_typ w)
+        | Some (TWord w) ->
+            raise (ParseError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
+        | Some (TNum _) | Some TNL | None ->
+            raise (ParseError "_collect must be followed by a _bind* keyword")
+      in
+      let sort = read_collect () in
+      (match peek st with
+       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:true sort name))
+       | Some (TNum _) | Some TNL | None -> raise (ParseError "_collect expects a name"))
+  (* Built in, ahead of the grammar lookup: `_rule`/`_ruleright` install a rule, so no installed
+     rule can ever shadow them. Three operands, each one nud atom (ADR 0075) — same law, same
+     reading, as every other core op. *)
+  | Some (TWord ("_rule" | "_ruleright" as w)) ->
+      let op = if String.equal w "_rule" then Rule else Ruleright in
+      advance st;
+      let prec = parse st Grammar.tightest in
+      let pattern = parse st Grammar.tightest in
+      let macro = parse st Grammar.tightest in
+      NCore (op, [ prec; pattern; macro ])
+  (* Built in, ahead of the grammar lookup: a core op is not installable, so no `_rule` can
+     shadow one. Operands are read left to right — an explicit loop, because [List.init]'s
+     evaluation order is unspecified and these calls consume the token stream. *)
+  | Some (TWord w) when core_arity w <> None ->
+      let op = opcode_of w in
+      let a = match core_arity w with Some a -> a | None -> assert false in
+      advance st;
+      let ops = ref [] in
+      for _ = 1 to a do ops := parse st Grammar.tightest :: !ops done;
+      NCore (op, List.rev !ops)
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
       | r :: _ -> apply_nud st r
@@ -64,11 +153,13 @@ and nud st =
   | Some TNL -> raise (ParseError "unexpected newline inside an expression unit")
   | None -> raise (ParseError "unexpected end of expression unit")
 
-(* Inline `_macro`/`_pattern` operand (§7c, ADR 0010): capture the raw `… _end` slice *including*
-   the wrapper tokens, balancing `_end` like [build_macro]. Parse stays pure — nothing is built
-   here (building allocates a body_id); [eval_node] builds it once (memoised). The grammar
-   [st.g] is snapshotted into the node and becomes the built macro's [cap] (ADR 0031) — taking
-   a persistent grammar's value is pure, so the §4.1 invariant holds. *)
+(* Inline `_macro … _end` operand (§7c, ADR 0010, T-026): capture the raw `… _end` slice
+   *including* the wrapper tokens, balancing `_end` via [Lex.is_end_opener]. Parse stays pure —
+   nothing is built here (building allocates a body_id); [eval_node] builds it once (memoised).
+   The grammar [st.g] is snapshotted into the node and becomes the built macro's [cap] (ADR 0031)
+   — taking a persistent grammar's value is pure, so the §4.1 invariant holds. Since P2 this is
+   `_macro`'s alone: the pattern heads (`_pattern`/`_opt`/`_rep`/`_quote`) no longer capture a raw
+   slice, they read their elements directly ([parse_pattern_block], T-007). *)
 and capture_build st =
   let start = st.pos in
   advance st (* past the _macro/_pattern opener *);
@@ -81,6 +172,32 @@ and capture_build st =
     | Some _ -> advance st
   done;
   NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), st.g, ref None)
+
+(* `_pattern`/`_opt`/`_rep`/`_quote … _end` (P2, ADR 0077, T-007): read a variable number of
+   ELEMENT operands, each one nud atom (ADR 0075) — no different from a core op's fixed-arity
+   operand list except in count. The block keeps its internal newlines (the segmenter retains
+   [TNL] at `_end`-balance > 0, same as a captured `_macro`), and [nud] raises on [TNL], so each
+   iteration must skip it explicitly before deciding whether the next token is `_end` or another
+   element. Building the actual [Pat] value — turning each element's VALUE into a [pelem], the
+   `_quote` triple, the `_rep`/`_opt` structural checks — is [eval_core]'s job (eval.ml): parsing
+   stays pure, nothing here evaluates anything (§4.1). *)
+and parse_pattern_block st w =
+  let op =
+    match w with
+    | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_quote" -> Quote
+    | w -> raise (ParseError (Printf.sprintf "not a pattern-block opener: %S" w))
+  in
+  advance st (* past the block's own opener *);
+  let rec skip_tnl () = match peek st with Some TNL -> advance st; skip_tnl () | _ -> () in
+  let elems = ref [] and stop = ref false in
+  while not !stop do
+    skip_tnl ();
+    match peek st with
+    | Some (TWord "_end") -> advance st; stop := true
+    | None -> raise (ParseError (Printf.sprintf "unterminated %s (missing _end)" w))
+    | Some _ -> elems := parse st Grammar.tightest :: !elems
+  done;
+  NCore (op, List.rev !elems)
 
 and apply_nud st r =
   (* pattern[0] is the head terminal; [walk] consumes it and the rest. Top level: FOLLOW is
@@ -176,8 +293,9 @@ and walk st r pels ~rep ~outer acc =
       walk st r rest ~rep ~outer (List.rev_append (walk_rep st r sub ~stop) acc)
   | PQuote (opening, slot, closing) :: rest ->
       let node = NLit (quote_literal st ~opening ~closing) in
-      (* no [guard]: the produced type is structurally TSeq TChar and [Build.read_quote] already
-         checked the key's declaration against it *)
+      (* no [guard]: the produced type is structurally TSeq TChar, forced at [PQuote]'s
+         construction ([eval_core]'s [Quote] arm) regardless of which `_bind*` keyword the
+         pattern used for the middle element *)
       walk st r rest ~rep ~outer (BVal (slot, node) :: acc)
 
 (* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
@@ -233,7 +351,7 @@ and trim_one s =
 and defer_wrap st start node =
   match node with
   | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
-  | NLit _ | NKey _ | NRule _ | NBuild _ ->
+  | NCore _ | NLit _ | NKey _ | NRule _ | NBuild _ ->
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
       NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
 
@@ -242,7 +360,8 @@ and defer_wrap st start node =
    (FIRST is decisive). Slot-led → the gate can only be negative, since a value's FIRST is
    effectively every token: enter iff a next token exists AND it is not [follow]; [follow = None]
    degenerates to "enter iff the unit is not exhausted". An `_opt`/`_rep`-led sub is out of scope
-   (v1) — `Build.read_pelems` no longer restricts the shape, but nothing builds one yet. Absent →
+   (v1) — nothing in [eval_core]'s pattern arms restricts the shape either, but nothing builds one
+   yet. Absent →
    each inner slot binds Nil (BNil) for a scalar slot, or the empty sequence (BCollect (s, []))
    for a collect slot (ADR 0066), consuming nothing. No backtracking (LL(1)). *)
 and walk_opt st r sub ~follow =
@@ -347,6 +466,10 @@ and guard slot node =
      like NKey; [coerce] decides at runtime. The cost is diagnosis (`1 + 1 = 5` is a RunError,
      not a ParseError) and it is not buyable back: not even "a rule never yields a key" holds. *)
   | NRule _ -> ()
+  (* same reasoning, same verdict: a core op's result sort is a runtime question (`_get X` yields
+     a key, `_nth` whatever the element is), so the guard has nothing static to judge and
+     [coerce] decides at bind time. *)
+  | NCore _ -> ()
   | NLit _ -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] narrows it to an int *)
       match slot.typ with
@@ -354,21 +477,22 @@ and guard slot node =
       | TKey | TMacro | TPattern | TNT | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
-      (* produced type is static: the leading token decides it (§7c) *)
+      (* produced type is static: the leading token decides it (§7c). Since P2 an [NBuild] is
+         always an inline `_macro … _end` capture — the pattern heads build straight to [NCore]
+         now ([Parse.parse_pattern_block]) and never reach here. *)
       match toks with
       | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
           | TKey | TPattern | TNT | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
-      | { k = TWord "_pattern"; _ } :: _ -> (
-          match slot.typ with
-          | TPattern | TNil -> ()
-          | TKey | TMacro | TNT | TChar | TSeq _ ->
-              (* [TPattern] above is unreachable, so in practice: only an unsorted `_bind` slot *)
-              raise (ParseError "type guard: an inline _pattern binds only to an unsorted _bind slot"))
-      | _ -> raise (ParseError "inline build node must begin with _macro or _pattern"))
+      | _ -> raise (ParseError "inline build node must begin with _macro"))
 
+(* The only entry point (T-026): every top-level unit and every macro-body unit goes through this
+   one Pratt parse. The old unit dispatch ([is_meta_head]/[has_meta_block]/[is_assign_bootstrap]
+   choosing between this and [Build.eval_build]) is gone with the second reader that needed it —
+   the bootstrap assignment `KEY = <meta-block>` falls with it (ADR 0076): binding a name before
+   `=` is installed is `_store NAME _macro … _end`. *)
 let parse_expr (g : grammar) (u : tok array) : node =
   let st = { toks = u; pos = 0; g; pending = [] } in
   let node = parse st Grammar.loosest in
@@ -377,96 +501,3 @@ let parse_expr (g : grammar) (u : tok array) : node =
       (ParseError
          (Printf.sprintf "trailing token %s after expression unit" (describe_tok u.(st.pos))));
   node
-
-(* --- unit dispatch (§4.1) -------------------------------------------------- *)
-
-let opcode_of = function
-  | "_store" -> Store | "_del" -> Delete
-  | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
-  | "_and" -> And | "_or" -> Or | "_xor" -> Xor
-  | "_whilenot0" -> Whilenz | "_whileneg" -> Whilelz
-  | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
-  | "_read" -> Read | "_write" -> Write
-  | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
-  | "_typeof" -> Typeof
-  | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
-
-let is_meta_head = function
-  | "_macro" | "_pattern" | "_word" | "_bind" | "_rule" | "_ruleright" -> true
-  | _ -> false
-
-let has_meta_block (u : tok array) =
-  Array.exists (fun t -> match t.k with TWord ("_macro" | "_pattern") -> true | _ -> false) u
-
-(* Bootstrap-only assignment form `KEY = <meta-block>`, valid to route to eval_build ONLY while
-   `=` is not yet a grammar rule (before ASSIGN_M installs it). Once `=` is a led rule the Pratt
-   parser owns it and the RHS macro becomes an inline NBuild (ADR 0011, case c). *)
-let is_assign_bootstrap (g : grammar) (u : tok array) =
-  Array.length u >= 2
-  && (match u.(1).k with TWord "=" -> true | _ -> false)
-  && (match Grammar.find_led g "=" with [] -> true | _ :: _ -> false)
-
-(* Resolve a core op's fixed-arity operands to args. [_get X] is one ADeref operand (§3);
-   a bare word is an AName, a number an ALit; an inline `_macro … _end` is one AMacro operand
-   (the loop ops' body form), which snapshots [g] as its build-time cap exactly like [NBuild]
-   (ADR 0031). Segmentation already skipped the block, so the slice is balanced. *)
-let parse_core (g : grammar) (u : tok array) : coreop =
-  let op = match u.(0).k with TWord w -> opcode_of w | _ -> raise (ParseError "core-op head") in
-  let n = Array.length u in
-  (* extent of the balanced block opening at [j] → index past its `_end` *)
-  let block_end j =
-    let bal = ref 0 and k = ref j and stop = ref false in
-    while (not !stop) && !k < n do
-      (match u.(!k).k with
-       | TWord w when Lex.is_end_opener w -> incr bal
-       | TWord "_end" -> decr bal
-       | _ -> ());
-      incr k;
-      if !bal = 0 then stop := true
-    done;
-    if not !stop then raise (ParseError "unterminated _macro in a core operand");
-    !k
-  in
-  let args = ref [] and i = ref 1 in
-  while !i < n do
-    (match u.(!i).k with
-     | TWord "_get" -> (
-         match if !i + 1 < n then Some u.(!i + 1).k else None with
-         | Some (TWord k) -> args := ADeref k :: !args; i := !i + 2
-         | _ -> raise (ParseError "_get expects a key"))
-     | TWord "_word" -> (
-         (* keyword + one token, counted as j+2 by [Lex.consume_arg] like _get/_int/_float *)
-         match if !i + 1 < n then Some u.(!i + 1) else None with
-         | Some { k = TWord w; _ } -> args := AWord w :: !args; i := !i + 2
-         | Some ({ k = TNum _; _ } as t) -> args := AWord t.raw :: !args; i := !i + 2
-         | Some { k = TNL; _ } | None -> raise (ParseError "_word expects one token"))
-     | TWord (("_float" | "_int") as c) -> (
-         (* one plain operand token, like _get — segmentation counts it as keyword+1 (ADR 0042) *)
-         let cast = if String.equal c "_float" then ToFloat else ToInt in
-         match if !i + 1 < n then Some u.(!i + 1).k else None with
-         | Some (TWord k) -> args := ACast (cast, AName k) :: !args; i := !i + 2
-         | Some (TNum num) -> args := ACast (cast, ALit num) :: !args; i := !i + 2
-         | Some TNL | None -> raise (ParseError (c ^ " expects one operand")))
-     | TWord "_macro" ->
-         let e = block_end !i in
-         args := AMacro (Array.to_list (Array.sub u !i (e - !i)), g, ref None) :: !args;
-         i := e
-     | TWord k -> args := AName k :: !args; incr i
-     | TNum num -> args := ALit num :: !args; incr i
-     | TNL -> incr i)
-  done;
-  { op; args = List.rev !args }
-
-(* Dispatch one segmented unit (ADR 0011). Route to UMeta only where eval_build genuinely owns the
-   unit: a meta head; a `_store`/`_del` carrying a meta block (a UCore arg can't hold a macro);
-   or the bootstrap `KEY = <meta-block>` while `=` is not yet a grammar rule. Everything else —
-   including an expression whose operand is an inline `_macro`/`_pattern` — goes to the Pratt
-   parser, which emits an NBuild for that operand. Predicate order is load-bearing. *)
-let parse_unit (g : grammar) (u : tok array) : unit_parse =
-  if Array.length u = 0 then raise (ParseError "empty unit");
-  match u.(0).k with
-  | TWord w when is_meta_head w -> UMeta (Array.to_list u)
-  | TWord ("_store" | "_del") when has_meta_block u -> UMeta (Array.to_list u)
-  | _ when has_meta_block u && is_assign_bootstrap g u -> UMeta (Array.to_list u)
-  | TWord w when Lex.core_arity w <> None -> UCore (parse_core g u)
-  | _ -> UExpr (parse_expr g u)

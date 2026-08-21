@@ -1,2 +1,2 @@
-- 2 * 3
-_print ACC
+_store R ( - 2 * 3 )
+_print R

@@ -1,4 +1,4 @@
-(* Unit-Eval, eval_node, coerce, Core-Ops, _exec, _get — spec-interpreter1.md §6.
+(* Unit eval, eval_node, coerce, core ops, _exec, _get — see docs/architecture.md, "Evaluator".
    The evaluator. Post-order node evaluation flows results on the interpreter stack (no temps);
    bind coercion realises the lvalue/rvalue split over slot types; the frame result register
    carries the last non-nil unit value. Shares the one dict with build.ml (Build.mem). *)
@@ -17,7 +17,7 @@ let printed : value list ref = ref []
    Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
    The gv column is the regression net for "unit i parses under the grammar unit i-1 installed". *)
 let log_parses = ref false
-let parse_log : (int * gv * unit_parse) list ref = ref []
+let parse_log : (int * gv * node) list ref = ref []
 
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
@@ -74,48 +74,16 @@ let as_text value =
 
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
-(* value position: name → mem[k]; _get k → two derefs mem[mem[k]]; literal → itself;
-   inline _macro → built once and memoised, so a loop body keeps one identity (ADR 0010). *)
-let rec arg_value = function
-  | ALit n -> Val n
-  | AName k -> deref1 k
-  | ADeref k -> (
-      match deref1 k with
-      | Key k2 -> deref1 k2
-      | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
-  | AWord w -> seq_of_string w
-  | AMacro (_, _, { contents = Some v }) -> v
-  | AMacro (toks, cap, memo) -> let v = Build.build_one ~cap toks in memo := Some v; v
-  (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
-  | ACast (cast, a) -> (
-      match cast, arg_value a with
-      | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
-      | ToFloat, (Val (Flt _) as v) -> v
-      | ToInt, (Val (Int _) as v) -> v
-      | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
-      | ToInt, VSeq (TChar, s) ->
-          let text = String.trim (string_of_seq s) in
-          (try Val (Int (int_of_string text))
-           with Failure _ -> raise (RunError (Printf.sprintf "_int: %S is not a number" text)))
-      | ToFloat, VSeq (TChar, s) ->
-          let text = String.trim (string_of_seq s) in
-          (try Val (Flt (float_of_string text))
-           with Failure _ -> raise (RunError (Printf.sprintf "_float: %S is not a number" text)))
-      | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
+(* Since T-003 there is no second operand language: an operand IS a node, and the two positions
+   are the two [coerce] targets a slot bind already uses (ADR 0065/0071). Value position is
+   [coerce TNil] — one deref on a key atom; target position is [coerce TKey]. Both live below,
+   next to their callers, because [value_of] needs [eval_node] and lands in the [let rec] chain.
 
-(* store target: name → k; _get k → the key held in k (one indirection) *)
-let rec arg_target = function
-  | AName k -> k
-  | ADeref k -> (
-      match deref1 k with
-      | Key k2 -> k2
-      | _ -> raise (RunError (Printf.sprintf "_get %s: expected a key, got a non-key value" k)))
-  | ALit _ -> raise (RunError "a store target cannot be a literal")
-  | AWord _ -> raise (RunError "a store target cannot be a _word literal")
-  | AMacro _ -> raise (RunError "a store target cannot be an inline macro")
-  (* transparent: `_float A` names the same cell, it only reads it differently. Arithmetic
-     writes into its first operand (§6.1), so `_div _float A 2` lands in A like `_divf` did. *)
-  | ACast (_, a) -> arg_target a
+   [target_of] is the one thing that does NOT fall out of [coerce]: a cast is TRANSPARENT as a
+   target (`_div _float A 2` writes into A, ADR 0042), but evaluating it yields a number, and
+   [coerce TKey] on a number can only fail. So the target is read STRUCTURALLY, off the node,
+   before any evaluation. It dies with the write-back itself (T-027) — without it there is no
+   target left to determine. *)
 
 let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-value")
 
@@ -139,35 +107,6 @@ let as_index = function
 let in_range s i =
   if i < 0 || i >= s.len then
     raise (RunError (Printf.sprintf "sequence index %d out of range (length %d)" i s.len))
-
-(* All four write their result into the first operand's target and return it, exactly like
-   arithmetic (§6.1) — `_nth ACC OP` is the same ACC/OP idiom the prelude's operator macros use.
-   Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq, so any other key holding the
-   old one is untouched; the persistent map makes that free. *)
-let seq_op op args =
-  let result a v = store (arg_target a) v; v in
-  match op, args with
-  | Len, [ a ] ->
-      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
-      let n = match arg_value a with VSeq (_, s) -> s.len | _ -> 1 in
-      result a (Val (Int n))
-  | Nth, [ a; b ] ->
-      let _, s = as_seq (arg_value a) in
-      let i = as_index (arg_value b) in
-      in_range s i;
-      result a (IntMap.find i s.elems)
-  | Setnth, [ a; b; c ] ->
-      let et, s = as_seq (arg_value a) in
-      let i = as_index (arg_value b) in
-      in_range s i;
-      result a (VSeq (et, { s with elems = IntMap.add i (coerce et (arg_value c)) s.elems }))
-  | Append, [ a; b ] ->
-      let et, s = as_seq (arg_value a) in
-      result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (arg_value b)) s.elems }))
-  | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
-  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
-    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof), _ ->
-      raise (RunError "not a sequence opcode")
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
 
@@ -197,16 +136,9 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof -> raise (RunError "not an arithmetic opcode")
-
-(* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
-let arith op args =
-  match args with
-  | [ a; b ] ->
-      let r = apply_arith op (as_num (arg_value a)) (as_num (arg_value b)) in
-      store (arg_target a) (Val r);
-      Val r
-  | _ -> raise (RunError "an arithmetic op takes exactly two operands")
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright
+  | Pattern | Opt | Rep | Quote ->
+      raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
 
@@ -225,7 +157,7 @@ let ensure_body macro =
       let note m = m ^ " — in a macro body, parsed here on first activation" in
       let units_toks = Lex.segment (Array.of_list macro.toks) in
       let units =
-        try Array.map (fun u -> Parse.parse_unit macro.cap u) units_toks with
+        try Array.map (fun u -> Parse.parse_expr macro.cap u) units_toks with
         | ParseError m -> raise (ParseError (note m))
         | BuildError m -> raise (BuildError (note m))
       in
@@ -242,6 +174,7 @@ let ensure_body macro =
 exception Located of exn
 
 let rec eval_node = function
+  | NCore (op, args) -> eval_core op args
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
   | NBuild (_, _, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
@@ -250,7 +183,7 @@ let rec eval_node = function
          deviation for inline macros), then memoise. [cap] is the grammar the node was PARSED
          under, not the one current here: the value is built once, so a build-time freeze would
          pin it to whichever activation happened to reach this site first (ADR 0031). *)
-      let v = Build.build_one ~cap toks in
+      let v = Build.make_macro ~cap toks in
       memo := Some v;
       v
   | NRule (r, bs) ->
@@ -295,6 +228,61 @@ let rec eval_node = function
         (List.rev !collect_order);
       activate_value r.macro
 
+and value_of n = coerce TNil (eval_node n)
+
+(* store target, read off the NODE (see the section note above): a bare key names itself,
+   `_get X` names the key held in X, and a cast is transparent — it renames nothing, it only
+   reads the cell differently. Re-evaluating the inner node here is harmless: both forms that
+   reach it are side-effect-free. *)
+and target_of = function
+  | NKey k -> k
+  | NCore (Get, [ n ]) -> (
+      match value_of n with
+      | Key k -> k
+      | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+  | NCore (Cast _, [ n ]) -> target_of n
+  | NCore _ -> raise (RunError "a store target cannot be a core-op result")
+  | NLit _ -> raise (RunError "a store target cannot be a literal")
+  | NRule _ -> raise (RunError "a store target cannot be a rule expression")
+  | NBuild _ -> raise (RunError "a store target cannot be an inline macro")
+
+(* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
+   `_setnth` is the one effect op here — it mutates the named list and yields the OLD element it
+   displaced (delta 3/4). Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq either
+   way, so any other key holding the old one is untouched; the persistent map makes that free. *)
+and seq_op op args =
+  match op, args with
+  | Len, [ a ] ->
+      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
+      let n = match value_of a with VSeq (_, s) -> s.len | _ -> 1 in
+      Val (Int n)
+  | Nth, [ a; b ] ->
+      let _, s = as_seq (value_of a) in
+      let i = as_index (value_of b) in
+      in_range s i;
+      IntMap.find i s.elems
+  | Setnth, [ a; b; c ] ->
+      let et, s = as_seq (value_of a) in
+      let i = as_index (value_of b) in
+      in_range s i;
+      let old = IntMap.find i s.elems in
+      store (target_of a) (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
+      old
+  | Append, [ a; b ] ->
+      let et, s = as_seq (value_of a) in
+      VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
+  | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
+  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
+    | Rule | Ruleright | Pattern | Opt | Rep | Quote), _ ->
+      raise (RunError "not a sequence opcode")
+
+(* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
+and arith op args =
+  match args with
+  | [ a; b ] -> Val (apply_arith op (as_num (value_of a)) (as_num (value_of b)))
+  | _ -> raise (RunError "an arithmetic op takes exactly two operands")
+
 and activate_value = function
   | Macro m -> activate m
   | _ -> raise (RunError "attempt to activate a non-macro rule value")
@@ -314,17 +302,22 @@ and activate macro =
   Frame.pop ();
   f.result
 
-(* A body is a plain sequence (decisions 0024–0027): run it straight through. *)
+(* A body is a plain sequence (decisions 0024–0027): run it straight through. The last unit's
+   value wins unconditionally (ADR 0073) — no nil special case, so every macro needs a deliberate
+   last line now that effect ops yield a value instead of Nil. *)
 and run f =
-  Array.iter
-    (fun u -> let v = eval_unit u in if not (is_nil v) then f.result <- v)
-    f.body.units
+  Array.iter (fun u -> f.result <- eval_unit u) f.body.units
 
+(* Every unit is a node now (T-026: the Pratt parser is the only reader). The bare-atom rule
+   survives unchanged — a unit that is nothing but a key derefs as an rvalue (§6.1) — spelled out
+   per constructor rather than a catch-all [node -> eval_node node], so a new [node] case is a
+   compile error here too (AGENTS.md). *)
 and eval_unit = function
-  | UMeta toks -> Build.eval_build toks
-  | UCore c -> eval_core c
-  | UExpr (NKey k) -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
-  | UExpr node -> eval_node node
+  | NKey k -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
+  | NCore _ as n -> eval_node n
+  | NLit _ as n -> eval_node n
+  | NRule _ as n -> eval_node n
+  | NBuild _ as n -> eval_node n
 
 (* `_whilenot0 K M` / `_whileneg K M`: re-test the condition key before every iteration and run one
    full macro activation per iteration — the same path as `_exec`, so the depth limit and the
@@ -332,7 +325,7 @@ and eval_unit = function
    The instruction itself yields Nil. *)
 and do_while cond args =
   let test k =
-    match arg_value k with
+    match value_of k with
     | Val n -> cond n
     | _ -> raise (RunError "a loop condition must be a numeric key")
   in
@@ -358,33 +351,165 @@ and write_file path s =
     Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
   with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
 
-and eval_core c =
-  match c.op with
-  | Store -> (match c.args with [ t; v ] -> store (arg_target t) (arg_value v); Nil | _ -> raise (RunError "_store needs a target and a value"))
-  | Delete -> (match c.args with [ t ] -> let k = arg_target t in Hashtbl.remove mem k; Hashtbl.remove Build.origin k; Nil | _ -> raise (RunError "_del needs a target"))
-  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith c.op c.args
-  | Len | Nth | Setnth | Append -> seq_op c.op c.args
-  | Typeof -> (
-      match c.args with
-      | [ t; v ] -> let r = Val (Int (type_id (arg_value v))) in store (arg_target t) r; r
-      | _ -> raise (RunError "_typeof needs a target and a value"))
-  | Whilenz -> do_while num_is_nonzero c.args
-  | Whilelz -> do_while num_is_neg c.args
-  | Exec -> exec c.args
-  | Print -> (match c.args with [ v ] -> printed := arg_value v :: !printed; Nil | _ -> raise (RunError "_print takes one operand"))
-  | Input -> (
-      match c.args with
+(* One pattern element's VALUE decides the [pelem] it stands for (P2, ADR 0077, T-007): a string
+   is a terminal (this is what makes a quoted-string element inside `_pattern … _end` install a
+   rule headed by that text — the installed quote rule yields a string like any other, and a
+   pattern element reads it the same way an operand does), an [NT] is a slot literally as
+   `_bind*` produced it, and a [Pat] SPLICES —
+   its own pelems fold straight into the enclosing list, so a named pattern fragment composes.
+   Anything else has no pattern meaning: a [RunError], not a [BuildError] — this is a VALUE
+   mismatch (§6.2's territory), not a shape defect in an already-built pattern. *)
+and pelem_of_value = function
+  | VSeq (TChar, s) -> [ PTerm (string_of_seq s) ]
+  | NT slot -> [ PSlot slot ]
+  | Pat pels -> pels
+  | Nil | Val _ | Key _ | Macro _ | VSeq _ ->
+      raise (RunError "a pattern element must be a string, a bind, or a pattern")
+
+(* Evaluate a `_pattern`/`_opt`/`_rep`'s element nodes into one flat [pelem list], STRICTLY left to
+   right: a string element can activate a rule macro with side effects (e.g. binding a key), and
+   [List.map]'s evaluation order is unspecified — this cost real time earlier in the sprint
+   (docs/dev.md's OCaml-gotchas section), so an explicit fold replaces it here on purpose.
+   [value_of], not raw [eval_node]: an element is a VALUE position, same as any other operand
+   (§6.1) — a bare key derefs to what it holds, which is what lets a stored [Pat] be referenced by
+   name and splice in. *)
+and eval_pattern_elems nodes =
+  List.rev
+    (List.fold_left
+       (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
+       [] nodes)
+
+(* The keyword a [PSlot] would have come from, reconstructed from its (typ, defer) pair — the
+   inverse of [Build.bind_kw_typ]. Only used to name the offending keyword in the `_rep` message
+   below; every [PSlot] a pattern element can produce comes from exactly one of these five
+   keywords (parse.ml's literal `_bind*`/`_collect` nuds), so the fallback arms are unreachable in
+   practice, not a silent wildcard over the sort space. *)
+and bind_kw_of (typ, defer) =
+  match typ, defer with
+  | TNil, false -> "_bind"
+  | TKey, false -> "_bindkey"
+  | TMacro, false -> "_bindmacro"
+  | TChar, false -> "_bindchar"
+  | TMacro, true -> "_binddefer"
+  | (TNil | TKey | TChar), true
+  | TPattern, _ | TNT, _ | TSeq _, _ -> "_bind*" (* unreachable: see comment above *)
+
+(* Build a [Pat] from a pattern-block's element nodes (P2, ADR 0077, T-007). The four opcodes
+   share [eval_pattern_elems]/[pelem_of_value] for assembling their own [pelem list]; what differs
+   is which structural checks apply — the same checks [Build.read_pelems]/[read_subpattern] used
+   to make while scanning raw tokens (P1 and earlier), now made here because the [pelem list] only
+   exists once every element has been evaluated. *)
+and eval_pattern op args =
+  match op with
+  | Pattern ->
+      let pels = eval_pattern_elems args in
+      Build.check_follow ~outer:None pels;
+      Build.check_dst_sorts pels;
+      Pat pels
+  | Opt ->
+      let pels = eval_pattern_elems args in
+      List.iter
+        (function
+          | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PTerm _ | PSlot _ | POpt _ | PRep _ -> ())
+        pels;
+      Pat [ POpt pels ]
+  | Rep ->
+      let pels = eval_pattern_elems args in
+      List.iter
+        (function
+          | PSlot s when not s.collect ->
+              let kw = bind_kw_of (s.typ, s.defer) in
+              raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
+          | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PRep _ -> raise (BuildError "nested _rep is out of scope")
+          | POpt sub ->
+              if Build.pattern_has_slot sub then
+                raise (BuildError "_opt inside _rep may only contain terminals (no slots)")
+          | PTerm _ | PSlot _ -> ())
+        pels;
+      (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress. Reaching
+         this line already means every direct [PSlot] is collect (the loop above rejected the
+         other case), so "any slot at all" and "any collect slot" coincide here. *)
+      if not (List.exists (function PSlot _ -> true | _ -> false) pels) then
+        raise (BuildError "_rep body must contain at least one _collect slot");
+      Pat [ PRep pels ]
+  | Quote -> (
+      match args with
+      | [ a; b; c ] ->
+          let mismatch () =
+            raise (BuildError "_quote expects _word <opening> _bind <key> _word <closing>")
+          in
+          let opening = match value_of a with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          let slot = match value_of b with NT s -> s | _ -> mismatch () in
+          let closing = match value_of c with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          (* the slot is structurally TSeq TChar regardless of which _bind* keyword produced it
+             (ADR 0044) — nothing to declare, nothing to check *)
+          Pat [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ]
+      | _ -> raise (BuildError "_quote expects exactly three elements"))
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
+  | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
+  | Cast _ | Rule | Ruleright ->
+      raise (RunError "not a pattern opcode")
+
+(* `_rule`/`_ruleright <prec> <pattern> <macro>` (T-026): the three operands are ordinary nodes
+   now — evaluate all three, [coerce] the second to [TPattern] and the third to [TMacro] (a sort
+   mismatch is therefore a RunError, [coerce]'s verdict, not a BuildError any more), take the
+   first as an int, and hand the evaluated values to [Build.install_rule]. Installing itself still
+   happens at eval time, exactly as the old [eval_build] did, so grammar-version sequencing is
+   unchanged (behaviour delta 8). *)
+and eval_rule ~right args =
+  match args with
+  | [ prec_n; pattern_n; macro_n ] ->
+      let prec =
+        match value_of prec_n with
+        | Val (Int i) -> i
+        | _ -> raise (RunError "_rule/_ruleright: precedence must be an int")
+      in
+      let pattern_v = coerce TPattern (eval_node pattern_n) in
+      let macro_v = coerce TMacro (eval_node macro_n) in
+      Build.install_rule ~right ~prec pattern_v macro_v;
+      Nil
+  | _ -> raise (RunError "_rule/_ruleright takes three operands")
+
+and eval_core op args =
+  match op with
+  | Store -> (match args with [ t; v ] -> let vv = value_of v in store (target_of t) vv; vv | _ -> raise (RunError "_store needs a target and a value"))
+  | Delete -> (
+      match args with
       | [ t ] ->
+          let k = target_of t in
+          let old = try Hashtbl.find mem k with Not_found -> Nil in
+          Hashtbl.remove mem k; Hashtbl.remove Build.origin k; old
+      | _ -> raise (RunError "_del needs a target"))
+  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith op args
+  | Len | Nth | Setnth | Append -> seq_op op args
+  | Typeof -> (
+      match args with
+      | [ v ] -> Val (Int (type_id (value_of v)))
+      | _ -> raise (RunError "_typeof needs a value"))
+  | Whilenz -> do_while num_is_nonzero args
+  | Whilelz -> do_while num_is_neg args
+  | Exec -> exec args
+  | Print -> (
+      match args with
+      | [ v ] ->
+          let vv = value_of v in
+          printed := vv :: !printed;
+          vv
+      | _ -> raise (RunError "_print takes one operand"))
+  | Input -> (
+      match args with
+      | [] ->
           let line = try input_line stdin with End_of_file -> raise (RunError "_input: no input") in
-          let v = seq_of_string line in
-          store (arg_target t) v; v
-      | _ -> raise (RunError "_input takes one operand"))
+          seq_of_string line
+      | _ -> raise (RunError "_input takes no operands"))
   | Read -> (
-      match c.args with
+      match args with
       | [ t; p ] ->
-          let path = as_text (arg_value p) in
+          let path = as_text (value_of p) in
           let v = seq_of_string (read_file path) in
-          let k = arg_target t in
+          let k = target_of t in
           store k v;
           (* remember where it came from, so `_exec k` can name the stream after the FILE rather
              than after the key holding its text (ADR 0061). [store] cleared any older entry. *)
@@ -392,11 +517,44 @@ and eval_core c =
           v
       | _ -> raise (RunError "_read needs a target and a path"))
   | Write -> (
-      match c.args with
+      match args with
       | [ v; p ] ->
-          let content = as_text (arg_value v) and path = as_text (arg_value p) in
-          write_file path content; Nil
+          let vv = value_of v in
+          let content = as_text vv and path = as_text (value_of p) in
+          write_file path content; vv
       | _ -> raise (RunError "_write needs a value and a path"))
+  (* `_get X` yields the KEY held in X — one indirection, not two. The second one is [coerce]'s
+     job and happens only in value position, which is exactly what makes [arg_value]/[arg_target]
+     unnecessary (ADR 0071). *)
+  | Get -> (
+      match args with
+      | [ n ] -> (
+          match value_of n with
+          | Key _ as k -> k
+          | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+      | _ -> raise (RunError "_get takes one operand"))
+  | Rule -> eval_rule ~right:false args
+  | Ruleright -> eval_rule ~right:true args
+  | Pattern | Opt | Rep | Quote -> eval_pattern op args
+  (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
+  | Cast cast -> (
+      match args with
+      | [ n ] -> (
+          match cast, value_of n with
+          | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
+          | ToFloat, (Val (Flt _) as v) -> v
+          | ToInt, (Val (Int _) as v) -> v
+          | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
+          | ToInt, VSeq (TChar, sq) ->
+              let text = String.trim (string_of_seq sq) in
+              (try Val (Int (int_of_string text))
+               with Failure _ -> raise (RunError (Printf.sprintf "_int: %S is not a number" text)))
+          | ToFloat, VSeq (TChar, sq) ->
+              let text = String.trim (string_of_seq sq) in
+              (try Val (Flt (float_of_string text))
+               with Failure _ -> raise (RunError (Printf.sprintf "_float: %S is not a number" text)))
+          | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
+      | _ -> raise (RunError "_float/_int takes one operand"))
 
 (* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
    Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can
@@ -417,23 +575,31 @@ and stream_name k =
 
 and exec args =
   match args with
-  | [ AName k ] -> (
-      match deref1 k with
+  | [ n ] -> (
+      (* the key an imported stream should be NAMED after, when the operand shape names one at
+         all (ADR 0061). Both shapes re-evaluate below; both are side-effect-free. *)
+      let named =
+        match n with
+        | NKey k -> Some k
+        | NCore (Get, [ i ]) -> (
+            match value_of i with
+            | Key k -> Some k
+            | _ -> raise (RunError "_exec _get: not a key"))
+        | NCore _ | NLit _ | NRule _ | NBuild _ -> None
+      in
+      match value_of n with
       | Macro m -> activate m
       | Nil -> Nil
-      | VSeq (TChar, _) as v -> exec_text (stream_name k) v
-      | _ -> raise (RunError (Printf.sprintf "%s: _exec on a non-macro" k)))
-  | [ ADeref k ] -> (
-      match deref1 k with
-      | Key k2 -> (
-          match deref1 k2 with
-          | Macro m -> activate m
-          | Nil -> Nil
-          | VSeq (TChar, _) as v -> exec_text (stream_name k2) v
-          | _ -> raise (RunError "_exec _get: not a macro"))
-      | _ -> raise (RunError (Printf.sprintf "_exec _get %s: not a key" k)))
-  | [ AMacro _ as a ] -> (match arg_value a with Macro m -> activate m | _ -> raise (RunError "inline operand is not a macro"))
-  | [ ALit _ ] -> raise (RunError "_exec on a literal")
+      | VSeq (TChar, _) as v -> (
+          match named with
+          | Some k -> exec_text (stream_name k) v
+          | None -> exec_text "<_exec>" v)
+      | Val _ | Key _ | Pat _ | NT _ | VSeq _ ->
+          raise
+            (RunError
+               (match named with
+                | Some k -> Printf.sprintf "%s: _exec on a non-macro" k
+                | None -> "_exec on a non-macro")))
   | _ -> raise (RunError "_exec takes one operand")
 
 (* --- top-level driver: frame 0, parse-then-eval per unit (§6.3, §6.6) ------- *)
@@ -446,9 +612,9 @@ and exec args =
    nested `_exec` on a string. *)
 and toplevel_unit idx u =
   let g = !Grammar.current in
-  let up = Parse.parse_unit g u in
-  if !log_parses then parse_log := (idx, g.v, up) :: !parse_log;
-  up
+  let node = Parse.parse_expr g u in
+  if !log_parses then parse_log := (idx, g.v, node) :: !parse_log;
+  node
 
 (* Run a token stream under a fresh top-level frame 0 against the *current* global state,
    returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL

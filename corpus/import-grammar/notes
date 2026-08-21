@@ -10,3 +10,6 @@ sind geteilt, nicht gestapelt (Behaviour-Delta 5).
 
 Beide Haelften stehen im out.dict: LIBSUM (aus der Fixture) und R (aus dem aufrufenden Strom).
 Braucht `+prelude` fuer die String-Literalsyntax des Pfads (STR_M / `_quote`, ADR 0044).
+
+P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
+captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).

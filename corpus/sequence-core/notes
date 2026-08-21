@@ -9,3 +9,6 @@ Slot, sonst waere `[ ]` typlos.
 
 trace: die Sequenz, 20, [99 20 30], die unveraenderte Sequenz, [10 20 30 40], die
 unveraenderte Sequenz, 3, 1, die leere Sequenz, 0.
+
+P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
+captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).

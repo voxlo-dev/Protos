@@ -1,0 +1,37 @@
+ACC : value = 7
+AND_M : macro#35 cap=v33
+ARR : seq(nil) = [ 7 8 7 7 ]
+B : seq(nil) = [ 1 2 ]
+BLOCK_M : macro#40 cap=v38
+CMT : string = --- until expression ---
+CUR : value = 0
+FOR_M : macro#41 cap=v39
+IF_ELSE_M : macro#25 cap=v24
+ISNEG_M : macro#26 cap=v25
+LIST : seq(nil) = [ 1 2 ]
+LIST_INDEX : value = 0
+LSEQ : seq(nil) = [ 1 2 [ 1 2 ] ]
+NEGONE : value = -1
+NIL : nil
+NIL_KEY : key = NIL
+OR_M : macro#36 cap=v33
+R3 : value = 1
+STMT : nil
+STMTREST : nil
+STR : string = until
+T_BINDING : value = 4
+T_CHAR : value = 7
+T_FLOAT : value = 6
+T_INT : value = 5
+T_KEY : value = 1
+T_MACRO : value = 2
+T_NIL : value = 0
+T_PATTERN : value = 3
+T_SEQ : value = 16
+T_STRING : value = 23
+UNTIL_M : macro#42 cap=v40
+VAL : value = 1
+VAR : key = R3
+WHILE_M : macro#24 cap=v23
+false : value = 0
+true : value = 1

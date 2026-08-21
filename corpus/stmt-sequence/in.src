@@ -15,6 +15,6 @@ _print r
 // der eigentliche Gewinn — mehrere Statements in einem einzeiligen Block,
 // wo kein EOL hinkann (ein `{ }`-Slice stammt aus einer EOL-begrenzten Unit)
 blk = { i ++ ; print i ; i ++ }
-exec blk
-exec blk
+run blk
+run blk
 _print i

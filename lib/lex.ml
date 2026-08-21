@@ -1,33 +1,10 @@
-(* Tokenizer, Segmentierung, Pre-Scan (Unit-Grenzen, Top-Labels) — spec-interpreter1.md §3.
+(* Tokenizer and unit segmentation — see docs/architecture.md, "Lexer & pre-scan".
    Purely lexical: no grammar is consulted (konzept §1.3). The same [segment] function serves
    both the top-level source and macro bodies (§5, "eine Funktion, zwei Aufrufer"). *)
 
 open Types
 
 (* --- token classification (fixed, lexical) --------------------------------- *)
-
-(* Core-op arity for self-segmentation (§3.1). The meta heads (_macro/_pattern/_rule/
-   _ruleright/_word/_bind) are not here — a unit with such a head runs to end-of-line (or is a
-   balanced block). The loop ops are arity-2 like the branches they replaced; their second
-   operand is usually an inline `_macro … _end`, which [consume_arg] skips as a block. *)
-let core_arity = function
-  | "_store" -> Some 2
-  | "_del" -> Some 1
-  | "_add" | "_sub" | "_mul" | "_div" | "_mod"
-  | "_and" | "_or" | "_xor"
-  | "_whilenot0" | "_whileneg" -> Some 2
-  | "_exec" | "_print" | "_input" | "_len" -> Some 1
-  | "_nth" | "_append" | "_read" | "_write" -> Some 2
-  | "_setnth" -> Some 3
-  | "_typeof" -> Some 2
-  | _ -> None
-
-(* Operand keywords that grab exactly one following token as part of a single argument.
-   `_float`/`_int` are coercions, not units (ADR 0042): they only ever appear here. *)
-let is_operand_kw = function
-  | "_get" | "_bind" | "_bindkey" | "_bindmacro" | "_bindchar" | "_binddefer"
-  | "_word" | "_float" | "_int" -> true
-  | _ -> false
 
 (* Heads that open an _end-balanced block (§1.4). *)
 let is_block_opener = function "_macro" | "_pattern" -> true | _ -> false
@@ -107,9 +84,6 @@ let tokenize ?(src = "") (text : string) : tok array =
 
 (* --- unit extent (pure, index-based) ---------------------------------------- *)
 
-let word (toks : tok array) n j =
-  if j < n then match toks.(j).k with TWord w -> Some w | TNum _ | TNL -> None else None
-
 (* skip a balanced _macro/_pattern block starting at j (toks.(j) is the opener) → index past _end *)
 let skip_block (toks : tok array) n j =
   let bal = ref 0 in
@@ -125,13 +99,6 @@ let skip_block (toks : tok array) n j =
   done;
   if not !stop then raise (ParseError "unterminated _macro/_pattern block");
   !k
-
-(* consume one core-op argument starting at j → index past it *)
-let consume_arg toks n j =
-  match word toks n j with
-  | Some w when is_block_opener w -> skip_block toks n j
-  | Some w when is_operand_kw w -> j + 2 (* keyword + 1 token *)
-  | Some _ | None -> j + 1
 
 (* consume a unit that runs to end-of-line at balance 0 (§3.1), starting at j → exclusive end.
    TNL inside a block (balance > 0) is kept; the terminating balance-0 TNL is excluded.
@@ -184,13 +151,9 @@ let next_unit (c : cursor) : tok array option =
     let i = c.at in
     let j =
       match toks.(i).k with
-      | TWord w -> (
-          match core_arity w with
-          | Some a ->
-              let j = ref (i + 1) in
-              for _ = 1 to a do j := consume_arg toks n !j done;
-              !j
-          | None -> if is_block_opener w then skip_block toks n i else consume_to_eol toks n i)
+      (* No arity knowledge left here (ADR 0071): a unit boundary is purely lexical again —
+         a balanced `_macro`/`_pattern` block, or everything up to end of line. *)
+      | TWord w -> if is_block_opener w then skip_block toks n i else consume_to_eol toks n i
       (* number-headed unit (e.g. a bare `5` expression) → to end of line *)
       | TNum _ -> consume_to_eol toks n i
       | TNL -> raise (ParseError "internal: the separator skip above rules this out")

@@ -14,12 +14,12 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 (no port of any prior prototype — see `docs/decisions.md` 0002).
 
 - Language design & rationale: `docs/konzept.md` (v3 concept paper)
-- Interpreter implementation spec: `artefacts/interpreter-init/spec-interpreter1.md`
+- Interpreter structure & module contract: `docs/architecture.md`
 - Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), explained
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 165 unit tests + a 55-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 171 unit tests + a 59-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -37,9 +37,9 @@ simple one-branch-per-sprint workflow — see global CLAUDE.md.
 ### Code style
 
 - OCaml: exhaustive pattern matching (no wildcard `_` catch-alls on ADTs central to the
-  interpreter — the whole point of the ADT-heavy design in `artefacts/interpreter-init/spec-interpreter1.md`
-  is that missing element×role×type combinations become compile errors).
-- Module boundaries follow `artefacts/interpreter-init/spec-interpreter1.md` §12 exactly — don't merge or
+  interpreter — the whole point of the ADT-heavy design is that missing element×role×type
+  combinations become compile errors).
+- Module boundaries follow the **Module map** in `docs/architecture.md` exactly — don't merge or
   split modules ad hoc; if the boundary is wrong, that's a decision (`docs/decisions.md`),
   not a refactor.
 - Comments: short and precise; skip restating what the type/name already says.
@@ -64,19 +64,30 @@ Docs are split by **lifespan**: `docs/` is DURABLE (truth about the shipped syst
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
 | `artefacts/{sprint}/sprint-decisions.md` | ephemeral (frozen with the sprint) | agent · developer | append-only, one per sprint | the reasoning behind each decision `docs/decisions.md` indexes |
 | `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | specs and the rest of a sprint's run artifacts, bound to their sprint |
-| `artefacts/interpreter-init/` | ephemeral (frozen) | agent · developer | stacking | the phase before the sprint cycle: `spec-interpreter1.md` (the Interpreter #1 spec, referenced by architecture.md) and ADR 0001–0012 |
+| `artefacts/interpreter-init/` | ephemeral (frozen) | agent · developer | stacking | the phase before the sprint cycle: `spec-interpreter1.md` (the original Interpreter #1 sketch) and ADR 0001–0012. A **historical snapshot** — it describes modules that were never built (`cache.ml`) and names that are gone (`unit_parse`, `eval_build`); nothing durable may cite it |
 
 Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG.md` (no releases — the git history is the record), `ASSETS.md` and `docs/design/` (no frontend).
 
 ## Current sprint
 
-`pattern-slots` — the pattern becomes the complete declaration of a slot: its sort (ADR 0065,
-`_type` dissolves), its optionality (ADR 0066, `_opt` gated on its own FOLLOW) and its runtime
-observability (ADR 0067, `_typeof`). Frame, decisions and board:
-`artefacts/pattern-slots/sprint.md`. **Closed 2026-08-20** — all eight tickets done (T-011 · T-016 · T-010 · T-021 · T-022 ·
-T-024 · T-018 · T-009), their ticket files dissolved; T-014 went back to the backlog
-unstarted. The branch `pattern-slots` is ready to merge — merging is yours (global CLAUDE.md).
+`core-expressions` — es gibt nur noch Ausdrücke. Die Kategorie-Trennung `UCore`/`UMeta`/`UExpr`
+fällt: Kern-Ops und die Meta-Ebene werden Nuds im Pratt-Parser (ADR 0071, 0074), der implizite
+Write-Back aus konzept §1.4 fällt (ADR 0072/0078), und ein Makro liefert den Wert seiner letzten Unit
+(ADR 0073). Tragender Befund: `arg` ist ein Duplikat von `node` + `coerce` — Wert- und
+Target-Position fallen seit ADR 0065 von selbst aus dem Slot-Sort-Guard. Frame, Entscheidungen
+und Board: `artefacts/core-expressions/sprint.md`, sechs Tickets (T-025 · T-003 · T-027 ·
+T-026 · T-007 · T-028).
 
-Acceptance signal: `examples/brainfck.prs` runs — **met** since ADR 0069/T-024, loop line
-included, and pinned as a test. Everything not pulled stays on the board — `backlog/backlog.md`,
-16 tickets. Next: `open-sprint` moves this pointer.
+Abnahmesignal, erfüllt: `examples/brainfck.prs` läuft mit inline geschriebenen Regeln —
+`_rule 3 _pattern " + " _end { … }`, ohne die benannten Zwischenmakros — und gibt unverändert
+`4 2 3 4 6 8` aus.
+
+**Abgeschlossen 2026-08-21.** Alle sechs Tickets sind `done` und aufgelöst; das Board in
+`artefacts/core-expressions/sprint.md` ist eingefroren und hält sie als Record. Ergebnis:
+`build.ml` 342 → 143 Zeilen (der zweite, grammatikblinde Leser ist weg), die Prelude 275 → 181,
+171 Unit-Tests und 59 Corpus-Fälle grün. Der Interpreter als Ganzes blieb dabei gleich gross
+(2335 → 2318 Zeilen) — gespart wurde in der Sprache, nicht im Code. Performance-neutral
+(`artefacts/perf-bubblesort.md`).
+
+Der Vorgänger `pattern-slots` ist geschlossen und in `main` gemerged. Alles nicht Gezogene bleibt
+in `backlog/backlog.md` (15 Tickets).

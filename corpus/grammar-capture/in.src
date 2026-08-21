@@ -1,11 +1,11 @@
-PLUS_M = _macro _add ACC OP _end
+_store PLUS_M _macro _store RESULT _add ACC OP _end
 _rule 60 _pattern _bind ACC _word # _bind OP _end PLUS_M
-USER_M = _macro
+_store USER_M _macro
 3 # 4
-_print ACC
+_print RESULT
 _end
-TIMES_M = _macro _mul ACC OP _end
+_store TIMES_M _macro _store RESULT _mul ACC OP _end
 _rule 60 _pattern _bind ACC _word # _bind OP _end TIMES_M
 _exec USER_M
 5 # 6
-_print ACC
+_print RESULT

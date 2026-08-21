@@ -1,3 +1,7 @@
 §9: comparison matrix incl. float 1.5<2 and equality edges. trace 1,0,1,1,1,1,1,0.
 Last two (2>1 → true, 2<=1 → false) are the asymmetric GT/LE cases that regressed before the
 prelude's ACC-as-OP aliasing fix (GT_M/LE_M now rescue ACC into TEMP; see konzept §4.2 caveat).
+
+P2 (ADR 0072/0073): each result is captured explicitly via _store rather than read back off
+ACC afterward — the old ISZERO_M/ISNEG_M/NOT_M convention of ending on `ACC = RES` is gone, so
+ACC no longer reliably holds a comparison's result once the expression has finished evaluating.

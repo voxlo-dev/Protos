@@ -1,0 +1,8 @@
+// T-007 (ADR 0077): a pattern element is an expression, so a bare string literal can serve as a
+// pattern's head terminal — no `_word` needed. `"` is the prelude's own quote rule, used exactly
+// like any other value producer would be.
+_store FOO_M _macro _store RESULT " it worked " _end
+_rule 90 _pattern " foo " _end FOO_M
+
+foo
+print RESULT

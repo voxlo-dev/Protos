@@ -2,3 +2,6 @@
 `_add m 1` per iteration) purely to drive the loop condition before each check; `n` is the
 printed counter, decremented in lockstep. Loop runs exactly 6 times (m reaches 0, stopping
 before a 7th check), covering n = 5,4,3,2,1,0. trace 5,4,3,2,1,0,99.
+
+P2 (ADR 0072): calculators no longer write back, so every counter update is an explicit
+_store now -- without it m/n never move and the loop runs zero (m>=0) or forever (m<0).

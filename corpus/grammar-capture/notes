@@ -1,1 +1,4 @@
 §9: define macro USER_M using '#'=add, then redefine '#'=multiply, then activate USER_M -> it shows the OLD behaviour (capture-at-definition, §5.1). USER_M body 3#4=7 (add, captured); top-level 5#6=30 (multiply, current). trace 7,30.
+
+P2 (ADR 0072): _add/_mul no longer write back, so each result is captured explicitly via
+_store rather than read back off ACC afterward.

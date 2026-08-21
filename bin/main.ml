@@ -1,4 +1,4 @@
-(* CLI + corpus runner — spec-interpreter1.md §9, §12.
+(* CLI + corpus runner — see docs/architecture.md, "Oracle / corpus runner".
    Two modes:
      protos [flags] FILE        run one source, dump out.dict/out.trace (+out.parse) to stdout
      protos --corpus DIR [...]  run every case under DIR, diff against its expected files
@@ -226,7 +226,22 @@ let run_repl () =
         let now = !Eval.printed in
         let fresh = List.filteri (fun i _ -> i < List.length now - base) now |> List.rev in
         List.iter (fun v -> print_endline (Oracle.trace_line v)) fresh;
-        if not (Eval.is_nil result) then Printf.printf "=> %s\n" (Oracle.trace_line result)
+        (* Delta 6: every op yields now, so `_print` would otherwise echo twice — once as its
+           own output above, once here — and `_read`/`_store` would dump their whole value.
+           Presentation is the REPL's job (uniform yield is affordable because of this): skip
+           the echo when the result IS the value just printed (physical equality — `_print`
+           returns the very object it pushed onto `Eval.printed`), and cap a long value's line. *)
+        let just_printed =
+          List.length now > base && match now with v :: _ -> v == result | [] -> false
+        in
+        let max_len = 200 in
+        if (not (Eval.is_nil result)) && not just_printed then begin
+          let line = Oracle.trace_line result in
+          let shown =
+            if String.length line > max_len then String.sub line 0 max_len ^ " …" else line
+          in
+          Printf.printf "=> %s\n" shown
+        end
   in
   prompt ();
   (try

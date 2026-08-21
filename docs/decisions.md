@@ -17,9 +17,17 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0071. Every entry below predates the ticket board, so none
+     Next free number: 0079. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0078** `_read` behält sein Ziel (ADR 0061); `_setnth`/`_append` spalten auf Mutation-vs-Konstruktion an der Oberfläche, nicht an der Implementierung (T-028) · `accepted` 2026-08-21 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0077** Ein Pattern-Element ist ein Ausdruck (T-007) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0076** Die Bootstrap-Zuweisung `KEY = <meta-block>` fällt; `_store NAME _macro … _end` bindet vor `=` · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0075** Ein nebeneinandergestellter Operand ist ein Atom: eine Konstante (`tightest`) für Kern-Ops, `_pattern` und `_rule` (generalises 0069) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0074** Inline und benannt sind dasselbe: die Meta-Ebene ist die Ausdrucks-Ebene (generalises 0010) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0073** Ein Makro liefert den Wert seiner letzten Unit, ohne Nil-Sonderregel · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0072** Kein Kern-Op schreibt implizit zurück; ein Effekt wird geschrieben · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
+- **0071** Die Kategorie-Trennung fällt: ein Kern-Op ist ein Ausdruck (supersedes 0023) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0070** Rank is not a property of the language; the static guard judges only literals · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0069** A `_rep` element's precedence comes from its separator, not from the rule · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0068** The list grammar becomes strict; the comma is a mandatory separator, not optional sugar · `accepted` 2026-08-20 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
@@ -31,10 +39,10 @@
 - **0062** One led rule per token; the youngest wins and the rest are unreachable · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0061** A string read from a file remembers which file, for error messages only · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0060** 0056's predicted dispatch adjustment was unnecessary · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
-- **0059** `_word` is an operand keyword; core instructions stay unnestable · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
+- **0059** `_word` is an operand keyword; core instructions stay unnestable · `accepted`, superseded by 0071 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0058** ProScript is a program, not part of the interpreter · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0057** The source designation sits on the token, and paths resolve against cwd · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
-- **0056** A terminal is a string; the pattern element stays, and gains a nud · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
+- **0056** A terminal is a string; the pattern element stays, and gains a nud · `accepted`, superseded by 0077 for the claim that a pattern body never sees the grammar (the rest — `PTerm` survives, `_word` is its nud — stands) 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0055** The core instruction names are renamed in one pass · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0054** A source has an identity, and errors name it · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0053** Import is `_exec` on a string, driven live · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
@@ -48,8 +56,8 @@
 - **0045** A list literal is an expression with a value · `accepted` 2026-08-10 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0044** `_quote`: literal syntax is bootstrapped, no character is pre-assigned · `accepted` 2026-08-10 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0043** `tok` carries its source text, not an offset · `accepted` 2026-08-10 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
-- **0042** `_float`/`_int` are operand keywords, not opcodes · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
-- **0041** `_quote`: literal syntax is bootstrapped; no character is pre-assigned · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
+- **0042** `_float`/`_int` are operand keywords, not opcodes · `accepted`, superseded by 0071 (the semantics stand; they are opcodes now) 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
+- **0041** `_quote`: literal syntax is bootstrapped; no character is pre-assigned · `accepted`, superseded by 0077 for the claim that a pattern body never sees the grammar (the rest — `_quote` stays grammar-driven, not lexical — stands) 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0040** `_type` comes before sequence consumption · `accepted` 2026-08-08 · `superseded by 0065` · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0039** `string` is the char case of the sequence; zero string instructions · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0038** The sequence core is four opcodes; iteration and allocation are derived · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
@@ -61,13 +69,13 @@
 - **0032** The frame stack pays for itself as the `RunError` context; no pop on the error path · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0031** An inline macro's `cap` is its parse-time grammar, not its build-time grammar · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0030** The top-level unit cache is dead code and is removed · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0029** A core operand may be an inline `_macro … _end` (`AMacro`) · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
+- **0029** A core operand may be an inline `_macro … _end` (`AMacro`) · `accepted`, superseded by 0071 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0028** Removing forward jumps unlocks lazy segmentation (follow-up sprint) · `proposed` 2026-07-27 · open as [`T-001`](../backlog/T-001-runtime-block-delimiters.md)/[`T-002`](../backlog/T-002-eol-loses-privilege.md) · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0027** Non-local exit is dropped without replacement; `break` comes from the condition key · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0026** `if` stays derivable: no `_ifz`/`_ifnz` core instruction · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0025** Loop polarity is positive: `_whilenz` / `_whilelz` · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0024** The loop condition is a key, not a macro · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0023** Quirk 3 is only half-solved: core ops are units, expressions are not (supersedes 0012) · `proposed` 2026-07-26 · open as [`T-003`](../backlog/T-003-quirk3-core-ops-are-units.md) · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
+- **0023** Quirk 3 is only half-solved: core ops are units, expressions are not (supersedes 0012) · `superseded by 0071` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0022** List consumption and strings become their own sprint; the instruction set is not fixed · `superseded by 0036, 0038` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0021** Statements are a grammar rule, not an engine feature: infix `:` at prec 0, `=`/`#jmp` moved to 10 · `accepted` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)
 - **0020** `slotPrec`'s terminal-followed floor is `loosest` (−1), not 0; `{ … }` is an expression block · `accepted` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)

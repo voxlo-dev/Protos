@@ -6,3 +6,6 @@ Prüft zwei Dinge, die zusammen die Regel rechtfertigen:
 
 Pfade lösen gegen das aktuelle Arbeitsverzeichnis auf; der Korpus-Runner chdir't dafür ins
 Fallverzeichnis, deshalb liegt lib.prs hier daneben.
+
+P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
+captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).
