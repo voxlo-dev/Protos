@@ -1,17 +1,17 @@
 ACC : value = 112
-AND_M : macro#36 cap=v33
-BLOCK_M : macro#41 cap=v38
+AND_M : macro#35 cap=v33
+BLOCK_M : macro#40 cap=v38
 CMT : string = break
 FALSE_M : nil
-FOR_M : macro#42 cap=v39
+FOR_M : macro#41 cap=v39
+IFRES : value = 113
 IF_ELSE_M : macro#25 cap=v24
 ISNEG_M : macro#26 cap=v25
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-NOT_M : macro#28 cap=v26
 OP : value = 1
-OR_M : macro#37 cap=v33
+OR_M : macro#36 cap=v33
 RES : value = 1
 RUNELSE : value = 0
 RUNIF : value = 0
@@ -20,7 +20,7 @@ STMT : value = 0
 STMTREST : nil
 STR : string = until
 TEMP : value = 12
-TRUE_M : macro#52 cap=v41
+TRUE_M : macro#51 cap=v41
 T_BINDING : value = 4
 T_CHAR : value = 7
 T_FLOAT : value = 6
@@ -31,9 +31,9 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#43 cap=v40
+UNTIL_M : macro#42 cap=v40
 VAL : value = 113
-VAR : key = a
+VAR : key = IFRES
 WHILE_M : macro#24 cap=v23
 a : value = 113
 b : value = 0
