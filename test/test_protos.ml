@@ -1034,9 +1034,9 @@ let t_type_id_sequences () =
   Alcotest.(check int) "listof nil" 16 (Eval.type_id (memv "A"));
   Alcotest.(check int) "listof listof nil" 32 (Eval.type_id (memv "N"))
 
-let t_typeof_writes_dst_leaves_src () =
+let t_typeof_leaves_src_untouched () =
   Eval.reset (); Eval.preload_defaults ();
-  Eval.run_toplevel (Lex.tokenize "_store X 42\n_typeof T X\n");
+  Eval.run_toplevel (Lex.tokenize "_store X 42\n_store T _typeof X\n");
   Alcotest.(check string) "T holds the id (5, an int)" "value = 5" (Oracle.value_str (memv "T"));
   Alcotest.(check string) "X is untouched" "value = 42" (Oracle.value_str (memv "X"))
 
@@ -1046,10 +1046,20 @@ let t_typeof_on_bound_key_answers_key () =
     [ "_store NOOP_M _macro _end"
     ; "_rule 90 _pattern _word askey _bindkey K _end NOOP_M"
     ; "askey Z"
-    ; "_typeof T K"
+    ; "_store T _typeof K"
     ; "" ]));
   Alcotest.(check string) "one deref does not flatten a key into its value" "value = 1"
     (Oracle.value_str (memv "T"))
+
+let t_typeof_old_two_operand_form_is_error () =
+  expect_parse (fun () -> run_src "_store X 42\n_typeof T X\n")
+
+let t_typeof_bare_form_parses_and_evaluates () =
+  run_src "_store X 42\n_store T _typeof X\n";
+  Alcotest.(check string) "bare _typeof yields the id" "int:5" (val_str (memv "T"))
+
+let t_input_old_one_operand_form_is_error () =
+  expect_parse (fun () -> run_src "_store T 0\n_input T\n")
 
 (* `_collect _binddefer` is the new capability examples/brainfck.prs was written against: each
    _rep iteration must get its OWN deferred macro, not one shared body re-bound in place — so the
@@ -2114,10 +2124,16 @@ let eval_suite =
   ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
   ; Alcotest.test_case "type_id: leaf value forms" `Quick t_type_id_leaves
   ; Alcotest.test_case "type_id: sequences, incl. the recursive case" `Quick t_type_id_sequences
-  ; Alcotest.test_case "_typeof writes dst and leaves src untouched" `Quick
-      t_typeof_writes_dst_leaves_src
+  ; Alcotest.test_case "_typeof leaves its operand untouched" `Quick
+      t_typeof_leaves_src_untouched
   ; Alcotest.test_case "_typeof on a _bindkey slot answers key, not the pointee" `Quick
       t_typeof_on_bound_key_answers_key
+  ; Alcotest.test_case "_typeof's old 2-operand form is a ParseError" `Quick
+      t_typeof_old_two_operand_form_is_error
+  ; Alcotest.test_case "bare _typeof parses and evaluates" `Quick
+      t_typeof_bare_form_parses_and_evaluates
+  ; Alcotest.test_case "_input's old 1-operand form is a ParseError" `Quick
+      t_input_old_one_operand_form_is_error
   ; Alcotest.test_case "_collect not followed by a _bind* keyword is a BuildError" `Quick
       t_collect_without_bind_kw_is_build_error
   ; Alcotest.test_case "_collect _binddefer: each iteration binds a separately deferred macro" `Quick

@@ -482,19 +482,18 @@ and eval_core op args =
   | Len | Nth | Setnth | Append -> seq_op op args
   | Typeof -> (
       match args with
-      | [ t; v ] -> let r = Val (Int (type_id (value_of v))) in store (target_of t) r; r
-      | _ -> raise (RunError "_typeof needs a target and a value"))
+      | [ v ] -> Val (Int (type_id (value_of v)))
+      | _ -> raise (RunError "_typeof needs a value"))
   | Whilenz -> do_while num_is_nonzero args
   | Whilelz -> do_while num_is_neg args
   | Exec -> exec args
   | Print -> (match args with [ v ] -> printed := value_of v :: !printed; Nil | _ -> raise (RunError "_print takes one operand"))
   | Input -> (
       match args with
-      | [ t ] ->
+      | [] ->
           let line = try input_line stdin with End_of_file -> raise (RunError "_input: no input") in
-          let v = seq_of_string line in
-          store (target_of t) v; v
-      | _ -> raise (RunError "_input takes one operand"))
+          seq_of_string line
+      | _ -> raise (RunError "_input takes no operands"))
   | Read -> (
       match args with
       | [ t; p ] ->

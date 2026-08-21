@@ -542,7 +542,7 @@ Reine Zahlen-Aliase auf die `_typeof`-Id-Tabelle (konzept.md §2, ADR 0067) — 
 weil eine nackte `nil`/`key`/`macro` hier wie ein Sort-Wort läse, obwohl die Pattern-Sprache seit ADR 0065
 keine Sort-Wörter mehr kennt. `T_CHAR` ist reserviert (`T-020`; ein Zeichen ist heute ein int), `T_SEQ` ist der
 Stride für rekursive Sequenz-Ids (`16 + <Element-Id>`), `T_STRING`/`T_LIST` sind die häufigsten konkreten
-Fälle. `_typeof T x` vergleicht mit `_sub`, es gibt keine eigene `==` für Ids.
+Fälle. `_typeof x` vergleicht mit `_sub`, es gibt keine eigene `==` für Ids.
 
 ## Grenzen, ehrlich benannt
 

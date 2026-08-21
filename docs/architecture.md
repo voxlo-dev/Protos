@@ -184,7 +184,7 @@ other write so the name can never go stale.
 - **Status:** implemented
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
   instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
-  backs the `Typeof` opcode (`_typeof <dst> <any>`, ADR 0067): a leaf id 0–6 per value form, a
+  backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–6 per value form, a
   sequence recursively as `16 + <element-id>`.
 - **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
   `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing

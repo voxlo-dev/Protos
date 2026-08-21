@@ -101,7 +101,7 @@ _exec  <key>                        Makro: aktivieren (§5.3) · String: als Que
 
 IO
 _print <any>
-_input <key>                        eine Zeile stdin, als String
+_input                               eine Zeile stdin, als String
 _read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <key>
 _write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
 ```
@@ -206,7 +206,7 @@ nötig.
 
 Der Sort eines Slots wird **im Pattern gespellt**, über die Bind-Keyword (§3.3) — es gibt keine globale
 Deklaration mehr (ADR 0065, ersetzt das frühere `_type <key> <typ>`). Zur Laufzeit ist der Sort über
-`_typeof <dst> <any>` abfragbar: eine kleine int-Id pro Wertform, 0–6 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float,
+`_typeof <any>` abfragbar: eine kleine int-Id pro Wertform, 0–6 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float,
 `16 + <element-id>` rekursiv für Sequenzen (`string` = 23, `listof nil` = 16) — ADR 0067.
 
 ---

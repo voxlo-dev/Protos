@@ -1,31 +1,31 @@
 // _typeof id-Tabelle end-to-end durch ProScript (ADR 0067, T_* aus proscript.prs)
 N = 0
-_typeof N N
+N = _typeof N
 print N
 
 I = 42
-_typeof TI I
+TI = _typeof I
 print TI
 print I
 
 F = 3.5
-_typeof TF F
+TF = _typeof F
 print TF
 
-_typeof TK NIL_KEY
+TK = _typeof NIL_KEY
 print TK
 
 B = { ACC }
-_typeof TB B
+TB = _typeof B
 print TB
 
 SV = " Hallo "
-_typeof TS SV
+TS = _typeof SV
 print TS
 print SV
 
 L = [ 1 , 2 , 3 ]
-_typeof TL L
+TL = _typeof L
 print TL
 
 // 16 + t Struktur: ein String minus die Sequenz-Stride ist T_CHAR

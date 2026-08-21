@@ -51,10 +51,11 @@ let core_arity = function
   | "_add" | "_sub" | "_mul" | "_div" | "_mod"
   | "_and" | "_or" | "_xor"
   | "_whilenot0" | "_whileneg" -> Some 2
-  | "_exec" | "_print" | "_input" | "_len" -> Some 1
+  | "_exec" | "_print" | "_len" -> Some 1
   | "_nth" | "_append" | "_read" | "_write" -> Some 2
   | "_setnth" -> Some 3
-  | "_typeof" -> Some 2
+  | "_typeof" -> Some 1
+  | "_input" -> Some 0
   | "_get" | "_float" | "_int" -> Some 1
   | _ -> None
 
