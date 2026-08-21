@@ -44,3 +44,16 @@ commit to a function shape later. Decide the two together.
 
 Carried over from the old `docs/backlog.md` item 1 ("BACKLOG 1" in the ADRs and in
 `artefacts/`). ADR 0020 (limit iii), ADR 0028 (`proposed`), ADR 0026.
+
+## Update — 2026-08-21: ein Drittel ist abgetragen
+
+`T-003` lief in `core-expressions` und wurde als ADR 0071 entschieden: die Kategorie-Trennung
+fällt, Kern-Ops sind Nuds. Damit sind `core_arity` und `is_operand_kw` aus `lib/lex.ml`
+verschwunden — der *Why*-Absatz oben nennt `core_arity` noch als eine der hartcodierten Listen,
+und das stimmt nicht mehr. `Lex.next_unit` sagt es selbst: „No arity knowledge left here
+(ADR 0071)".
+
+Übrig sind genau drei Dinge: `is_block_opener`, `is_end_opener` und `consume_to_eol`. Die
+Mechanismus-Frage ist unverändert offen (alle drei Optionen stehen), und multi-line `{ … }`
+existiert weiter nicht — 0071 hat die Unit-Grenze nicht angefasst, nur die Arität aus ihr
+entfernt. Der Knoten ist seither `T-001` · `T-002`, mit `T-008` als letztem Schritt.

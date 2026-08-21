@@ -53,3 +53,26 @@ The pieces, smallest first, none of them requiring the others:
 
 Old `docs/backlog.md` item 15 ("BACKLOG 15"). ADR 0036–0038, ADR 0042, konzept §6.1.
 Related: `T-011`.
+
+## Update — 2026-08-21: nur noch drei Teile, und einer hat eine neue Grenze
+
+**Der vierte Teil ist erledigt.** „Non-destructive readers" lief in `core-expressions` als
+`T-027` unter ADR 0072: kein Kern-Op schreibt mehr implizit zurück, `_len` und `_nth` liefern
+nur noch ([eval.ml:255-263](../lib/eval.ml#L255-L263)). Der §6.1-Konflikt, den dieses Ticket als
+Kosten nannte, wurde damit auf Sprachebene aufgelöst statt hier abgewogen. `_setnth` behält sein
+Write-Back mit Absicht (ADR 0078).
+
+**Der Initialisierer ist aufgeschlossen.** Er hing an „`T-011`s `_collect <sort>`-Frage"; ADR 0065
+beantwortet sie — das Bind-Keyword *ist* die Sorte. Das fehlende Vokabular existiert.
+
+**`_append <seq> <seq>` hat eine neue Grenze zu respektieren.** ADR 0078 unterscheidet
+Oberflächen-Semantik: `_setnth` *mutiert* die genannte Liste, `_append` *konstruiert* eine neue.
+Eine Splice-Überladung muss in diese Unterscheidung passen, nicht bloss in `coerce`. Dazu kommt,
+dass rank ≥ 2 seit ADR 0065 real ist (ADR 0070, `corpus/sequence-nests-in-itself`) — der Einwand
+„eine Sequenz von Sequenzen wäre nie durch Anhängen baubar" betrifft jetzt eine vorhandene
+Fähigkeit, keine offene Option.
+
+**`_char`** ist unverändert offen und hätte inzwischen einen Ort: der Kern kennt `Cast`, bislang
+nur als `numcast` (`_int`/`_float`).
+
+Beim nächsten Ziehen entsprechend auf diese drei Teile re-scopen.
