@@ -78,15 +78,16 @@ Target-Position fallen seit ADR 0065 von selbst aus dem Slot-Sort-Guard. Frame, 
 und Board: `artefacts/core-expressions/sprint.md`, sechs Tickets (T-025 · T-003 · T-027 ·
 T-026 · T-007 · T-028).
 
-Abnahmesignal: `examples/brainfck.prs` läuft mit inline geschriebenen Regeln —
-`_rule 3 _pattern " + " _end { … }`, ohne die benannten Zwischenmakros. **Erwartet:** Prelude,
-alle Beispielprogramme, die Unit-Tests und fast der ganze Corpus werden neu geschrieben; pro
-Ticket blessen, nie gesammelt am Ende.
+Abnahmesignal, erfüllt: `examples/brainfck.prs` läuft mit inline geschriebenen Regeln —
+`_rule 3 _pattern " + " _end { … }`, ohne die benannten Zwischenmakros — und gibt unverändert
+`4 2 3 4 6 8` aus.
 
-Stand: `T-025` (ADR 0075), `T-003`, `T-026` (ADR 0076/0077) und `T-007` sind gebaut — ein
-Kern-Op ist ein Ausdrucksknoten, ein juxtaponierter Operand ist genau ein Nud-Atom, und die
-Meta-Ebene hat keinen eigenen Leser mehr: `_rule`/`_bind*`/`_pattern` samt Rumpf parsen wie jeder
-andere Ausdruck. Offen: `T-027` (Write-Back fällt) und `T-028` (Prelude-Rewrite).
+**Abgeschlossen 2026-08-21.** Alle sechs Tickets sind `done` und aufgelöst; das Board in
+`artefacts/core-expressions/sprint.md` ist eingefroren und hält sie als Record. Ergebnis:
+`build.ml` 342 → 143 Zeilen (der zweite, grammatikblinde Leser ist weg), die Prelude 275 → 181,
+171 Unit-Tests und 59 Corpus-Fälle grün. Der Interpreter als Ganzes blieb dabei gleich gross
+(2335 → 2318 Zeilen) — gespart wurde in der Sprache, nicht im Code. Performance-neutral
+(`artefacts/perf-bubblesort.md`).
 
 Der Vorgänger `pattern-slots` ist geschlossen und in `main` gemerged. Alles nicht Gezogene bleibt
-in `backlog/backlog.md` (14 Tickets).
+in `backlog/backlog.md` (15 Tickets).

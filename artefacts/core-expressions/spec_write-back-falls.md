@@ -1,6 +1,6 @@
 # Spec — The write-back falls, and the prelude follows
 
-Date: 2026-08-21 · Status: approved · Tickets: `T-027`, `T-028`
+Date: 2026-08-21 · Status: implemented · Tickets: `T-027`, `T-028`
 
 Feature spec for `dynamic-workflow` — the *Pflichtenheft*, written by `spec-design`.
 **A throwaway artifact:** its durable truth graduates at the docs step — semantics →
