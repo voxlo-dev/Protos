@@ -186,7 +186,8 @@ other write so the name can never go stale.
   instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
   backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–6 per value form, a
   sequence recursively as `16 + <element-id>`.
-- **Interface:** `eval_node`, `coerce`; frame result register carries the last non-nil value.
+- **Interface:** `eval_node`, `coerce`; a macro frame's result register carries the value of its
+  last unit unconditionally (ADR 0073), the top-level frame (frame 0) still the last non-nil one.
   `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
   invariant); in that second phase, several collect bindings sharing one `dst` concatenate in
   pattern order into a single sequence, coerced against the first-seen slot's element sort
@@ -213,14 +214,17 @@ other write so the name can never go stale.
 - **Purpose:** the one aggregate value type — an element-typed, persistent sequence, of which
   `string` is the `char` case (ADR 0036–0039).
 - **Interface:** `VSeq of ttag * seq` where `seq = { len; elems : value IntMap.t }` keyed
-  `0 … len-1`. Four core ops in `eval.ml` (`_len`/`_nth`/`_setnth`/`_append`) write into their
-  first operand and return, like arithmetic. The representation lives entirely behind them, so
-  swapping in an RRB trie later touches nothing else.
+  `0 … len-1`. Four core ops in `eval.ml` (`_len`/`_nth`/`_setnth`/`_append`) read or build over
+  it; only `_setnth` still writes into its first operand — `_len`/`_nth`/`_append` are calculators
+  that compute and return without touching an operand (ADR 0072/0078). The representation lives
+  entirely behind all four, so swapping in an RRB trie later touches nothing else.
 - **Depends on:** `types.ml` (the `IntMap` and the recursive `ttag`), `eval.ml` (`coerce`, for
   the per-element type check).
 - **Notes:** the element tag rides on the *value*, not the slot — otherwise an empty sequence
   would be typeless and `_print` could not tell a string from a list of numbers. `_setnth`/
-  `_append` return a new sequence; structure sharing makes value semantics cheap (ADR 0037).
+  `_append` both return a new sequence under the hood (structure sharing makes value semantics
+  cheap, ADR 0037) — but only `_setnth` writes it back into its named destination, since it
+  mutates the list it is given while `_append` constructs a longer one (ADR 0078).
   Only `oracle.ml` treats `TSeq TChar` specially, by decoding it to UTF-8.
 
 ### Oracle / corpus runner

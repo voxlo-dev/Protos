@@ -152,14 +152,31 @@ Statement-Trenner der Oberfläche trennt, wo kein Zeilenende hinkann.
 **Arithmetik hat keine Typdimension.** Die Ops promoten bei gemischt int/float. Float erzwingt der
 **Operand**: `_float` / `_int` sind unäre Ops wie `_get`, die einen Wert koerzieren statt eine Zelle zu
 schreiben. `_div _float a b`
-zwingt die Division ins Float; die Koerzierung ist rein, das Zurückschreiben macht wie immer die umgebende
-Operation. `_int` trunkiert Richtung Null.
+zwingt die Division ins Float; die Koerzierung ist rein — ob und wohin das Gesamtergebnis geschrieben wird,
+entscheidet allein die umgebende Operation: ein Rechner (siehe unten) gar nicht, ein Effekt-Op in sein eigenes
+Ziel. `_int` trunkiert Richtung Null.
 
-Alle wertliefernden Ops (Arithmetik wie Sequenz) schreiben ihr Ergebnis in den **ersten Operanden** zurück und
-liefern es. Operanden komponieren seit ADR 0071 (siehe oben) — mit einer Grenze, die der Write-Back zieht,
-solange es ihn gibt: ein geschachtelter Op darf in Wertposition stehen, nicht in der ersten,
-**Target**position, denn ein berechnetes Ergebnis benennt keine Zelle. `_add _mul N 3 2` ist ein RunError.
-Diese Grenze fällt mit dem Write-Back selbst.
+**Zwei Op-Klassen, seit ADR 0072/0078.** *Rechner* — `_add` `_sub` `_mul` `_div` `_mod` `_and` `_or` `_xor`
+`_len` `_nth` `_typeof` `_input` `_append` — schreiben nirgendwo zurück: sie berechnen und liefern, jeder
+Operand bleibt unangetastet (`_len s` lässt `s` eine Sequenz, zweimal `_len s` liefert zweimal dieselbe Zahl).
+*Effekt-Ops* — `_store` `_del` `_setnth` `_write` `_print` `_read` — behalten ihr benanntes Ziel und liefern
+zusätzlich einen Wert: `_store` den gespeicherten Wert, `_del`/`_setnth` den verdrängten **alten** Wert,
+`_read`/`_input` den gelesenen Text, `_write` den geschriebenen Inhalt, `_print` den gedruckten Wert. Kein
+Effekt-Op liefert mehr `nil`.
+
+Die Klassengrenze ist Oberflächen-, nicht Implementierungssemantik: `_setnth` und `_append` bauen unter
+ADR 0037 beide eine frische Sequenz (Structure Sharing, §2), `_setnth` gilt trotzdem als Effekt-Op, weil es
+die *benannte* Liste am Zielkey ersetzt — die Oberfläche sieht eine Mutation. `_append` konstruiert dagegen
+eine neue, längere Sequenz und schreibt sie nirgendwo hin; wer das Ergebnis behalten will, weist es explizit
+zu (`s = _append s v`). `_read` bleibt aus einem eigenen Grund ein Effekt-Op: sein Zielkey ist der Schlüssel,
+unter dem `Build.origin` sich merkt, aus welcher Datei der Text stammt (§6.5) — ohne benannten Zielort gäbe es
+nichts, worunter dieser Eintrag stehen könnte (ADR 0078).
+
+Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos frei (ADR 0071) — die Grenze,
+die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
+mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss weiterhin ein Key
+sein, kein berechnetes Ergebnis — `_store _add 1 2 v` ist weiterhin ein RunError, weil ein Ergebnis keine
+Zelle benennt.
 
 **`_get <key>`** — unärer Op, in jeder Operandenposition verwendbar. Er liefert **einen** Deref: den Key
 `mem[X]`. Der zweite Deref in Wertposition ist keine Eigenschaft von `_get`, sondern die der Bind-Koerzierung
@@ -454,12 +471,26 @@ Operanden `3, 4` → 12. ✓
 > als Operand in einer Expression auftauchen, die ihn bindet.** Muss ein Makro den alten Wert nutzen, rettet es
 > ihn erst in einen Hilfs-Key.
 
-### 4.3 Ergebnis-Semantik: letzter Nicht-nil-Wert, dynamisch
+### 4.3 Ergebnis-Semantik: der Wert der letzten Unit
 
-Das Substitut ist das Reduktionsergebnis des Rumpfs; Effekt-Instruktionen ergeben nil. Jeder Frame führt ein
-Result-Register, das jede Nicht-nil-Unit-Auswertung überschreibt; der Frame-Rückgabewert ist sein Endstand.
-Damit funktioniert die Semantik auch bei Rümpfen mit Branches — es wird nicht statisch das textuell letzte
-Element geraten, sondern zur Laufzeit der tatsächlich letzte Wert genommen.
+Das Substitut ist das Reduktionsergebnis des Rumpfs. Ein **Makro-Frame** — eine Aktivierung durch `_exec`/
+`run` oder als Regel-Reduktion (§4.2) — führt ein Result-Register, das **jede** Unit-Auswertung überschreibt,
+ohne Nil-Sonderfall (ADR 0073): die letzte Unit gewinnt, ob ihr Wert `nil` ist oder nicht. Das war nicht immer
+so — die Regel existierte ursprünglich als Schutz dafür, dass die reinen Effekt-Instruktionen (`_store`,
+`_del`, …) das Register nicht mit `nil` klobbern; seit sie selbst einen Wert liefern (§1.4, ADR 0072), greift
+dieser Schutz ins Leere und die Sonderregel fiel mit ihm. Konsequenz: jedes Makro braucht eine bewusst
+gewählte letzte Zeile, und ein Rumpf, dessen letzte Unit ein `_store` oder eine reine Effekt-Op ist, reicht
+deren Wert unverändert nach oben durch.
+
+Der **Top-Level-Frame** (Frame 0, §6.4) — die laufende Datei selbst, der REPL, und ein `_exec` auf einem
+String (§6.5), der denselben Mechanismus verschachtelt treibt — bleibt bei der älteren Regel: der letzte
+*nicht-nil*-Wert gewinnt. ADR 0073 galt der Frage, was eine Makro-*Aktivierung* liefert, nicht dem, was eine
+Top-Level-Unit-Folge zeigt, in der Kommentar- und Regel-installierende Zeilen (beide reduzieren zu `nil`) mit
+bedeutungstragenden gemischt vorkommen; ohne die alte Regel würde dort jede `/* … */`-Zeile das zuletzt
+sichtbare Ergebnis verdecken.
+
+Beide Varianten bleiben dynamisch: es wird nicht statisch das textuell letzte Element geraten, sondern zur
+Laufzeit der tatsächlich letzte (Makro-Frame) bzw. tatsächlich letzte nicht-nil (Top-Level) Wert genommen.
 
 ### 4.4 Bind-Koerzierung: lvalue/rvalue über den Slot-Typ
 

@@ -17,9 +17,10 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0078. Every entry below predates the ticket board, so none
+     Next free number: 0079. Every entry below predates the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0078** `_read` behält sein Ziel (ADR 0061); `_setnth`/`_append` spalten auf Mutation-vs-Konstruktion an der Oberfläche, nicht an der Implementierung (T-028) · `accepted` 2026-08-21 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0077** Ein Pattern-Element ist ein Ausdruck (T-007) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0076** Die Bootstrap-Zuweisung `KEY = <meta-block>` fällt; `_store NAME _macro … _end` bindet vor `=` · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0075** Ein nebeneinandergestellter Operand ist ein Atom: eine Konstante (`tightest`) für Kern-Ops, `_pattern` und `_rule` (generalises 0069) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)

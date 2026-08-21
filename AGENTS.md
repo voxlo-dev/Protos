@@ -19,7 +19,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 168 unit tests + a 59-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 171 unit tests + a 59-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -72,7 +72,7 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 `core-expressions` — es gibt nur noch Ausdrücke. Die Kategorie-Trennung `UCore`/`UMeta`/`UExpr`
 fällt: Kern-Ops und die Meta-Ebene werden Nuds im Pratt-Parser (ADR 0071, 0074), der implizite
-Write-Back aus konzept §6.1 fällt (ADR 0072), und ein Makro liefert den Wert seiner letzten Unit
+Write-Back aus konzept §1.4 fällt (ADR 0072/0078), und ein Makro liefert den Wert seiner letzten Unit
 (ADR 0073). Tragender Befund: `arg` ist ein Duplikat von `node` + `coerce` — Wert- und
 Target-Position fallen seit ADR 0065 von selbst aus dem Slot-Sort-Guard. Frame, Entscheidungen
 und Board: `artefacts/core-expressions/sprint.md`, sechs Tickets (T-025 · T-003 · T-027 ·

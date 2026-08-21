@@ -259,3 +259,52 @@ Verworfen: `pelem_of_value`-Fehler als `BuildError` statt `RunError` zu fassen. 
 eines bereits assemblierten Patterns ist `BuildError` (Auswertungszeit einer bekannten Struktur),
 ein Wert, der gar nicht als Element taugt, ist ein `RunError` — dieselbe Unterscheidung, die
 `coerce` an jeder anderen Operanden-Position schon trifft.
+
+## 0078 — `_read` behält sein Ziel; `_setnth`/`_append` spalten auf Oberflächen-Semantik
+
+- **Ticket:** `T-028`
+
+ADR 0072 klassifizierte die Kern-Ops in *Rechner* (kein Write-Back) und *Effekt-Ops* (Write-Back
+plus Wert) und liess zwei Fragen offen: warum `_read` bei seinem Zielort bleibt, obwohl es sonst
+wie ein Rechner aussieht, und wo genau die Grenze zwischen `_setnth` und `_append` verläuft, wenn
+beide unter ADR 0037 ohnehin eine neue `IntMap` bauen. P2 hat beide Antworten bereits im Code
+verdrahtet (`lib/eval.ml`); diese Entscheidung schreibt die Begründung fest, die der Code selbst
+nicht trägt.
+
+**`_read` ist kein Rechner, weil ADR 0061 seinen Zielkey braucht.** `Build.origin` merkt sich, aus
+welcher Datei ein Key seinen String bezogen hat, **eingetragen unter dem Zielkey** — `_exec` liest
+diese Tabelle, um einen importierten Stream nach seiner Datei statt nach dem Key zu benennen; das
+ist die gesamte Fehlermeldungs-Qualität für `import` (konzept.md §6.5). Ohne benannten Zielort gäbe
+es nichts, worunter dieser Eintrag stehen könnte. Die rein-funktionale Alternative — `_read` nimmt
+nur einen Pfad und liefert den Text, der Aufrufer speichert ihn selbst über `_store` — wurde
+verworfen: Zeile 1 jedes Programms läuft mit **leerer Grammatik** (`_read PRS _word
+examples/proscript.prs`), also vor jeder `_store`-Regel; die reine Form müsste `_store PRS _read
+_word …` heissen, was nicht nur länger ist, sondern die Origin-Information tatsächlich verliert,
+weil `store` beim Schreiben eines Keys jeden älteren `Build.origin`-Eintrag für ihn löscht — der
+`_read`-eigene Eintrag entstünde und würde im selben Atemzug durch den `_store` wieder ausradiert.
+`_read` bleibt deshalb Effekt-Op mit `<target> <path>`-Form, unverändert seit vor diesem Sprint.
+
+**`_setnth`/`_append` trennen an der Oberfläche, nicht an der Implementierung.** Beide bauen unter
+ADR 0037 (Wertsemantik, Structure Sharing) in jedem Fall eine frische `IntMap` — wer den Code liest,
+findet dort keinen Unterschied. Der Unterschied liegt eine Ebene höher: `_setnth` **mutiert** die
+Liste, die man ihm nennt — dieselbe Variable heisst danach dasselbe und hält den geänderten Inhalt,
+wie `a[i] = v` in jeder mutierbaren Sprache. `_append` **konstruiert** eine neue, längere Sequenz,
+ohne dass irgendeine benannte Variable sich dadurch ändert — wie `xs + [v]` in einer Sprache mit
+unveränderlichen Listen. Das ist die Unterscheidung, die zählt: eine Leserin von `_setnth`-Code
+erwartet, dass der genannte Name danach den neuen Zustand trägt; eine Leserin von `_append`-Code
+erwartet das nicht und weiss, dass sie das Ergebnis selbst binden muss (`s = _append s v`, sichtbar
+in `UNTIL_M`, `examples/proscript.prs`). Wer stattdessen den Code prüft und dort keinen
+Implementierungsunterschied findet, hat nicht die ADR widerlegt — die Grenze war nie dort gezogen.
+
+**Die uniforme „jeder Op liefert einen Wert"-Regel ist bezahlbar, weil Echo-Unterdrückung Aufgabe
+des REPL ist, nicht der Op-Klassifikation.** Delta 4 (ADR 0072) lässt `_print`/`_write`/`_store`
+ihren Inhalt liefern statt `Nil` — ohne Gegenmassnahme würde ein REPL `print 1` doppelt zeigen
+(einmal als Druck, einmal als `=>`-Echo) und ein `_read` der Prelude die Konsole mit dem ganzen
+Dateiinhalt fluten. Die verworfene Alternative: `_print`/`_write` liefern weiterhin `Nil`, exklusiv
+unter den Effekt-Ops. Das war ein echter Designfork und keine Kleinigkeit — es hätte die
+Konsolen-Störung behoben, aber genau die Ausnahmeklasse wieder eingeführt, die ADR 0073 gerade
+abgeschafft hatte (das Result-Register kennt keinen Nil-Sonderfall mehr, damit ein Makro nicht
+wieder raten muss, welche seiner Ops „zählen"). Entschieden: kein Op ist ausgenommen; `show` im
+REPL (`bin/main.ml`) unterdrückt das `=>`-Echo, wenn das Ergebnis exakt (per Objektidentität) der
+Wert ist, den `_print` gerade auf `Eval.printed` gelegt hat, und kappt eine lange `=>`-Zeile. Die
+Sprache kennt dafür keinen Sonderfall — Darstellung ist Sache des REPL, nicht der Op-Klasse.
