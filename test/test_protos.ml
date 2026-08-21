@@ -963,7 +963,7 @@ let countdown_whilenz =
     [ "_store N 3"
     ; "_store COUNT_M _macro"
     ; "    _whilenot0 N _macro"
-    ; "        _sub N 1"
+    ; "        _store N _sub N 1" (* calculators no longer write back (ADR 0072); store explicitly *)
     ; "        _print N"
     ; "        _exec COUNT_M"
     ; "    _end"
@@ -1118,7 +1118,8 @@ let run_str extra =
 
 (* Nothing about it is a special case — only the OUTPUT differs. *)
 let t_string_is_a_sequence () =
-  run_str "cs[ 72 105 ]\n_store S CS\n_store N S\n_len N\n_store C S\n_nth C 0\n_store T S\n_append T 33\n";
+  run_str "cs[ 72 105 ]\n_store S CS\n_store N S\n_store N _len N\n_store C S\n_store C _nth C 0\n\
+           _store T S\n_store T _append T 33\n";
   Alcotest.(check string) "_print/dump decodes to text" "string = Hi" (Oracle.value_str (memv "S"));
   Alcotest.(check string) "_len counts characters" "int:2" (val_str (memv "N"));
   Alcotest.(check string) "_nth yields a codepoint, not a character" "int:72" (val_str (memv "C"));
@@ -1141,18 +1142,18 @@ let t_string_non_ascii () =
 
 (* --- numeric coercion in operand position (ADR 0035/0042) ------------------ *)
 
-(* `_div _float A 2` must land in A exactly as the removed `_divf A 2` did: the cast is
-   transparent for the store target, it only changes how the operand READS. *)
+(* `_div _float A 2` reads A as a float; the cast changes only how the operand READS. Since
+   calculators no longer write back (ADR 0072), the result needs an explicit _store. *)
 let t_cast_float () =
-  run_src (String.concat "\n" [ "_store A 7"; "_div _float A 2"; "" ]);
-  Alcotest.(check string) "_float forces float division, in place" "flt:3.5" (val_str (memv "A"));
-  run_src (String.concat "\n" [ "_store B 7"; "_div B 2"; "" ]);
+  run_src (String.concat "\n" [ "_store A 7"; "_store A _div _float A 2"; "" ]);
+  Alcotest.(check string) "_float forces float division" "flt:3.5" (val_str (memv "A"));
+  run_src (String.concat "\n" [ "_store B 7"; "_store B _div B 2"; "" ]);
   Alcotest.(check string) "without it, int division is unchanged" "int:3" (val_str (memv "B"))
 
 let t_cast_int_truncates_toward_zero () =
   run_src (String.concat "\n"
-    [ "_store P 0"; "_add P 35"; "_div _float P 10"; "_store PI _int P"
-    ; "_store N 0"; "_sub N 35"; "_div _float N 10"; "_store NI _int N"; "" ]);
+    [ "_store P 0"; "_store P _add P 35"; "_store P _div _float P 10"; "_store PI _int P"
+    ; "_store N 0"; "_store N _sub N 35"; "_store N _div _float N 10"; "_store NI _int N"; "" ]);
   Alcotest.(check string) "3.5 ⇒ 3" "int:3" (val_str (memv "PI"));
   Alcotest.(check string) "-3.5 ⇒ -3, not -4" "int:-3" (val_str (memv "NI"));
   Alcotest.(check string) "the cast does not write the operand back" "flt:-3.5" (val_str (memv "N"))
@@ -1197,15 +1198,15 @@ let text_of = function
   | VSeq (TChar, s) -> Types.string_of_seq s
   | _ -> Alcotest.fail "expected a string (TSeq TChar)"
 
-(* Round-trip, including a multibyte character, plus the result-value asymmetry (behaviour
-   delta 1/2): _write yields Nil, _read yields the string it just read. *)
+(* Round-trip, including a multibyte character: both effect ops yield a value now (ADR 0072/0078,
+   behaviour delta 4) — _write yields the content it wrote, _read yields the string it just read. *)
 let t_file_roundtrip () =
   with_tmp_path (fun path ->
       Eval.reset (); Eval.preload_defaults ();
       Eval.store "PATH" (seq_of_string path);
       Eval.store "CONTENT" (seq_of_string "café \xce\xbb"); (* é and λ: multibyte both times *)
       let wv = Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n") in
-      Alcotest.(check string) "_write yields Nil" "nil" (val_str wv);
+      Alcotest.(check string) "_write yields the content written" "café \xce\xbb" (text_of wv);
       let rv = Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n") in
       Alcotest.(check string) "_read yields the read string" "café \xce\xbb" (text_of rv);
       Alcotest.(check string) "and stores it in the target key" "café \xce\xbb" (text_of (memv "RESULT")))
@@ -1275,12 +1276,13 @@ let t_whilenz_zero_iterations () =
   Alcotest.(check string) "condition already false ⇒ body never runs"
     "int:0" (val_str (memv "HITS"))
 
+(* Calculators no longer write back (ADR 0072): every counter update needs an explicit _store. *)
 let t_whilenz_n_iterations () =
   run_src (String.concat "\n"
     [ "_store K 4"; "_store COUNT 0"
     ; "_whilenot0 K _macro"
-    ; "    _add COUNT 1"
-    ; "    _sub K 1"
+    ; "    _store COUNT _add COUNT 1"
+    ; "    _store K _sub K 1"
     ; "_end"; "" ]);
   Alcotest.(check string) "condition checked before every iteration, incl. the last (K=1)"
     "int:4" (val_str (memv "COUNT"))
@@ -1289,7 +1291,7 @@ let t_whilenz_break () =
   run_src (String.concat "\n"
     [ "_store K 5"; "_store COUNT 0"
     ; "_whilenot0 K _macro"
-    ; "    _add COUNT 1"
+    ; "    _store COUNT _add COUNT 1"
     ; "    K = 0"       (* break: writing the condition key stops the loop *)
     ; "_end"; "" ]);
   Alcotest.(check string) "writing the condition key inside the body ends the loop after that iteration"
@@ -1299,12 +1301,12 @@ let t_nested_loops_independent () =
   run_src (String.concat "\n"
     [ "_store OUTER 3"; "_store OUTER_HITS 0"
     ; "_whilenot0 OUTER _macro"
-    ; "    _add OUTER_HITS 1"
+    ; "    _store OUTER_HITS _add OUTER_HITS 1"
     ; "    _store INNER 2"
     ; "    _whilenot0 INNER _macro"
-    ; "        _sub INNER 1"
+    ; "        _store INNER _sub INNER 1"
     ; "    _end"
-    ; "    _sub OUTER 1"
+    ; "    _store OUTER _sub OUTER 1"
     ; "_end"; "" ]);
   Alcotest.(check string) "the inner loop's own termination does not end the outer loop"
     "int:3" (val_str (memv "OUTER_HITS"))
@@ -1315,11 +1317,11 @@ let t_whilelz_boundaries () =
     ; "_whileneg ZP _macro _store ZHITS 1 _end"
     ; "_store PP 5"; "_store PHITS 0"
     ; "_whileneg PP _macro _store PHITS 1 _end"
-    ; "_store NP 0"; "_sub NP 3"; "_store NHITS 0"
+    ; "_store NP 0"; "_store NP _sub NP 3"; "_store NHITS 0"
       (* two core ops need two units since B4 — a unit boundary knows no arities any more *)
     ; "_whileneg NP _macro
-_add NP 1
-_add NHITS 1
+_store NP _add NP 1
+_store NHITS _add NHITS 1
 _end"; "" ]);
   Alcotest.(check string) "k = 0 does not trigger _whileneg" "int:0" (val_str (memv "ZHITS"));
   Alcotest.(check string) "k > 0 does not trigger _whileneg" "int:0" (val_str (memv "PHITS"));
@@ -1350,7 +1352,7 @@ let t_drive_persistence () =
   Eval.preload_defaults ();
   let run s = Eval.drive_frame0 (Lex.tokenize s) in
   ignore (run "_store x 10");
-  let r = run "_add x 5" in
+  let r = run "_store x _add x 5" in
   Alcotest.(check string) "dict persists across batches" "int:15" (val_str (memv "x"));
   Alcotest.(check string) "drive_frame0 returns the result register" "int:15" (val_str r)
 
@@ -1516,18 +1518,20 @@ let t_follow_gate_enclosed_present () =
 (* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
 let run_seq extra = run_rep ("[ 10 20 30 ]\n_store S E\n" ^ extra)
 
+(* _len/_nth are calculators now (ADR 0072): they yield, they don't write back — explicit _store. *)
 let t_seq_read () =
-  run_seq "_store A S\n_nth A 1\n_store N S\n_len N\n";
+  run_seq "_store A S\n_store A _nth A 1\n_store N S\n_store N _len N\n";
   Alcotest.(check string) "_nth reads through the first operand" "int:20" (val_str (memv "A"));
   Alcotest.(check string) "_len measures" "int:3" (val_str (memv "N"))
 
 let t_seq_len_of_scalar () =
-  run_seq "_store K 7\n_len K\n";
+  run_seq "_store K 7\n_store K _len K\n";
   Alcotest.(check string) "a scalar has length 1, it is not an error" "int:1" (val_str (memv "K"))
 
-(* The property a pointer representation would break: the source binding must not move. *)
+(* The property a pointer representation would break: the source binding must not move.
+   _setnth keeps its write-back (it mutates); _append is a calculator now, so it needs _store. *)
 let t_seq_value_semantics () =
-  run_seq "_store B S\n_setnth B 0 99\n_store C S\n_append C 40\n";
+  run_seq "_store B S\n_setnth B 0 99\n_store C S\n_store C _append C 40\n";
   Alcotest.(check string) "_setnth produced a new sequence" "seq(nil) = [ 99 20 30 ]"
     (Oracle.value_str (memv "B"));
   Alcotest.(check string) "_append produced a new sequence" "seq(nil) = [ 10 20 30 40 ]"
@@ -1784,7 +1788,8 @@ let exec_str src =
   Eval.run_toplevel (Lex.tokenize "_exec SRC\n")
 
 let hash_rule =
-  [ "_store HASH_M _macro _add LACC LOP _end"
+  (* _add no longer writes back (ADR 0072): store explicitly so LACC still holds the running sum *)
+  [ "_store HASH_M _macro _store LACC _add LACC LOP _end"
   ; "_rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M" ]
 
 (* The core of ADR 0053: a rule installed by an earlier unit of the driven string is already live
@@ -2016,7 +2021,7 @@ let t_proscript_brainfck () =
    capability of the language, not an accident of the hotfix. *)
 let t_rule_result_can_be_a_key () =
   run_proscript "_store K _macro NIL_KEY _end
-exec K = 7
+run K = 7
 ";
   Alcotest.(check string) "the rule expression assigned through to its key" "int:7"
     (val_str (memv "NIL"))

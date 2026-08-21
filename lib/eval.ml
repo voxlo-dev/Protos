@@ -246,43 +246,41 @@ and target_of = function
   | NRule _ -> raise (RunError "a store target cannot be a rule expression")
   | NBuild _ -> raise (RunError "a store target cannot be an inline macro")
 
-(* All four write their result into the first operand's target and return it, exactly like
-   arithmetic (§6.1) — `_nth ACC OP` is the same ACC/OP idiom the prelude's operator macros use.
-   Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq, so any other key holding the
-   old one is untouched; the persistent map makes that free. *)
+(* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
+   `_setnth` is the one effect op here — it mutates the named list and yields the OLD element it
+   displaced (delta 3/4). Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq either
+   way, so any other key holding the old one is untouched; the persistent map makes that free. *)
 and seq_op op args =
-  let result a v = store (target_of a) v; v in
   match op, args with
   | Len, [ a ] ->
       (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
       let n = match value_of a with VSeq (_, s) -> s.len | _ -> 1 in
-      result a (Val (Int n))
+      Val (Int n)
   | Nth, [ a; b ] ->
       let _, s = as_seq (value_of a) in
       let i = as_index (value_of b) in
       in_range s i;
-      result a (IntMap.find i s.elems)
+      IntMap.find i s.elems
   | Setnth, [ a; b; c ] ->
       let et, s = as_seq (value_of a) in
       let i = as_index (value_of b) in
       in_range s i;
-      result a (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }))
+      let old = IntMap.find i s.elems in
+      store (target_of a) (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
+      old
   | Append, [ a; b ] ->
       let et, s = as_seq (value_of a) in
-      result a (VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems }))
+      VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Pattern | Opt | Rep | Quote), _ ->
       raise (RunError "not a sequence opcode")
 
-(* arithmetic writes its result in place into the first operand's target and returns it (§6.1). *)
+(* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
 and arith op args =
   match args with
-  | [ a; b ] ->
-      let r = apply_arith op (as_num (value_of a)) (as_num (value_of b)) in
-      store (target_of a) (Val r);
-      Val r
+  | [ a; b ] -> Val (apply_arith op (as_num (value_of a)) (as_num (value_of b)))
   | _ -> raise (RunError "an arithmetic op takes exactly two operands")
 
 and activate_value = function
@@ -304,11 +302,11 @@ and activate macro =
   Frame.pop ();
   f.result
 
-(* A body is a plain sequence (decisions 0024–0027): run it straight through. *)
+(* A body is a plain sequence (decisions 0024–0027): run it straight through. The last unit's
+   value wins unconditionally (ADR 0073) — no nil special case, so every macro needs a deliberate
+   last line now that effect ops yield a value instead of Nil. *)
 and run f =
-  Array.iter
-    (fun u -> let v = eval_unit u in if not (is_nil v) then f.result <- v)
-    f.body.units
+  Array.iter (fun u -> f.result <- eval_unit u) f.body.units
 
 (* Every unit is a node now (T-026: the Pratt parser is the only reader). The bare-atom rule
    survives unchanged — a unit that is nothing but a key derefs as an rvalue (§6.1) — spelled out
@@ -476,8 +474,14 @@ and eval_rule ~right args =
 
 and eval_core op args =
   match op with
-  | Store -> (match args with [ t; v ] -> store (target_of t) (value_of v); Nil | _ -> raise (RunError "_store needs a target and a value"))
-  | Delete -> (match args with [ t ] -> let k = target_of t in Hashtbl.remove mem k; Hashtbl.remove Build.origin k; Nil | _ -> raise (RunError "_del needs a target"))
+  | Store -> (match args with [ t; v ] -> let vv = value_of v in store (target_of t) vv; vv | _ -> raise (RunError "_store needs a target and a value"))
+  | Delete -> (
+      match args with
+      | [ t ] ->
+          let k = target_of t in
+          let old = try Hashtbl.find mem k with Not_found -> Nil in
+          Hashtbl.remove mem k; Hashtbl.remove Build.origin k; old
+      | _ -> raise (RunError "_del needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith op args
   | Len | Nth | Setnth | Append -> seq_op op args
   | Typeof -> (
@@ -487,7 +491,13 @@ and eval_core op args =
   | Whilenz -> do_while num_is_nonzero args
   | Whilelz -> do_while num_is_neg args
   | Exec -> exec args
-  | Print -> (match args with [ v ] -> printed := value_of v :: !printed; Nil | _ -> raise (RunError "_print takes one operand"))
+  | Print -> (
+      match args with
+      | [ v ] ->
+          let vv = value_of v in
+          printed := vv :: !printed;
+          vv
+      | _ -> raise (RunError "_print takes one operand"))
   | Input -> (
       match args with
       | [] ->
@@ -509,8 +519,9 @@ and eval_core op args =
   | Write -> (
       match args with
       | [ v; p ] ->
-          let content = as_text (value_of v) and path = as_text (value_of p) in
-          write_file path content; Nil
+          let vv = value_of v in
+          let content = as_text vv and path = as_text (value_of p) in
+          write_file path content; vv
       | _ -> raise (RunError "_write needs a value and a path"))
   (* `_get X` yields the KEY held in X — one indirection, not two. The second one is [coerce]'s
      job and happens only in value position, which is exactly what makes [arg_value]/[arg_target]

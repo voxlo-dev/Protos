@@ -7,17 +7,17 @@ chars[ 72 97 108 108 111 ]
 _store S CHARS
 _print S
 
-// dieselben vier Ops wie auf jeder anderen Sequenz
+// dieselben vier Ops wie auf jeder anderen Sequenz; nur _setnth schreibt noch zurueck (ADR 0072)
 _store N S
-_len N
+_store N _len N
 _print N
 
 _store C S
-_nth C 0
+_store C _nth C 0
 _print C
 
 _store T S
-_append T 33
+_store T _append T 33
 _print T
 _print S
 
@@ -34,5 +34,5 @@ _print L
 chars[ ]
 _store E CHARS
 _print E
-_len E
+_store E _len E
 _print E

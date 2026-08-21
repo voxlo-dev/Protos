@@ -3,14 +3,15 @@ position. ADR 0071 overturned it: a core op is a nud, and a nud is entered regar
 `min_prec`, so nesting costs nothing and needs no recursive arity count in the segmenter —
 the objection that decision rested on is gone together with the arity table itself.
 
-What the case also pins is the boundary the write-back still draws while it lives: a nested op
-may stand in VALUE position (`_add M _mul K 3`), but not in the first, TARGET position — an
-`_add _mul N 3 2` is a RunError, because there is no cell for the result to land in. That
-restriction goes with the write-back itself (T-027), not with this ticket.
+P2 (ADR 0072, T-027): the write-back the case used to pin against is gone too — a calculator
+(`_add`/`_mul`/`_len`/…) yields its result and changes nothing else, so nesting one in VALUE
+position is now the ONLY way a nested op's result is used; the target-position restriction the
+old notes described no longer applies (there is no write-back left to restrict).
 
-`_add N 1` leaves 2 in N as well as yielding it, so `_print N` and `_print K` both say 2.
-`_len S` reports 4 — and, being a reader with a write-back, replaces S by its own length
-(T-015's complaint, deliberately still visible here). `_mul K 3` folds K to 6 and `_add M`
-lands 16 in M.
+`_add N 1` leaves N untouched and yields 2 into K, so `_print N` says 1 and `_print K` says 2 —
+this is T-015's fix landing for free: `_len S` also leaves S intact and reports 4 (it used to
+replace S with its own length, T-015's original complaint). The last step composes two nested
+calculators (`_mul K 3` folds to 6, `_add M 6` folds to 16) and stores the result explicitly,
+since neither op writes back any more.
 
-Trace: 2 2 4 16
+Trace: 1 2 4 16

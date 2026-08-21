@@ -7,3 +7,6 @@ ONE rule, applied to itself — that is the point, and it is what separates this
 `t_nested_sequence` in the unit suite, where two rules declare rank 1 and rank 2 explicitly.
 Pins the length (3, not 4 — the inner sequence is one element), reading the element back out,
 and three levels of nesting to show that nothing about the depth is special.
+
+P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
+captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).

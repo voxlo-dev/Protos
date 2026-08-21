@@ -2,3 +2,6 @@ migrated projekt/corpus/bool-seal, renamed from expr-label-isolation: the case's
 point was that frame-local label tables kept two '<' branches from colliding — that label
 machinery is gone (ADR 0024-0027), so the case is renamed to what it actually exercises now:
 nested boolean short-circuit evaluation within one expression. (1<2)=1, (3<0)=0, 1 and 0 -> 0.
+
+P2 (ADR 0072/0073): the result is captured explicitly via _store rather than read back off
+ACC, which no longer reliably holds a comparison/logic result once the expression finishes.

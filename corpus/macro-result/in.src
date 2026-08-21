@@ -1,7 +1,7 @@
 // Ergebnis eines Makros in eine Variable heben (Bugfix: vorher unmoeglich).
 inc = _macro i ++ _end        // post-inc: gibt altes i zurueck, i += 1
 i = 0
-x = exec inc                  // x = 0 (altes i), i -> 1
-y = exec inc                  // y = 1, i -> 2
-z = exec inc + 100            // (exec inc = 2) + 100 = 102, i -> 3
-// exec bindet als Primaerausdruck (prec 95): exec inc + 100 == (exec inc) + 100
+x = run inc                  // x = 0 (altes i), i -> 1
+y = run inc                  // y = 1, i -> 2
+z = run inc + 100            // (run inc = 2) + 100 = 102, i -> 3
+// run bindet als Primaerausdruck (prec 95): run inc + 100 == (run inc) + 100

@@ -5,7 +5,7 @@
 // terminal as if it were another statement's value, then the enclosing rule's own terminal match
 // fails. Both bracket forms, each ending SEQ_M with a trailing `;`.
 C = { y = 1 ; y = 2 ; }
-exec C
+run C
 _print y
 
 D = ( z = 1 ; z = 2 ; )

@@ -1,1 +1,3 @@
 migrated projekt/corpus/neg-prec. Prefix - (prec 80) binds over * (61): (-2)*3=-6.
+
+P2 (ADR 0072): the result is captured explicitly via _store rather than read back off ACC.

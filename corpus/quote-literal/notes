@@ -13,3 +13,6 @@ Kein `+prelude`: die Prelude bringt (noch) keine `_quote`-Regel mit — das ist 
 installiert seine eigene.
 
 trace: Hallo, 5, 72, Hallo!, Hallo, lambda, 1, 955.
+
+P2 (ADR 0072): calculators no longer write back, so _len/_nth/_append results above are
+captured explicitly via _store.

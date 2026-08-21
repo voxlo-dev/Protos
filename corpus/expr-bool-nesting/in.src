@@ -1,2 +1,2 @@
-1 < 2 and 3 < 0
-_print ACC
+_store R ( 1 < 2 and 3 < 0 )
+_print R

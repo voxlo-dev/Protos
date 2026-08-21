@@ -18,3 +18,6 @@ Laenge jeweils mit im Trace: nur sie unterscheidet `"a  b"` von `"a b"` im Klart
 Kein `+prelude` — die `_quote`-Regel kommt aus dem Fall selbst (Prelude erst in Paket 3).
 
 trace: a  b, 4, " a ", 3, "", 0, 1.50, 4.
+
+P2 (ADR 0072): calculators no longer write back, so _len/_nth/_append results above are
+captured explicitly via _store.

@@ -4,3 +4,6 @@ at parse time) and reactivated 4 times via `_exec`/frame push-pop. `STEP` is its
 `_macro` assigned inside that same body — parsed once, so it carries one stable macro identity
 across all 4 iterations even though the `STEP = _macro …` unit textually re-executes each time.
 `M` runs -4..-1 to drive the loop (4 iterations); `N` supplies the addend. Sum 3+2+1+0=6.
+
+P2 (ADR 0072): calculators no longer write back, so SUM/N/M updates are explicit _store
+now -- STEP's `_add SUM N` only yields the sum, it does not land in SUM by itself.

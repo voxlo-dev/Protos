@@ -9,10 +9,10 @@ _rule 90 _pattern _word [ _opt _collect _bind L _end _rep _word , _collect _bind
 [ 1 , [ 2 , 3 ] , 4 ]
 _print OUT
 _store N OUT
-_len N
+_store N _len N
 _print N
 _store E OUT
-_nth E 1
+_store E _nth E 1
 _print E
 // three levels deep, to show nothing is special about two
 [ [ [ 5 ] ] ]

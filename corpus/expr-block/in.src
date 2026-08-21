@@ -2,14 +2,14 @@
 // mehrfach ausfuehrbar, und dank des loosest floor nimmt es auch Zuweisungen auf.
 a = 0
 x = { a ++ }
-r1 = exec x            // post-inc liefert den ALTEN Wert -> 0
+r1 = run x            // post-inc liefert den ALTEN Wert -> 0
 _print r1
-r2 = exec x            // -> 1
+r2 = run x            // -> 1
 _print r2
 _print a               // zweimal erhoeht -> 2
 
 y = { a = 1 + 1 }      // prec-0 `=` faellt in den terminal-gefolgten Slot (ADR 0020)
-r3 = exec y
+r3 = run y
 _print r3
 _print a
 

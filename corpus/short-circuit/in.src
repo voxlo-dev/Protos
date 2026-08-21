@@ -3,13 +3,13 @@
 z = 0
 BUMP = _macro z ++ _end
 
-a = false and exec BUMP     // kurzgeschlossen -> z unveraendert
+a = false and run BUMP     // kurzgeschlossen -> z unveraendert
 _print z
-c = true  and exec BUMP     // ausgewertet    -> z 0->1
+c = true  and run BUMP     // ausgewertet    -> z 0->1
 _print z
-e = true  or  exec BUMP     // kurzgeschlossen -> z unveraendert
+e = true  or  run BUMP     // kurzgeschlossen -> z unveraendert
 _print z
-g = false or  exec BUMP     // ausgewertet    -> z 1->2
+g = false or  run BUMP     // ausgewertet    -> z 1->2
 _print z
 
 // Praezedenz bleibt korrekt, obwohl der Operand aufgeschoben ist

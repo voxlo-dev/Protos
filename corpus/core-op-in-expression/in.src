@@ -5,7 +5,7 @@ i = i - 1 ; _print i
 
 // inside a `{ }` block, which is a single EOL-bounded slice: no newline can go here
 blk = { i = i - 1 ; _print i ; _print _add i 10 }
-exec blk
+run blk
 
 // as an operand of a surface rule
 _store S " abcde "

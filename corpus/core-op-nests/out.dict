@@ -1,6 +1,6 @@
-K : value = 6
+K : value = 2
 M : value = 16
-N : value = 2
+N : value = 1
 NIL : nil
 NIL_KEY : key = NIL
-S : value = 4
+S : string = abcd

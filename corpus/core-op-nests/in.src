@@ -7,8 +7,8 @@ _print N
 _print K
 _store S _word abcd
 _print _len S
-// nesting in the VALUE position of a writing op; the first operand still has to name a cell,
-// because the write-back is still in force here (T-027 takes it, not T-003)
+// nesting in the VALUE position of a calculator (T-027: no write-back any more, ADR 0072) —
+// the result is captured explicitly, M itself is left untouched by the nested _add/_mul
 _store M 10
-_add M _mul K 3
+_store M _add M _mul K 3
 _print M

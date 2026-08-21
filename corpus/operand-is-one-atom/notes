@@ -13,3 +13,8 @@ the choice is observable: three spellings of "append something derived from the 
 Case 3 is the deliberate cost of the strict width. Buying it back would mean a hardwired core
 constant in the 72–91 band, i.e. one program's precedence tiers written into the interpreter
 (ADR 0058) — which is exactly what ADR 0075 refused.
+
+P2 (ADR 0072): _append is a calculator now (no write-back), so each result above is captured
+explicitly via `=` rather than read back off the mutated list. Case 3's shape is unchanged:
+`=`'s RHS still parses at a loose enough precedence for `[ CUR ]` to fold around the completed
+`_append B B`, so R3 is (append result)[CUR] = 1, and B itself is left untouched either way.
