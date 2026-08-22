@@ -70,8 +70,12 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`unit-boundaries` — die Unit-Grenze gehört der Grammatik. **Alle vier Pakete gefahren**, alle vier
-Tickets auf `to test`: `Lex.consume_to_eol` ist weg, eine Unit ist ein maximaler Pratt-Parse
+`unit-boundaries` — **abgeschlossen und nach `main` gemerged** (2026-08-22, Merge `f1604af`); das
+Board ist aufgelöst, die vier Ticketdateien sind dissolved. Der nächste Sprint wird mit
+`open-sprint` eröffnet, das diesen Zeiger weitersetzt.
+
+Die Unit-Grenze gehört der Grammatik. Alle vier Pakete gefahren, alle vier
+Tickets `done`: `Lex.consume_to_eol` ist weg, eine Unit ist ein maximaler Pratt-Parse
 (ADR 0079), EOL ist als Dict-Default `EOL` in Patterns schreibbar (0081), `_unit` markiert eine
 Statement-Regel (0082), am Zeilenumbruch entscheiden drei Anwärter in fester Reihenfolge (0083),
 ein Quote konsumiert einen schliessenden Umbruch nicht (0084), und `_bindbody` macht die
@@ -95,4 +99,4 @@ auf, lag aber still auch in ProScripts eigenem `and`/`or`.
 
 Bewusst offen geblieben: `T-004`/`T-005` (Grammatikwachstum innerhalb eines Rumpfes — der
 Extent-Scan parst, evaluiert aber nicht, ADR 0080 steht). Alles nicht Gezogene bleibt in
-`backlog/backlog.md` (14 Tickets).
+`backlog/backlog.md` (23 Tickets).
