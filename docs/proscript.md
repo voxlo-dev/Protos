@@ -1,16 +1,5 @@
 # ProScript — von oben nach unten gelesen
 
-<!-- CONTRACT (bindend):
-  - ZWECK: eine geführte Lesung von `examples/proscript.prs` — jede Schicht in Quellreihenfolge, mit
-    der Begründung, die die Quelle selbst nicht tragen kann. ProScript ist der Beweis, dass die
-    Oberflächensprache gewachsen und nicht eingebaut ist; diese Datei erklärt diesen Beweis.
-  - ProScript ist ABGELEITET vom Konzept, keine zweite Wahrheitsquelle. Semantik lebt in
-    `konzept.md`. Bei Widerspruch gewinnt konzept.md — diese Datei nachziehen.
-  - Die Reihenfolge trägt. Abschnitte MÜSSEN der Quellreihenfolge von `proscript.prs` folgen, weil die
-    Reihenfolge das Argument IST (Capture an der Definitionsstelle, konzept.md §5.1).
-  - Codeblöcke sind aus der Quelle zitiert. Verbatim halten, hier nicht „verbessern".
--->
-
 Protos startet als Dictionary und 21 Kern-Instruktionen. Alles, was man *Syntax* nennen würde — Zuweisung,
 Arithmetik, Vergleich, `if`, `while`, `for`, Listen- und String-Literale, sogar Kommentare — kommt aus
 `examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v5, 190 Zeilen). Dieses Dokument geht diese

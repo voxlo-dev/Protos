@@ -1,18 +1,5 @@
 # T-020 — Is a character its own value, or just an int?
 
-<!-- CONTRACT (binding):
-  - One unit of work: the *what* and the *why*, ~1 page. Solution design belongs to a spec in
-    `artefacts/{sprint}/`. Written once, then frozen — only Links may grow.
-  - Lives at `backlog/T-NNN-{slug}.md` its whole life, IDs never reused. Boards *index* it, so
-    it stays put across sprints.
-  - The board position is the status, and it is carried in exactly one board: `backlog.md`
-    until pulled, the sprint board once in flight.
-  - DISSOLVES at `close-sprint` — a done ticket is deleted once its durable truth has
-    graduated: decisions → `artefacts/{sprint}/sprint-decisions.md`, behaviour →
-    `docs/behaviour.md`, user-visible change → `CHANGELOG.md`. Git history keeps the rest.
-  - Writer: `plan`, or any run that spots something worth capturing.
--->
-
 - **Summary:** A character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number — revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float
 - **Category:** decision
 - **Importance:** medium

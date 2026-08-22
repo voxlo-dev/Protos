@@ -1,18 +1,5 @@
 # Developer Docs — Protos
 
-<!-- CONTRACT (binding — sections are suggestions, this header is not):
-  - PURPOSE: the engineering knowledge that code, tests, and codegraph DON'T capture —
-    setup, environment, non-obvious build/debug workflows, external-dependency quirks.
-    If a fact is already in the code, the tests, or (in an indexed repo) codegraph, do NOT
-    copy it here — link to the source instead. Hand-copied API signatures are the classic
-    drift trap.
-  - BOUNDARIES: structure → `architecture.md`; product behaviour → `docs/konzept.md`;
-    decisions + rationale → `decisions.md`; per-session gotchas & fragile-area warnings →
-    project memory; bugs & tech debt → the issue tracker.
-  - WHO WRITES: `maintain-docs`. Keep edits factual, no speculation.
-  - SPLIT at ~300–500 lines → one file per topic under `dev/`, keep this as the index.
--->
-
 ## Setup & environment
 
 - Toolchain: OCaml via `opam` (switch `proto`, OCaml 5.5.0), build system `dune` 3.24.

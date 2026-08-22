@@ -1,17 +1,5 @@
 # Backlog — Protos
 
-<!-- CONTRACT (binding):
-  - Index of every ticket NOT yet pulled into a sprint. The column IS the status:
-    Draft = captured, not ready · Backlog = refined, ready to pull.
-  - A pulled ticket is indexed on the sprint board instead — one board at a time.
-  - Index only: the line is the ticket's Summary verbatim, the detail its file, which stays
-    put next to this one in `backlog/`.
-  - Writers: `plan` and any run that captures something → Draft/Backlog · `open-sprint`
-    pulls Backlog → the sprint board · `close-sprint` carries unfinished work back here.
-  - Open decisions live here too, as `decision` tickets.
-  - A fix done on the spot needs no ticket — capture only what isn't being done now.
--->
-
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
 1:1 by construction and stays that way. `T-016`/`T-017` come from the old "Also open, tracked

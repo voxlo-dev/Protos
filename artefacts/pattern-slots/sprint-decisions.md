@@ -1,18 +1,5 @@
 # Decisions — sprint pattern-slots
 
-<!-- CONTRACT (binding):
-  - The reasoning behind every decision this sprint SETTLED — the detail behind the
-    one-liners in `docs/decisions.md`. One `##` section each, ~15 lines, newest at the bottom.
-  - Exists only where the project has `docs/decisions.md`; NNNN comes from that index.
-  - WRITTEN LIVE: whoever settles a decision appends its section here and its index line there
-    in the same move, so the rest of the sprint stops re-litigating it. Writers: `open-sprint`
-    · `maintain-docs` · `close-sprint` (only what's still missing).
-  - A `decision` ticket dissolves once its section stands here. Decisions settled *without* a
-    ticket (in a plan, a spec, a run) get a section too — this file is their home as well.
-  - Frozen with the sprint. To overturn one, decide again in the current sprint and mark the
-    old index line `superseded by NNNN`.
--->
-
 ## 0065 — Sort and arity are properties of the pattern, not of the key
 
 - **Ticket:** `T-011`
