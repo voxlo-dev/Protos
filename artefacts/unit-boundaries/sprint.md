@@ -111,10 +111,10 @@ innerhalb eines Rumpfes also weiterhin nicht wachsen (ADR 0080 steht). P4 gibt d
 keine neuen Felder — `T-005` ist damit **offen, nicht gegenstandslos**, entgegen der Vermutung im
 Sprint-Frame.
 
-- [`T-002`](../../backlog/T-002-eol-loses-privilege.md) EOL loses its privileged status — a grammar-aware segmenter makes "runs to end of line" a default rather than a law, allowing multi-line expressions and rule definitions · decision · medium · M–L · [spec](spec_unit-boundaries.md) · to test
-- [`T-001`](../../backlog/T-001-runtime-block-delimiters.md) Runtime block delimiters — block delimiters become a runtime table instead of hardcoded lists in `lib/lex.ml`, so `{ … }` may span lines · decision · high · M · [spec](spec_unit-boundaries.md) · to test
-- [`T-008`](../../backlog/T-008-drop-line-comment-from-lexer.md) Drop `//` from the tokenizer — `/* … */` already exists as an ordinary ProScript rule, so the lexical comment is a removable privilege; afterwards the tokenizer knows only whitespace · refactor · medium · S · [spec](spec_unit-boundaries.md) · to test
-- [`T-012`](../../backlog/T-012-number-grammar-for-chunks.md) A digit-initial chunk should match a number *grammar* — `Lex.classify_chunk` classifies on the first character alone, so `0044)` inside a comment is a fatal LexError · feature · medium · S · to test
+- [`T-002`](../../backlog/T-002-eol-loses-privilege.md) EOL loses its privileged status — a grammar-aware segmenter makes "runs to end of line" a default rather than a law, allowing multi-line expressions and rule definitions · decision · medium · M–L · [spec](spec_unit-boundaries.md) · done
+- [`T-001`](../../backlog/T-001-runtime-block-delimiters.md) Runtime block delimiters — block delimiters become a runtime table instead of hardcoded lists in `lib/lex.ml`, so `{ … }` may span lines · decision · high · M · [spec](spec_unit-boundaries.md) · done
+- [`T-008`](../../backlog/T-008-drop-line-comment-from-lexer.md) Drop `//` from the tokenizer — `/* … */` already exists as an ordinary ProScript rule, so the lexical comment is a removable privilege; afterwards the tokenizer knows only whitespace · refactor · medium · S · [spec](spec_unit-boundaries.md) · done
+- [`T-012`](../../backlog/T-012-number-grammar-for-chunks.md) A digit-initial chunk should match a number *grammar* — `Lex.classify_chunk` classifies on the first character alone, so `0044)` inside a comment is a fatal LexError · feature · medium · S · done
 
 ## Nachlauf: die Beispiele auf die neue Syntax
 

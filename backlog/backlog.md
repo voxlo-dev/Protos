@@ -42,7 +42,7 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
   T-001 · T-002 · T-003 WERE one knot, and ADR 0028/0023 said so ("should be decided together,
   not piecemeal"). T-003 was settled in `core-expressions` as ADR 0071. The remaining knot —
   T-001 · T-002 · T-008, plus T-012 which sits in the same file — was pulled whole into the
-  sprint `unit-boundaries` on 2026-08-22 and settled there as ADR 0079–0082: the unit boundary
+  sprint `unit-boundaries` on 2026-08-22 and settled there as ADR 0079–0087: the unit boundary
   moves into the parser, `_delim` is not built, and ADR 0028 is closed. Nothing of the knot is
   left on this board.
 

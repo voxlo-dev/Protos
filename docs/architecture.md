@@ -36,15 +36,15 @@ document is its home, not a frozen artefact.
 | --- | --- | --- |
 | `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
-| `lib/lex.ml` | Tokenizer; unit segmentation as a pull cursor (`cursor`/`next_unit`, drained by `segment`) — boundaries are purely lexical | — |
+| `lib/lex.ml` | Tokenizer, and nothing else since ADR 0079 (113 lines): whitespace chunking, the number grammar (`classify_chunk`, T-012), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no `//` — and it cannot fail | `tokenize` |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence, and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
 | `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065) and installing a grammar rule from evaluated values (`install_rule`) | — |
-| `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) | — |
+| `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and, since ADR 0079, the place its boundary is decided** | `parse_unit`, `parse_expr` |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (arith/compare/logic/conditionals/list-literal/string literals/`/* */`/`;`/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `corpus/` | §9 acceptance suite (59 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
+| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (both comment forms/string literals/`{ … }`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
+| `corpus/` | §9 acceptance suite (61 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
@@ -57,22 +57,22 @@ other write so the name can never go stale.
 
 ## Subsystems
 
-### Lexer & pre-scan
+### Tokenizer
 
 - **Status:** implemented
-- **Purpose:** turn the whole source into tokens once, then locate unit boundaries without any
-  grammar (spec §3). Units are a plain sequence — there is no addressable unit index (ADR 0024–0027).
-- **Interface:** a pull cursor (`cursor` + `next_unit`) plus `segment`, the eager drain over it.
-  Two callers, two modes: the top-level driver *pulls* one unit at a time, so unit *i* is evaluated
-  before unit *i+1*'s extent is computed (ADR 0033); macro-body parse *drains* the whole body at
-  first activation, because that parse is cached in the macro value (§5.2).
+- **Purpose:** turn the whole source into tokens, once. That is the entire job since ADR 0079 —
+  the unit boundary moved to the parser, so this module no longer knows what a unit is.
+- **Interface:** `tokenize ~src` over the whole string. `is_end_opener` is the one thing left that
+  other modules ask it: the two consumers that balance `_end` themselves (`capture_build`,
+  `parse_pattern_block`) need to know which heads open one.
 - **Depends on:** nothing (pure, grammar-independent).
-- **Notes:** newline-separated units at zero `_end` balance — and, since ADR 0071, nothing else:
-  the arity table that used to cut a core-op unit short moved to `parse.ml`'s nud side, so a unit
-  boundary is purely lexical again.
-  An `_end` at balance 0 is a `ParseError` **at that token** — letting the balance go negative
-  would disable the end-of-line stop for the whole rest of the stream, so the unit would swallow
-  every following line and the error would surface wherever that garbage unit failed instead.
+- **Notes:** chunking splits on whitespace, and every chunk becomes a token — so a newline arrives
+  as its own `TNL` kind, and no chunk can ever spell one. That is what makes `EOL` (ADR 0081) a
+  collision-free terminal *by construction* rather than by convention.
+  `classify_chunk` matches the whole number grammar (hex, or `digit+ (.digit+)? ([eE][+-]?digit+)?`)
+  and falls back to a word (T-012). Together with the removal of `//` this makes the tokenizer
+  **total**: `LexError` stays in the §10 taxonomy with no raise site left, because comment text is
+  now ordinary tokens and `0044)` inside one must not be a fatal load error.
   A token is `{ k : tkind; sep; raw }` (ADR 0043): its exact source text plus the whitespace run
   immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source. This is what makes `_quote`
   possible at all — and it lives *on the token*, not as an offset, because a token slice outlives
@@ -80,6 +80,27 @@ other write so the name can never go stale.
   return `tkind option`; anything needing a span indexes the array directly. `src` (ADR 0057) rides
   along for the same reason: `Lex.tokenize ~src` stamps every token, so a lazily-parsed body still
   names the file it was *written* in rather than the one that activated it.
+
+### Unit boundary
+
+- **Status:** implemented
+- **Purpose:** decide where one unit ends and the next begins — in the parser, from the grammar,
+  with no set of delimiter tokens anywhere (ADR 0079).
+- **Interface:** `Parse.parse_unit g toks pos` returns the node and the position after it; it is the
+  single entry for both drivers (`Eval.drive_frame0` and `ensure_body`). `body_unit` is the same
+  reader with a stop terminal, which is what `read_body` loops over for a `_bindbody` slot — frame 0
+  and a block body are literally one code path (ADR 0085).
+- **Depends on:** `grammar.ml` (precedence is what actually decides the boundary).
+- **Notes:** a unit is a **maximal Pratt parse**. It ends where `led_loop` can fold no further, not
+  at a token. A newline is skipped wherever something is still open and stops where nothing is; when
+  something *is* open, three claimants decide in order — continuation, the terminal an enclosing
+  pattern awaits, an installed EOL led rule (ADR 0083) — and a newline none of them can use is left
+  in place. Three `pstate` fields carry this: `pending` (the FOLLOW stack of the slots being parsed),
+  `body_floor` (how deep `pending` was when this unit began, which is what separates "an enclosing
+  rule awaits a terminal" from "something is open above me", ADR 0085), and `unit_head` (did the nud
+  just taken come from a `_unit`-marked rule, ADR 0086).
+  `_unit` marks a rule as a statement, and that means both halves: it may open a unit at a leftover
+  position after a completed parse, and it never becomes a led's left operand.
 
 ### Grammar
 
@@ -104,12 +125,19 @@ other write so the name can never go stale.
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
   tree (spec §4); a match now yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
   `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
-- **Interface:** `parse_expr(g, unit)` is the sole entry point (ADR 0074) — there is no per-unit
-  dispatch any more: every unit, core-op and meta alike, is one Pratt parse over `parse(minPrec)`.
+- **Interface:** `parse_unit` is the driver-facing entry (see **Unit boundary** above); `parse_expr`
+  is the same parse over a token array that is already exactly one unit, which is what the unit
+  tests and `--parse-dump` use. There is no per-unit dispatch: every unit, core-op and meta alike,
+  is one Pratt parse over `parse(minPrec)` (ADR 0074).
   The nud for `_macro` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) — built once
   and memoised on first `eval_node` reach, not at parse time. An `_binddefer` slot reuses exactly
   that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic inline
-  `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change. A
+  `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change.
+  A `_bindbody` slot is the third of the same family and the one that is *not* a precedence
+  question: `read_body` reads whole units until the terminal standing behind the slot in the
+  pattern, then wraps the same way (ADR 0085). `slot.mode : bindmode` (`Plain | Defer | Body`)
+  replaced the old `slot.defer : bool` for exactly that reason — the three are mutually exclusive,
+  and a second flag would have had a fourth, meaningless state. A
   core operand may itself be an inline `_macro … _end` — the loop ops' body form, and since ADR 0071
   an ordinary `NBuild` like any other, memoised the same way. `_word <token>` is a built-in nud
   producing a string `NLit`, so a terminal reads the same in every position (ADR 0056/0059); built
@@ -155,8 +183,11 @@ other write so the name can never go stale.
   macro_val` derives a rule's `(role, head)` from `pattern[0]` and installs it; its two operands
   arrive already evaluated and `coerce`d by `Eval.eval_core`'s Rule/Ruleright arm, so a sort
   mismatch is a `RunError` raised there, not here. `bind_kw_typ` maps a binding keyword to its
-  slot sort and `mk_slot` builds the slot; `_collect` composes with any of them by wrapping one
-  `TSeq` per level. `set_mem` is the single funnel for every dict write.
+  slot sort **and its bind mode** (`Plain | Defer | Body`) and `mk_slot` builds the slot; `_collect`
+  composes with any of them by wrapping one `TSeq` per level. `check_body_slots` is the guard that
+  keeps `_bindbody` honest: its extent is the terminal behind it, so that terminal must exist, it
+  cannot be the lead slot of a led rule, and inside `_opt`/`_rep` there is no fixed one at all.
+  `set_mem` is the single funnel for every dict write.
 - **Depends on:** `types.ml`, `grammar.ml` (for `follow_of`).
 - **Notes:** this module is where a pattern is *validated*, and since ADR 0065 it is also the
   only place a slot's sort comes from — there is no registry and no declaration step left. Two
@@ -165,7 +196,7 @@ other write so the name can never go stale.
   FOLLOW and rejects what `follow_of` cannot decide (a slot or an `_opt` where a stop terminal is
   needed, two adjacent `_rep`s), and `check_dst_sorts` rejects one `dst` bound by both a collect
   and a scalar slot. Both raise `BuildError` at install time, which is the point: an unparseable
-  pattern never reaches the parser. Since P2 this module went from 342 to 143 lines — the entire
+  pattern never reaches the parser. Since P2 this module went from 342 to ~175 lines — the entire
   meta-unit cursor (`bpeek`/`badv`/`read_name`/`expect`/`read_int`/`build`/`build_pattern`/
   `read_pelems`/`read_subpattern`/`read_quote`/`eval_build`/`build_one`) is gone.
 
@@ -187,8 +218,10 @@ other write so the name can never go stale.
   instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
   backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–6 per value form, a
   sequence recursively as `16 + <element-id>`.
-- **Interface:** `eval_node`, `coerce`; a macro frame's result register carries the value of its
-  last unit unconditionally (ADR 0073), the top-level frame (frame 0) still the last non-nil one.
+- **Interface:** `eval_node`, `coerce`; a frame's result register carries the value of the last unit
+  that *has* one — a nil unit leaves it alone, in a macro frame exactly as at frame 0
+  (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY` and `EOL` (ADR 0081), the three keys a
+  pattern may name before any grammar exists.
   `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
   invariant); in that second phase, several collect bindings sharing one `dst` concatenate in
   pattern order into a single sequence, coerced against the first-seen slot's element sort
@@ -240,11 +273,13 @@ other write so the name can never go stale.
 
 ## Structural data flow
 
-1. `main.ml` reads the source file and hands the whole token stream to `eval.ml` (`lex.ml` tokenizes;
-   there is no separate segmentation pass any more).
-2. Top-level frame (frame 0) pulls one unit at a time from a `lex.ml` cursor: parse it with the
-   grammar current at that point (`parse.ml` + `grammar.ml`), evaluate it (`eval.ml`), only then ask
-   for the next boundary (ADR 0033). Every unit is reached exactly once, so nothing is cached and
+1. `main.ml` reads the source file and hands the whole token stream to `eval.ml` (`lex.ml` tokenizes,
+   and that is all it does — there is no segmentation pass at any point).
+2. Top-level frame (frame 0) walks the stream by position: `Parse.parse_unit` reads one unit with the
+   grammar current at that point (`parse.ml` + `grammar.ml`) and returns where it ended, `eval.ml`
+   evaluates it, and only then is the next unit parsed (ADR 0033). The boundary is therefore found by
+   the same grammar that will parse the next unit — a `_rule` in unit *i* is visible to unit *i+1*'s
+   boundary, not just to its body. Every unit is reached exactly once, so nothing is cached and
    nothing re-parses (ADR 0030).
 3. Meta units (`_macro`, `_rule`, …) mutate the grammar or dict as a side effect of eval
    (`build.ml`); this is visible to units parsed *after* them, never the current one.
@@ -256,6 +291,8 @@ other write so the name can never go stale.
 ## Boundaries & cross-cutting
 
 - Error taxonomy (Lex/Parse/Build/Run) and where each is raised: spec §10 — not duplicated here.
+  **`LexError` has no raise site left** since ADR 0079/T-012: the tokenizer is total. The class stays
+  in the taxonomy rather than being deleted, so a future lexical failure has a home.
   Every message carries the line **and the source name** the failing token was lexed from (ADR 0057);
   `out.error` stores only the error *class*, so the corpus can never be the net for a message-shaped
   change — unit tests are.

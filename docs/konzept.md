@@ -120,14 +120,26 @@ ein Pattern-Element ist eine Wertposition, ein barer Schlüssel derefiert also, 
 immer schon ein Terminal. Und es ist **konstruktiv** kollisionsfrei statt per Konvention: Chunking trennt
 an Whitespace, also kann kein Chunk je einen Newline enthalten.
 
-Treffen an einem Umbruch mehrere Anwärter zusammen, entscheidet diese Reihenfolge (ADR 0083):
+Diese Anwärter-Ordnung greift **nur, wenn über der Unit etwas offen ist**. Ist nichts offen, endet die
+Unit am Umbruch, ohne dass irgendeine Regel gefragt wird — `led_loop` steigt davor aus. Das ist der
+Normalfall auf Top-Level und, seit `_bindbody`, auch in jedem Rumpf. Treffen *innerhalb eines offenen
+Konstrukts* mehrere Anwärter zusammen, entscheidet diese Reihenfolge (ADR 0083):
 
 1. **Fortsetzung** — beginnt die nächste Zeile mit einem Operator, der hier bindet, war der Ausdruck nie
    fertig.
 2. **Das erwartete Terminal** — steht dort das Terminal, auf das ein umschliessendes Pattern wartet, ist
    der Umbruch blosses Layout zwischen beiden.
 3. **Eine EOL-Regel** — erst dann darf eine installierte Led-Regel auf dem Newline-Head greifen. ProScript
-   nutzt das für den zeilenweisen Block.
+   nutzte das in P2 für den zeilenweisen Block und braucht es seit `_bindbody` (§3.4c) nicht mehr: die
+   Prelude installiert heute keine. Schreibbar bleibt sie, sie ist nur nirgends nötig.
+
+**Keine Menge von Trenn-Token.** Die Grenze ist der Punkt, an dem der Parse nicht weiterfalten kann — die
+Grammatik bestimmt sie über Präzedenz und über das, was jede Regel noch braucht, nicht über eine Liste
+von Delimitern. Die alte Liste fiel mit ADR 0079 aus `Lex`, und auf Grammatik-Ebene entstand keine neue.
+`;` etwa ist eine Led-Regel: sie *verbindet* zwei Ausdrücke zu einer Unit, `( 1 ; 2 )` ist ein Ausdruck in
+einem Wert-Slot. Ein `}` ist ein Terminal im Pattern der Blockregel und beendet den Slot, nicht die Unit.
+Und eine Kommentarregel endet eine Unit nicht, weil `/*` ein besonderes Token wäre, sondern weil sie
+`_unit`-markiert ist.
 
 Und was keiner davon brauchen kann, bleibt **liegen**: ein konsumierter Umbruch nähme die Grenze demjenigen
 weg, dem sie gehört.
