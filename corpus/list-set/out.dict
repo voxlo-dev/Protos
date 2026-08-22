@@ -1,13 +1,13 @@
 ACC : value = 5
-AND_M : macro#37 cap=v35
-BLOCK_M : macro#42 cap=v40
+AND_M : macro#36 cap=v34
+BLOCK_M : macro#41 cap=v39
 CMT : string = Default; ACC >= 0 (Schleife laeuft nicht an)
 EOL : string = 
 
-EVAL_M : macro#45 cap=v43
-FOR_M : macro#43 cap=v41
-IF_ELSE_M : macro#27 cap=v26
-ISNEG_M : macro#28 cap=v27
+EVAL_M : macro#44 cap=v42
+FOR_M : macro#42 cap=v40
+IF_ELSE_M : macro#26 cap=v25
+ISNEG_M : macro#27 cap=v26
 LCMT : string = die Gruppierungsregel auf `(` bleibt unberuehrt -- nud und led sind getrennte Maps
 LIST : seq(nil) = [ 1 2 3 4 ]
 LIST_INDEX : value = 3
@@ -18,10 +18,10 @@ NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
 OP : value = 4
-OR_M : macro#38 cap=v35
+OR_M : macro#37 cap=v34
 PRINT : value = 20
 RES : value = 0
-RUNMACRO : macro#28 cap=v27
+RUNMACRO : macro#27 cap=v26
 STMT : value = 4
 STMTREST : value = 40
 STR : string = until
@@ -35,11 +35,11 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#44 cap=v42
+UNTIL_M : macro#43 cap=v41
 VAL : value = 0
 VAR : key = ACC
-WBODY_M : macro#46 cap=v43
-WHILE_M : macro#26 cap=v25
+WBODY_M : macro#45 cap=v42
+WHILE_M : macro#25 cap=v24
 a : seq(nil) = [ 1 99 3 ]
 b : seq(nil) = [ 7 2 3 ]
 c : seq(nil) = [ 1 2 3 ]

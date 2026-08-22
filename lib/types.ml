@@ -155,11 +155,20 @@ and macro = {
   mutable parse : body option;       (* lazy body parse (§5), cache lives IN the value *)
 }
 
-(* [collect]: dead field, v4. [defer] (`_binddefer`, §4.5): the slot is parsed normally — precedence
-   still decides its extent — but the consumed token slice is re-wrapped as an inline
-   `_macro … _end` instead of being evaluated, so the rule macro decides *if* and *how often* it
-   runs (short-circuit, loop conditions). A deferred slot therefore always has typ = TMacro. *)
-and slot = { typ : ttag; dst : string; collect : bool; defer : bool }
+(* How a slot is READ — three modes, and the difference is what decides the slot's extent
+   (ADR 0085):
+   - [Plain]: one expression, extent decided by precedence, evaluated at bind time.
+   - [Defer] (`_binddefer`, §4.5): one expression, same extent — but the consumed token slice is
+     re-wrapped as an inline `_macro … _end` instead of being evaluated, so the rule macro decides
+     *if* and *how often* it runs (short-circuit, loop conditions).
+   - [Body] (`_bindbody`): a *sequence of units*, read until the terminal that follows the slot,
+     and wrapped the same way. This is the only mode whose extent is not a precedence question,
+     which is exactly the point: inside it a newline has nothing open above it, so "I am on body
+     level" is a structural fact rather than a coincidence of [min_prec].
+   [Defer] and [Body] always have typ = TMacro. [collect]: dead field, v4. *)
+and bindmode = Plain | Defer | Body
+
+and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }
 
 (* A pattern value: its elements, plus whether `_unit` marked it (ADR 0082). The mark rides on
    the VALUE because that is its only road to [Build.install_rule] — since T-026 `_rule` receives

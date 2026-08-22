@@ -262,14 +262,14 @@ let t_slot_prec () =
 
 (* --- grammar: follow_of (spec_follow-gate.md) ------------------------------- *)
 
-let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; defer = false }
+let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; mode = Plain }
 
 let t_follow_of_decidable () =
   Alcotest.(check (option string)) "terminal ⇒ itself" (Some "+")
     (Grammar.follow_of ~outer:None [ PTerm "+"; a_slot ]);
   Alcotest.(check (option string)) "_quote ⇒ its opener" (Some "\"")
     (Grammar.follow_of ~outer:None
-       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; defer = false }, "\"") ]);
+       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; mode = Plain }, "\"") ]);
   Alcotest.(check (option string)) "_rep is transparent ⇒ recurse into what follows it" (Some ";")
     (Grammar.follow_of ~outer:None [ PRep [ a_slot ]; PTerm ";" ]);
   Alcotest.(check (option string)) "a _rep at the tail ⇒ outer" (Some "$")
@@ -299,7 +299,7 @@ let grammar_suite =
 
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
 
-let sl typ dst = PSlot { typ; dst; collect = false; defer = false }
+let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
 let mk ~prec ~right ~role ~head ~pattern : rule =
   { prec; right; role; head; pattern; is_unit = false; macro = Nil }
 
@@ -419,7 +419,7 @@ let t_quote_spans_lines () =
   let g_q =
     Grammar.install Grammar.empty
       (mk ~prec:95 ~right:false ~role:Nud ~head:"\""
-         ~pattern:[ PQuote ("\"", Build.mk_slot ~collect:false (TSeq TChar, false) "STR", "\"") ])
+         ~pattern:[ PQuote ("\"", Build.mk_slot ~collect:false (TSeq TChar, Plain) "STR", "\"") ])
   in
   match Parse.parse_expr g_q (Lex.tokenize "\" a\nb \"") with
   | NRule (_, [ BVal (_, NLit (VSeq (TChar, seq))) ]) ->
@@ -441,7 +441,7 @@ let g_tight =
    follows is the next operand, not a continuation of this one *)
 let operand s =
   let toks = Lex.tokenize s in
-  let st = { Parse.toks; pos = 0; g = g_tight; pending = [] } in
+  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0 } in
   let n = Parse.parse st Grammar.tightest in
   (node_str n, st.Parse.pos)
 
@@ -692,7 +692,7 @@ let t_ntdefer_build () =
   ignore (eb "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
   | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
-      Alcotest.(check bool) "slot is deferred" true s.defer;
+      Alcotest.(check bool) "slot is deferred" true (s.mode = Defer);
       Alcotest.(check bool) "deferred slot is macro-typed" true (s.typ = TMacro)
   | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
 
@@ -712,13 +712,13 @@ let t_bindkw_standalone_values () =
   fresh ();
   let typ_of s =
     ignore (eb s);
-    match find "X" with NT s -> (s.typ, s.defer) | v -> Alcotest.failf "not an NT: %s" (val_str v)
+    match find "X" with NT s -> (s.typ, s.mode) | v -> Alcotest.failf "not an NT: %s" (val_str v)
   in
-  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (TNil, false));
-  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "_store X _bindkey K" = (TKey, false));
-  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (TMacro, false));
-  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (TChar, false));
-  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (TMacro, true))
+  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (TNil, Plain));
+  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "_store X _bindkey K" = (TKey, Plain));
+  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (TMacro, Plain));
+  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (TChar, Plain));
+  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (TMacro, Defer))
 
 (* ADR 0065's whole point: the sort lives on the keyword in the rule, not on the key — so the
    same key spells a different sort in two different rules with no registry to conflict. *)
@@ -939,6 +939,71 @@ let t_unit_level_policy () =
   (* and the negative half is untouched: an unmarked head is still a trailing token *)
   expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 shout 2") 0)
 
+(* --- `_bindbody` (ADR 0085) ------------------------------------------------ *)
+
+(* The keyword table, and the guards. A body slot's extent is the terminal that follows it, so
+   that terminal must exist — and `_opt`/`_rep` cannot supply a fixed one. *)
+let t_bindbody_slot_and_guards () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store NOOP_M _macro _end");
+  ignore (eb "_store X _bindbody K");
+  (match find "X" with
+   | NT s -> Alcotest.(check bool) "_bindbody -> TMacro, body-read" true (s.typ = TMacro && s.mode = Body)
+   | v -> Alcotest.failf "not an NT: %s" (val_str v));
+  (* no terminal after it: nothing would end the body *)
+  expect_build (fun () -> eb "_rule 30 _pattern _word blk _bindbody B _end NOOP_M");
+  (* inside _opt/_rep the FOLLOW is not fixed *)
+  expect_build (fun () ->
+      eb "_rule 30 _pattern _word blk _opt _bindbody B _word zz _end _end NOOP_M");
+  (* a led rule's lead slot is already parsed before the rule is known *)
+  expect_build (fun () -> eb "_rule 30 _pattern _bindbody B _word zz _end NOOP_M");
+  (* the well-formed shape installs *)
+  ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end NOOP_M")
+
+(* The payoff: inside a body a newline closes the unit, because nothing above it is open. The
+   same source read through a `_binddefer` slot is ONE expression and fails. *)
+let bodyrule_prelude =
+  String.concat "\n"
+    [ "_store NOOP_M _macro _end"
+    ; "_store SEQ_M _macro _store d _add ACC OP _end"
+    ; "_rule 61 _pattern _bind ACC _word * _bind OP _end SEQ_M"
+    ; "_store RUN_M _macro _exec B _end"
+    ; "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M"
+    ; ""
+    ]
+
+let t_bindbody_reads_units () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (bodyrule_prelude ^ "blk\n_store a 1\n_store b 2\nendblk\n"));
+  Alcotest.(check string) "the first unit ran" "int:1" (val_str (find "a"));
+  Alcotest.(check string) "and so did the second" "int:2" (val_str (find "b"))
+
+(* A body is a slot for FOLLOW purposes (spec_follow-gate.md P1b) — its stop terminal reaches a
+   nested trailing `_opt` — but not for the newline, which is the whole point of [body_floor]. *)
+let t_bindbody_is_body_level_not_open () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel
+    (Lex.tokenize (bodyrule_prelude ^ "blk\n_store c 3\n4 * 5\nendblk\n"));
+  Alcotest.(check string) "a newline ends the unit inside the body" "int:3" (val_str (find "c"));
+  Alcotest.(check string) "and a led rule still folds within one" "int:9" (val_str (find "d"))
+
+(* The unit-level policy applies inside a body too, both halves. *)
+let t_bindbody_unit_level_policy () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store NOOP_M _macro _end");
+  ignore (eb "_rule 95 _unit _pattern _word # _end NOOP_M");
+  ignore (eb "_store RUN_M _macro _exec B _end");
+  ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M");
+  (* a marked rule may open behind a finished statement, inside the body *)
+  ignore (Parse.parse_expr !Grammar.current (Lex.tokenize "blk\n_store e 1 #\nendblk"));
+  (* an unmarked one may not — it is a trailing token, not a second unit *)
+  expect_parse (fun () ->
+      Parse.parse_expr !Grammar.current (Lex.tokenize "blk\n_store e 1 _store f 2\nendblk"))
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
@@ -980,6 +1045,12 @@ let build_suite =
   ; Alcotest.test_case "a _unit pattern cannot be spliced" `Quick t_unit_pattern_cannot_be_spliced
   ; Alcotest.test_case "unit-level policy: marked head may follow a statement" `Quick
       t_unit_level_policy
+  ; Alcotest.test_case "_bindbody: keyword and install guards" `Quick t_bindbody_slot_and_guards
+  ; Alcotest.test_case "_bindbody reads units, not one expression" `Quick t_bindbody_reads_units
+  ; Alcotest.test_case "_bindbody is body level, and still inherits its FOLLOW" `Quick
+      t_bindbody_is_body_level_not_open
+  ; Alcotest.test_case "_bindbody: the unit-level policy applies inside" `Quick
+      t_bindbody_unit_level_policy
   ]
 
 (* --- frame: stack, depth limit ---------------------------------------------- *)
@@ -1183,7 +1254,7 @@ let t_type_id_leaves () =
   Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; parse = None }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
-  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; defer = false }));
+  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
 
@@ -2396,7 +2467,7 @@ let t_node_str () =
   Alcotest.(check string) "lit/key/rule node dump"
     "(rule + (lit 3) (key a))"
     (Oracle.node_str
-       (let s t = { typ = t; dst = "x"; collect = false; defer = false } in
+       (let s t = { typ = t; dst = "x"; collect = false; mode = Plain } in
         NRule
           ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false;
               macro = Nil }

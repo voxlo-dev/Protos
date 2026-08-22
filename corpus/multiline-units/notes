@@ -11,11 +11,16 @@ sofort, welche der beiden Lesarten gewonnen hat.
 (3) ist die Unit-Level-Policy: eine Restposition nach einem fertigen Parse ist genau dann legal,
 wenn dort eine `_unit`-markierte Nud-Regel eroeffnet (ADR 0082). `print X Y` bleibt ein Fehler.
 
-(4) ist die einzige Stelle, die eine INSTALLIERTE Regel braucht statt nur den Default: die
-EOL-Regel im Prelude, geschrieben mit dem vorbelegten Key `EOL` (ADR 0081). Sie greift nur
-innerhalb eines Konstrukts und nur dort, wo die naechste Zeile nichts fortsetzt — deshalb
-kollidiert sie nicht mit (1), wo `+` weiterbindet. Bis `_bindbody` (P4) ist "innerhalb eines
-Konstrukts" das Feinste, was der Parser unterscheiden kann.
+(4) ist der Fall, den `_bindbody` traegt (ADR 0085). Der Slot liest UNITS bis zu seinem `}`, statt
+einen Ausdruck bis zu einer Praezedenzgrenze; innerhalb einer solchen Unit ist ueber dem Umbruch
+nichts offen, also schliesst er — dieselbe Antwort wie auf Top-Level, und deshalb stehen hier
+absichtlich beide Proben nebeneinander: der Kommentar hinter `print 200` (die Unit-Level-Policy
+greift im Rumpf) und `D = 9` / `- 1` / `print D`, das 9 druckt statt 8. Vor P4 las derselbe Block
+`- 1` als Subtraktion, weil "Body-Ebene" nur "irgendein Pattern wartet noch" hiess.
+
+Was hier dadurch NICHT mehr steht: eine EOL-Trennerregel im Prelude. Sie war der Behelf aus P2 und
+ist mit `_bindbody` ueberfluessig geworden. Dass `EOL` als Terminal schreibbar ist (ADR 0081),
+haelt jetzt der Unit-Test `the EOL terminal matches only a newline` fest.
 
 (7) schliesst den Kreis: `//` ist seit T-008 kein Zweig im Tokenizer mehr, sondern
 `_quote _word // _bind LCMT EOL _end` im Prelude. Der Zeilenkommentar existiert nur, weil beides

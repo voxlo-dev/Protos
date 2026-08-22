@@ -13,7 +13,19 @@ open Types
    Pushed/popped in [walk]'s [PSlot] branch around the recursive [parse] call; a slot whose own
    FOLLOW is undecidable (the next element is itself a slot/`_opt`) pushes nothing, same as a
    slot with no FOLLOW at all. *)
-type pstate = { toks : tok array; mutable pos : int; g : grammar; mutable pending : string list }
+(* [body_floor] is how deep [pending] was when the current UNIT started (ADR 0085). It splits
+   two questions that used to share one stack: *which* terminal an enclosing rule is waiting for
+   (that is [pending], for the `_opt` gate), and *whether anything above this unit is open at all*
+   (that is [pending] being no deeper than the floor, for the EOL default). A body's own stop
+   terminal sits on [pending] so nested `_opt`s still inherit it, yet does not count as "open" for
+   the newline — which is exactly what makes a line break close a statement inside `{ … }`. *)
+type pstate = {
+  toks : tok array;
+  mutable pos : int;
+  g : grammar;
+  mutable pending : string list;
+  mutable body_floor : int;
+}
 
 (* Where a [walk] sits relative to a `_rep`, which decides two unrelated things: whether a
    collect slot binds here or is collected by [walk_rep]'s own loop, and what anchors the end of
@@ -75,6 +87,9 @@ let nl_head = "\n"
    that is what ends a unit on body level, since a *completed* parse folds no further. An
    expression therefore runs on across lines exactly as long as something is unfinished, which
    is Python's implicit line joining. *)
+(* Is anything open ABOVE the unit being read? See [body_floor]. *)
+let nothing_open st = List.length st.pending <= st.body_floor
+
 let rec skip_nl st =
   match peek st with Some TNL -> advance st; skip_nl st | Some (TWord _ | TNum _) | None -> ()
 
@@ -121,11 +136,10 @@ and led_loop st min_prec left =
      holds the terminals the enclosing slots are still waiting for. Something still open means
      the fold goes on across the line (`( 1` / newline / `+ 2 )`); nothing open means the fold
      stops, and that is where a unit ends on body level. *)
-  (* On body level nothing is open, so the unit closes here — [st.pending], the terminals the
-     enclosing slots are still waiting for, is what says so. It is a coarse instrument: until
-     `_bindbody` (P4) a block interior parses at the very [min_prec] the driver starts a unit at,
-     so this is the only signal [led_loop] has. *)
-  | Some TNL when st.pending = [] -> left
+  (* Nothing open above this unit ⇒ the unit closes here. Since `_bindbody` (ADR 0085) that is a
+     structural fact rather than a guess: a body's stop terminal is on [pending] but below
+     [body_floor], so a `{ … }` interior answers this exactly as the top level does. *)
+  | Some TNL when nothing_open st -> left
   | Some TNL -> (
       (* Inside an open construct, two things could want this newline, and CONTINUATION wins:
          if the next line begins with an operator that binds here, the expression was never
@@ -193,9 +207,9 @@ and nud st =
      expression (that would let an installed nud rule shadow a slot name). *)
   | Some (TWord w) when Build.bind_kw_typ w <> None ->
       advance st;
-      let typ, defer = Option.get (Build.bind_kw_typ w) in
+      let typ, mode = Option.get (Build.bind_kw_typ w) in
       (match peek st with
-       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:false (typ, defer) name))
+       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:false (typ, mode) name))
        | Some (TNum _) | Some TNL | None ->
            raise (ParseError (Printf.sprintf "%s expects one name" w)))
   (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
@@ -205,7 +219,7 @@ and nud st =
       advance st;
       let rec read_collect () =
         match peek st with
-        | Some (TWord "_collect") -> advance st; let typ, defer = read_collect () in (TSeq typ, defer)
+        | Some (TWord "_collect") -> advance st; let typ, mode = read_collect () in (TSeq typ, mode)
         | Some (TWord w) when Build.bind_kw_typ w <> None -> advance st; Option.get (Build.bind_kw_typ w)
         | Some (TWord w) ->
             raise (ParseError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
@@ -331,6 +345,14 @@ and walk st r pels ~rep ~outer acc =
       | Some (TWord w) when String.equal w t -> advance st; walk st r rest ~rep ~outer acc
       | Some (TWord _ | TNum _) | Some TNL | None ->
           raise (ParseError (Printf.sprintf "expected terminal %S" t)))
+  (* A body slot reads UNITS, not one expression, so none of the precedence machinery below
+     applies to it — its extent is the terminal that follows it ([Build.check_body_slots]
+     guarantees there is one). *)
+  | PSlot ({ mode = Body; _ } as slot) :: rest ->
+      let stop = match rest with PTerm t :: _ -> Some t | _ -> None in
+      let node = read_body st ~stop in
+      guard slot node;
+      walk st r rest ~rep ~outer (BVal (slot, node) :: acc)
   | PSlot slot :: rest ->
       (* a PQuote counts as a terminal here: it is terminal-led by construction. A terminal-led
          `_opt` counts too, for the same reason — its raw terminal, if present, has no led rule
@@ -377,7 +399,10 @@ and walk st r pels ~rep ~outer acc =
             raise e
       in
       (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
-      let node = if slot.defer then defer_wrap st start node else node in
+      let node = match slot.mode with
+        | Defer -> defer_wrap st start node
+        | Plain | Body -> node
+      in
       guard slot node;
       let binding =
         match rep with
@@ -439,6 +464,86 @@ and trim_one s =
   let i = if n > 0 && is_ws s.[0] then 1 else 0 in
   let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
   String.sub s i (j - i)
+
+(* Read a `_bindbody` slot: units until [stop], wrapped as an inline `_macro … _end` exactly as
+   a deferred slot is (ADR 0085). What makes this a BODY rather than a long expression is
+   [body_unit]: it parses with an empty [st.pending], so a newline inside has nothing open above
+   it and closes the unit — the same law the top-level driver runs under, which is what finally
+   makes "I am on body level" structural instead of a coincidence of [min_prec].
+
+   The extent scan parses but does not evaluate, so the grammar cannot grow *inside* a body yet
+   (the enclosing `_rule` has not run when its own body is read). ADR 0080's law still stands;
+   this only opens the door. *)
+and read_body st ~stop =
+  let start = st.pos in
+  (* The stop goes on [pending] so a nested trailing `_opt` inherits it (spec_follow-gate.md P1b)
+     — a body is a slot like any other in that respect. [body_floor] below is what stops it from
+     also counting as "something is open" for the newline. *)
+  (match stop with Some t -> st.pending <- t :: st.pending | None -> ());
+  let pop () = match stop with Some _ -> st.pending <- List.tl st.pending | None -> () in
+  let fin = ref false in
+  (try
+     while not !fin do
+       skip_nl st;
+       match peek st with
+       | None -> fin := true
+       | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) ->
+           fin := true
+       | Some (TWord _ | TNum _) -> ignore (body_unit st ~stop)
+       | Some TNL -> fin := true (* unreachable: [skip_nl] above *)
+     done
+   with e -> pop (); raise e);
+  pop ();
+  let slice = Array.sub st.toks start (st.pos - start) in
+  match Array.to_list slice with
+  (* an explicit inline `_macro … _end` as the whole body passes through, same as a deferred
+     slot accepts both forms *)
+  | [ { k = TWord "_macro"; _ } ] -> NBuild (Array.to_list slice, st.g, ref None)
+  | ({ k = TWord "_macro"; _ } :: _) as l when is_whole_macro slice ->
+      NBuild (l, st.g, ref None)
+  | l -> NBuild ((tw "_macro" :: l) @ [ tw "_end" ], st.g, ref None)
+
+(* Is this slice exactly ONE `_macro … _end`, wrapper included? Only then may it pass through
+   unwrapped — `_macro … _end _macro … _end` is two units and needs its own wrapper. *)
+and is_whole_macro slice =
+  let n = Array.length slice in
+  n >= 2
+  && (match slice.(n - 1).k with TWord "_end" -> true | TWord _ | TNum _ | TNL -> false)
+  && (let bal = ref 0 and ok = ref true in
+      Array.iteri
+        (fun i t ->
+          (match t.k with
+           | TWord w when Lex.is_end_opener w -> incr bal
+           | TWord "_end" -> decr bal
+           | TWord _ | TNum _ | TNL -> ());
+          if !bal = 0 && i < n - 1 then ok := false)
+        slice;
+      !ok && !bal = 0)
+
+(* Read ONE unit at the current position, ON BODY LEVEL. An empty [pending] is what says so: a
+   newline then has no enclosing pattern waiting for a terminal, so it closes the unit
+   (ADR 0079/0083). Shared by the top-level driver (through [parse_unit], with no [stop]) and by
+   [read_body] — one reader, so a body and a source file segment by exactly one rule.
+
+   Then the unit-level policy (ADR 0082): a leftover position is legal where a `_unit`-marked nud
+   rule opens, or where the enclosing body's own terminal stands. Anything else is a trailing
+   token — `print X Y` stays a mistake instead of silently becoming two units. *)
+and body_unit st ~stop =
+  let saved = st.body_floor in
+  st.body_floor <- List.length st.pending;
+  let node = try parse st Grammar.loosest with e -> st.body_floor <- saved; raise e in
+  st.body_floor <- saved;
+  (match peek st with
+   | None | Some TNL -> ()
+   | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) -> ()
+   | Some (TWord w) when (match Grammar.find_nud st.g w with r :: _ -> r.is_unit | [] -> false)
+     -> ()
+   | Some (TWord _ | TNum _) ->
+       raise
+         (ParseError
+            (Printf.sprintf "trailing token %s after expression unit"
+               (describe_tok st.toks.(st.pos)))));
+  node
 
 (* `_binddefer` (§4.5): the slot was parsed normally — so precedence, not a raw token scan, decided
    its extent — but the resulting node is discarded and the consumed slice [start, st.pos) is
@@ -613,21 +718,11 @@ let parse_unit (g : grammar) (toks : tok array) (pos : int) : (node * int) optio
   while !i < n && (match toks.(!i).k with TNL -> true | TWord _ | TNum _ -> false) do incr i done;
   if !i >= n then None
   else begin
-    let st = { toks; pos = !i; g; pending = [] } in
-    let node = parse st Grammar.loosest in
-    (* Unit-level policy (ADR 0082): a leftover position is legal exactly when a `_unit`-marked
-       nud rule opens there — that is what lets a comment stand behind a finished statement with
-       no separator. Anything else is still an error, so `print X Y` stays a mistake instead of
-       silently becoming two units. *)
-    (match if st.pos < n then Some toks.(st.pos).k else None with
-     | Some (TWord w) when (match Grammar.find_nud g w with r :: _ -> r.is_unit | [] -> false)
-       -> ()
-     | Some (TWord _ | TNum _) ->
-         raise
-           (ParseError
-              (Printf.sprintf "trailing token %s after expression unit"
-                 (describe_tok toks.(st.pos))))
-     | Some TNL | None -> ());
+    let st = { toks; pos = !i; g; pending = []; body_floor = 0 } in
+    (* [stop:None] — frame 0's body is the whole stream, so nothing but the end ends it.
+       [node] in its own [let]: tuple element order is unspecified in OCaml, and [st.pos] read
+       first would report the position BEFORE the parse (docs/dev.md, OCaml gotchas). *)
+    let node = body_unit st ~stop:None in
     Some (node, st.pos)
   end
 

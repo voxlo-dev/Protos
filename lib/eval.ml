@@ -392,19 +392,20 @@ and eval_pattern_elems nodes =
        (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
        [] nodes)
 
-(* The keyword a [PSlot] would have come from, reconstructed from its (typ, defer) pair — the
+(* The keyword a [PSlot] would have come from, reconstructed from its (typ, mode) pair — the
    inverse of [Build.bind_kw_typ]. Only used to name the offending keyword in the `_rep` message
    below; every [PSlot] a pattern element can produce comes from exactly one of these five
    keywords (parse.ml's literal `_bind*`/`_collect` nuds), so the fallback arms are unreachable in
    practice, not a silent wildcard over the sort space. *)
-and bind_kw_of (typ, defer) =
-  match typ, defer with
-  | TNil, false -> "_bind"
-  | TKey, false -> "_bindkey"
-  | TMacro, false -> "_bindmacro"
-  | TChar, false -> "_bindchar"
-  | TMacro, true -> "_binddefer"
-  | (TNil | TKey | TChar), true
+and bind_kw_of (typ, mode) =
+  match typ, mode with
+  | TNil, Plain -> "_bind"
+  | TKey, Plain -> "_bindkey"
+  | TMacro, Plain -> "_bindmacro"
+  | TChar, Plain -> "_bindchar"
+  | TMacro, Defer -> "_binddefer"
+  | TMacro, Body -> "_bindbody"
+  | (TNil | TKey | TChar), (Defer | Body)
   | TPattern, _ | TNT, _ | TSeq _, _ -> "_bind*" (* unreachable: see comment above *)
 
 (* Build a [Pat] from a pattern-block's element nodes (P2, ADR 0077, T-007). The four opcodes
@@ -418,6 +419,7 @@ and eval_pattern op args =
       let pels = eval_pattern_elems args in
       Build.check_follow ~outer:None pels;
       Build.check_dst_sorts pels;
+      Build.check_body_slots ~top:true pels;
       Pat { pels; unitlevel = false }
   | Opt ->
       let pels = eval_pattern_elems args in
@@ -432,7 +434,7 @@ and eval_pattern op args =
       List.iter
         (function
           | PSlot s when not s.collect ->
-              let kw = bind_kw_of (s.typ, s.defer) in
+              let kw = bind_kw_of (s.typ, s.mode) in
               raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
           | PRep _ -> raise (BuildError "nested _rep is out of scope")

@@ -17,11 +17,15 @@ print B
 C = 7 /* kein Trenner noetig */
 print C
 
-// 4. Ein Block mit einem Statement pro Zeile, ohne `;`; das leistet die
-//    EOL-Regel aus dem Prelude
+// 4. Ein Block mit einem Statement pro Zeile, ohne `;`. Das leistet `_bindbody`:
+//    der Slot liest UNITS bis zu seinem `}`, und in einer Unit schliesst der Umbruch,
+//    weil ueber ihr nichts offen ist -- genau wie auf Top-Level.
 if C > 3 then {
     print 100
-    print 200
+    print 200 /* auch hier kein Trenner noetig */
+    D = 9
+    - 1
+    print D
 } else {
     print 300
 }
@@ -40,5 +44,5 @@ print lengthof S
 
 // 7. Der Zeilenkommentar ist selbst nur eine Regel (T-008): _quote, das auf EOL schliesst,
 //    und _unit-markiert, also auch er hinter einem fertigen Statement
-D = 42 // kein Trenner noetig
-print D
+E = 42 // kein Trenner noetig
+print E

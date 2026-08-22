@@ -1,16 +1,16 @@
-AND_M : macro#37 cap=v35
-BLOCK_M : macro#45 cap=v43
+AND_M : macro#36 cap=v34
+BLOCK_M : macro#44 cap=v42
 CMT : string = --- until expression ---
 EOL : string = 
 
-FOR_M : macro#43 cap=v41
-IF_ELSE_M : macro#27 cap=v26
-ISNEG_M : macro#28 cap=v27
+FOR_M : macro#42 cap=v40
+IF_ELSE_M : macro#26 cap=v25
+ISNEG_M : macro#27 cap=v26
 LCMT : string = `_rule … FOO_M`) is needed between the pattern and the body.
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#38 cap=v35
+OR_M : macro#37 cap=v34
 PRINT : string = it worked
 RESULT : string = it worked
 STR : string = it worked
@@ -24,9 +24,9 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#44 cap=v42
-VAL : macro#44 cap=v42
+UNTIL_M : macro#43 cap=v41
+VAL : macro#43 cap=v41
 VAR : key = UNTIL_M
-WHILE_M : macro#26 cap=v25
+WHILE_M : macro#25 cap=v24
 false : value = 0
 true : value = 1

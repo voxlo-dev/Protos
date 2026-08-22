@@ -11,14 +11,10 @@ _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
 _rule 95 _quote _word " _bind STR _word " _end _macro STR _end
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
-_rule 90 _pattern " { " _binddefer BLOCK_M " } " _end _macro BLOCK_M _end
+_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
 
 /* --- Statement-Trenner `;` --- */
 _ruleright 0 _pattern _bind STMT " ; " _opt _bind STMTREST _end _end { STMTREST }
-
-/* --- Zeilenumbruch als Trenner; EOL ist ein vorbelegter Key, siehe ADR 0081 --- */
-/* Greift nur innerhalb eines Konstrukts, und nur wenn die naechste Zeile nichts fortsetzt */
-_ruleright 0 _pattern _bind STMT EOL _opt _bind STMTREST _end _end { STMTREST }
 
 /* --- Makro-als-Ausdruck (run) --- */
 _rule 95 _pattern " run " _bindmacro RUNMACRO _end { _exec RUNMACRO }
