@@ -70,24 +70,21 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`core-expressions` — es gibt nur noch Ausdrücke. Die Kategorie-Trennung `UCore`/`UMeta`/`UExpr`
-fällt: Kern-Ops und die Meta-Ebene werden Nuds im Pratt-Parser (ADR 0071, 0074), der implizite
-Write-Back aus konzept §1.4 fällt (ADR 0072/0078), und ein Makro liefert den Wert seiner letzten Unit
-(ADR 0073). Tragender Befund: `arg` ist ein Duplikat von `node` + `coerce` — Wert- und
-Target-Position fallen seit ADR 0065 von selbst aus dem Slot-Sort-Guard. Frame, Entscheidungen
-und Board: `artefacts/core-expressions/sprint.md`, sechs Tickets (T-025 · T-003 · T-027 ·
-T-026 · T-007 · T-028).
+`unit-boundaries` — die Unit-Grenze gehört der Grammatik. `Lex.consume_to_eol` schneidet eine Unit
+heute am Zeilenende ab, bevor ein Parser sie sieht; der Parser findet die Grenze aber längst
+selbst. EOL wird ein Token wie jedes andere, mit einem Default statt eines Gesetzes: auf
+Body-Ebene schliesst es die Unit, im Pattern oder Slot wird es übersprungen (ADR 0079). `_delim`
+wird nicht gebaut — mehrzeiliges `{ … }` fällt von selbst ab (ADR 0080); das Newline-Terminal ist
+der Dict-Default `EOL = "
+"` (ADR 0081), und `_unit` markiert eine Regel als Statement
+(ADR 0082). Frame, Entscheidungen und Board: `artefacts/unit-boundaries/sprint.md`, vier Tickets
+(T-002 · T-001 · T-008 · T-012), Spec `artefacts/unit-boundaries/spec_unit-boundaries.md` mit vier
+Paketen und einem Ausstiegspunkt nach P3.
 
-Abnahmesignal, erfüllt: `examples/brainfck.prs` läuft mit inline geschriebenen Regeln —
-`_rule 3 _pattern " + " _end { … }`, ohne die benannten Zwischenmakros — und gibt unverändert
-`4 2 3 4 6 8` aus.
+Abnahmesignal: `lib/lex.ml` enthält nur noch den Tokenizer — kein `//`, keine Delimiter-Liste,
+keine Segmentierung. Ein mehrzeiliges `if … then { … } else { … }` parst, und ein Zeilenkommentar
+ist eine Regel in `examples/proscript.prs` statt ein Zweig im Lexer.
 
-**Abgeschlossen 2026-08-21.** Alle sechs Tickets sind `done` und aufgelöst; das Board in
-`artefacts/core-expressions/sprint.md` ist eingefroren und hält sie als Record. Ergebnis:
-`build.ml` 342 → 143 Zeilen (der zweite, grammatikblinde Leser ist weg), die Prelude 275 → 181,
-171 Unit-Tests und 59 Corpus-Fälle grün. Der Interpreter als Ganzes blieb dabei gleich gross
-(2335 → 2318 Zeilen) — gespart wurde in der Sprache, nicht im Code. Performance-neutral
-(`artefacts/perf-bubblesort.md`).
-
-Der Vorgänger `pattern-slots` ist geschlossen und in `main` gemerged. Alles nicht Gezogene bleibt
-in `backlog/backlog.md` (15 Tickets).
+Der Vorgänger `core-expressions` ist geschlossen und in `main` gemerged (2026-08-21): `build.ml`
+342 → 143 Zeilen, die Prelude 275 → 181, 171 Unit-Tests und 59 Corpus-Fälle grün. Alles nicht
+Gezogene bleibt in `backlog/backlog.md` (14 Tickets).

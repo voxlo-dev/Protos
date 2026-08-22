@@ -1,0 +1,115 @@
+# Decisions — sprint unit-boundaries
+
+<!-- CONTRACT (binding):
+  - The reasoning behind every decision this sprint SETTLED — the detail behind the
+    one-liners in `docs/decisions.md`. One `##` section each, ~15 lines, newest at the bottom.
+  - Exists only where the project has `docs/decisions.md`; NNNN comes from that index.
+  - WRITTEN LIVE: whoever settles a decision appends its section here and its index line there
+    in the same move, so the rest of the sprint stops re-litigating it. Writers: `open-sprint`
+    · `maintain-docs` · `close-sprint` (only what's still missing).
+  - A `decision` ticket dissolves once its section stands here. Decisions settled *without* a
+    ticket (in a plan, a spec, a run) get a section too — this file is their home as well.
+  - Frozen with the sprint. To overturn one, decide again in the current sprint and mark the
+    old index line `superseded by NNNN`.
+-->
+
+## 0079 — Die Unit-Grenze entsteht im Parser; EOL ist ein Default, kein Gesetz
+
+- **Ticket:** `T-002` — offen seit ADR 0021, von ADR 0028 (`proposed`) als Folgesprint benannt
+
+`T-002` fragte nicht *wie*, sondern *was eine Unit stattdessen beendet*. Drei Antworten standen
+zur Wahl, und die Diskussion hat eine vierte gefunden, die alle drei überflüssig macht.
+
+Der Befund: **der Parser findet die Grenze längst selbst.** Ein Pratt-Parse endet, wo `led_loop`
+nichts mehr falten kann; `Lex.consume_to_eol` schneidet nur vorher ab. Es braucht also keinen
+neuen Terminator, sondern nur das Weglassen des Schnitts — plus einen Default für den Fall, dass
+der Parse an einer Zeilengrenze *vollständig* ist.
+
+Gewählt: **EOL beendet eine Unit auf Body-Ebene und wird innerhalb eines Patterns oder Slots
+übersprungen.** Das ist Pythons implizite Zeilenfortsetzung. Sie ist die einzige der Optionen,
+die `foo` / `- 1` auf zwei Zeilen sicher als zwei Units behält und trotzdem mehrzeilige `{ … }`
+erlaubt, und sie kostet **keine** neue Sprachfläche und keinen Prelude-Umbau.
+
+Verworfen wurde die reine Form („EOL ist Whitespace, `;` ist Pflicht"): sie hätte die Grenze
+vollständig der Grammatik gegeben, aber um den Preis von ~1000 Zeilen `.prs`/`.src`-Churn und
+eines neuen Pflicht-Trenners. Sie bleibt als *Konfiguration* erreichbar, sobald `_bindbody`
+(ADR 0080, P4) die Body-Ebene strukturell macht — bis dahin schliesst EOL auf Body-Ebene hart,
+weil `_binddefer` in `{ … }` auf demselben `Grammar.loosest` parst wie der Treiber und `led_loop`
+die beiden deshalb nicht unterscheiden kann.
+
+**Folge:** `Lex.next_unit`, `consume_to_eol`, `segment`, `cursor` entfallen; der Parser bekommt
+`parse_unit` und teilt ihn mit `Eval.ensure_body`, sodass Top-Level und Makro-Rumpf denselben
+Leser haben. `TNL` überlebt als Token (ADR 0005 bleibt gültig), verliert aber seine Sonderrolle.
+
+## 0080 — Blockdelimiter bleiben grammatikgetrieben; `_delim` wird nicht gebaut
+
+- **Ticket:** `T-001` — die Mechanismusfrage, die ADR 0020 (Limit iii) und ADR 0028 offenliessen
+
+`T-001` bot drei Mechanismen an: `_delim OPEN CLOSE` als Meta-Kopf, Ableitung aus der Grammatik,
+oder parsergetriebene Fortsetzung. **Keiner wird gebaut.** Mit ADR 0079 fällt mehrzeiliges
+`{ … }` von selbst ab: `{ }` wird schon heute vom echten Parser über Präzedenz gefunden, nur der
+EOL-Schnitt kam ihm zuvor.
+
+Damit wird `T-001`s Prämisse *falsch* statt ungelöst. `is_block_opener` und `skip_block`
+verschwinden; übrig bleibt `is_end_opener` für `_macro`/`_pattern`/`_opt`/`_rep`/`_quote` — das
+ist keine Delimiter-Tabelle, sondern die reservierte Wortmenge des Kerns, und die darf
+lexikalisch sein.
+
+Der Preis, den wir bewusst zahlen: ein `{ … }`-Body wird weiterhin **eager** geparst, weil sein
+Ende nur durch Parsen zu finden ist. Daraus folgt das Gesetz, das dieser Sprint ausspricht:
+**ein Body, den man parsen muss, um sein Ende zu finden, hat eine eingefrorene Grammatik.**
+`_macro … _end` ist davon ausgenommen, weil es rein lexikalisch gefangen wird — deshalb darf dort
+ein `_rule` stehen, das für die nächste Unit desselben Rumpfes gilt, und in einem `{ … }` nicht.
+
+P4 (`_bindbody`) hebt die Asymmetrie auf, indem `{ … }` einen echten Body-Leser bekommt. Ob es in
+diesem Sprint gefahren wird, ist der Ausstiegspunkt und bewusst offen gelassen.
+
+## 0081 — Das Newline-Terminal ist `"\n"`, geschrieben als Dict-Default `EOL`
+
+- **Ticket:** `T-002` — Teilentscheidung, im Brainstorming vom User eingebracht
+
+Erste Fassung war ein eingebauter Nud `_eol` in der Klasse von `_word`/`_end`, mit `EOL` als
+verbotenem Bezeichner. Verworfen zugunsten eines **Dict-Defaults** `EOL = "\n"` neben
+`NIL`/`NIL_KEY` (konzept §9.1), aus drei Gründen:
+
+- **Kein Code im Pattern-Pfad.** `eval_pattern_elems` wertet jedes Element über `value_of` aus —
+  ein bares Key derefiert also bereits auf seinen Dict-Wert — und `pelem_of_value` macht aus
+  `VSeq (TChar, …)` schon heute ein `PTerm`. Beide Zeilen existieren.
+- **Konstruktiv kollisionsfrei.** Der Head heisst `"\n"`, nicht `"EOL"`. `tokenize` trennt Chunks
+  an `' '`/`'\t'`/`'\r'`/`'\n'`, also kann kein Chunk je ein Newline enthalten: `PTerm "\n"` ist
+  nur vom Zeilenumbruch matchbar. `EOL` ist bloss die Schreibweise. Ein reservierter Name wäre
+  eine Konvention gewesen, das hier ist eine Eigenschaft.
+- **Konsistent mit ADR 0056** — ein Terminal *ist* ein String. `_eol` hätte eine Ausnahme gemacht,
+  und die Frage aufgeworfen, was der Nud in Ausdrucksposition bedeutet. So gibt es dort nichts zu
+  entwerfen: `EOL` ist überall ein gewöhnlicher String (`_print EOL`, `_append S EOL`, nach
+  `T-019` auch `" a " + EOL + " b "`).
+
+Überschreibbar wie `NIL`, und das ist unschädlich: installierte Regeln halten ihr `PTerm "\n"`
+eingefroren, ein späteres `EOL = …` ändert nur danach geschriebene Patterns.
+
+## 0082 — `_unit` markiert eine Regel als Statement: Wrapper um den Pattern-Wert, nicht Kopf-Variante
+
+- **Ticket:** `T-002` — Teilentscheidung
+
+Eine Regel muss sagen können „ich bin ein Statement": ich beende eine Unit **und** ich darf eine
+beginnen. Die zweite Hälfte ist das, was einen Kommentar ohne `;` direkt hinter ein Statement
+stellt — die Unit-Level-Policy erlaubt eine Restposition genau dann, wenn dort eine markierte
+Nud-Regel eröffnet, während `print X Y` ein lokaler Fehler bleibt statt still in zwei Units zu
+zerfallen.
+
+Drei Ablagen standen zur Wahl:
+
+- **Kopf-Variante** (`_unitrule`/`_unitruleright`) — verworfen: `right` und `unit` sind
+  orthogonal (die Statement-Regel ist beides), also entsteht das Kreuzprodukt, und beim nächsten
+  orthogonalen Bit acht Köpfe.
+- **Pattern-Element** (`PUnit`) — verworfen: ein pelem, der nichts matcht und nichts bindet, ist
+  eine Direktive in einer Liste, deren einziger Zweck Matching ist; in `_opt`/`_rep` wäre „hier
+  endet die Unit" ausserdem unentscheidbar.
+- **Wrapper um den Pattern-Wert** — gewählt. `_unit <pattern>` ist ein unärer Nud, komponiert
+  deshalb mit `_pattern` *und* `_quote` (was die quote-geführte Kommentarregel braucht), und die
+  Markierung reist auf dem `Pat`-Wert zu `install_rule`.
+
+Die Ablage am Pattern ist nicht willkürlich: `install_rule` liest Rolle und Head schon heute aus
+`pattern[0]` ab — das Dispatch-Verhalten einer Regel wird ohnehin am Pattern abgelesen, und
+„unit-level" ist eine Eigenschaft mehr in derselben Reihe. **Guard:** ein markiertes `Pat`, das
+in ein anderes Pattern gespliced wird, ist sinnlos und wird von `pelem_of_value` laut abgelehnt.

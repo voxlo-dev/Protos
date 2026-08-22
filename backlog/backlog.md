@@ -23,13 +23,9 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 
 ## Backlog
 
-- [`T-001`](T-001-runtime-block-delimiters.md) Runtime block delimiters — block delimiters become a runtime table instead of hardcoded lists in `lib/lex.ml`, so `{ … }` may span lines · decision · high · M
-- [`T-002`](T-002-eol-loses-privilege.md) EOL loses its privileged status — a grammar-aware segmenter makes "runs to end of line" a default rather than a law, allowing multi-line expressions and rule definitions · decision · medium · M–L
 - [`T-004`](T-004-macro-bodies-parse-live.md) Macro bodies parse live — a macro body is segmented and parsed whole at first activation under a frozen `cap`; making it live means dropping both the freeze and the unconditional cache · feature · low · L
 - [`T-005`](T-005-collapse-body-record.md) Collapse the `body` record — a one-field record whose collapse is trivial and must wait for `T-004` · chore · low · XS
 - [`T-006`](T-006-unpack-unpackmacro.md) `_unpack` / `_unpackmacro` — `_unpackmacro` turns a token sequence into a macro value (nearly free); `_unpack` feeds one back into the parser at runtime (risky, own ADR) · feature · medium · S + L
-- [`T-008`](T-008-drop-line-comment-from-lexer.md) Drop `//` from the tokenizer — `/* … */` already exists as an ordinary ProScript rule, so the lexical comment is a removable privilege; afterwards the tokenizer knows only whitespace · refactor · medium · S
-- [`T-012`](T-012-number-grammar-for-chunks.md) A digit-initial chunk should match a number *grammar* — `Lex.classify_chunk` classifies on the first character alone, so `0044)` inside a comment is a fatal LexError · feature · medium · S
 - [`T-013`](T-013-corpus-proscript-path.md) The corpus runner's wired ProScript path — `bin/main.ml` holds the path as a constant, the last place where one program is privileged · chore · low · S
 - [`T-014`](T-014-list-setter-syntax.md) The list setter writes with `( )` — ProScript reads with `a [ i ]` but writes with `a ( i ) = v`, because one led rule per token wins and a setter on `[` would delete the getter · decision · medium · S + M–L
 - [`T-015`](T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — destructive `_len`/`_nth`, no way to make a sequence in the core, and `_append` taking only an element · decision · medium · S per piece
@@ -44,13 +40,11 @@ elsewhere" section; `T-007` carries the open remainder of an item that is otherw
 
 <!-- ENTANGLEMENT, carried over from the old backlog's ordering note:
   T-001 · T-002 · T-003 WERE one knot, and ADR 0028/0023 said so ("should be decided together,
-  not piecemeal"). T-003 was pulled into `core-expressions` on 2026-08-20 and settled there as
-  ADR 0071 — the category boundary falls, `core_arity`/`consume_arg`/`is_operand_kw`/
-  `is_block_opener` leave `lex.ml`. That is half of the hardcoded-list problem T-001 names, and
-  it prejudges neither mechanism: `_end` balancing and `consume_to_eol` survive untouched, so
-  multi-line `{ … }` still does not exist. The knot is now T-001 · T-002, with T-001 still the
-  entry point. T-008 hangs off it as its last step (dissolve every pre-assigned character down
-  to whitespace, AD-8) and is only safe once T-001 and T-002 have landed.
+  not piecemeal"). T-003 was settled in `core-expressions` as ADR 0071. The remaining knot —
+  T-001 · T-002 · T-008, plus T-012 which sits in the same file — was pulled whole into the
+  sprint `unit-boundaries` on 2026-08-22 and settled there as ADR 0079–0082: the unit boundary
+  moves into the parser, `_delim` is not built, and ADR 0028 is closed. Nothing of the knot is
+  left on this board.
 
   T-011 WAS the second hinge — where a slot's sort comes from — and it is answered: the binding
   keyword IS the sort (ADR 0065). It shipped in `pattern-slots` together with T-016, T-010,
