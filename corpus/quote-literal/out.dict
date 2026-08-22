@@ -1,4 +1,6 @@
 C : value = 72
+EOL : string = 
+
 L : string = λ
 LC : value = 955
 LN : value = 1

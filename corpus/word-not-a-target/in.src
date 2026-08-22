@@ -1,2 +1,1 @@
-// A _word literal names no cell, so it cannot be a store target.
 _store _word foo 1

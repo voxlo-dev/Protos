@@ -42,7 +42,8 @@ let rec value_str = function
   | Val n -> Printf.sprintf "value = %s" (num_str n)
   | Key k -> Printf.sprintf "key = %s" k
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
-  | Pat ps -> Printf.sprintf "pattern = [ %s ]" (pat_str ps)
+  | Pat p ->
+      Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pat_str p.pels)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
   | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TSeq _) as et), s) ->
@@ -95,6 +96,7 @@ let opcode_str = function
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
   | Rule -> "_rule" | Ruleright -> "_ruleright"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+  | Unitmark -> "_unit"
 
 (* A core op dumps as its head plus its operand NODES — the shape it now has (ADR 0071). The old
    unit-level `(core _add ACC OP)` line is gone with [UCore]; an operand is an ordinary node. *)

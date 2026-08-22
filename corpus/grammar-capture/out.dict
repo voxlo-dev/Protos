@@ -1,4 +1,6 @@
 ACC : value = 5
+EOL : string = 
+
 NIL : nil
 NIL_KEY : key = NIL
 OP : value = 6

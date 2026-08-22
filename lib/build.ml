@@ -37,14 +37,15 @@ let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
    can never drift — `_collect <kw>` composes with any of these five, the keyword still giving
    the *element* sort. *)
 let bind_kw_typ = function
-  | "_bind" -> Some (TNil, false)
-  | "_bindkey" -> Some (TKey, false)
-  | "_bindmacro" -> Some (TMacro, false)
-  | "_bindchar" -> Some (TChar, false)
-  | "_binddefer" -> Some (TMacro, true)
+  | "_bind" -> Some (TNil, Plain)
+  | "_bindkey" -> Some (TKey, Plain)
+  | "_bindmacro" -> Some (TMacro, Plain)
+  | "_bindchar" -> Some (TChar, Plain)
+  | "_binddefer" -> Some (TMacro, Defer)
+  | "_bindbody" -> Some (TMacro, Body)
   | _ -> None
 
-let mk_slot ~collect (typ, defer) k = { typ; dst = k; collect; defer }
+let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
 
 (* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
@@ -115,8 +116,34 @@ and check_dst_sorts pels =
    exactly the static part that was always about the pattern's own shape: derive nud/led + head
    from pattern[0], and install (§7). Role/head derivation and every error message are unchanged
    from the old token-cursor version — only where the pattern and macro come from moved. *)
+(* A `_bindbody` slot is anchored by the terminal that follows it, not by precedence — so that
+   terminal has to exist, and the slot has to be somewhere a fixed FOLLOW is meaningful. Neither
+   holds inside `_opt`/`_rep`, where the sub-pattern may be absent or repeat. *)
+let rec check_body_slots ~top pels =
+  match pels with
+  | [] -> ()
+  | PSlot ({ mode = Body; _ } as s) :: rest ->
+      if not top then
+        raise (BuildError "a _bindbody slot cannot sit inside _opt/_rep — its FOLLOW is not fixed");
+      if s.collect then raise (BuildError "_collect _bindbody is out of scope");
+      (match rest with
+       | PTerm _ :: _ -> ()
+       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | [] ->
+           raise
+             (BuildError
+                "a _bindbody slot must be followed by a terminal — that terminal is what ends \
+                 the body"));
+      check_body_slots ~top rest
+  | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
+  | (PSlot _ | PTerm _ | PQuote _) :: rest -> check_body_slots ~top rest
+
 let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
-  let pattern = match pattern_val with Pat p -> p | _ -> raise (BuildError "_rule argument is not a pattern") in
+  let { pels = pattern; unitlevel } =
+    match pattern_val with
+    | Pat p -> p
+    | Nil | Val _ | Key _ | NT _ | Macro _ | VSeq _ ->
+        raise (BuildError "_rule argument is not a pattern")
+  in
   (match macro_val with Macro _ -> () | _ -> raise (BuildError "_rule argument is not a macro"));
   let role, head =
     match pattern with
@@ -128,7 +155,10 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
     | PSlot s :: PTerm t :: _ ->
         (* a led rule's lead slot is already parsed by [led_loop] before the rule is even known,
            so its token extent is unrecoverable — it cannot be deferred *)
-        if s.defer then raise (BuildError "a led rule's leading slot cannot be _binddefer");
+        (match s.mode with
+         | Defer -> raise (BuildError "a led rule's leading slot cannot be _binddefer")
+         | Body -> raise (BuildError "a led rule's leading slot cannot be _bindbody")
+         | Plain -> ());
         (Led, t)
     (* the nud table is a StrMap keyed by head terminal; a _rep/_opt-led pattern offers none to
        key on — "this rule matches the whole unit" needs a dispatch mode beside Nud/Led, which
@@ -140,4 +170,5 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
   Grammar.current :=
-    Grammar.install !Grammar.current { prec; right; role; head; pattern; macro = macro_val }
+    Grammar.install !Grammar.current
+      { prec; right; role; head; pattern; is_unit = unitlevel; macro = macro_val }

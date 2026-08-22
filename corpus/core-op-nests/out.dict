@@ -1,3 +1,5 @@
+EOL : string = 
+
 K : value = 2
 M : value = 16
 N : value = 1

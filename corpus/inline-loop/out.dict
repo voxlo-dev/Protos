@@ -1,18 +1,19 @@
-AND_M : macro#35 cap=v33
-BLOCK_M : macro#40 cap=v38
+AND_M : macro#36 cap=v34
+BLOCK_M : macro#43 cap=v41
 CMT : string = --- until expression ---
-FOR_M : macro#41 cap=v39
-IF_ELSE_M : macro#25 cap=v24
-ISNEG_M : macro#26 cap=v25
+EOL : string = 
+
+FOR_M : macro#42 cap=v40
+IF_ELSE_M : macro#26 cap=v25
+ISNEG_M : macro#27 cap=v26
+LCMT : string = Zugriff bindet fester als jeder Operator
 M : value = 0
 N : value = -1
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#36 cap=v33
-STEP : macro#44 cap=v41
-STMT : nil
-STMTREST : nil
+OR_M : macro#37 cap=v34
+STEP : macro#45 cap=v42
 STR : string = until
 SUM : value = 6
 T_BINDING : value = 4
@@ -25,9 +26,9 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#42 cap=v40
-VAL : macro#44 cap=v41
+UNTIL_M : macro#43 cap=v41
+VAL : macro#45 cap=v42
 VAR : key = STEP
-WHILE_M : macro#24 cap=v23
+WHILE_M : macro#25 cap=v24
 false : value = 0
 true : value = 1

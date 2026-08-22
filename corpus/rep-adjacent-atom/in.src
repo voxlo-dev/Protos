@@ -1,7 +1,3 @@
-// ADR 0069: an element of an *unseparated* `_rep` parses as a single atom. `-` carries both a
-// nud rule (the element) and a led rule (subtraction); at the rule's own precedence the led
-// would fold the next element into the previous one instead of stopping — the bug that made
-// examples/brainfck.prs raise "arithmetic on a non-value" (T-024).
 _store SUB_M _macro _sub A B _end
 _rule 60 _pattern _bind A _word - _bind B _end SUB_M
 _store TICK _macro 7 _end

@@ -1,41 +1,81 @@
-(* Tokenizer and unit segmentation — see docs/architecture.md, "Lexer & pre-scan".
-   Purely lexical: no grammar is consulted (konzept §1.3). The same [segment] function serves
-   both the top-level source and macro bodies (§5, "eine Funktion, zwei Aufrufer"). *)
+(* Tokenizer — see docs/architecture.md, "Lexer & pre-scan".
+   Purely lexical and nothing more (konzept §1.3): since ADR 0079 this module no longer decides
+   where a unit ends. A unit is a maximal Pratt parse, found by [Parse.parse_unit]; the newline is
+   an ordinary [TNL] token the parser dispatches on like any other. *)
 
 open Types
 
 (* --- token classification (fixed, lexical) --------------------------------- *)
 
-(* Heads that open an _end-balanced block (§1.4). *)
-let is_block_opener = function "_macro" | "_pattern" -> true | _ -> false
-
-(* Heads whose `_end` must be balanced when scanning for a block's extent. Superset of
-   [is_block_opener]: `_opt`/`_rep`/`_quote` are pattern-internal `_end`-closed sub-patterns (not
-   standalone values/units), so segmentation must count them to find the enclosing `_end`. *)
+(* Heads whose `_end` must be balanced when capturing a block's raw extent: `_macro`/`_pattern`
+   plus the pattern-internal `_end`-closed sub-patterns `_opt`/`_rep`/`_quote`. Not a delimiter
+   table (ADR 0080) — the core's reserved word set, and reserved words may be lexical. Sole
+   consumer: [Parse.capture_build]. *)
 let is_end_opener = function
   | "_macro" | "_pattern" | "_opt" | "_rep" | "_quote" -> true
   | _ -> false
 
 (* --- tokenizer ------------------------------------------------------------- *)
 
-let is_digit c = c >= '0' && c <= '9'
+(* Whitespace is the only thing this tokenizer knows about besides chunks (T-008): the `//`
+   branch is gone, and a line comment is an ordinary rule in `examples/proscript.prs` —
+   `_quote _word // _bind C EOL _end`, closable on the newline terminal because ADR 0079 stopped
+   the segmenter from cutting the unit there first.
+   INVARIANT (relied on downstream, e.g. [Parse.quote_literal]): a token's [sep] is whitespace
+   and nothing else. It holds trivially now — nothing else is ever skipped. *)
 
-(* Classify a whitespace-delimited chunk. First char a digit ⇒ number (sign is a separate NEG
-   token, konzept §1.3); otherwise a word. Malformed numbers raise LexError with position. *)
-let classify_chunk chunk line col : tkind =
-  if is_digit chunk.[0] then
-    let n =
-      try
-        if String.length chunk >= 2 && chunk.[0] = '0' && (chunk.[1] = 'x' || chunk.[1] = 'X')
-        then Int (int_of_string chunk)
-        else if String.contains chunk '.' || String.contains chunk 'e' || String.contains chunk 'E'
-        then Flt (float_of_string chunk)
-        else Int (int_of_string chunk)
-      with Failure _ ->
-        raise (LexError (Printf.sprintf "line %d:%d: invalid number %S" line col chunk))
+let is_digit c = c >= '0' && c <= '9'
+let is_hexdigit c = is_digit c || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+
+(* The Protos number form, spelled out and matched over the WHOLE chunk (T-012, konzept §1.3):
+
+     number := '0' ('x' | 'X') hexdigit+
+             | digit+ ( '.' digit+ )? ( ('e' | 'E') ('+' | '-')? digit+ )?
+
+   A digit-initial chunk that does not match is a WORD, not an error. It used to be fatal —
+   classification read the first character and then insisted — which made `0044)` inside a
+   comment kill the load, and that stopped being a curiosity when T-008 made comment text
+   ordinary tokens.
+
+   No fallback-by-exception: "try [int_of_string], catch [Failure]" would define the number/word
+   boundary as whatever the OCaml runtime happens to accept (`int_of_string "1_000"` = 1000),
+   which is neither ours nor specifiable. The one thing still delegated is the conversion itself,
+   and an overflowing literal that matched the grammar falls back to a word rather than raising —
+   the only case where the two disagree. *)
+let num_of_chunk (s : string) : num option =
+  let n = String.length s in
+  if n = 0 || not (is_digit s.[0]) then None
+  else if n >= 3 && s.[0] = '0' && (s.[1] = 'x' || s.[1] = 'X') then begin
+    let ok = ref true in
+    for k = 2 to n - 1 do if not (is_hexdigit s.[k]) then ok := false done;
+    if !ok then Option.map (fun i -> Int i) (int_of_string_opt s) else None
+  end
+  else begin
+    let i = ref 0 in
+    let digits () = let start = !i in
+      while !i < n && is_digit s.[!i] do incr i done;
+      !i > start
     in
-    TNum n
-  else TWord chunk
+    let ok = ref (digits ()) and isflt = ref false in
+    if !ok && !i < n && s.[!i] = '.' then begin
+      incr i; isflt := true; ok := digits ()
+    end;
+    if !ok && !i < n && (s.[!i] = 'e' || s.[!i] = 'E') then begin
+      incr i; isflt := true;
+      if !i < n && (s.[!i] = '+' || s.[!i] = '-') then incr i;
+      ok := digits ()
+    end;
+    if not (!ok && !i = n) then None
+    else if !isflt then Option.map (fun f -> Flt f) (float_of_string_opt s)
+    else Option.map (fun i -> Int i) (int_of_string_opt s)
+  end
+
+(* Classify a whitespace-delimited chunk: a number if it matches the form above, otherwise a
+   word. Total — this tokenizer cannot fail, which is konzept §1.3's own claim that whitespace
+   chunking is the only hard layer. [LexError] survives in the §10 taxonomy with nothing left to
+   raise it. *)
+let classify_chunk chunk : tkind =
+  match num_of_chunk chunk with Some n -> TNum n | None -> TWord chunk
 
 let tokenize ?(src = "") (text : string) : tok array =
   let n = String.length text in
@@ -49,7 +89,7 @@ let tokenize ?(src = "") (text : string) : tok array =
     if Buffer.length buf > 0 then begin
       let raw = Buffer.contents buf in
       out :=
-        { k = classify_chunk raw !chunk_line !chunk_col; sep = take_sep (); raw;
+        { k = classify_chunk raw; sep = take_sep (); raw;
           line = !chunk_line; src } :: !out;
       Buffer.clear buf
     end
@@ -63,16 +103,6 @@ let tokenize ?(src = "") (text : string) : tok array =
        out := { k = TNL; sep = take_sep (); raw = "\n"; line = !line; src } :: !out;
        incr line; col := 0 (* reset; the trailing [incr col] makes the next line start at 1 *)
      | ' ' | '\t' | '\r' -> flush (); Buffer.add_char ws c
-     | '/' when !i + 1 < n && text.[!i + 1] = '/' ->
-       (* `//` comment to end of line: skip, but leave the '\n' for the next iteration.
-          `;` is free for the grammar (statement separator); `/*` is untouched — it needs a
-          second '/' to trigger here, so the quote-based comment macro still sees its tokens.
-          INVARIANT (relied on downstream): [sep] is whitespace and nothing else. The comment
-          text is dropped here, and the run restarts after it — so a token's [sep] never carries
-          a single character of comment. *)
-       flush ();
-       ignore (take_sep ());
-       while !i + 1 < n && text.[!i + 1] <> '\n' do incr i; incr col done
      | _ ->
        if Buffer.length buf = 0 then begin chunk_line := !line; chunk_col := !col end;
        Buffer.add_char buf c);
@@ -81,95 +111,3 @@ let tokenize ?(src = "") (text : string) : tok array =
   done;
   flush ();
   Array.of_list (List.rev !out)
-
-(* --- unit extent (pure, index-based) ---------------------------------------- *)
-
-(* skip a balanced _macro/_pattern block starting at j (toks.(j) is the opener) → index past _end *)
-let skip_block (toks : tok array) n j =
-  let bal = ref 0 in
-  let k = ref j in
-  let stop = ref false in
-  while (not !stop) && !k < n do
-    (match toks.(!k).k with
-     | TWord w when is_end_opener w -> incr bal
-     | TWord "_end" -> decr bal
-     | TWord _ | TNum _ | TNL -> ());
-    incr k;
-    if !bal = 0 then stop := true
-  done;
-  if not !stop then raise (ParseError "unterminated _macro/_pattern block");
-  !k
-
-(* consume a unit that runs to end-of-line at balance 0 (§3.1), starting at j → exclusive end.
-   TNL inside a block (balance > 0) is kept; the terminating balance-0 TNL is excluded.
-
-   An `_end` at balance 0 closes nothing and is reported HERE, at the token itself. Letting the
-   balance go negative would silence the end-of-line stop for the rest of the stream: the unit
-   would swallow every following line and the error would surface much later, pointing at
-   whatever that garbage unit failed on — never at the stray `_end`. The counterpart of
-   [skip_block]'s "unterminated block". *)
-let consume_to_eol (toks : tok array) n j =
-  let bal = ref 0 in
-  let k = ref j in
-  let stop = ref false in
-  while (not !stop) && !k < n do
-    (match toks.(!k).k with
-     | TNL when !bal = 0 -> stop := true
-     | TNL -> incr k
-     | TWord w when is_end_opener w -> incr bal; incr k
-     | TWord "_end" when !bal = 0 ->
-         raise (ParseError (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_quote \
-                                            is open here" (describe_tok toks.(!k))))
-     | TWord "_end" -> decr bal; incr k
-     | TWord _ | TNum _ -> incr k)
-  done;
-  !k
-
-(* --- segmentation ----------------------------------------------------------- *)
-
-(* A pull cursor over a token stream. Units come out one at a time, *at the moment they are
-   asked for* — so the caller may run unit i before unit i+1's extent is even computed. That is
-   the whole point (ADR 0033, on 0028): with no jump able to target a unit index (decisions 0024–0027,
-   0030), nothing needs the unit table up front any more, and grammar-dependent boundaries
-   become possible. The cursor itself is still purely lexical today (konzept §1.3) — this change
-   moves *when* boundaries are decided, not *what* decides them. *)
-type cursor = { toks : tok array; mutable at : int }
-
-let cursor (toks : tok array) : cursor = { toks; at = 0 }
-
-(* Next unit, or None at end of stream. TNL are dropped between units but retained *inside*
-   _macro / _pattern blocks, so a raw [macro.toks] slice keeps the line boundaries its lazy body
-   segmentation needs (§5). Raises ParseError on an unterminated block. *)
-let next_unit (c : cursor) : tok array option =
-  let toks = c.toks in
-  let n = Array.length toks in
-  while c.at < n && (match toks.(c.at).k with TNL -> true | TWord _ | TNum _ -> false) do
-    c.at <- c.at + 1 (* unit separator; empty units dropped *)
-  done;
-  if c.at >= n then None
-  else
-    let i = c.at in
-    let j =
-      match toks.(i).k with
-      (* No arity knowledge left here (ADR 0071): a unit boundary is purely lexical again —
-         a balanced `_macro`/`_pattern` block, or everything up to end of line. *)
-      | TWord w -> if is_block_opener w then skip_block toks n i else consume_to_eol toks n i
-      (* number-headed unit (e.g. a bare `5` expression) → to end of line *)
-      | TNum _ -> consume_to_eol toks n i
-      | TNL -> raise (ParseError "internal: the separator skip above rules this out")
-    in
-    c.at <- j;
-    Some (Array.sub toks i (j - i))
-
-(* Drain a cursor: the eager form, still used for macro bodies (§5.2, one parse cached in the
-   value) and by the tests that assert unit boundaries directly. *)
-let segment (toks : tok array) : tok array array =
-  let c = cursor toks in
-  let units = ref [] in
-  let rec go () =
-    match next_unit c with
-    | Some u -> units := u :: !units; go ()
-    | None -> ()
-  in
-  go ();
-  Array.of_list (List.rev !units)

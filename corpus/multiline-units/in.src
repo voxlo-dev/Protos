@@ -1,0 +1,48 @@
+// Was ADR 0079/0081/0082 zusammen moeglich machen. Jede Zeile hier war vor diesem
+// Sprint ein ParseError, weil `Lex.consume_to_eol` die Unit vor jedem Parser abschnitt.
+
+// 1. Ein offenes Konstrukt liest ueber die Zeile weiter
+A = ( 1
+    + 2 )
+print A
+
+// 2. Ein abgeschlossener Ausdruck endet an der Zeile; `- 1` ist hier ein Praefix,
+//    keine Subtraktion, also sind das zwei Units
+B = 9
+- 1
+print B
+
+// 3. Ein Kommentar darf direkt hinter einem Statement stehen, ohne `;` --
+//    das ist die Unit-Level-Policy: `_unit` markiert die Kommentarregel
+C = 7 /* kein Trenner noetig */
+print C
+
+// 4. Ein Block mit einem Statement pro Zeile, ohne `;`. Das leistet `_bindbody`:
+//    der Slot liest UNITS bis zu seinem `}`, und in einer Unit schliesst der Umbruch,
+//    weil ueber ihr nichts offen ist -- genau wie auf Top-Level.
+if C > 3 then {
+    print 100
+    print 200 /* auch hier kein Trenner noetig */
+    D = 9
+    - 1
+    print D
+} else {
+    print 300
+}
+
+// 5. Ein Listenliteral ueber mehrere Zeilen
+L = [ 1 ,
+      2 ,
+      3 ]
+print L
+
+// 6. Ein Quote ueber mehrere Zeilen; der Umbruch steht verbatim drin
+S = " zwei
+zeilen "
+print S
+print lengthof S
+
+// 7. Der Zeilenkommentar ist selbst nur eine Regel (T-008): _quote, das auf EOL schliesst,
+//    und _unit-markiert, also auch er hinter einem fertigen Statement
+E = 42 // kein Trenner noetig
+print E

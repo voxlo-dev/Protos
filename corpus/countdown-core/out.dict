@@ -1,3 +1,5 @@
+EOL : string = 
+
 NIL : nil
 NIL_KEY : key = NIL
 m : value = 0

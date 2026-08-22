@@ -38,7 +38,8 @@ Definitionsstelle). Ein Rumpf, der Oberflächensyntax benutzt, muss deshalb *nac
 diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung der Datei:
 
 ```
-Kommentar-Regel → String → Block-Literal → Statement-Trenner → run → print → Assign → Import
+Kommentar-Regeln → String → Block-Literal → Statement-Trenner `;` → run → print → Assign
+                → Import
                 → _typeof-Id-Aliase → Arithmetik/Bitwise → unäres Minus/~/Klammern → Increment
                 → Bool-Primitive → While → If-else → _isneg → not → Vergleiche
                 → Logik (and/or) → Listen-Literal → Länge → Lesezugriff → Schreibzugriff → for → until
@@ -52,10 +53,11 @@ still eine Grammatik einfriert, der die benötigte Regel fehlt.
 Seit `T-026`/`T-007` (ADR 0074, ADR 0077) gibt es dabei **keine zwei Baustufen mehr**. Die v4-Prelude baute
 für jede Regel zuerst ein benanntes Zwischenmakro (`ADD_M = _macro … _end`) und referenzierte es dann aus
 `_rule`; ein Pattern-Rumpf ist seit ADR 0074 selbst ein Ausdruck, `_rule` kann ihn also direkt als `{ … }`
-schreiben. Ein eigener Name bleibt nur dort stehen, wo der Rumpf **mehr als einen Ausdruck** braucht — `{ … }`
-ist syntaktisch auf genau einen begrenzt (siehe „Block-Literal" unten). Arithmetik, Vergleiche, `print`,
-`import`, die Listen-Regeln: alle inline. `while`, `if`/`else`, `_isneg`, `not`, `and`/`or`, `for`, `until`:
-alle über einen benannten `_macro … _end`, weil ihr Rumpf mehrzeilig ist.
+schreiben. Ein eigener Name bleibt nur dort stehen, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
+`if`/`else`, `_isneg`, `not`, `and`/`or`, `for`, `until`. Arithmetik, Vergleiche, `print`, `import`, die
+Listen-Regeln stehen inline. Der Name ist seit `_bindbody` (ADR 0085) das Einzige, was diese Gruppe noch
+braucht — ihre Rümpfe stehen als mehrzeiliges `{ … }` da, nicht mehr als `_macro … _end`; nur die
+Blockregel selbst kann das nicht, sie *ist* die Regel, die `{ … }` installiert.
 
 ## Präzedenz-Karte
 
@@ -88,14 +90,26 @@ Ausdrücke ist.
 ## Kommentare kommen zuerst
 
 ```
-_rule 95 _quote _word /* _bind CMT _word */ _end _macro _end
+_rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
+_rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
 ```
 
-`/*` und `*/` stehen in keiner Zeile des Interpreters. Sie sind gewöhnliche Terminals, die diese Regel
-mitbringt, und `_quote` (konzept.md §3.4a) reicht der Regel die rohe Spanne dazwischen. Das Makro ist das leere
-`_macro _end` — es wirft den Slot weg und reduziert zu nil, was einen Kommentar zu einem Ausdruck macht, der
-zu nichts auswertet. Inline geschrieben, weil noch keine einzige Regel existiert, deren Rumpf sich für ein
-benanntes Zwischenmakro lohnte.
+**Beide** Kommentarformen sind seit `T-008` Regeln; im Interpreter steht keine mehr. `/*`, `*/` und `//`
+sind gewöhnliche Terminals, die diese zwei Zeilen mitbringen. Sie sind gewöhnliche Terminals, die diese Regel
+`_quote` (konzept.md §3.4a) reicht der Regel die rohe Spanne zwischen ihren Delimitern. Das Makro ist das
+leere `_macro _end` — es wirft den Slot weg und reduziert zu nil, was einen Kommentar zu einem Ausdruck
+macht, der zu nichts auswertet. Inline geschrieben, weil noch keine einzige Regel existiert, deren Rumpf
+sich für ein benanntes Zwischenmakro lohnte.
+
+Der Zeilenkommentar schliesst auf **`EOL`** — dem vorbelegten Schlüssel, der den Zeilenumbruch hält
+(konzept.md §1.3a, ADR 0081). Er ist erst seit ADR 0079 schreibbar: vorher schnitt der Segmenter die Unit
+am Zeilenende ab, bevor irgendein `_quote` sie sehen konnte, ein Quote *bis* zum Zeilenende war also nicht
+formulierbar. Und weil ein Terminal ein Whitespace-Chunk ist, braucht `//` das Leerzeichen dahinter:
+`//x` ist ein Wort.
+
+**`_unit`** (ADR 0082) markiert beide Regeln als Statement: sie beenden eine Unit und dürfen eine
+beginnen. Das ist der Grund, warum in dieser Datei elf `;` verschwunden sind — ein Kommentar darf jetzt
+direkt hinter einem fertigen Statement stehen. `X = 1 /* … */` ist zwei Units, kein Trailing-Token.
 
 Das Pattern ist ein **nackter** `_quote` — kein `_pattern … _end`-Wrapper. `_rule <prec>` akzeptiert ein
 `_opt`/`_rep`/`_quote` direkt als sein ganzes Pattern (konzept.md §3.1); ein `_quote` installiert, weil sein
@@ -106,12 +120,20 @@ einem gewöhnlichen String-Ausdruck macht, kommt erst in der **nächsten** Zeile
 Henne-Ei-Einschränkung trifft die String-Regel selbst — sie ist die letzte Stelle im ganzen File, die noch
 `_word` für ein Terminal braucht.
 
-Die zwei Kommentarformen sind nicht austauschbar, und die Aufteilung ist bewusst:
+Die zwei Formen unterscheiden sich jetzt nur noch in ihrem Schluss-Delimiter, und beide sind **Ausdrücke**:
+erlaubt, wo ein Ausdruck stehen darf, und ihr Text *wird tokenisiert*. Letzteres ist keine Kuriosität mehr,
+sondern der Normalfall — deshalb musste `T-012` mit `T-008` zusammen landen: `0044)` in einem Kommentar ist
+seither ein Wort und kein Ladefehler (konzept.md §1.3).
 
-- `//` wird auf der Chunking-Ebene verworfen, bevor Tokens existieren. Es ist positionslos — überall erlaubt,
-  auch mitten im Block und nach einer Core-Op. Diese eine Form kennt der Tokenizer noch (konzept.md §1.3).
-- `/* … */` ist ein **Ausdruck**. Es ist nur dort erlaubt, wo ein Ausdruck stehen darf, ist einzeilig, und sein
-  Text *wird tokenisiert* — ein Chunk darin, der mit einer Ziffer beginnt, muss also eine gültige Zahl sein.
+Seit `_bindbody` (ADR 0085) gilt das auch **innerhalb eines `{ … }`**: ein Block ist ein Rumpf, die
+Unit-Level-Policy greift darin. In einem `( … )` nicht — das ist ein Wert-Slot, dort trennt `;`.
+
+Genau daraus fielen zwei Nachzügler, beide an den Kommentarregeln aufgehängt. Erstens: ein `_unit`-Statement
+darf nicht zum linken Operanden werden, sonst faltet `/* … */ - 1` zu `nil - 1` statt anzuecken (ADR 0086).
+Zweitens: ein Kommentar liefert nichts, und ein Rumpf nimmt darum die letzte Unit, die einen Wert *hat*
+(ADR 0087, konzept.md §4.3) — vorher tötete das `// kanonisieren` am Ende von `AND_M`/`OR_M` still den
+Zweigwert, und `FOR_M`/`UNTIL_M` lieferten aus demselben Grund nil statt ihrer Sequenz. Ein nachgestellter
+Kommentar ist damit überall folgenlos, was er sein soll.
 
 ## String-Literal
 
@@ -119,7 +141,7 @@ Die zwei Kommentarformen sind nicht austauschbar, und die Aufteilung ist bewusst
 _rule 95 _quote _word " _bind STR _word " _end _macro STR _end
 ```
 
-`"` ist ein Terminal, das diese Regel mitbringt, genau wie `/*`. String-Literale müssen so früh installiert
+`"` ist ein Terminal, das diese Regel mitbringt, genau wie `/*` und `//`. String-Literale müssen so früh installiert
 werden, dass jede spätere Zeile der Datei — und jedes ProScript-Programm — sie nutzen kann. Auch hier ist der
 Rumpf noch das nackte `_macro STR _end`: `{ STR }` gibt es erst ab der nächsten Regel.
 
@@ -128,18 +150,18 @@ Schlüsselwörter und Zeichen als `" while "`, `" + "`, `" [ "` — gewöhnliche
 *diese* Regel geparst werden, nicht mehr als `_word`-Operanden. Möglich macht das ADR 0077 (`T-007`): ein
 Pattern-Rumpf ist eine Folge von Operanden wie jeder andere auch, und ein Operand-*Wert* entscheidet über sein
 Pattern-Element — ein String wird zum Terminal (`PTerm`), eine Regel-Referenz zum Slot. `_word` bleibt nur an
-zwei Stellen nötig: hier und in der Kommentar-Regel darüber, weil die String-Regel zum Zeitpunkt ihrer eigenen
-Installation noch nicht existiert — und beim `_read PRS _word …`-Bootstrap ganz oben, der mit leerer Grammatik
+zwei Stellen nötig: hier und in den Kommentar-Regeln darüber, weil die String-Regel zum Zeitpunkt ihrer
+eigenen Installation noch nicht existiert — und beim `_read PRS _word …`-Bootstrap ganz oben, der mit leerer Grammatik
 läuft.
 
 ## Ausdrucks-Block `{ … }` (Makro-Literal)
 
 ```
-_rule 90 _pattern " { " _binddefer BLOCK_M " } " _end _macro BLOCK_M _end
+_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
 ```
 
-`{ e }` ist Zucker für `_macro e _end`: der `_binddefer`-Slot parst `e` normal und bindet die Slice als Makro
-(konzept.md §3.4b), und das Makro reduziert zu genau diesem Makro — dieselbe Bewegung, die die Klammer-Regel
+`{ … }` ist Zucker für `_macro … _end`: der `_bindbody`-Slot liest *Units* bis zu seinem `}` und bindet
+die Slice als Makro (konzept.md §3.4c), und das Makro reduziert zu genau diesem Makro — dieselbe Bewegung, die die Klammer-Regel
 weiter unten für `( … )` macht. Ein Block ist damit speicher- und übergabefähig: `x = { a + 1 }` legt ein
 Makro in `x`, `run x` führt es aus. Auch diese Regel selbst kann `{ … }` noch nicht für ihren eigenen Rumpf
 benutzen — sie *ist* die Regel, die es installiert — und bleibt beim nackten `_macro … _end`.
@@ -147,10 +169,28 @@ benutzen — sie *ist* die Regel, die es installiert — und bleibt beim nackten
 Er sitzt so früh, weil fast jede Schicht darunter ihn benutzt: von `;` bis `until` ist `{ … }` die
 Standardform für einen einzeiligen Rumpf.
 
-**Grenze: genau ein Ausdruck.** Core-Ops sind Units, keine Ausdrücke in Pattern-Rumpf-Position, und
-mehrzeilige Rümpfe scheitern an der rein lexikalischen Segmentierung — dafür bleibt `_macro … _end` mit einem
-Namen davor die Form, und genau dort steht sie: bei `while`, `if`/`else`, `_isneg`, `not`, `and`/`or`, `for`,
-`until`.
+**Ein Block ist ein Rumpf, keine Klammer** (ADR 0085). Das ist der ganze Unterschied zwischen
+`_bindbody` und dem `_binddefer`, das hier bis P4 stand: in einem Rumpf hat der Zeilenumbruch nichts über
+sich, er beendet also die Unit — ein Statement pro Zeile, ohne `;`, und die Unit-Level-Policy greift darin
+genau wie auf Top-Level:
+
+```
+if C > 3 then {
+    print 100
+    print 200 /* Kommentar ohne Trenner, wie auf Top-Level */
+    D = 9
+    - 1              /* eigene Unit, keine Subtraktion */
+    print D
+}
+```
+
+**Was nicht geht:** eine Regel *definieren*, deren Rumpf ein `{ … }` ist, und darin auf eine Grammatik
+bauen, die es zur Definitionszeit noch nicht gibt. Ein `{ … }`-Rumpf wird eifrig geparst, weil sein Ende
+nur durch Parsen zu finden ist — daraus folgt das Gesetz, das dieser Sprint ausspricht: *ein Rumpf, den man
+parsen muss, um sein Ende zu finden, hat eine eingefrorene Grammatik* (ADR 0080). `_macro … _end` ist davon
+ausgenommen, weil es rein lexikalisch gefangen wird. Deshalb steht ein benanntes `_macro … _end` weiterhin
+dort, wo ein Rumpf mehr braucht als einen Ausdruck: bei `while`, `if`/`else`, `_isneg`, `not`, `and`/`or`,
+`for`, `until`.
 
 ## Statement-Trenner `;`
 
@@ -169,6 +209,15 @@ aus — ein trailing `;` verwirft den Wert von `a ; b`.
 **Wo es nicht funktioniert:** nach einer Core-Op. Eine Core-Op beendet ihre eigene Unit per Arität (konzept.md
 §1.4); `; …` dahinter ist eine frische Unit mit nichts zu ihrer Linken. Dieselbe Klasse trifft `_rule`/
 `_ruleright`, seit sie selbst Core-Ops sind.
+
+**Wofür `;` bleibt.** Elf Vorkommen sind mit `T-008` aus dieser Datei verschwunden — die, die nur einen
+Kommentar von seinem Statement trennten. Was bleibt, ist die eine Aufgabe, die kein Zeilenumbruch
+übernehmen kann: zwei Statements in *eine Zeile* schreiben. Und `( … )` ist ein gewöhnlicher Wert-Slot,
+kein Rumpf — dort trennt weiterhin nur `;`.
+
+Zwischenzeitlich (P2) stand hier eine zweite Trennerregel mit `EOL` als Terminal. Sie war der Behelf,
+solange „Rumpf" kein struktureller Zustand war, und ist mit `_bindbody` weggefallen. Dass `EOL` als
+Terminal schreibbar ist, bleibt (konzept.md §2, ADR 0081) — es braucht in dieser Datei nur niemand mehr.
 
 ## Makro-als-Ausdruck (`run`)
 
@@ -661,5 +710,8 @@ Slot-Key wiederverwendet.
 vollständig. Deshalb musste der Listen-Setter auf `( )` ausweichen, und es ist eine Falle für jede künftige
 Infix-Regel, die sich einen Token teilen will.
 
-**Ziffern-geführte Chunks in `/* … */`.** Der Text des Kommentars wird tokenisiert, ein Chunk darin, der mit
-einer Ziffer beginnt, muss also eine gültige Zahl sein.
+**`//` braucht sein Leerzeichen.** Ein Terminal ist ein Whitespace-Chunk, seit `//` kein Lexer-Zweig mehr
+ist — `//x` ist ein Wort, kein Kommentar. Dieselbe Regel, die schon immer für `" "` und `" + "` galt.
+
+**Ein Kommentar am Dateiende ohne Zeilenumbruch.** Der Zeilenkommentar schliesst auf `EOL`; fehlt der,
+ist es ein unterminierter Quote — dieselbe Diagnose wie bei einem `"` ohne Partner.

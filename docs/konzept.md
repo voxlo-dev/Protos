@@ -45,20 +45,43 @@ Selbstentfaltung: Unit *i* installiert die Regel, die Unit *i+1* braucht.
 ### 1.3 Token-Klassifikation — vier Schichten, nur eine davon hart
 
 Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` werden automatisch `value`; Vorzeichen kommen über eine
-NEG-Regel; Kommentar `//` läuft bis Zeilenende. Die lexikalische Schicht fasst vier trennbare Ebenen
-zusammen, von denen genau eine unauflösbar ist:
+NEG-Regel. Die lexikalische Schicht fasst vier trennbare Ebenen zusammen, von denen genau eine
+unauflösbar ist:
 
 | Schicht | Was sie tut | Vorbelegtes Zeichen | Hart? |
 | --- | --- | --- | --- |
-| 0 · Chunking | Quelle in Chunks schneiden | Whitespace, `//` | nur Whitespace |
-| 1 · Klassifikation | Chunk → Zahl oder Wort | keins (Ziffer führt) | nein |
-| 2 · Segmentierung | Chunks → Units | `\n` | nein |
+| 0 · Chunking | Quelle in Chunks schneiden | Whitespace | ja — und nur das |
+| 1 · Klassifikation | Chunk → Zahl oder Wort | keins (die Zahlenform entscheidet) | nein |
+| 2 · Segmentierung | Chunks → Units | `\n`, als Default | nein |
 | 3 · Parse | Units → Knoten | keins | — |
 
 Whitespace ist nicht *ein* Sonderzeichen unter anderen, sondern die Voraussetzung dafür, dass „Chunk"
 überhaupt existiert — die einzige echte Grenze. Insbesondere ist **Literalsyntax eine Grammatikfrage**:
 `"…"` kommt über das Pattern-Element `_quote` (§3.4a), nicht über den Lexer — `"` steht in keiner Zeile des
-Tokenizers.
+Tokenizers. Seit T-008 gilt dasselbe für den **Kommentar**: `//` ist kein Zweig im Tokenizer mehr, sondern
+ein Terminal wie jedes andere, und ein Zeilenkommentar ist die Regel
+`_quote _word // _bind C EOL _end` (ProScript, §9). Der Preis dafür ist derselbe wie bei jedem Terminal:
+`//` muss ein eigener Chunk sein — `//x` ist ein Wort, kein Kommentar.
+
+**Die Zahlenform, vollständig** (ADR 0079-Sprint, T-012). Ein Chunk ist genau dann eine Zahl, wenn er als
+Ganzes matcht:
+
+```
+number := '0' ('x' | 'X') hexdigit+
+        | digit+ ( '.' digit+ )? ( ('e' | 'E') ('+' | '-')? digit+ )?
+```
+
+Ein ziffernbeginnender Chunk, der *nicht* matcht, ist ein **Wort** — nicht ein Fehler. Früher las die
+Klassifikation nur das erste Zeichen und bestand danach auf einer Zahl; `0044)` in einem Kommentar tötete
+damit den Ladevorgang, was spätestens dann untragbar wurde, als Kommentartext gewöhnliche Tokens bekam.
+Der Preis ist Diagnose: `1O`, `1,5` und `0.5.2` sind jetzt Schlüsselnamen und fallen erst später als
+`undefined key` auf, unter `_store` gar nicht. Bewusst *keine* Rückfall-per-Exception („`int_of_string`
+versuchen, `Failure` fangen") — das definierte die Grenze zwischen Zahl und Wort als das, was die
+OCaml-Laufzeit gerade akzeptiert (`1_000`), und das ist weder unsere noch überhaupt aufschreibbar.
+
+Damit **kann der Tokenizer nicht mehr fehlschlagen**. Das ist keine Nebenwirkung, sondern die Aussage
+dieses Abschnitts, im Code eingelöst: die einzige harte Schicht ist Chunking, und Chunking hat keinen
+Fehlerfall. `LexError` bleibt in der Taxonomie (§10) stehen, ohne dass etwas es noch wirft.
 
 **Jedes Token trägt seinen Quelltext**: seinen exakten Rohtext, den Whitespace-Lauf unmittelbar davor, seine
 Zeile und eine Quellenbezeichnung. Ohne den Rohtext wäre `_quote` unmöglich — der Tokenizer vernichtet
@@ -68,13 +91,83 @@ werden erst bei erster Aktivierung geparst (§5.2) — ein Offset zeigte dann in
 Token übersteht die Information jedes Herausschneiden eines Rumpfs; Fehlerpositionen überleben die
 Tokenisierung.
 
-Weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert. Ein
-**Pre-Scan** über den Tokenstrom bestimmt die Unit-Grenzen: Newline ist Separator bei leerer `_end`-Bilanz,
-die Bilanz ist rein lexikalisch zählbar. Das Ergebnis ist eine reine **Sequenz** von Units.
+Weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert. Die
+Unit-Grenzen bestimmt danach kein Pre-Scan mehr, sondern der Parser selbst — siehe §1.3a.
 
-EOL ist dabei nicht das Ende eines *Ausdrucks*, sondern die **Instruktionsgrenze**: eine Unit ist die
-kleinste Einheit, die geparst und ausgewertet wird, und die Unit-Folge *ist* der Instruktionsstrom. EOL zu
-entfernen würde jede Datei zu einer einzigen Unit machen.
+### 1.3a Die Unit-Grenze — ein Default, kein Gesetz (ADR 0079)
+
+Eine **Unit ist ein maximaler Pratt-Parse**, nicht eine Zeile. Der Parser hat die Grenze immer schon
+gefunden: ein Parse endet, wo nichts mehr zu falten ist. Was ihm vorher zuvorkam, war ein rein lexikalischer
+Schnitt am Zeilenende — die letzte grammatikblinde Grenze im System, und die einzige Regel, die eine
+selbst-erweiternde Sprache ihrem Nutzer nicht vorschreiben sollte. Sie ist weg; der Newline ist ein Token
+wie jedes andere, auf das der Parser dispatcht.
+
+Der **Default** ist Pythons implizite Zeilenfortsetzung, in zwei Hälften:
+
+- **Offen ⇒ übersprungen.** Fehlt noch ein Operand, oder wartet ein Pattern noch auf sein nächstes
+  Terminal, läuft die Unit über die Zeile weiter. `( 1` / Zeilenumbruch / `+ 2 )` ist ein Ausdruck.
+- **Nichts offen ⇒ Schluss.** Ein vollständiger Parse endet am Zeilenende. `foo` und `- 1` auf zwei Zeilen
+  bleiben zwei Units, obwohl `-` auch infix gelesen werden könnte.
+
+Ein **Gate, das ablehnen darf** — ein slot-geführtes `_opt`, eine adjazente `_rep`-Iteration — schaut
+grundsätzlich *nicht* über den Umbruch: die FIRST-Menge eines Werts ist praktisch jedes Token, eine
+optionale Fortsetzung wäre also von der nächsten Unit nicht zu unterscheiden. Ein terminal-geführtes Gate
+darf es, weil sein FIRST genau ein Wort ist.
+
+Das **Newline-Terminal** ist das Zeichen selbst, geschrieben als der Dict-Default `EOL` (ADR 0081, §2).
+Ein Pattern schreibt es bar: `_pattern _bind STMT EOL _end`. Es braucht dafür keinen eigenen Kern-Nud —
+ein Pattern-Element ist eine Wertposition, ein barer Schlüssel derefiert also, und ein String-Element war
+immer schon ein Terminal. Und es ist **konstruktiv** kollisionsfrei statt per Konvention: Chunking trennt
+an Whitespace, also kann kein Chunk je einen Newline enthalten.
+
+Diese Anwärter-Ordnung greift **nur, wenn über der Unit etwas offen ist**. Ist nichts offen, endet die
+Unit am Umbruch, ohne dass irgendeine Regel gefragt wird — `led_loop` steigt davor aus. Das ist der
+Normalfall auf Top-Level und, seit `_bindbody`, auch in jedem Rumpf. Treffen *innerhalb eines offenen
+Konstrukts* mehrere Anwärter zusammen, entscheidet diese Reihenfolge (ADR 0083):
+
+1. **Fortsetzung** — beginnt die nächste Zeile mit einem Operator, der hier bindet, war der Ausdruck nie
+   fertig.
+2. **Das erwartete Terminal** — steht dort das Terminal, auf das ein umschliessendes Pattern wartet, ist
+   der Umbruch blosses Layout zwischen beiden.
+3. **Eine EOL-Regel** — erst dann darf eine installierte Led-Regel auf dem Newline-Head greifen. ProScript
+   nutzte das in P2 für den zeilenweisen Block und braucht es seit `_bindbody` (§3.4c) nicht mehr: die
+   Prelude installiert heute keine. Schreibbar bleibt sie, sie ist nur nirgends nötig.
+
+**Keine Menge von Trenn-Token.** Die Grenze ist der Punkt, an dem der Parse nicht weiterfalten kann — die
+Grammatik bestimmt sie über Präzedenz und über das, was jede Regel noch braucht, nicht über eine Liste
+von Delimitern. Die alte Liste fiel mit ADR 0079 aus `Lex`, und auf Grammatik-Ebene entstand keine neue.
+`;` etwa ist eine Led-Regel: sie *verbindet* zwei Ausdrücke zu einer Unit, `( 1 ; 2 )` ist ein Ausdruck in
+einem Wert-Slot. Ein `}` ist ein Terminal im Pattern der Blockregel und beendet den Slot, nicht die Unit.
+Und eine Kommentarregel endet eine Unit nicht, weil `/*` ein besonderes Token wäre, sondern weil sie
+`_unit`-markiert ist.
+
+Und was keiner davon brauchen kann, bleibt **liegen**: ein konsumierter Umbruch nähme die Grenze demjenigen
+weg, dem sie gehört.
+
+**`_unit` markiert eine Regel als Statement** (ADR 0082): sie beendet eine Unit *und* darf eine beginnen.
+Die zweite Hälfte ist die Unit-Level-Policy — eine Restposition nach einem fertigen Parse ist genau dann
+legal, wenn dort eine markierte Nud-Regel eröffnet. Deshalb darf ein Kommentar ohne Trenner hinter einem
+Statement stehen, während `print X Y` weiterhin ein Fehler ist statt still in zwei Units zu zerfallen.
+Die erste Hälfte ist wörtlich zu nehmen (ADR 0086): eine markierte Regel betritt den Led-Loop nicht. Ein
+Statement ist weder Fortsetzung noch Operand — sonst hielte die Marke nur, solange zufällig kein Operator
+folgt, und ein fertiges Statement würde in die nächste Rechnung gefaltet. Das macht keine Restposition legal,
+die es nicht ohnehin wäre: hinter einem markierten Statement muss wieder eine markierte Regel eröffnen, sonst
+ist es ein Trailing-Token.
+
+`_unit` ist ein Wrapper um den Pattern-*Wert*, kein Kopf-Schlüsselwort: `right` und „unit-level" sind
+orthogonal, und als Wrapper komponiert es mit `_pattern` genau wie mit `_quote`.
+
+**Body-Ebene ist strukturell** (ADR 0085). „Über dieser Unit ist nichts offen" ist keine Näherung mehr:
+ein `_bindbody`-Slot (§3.4c) liest *Units* bis zu dem Terminal, das im Pattern hinter ihm steht, und in
+einer solchen Unit hat der Umbruch nichts über sich — er schliesst also, genau wie auf Top-Level. Die
+Frage „welches Terminal erwartet eine umschliessende Regel" (das `_opt`-Gate) und die Frage „ist etwas
+offen" (der EOL-Default) laufen dafür über zwei getrennte Grössen; ein Body-Stop beantwortet die erste und
+nicht die zweite. `Parse.parse_unit` ist derselbe Leser mit dem Stromende als Stop, Frame 0 und ein
+Blockrumpf segmentieren also buchstäblich nach einer Regel.
+
+Was das **nicht** ändert: die Grammatik kann innerhalb eines Rumpfes weiterhin nicht wachsen. Der
+Extent-Scan parst, evaluiert aber nicht — ein `_rule` im Rumpf hat also noch nicht gewirkt, wenn der Rumpf
+gelesen wird. ADR 0080s Gesetz steht (§3.4b).
 
 ### 1.4 Kern-Instruktionen
 
@@ -143,11 +236,11 @@ Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` — der 
 direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über alle Iterationen.
 
 **Feste Arität** sagt, wie viele Operanden der Nud liest — seit ADR 0071 nur noch das. Die Unit-Grenze
-weiß nichts mehr davon: sie läuft bis Zeilenende bei `_end`-Bilanz 0 (§3.1). Meta-Instruktionen variabler
-Länge (`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
-Folge für die Schreibweise: **eine Unit pro Zeile** — was hinter einem vollständigen Kern-Ausdruck in
-derselben Zeile steht (ein zweiter Op, ein nachgestelltes `/* … */`), ist ein Trailing-Token. Der
-Statement-Trenner der Oberfläche trennt, wo kein Zeilenende hinkann.
+weiß nichts mehr davon: sie ist der Parse selbst (§1.3a). Meta-Instruktionen variabler Länge
+(`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+Folge für die Schreibweise: **eine Unit pro Zeile**, solange nichts offen ist — was hinter einem
+*vollständigen* Ausdruck in derselben Zeile steht, ist ein Trailing-Token, es sei denn dort eröffnet eine
+`_unit`-markierte Regel (§1.3a). Ein nachgestelltes `/* … */` ist damit erlaubt, ein zweiter Op nicht.
 
 **Arithmetik hat keine Typdimension.** Die Ops promoten bei gemischt int/float. Float erzwingt der
 **Operand**: `_float` / `_int` sind unäre Ops wie `_get`, die einen Wert koerzieren statt eine Zelle zu
@@ -195,6 +288,13 @@ genau das, was die Konstruktion braucht.
 
 **Jeder Typ ist ein gewöhnlicher Dict-Wert** — speicherbar, zuweisbar, löschbar. `MyMacro = _macro … _end`
 ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key, der es hält) aktivierbar.
+
+**Vorbelegte Schlüssel.** Der Interpreter legt genau drei an, alle überschreibbar wie jeder andere Wert:
+`NIL` (nil), `NIL_KEY` (der Key `NIL`, macht einen `_bindkey`-Slot key-typisiert) und `EOL` — der String
+mit dem Zeilenumbruch, mit dem ein Pattern das Newline-Terminal schreibt (§1.3a, ADR 0081). Alle drei sind
+gewöhnliche Werte an gewöhnlichen Namen, keine Schlüsselwörter: `_print EOL` druckt einen Umbruch. Eine
+installierte Regel hält ihr Terminal eingefroren, ein späteres `EOL = …` ändert also nur danach
+geschriebene Patterns.
 
 | Typ | Bemerkung |
 |---|---|
@@ -391,8 +491,12 @@ wegwirft.
 Zwei bewusste Grenzen. **Kein Escaping:** der Scan stoppt am ersten Schluss-Delimiter (LL(1), kein
 Backtracking), `" a " b "` endet also nach `a`. Wer ein `"` im Text braucht, definiert einen zweiten
 Delimiter-Satz (`""" … """`) — eine ProScript-Zeile; Escaping ist in dieser Sprache eine Grammatikfrage.
-**Und `_quote` reicht nur so weit wie der Segmenter die Unit gibt:** einzeilig und ohne die Wörter
-`_end`/`_macro`/`_pattern`/`_opt`/`_rep` im Text, weil die `_end`-Bilanz blind gezählt wird (§1.3, Ebene 2).
+Die zweite Grenze ist mit ADR 0079 **gefallen**: es gibt keinen Segmenter mehr, der die Unit vor dem Parser
+abschneidet, also darf ein Quote Zeilen überspannen und ein reserviertes Kernwort im Text kippt keine
+Bilanz. Der Zeilenumbruch steht verbatim im Ergebnis — und `EOL` darf sogar das *schliessende* Terminal
+sein, was den Zeilenkommentar überhaupt erst ausdrückbar macht (§1.3). Einen so geschlossenen Quote
+**konsumiert** den Umbruch nicht (ADR 0084): ein Newline ist eine Grenze, kein Delimiter, den der Text
+besitzt — verschluckt gehörte das erste Token der Folgezeile noch zum Kommentar.
 
 ### 3.4b Aufgeschobene Slots (`_binddefer`)
 
@@ -425,6 +529,26 @@ Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Re
 oben). Bei einer Statement-Regel mit hoher Präzedenz lässt das nichts mehr zu — ein trailing Zweig braucht dann
 weiterhin ein explizites `_macro … _end`. Folgt dem Slot dagegen ein **Terminal**, parst er beim `loosest`
 floor und nimmt auch Zuweisungen auf.
+
+### 3.4c Rumpf-Slots (`_bindbody`)
+
+`_bindbody <key>` bindet einen Slot als **Folge von Units** statt als einen Ausdruck. Seine Ausdehnung ist
+keine Präzedenzfrage: er liest, bis das Terminal kommt, das im Pattern hinter ihm steht — das muss es
+deshalb geben, und in `_opt`/`_rep` steht es nicht fest, dort ist der Modus verboten. Der verbrauchte
+Slice wird wie bei `_binddefer` als `_macro … _end` gebunden, die Regel entscheidet also weiter, *ob* und
+*wie oft* er läuft.
+
+```
+_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end   _macro BLOCK_M _end
+```
+
+Das ist ProScripts `{ … }`. Der Unterschied zum `_binddefer` davor ist die **Ebene**: in einem Rumpf
+schliesst der Zeilenumbruch die Unit (§1.3a), ein Block nimmt also ein Statement pro Zeile ohne `;`, die
+Unit-Level-Policy greift darin, und `- 1` auf eigener Zeile ist eine eigene Unit statt einer Subtraktion —
+alles drei genau wie auf Top-Level, was vorher nicht so war.
+
+Ein Rumpf ist trotzdem ein Slot: sein Stop-Terminal wird an ein verschachteltes abschliessendes `_opt`
+vererbt wie jede andere FOLLOW auch.
 
 ### 3.5 Inline `_macro`/`_pattern` als Operand
 
@@ -471,23 +595,26 @@ Operanden `3, 4` → 12. ✓
 > als Operand in einer Expression auftauchen, die ihn bindet.** Muss ein Makro den alten Wert nutzen, rettet es
 > ihn erst in einen Hilfs-Key.
 
-### 4.3 Ergebnis-Semantik: der Wert der letzten Unit
+### 4.3 Ergebnis-Semantik: der Wert der letzten Unit mit Wert
 
-Das Substitut ist das Reduktionsergebnis des Rumpfs. Ein **Makro-Frame** — eine Aktivierung durch `_exec`/
-`run` oder als Regel-Reduktion (§4.2) — führt ein Result-Register, das **jede** Unit-Auswertung überschreibt,
-ohne Nil-Sonderfall (ADR 0073): die letzte Unit gewinnt, ob ihr Wert `nil` ist oder nicht. Das war nicht immer
-so — die Regel existierte ursprünglich als Schutz dafür, dass die reinen Effekt-Instruktionen (`_store`,
-`_del`, …) das Register nicht mit `nil` klobbern; seit sie selbst einen Wert liefern (§1.4, ADR 0072), greift
-dieser Schutz ins Leere und die Sonderregel fiel mit ihm. Konsequenz: jedes Makro braucht eine bewusst
-gewählte letzte Zeile, und ein Rumpf, dessen letzte Unit ein `_store` oder eine reine Effekt-Op ist, reicht
-deren Wert unverändert nach oben durch.
+Das Substitut ist das Reduktionsergebnis des Rumpfs. Ein Frame — ein **Makro-Frame** (Aktivierung durch
+`_exec`/`run` oder als Regel-Reduktion, §4.2) wie der **Top-Level-Frame** (Frame 0, §6.4: die laufende
+Datei, der REPL, ein `_exec` auf einem String, §6.5) — führt ein Result-Register, das jede Unit-Auswertung
+überschreibt, **ausser sie liefert `nil`**: es gewinnt die letzte Unit, die einen Wert *hat*
+(ADR 0073/0087). Ein Rumpf, in dem nichts einen Wert liefert, reduziert zu `nil`.
 
-Der **Top-Level-Frame** (Frame 0, §6.4) — die laufende Datei selbst, der REPL, und ein `_exec` auf einem
-String (§6.5), der denselben Mechanismus verschachtelt treibt — bleibt bei der älteren Regel: der letzte
-*nicht-nil*-Wert gewinnt. ADR 0073 galt der Frage, was eine Makro-*Aktivierung* liefert, nicht dem, was eine
-Top-Level-Unit-Folge zeigt, in der Kommentar- und Regel-installierende Zeilen (beide reduzieren zu `nil`) mit
-bedeutungstragenden gemischt vorkommen; ohne die alte Regel würde dort jede `/* … */`-Zeile das zuletzt
-sichtbare Ergebnis verdecken.
+Die Regel hatte ursprünglich einen anderen Zweck: sie schützte davor, dass die reinen Effekt-Instruktionen
+(`_store`, `_del`, …) das Register mit `nil` klobbern. Seit sie selbst einen Wert liefern (§1.4, ADR 0072)
+greift dieser Schutz ins Leere, und ADR 0073 nahm sie aus dem Makro-Frame heraus — Frame 0 behielt sie, weil
+dort Kommentar- und Regel-installierende Zeilen (beide reduzieren zu `nil`) mit bedeutungstragenden gemischt
+stehen und sonst jede `/* … */`-Zeile das zuletzt sichtbare Ergebnis verdeckt hätte.
+
+Genau dieses Argument gilt seit `_bindbody` (§3.4c) auch im Rumpf: ein `{ … }` segmentiert wie das
+Top-Level, ein nachgestellter Kommentar ist dort also eine eigene, wertlose Unit. Deshalb führt ADR 0087 den
+Skip im Makro-Frame wieder ein — nicht als Rückschritt hinter 0073, sondern mit dessen Begründung: er ist
+kein Schild für Effekt-Ops mehr, sondern die Regel, die eine wertlose Unit überall stehen lässt. Die letzte
+Asymmetrie zwischen Frame 0 und Rumpf fällt damit; die Frage „was liefert dieses Makro?" bleibt eine Frage
+an die letzte *bedeutungstragende* Zeile.
 
 Beide Varianten bleiben dynamisch: es wird nicht statisch das textuell letzte Element geraten, sondern zur
 Laufzeit der tatsächlich letzte (Makro-Frame) bzw. tatsächlich letzte nicht-nil (Top-Level) Wert genommen.
@@ -625,8 +752,9 @@ normale Ende einer Aktivierung.
 
 Der Gegenwert ist strukturell. Ohne Vorwärtssprünge kann kein Code übersprungen werden, ohne Rückwärtssprünge
 wird keine Unit zweimal erreicht — die Unit-Folge ist damit nicht mehr adressierbar. Genau diese Zirkularität
-hatte die Segmentierung eifrig und rein lexikalisch gezwungen (§1.3); sie ist auf Top-Level lazy geworden:
-Units werden einzeln gezogen, jede erst dann begrenzt, wenn die vorige fertig ausgewertet ist.
+hatte die Segmentierung eifrig und rein lexikalisch gezwungen (§1.3); sie ist erst lazy und dann
+grammatikabhängig geworden: Units werden einzeln gezogen, jede erst dann begrenzt, wenn die vorige fertig
+ausgewertet ist — und begrenzt wird sie vom Parser, mit der Grammatik, die dann gilt (§1.3a).
 
 ### 6.4 Top-Level-Kontrollfluss
 
@@ -691,7 +819,7 @@ Interpreter setzt Korrektheit vor Geschwindigkeit und transformiert Code nie sta
 
 | Komponente | naiv | mit Cache |
 |---|---|---|
-| Tokenisierung + Pre-Scan | O(n), einmalig | — |
+| Tokenisierung | O(n), einmalig | — |
 | Parse pro Unit (Pratt, head-indiziert) | O(k) | Top-Level: O(1) bei stabiler Grammatik-Version |
 | Makro-Aktivierung | O(m) Re-Parse | O(1) amortisiert (Cache invalidiert nie, §5.2) |
 | Regel-Lookup / Grammatik-Snapshot | O(log r) / O(1) | — |

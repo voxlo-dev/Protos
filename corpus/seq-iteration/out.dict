@@ -1,19 +1,22 @@
 ACC : value = 0
-AND_M : macro#35 cap=v33
-BLOCK_M : macro#45 cap=v41
-CMT : string = Default; ACC >= 0 (Schleife laeuft nicht an)
+AND_M : macro#36 cap=v34
+BLOCK_M : macro#45 cap=v40
+CMT : string = --- until expression ---
 E : seq(nil) = [  ]
-EVAL_M : macro#48 cap=v41
-FOR_M : macro#41 cap=v39
-IF_ELSE_M : macro#25 cap=v24
-ISNEG_M : macro#26 cap=v25
-ITBODY : macro#52 cap=v41
+EOL : string = 
+
+EVAL_M : macro#49 cap=v42
+FOR_M : macro#42 cap=v40
+IF_ELSE_M : macro#26 cap=v25
+ISNEG_M : macro#27 cap=v26
+ITBODY : macro#53 cap=v42
 ITCUR : value = 40
 ITID : value = 4
 ITREM : value = 0
 ITSEQ : seq(nil) = [ 10 20 30 40 ]
 ITVAR : key = x
 L : seq(nil) = [ 10 20 30 40 ]
+LCMT : string = Default; ACC >= 0 (Schleife laeuft nicht an)
 LIST : seq(nil) = [  ]
 LIST_INDEX : value = 3
 LSEQ : seq(nil) = [ 10 20 30 40 ]
@@ -21,12 +24,10 @@ NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
 OP : value = 2
-OR_M : macro#36 cap=v33
+OR_M : macro#37 cap=v34
 PRINT : value = 200
 RES : value = 0
-RUNMACRO : macro#26 cap=v25
-STMT : value = 0
-STMTREST : nil
+RUNMACRO : macro#27 cap=v26
 STR : string = until
 T_BINDING : value = 4
 T_CHAR : value = 7
@@ -38,11 +39,11 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#42 cap=v40
+UNTIL_M : macro#43 cap=v41
 VAL : value = 0
 VAR : key = ACC
-WBODY_M : macro#49 cap=v41
-WHILE_M : macro#24 cap=v23
+WBODY_M : macro#50 cap=v42
+WHILE_M : macro#25 cap=v24
 d : value = 6
 false : value = 0
 i : value = 2

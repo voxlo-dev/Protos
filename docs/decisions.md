@@ -17,9 +17,18 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0079. Every entry below predates the ticket board, so none
+     Next free number: 0088. Entries up to 0078 predate the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0087** Eine wertlose Unit überschreibt das Ergebnisregister eines Rumpfes nicht; wie Frame 0 gewinnt die letzte Unit MIT Wert (re-motivates 0073) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0086** `_unit` heisst Statement: eine markierte Nud-Regel betritt `led_loop` nicht, ein Statement ist kein Operand (completes 0082) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0085** `_bindbody`: ein Slot, dessen Ausdehnung Units sind statt Präzedenz; `body_floor` trennt FOLLOW-Vererbung von „etwas ist offen" (T-001, completes 0080) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0084** Ein Quote konsumiert einen schliessenden Zeilenumbruch nicht (T-008) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0083** Am Zeilenumbruch entscheiden drei Anwärter in fester Reihenfolge: Fortsetzung, erwartetes Terminal, EOL-Regel (T-002, refines 0079) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0082** `_unit` markiert eine Regel als Statement: Wrapper um den Pattern-Wert, nicht Kopf-Variante (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0081** Das Newline-Terminal ist `"\n"`, geschrieben als Dict-Default `EOL` (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0080** Blockdelimiter bleiben grammatikgetrieben; `_delim` wird nicht gebaut (T-001, closes 0028) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0079** Die Unit-Grenze entsteht im Parser; EOL ist ein Default, kein Gesetz (T-002, closes 0028, supersedes the EOL half of 0021) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0078** `_read` behält sein Ziel (ADR 0061); `_setnth`/`_append` spalten auf Mutation-vs-Konstruktion an der Oberfläche, nicht an der Implementierung (T-028) · `accepted` 2026-08-21 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0077** Ein Pattern-Element ist ein Ausdruck (T-007) · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
 - **0076** Die Bootstrap-Zuweisung `KEY = <meta-block>` fällt; `_store NAME _macro … _end` bindet vor `=` · `accepted` 2026-08-20 · [core-expressions](../artefacts/core-expressions/sprint-decisions.md)
@@ -70,7 +79,7 @@
 - **0031** An inline macro's `cap` is its parse-time grammar, not its build-time grammar · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0030** The top-level unit cache is dead code and is removed · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0029** A core operand may be an inline `_macro … _end` (`AMacro`) · `accepted`, superseded by 0071 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0028** Removing forward jumps unlocks lazy segmentation (follow-up sprint) · `proposed` 2026-07-27 · open as [`T-001`](../backlog/T-001-runtime-block-delimiters.md)/[`T-002`](../backlog/T-002-eol-loses-privilege.md) · [structured-control](../artefacts/structured-control/sprint-decisions.md)
+- **0028** Removing forward jumps unlocks lazy segmentation (follow-up sprint) · `proposed` 2026-07-27 · superseded by 0079/0080 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0027** Non-local exit is dropped without replacement; `break` comes from the condition key · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0026** `if` stays derivable: no `_ifz`/`_ifnz` core instruction · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0025** Loop polarity is positive: `_whilenz` / `_whilelz` · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)

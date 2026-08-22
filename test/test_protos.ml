@@ -16,11 +16,22 @@ let contains_sub s sub =
   go 0
 
 let toks_str (a : tok array) = Array.to_list a |> List.map tok_str
-let units_of s = Lex.segment (Lex.tokenize s)
+(* Unit boundaries are the parser's since ADR 0079, so they are asserted through it: how many
+   maximal parses does this source fall into, under this grammar. *)
+let units_with g s =
+  let toks = Lex.tokenize s in
+  let rec go pos acc =
+    match Parse.parse_unit g toks pos with
+    | None -> List.rev acc
+    | Some (node, endp) -> go endp (node :: acc)
+  in
+  go 0 []
 
-let expect_lex f =
-  try ignore (f ()); Alcotest.fail "expected LexError"
-  with LexError _ -> ()
+let units_of s = units_with Grammar.empty s
+
+(* No [expect_lex]: since T-012 the tokenizer cannot fail. [LexError] stays in the §10 taxonomy
+   and the runners still catch it, but nothing raises it — which is konzept §1.3's claim that
+   whitespace chunking is the only hard layer, finally true of the code. *)
 
 let expect_parse f =
   try ignore (f ()); Alcotest.fail "expected ParseError"
@@ -38,13 +49,25 @@ let t_newline_tokens () =
     [ "a"; "\\n"; "b" ]
     (toks_str (Lex.tokenize "a\nb"))
 
-let t_comment_stripped () =
-  Alcotest.(check (list string)) "comment to EOL dropped, newline kept"
-    [ "a"; "\\n"; "b" ]
-    (toks_str (Lex.tokenize "a // a comment here\nb"))
+(* T-008: `//` left the tokenizer. Comment text is now ordinary tokens, and `//` is an ordinary
+   word — a terminal a rule may claim, and therefore subject to the one law this layer still has:
+   a terminal is a whitespace-delimited chunk, so `//x` is one word and not a comment opener. *)
+let t_comment_is_not_lexical () =
+  Alcotest.(check (list string)) "the comment text survives tokenization"
+    [ "a"; "//"; "a"; "comment"; "here"; "\\n"; "b" ]
+    (toks_str (Lex.tokenize "a // a comment here\nb"));
+  Alcotest.(check (list string)) "and `//` must be its own chunk to be a terminal"
+    [ "//x" ] (toks_str (Lex.tokenize "//x"))
 
-let t_bad_number () =
-  expect_lex (fun () -> Lex.tokenize "3.4.5")
+(* T-012: a digit-initial chunk is a number only if it matches the number FORM; otherwise it is
+   a word. The tokenizer cannot fail any more — which is konzept §1.3's own claim that whitespace
+   chunking is the only hard layer. *)
+let t_number_form () =
+  Alcotest.(check (list string)) "the forms that are numbers"
+    [ "42"; "1.5"; "9e+10"; "255" ] (toks_str (Lex.tokenize "42 1.5 9e10 0xFF"));
+  Alcotest.(check (list string)) "and the digit-initial chunks that are words"
+    [ "3.4.5"; "0044)"; "1O"; "1,5"; "0x"; "1e" ]
+    (toks_str (Lex.tokenize "3.4.5 0044) 1O 1,5 0x 1e"))
 
 (* --- lex: source spans (ADR 0043) ------------------------------------------ *)
 
@@ -64,9 +87,12 @@ let t_span_number_raw () =
   Alcotest.(check (list string)) "…while both classify to the same Flt"
     [ "1.5"; "1.5" ] (toks_str (Lex.tokenize "1.50 1.5"))
 
-let t_span_after_comment () =
-  Alcotest.(check (list string)) "sep after a // comment is whitespace only, never comment text"
-    [ "|a"; "|\n"; "  |b" ] (spans "a // a comment here\n  b")
+(* The [sep] invariant [Parse.quote_literal] rests on: a token's separator is whitespace and
+   nothing else. It used to need defending against the `//` branch; since T-008 nothing is
+   skipped at all, so it holds by construction — and the comment words carry their own spans. *)
+let t_span_is_whitespace_only () =
+  Alcotest.(check (list string)) "every sep is whitespace, comment text included"
+    [ "|a"; " |//"; " |c"; "|\n"; "  |b" ] (spans "a // c\n  b")
 
 let t_span_leading_ws () =
   let t = (Lex.tokenize "\t  a").(0) in
@@ -85,74 +111,67 @@ let t_tw_src () =
 (* --- lex: segmentation ----------------------------------------------------- *)
 
 let t_core_arity () =
-  let u = units_of "_store VAR NIL_KEY" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "tokens" [ "_store"; "VAR"; "NIL_KEY" ] (toks_str u.(0))
+  Alcotest.(check int) "one unit" 1 (List.length (units_of "_store VAR NIL_KEY"))
 
 let t_get_is_one_arg () =
-  let u = units_of "_store _get VAR VAL" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "_get X counts as one arg"
-    [ "_store"; "_get"; "VAR"; "VAL" ] (toks_str u.(0))
+  Alcotest.(check int) "_get X counts as one arg, so still one unit" 1
+    (List.length (units_of "_store _get VAR VAL"))
 
-(* A `_macro` block operand keeps the whole unit together across lines: [consume_to_eol] retains
-   TNL while the `_end` balance is > 0, and that is all it takes — no arity knowledge (B4). *)
+(* A `_macro` block operand keeps the whole unit together across lines: [capture_build] balances
+   `_end` over the raw slice, newlines and all — the one construct whose extent is still found
+   lexically, which is exactly what lets its grammar grow (ADR 0080). *)
 let t_macro_block_arg () =
-  let u = units_of "_store ASSIGN_M _macro
+  Alcotest.(check int) "spans the whole multi-line _macro block" 1
+    (List.length (units_of "_store ASSIGN_M _macro
 _store _get VAR VAL
 VAL
-_end" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check int) "spans the whole multi-line _macro block, TNL included" 12
-    (Array.length u.(0))
+_end"))
 
-let t_expr_to_eol () =
-  let u = units_of "ACC = false" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "expr unit runs to EOL"
-    [ "ACC"; "="; "false" ] (toks_str u.(0))
+(* The EOL default's closing half (ADR 0079): a parse that is COMPLETE at end of line ends
+   there. Two core ops on two lines are two units — no lexical cut involved. *)
+let t_complete_parse_ends_at_eol () =
+  Alcotest.(check int) "two lines, two units" 2
+    (List.length (units_of "_add ACC OP\n_sub ACC OP"));
+  Alcotest.(check int) "blank lines are separators, not empty units" 2
+    (List.length (units_of "\n\n_add ACC OP\n\n\n_sub ACC OP\n\n"))
+
+(* And the opening half: a parse that is still OPEN runs on. A core op short of an operand takes
+   it from the next line, exactly as it would from the next token. *)
+let t_open_parse_crosses_eol () =
+  Alcotest.(check int) "an unfinished operand list continues on the next line" 1
+    (List.length (units_of "_store VAR\nVAL"));
+  Alcotest.(check int) "and across several" 1 (List.length (units_of "_setnth\nS\nI\nV"))
 
 let t_multiline_macro_keeps_tnl () =
-  let u = units_of "_store M _macro\n_add ACC OP\n_end" in
-  Alcotest.(check int) "one unit spanning lines" 1 (Array.length u);
-  Alcotest.(check (list string)) "internal TNL retained for lazy body segmentation"
-    [ "_store"; "M"; "_macro"; "\\n"; "_add"; "ACC"; "OP"; "\\n"; "_end" ]
-    (toks_str u.(0))
+  Alcotest.(check int) "one unit spanning lines" 1
+    (List.length (units_of "_store M _macro\n_add ACC OP\n_end"))
 
 let t_expr_rule_one_unit () =
-  let u = units_of "_rule 90 _pattern _word ( _bind ACC _word ) _end IDENT_M" in
-  Alcotest.(check int) "_rule line is one unit" 1 (Array.length u);
-  Alcotest.(check int) "including its balanced _pattern block and trailing macro name" 11
-    (Array.length u.(0))
+  Alcotest.(check int) "_rule line is one unit" 1
+    (List.length (units_of "_rule 90 _pattern _word ( _bind ACC _word ) _end IDENT_M"))
 
-(* B4 (ADR 0071): a unit boundary knows nothing about arities any more, so two core ops on one
-   line are ONE unit — and a ParseError, because the second one is a trailing token. The
-   statement separator `:` is what separates them now. *)
+(* B4 (ADR 0071): a unit boundary knows nothing about arities. Two core ops on ONE line are one
+   attempted unit — and a ParseError, because the second one is a trailing token. Silently
+   splitting there is exactly what the unit-level rule refuses to do. *)
 let t_two_core_ops_one_line () =
-  let u = units_of "_add ACC OP _sub ACC OP" in
-  Alcotest.(check int) "one unit, to end of line" 1 (Array.length u);
-  expect_parse (fun () -> Parse.parse_expr Grammar.empty u.(0))
+  expect_parse (fun () -> units_of "_add ACC OP _sub ACC OP")
 
 (* _whilenot0/_whileneg are arity-2 like the branches they replaced (decisions 0024-0027); their
-   second operand is usually an inline `_macro … _end`, which segmentation must skip as a
-   balanced block, exactly like a core op's macro-block argument. *)
+   second operand is usually an inline `_macro … _end`, which the parse must carry whole. *)
 let t_loop_core_arity () =
-  let u = units_of "_whilenot0 K _macro _sub K 1 _end" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check int) "spans the whole inline macro block" 7 (Array.length u.(0))
+  Alcotest.(check int) "spans the whole inline macro block" 1
+    (List.length (units_of "_whilenot0 K _macro _sub K 1 _end"))
 
 let t_loop_key_operand () =
-  let u = units_of "_whileneg K M" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "key-operand form (no inline block)"
-    [ "_whileneg"; "K"; "M" ] (toks_str u.(0))
+  Alcotest.(check int) "key-operand form (no inline block)" 1
+    (List.length (units_of "_whileneg K M"))
 
 (* ADR 0055: `_whilenot0` is the first core name carrying a digit. Classification reads the FIRST
    character of a chunk (konzept §1.3) and that is `_`, so the digit never reaches the number
    path — this test is the standing answer to "does that lex?". *)
 let t_digit_in_a_core_name () =
   Alcotest.(check (list string)) "a digit inside a core name is part of the word"
-    [ "_whilenot0" ] (toks_str (units_of "_whilenot0 K M").(0) |> List.filteri (fun i _ -> i = 0))
+    [ "_whilenot0"; "K"; "M" ] (toks_str (Lex.tokenize "_whilenot0 K M"))
 
 (* The old names are gone, not aliased: nothing answers to them any more. *)
 let t_old_names_are_not_core_ops () =
@@ -162,9 +181,9 @@ let t_old_names_are_not_core_ops () =
     (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_arity w = None))
     [ "_delete"; "_whilenz"; "_whilelz"; "_nt"; "_t" ]
 
-(* A stray `_end` is reported at itself. Before, it drove the balance negative, which silenced
-   the end-of-line stop for the rest of the stream: the unit swallowed every following line and
-   the error surfaced wherever that garbage unit happened to fail. *)
+(* A stray `_end` is reported at itself. The balance-counting segmenter used to do this; with
+   segmentation gone the diagnostic moved to [nud], where the token is still in hand. Without it
+   the `_end` would parse as a bare key and the error would surface somewhere later. *)
 let t_stray_end_is_located () =
   match units_of "_store M _macro\n  _store A 1\n_end\n_end\n_store B 2\n" with
   | exception ParseError m ->
@@ -178,18 +197,19 @@ let lex_suite =
   ; Alcotest.test_case "a core name may contain a digit" `Quick t_digit_in_a_core_name
   ; Alcotest.test_case "the old core names are gone" `Quick t_old_names_are_not_core_ops
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
-  ; Alcotest.test_case "comment stripped" `Quick t_comment_stripped
-  ; Alcotest.test_case "bad number" `Quick t_bad_number
+  ; Alcotest.test_case "a comment is not lexical any more" `Quick t_comment_is_not_lexical
+  ; Alcotest.test_case "the number form decides, and cannot fail" `Quick t_number_form
   ; Alcotest.test_case "span: sep and raw per token" `Quick t_span_simple
   ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
-  ; Alcotest.test_case "span: sep across a // comment" `Quick t_span_after_comment
+  ; Alcotest.test_case "span: sep is whitespace only" `Quick t_span_is_whitespace_only
   ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
   ; Alcotest.test_case "tokenize ~src stamps every token" `Quick t_tokenize_src
   ; Alcotest.test_case "tw synthesises with no source" `Quick t_tw_src
   ; Alcotest.test_case "core arity" `Quick t_core_arity
   ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
   ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg
-  ; Alcotest.test_case "expr to EOL" `Quick t_expr_to_eol
+  ; Alcotest.test_case "a completed parse ends at EOL" `Quick t_complete_parse_ends_at_eol
+  ; Alcotest.test_case "an open parse crosses EOL" `Quick t_open_parse_crosses_eol
   ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
   ; Alcotest.test_case "two core ops on one line are one unit" `Quick t_two_core_ops_one_line
@@ -200,7 +220,7 @@ let lex_suite =
 (* --- grammar: install, lookup, slot precedence ----------------------------- *)
 
 let mk_rule ?(prec = 50) ?(right = false) ~role ~head () : rule =
-  { prec; right; role; head; pattern = [ PTerm head ]; macro = Nil }
+  { prec; right; role; head; pattern = [ PTerm head ]; is_unit = false; macro = Nil }
 
 let t_install_bumps_version () =
   Alcotest.(check int) "empty is v0" 0 Grammar.empty.v;
@@ -242,14 +262,14 @@ let t_slot_prec () =
 
 (* --- grammar: follow_of (spec_follow-gate.md) ------------------------------- *)
 
-let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; defer = false }
+let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; mode = Plain }
 
 let t_follow_of_decidable () =
   Alcotest.(check (option string)) "terminal ⇒ itself" (Some "+")
     (Grammar.follow_of ~outer:None [ PTerm "+"; a_slot ]);
   Alcotest.(check (option string)) "_quote ⇒ its opener" (Some "\"")
     (Grammar.follow_of ~outer:None
-       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; defer = false }, "\"") ]);
+       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; mode = Plain }, "\"") ]);
   Alcotest.(check (option string)) "_rep is transparent ⇒ recurse into what follows it" (Some ";")
     (Grammar.follow_of ~outer:None [ PRep [ a_slot ]; PTerm ";" ]);
   Alcotest.(check (option string)) "a _rep at the tail ⇒ outer" (Some "$")
@@ -279,8 +299,9 @@ let grammar_suite =
 
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
 
-let sl typ dst = PSlot { typ; dst; collect = false; defer = false }
-let mk ~prec ~right ~role ~head ~pattern : rule = { prec; right; role; head; pattern; macro = Nil }
+let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
+let mk ~prec ~right ~role ~head ~pattern : rule =
+  { prec; right; role; head; pattern; is_unit = false; macro = Nil }
 
 (* a small prelude-like grammar for parser tests *)
 let g_test =
@@ -304,6 +325,7 @@ let op_str = function
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
   | Rule -> "_rule" | Ruleright -> "_ruleright"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+  | Unitmark -> "_unit"
 
 let rec node_str = function
   | NCore (op, args) ->
@@ -359,6 +381,52 @@ let t_type_guard () =
 let t_trailing_tokens () =
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
 
+(* --- the EOL default, through a real grammar (ADR 0079) -------------------- *)
+
+let units_g s = units_with g_test s
+
+(* The one rule, in both directions: a newline is skipped while something is still open, and
+   stops the fold once nothing is. `( 1` waits for its `)`, so the `+ 2` on the next line is part
+   of the same expression; `1 + 2` on its own is finished, so the next line is the next unit. *)
+let t_eol_inside_an_open_construct () =
+  Alcotest.(check string) "a paren group folds across the line" "(( (+ 1 2))"
+    (pe "( 1\n+ 2 )");
+  Alcotest.(check string) "so does the terminal it is still waiting for" "(( (+ 1 2))"
+    (pe "( 1 + 2\n)");
+  Alcotest.(check int) "one unit, not two" 1 (List.length (units_g "( 1\n+ 2 )"))
+
+let t_eol_closes_a_finished_expression () =
+  Alcotest.(check int) "two complete expressions are two units" 2
+    (List.length (units_g "1 + 2\n3 * 4"));
+  (* the case that made a grammar-blind boundary tempting in the first place: `- 1` is a prefix
+     nud, so without the stop it would fold onto the line above as a subtraction *)
+  Alcotest.(check int) "a prefix nud on the next line starts its own unit" 2
+    (List.length (units_g "foo\n- 1"));
+  Alcotest.(check string) "and it is a prefix there, not an infix" "(- 1)"
+    (node_str (List.nth (units_g "foo\n- 1") 1))
+
+(* A mandatory continuation reads across the line: an operand a nud still needs, and a terminal
+   a pattern is still missing. Both are "something is open", stated at the two dispatch points
+   that see it — [nud] and [walk]'s PTerm arm. *)
+let t_eol_before_a_missing_operand () =
+  Alcotest.(check string) "an operator's right operand may sit on the next line" "(+ 1 2)"
+    (pe "1 +\n2");
+  Alcotest.(check string) "and a prefix nud's operand too" "(- 3)" (pe "-\n3")
+
+(* A quote is content, not structure: the newline goes in verbatim (ADR 0079 removed the raise
+   that used to stand here). *)
+let t_quote_spans_lines () =
+  let g_q =
+    Grammar.install Grammar.empty
+      (mk ~prec:95 ~right:false ~role:Nud ~head:"\""
+         ~pattern:[ PQuote ("\"", Build.mk_slot ~collect:false (TSeq TChar, Plain) "STR", "\"") ])
+  in
+  match Parse.parse_expr g_q (Lex.tokenize "\" a\nb \"") with
+  | NRule (_, [ BVal (_, NLit (VSeq (TChar, seq))) ]) ->
+      Alcotest.(check string) "the line break is part of the string" "a\nb"
+        (string_of_seq seq)
+  | _ -> Alcotest.fail "expected a quote literal binding"
+
 (* --- the operand precedence (ADR 0075) ------------------------------------- *)
 
 (* [g_test] plus the tightest shape a program can install: ProScript's `[ ]` getter at 92, the
@@ -373,7 +441,7 @@ let g_tight =
    follows is the next operand, not a continuation of this one *)
 let operand s =
   let toks = Lex.tokenize s in
-  let st = { Parse.toks; pos = 0; g = g_tight; pending = [] } in
+  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0; unit_head = false } in
   let n = Parse.parse st Grammar.tightest in
   (node_str n, st.Parse.pos)
 
@@ -450,6 +518,10 @@ let parse_suite =
   ; Alcotest.test_case "right associativity" `Quick t_right_assoc
   ; Alcotest.test_case "type guard" `Quick t_type_guard
   ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
+  ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
+  ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand
+  ; Alcotest.test_case "a quote may span lines" `Quick t_quote_spans_lines
   ; Alcotest.test_case "operand precedence (ADR 0075)" `Quick t_operand_prec
   ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
   ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
@@ -505,7 +577,7 @@ let t_body_id_increments () =
 
 let t_nt_snapshot_and_install () =
   fresh ();
-  ignore (eb "_store ADD_M _macro _add ACC OP _end");
+  ignore (eb "_store ADD_M _macro _add ACC 1 _end");
   let before = !Grammar.current in
   ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M");
   let after = !Grammar.current in
@@ -620,7 +692,7 @@ let t_ntdefer_build () =
   ignore (eb "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
   | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
-      Alcotest.(check bool) "slot is deferred" true s.defer;
+      Alcotest.(check bool) "slot is deferred" true (s.mode = Defer);
       Alcotest.(check bool) "deferred slot is macro-typed" true (s.typ = TMacro)
   | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
 
@@ -640,13 +712,13 @@ let t_bindkw_standalone_values () =
   fresh ();
   let typ_of s =
     ignore (eb s);
-    match find "X" with NT s -> (s.typ, s.defer) | v -> Alcotest.failf "not an NT: %s" (val_str v)
+    match find "X" with NT s -> (s.typ, s.mode) | v -> Alcotest.failf "not an NT: %s" (val_str v)
   in
-  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (TNil, false));
-  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "_store X _bindkey K" = (TKey, false));
-  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (TMacro, false));
-  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (TChar, false));
-  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (TMacro, true))
+  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (TNil, Plain));
+  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "_store X _bindkey K" = (TKey, Plain));
+  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (TMacro, Plain));
+  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (TChar, Plain));
+  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (TMacro, Defer))
 
 (* ADR 0065's whole point: the sort lives on the keyword in the rule, not on the key — so the
    same key spells a different sort in two different rules with no registry to conflict. *)
@@ -790,6 +862,181 @@ let t_terminal_is_a_string () =
       Alcotest.(check string) "a terminal carries its own name" "moin" (Types.string_of_seq s)
   | v -> Alcotest.failf "_word should build a string, got %s" (val_str v)
 
+(* --- EOL as a writable terminal, and `_unit` (ADR 0081/0082) --------------- *)
+
+(* The dict default is the only thing `EOL` is: an ordinary string. The pattern path needs no
+   code for it — an element is a value position, so a bare key derefs, and a string element has
+   always become a [PTerm]. *)
+let t_eol_is_a_dict_default () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Alcotest.(check string) "EOL holds the newline" "\n"
+    (match Hashtbl.find Build.mem "EOL" with
+     | VSeq (TChar, s) -> string_of_seq s
+     | _ -> "not a string");
+  (* and it is writable in a pattern before any rule exists — no string rule needed to spell it *)
+  ignore (eb "_store P _pattern _word ! EOL _end");
+  match find "P" with
+  | Pat { pels = [ PTerm "!"; PTerm nl ]; unitlevel = false } ->
+      Alcotest.(check string) "the second element is the newline terminal" "\n" nl
+  | v -> Alcotest.fail ("expected a two-terminal pattern, got " ^ val_str v)
+
+(* No source chunk can ever spell this terminal: [Lex.tokenize] splits on whitespace, so the
+   newline is only reachable as a [TNL]. That is what makes the head collision-free by
+   construction rather than by convention (ADR 0081). *)
+let t_eol_terminal_matches_only_a_newline () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store M _macro _end");
+  ignore (eb "_rule 0 _pattern _word done EOL _end M");
+  (* the rule fires on a real line break *)
+  ignore (Parse.parse_expr !Grammar.current (Lex.tokenize "done\n"));
+  (* and cannot be reached by writing the word — `\n` is not a possible chunk, so the closest a
+     program can come is a different terminal, which simply does not match *)
+  expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize "done n"))
+
+(* `_unit` is a wrapper over a pattern VALUE, so it composes with whatever produced that value —
+   `_pattern` and `_quote` alike (ADR 0082). *)
+let t_unit_marks_a_pattern () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store P _unit _pattern _word ! _end");
+  (match find "P" with
+   | Pat { unitlevel = true; _ } -> ()
+   | v -> Alcotest.fail ("expected a marked pattern, got " ^ val_str v));
+  ignore (eb "_store Q _unit _quote _word /* _bind C _word */ _end");
+  match find "Q" with
+  | Pat { pels = [ PQuote _ ]; unitlevel = true } -> ()
+  | v -> Alcotest.fail ("expected a marked quote pattern, got " ^ val_str v)
+
+(* Splicing a marked pattern into another would leave the mark with nothing to mean, so it is
+   refused rather than dropped (ADR 0082). *)
+let t_unit_pattern_cannot_be_spliced () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store P _unit _pattern _word ! _end");
+  expect_build (fun () -> eb "_store Q _pattern P _word ? _end");
+  (* the unmarked one splices as it always did *)
+  ignore (eb "_store R _pattern _word ! _end");
+  ignore (eb "_store S _pattern R _word ? _end");
+  match find "S" with
+  | Pat { pels = [ PTerm "!"; PTerm "?" ]; _ } -> ()
+  | v -> Alcotest.fail ("expected the spliced pattern, got " ^ val_str v)
+
+(* The unit-level policy (ADR 0082): a leftover position is legal exactly where a marked nud
+   rule opens. That is the whole difference between a comment behind a statement and a typo. *)
+let t_unit_level_policy () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store M _macro _end");
+  ignore (eb "_rule 95 _unit _pattern _word # _end M");
+  ignore (eb "_rule 40 _pattern _word shout _bind X _end M");
+  let toks = Lex.tokenize "shout 1 #" in
+  (match Parse.parse_unit !Grammar.current toks 0 with
+   | Some (_, endp) ->
+       Alcotest.(check bool) "the statement ends where the marked rule begins" true (endp < Array.length toks)
+   | None -> Alcotest.fail "expected a unit");
+  (* and the negative half is untouched: an unmarked head is still a trailing token *)
+  expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 shout 2") 0)
+
+(* The other half of the mark (ADR 0086): a statement is not an operand either. Without this the
+   mark holds only as long as no led happens to follow — `#` below would become the left side of
+   `+` and the second unit would vanish into an addition. *)
+let t_unit_marked_rule_is_not_an_operand () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store HASH_M _macro _store hit 1 _end");
+  ignore (eb "_store PLUS_M _macro _store plus 1 _end");
+  ignore (eb "_store TEN_M _macro 10 _end");
+  ignore (eb "_store ADD_M _macro _add ACC 1 _end");
+  (* exactly brainfck's shape over ProScript: `+` is a statement head AND a binary operator *)
+  ignore (eb "_rule 3 _unit _pattern _word # _end HASH_M");
+  ignore (eb "_rule 3 _unit _pattern _word + _end PLUS_M");
+  ignore (eb "_rule 60 _pattern _bind ACC _word + _end ADD_M");
+  ignore (eb "_rule 3 _pattern _word @ _end TEN_M");
+  Eval.run_toplevel (Lex.tokenize "# +\n");
+  Alcotest.(check string) "the marked head ran as its own statement" "int:1" (val_str (find "hit"));
+  Alcotest.(check string) "and so did the marked head behind it" "int:1" (val_str (find "plus"));
+  (* the control: an UNMARKED nud in the same position is still an operand and folds *)
+  Alcotest.(check string) "an unmarked head still feeds the led" "int:11" (val_str (eb "@ +"))
+
+(* --- `_bindbody` (ADR 0085) ------------------------------------------------ *)
+
+(* The keyword table, and the guards. A body slot's extent is the terminal that follows it, so
+   that terminal must exist — and `_opt`/`_rep` cannot supply a fixed one. *)
+let t_bindbody_slot_and_guards () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store NOOP_M _macro _end");
+  ignore (eb "_store X _bindbody K");
+  (match find "X" with
+   | NT s -> Alcotest.(check bool) "_bindbody -> TMacro, body-read" true (s.typ = TMacro && s.mode = Body)
+   | v -> Alcotest.failf "not an NT: %s" (val_str v));
+  (* no terminal after it: nothing would end the body *)
+  expect_build (fun () -> eb "_rule 30 _pattern _word blk _bindbody B _end NOOP_M");
+  (* inside _opt/_rep the FOLLOW is not fixed *)
+  expect_build (fun () ->
+      eb "_rule 30 _pattern _word blk _opt _bindbody B _word zz _end _end NOOP_M");
+  (* a led rule's lead slot is already parsed before the rule is known *)
+  expect_build (fun () -> eb "_rule 30 _pattern _bindbody B _word zz _end NOOP_M");
+  (* the well-formed shape installs *)
+  ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end NOOP_M")
+
+(* The payoff: inside a body a newline closes the unit, because nothing above it is open. The
+   same source read through a `_binddefer` slot is ONE expression and fails. *)
+let bodyrule_prelude =
+  String.concat "\n"
+    [ "_store NOOP_M _macro _end"
+    ; "_store SEQ_M _macro _store d _add ACC OP _end"
+    ; "_rule 61 _pattern _bind ACC _word * _bind OP _end SEQ_M"
+    ; "_store RUN_M _macro _exec B _end"
+    ; "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M"
+    ; ""
+    ]
+
+let t_bindbody_reads_units () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (bodyrule_prelude ^ "blk\n_store a 1\n_store b 2\nendblk\n"));
+  Alcotest.(check string) "the first unit ran" "int:1" (val_str (find "a"));
+  Alcotest.(check string) "and so did the second" "int:2" (val_str (find "b"))
+
+(* A body is a slot for FOLLOW purposes (spec_follow-gate.md P1b) — its stop terminal reaches a
+   nested trailing `_opt` — but not for the newline, which is the whole point of [body_floor]. *)
+let t_bindbody_is_body_level_not_open () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel
+    (Lex.tokenize (bodyrule_prelude ^ "blk\n_store c 3\n4 * 5\nendblk\n"));
+  Alcotest.(check string) "a newline ends the unit inside the body" "int:3" (val_str (find "c"));
+  Alcotest.(check string) "and a led rule still folds within one" "int:9" (val_str (find "d"))
+
+(* ADR 0087: a nil unit leaves the result register alone, in a body exactly as at frame 0. Since
+   P4 a value-less unit (a comment) can end a body, and it must not answer "what does this macro
+   yield?" — the shape that silently emptied ProScript's own `and`/`or` branches. *)
+let t_nil_unit_does_not_clobber_the_result () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store M _macro\n_store a 7\n_exec NIL\n_end");
+  Alcotest.(check string) "the last unit WITH a value wins" "int:7" (val_str (eb "_exec M"));
+  (* and the register still starts empty: a body of nothing but nil yields nil *)
+  ignore (eb "_store N _macro _exec NIL _end");
+  Alcotest.(check string) "a body with no value at all is nil" "nil" (val_str (eb "_exec N"))
+
+(* The unit-level policy applies inside a body too, both halves. *)
+let t_bindbody_unit_level_policy () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store NOOP_M _macro _end");
+  ignore (eb "_rule 95 _unit _pattern _word # _end NOOP_M");
+  ignore (eb "_store RUN_M _macro _exec B _end");
+  ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M");
+  (* a marked rule may open behind a finished statement, inside the body *)
+  ignore (Parse.parse_expr !Grammar.current (Lex.tokenize "blk\n_store e 1 #\nendblk"));
+  (* an unmarked one may not — it is a trailing token, not a second unit *)
+  expect_parse (fun () ->
+      Parse.parse_expr !Grammar.current (Lex.tokenize "blk\n_store e 1 _store f 2\nendblk"))
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
@@ -824,6 +1071,23 @@ let build_suite =
       t_bare_rep_rule_names_missing_head
   ; Alcotest.test_case "bare _opt rule names the missing head (T-023)" `Quick
       t_bare_opt_rule_names_missing_head
+  ; Alcotest.test_case "EOL is an ordinary dict default" `Quick t_eol_is_a_dict_default
+  ; Alcotest.test_case "the EOL terminal matches only a newline" `Quick
+      t_eol_terminal_matches_only_a_newline
+  ; Alcotest.test_case "_unit marks a pattern (_pattern and _quote)" `Quick t_unit_marks_a_pattern
+  ; Alcotest.test_case "a _unit pattern cannot be spliced" `Quick t_unit_pattern_cannot_be_spliced
+  ; Alcotest.test_case "unit-level policy: marked head may follow a statement" `Quick
+      t_unit_level_policy
+  ; Alcotest.test_case "_unit: a statement is not a led's left operand" `Quick
+      t_unit_marked_rule_is_not_an_operand
+  ; Alcotest.test_case "_bindbody: keyword and install guards" `Quick t_bindbody_slot_and_guards
+  ; Alcotest.test_case "_bindbody reads units, not one expression" `Quick t_bindbody_reads_units
+  ; Alcotest.test_case "_bindbody is body level, and still inherits its FOLLOW" `Quick
+      t_bindbody_is_body_level_not_open
+  ; Alcotest.test_case "a nil unit does not clobber the result register" `Quick
+      t_nil_unit_does_not_clobber_the_result
+  ; Alcotest.test_case "_bindbody: the unit-level policy applies inside" `Quick
+      t_bindbody_unit_level_policy
   ]
 
 (* --- frame: stack, depth limit ---------------------------------------------- *)
@@ -938,6 +1202,22 @@ let t_coerce_char () =
   Alcotest.(check bool) "tag_ok: TChar rejects a float" false (Eval.tag_ok TChar (Val (Flt 1.5)));
   expect_run (fun () -> Eval.coerce TChar (Key "f"))
 
+(* One reader, two callers (ADR 0079): the top-level driver and [ensure_body] both go through
+   [Parse.parse_unit], so a macro body splits into units by exactly the rule the file does —
+   an operator still short of its right operand reads across the line, the finished statement
+   below it does not. *)
+let t_body_and_toplevel_segment_alike () =
+  run_src "M = _macro
+  a = 1 +
+  2
+  b = 4 * 2
+_end
+_exec M
+";
+  Alcotest.(check string) "the missing operand came off the next line" "int:3"
+    (val_str (memv "a"));
+  Alcotest.(check string) "and the line below it was its own unit" "int:8" (val_str (memv "b"))
+
 let t_assign () =
   run_src "a = 5";
   Alcotest.(check string) "a bound through the key" "int:5" (val_str (memv "a"))
@@ -1010,8 +1290,8 @@ let t_type_id_leaves () =
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; parse = None }));
-  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat []));
-  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; defer = false }));
+  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
+  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
 
@@ -2007,13 +2287,14 @@ let brainfck_body =
 let t_proscript_brainfck () =
   run_proscript (brainfck_body ^ "
 ");
-  (* + + + + . = 4 · > + + . = 2 · < - . = 3 · then the loop counts 3 down to 0 *)
+  (* Three BF commands per line, each its own unit (ADR 0086): `+ + + + .` = 4 · `> + . < - .`
+     = 1 then 3 · then `[ > + + . < - ]` counts cell 0 down from 3, printing cell 1. *)
   Alcotest.(check string) "the acceptance program prints its tape" "4
-2
+1
 3
-4
-6
-8"
+3
+5
+7"
     (Oracle.dump_trace ())
 
 (* ADR 0070: the diagnosis ADR 0064 gave up cannot be bought back even in the narrowest form.
@@ -2119,6 +2400,7 @@ let eval_suite =
   ; Alcotest.test_case "no ~src ⇒ error message unchanged" `Quick t_error_no_src_unchanged
   ; Alcotest.test_case "rule expression as lvalue ⇒ RunError, not ParseError" `Quick
       t_rule_expr_lvalue_is_a_runtime_error
+  ; Alcotest.test_case "a macro body segments like the top level" `Quick t_body_and_toplevel_segment_alike
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
@@ -2223,9 +2505,10 @@ let t_node_str () =
   Alcotest.(check string) "lit/key/rule node dump"
     "(rule + (lit 3) (key a))"
     (Oracle.node_str
-       (let s t = { typ = t; dst = "x"; collect = false; defer = false } in
+       (let s t = { typ = t; dst = "x"; collect = false; mode = Plain } in
         NRule
-          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; macro = Nil }
+          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false;
+              macro = Nil }
           , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
 
 let oracle_suite =

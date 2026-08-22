@@ -1,4 +1,6 @@
 E : seq(nil) = [ 7 ]
+EOL : string = 
+
 LIST : seq(nil) = [ 7 ]
 NIL : nil
 NIL_KEY : key = NIL

@@ -5,3 +5,12 @@ jetzt am Operanden erzwungen: `_float` / `_int` sind Operanden-Keywords wie `_ge
 Deckt ab: `_div _float A 2` = 3.5 gegen `_div B 2` = 3 (Int-Division unveraendert);
 _int-Trunkierung Richtung Null auf negativ (-3.5 -> -3, nicht -4) und auf positiv
 (3.5 -> 3). trace 3.5, 3, -3.5, -3, 3.
+
+Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
+Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
+
+  Arithmetik ohne Typdimension (ADR 0035/0042): kein _divf mehr, stattdessen
+  koerziert der OPERAND. `_divf a b` schreibt sich `_div _float a b`.
+  P2 (ADR 0072): calculators no longer write back, every result is an explicit _store now.
+  Gegenprobe: ohne _float bleibt es Int-Division (Promotion unveraendert).
+  _int trunkiert Richtung Null, nicht Richtung -inf.

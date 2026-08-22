@@ -79,7 +79,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (171 cases) and the corpus gate (59 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (188 cases) and the corpus gate (61 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
   ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
@@ -106,8 +106,20 @@ Exit with Ctrl-D/Ctrl-Z.
 ### Corpus runner (spec §9)
 
 - Run: `dune exec bin/main.exe -- --corpus corpus`
+- **`dune test` prints the corpus result *before* alcotest's**, so `dune test | tail` shows the unit
+  suite and hides a red corpus. Grep for `N/M passed` as well, always.
 - Regenerate expected files after an intended semantics change: add `--bless` (then hand-review
-  the diff before committing — the corpus is a hand-approved oracle, spec §9).
+  the diff before committing — the corpus is a hand-approved oracle, spec §9). Two checks make that
+  review cheap, and they answer different questions:
+  - **File level, before content:** `git status --short corpus/ | grep -v '^ M'`. `--bless`
+    regenerates `out.error` too, so a case that now dies is silently rewritten into a negative case
+    expecting exactly that — and the next run reports all-green. A modified `out.dict` is ordinary;
+    a *new* or *deleted* file means the case changed class, which is a decision, never a side effect.
+  - **Semantic level:** `git diff --name-only corpus/ | grep -v out.dict`. Empty means no program
+    output moved anywhere. This matters because `out.dict` is noisy by design — it dumps the
+    prelude's own scratch keys, so any edit to `examples/proscript.prs` drifts ~35 goldens on macro
+    ids and residue keys with no behaviour change at all. `out.trace` is the gate; `out.dict` is
+    mostly weather.
 - **Writing a core-only case** (no `+proscript`) means writing *core*, and core is not the
   surface language — but since ADR 0071 the difference is the missing *grammar*, not a second
   parser. A core op is a nud, so it nests freely (`_store N _add N 1` is fine) and stands
@@ -118,10 +130,15 @@ Exit with Ctrl-D/Ctrl-Z.
   here. `KEY = …` needs the `=` rule installed (ASSIGN_M); before that — or for anything not
   going through `=` — bind with `_store KEY <expr>` (ADR 0076: the old `KEY = <meta-block>`
   bootstrap form is gone). Install the rules the case is about and drive them from a bare unit.
-- **One unit per line.** A unit boundary is purely lexical (`_end`-balance 0 to end of line), so
-  a second op — or a trailing `/* … */`, which is a rule and not a lexeme — on the same line is
-  a trailing token. Inside a `{ }` block, where no newline can reach, the statement separator
-  `;` is the only way to get a second unit.
+- **One unit per line, unless something is still open.** A unit is a maximal Pratt parse
+  (ADR 0079): a line break ends it when the parse is complete and is skipped when it is not, so a
+  case may spread one expression over several lines. A second op after a *complete* one on the
+  same line is still a trailing token — the exception is a `_unit`-marked rule, which is why a
+  trailing `/* … */` now parses (ADR 0082). **A core-only case has no comment rule at all**:
+  `//` left the tokenizer with T-008, so put a core case's prose in its `notes`, not its `in.src`.
+  Inside a `{ }` block everything above applies unchanged — a body segments like the top level
+  (ADR 0085). A `( … )` value slot does not: that is one expression, so two statements there still
+  need `;`.
 - A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
   `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
   flags) and a `+proscript` marker to opt into the bootstrap (the runner reads

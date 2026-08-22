@@ -1,5 +1,7 @@
 A : value = 3.5
 B : value = 3
+EOL : string = 
+
 F : value = -3.5
 G : value = -3
 H : value = 3.5

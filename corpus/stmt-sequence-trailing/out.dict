@@ -1,13 +1,16 @@
-AND_M : macro#35 cap=v33
-BLOCK_M : macro#40 cap=v38
+AND_M : macro#36 cap=v34
+BLOCK_M : macro#43 cap=v41
 CMT : string = --- until expression ---
-FOR_M : macro#41 cap=v39
-IF_ELSE_M : macro#25 cap=v24
-ISNEG_M : macro#26 cap=v25
+EOL : string = 
+
+FOR_M : macro#42 cap=v40
+IF_ELSE_M : macro#26 cap=v25
+ISNEG_M : macro#27 cap=v26
+LCMT : string = Beide Zuweisungen laufen trotzdem als Statements: x landet auf 2.
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#36 cap=v33
+OR_M : macro#37 cap=v34
 STMT : value = 1
 STMTREST : nil
 STR : string = until
@@ -21,10 +24,10 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#42 cap=v40
+UNTIL_M : macro#43 cap=v41
 VAL : value = 2
 VAR : key = x
-WHILE_M : macro#24 cap=v23
+WHILE_M : macro#25 cap=v24
 false : value = 0
 true : value = 1
 x : value = 2

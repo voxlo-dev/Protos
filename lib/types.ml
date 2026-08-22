@@ -115,6 +115,11 @@ type opcode =
      [right] is folded into the opcode rather than a node field, so the arity table and the nud
      dispatch stay a single lookup, same as every other core op. *)
   | Rule | Ruleright
+  (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a unary nud over a pattern, not a
+     head variant — [right] and [unit] are orthogonal, so a keyword per combination would open
+     the cross product. Being a wrapper is also what lets it compose with `_quote`, which the
+     quote-led comment rule needs. *)
+  | Unitmark
   (* Build a pattern value (§7, P2, ADR 0077): `_pattern`/`_opt`/`_rep`/`_quote` read a variable
      number of ELEMENT operands (one nud atom each, ADR 0075) instead of a fixed arity — the same
      shape [NCore] already carries for anything else with a node list. [eval_core]'s
@@ -134,7 +139,7 @@ type value =
      pattern element [PTerm] stays — a pattern body is read by Build's meta cursor, which
      never runs the grammar, so a bare "foo" there is not an option (ADR 0041). *)
   | NT of slot
-  | Pat of pelem list
+  | Pat of pattern
   | Macro of macro
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
@@ -150,11 +155,28 @@ and macro = {
   mutable parse : body option;       (* lazy body parse (§5), cache lives IN the value *)
 }
 
-(* [collect]: dead field, v4. [defer] (`_binddefer`, §4.5): the slot is parsed normally — precedence
-   still decides its extent — but the consumed token slice is re-wrapped as an inline
-   `_macro … _end` instead of being evaluated, so the rule macro decides *if* and *how often* it
-   runs (short-circuit, loop conditions). A deferred slot therefore always has typ = TMacro. *)
-and slot = { typ : ttag; dst : string; collect : bool; defer : bool }
+(* How a slot is READ — three modes, and the difference is what decides the slot's extent
+   (ADR 0085):
+   - [Plain]: one expression, extent decided by precedence, evaluated at bind time.
+   - [Defer] (`_binddefer`, §4.5): one expression, same extent — but the consumed token slice is
+     re-wrapped as an inline `_macro … _end` instead of being evaluated, so the rule macro decides
+     *if* and *how often* it runs (short-circuit, loop conditions).
+   - [Body] (`_bindbody`): a *sequence of units*, read until the terminal that follows the slot,
+     and wrapped the same way. This is the only mode whose extent is not a precedence question,
+     which is exactly the point: inside it a newline has nothing open above it, so "I am on body
+     level" is a structural fact rather than a coincidence of [min_prec].
+   [Defer] and [Body] always have typ = TMacro. [collect]: dead field, v4. *)
+and bindmode = Plain | Defer | Body
+
+and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }
+
+(* A pattern value: its elements, plus whether `_unit` marked it (ADR 0082). The mark rides on
+   the VALUE because that is its only road to [Build.install_rule] — since T-026 `_rule` receives
+   its operands already evaluated. It sits on the pattern rather than beside it for the same
+   reason role and head do: [install_rule] reads all three off the pattern, and "unit-level" is
+   one more property in that row. Splicing a marked pattern into another is refused
+   ([Eval.pelem_of_value]): the mark would have nothing left to mean. *)
+and pattern = { pels : pelem list; unitlevel : bool }
 
 and pelem =
   | PTerm of string
@@ -174,6 +196,11 @@ and rule = {
   role : role;
   head : string;
   pattern : pelem list;
+  (* `_unit` (ADR 0082): this rule is a STATEMENT — it ends a unit, and it may begin one where a
+     completed parse left off. The second half is what lets a comment stand behind a statement
+     with no separator between them ([Parse.parse_unit]'s unit-level policy). Spelled differently
+     from [pattern.unitlevel] it comes from only because a label may not name two records. *)
+  is_unit : bool;
   macro : value;                     (* the macro VALUE, snapshot at install time (§3.2) *)
 }
 

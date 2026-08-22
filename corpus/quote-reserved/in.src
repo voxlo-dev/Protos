@@ -1,11 +1,14 @@
-// NEGATIVFALL — haelt die heutige Segmentierungsgrenze fest.
-// `_quote` reicht nur so weit, wie der Segmenter die Unit gibt, und `consume_to_eol`
-// zaehlt die `_end`-Bilanz blind, bevor irgendeine Grammatik existiert (Ebene 0+2,
-// konzept §1.3). Ein `_end` im Text kippt die Bilanz ins Negative, die Unit laeuft
-// ueber das Zeilenende hinaus und verschluckt den Rest der Datei.
 _store STR_M _macro _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
 " _end "
 _store S STR
 _print S
+
+" zwei
+zeilen "
+_store Z STR
+_print Z
+_store ZN Z
+_store ZN _len ZN
+_print ZN

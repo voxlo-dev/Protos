@@ -1,5 +1,7 @@
 A : value = 8
 B : value = 1
+EOL : string = 
+
 L : seq(nil) = [  ]
 LIST_M : macro#2 cap=v1
 NIL : nil

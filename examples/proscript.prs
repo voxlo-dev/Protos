@@ -1,15 +1,17 @@
-_rule 95 _quote _word /* _bind CMT _word */ _end _macro _end
-/* ^^^ Kommentar-Regel */
-/* ============================================================ */
-/* ProScript v5                                                 */
-/* Konventionen; interne Keys GROSS, Makros X_M                 */
-/* ============================================================ */
+_rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
+_rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
+// ^^^ Kommentar-Regeln; _unit heisst: darf hinter einem fertigen Statement stehen.
+
+/* ============================================================ *
+ * ProScript v5                                                 *
+ * Konventionen; interne Keys GROSS, Makros X_M                 *
+ * ============================================================ */
 
 /* --- String-Literal --- */
 _rule 95 _quote _word " _bind STR _word " _end _macro STR _end
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
-_rule 90 _pattern " { " _binddefer BLOCK_M " } " _end _macro BLOCK_M _end
+_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
 
 /* --- Statement-Trenner `;` --- */
 _ruleright 0 _pattern _bind STMT " ; " _opt _bind STMTREST _end _end { STMTREST }
@@ -21,11 +23,11 @@ _rule 95 _pattern " run " _bindmacro RUNMACRO _end { _exec RUNMACRO }
 _rule 40 _pattern " print " _bind PRINT _end { _print PRINT }
 
 /* --- Assign Expr --- */
-/* _store liefert seit ADR 0072 und ADR 0073 selbst den gespeicherten Wert; keine eigene Ergebniszeile noetig */
+// _store liefert seit ADR 0072 und ADR 0073 selbst den gespeicherten Wert; keine eigene Ergebniszeile noetig
 _ruleright 10 _pattern _bindkey VAR " = " _bind VAL _end { _store _get VAR VAL }
 
 /* --- Import --- */
-/* _exec not run: run's _bindmacro needs a Macro, but _read yields a string; _exec accepts either */
+// _exec not run: run's _bindmacro needs a Macro, but _read yields a string; _exec accepts either
 _rule 95 _pattern " import " _bind STR _end { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
 
 /* --- _typeof id-Aliase; T_CHAR reserviert, char ist heute ein int, siehe BACKLOG T-020 --- */
@@ -41,6 +43,9 @@ T_SEQ     = 16
 T_STRING  = 23
 
 /* --- Arithmetik-/Bitwise-Regeln --- */
+// a negative literal does not lex; build minus one from core ops before any unary minus rule exists
+_store NEGONE _sub 0 1
+
 _rule 60 _pattern _bind ACC " + " _bind OP _end { _add ACC OP }
 _rule 60 _pattern _bind ACC " - " _bind OP _end { _sub ACC OP }
 _rule 61 _pattern _bind ACC " * " _bind OP _end { _mul ACC OP }
@@ -49,18 +54,15 @@ _rule 61 _pattern _bind ACC " % " _bind OP _end { _mod ACC OP }
 _rule 70 _pattern _bind ACC " | " _bind OP _end { _or ACC OP }
 _rule 71 _pattern _bind ACC " ^ " _bind OP _end { _xor ACC OP }
 _rule 72 _pattern _bind ACC " & " _bind OP _end { _and ACC OP }
-
-/* a negative literal does not lex; build minus one from core ops before any unary minus rule exists */
-_store NEGONE _sub 0 1
 _rule 80 _pattern " - " _bind ACC _end { _mul ACC NEGONE }
 _rule 81 _pattern " ~ " _bind ACC _end { _xor ACC NEGONE }
 _rule 90 _pattern " ( " _bind ACC " ) " _end { ACC }
 
 /* --- Increment/Decrement --- */
-/* calculators do not write back any more, so store explicitly; parens needed, an operand is one nud atom */
+// calculators do not write back any more, so store explicitly; parens needed, an operand is one nud atom
 _rule 91 _pattern " ++ " _bindkey VAR _end { _store _get VAR ( _get VAR + 1 ) }
 _rule 91 _pattern " -- " _bindkey VAR _end { _store _get VAR ( _get VAR - 1 ) }
-/* _store not =: the assign rule's own pattern also binds the key VAR and would clobber ours */
+// _store not =: the assign rule's own pattern also binds the key VAR and would clobber ours
 _rule 91 _pattern _bindkey VAR " ++ " _end { _store TEMP _get VAR ; ++ _get VAR ; TEMP }
 _rule 91 _pattern _bindkey VAR " -- " _end { _store TEMP _get VAR ; -- _get VAR ; TEMP }
 
@@ -69,71 +71,71 @@ true = 1
 false = 0
 
 /* --- While Schleife (einziger whilenot0 user) --- */
-WHILE_M = _macro
+WHILE_M = {
     ACC = run EVAL_M
-    _whilenot0 ACC _macro
+    _whilenot0 ACC {
         run WBODY_M
         ACC = run EVAL_M
-   _end
-_end
+   }
+}
 _rule 100 _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end WHILE_M
 
 /* --- If - else --- */
-/* nutzt _whilenot0 direkt: while laeuft ueber WHILE_M und teilt ACC/EVAL_M/WBODY_M global, verschachtelt bricht das */
-IF_ELSE_M = _macro             /* Todo T-001 für cleane syntax */
-    RUNELSE = true             ; /* Default; if-Zweig laeuft nicht -> else noetig */
-    RUNIF = ACC                ; /* Bedingung festhalten, bevor der Rumpf ACC klobbert */
-    _whilenot0 RUNIF _macro    /* if-Zweig; Trigger genau wenn Bedingung != 0 (wahr) */
-        RUNIF = false          ; /* break */
+// nutzt _whilenot0 direkt: while laeuft ueber WHILE_M und teilt ACC/EVAL_M/WBODY_M global, verschachtelt bricht das
+IF_ELSE_M = {
+    RUNELSE = true              // Default; if-Zweig laeuft nicht -> else noetig
+    RUNIF = ACC                 // Bedingung festhalten, bevor der Rumpf ACC klobbert
+    _whilenot0 RUNIF {          // if-Zweig; Trigger genau wenn Bedingung != 0 (wahr)
+        RUNIF = false           // break
         RUNELSE = false
         IFRES = _exec TRUE_M
-    _end
-    _whilenot0 RUNELSE _macro  /* else-Zweig; nur falls if-Zweig nicht lief; FALSE_M kann Nil sein */
-        RUNELSE = false        ; /* break */
+    }
+    _whilenot0 RUNELSE {        // else-Zweig; nur falls if-Zweig nicht lief; FALSE_M kann Nil sein */
+        RUNELSE = false         // break
         IFRES = _exec FALSE_M
-    _end
+    }
     IFRES
-_end
+}
 _rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _opt " else " _bindmacro FALSE_M _end _end IF_ELSE_M
 
 /* --- _isneg helper (einziger _whileneg user)-- */ 
-ISNEG_M = _macro
-    RES = false                ; /* Default; ACC >= 0 (Schleife laeuft nicht an) */
-    _whileneg ACC _macro       /* Trigger genau wenn ACC < 0 */
-        ACC = 0                ; /* break; null ist nicht < 0 , haelt _whileneg nicht mehr an */
+ISNEG_M = {
+    RES = false                 // Default; ACC >= 0 (Schleife laeuft nicht an)
+    _whileneg ACC {             // Trigger genau wenn ACC < 0
+        ACC = 0                 // break; null ist nicht < 0 , haelt _whileneg nicht mehr an
         RES = true
-    _end
+    }
     RES
-_end
+}
 _rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
 
 _rule 32 _pattern " not " _bind ACC _end { if ACC then { false } else { true } }
 
 /* --- Vergleichs-Regeln --- */
 _rule 50 _pattern _bind ACC " == " _bind OP _end { not ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) } ; /* kanonisieren */
+_rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) } // kanonisieren
 _rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP ) }
 _rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
-/* TEMP-Rettung weiterhin noetig: ACC/OP-Aliasing mit _isneg's eigenem _bind ACC, unabhaengig vom Write-Back */
+// TEMP-Rettung weiterhin noetig: ACC/OP-Aliasing mit _isneg's eigenem _bind ACC, unabhaengig vom Write-Back
 _rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ( TEMP = ACC ) ) }
 _rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ( TEMP = ACC ) ) }
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
-AND_M = _macro     
+AND_M = {     
     RES = false
-    if ACC then _macro        /* Default; links falsch -> Ergebnis false, OPD ungenutzt */
-        RES = not not run OPD ; /* kanonisieren */
-    _end
+    if ACC then {               // Default; links falsch -> Ergebnis false, OPD ungenutzt
+        RES = not not run OPD   // kanonisieren
+    }
     RES
-_end
+}
 
-OR_M = _macro
+OR_M = {
     RES = true
-    if not ACC then _macro    /* Default; links true -> Ergebnis true, OPD ungenutzt */
-        RES = not not run OPD ; /* kanonisieren */
-    _end
+    if not ACC then {           // Default; links true -> Ergebnis true, OPD ungenutzt
+        RES = not not run OPD   // kanonisieren
+    }
     RES
-_end
+}
 
 /* --- Logik-Regeln --- */
 _rule 31 _pattern _bind ACC " and " _binddefer OPD _end AND_M
@@ -146,36 +148,34 @@ _rule 90 _pattern " [ " _opt _collect _bind LIST _end _rep " , " _collect _bind 
 _rule 85 _pattern " lengthof " _bind LSEQ _end { _len LSEQ }
 
 /* --- Listen-Lesezugriff --- */
-_rule 92 _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end { _nth LSEQ LIST_INDEX } ; /* Zugriff bindet fester als jeder Operator */
+_rule 92 _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end { _nth LSEQ LIST_INDEX } // Zugriff bindet fester als jeder Operator
 
 /* --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14 */
 _rule 45 _pattern _bindkey LIST_VAR " ( " _bind LIST_INDEX " ) " " = " _bind LIST_VAL _end { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
 
 /* --- Iteration `for … in … do` --- */
-FOR_M = _macro
+FOR_M = {
     ITID = 0
     ITREM = lengthof ITSEQ
-    _whilenot0 ITREM _macro       /* kein `while`: sonst waere jedes `while` im Rumpf verschachtelt */
+    _whilenot0 ITREM {           // kein `while`: sonst waere jedes `while` im Rumpf verschachtelt
         ITCUR = ITSEQ [ ITID ]
-        _store _get ITVAR ITCUR   ; /* in den benannten Key schreiben, nicht in den Slot ITVAR */
+        _store _get ITVAR ITCUR  // in den benannten Key schreiben, nicht in den Slot ITVAR
         run ITBODY
         ++ ITID
         -- ITREM
-    _end
-    /* deliberate result: for reduces to its own sequence */
-    ITSEQ
-_end
+    }
+    ITSEQ       // deliberate result: for reduces to its own sequence
+}
 _rule 100 _pattern " for " _bindkey ITVAR " in " _bind ITSEQ " do " _bindmacro ITBODY _end FOR_M
 
 /* --- until expression --- */
-UNTIL_M = _macro
+UNTIL_M = {
     USEQ = [ ]
     UCUR = FROM
-    while UCUR < TO do _macro
+    while UCUR < TO do {
         USEQ = _append USEQ UCUR
         ++ UCUR
-    _end
-    /* already deliberate: the loop above is not the last unit */
-    USEQ
-_end
+    }
+    USEQ        // already deliberate: the loop above is not the last unit
+}
 _rule 80 _pattern _bind FROM " until " _bind TO _end UNTIL_M

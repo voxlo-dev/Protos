@@ -14,3 +14,12 @@ trace: Hallo, 5, 72, Hallo!, Hallo, hallo, lambda, "", 0.
 
 P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
 captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).
+
+Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
+Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
+
+  `string` ist kein eigener Typ, sondern der char-Fall der Sequenz (ADR 0039):
+  TSeq TChar, gespannt durch `_collect _bindchar`. Ein String entsteht aus Codepoints.
+  dieselben vier Ops wie auf jeder anderen Sequenz; nur _setnth schreibt noch zurueck (ADR 0072)
+  ein Codepoint jenseits von ASCII
+  leerer String
