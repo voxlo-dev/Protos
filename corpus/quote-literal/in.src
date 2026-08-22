@@ -1,7 +1,3 @@
-// `_quote` macht String-Literale zu Grammatik statt zu Lexer-Wissen (ADR 0044):
-// `"` kommt in keiner Zeile von lib/lex.ml vor — es ist hier ein ganz gewoehnliches
-// Terminal, das diese Regel selbst mitbringt.
-// P2 (ADR 0072): calculators no longer write back, every result below is an explicit _store.
 _store STR_M _macro _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
@@ -9,12 +5,10 @@ _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 _store S STR
 _print S
 
-// ein Literal ist eine ganz gewoehnliche Sequenz — dieselben vier Ops
 _store N S
 _store N _len N
 _print N
 
-// `_nth` liefert einen int-Codepoint, kein Zeichen: 72 = H
 _store C S
 _store C _nth C 0
 _print C
@@ -24,7 +18,6 @@ _store T _append T 33
 _print T
 _print S
 
-// jenseits von ASCII: die UTF-8-Dekodierung ist nicht auf ein Byte pro Zeichen fixiert
 " λ "
 _store L STR
 _print L

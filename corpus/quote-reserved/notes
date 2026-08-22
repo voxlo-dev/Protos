@@ -13,3 +13,12 @@ Es gibt keinen Segmenter mehr: die Unit endet, wo der Pratt-Parse endet.
 Zwei Grenzen fallen damit zusammen, und beide stehen oben im Fall — ein reserviertes Kernwort
 im Text, und ein Quote ueber zwei Zeilen. Das `TNL` traegt `raw = "\n"`, also landet der
 Umbruch durch dieselbe Rekonstruktion verbatim im String; `_len` zaehlt ihn mit.
+
+Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
+Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
+
+  UMGEDREHTER FALL - er war der Negativfall auf die alte Segmentierungsgrenze und
+  erwartete einen ParseError. ADR 0079 nimmt ihn zurueck: die Unit endet, wo der Parser
+  fertig ist, also zaehlt niemand mehr blind `_end`-Bilanzen ueber den Text eines Quotes.
+  ein reserviertes Kernwort im Text kippt keine Bilanz mehr
+  und ein Quote darf Zeilen ueberspannen: der Umbruch steht verbatim im String

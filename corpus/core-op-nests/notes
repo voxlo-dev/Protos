@@ -15,3 +15,12 @@ calculators (`_mul K 3` folds to 6, `_add M 6` folds to 16) and stores the resul
 since neither op writes back any more.
 
 Trace: 1 2 4 16
+
+Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
+Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
+
+  A core op IS an expression (ADR 0071), so one nests inside another as an operand.
+  Core-only: no grammar is loaded, and none is needed — a nud is entered regardless of
+  min_prec, so nesting costs no brackets.
+  nesting in the VALUE position of a calculator (T-027: no write-back any more, ADR 0072) —
+  the result is captured explicitly, M itself is left untouched by the nested _add/_mul

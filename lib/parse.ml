@@ -78,6 +78,14 @@ let nl_head = "\n"
 let rec skip_nl st =
   match peek st with Some TNL -> advance st; skip_nl st | Some (TWord _ | TNum _) | None -> ()
 
+(* Does this token match a pattern terminal? The newline is a terminal like any other
+   (ADR 0081), it just arrives as its own token kind rather than as a chunk. *)
+let tok_is_term k t =
+  match k with
+  | TWord w -> String.equal w t
+  | TNL -> String.equal nl_head t
+  | TNum _ -> false
+
 (* Look PAST newlines without consuming them — for a gate that may decline. Two rules meet
    here, and the split is what keeps the EOL default honest:
    - A gate led by a TERMINAL uses this. Its FIRST is one specific word, so seeing that word on
@@ -315,8 +323,7 @@ and walk st r pels ~rep ~outer acc =
   | PTerm t :: rest when String.equal t nl_head -> (
       match peek st with
       | Some TNL -> advance st; walk st r rest ~rep ~outer acc
-      | Some (TWord _ | TNum _) | None ->
-          raise (ParseError "expected end of line"))
+      | Some (TWord _ | TNum _) | None -> raise (ParseError "expected end of line"))
   | PTerm t :: rest -> (
       (* the pattern is open, so a newline before its next terminal is skipped (ADR 0079) *)
       skip_nl st;
@@ -397,21 +404,16 @@ and walk st r pels ~rep ~outer acc =
 and quote_literal st ~opening ~closing =
   skip_nl st;
   (match peek st with
-   | Some (TWord w) when String.equal w opening -> advance st
+   | Some k when tok_is_term k opening -> advance st
    | Some (TWord _ | TNum _ | TNL) | None ->
        raise (ParseError (Printf.sprintf "expected quote opener %S" opening)));
   let n = Array.length st.toks in
   let start = st.pos in
   (* stop at the FIRST closing delimiter — no escaping, no backtracking (LL(1)) *)
-  while
-    st.pos < n
-    && (match st.toks.(st.pos).k with
-        | TWord w -> not (String.equal w closing)
-        | TNum _ -> true
-        (* A quote may span lines (ADR 0079). [TNL.raw] is a newline, so it reaches the content
-           through the same Σ (sep ^ raw) below that reconstructs everything else. *)
-        | TNL -> true)
-  do advance st done;
+  (* A quote may span lines (ADR 0079) — [TNL.raw] is a newline, so it reaches the content
+     through the same Σ (sep ^ raw) below that reconstructs everything else. Unless the newline
+     IS the closing terminal, which is what makes a line comment expressible (T-008). *)
+  while st.pos < n && not (tok_is_term st.toks.(st.pos).k closing) do advance st done;
   if st.pos >= n then
     raise (ParseError (Printf.sprintf "unterminated quote: no closing %S" closing));
   (* Content = Σ (sep ^ raw) over the inner tokens, plus the closing delimiter's own [sep] —
@@ -422,7 +424,10 @@ and quote_literal st ~opening ~closing =
     Buffer.add_string b st.toks.(i).raw
   done;
   Buffer.add_string b st.toks.(st.pos).sep;
-  advance st (* past the closing delimiter *);
+  (* Past the closing delimiter — unless it is the newline, which is a BOUNDARY and not a
+     delimiter the text owns. Eating it would take the unit boundary with it, and a line comment
+     (`_quote _word // _bind C EOL _end`) would swallow the first token of the next line. *)
+  if not (String.equal closing nl_head) then advance st;
   seq_of_string (trim_one (Buffer.contents b))
 
 (* Drop AT MOST one whitespace character at each end — that whitespace is the separator which

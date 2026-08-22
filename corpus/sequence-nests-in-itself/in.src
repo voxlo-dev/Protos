@@ -1,6 +1,3 @@
-// ADR 0070: a collect slot's element sort is `nil` (= unconstrained) since ADR 0065, so a
-// sequence is an ordinary element and one list rule nests in itself. `T-009`'s motivating case,
-// `[ 1 [ 2 3 ] ]`, which used to fail at the element slot's coercion.
 _store LIST_M _macro
     _store OUT L
     L
@@ -14,6 +11,5 @@ _print N
 _store E OUT
 _store E _nth E 1
 _print E
-// three levels deep, to show nothing is special about two
 [ [ [ 5 ] ] ]
 _print OUT

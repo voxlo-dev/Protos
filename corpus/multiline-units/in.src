@@ -37,3 +37,8 @@ S = " zwei
 zeilen "
 print S
 print lengthof S
+
+// 7. Der Zeilenkommentar ist selbst nur eine Regel (T-008): _quote, das auf EOL schliesst,
+//    und _unit-markiert, also auch er hinter einem fertigen Statement
+D = 42 // kein Trenner noetig
+print D

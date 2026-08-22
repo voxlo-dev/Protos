@@ -16,3 +16,14 @@ trace: Hallo, 5, 72, Hallo!, Hallo, lambda, 1, 955.
 
 P2 (ADR 0072): calculators no longer write back, so _len/_nth/_append results above are
 captured explicitly via _store.
+
+Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
+Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
+
+  `_quote` macht String-Literale zu Grammatik statt zu Lexer-Wissen (ADR 0044):
+  `"` kommt in keiner Zeile von lib/lex.ml vor — es ist hier ein ganz gewoehnliches
+  Terminal, das diese Regel selbst mitbringt.
+  P2 (ADR 0072): calculators no longer write back, every result below is an explicit _store.
+  ein Literal ist eine ganz gewoehnliche Sequenz — dieselben vier Ops
+  `_nth` liefert einen int-Codepoint, kein Zeichen: 72 = H
+  jenseits von ASCII: die UTF-8-Dekodierung ist nicht auf ein Byte pro Zeichen fixiert

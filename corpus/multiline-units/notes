@@ -16,3 +16,9 @@ EOL-Regel im Prelude, geschrieben mit dem vorbelegten Key `EOL` (ADR 0081). Sie 
 innerhalb eines Konstrukts und nur dort, wo die naechste Zeile nichts fortsetzt — deshalb
 kollidiert sie nicht mit (1), wo `+` weiterbindet. Bis `_bindbody` (P4) ist "innerhalb eines
 Konstrukts" das Feinste, was der Parser unterscheiden kann.
+
+(7) schliesst den Kreis: `//` ist seit T-008 kein Zweig im Tokenizer mehr, sondern
+`_quote _word // _bind LCMT EOL _end` im Prelude. Der Zeilenkommentar existiert nur, weil beides
+zusammenkommt — ein Quote darf die Zeile ueberspannen (also darf EOL sein Terminal sein), und ein
+Terminal ist ein Whitespace-Chunk (also braucht `//` das Leerzeichen dahinter).
+

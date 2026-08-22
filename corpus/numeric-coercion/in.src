@@ -1,16 +1,11 @@
-// Arithmetik ohne Typdimension (ADR 0035/0042): kein _divf mehr, stattdessen
-// koerziert der OPERAND. `_divf a b` schreibt sich `_div _float a b`.
-// P2 (ADR 0072): calculators no longer write back, every result is an explicit _store now.
 _store A 7
 _store A _div _float A 2
 _print A
 
-// Gegenprobe: ohne _float bleibt es Int-Division (Promotion unveraendert).
 _store B 7
 _store B _div B 2
 _print B
 
-// _int trunkiert Richtung Null, nicht Richtung -inf.
 _store F 0
 _store F _sub F 7
 _store F _div _float F 2

@@ -1,5 +1,7 @@
 _rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
-/* ^^^ Kommentar-Regel; _unit heisst: darf hinter einem fertigen Statement stehen */
+_rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
+/* ^^^ Kommentar-Regeln; _unit heisst: darf hinter einem fertigen Statement stehen. */
+/* Die zweite laeuft bis EOL - seit T-008 kennt der Tokenizer kein // mehr, das hier ist alles. */
 /* ============================================================ */
 /* ProScript v5                                                 */
 /* Konventionen; interne Keys GROSS, Makros X_M                 */

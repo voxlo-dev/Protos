@@ -4,3 +4,8 @@ is that this works BEFORE any grammar exists, which is what the bootstrap loader
 
 P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
 captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).
+
+Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
+Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
+
+  `_word <token>` is one operand: a string, with no grammar loaded at all.

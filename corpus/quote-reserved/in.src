@@ -1,15 +1,10 @@
-// UMGEDREHTER FALL - er war der Negativfall auf die alte Segmentierungsgrenze und
-// erwartete einen ParseError. ADR 0079 nimmt ihn zurueck: die Unit endet, wo der Parser
-// fertig ist, also zaehlt niemand mehr blind `_end`-Bilanzen ueber den Text eines Quotes.
 _store STR_M _macro _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
-// ein reserviertes Kernwort im Text kippt keine Bilanz mehr
 " _end "
 _store S STR
 _print S
 
-// und ein Quote darf Zeilen ueberspannen: der Umbruch steht verbatim im String
 " zwei
 zeilen "
 _store Z STR

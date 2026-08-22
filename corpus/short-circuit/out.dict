@@ -1,30 +1,31 @@
 ACC : value = 0
-AND_M : macro#36 cap=v34
-BLOCK_M : macro#51 cap=v27
-BUMP : macro#44 cap=v42
+AND_M : macro#37 cap=v35
+BLOCK_M : macro#52 cap=v28
+BUMP : macro#45 cap=v43
 CMT : string = break
 EOL : string = 
 
 FALSE_M : nil
-FOR_M : macro#42 cap=v40
+FOR_M : macro#43 cap=v41
 IFRES : nil
-IF_ELSE_M : macro#26 cap=v25
-ISNEG_M : macro#27 cap=v26
+IF_ELSE_M : macro#27 cap=v26
+ISNEG_M : macro#28 cap=v27
+LCMT : string = (not p) and p
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
 OP : value = 1
-OPD : macro#61 cap=v42
-OR_M : macro#37 cap=v34
+OPD : macro#62 cap=v43
+OR_M : macro#38 cap=v35
 RES : value = 0
 RUNELSE : value = 0
 RUNIF : value = 0
-RUNMACRO : macro#60 cap=v42
+RUNMACRO : macro#61 cap=v43
 STMT : value = 1
 STMTREST : value = 1
 STR : string = until
 TEMP : value = 1
-TRUE_M : macro#46 cap=v34
+TRUE_M : macro#47 cap=v35
 T_BINDING : value = 4
 T_CHAR : value = 7
 T_FLOAT : value = 6
@@ -35,10 +36,10 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#43 cap=v41
+UNTIL_M : macro#44 cap=v42
 VAL : value = 0
 VAR : key = t4
-WHILE_M : macro#25 cap=v24
+WHILE_M : macro#26 cap=v25
 a : value = 0
 c : value = 0
 e : value = 1

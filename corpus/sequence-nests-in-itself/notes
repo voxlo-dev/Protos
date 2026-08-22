@@ -10,3 +10,11 @@ and three levels of nesting to show that nothing about the depth is special.
 
 P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
 captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).
+
+Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
+Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
+
+  ADR 0070: a collect slot's element sort is `nil` (= unconstrained) since ADR 0065, so a
+  sequence is an ordinary element and one list rule nests in itself. `T-009`'s motivating case,
+  `[ 1 [ 2 3 ] ]`, which used to fail at the element slot's coercion.
+  three levels deep, to show nothing is special about two

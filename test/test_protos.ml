@@ -29,9 +29,9 @@ let units_with g s =
 
 let units_of s = units_with Grammar.empty s
 
-let expect_lex f =
-  try ignore (f ()); Alcotest.fail "expected LexError"
-  with LexError _ -> ()
+(* No [expect_lex]: since T-012 the tokenizer cannot fail. [LexError] stays in the §10 taxonomy
+   and the runners still catch it, but nothing raises it — which is konzept §1.3's claim that
+   whitespace chunking is the only hard layer, finally true of the code. *)
 
 let expect_parse f =
   try ignore (f ()); Alcotest.fail "expected ParseError"
@@ -49,13 +49,25 @@ let t_newline_tokens () =
     [ "a"; "\\n"; "b" ]
     (toks_str (Lex.tokenize "a\nb"))
 
-let t_comment_stripped () =
-  Alcotest.(check (list string)) "comment to EOL dropped, newline kept"
-    [ "a"; "\\n"; "b" ]
-    (toks_str (Lex.tokenize "a // a comment here\nb"))
+(* T-008: `//` left the tokenizer. Comment text is now ordinary tokens, and `//` is an ordinary
+   word — a terminal a rule may claim, and therefore subject to the one law this layer still has:
+   a terminal is a whitespace-delimited chunk, so `//x` is one word and not a comment opener. *)
+let t_comment_is_not_lexical () =
+  Alcotest.(check (list string)) "the comment text survives tokenization"
+    [ "a"; "//"; "a"; "comment"; "here"; "\\n"; "b" ]
+    (toks_str (Lex.tokenize "a // a comment here\nb"));
+  Alcotest.(check (list string)) "and `//` must be its own chunk to be a terminal"
+    [ "//x" ] (toks_str (Lex.tokenize "//x"))
 
-let t_bad_number () =
-  expect_lex (fun () -> Lex.tokenize "3.4.5")
+(* T-012: a digit-initial chunk is a number only if it matches the number FORM; otherwise it is
+   a word. The tokenizer cannot fail any more — which is konzept §1.3's own claim that whitespace
+   chunking is the only hard layer. *)
+let t_number_form () =
+  Alcotest.(check (list string)) "the forms that are numbers"
+    [ "42"; "1.5"; "9e+10"; "255" ] (toks_str (Lex.tokenize "42 1.5 9e10 0xFF"));
+  Alcotest.(check (list string)) "and the digit-initial chunks that are words"
+    [ "3.4.5"; "0044)"; "1O"; "1,5"; "0x"; "1e" ]
+    (toks_str (Lex.tokenize "3.4.5 0044) 1O 1,5 0x 1e"))
 
 (* --- lex: source spans (ADR 0043) ------------------------------------------ *)
 
@@ -75,9 +87,12 @@ let t_span_number_raw () =
   Alcotest.(check (list string)) "…while both classify to the same Flt"
     [ "1.5"; "1.5" ] (toks_str (Lex.tokenize "1.50 1.5"))
 
-let t_span_after_comment () =
-  Alcotest.(check (list string)) "sep after a // comment is whitespace only, never comment text"
-    [ "|a"; "|\n"; "  |b" ] (spans "a // a comment here\n  b")
+(* The [sep] invariant [Parse.quote_literal] rests on: a token's separator is whitespace and
+   nothing else. It used to need defending against the `//` branch; since T-008 nothing is
+   skipped at all, so it holds by construction — and the comment words carry their own spans. *)
+let t_span_is_whitespace_only () =
+  Alcotest.(check (list string)) "every sep is whitespace, comment text included"
+    [ "|a"; " |//"; " |c"; "|\n"; "  |b" ] (spans "a // c\n  b")
 
 let t_span_leading_ws () =
   let t = (Lex.tokenize "\t  a").(0) in
@@ -182,11 +197,11 @@ let lex_suite =
   ; Alcotest.test_case "a core name may contain a digit" `Quick t_digit_in_a_core_name
   ; Alcotest.test_case "the old core names are gone" `Quick t_old_names_are_not_core_ops
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
-  ; Alcotest.test_case "comment stripped" `Quick t_comment_stripped
-  ; Alcotest.test_case "bad number" `Quick t_bad_number
+  ; Alcotest.test_case "a comment is not lexical any more" `Quick t_comment_is_not_lexical
+  ; Alcotest.test_case "the number form decides, and cannot fail" `Quick t_number_form
   ; Alcotest.test_case "span: sep and raw per token" `Quick t_span_simple
   ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
-  ; Alcotest.test_case "span: sep across a // comment" `Quick t_span_after_comment
+  ; Alcotest.test_case "span: sep is whitespace only" `Quick t_span_is_whitespace_only
   ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
   ; Alcotest.test_case "tokenize ~src stamps every token" `Quick t_tokenize_src
   ; Alcotest.test_case "tw synthesises with no source" `Quick t_tw_src

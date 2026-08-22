@@ -1,18 +1,20 @@
-AND_M : macro#36 cap=v34
-BLOCK_M : macro#41 cap=v39
+AND_M : macro#37 cap=v35
+BLOCK_M : macro#42 cap=v40
 CMT : string = --- until expression ---
 EOL : string = 
 
-FOR_M : macro#42 cap=v40
-IF_ELSE_M : macro#26 cap=v25
-ISNEG_M : macro#27 cap=v26
+FOR_M : macro#43 cap=v41
+IF_ELSE_M : macro#27 cap=v26
+ISNEG_M : macro#28 cap=v27
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#37 cap=v34
+OR_M : macro#38 cap=v35
 PRINT : string = Hello, World!
 PRS : string = _rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
-/* ^^^ Kommentar-Regel; _unit heisst: darf hinter einem fertigen Statement stehen */
+_rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
+/* ^^^ Kommentar-Regeln; _unit heisst: darf hinter einem fertigen Statement stehen. */
+/* Die zweite laeuft bis EOL - seit T-008 kennt der Tokenizer kein // mehr, das hier ist alles. */
 /* ============================================================ */
 /* ProScript v5                                                 */
 /* Konventionen; interne Keys GROSS, Makros X_M                 */
@@ -208,9 +210,9 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#43 cap=v41
-VAL : macro#43 cap=v41
+UNTIL_M : macro#44 cap=v42
+VAL : macro#44 cap=v42
 VAR : key = UNTIL_M
-WHILE_M : macro#25 cap=v24
+WHILE_M : macro#26 cap=v25
 false : value = 0
 true : value = 1
