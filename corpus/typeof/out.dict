@@ -1,8 +1,8 @@
 ACC : value = 1
 AND_M : macro#36 cap=v34
 B : macro#44 cap=v42
-BLOCK_M : macro#46 cap=v27
-CMT : string = break
+BLOCK_M : macro#49 cap=v25
+CMT : string = --- until expression ---
 EOL : string = 
 
 F : value = 3.5
@@ -13,7 +13,7 @@ IFRES : value = 0
 IF_ELSE_M : macro#26 cap=v25
 ISNEG_M : macro#27 cap=v26
 L : seq(nil) = [ 1 2 3 ]
-LCMT : string = "ist es eine Sequenz" ist der Vergleich gegen T_SEQ
+LCMT : string = break
 LIST : seq(nil) = [ 1 2 3 ]
 N : value = 5
 NEGONE : value = -1

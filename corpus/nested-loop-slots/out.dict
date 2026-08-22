@@ -1,7 +1,7 @@
 ACC : value = 0
 AND_M : macro#36 cap=v34
-BLOCK_M : macro#41 cap=v39
-CMT : string = deliberate result: for reduces to its own sequence
+BLOCK_M : macro#57 cap=v40
+CMT : string = --- until expression ---
 EOL : string = 
 
 EVAL_M : macro#58 cap=v42
@@ -17,7 +17,7 @@ ITID : value = 9
 ITREM : value = 0
 ITSEQ : seq(nil) = [ 0 1 2 3 4 5 6 7 8 ]
 ITVAR : key = i
-LCMT : string = --- 4. das Akzeptanzkriterium: bubblesort laeuft durch (for > while > if)
+LCMT : string = deliberate result: for reduces to its own sequence
 LIST : seq(nil) = [  ]
 LIST_INDEX : value = 8
 LIST_VAL : value = 3

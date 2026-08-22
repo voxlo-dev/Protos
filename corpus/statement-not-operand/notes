@@ -1,0 +1,23 @@
+Herkunft: Bugfix nach dem Sprint `unit-boundaries` (ADR 0086, 0087). Aufgefallen beim Durchgehen
+der Beispiele auf die neue Syntax: `examples/brainfck.prs` und `examples/bubblesort.prs` liefen
+beide nicht mehr.
+
+Der Fall haelt die zwei Haelften fest, die `_unit` und der Rumpf-Default bis dahin schuldig
+geblieben sind. Beide sind INNERHALB einer Grammatik pruefbar -- es braucht keine zweite Sprache
+dazu, die Kollision in brainfck hat sie nur zuerst sichtbar gemacht.
+
+(1) ist ADR 0086: `_unit` sagt "ich bin ein Statement". Bisher hielt die Marke nur die oeffnende
+Haelfte (eine Restposition darf hier eine neue Unit beginnen); die schliessende fehlte, also
+faltete `led_loop` das fertige Statement weiter in den naechsten Operator. `+ + +` ist die Probe:
+mit der falschen Lesart ist es EINE Addition und N bleibt 1, mit der richtigen sind es drei
+Statements und N ist 3.
+
+Was (1) NICHT tut: eine Restposition legal machen, an der keine `_unit`-Regel eroeffnet.
+`/* Notiz */ - 1` war vorher `nil - 1` (RunError) und ist jetzt ein ParseError auf `-` -- eine
+falsche Lesart wird zur ehrlichen Diagnose, nicht zu einem gueltigen Programm.
+
+(2) ist ADR 0087: das Ergebnisregister eines Rumpfes nimmt die letzte Unit, die einen Wert HAT --
+wie Frame 0 es immer schon gemacht hat. Seit P4 segmentiert ein Rumpf wie das Top-Level, ein
+nachgestellter Kommentar ist dort also eine eigene Unit. `print 1 and 1` ist die Probe auf den
+stillen Fall: AND_M endet auf `RES = not not run OPD   // kanonisieren`, der Zweig lieferte
+darum nil.

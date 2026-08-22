@@ -115,3 +115,17 @@ Sprint-Frame.
 - [`T-001`](../../backlog/T-001-runtime-block-delimiters.md) Runtime block delimiters — block delimiters become a runtime table instead of hardcoded lists in `lib/lex.ml`, so `{ … }` may span lines · decision · high · M · [spec](spec_unit-boundaries.md) · to test
 - [`T-008`](../../backlog/T-008-drop-line-comment-from-lexer.md) Drop `//` from the tokenizer — `/* … */` already exists as an ordinary ProScript rule, so the lexical comment is a removable privilege; afterwards the tokenizer knows only whitespace · refactor · medium · S · [spec](spec_unit-boundaries.md) · to test
 - [`T-012`](../../backlog/T-012-number-grammar-for-chunks.md) A digit-initial chunk should match a number *grammar* — `Lex.classify_chunk` classifies on the first character alone, so `0044)` inside a comment is a fatal LexError · feature · medium · S · to test
+
+## Nachlauf: die Beispiele auf die neue Syntax
+
+Der User hat `proscript.prs`, `brainfck.prs`, `bubblesort.prs`, `helloworld.prs` und
+`fakultaet.prs` auf `{ … }` und `//` umgeschrieben. Zwei davon liefen nicht — und beide Ursachen
+waren Hälften, die P1–P4 schuldig geblieben sind, nicht die Umschreibung:
+
+- **ADR 0086** — `_unit` hielt nur die öffnende Hälfte seiner Bedeutung; `led_loop` faltete ein
+  fertiges Statement weiter in den nächsten Operator (`brainfck.prs`).
+- **ADR 0087** — seit P4 ist ein nachgestellter Kommentar im Rumpf eine eigene, wertlose Unit und
+  überschrieb dessen Ergebnis (`bubblesort.prs` — und still schon `AND_M`/`OR_M` in der Prelude).
+
+Kein Ticket: beides wurde auf der Stelle behoben. 188 Unit-Tests, 61 Corpus-Fälle
+(`corpus/statement-not-operand` neu), alle vier Beispiele laufen.

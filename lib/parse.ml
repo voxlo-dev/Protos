@@ -25,6 +25,10 @@ type pstate = {
   g : grammar;
   mutable pending : string list;
   mutable body_floor : int;
+  (* Did the nud just taken come from a `_unit`-marked rule (ADR 0086)? Set by [nud] on the way
+     out, read and cleared by its caller [parse] — a nested slot parse clears it before the
+     enclosing rule gets to set its own, so it always describes the innermost completed nud. *)
+  mutable unit_head : bool;
 }
 
 (* Where a [walk] sits relative to a `_rep`, which decides two unrelated things: whether a
@@ -123,8 +127,14 @@ let peek_nl st =
    whose precedence exceeds [min_prec]. Top-level starts at [Grammar.loosest] so the loosest
    operators (the statement separator `:`, prec 0) still bind. *)
 let rec parse st min_prec =
+  st.unit_head <- false;
   let left = nud st in
-  led_loop st min_prec left
+  let stmt = st.unit_head in
+  st.unit_head <- false;
+  (* A `_unit`-marked rule declares itself a STATEMENT, and a statement is not an operand
+     (ADR 0086). Folding it into a led would consume the value the mark says nothing consumes —
+     and would make the mark hold only as long as no operator happens to follow. *)
+  if stmt then left else led_loop st min_prec left
 
 and led_loop st min_prec left =
   match peek st with
@@ -175,7 +185,10 @@ and nud st =
   match peek st with
   | Some TNL -> (
       match Grammar.find_nud st.g nl_head with
-      | r :: _ -> apply_nud st r
+      | r :: _ ->
+          let n = apply_nud st r in
+          st.unit_head <- r.is_unit;
+          n
       | [] -> raise (ParseError "internal: [skip_nl] above rules this out"))
   | Some (TNum n) -> advance st; NLit (Val n)
   (* An `_end` in operand position closes nothing: [capture_build] and [parse_pattern_block]
@@ -255,7 +268,10 @@ and nud st =
       NCore (op, List.rev !ops)
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
-      | r :: _ -> apply_nud st r
+      | r :: _ ->
+          let n = apply_nud st r in
+          st.unit_head <- r.is_unit;
+          n
       | [] -> advance st; NKey w)
   | None -> raise (ParseError "unexpected end of expression unit")
 
@@ -718,7 +734,7 @@ let parse_unit (g : grammar) (toks : tok array) (pos : int) : (node * int) optio
   while !i < n && (match toks.(!i).k with TNL -> true | TWord _ | TNum _ -> false) do incr i done;
   if !i >= n then None
   else begin
-    let st = { toks; pos = !i; g; pending = []; body_floor = 0 } in
+    let st = { toks; pos = !i; g; pending = []; body_floor = 0; unit_head = false } in
     (* [stop:None] — frame 0's body is the whole stream, so nothing but the end ends it.
        [node] in its own [let]: tuple element order is unspecified in OCaml, and [st.pos] read
        first would report the position BEFORE the parse (docs/dev.md, OCaml gotchas). *)

@@ -1,7 +1,7 @@
 ACC : value = 112
 AND_M : macro#36 cap=v34
-BLOCK_M : macro#41 cap=v39
-CMT : string = break
+BLOCK_M : macro#46 cap=v25
+CMT : string = --- until expression ---
 EOL : string = 
 
 FALSE_M : nil
@@ -9,7 +9,7 @@ FOR_M : macro#42 cap=v40
 IFRES : value = 113
 IF_ELSE_M : macro#26 cap=v25
 ISNEG_M : macro#27 cap=v26
-LCMT : string = auch verschachtelt: RUNIF/RUNELSE sind nach jedem if wieder 0
+LCMT : string = break
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL

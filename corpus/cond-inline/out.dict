@@ -1,7 +1,7 @@
 ACC : value = 0
 AND_M : macro#36 cap=v34
-BLOCK_M : macro#41 cap=v39
-CMT : string = break
+BLOCK_M : macro#50 cap=v25
+CMT : string = --- until expression ---
 EOL : string = 
 
 FALSE_M : nil
@@ -9,7 +9,7 @@ FOR_M : macro#42 cap=v40
 IFRES : nil
 IF_ELSE_M : macro#26 cap=v25
 ISNEG_M : macro#27 cap=v26
-LCMT : string = else fehlt + Bedingung falsch -> _opt bindet ELSEMACRO=Nil -> _exec Nil = No-op (ADR 0015).
+LCMT : string = break
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL

@@ -1,7 +1,7 @@
 ACC : value = 0
 AND_M : macro#36 cap=v34
-BLOCK_M : macro#41 cap=v39
-CMT : string = deliberate result: for reduces to its own sequence
+BLOCK_M : macro#45 cap=v40
+CMT : string = --- until expression ---
 EOL : string = 
 
 FOR_M : macro#42 cap=v40
@@ -13,7 +13,7 @@ ITID : value = 2
 ITREM : value = 0
 ITSEQ : seq(nil) = [ 5 6 ]
 ITVAR : key = v
-LCMT : string = --- und `for` laeuft unveraendert ueber beide Auspraegungen
+LCMT : string = deliberate result: for reduces to its own sequence
 LIST : seq(nil) = [ 5 6 ]
 LIST_INDEX : value = 1
 LSEQ : seq(nil) = [ 5 6 ]

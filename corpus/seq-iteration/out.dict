@@ -1,7 +1,7 @@
 ACC : value = 0
 AND_M : macro#36 cap=v34
-BLOCK_M : macro#46 cap=v42
-CMT : string = Default; ACC >= 0 (Schleife laeuft nicht an)
+BLOCK_M : macro#45 cap=v40
+CMT : string = --- until expression ---
 E : seq(nil) = [  ]
 EOL : string = 
 
@@ -16,7 +16,7 @@ ITREM : value = 0
 ITSEQ : seq(nil) = [ 10 20 30 40 ]
 ITVAR : key = x
 L : seq(nil) = [ 10 20 30 40 ]
-LCMT : string = --- `for` im Rumpf von `while` ist unproblematisch (nur `for` in `for` waere es)
+LCMT : string = Default; ACC >= 0 (Schleife laeuft nicht an)
 LIST : seq(nil) = [  ]
 LIST_INDEX : value = 3
 LSEQ : seq(nil) = [ 10 20 30 40 ]

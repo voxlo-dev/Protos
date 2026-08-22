@@ -136,6 +136,12 @@ weg, dem sie gehört.
 Die zweite Hälfte ist die Unit-Level-Policy — eine Restposition nach einem fertigen Parse ist genau dann
 legal, wenn dort eine markierte Nud-Regel eröffnet. Deshalb darf ein Kommentar ohne Trenner hinter einem
 Statement stehen, während `print X Y` weiterhin ein Fehler ist statt still in zwei Units zu zerfallen.
+Die erste Hälfte ist wörtlich zu nehmen (ADR 0086): eine markierte Regel betritt den Led-Loop nicht. Ein
+Statement ist weder Fortsetzung noch Operand — sonst hielte die Marke nur, solange zufällig kein Operator
+folgt, und ein fertiges Statement würde in die nächste Rechnung gefaltet. Das macht keine Restposition legal,
+die es nicht ohnehin wäre: hinter einem markierten Statement muss wieder eine markierte Regel eröffnen, sonst
+ist es ein Trailing-Token.
+
 `_unit` ist ein Wrapper um den Pattern-*Wert*, kein Kopf-Schlüsselwort: `right` und „unit-level" sind
 orthogonal, und als Wrapper komponiert es mit `_pattern` genau wie mit `_quote`.
 
@@ -577,23 +583,26 @@ Operanden `3, 4` → 12. ✓
 > als Operand in einer Expression auftauchen, die ihn bindet.** Muss ein Makro den alten Wert nutzen, rettet es
 > ihn erst in einen Hilfs-Key.
 
-### 4.3 Ergebnis-Semantik: der Wert der letzten Unit
+### 4.3 Ergebnis-Semantik: der Wert der letzten Unit mit Wert
 
-Das Substitut ist das Reduktionsergebnis des Rumpfs. Ein **Makro-Frame** — eine Aktivierung durch `_exec`/
-`run` oder als Regel-Reduktion (§4.2) — führt ein Result-Register, das **jede** Unit-Auswertung überschreibt,
-ohne Nil-Sonderfall (ADR 0073): die letzte Unit gewinnt, ob ihr Wert `nil` ist oder nicht. Das war nicht immer
-so — die Regel existierte ursprünglich als Schutz dafür, dass die reinen Effekt-Instruktionen (`_store`,
-`_del`, …) das Register nicht mit `nil` klobbern; seit sie selbst einen Wert liefern (§1.4, ADR 0072), greift
-dieser Schutz ins Leere und die Sonderregel fiel mit ihm. Konsequenz: jedes Makro braucht eine bewusst
-gewählte letzte Zeile, und ein Rumpf, dessen letzte Unit ein `_store` oder eine reine Effekt-Op ist, reicht
-deren Wert unverändert nach oben durch.
+Das Substitut ist das Reduktionsergebnis des Rumpfs. Ein Frame — ein **Makro-Frame** (Aktivierung durch
+`_exec`/`run` oder als Regel-Reduktion, §4.2) wie der **Top-Level-Frame** (Frame 0, §6.4: die laufende
+Datei, der REPL, ein `_exec` auf einem String, §6.5) — führt ein Result-Register, das jede Unit-Auswertung
+überschreibt, **ausser sie liefert `nil`**: es gewinnt die letzte Unit, die einen Wert *hat*
+(ADR 0073/0087). Ein Rumpf, in dem nichts einen Wert liefert, reduziert zu `nil`.
 
-Der **Top-Level-Frame** (Frame 0, §6.4) — die laufende Datei selbst, der REPL, und ein `_exec` auf einem
-String (§6.5), der denselben Mechanismus verschachtelt treibt — bleibt bei der älteren Regel: der letzte
-*nicht-nil*-Wert gewinnt. ADR 0073 galt der Frage, was eine Makro-*Aktivierung* liefert, nicht dem, was eine
-Top-Level-Unit-Folge zeigt, in der Kommentar- und Regel-installierende Zeilen (beide reduzieren zu `nil`) mit
-bedeutungstragenden gemischt vorkommen; ohne die alte Regel würde dort jede `/* … */`-Zeile das zuletzt
-sichtbare Ergebnis verdecken.
+Die Regel hatte ursprünglich einen anderen Zweck: sie schützte davor, dass die reinen Effekt-Instruktionen
+(`_store`, `_del`, …) das Register mit `nil` klobbern. Seit sie selbst einen Wert liefern (§1.4, ADR 0072)
+greift dieser Schutz ins Leere, und ADR 0073 nahm sie aus dem Makro-Frame heraus — Frame 0 behielt sie, weil
+dort Kommentar- und Regel-installierende Zeilen (beide reduzieren zu `nil`) mit bedeutungstragenden gemischt
+stehen und sonst jede `/* … */`-Zeile das zuletzt sichtbare Ergebnis verdeckt hätte.
+
+Genau dieses Argument gilt seit `_bindbody` (§3.4c) auch im Rumpf: ein `{ … }` segmentiert wie das
+Top-Level, ein nachgestellter Kommentar ist dort also eine eigene, wertlose Unit. Deshalb führt ADR 0087 den
+Skip im Makro-Frame wieder ein — nicht als Rückschritt hinter 0073, sondern mit dessen Begründung: er ist
+kein Schild für Effekt-Ops mehr, sondern die Regel, die eine wertlose Unit überall stehen lässt. Die letzte
+Asymmetrie zwischen Frame 0 und Rumpf fällt damit; die Frage „was liefert dieses Makro?" bleibt eine Frage
+an die letzte *bedeutungstragende* Zeile.
 
 Beide Varianten bleiben dynamisch: es wird nicht statisch das textuell letzte Element geraten, sondern zur
 Laufzeit der tatsächlich letzte (Makro-Frame) bzw. tatsächlich letzte nicht-nil (Top-Level) Wert genommen.

@@ -1,7 +1,7 @@
 A : value = 20
 AND_M : macro#36 cap=v34
 B : seq(nil) = [ 99 20 30 ]
-BLOCK_M : macro#41 cap=v39
+BLOCK_M : macro#43 cap=v41
 C : seq(nil) = [ 10 20 30 40 ]
 CMT : string = --- until expression ---
 E : value = 0

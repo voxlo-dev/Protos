@@ -53,10 +53,11 @@ still eine Grammatik einfriert, der die benötigte Regel fehlt.
 Seit `T-026`/`T-007` (ADR 0074, ADR 0077) gibt es dabei **keine zwei Baustufen mehr**. Die v4-Prelude baute
 für jede Regel zuerst ein benanntes Zwischenmakro (`ADD_M = _macro … _end`) und referenzierte es dann aus
 `_rule`; ein Pattern-Rumpf ist seit ADR 0074 selbst ein Ausdruck, `_rule` kann ihn also direkt als `{ … }`
-schreiben. Ein eigener Name bleibt nur dort stehen, wo der Rumpf **mehr als einen Ausdruck** braucht — `{ … }`
-ist syntaktisch auf genau einen begrenzt (siehe „Block-Literal" unten). Arithmetik, Vergleiche, `print`,
-`import`, die Listen-Regeln: alle inline. `while`, `if`/`else`, `_isneg`, `not`, `and`/`or`, `for`, `until`:
-alle über einen benannten `_macro … _end`, weil ihr Rumpf mehrzeilig ist.
+schreiben. Ein eigener Name bleibt nur dort stehen, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
+`if`/`else`, `_isneg`, `not`, `and`/`or`, `for`, `until`. Arithmetik, Vergleiche, `print`, `import`, die
+Listen-Regeln stehen inline. Der Name ist seit `_bindbody` (ADR 0085) das Einzige, was diese Gruppe noch
+braucht — ihre Rümpfe stehen als mehrzeiliges `{ … }` da, nicht mehr als `_macro … _end`; nur die
+Blockregel selbst kann das nicht, sie *ist* die Regel, die `{ … }` installiert.
 
 ## Präzedenz-Karte
 
@@ -127,6 +128,13 @@ seither ein Wort und kein Ladefehler (konzept.md §1.3).
 Seit `_bindbody` (ADR 0085) gilt das auch **innerhalb eines `{ … }`**: ein Block ist ein Rumpf, die
 Unit-Level-Policy greift darin. In einem `( … )` nicht — das ist ein Wert-Slot, dort trennt `;`.
 
+Genau daraus fielen zwei Nachzügler, beide an den Kommentarregeln aufgehängt. Erstens: ein `_unit`-Statement
+darf nicht zum linken Operanden werden, sonst faltet `/* … */ - 1` zu `nil - 1` statt anzuecken (ADR 0086).
+Zweitens: ein Kommentar liefert nichts, und ein Rumpf nimmt darum die letzte Unit, die einen Wert *hat*
+(ADR 0087, konzept.md §4.3) — vorher tötete das `// kanonisieren` am Ende von `AND_M`/`OR_M` still den
+Zweigwert, und `FOR_M`/`UNTIL_M` lieferten aus demselben Grund nil statt ihrer Sequenz. Ein nachgestellter
+Kommentar ist damit überall folgenlos, was er sein soll.
+
 ## String-Literal
 
 ```
@@ -149,7 +157,7 @@ läuft.
 ## Ausdrucks-Block `{ … }` (Makro-Literal)
 
 ```
-_rule 90 _pattern " { " _binddefer BLOCK_M " } " _end _macro BLOCK_M _end
+_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
 ```
 
 `{ … }` ist Zucker für `_macro … _end`: der `_bindbody`-Slot liest *Units* bis zu seinem `}` und bindet

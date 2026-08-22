@@ -198,3 +198,52 @@ derselbe Leser. Die EOL-Trennerregel fällt aus dem Prelude, sie war der Behelf 
 Grammatik innerhalb eines Rumpfes weiterhin nicht wachsen. Die Tür ist offen, durchgegangen wird
 nicht — `T-004` bleibt ein eigener Sprint.
 
+
+## 0086 — `_unit` heisst Statement, und ein Statement ist kein Operand
+
+- **Ticket:** keiner — Bugfix beim Durchgehen der Beispiele auf die neue Syntax
+
+ADR 0082 gab `_unit` genau eine Hälfte: eine Restposition nach einem fertigen Parse ist legal,
+wo eine markierte Nud-Regel eröffnet. Die andere fehlte. `led_loop` faltete ein fertiges
+Statement weiter in den nächsten Operator, die Marke hielt also nur, solange zufällig kein Led
+folgte. `examples/brainfck.prs` fiel darüber: `> + .` las sich als `nil + …` statt als drei
+Befehle.
+
+Die Kollision BF×ProScript hat den Fehler sichtbar gemacht, ist aber nicht seine Ursache — die
+Marke ist auch in einer einzigen Grammatik nur halb eingelöst. Entschieden: eine `_unit`-markierte
+Nud-Regel betritt `led_loop` nicht. Ein Statement ist weder Fortsetzung noch Operand, und das ist
+genau, was die Marke behauptet.
+
+Was das **nicht** tut: eine Restposition legal machen, an der keine markierte Regel eröffnet.
+`/* Notiz */ - 1` war vorher `nil - 1` (RunError) und ist jetzt ein ParseError auf `-`. Aus einer
+falschen Lesart wird eine ehrliche Diagnose, kein gültiges Programm — die Unit-Level-Policy aus
+0082 bleibt unangetastet.
+
+Umsetzung: `pstate.unit_head`, gesetzt von `nud` beim Verlassen, gelesen und gelöscht von `parse`.
+Ein Slot-Parse innerhalb der Regel löscht es, bevor die umschliessende Regel ihr eigenes setzt —
+das Feld beschreibt darum immer den innersten fertigen Nud. Verworfen wurde ein Vorab-`peek` in
+`parse`: der Nud überspringt selbst noch Zeilenumbrüche, ein Blick davor sieht den falschen Kopf.
+
+## 0087 — Eine wertlose Unit überschreibt das Ergebnisregister nicht
+
+- **Ticket:** keiner — derselbe Bugfix
+
+ADR 0073 nahm die Nil-Sonderregel aus `run` heraus, mit der richtigen Begründung: sie war ein
+Schutz für `_store`/`_del`, und nach 0072 liefern die einen Wert. Was 0073 nicht kennen konnte,
+ist P4: seit `_bindbody` segmentiert ein Rumpf wie das Top-Level, ein nachgestellter Kommentar
+ist dort also eine eigene Unit — und eine, die nichts liefert. Damit beantwortete ein Kommentar
+die Frage „was liefert dieses Makro?".
+
+Der Fehler lag still in der Prelude selbst: `AND_M`/`OR_M` enden auf
+`RES = not not run OPD   // kanonisieren`, der Zweig lieferte darum nil (`IFRES : nil` in 35
+Corpus-Dicts). Tödlich wurde es erst in `FOR_M`/`UNTIL_M`, deren letzte Zeile ebenso einen
+Kommentar trägt — `examples/bubblesort.prs` bekam von `until` eine Nil statt einer Sequenz.
+
+Entschieden: der Rumpf nimmt die letzte Unit, die einen Wert *hat* — dieselbe Regel, die
+`drive_frame0` seit jeher fährt. Das ist kein Rückschritt hinter 0073, sondern dessen
+Neubegründung: der Skip ist nicht mehr ein Schild für Effekt-Ops, sondern die Regel, die eine
+wertlose Unit überall stehen lässt. Und sie schliesst die letzte Asymmetrie zwischen Frame 0 und
+Rumpf, die P4 fürs Parsen schon beseitigt hatte.
+
+Verworfen: die Beispiele umschreiben (der Fallstrick bliebe, still und in jedem `{ }`) und ein
+eigener „kein Wert"-Zustand neben Nil (eine neue Wertsorte für einen Kommentar).

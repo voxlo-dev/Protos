@@ -441,7 +441,7 @@ let g_tight =
    follows is the next operand, not a continuation of this one *)
 let operand s =
   let toks = Lex.tokenize s in
-  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0 } in
+  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0; unit_head = false } in
   let n = Parse.parse st Grammar.tightest in
   (node_str n, st.Parse.pos)
 
@@ -577,7 +577,7 @@ let t_body_id_increments () =
 
 let t_nt_snapshot_and_install () =
   fresh ();
-  ignore (eb "_store ADD_M _macro _add ACC OP _end");
+  ignore (eb "_store ADD_M _macro _add ACC 1 _end");
   let before = !Grammar.current in
   ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M");
   let after = !Grammar.current in
@@ -939,6 +939,27 @@ let t_unit_level_policy () =
   (* and the negative half is untouched: an unmarked head is still a trailing token *)
   expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 shout 2") 0)
 
+(* The other half of the mark (ADR 0086): a statement is not an operand either. Without this the
+   mark holds only as long as no led happens to follow — `#` below would become the left side of
+   `+` and the second unit would vanish into an addition. *)
+let t_unit_marked_rule_is_not_an_operand () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store HASH_M _macro _store hit 1 _end");
+  ignore (eb "_store PLUS_M _macro _store plus 1 _end");
+  ignore (eb "_store TEN_M _macro 10 _end");
+  ignore (eb "_store ADD_M _macro _add ACC 1 _end");
+  (* exactly brainfck's shape over ProScript: `+` is a statement head AND a binary operator *)
+  ignore (eb "_rule 3 _unit _pattern _word # _end HASH_M");
+  ignore (eb "_rule 3 _unit _pattern _word + _end PLUS_M");
+  ignore (eb "_rule 60 _pattern _bind ACC _word + _end ADD_M");
+  ignore (eb "_rule 3 _pattern _word @ _end TEN_M");
+  Eval.run_toplevel (Lex.tokenize "# +\n");
+  Alcotest.(check string) "the marked head ran as its own statement" "int:1" (val_str (find "hit"));
+  Alcotest.(check string) "and so did the marked head behind it" "int:1" (val_str (find "plus"));
+  (* the control: an UNMARKED nud in the same position is still an operand and folds *)
+  Alcotest.(check string) "an unmarked head still feeds the led" "int:11" (val_str (eb "@ +"))
+
 (* --- `_bindbody` (ADR 0085) ------------------------------------------------ *)
 
 (* The keyword table, and the guards. A body slot's extent is the terminal that follows it, so
@@ -989,6 +1010,18 @@ let t_bindbody_is_body_level_not_open () =
     (Lex.tokenize (bodyrule_prelude ^ "blk\n_store c 3\n4 * 5\nendblk\n"));
   Alcotest.(check string) "a newline ends the unit inside the body" "int:3" (val_str (find "c"));
   Alcotest.(check string) "and a led rule still folds within one" "int:9" (val_str (find "d"))
+
+(* ADR 0087: a nil unit leaves the result register alone, in a body exactly as at frame 0. Since
+   P4 a value-less unit (a comment) can end a body, and it must not answer "what does this macro
+   yield?" — the shape that silently emptied ProScript's own `and`/`or` branches. *)
+let t_nil_unit_does_not_clobber_the_result () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store M _macro\n_store a 7\n_exec NIL\n_end");
+  Alcotest.(check string) "the last unit WITH a value wins" "int:7" (val_str (eb "_exec M"));
+  (* and the register still starts empty: a body of nothing but nil yields nil *)
+  ignore (eb "_store N _macro _exec NIL _end");
+  Alcotest.(check string) "a body with no value at all is nil" "nil" (val_str (eb "_exec N"))
 
 (* The unit-level policy applies inside a body too, both halves. *)
 let t_bindbody_unit_level_policy () =
@@ -1045,10 +1078,14 @@ let build_suite =
   ; Alcotest.test_case "a _unit pattern cannot be spliced" `Quick t_unit_pattern_cannot_be_spliced
   ; Alcotest.test_case "unit-level policy: marked head may follow a statement" `Quick
       t_unit_level_policy
+  ; Alcotest.test_case "_unit: a statement is not a led's left operand" `Quick
+      t_unit_marked_rule_is_not_an_operand
   ; Alcotest.test_case "_bindbody: keyword and install guards" `Quick t_bindbody_slot_and_guards
   ; Alcotest.test_case "_bindbody reads units, not one expression" `Quick t_bindbody_reads_units
   ; Alcotest.test_case "_bindbody is body level, and still inherits its FOLLOW" `Quick
       t_bindbody_is_body_level_not_open
+  ; Alcotest.test_case "a nil unit does not clobber the result register" `Quick
+      t_nil_unit_does_not_clobber_the_result
   ; Alcotest.test_case "_bindbody: the unit-level policy applies inside" `Quick
       t_bindbody_unit_level_policy
   ]
@@ -2250,13 +2287,14 @@ let brainfck_body =
 let t_proscript_brainfck () =
   run_proscript (brainfck_body ^ "
 ");
-  (* + + + + . = 4 · > + + . = 2 · < - . = 3 · then the loop counts 3 down to 0 *)
+  (* Three BF commands per line, each its own unit (ADR 0086): `+ + + + .` = 4 · `> + . < - .`
+     = 1 then 3 · then `[ > + + . < - ]` counts cell 0 down from 3, printing cell 1. *)
   Alcotest.(check string) "the acceptance program prints its tape" "4
-2
+1
 3
-4
-6
-8"
+3
+5
+7"
     (Oracle.dump_trace ())
 
 (* ADR 0070: the diagnosis ADR 0064 gave up cannot be bought back even in the narrowest form.

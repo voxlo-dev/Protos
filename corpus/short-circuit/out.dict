@@ -1,8 +1,8 @@
 ACC : value = 0
 AND_M : macro#36 cap=v34
-BLOCK_M : macro#51 cap=v27
+BLOCK_M : macro#47 cap=v25
 BUMP : macro#44 cap=v42
-CMT : string = break
+CMT : string = --- until expression ---
 EOL : string = 
 
 FALSE_M : nil

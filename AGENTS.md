@@ -85,7 +85,13 @@ Frame, Entscheidungen und Board: `artefacts/unit-boundaries/sprint.md`, Spec
 Abnahmesignal erreicht: `lib/lex.ml` enthält nur noch den Tokenizer — kein `//`, keine
 Delimiter-Liste, keine Segmentierung, und er kann nicht mehr fehlschlagen. Ein mehrzeiliges
 `if … then { … } else { … }` parst mit einem Statement pro Zeile ohne `;`, ein Zeilenkommentar ist
-eine Regel in `examples/proscript.prs`. 186 Unit-Tests, 60 Corpus-Fälle.
+eine Regel in `examples/proscript.prs`. 188 Unit-Tests, 61 Corpus-Fälle.
+
+Nachlauf (kein Paket, kein Ticket): das Durchgehen der Beispiele auf die neue Syntax hat zwei Hälften
+nachgereicht, die P1–P4 schuldig geblieben waren. `_unit` heisst jetzt wirklich Statement — eine markierte
+Regel betritt `led_loop` nicht (0086) —, und eine wertlose Unit überschreibt das Ergebnisregister eines
+Rumpfes nicht mehr (0087, Frame 0 macht das seit jeher so). Beides fiel an `brainfck.prs`/`bubblesort.prs`
+auf, lag aber still auch in ProScripts eigenem `and`/`or`.
 
 Bewusst offen geblieben: `T-004`/`T-005` (Grammatikwachstum innerhalb eines Rumpfes — der
 Extent-Scan parst, evaluiert aber nicht, ADR 0080 steht). Alles nicht Gezogene bleibt in

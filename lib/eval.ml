@@ -310,11 +310,16 @@ and activate macro =
   Frame.pop ();
   f.result
 
-(* A body is a plain sequence (decisions 0024–0027): run it straight through. The last unit's
-   value wins unconditionally (ADR 0073) — no nil special case, so every macro needs a deliberate
-   last line now that effect ops yield a value instead of Nil. *)
+(* A body is a plain sequence (decisions 0024–0027): run it straight through. The last unit that
+   HAS a value wins (ADR 0073, re-motivated by 0087) — a nil unit leaves the register alone,
+   exactly as at frame 0. Since P4 a body segments like the top level, so a value-less unit (a
+   comment) can end one; it must not be able to silently answer "what does this macro yield?". *)
 and run f =
-  Array.iter (fun u -> f.result <- eval_unit u) f.body.units
+  Array.iter
+    (fun u ->
+      let v = eval_unit u in
+      if not (is_nil v) then f.result <- v)
+    f.body.units
 
 (* Every unit is a node now (T-026: the Pratt parser is the only reader). The bare-atom rule
    survives unchanged — a unit that is nothing but a key derefs as an rvalue (§6.1) — spelled out
