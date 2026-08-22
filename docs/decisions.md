@@ -17,9 +17,10 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0085. Entries up to 0078 predate the ticket board, so none
+     Next free number: 0086. Entries up to 0078 predate the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0085** `_bindbody`: ein Slot, dessen Ausdehnung Units sind statt Präzedenz; `body_floor` trennt FOLLOW-Vererbung von „etwas ist offen" (T-001, completes 0080) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0084** Ein Quote konsumiert einen schliessenden Zeilenumbruch nicht (T-008) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0083** Am Zeilenumbruch entscheiden drei Anwärter in fester Reihenfolge: Fortsetzung, erwartetes Terminal, EOL-Regel (T-002, refines 0079) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0082** `_unit` markiert eine Regel als Statement: Wrapper um den Pattern-Wert, nicht Kopf-Variante (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)

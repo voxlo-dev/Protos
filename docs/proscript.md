@@ -38,8 +38,8 @@ Definitionsstelle). Ein Rumpf, der Oberflächensyntax benutzt, muss deshalb *nac
 diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung der Datei:
 
 ```
-Kommentar-Regeln → String → Block-Literal → Statement-Trenner `;` → Zeilentrenner `EOL`
-                → run → print → Assign → Import
+Kommentar-Regeln → String → Block-Literal → Statement-Trenner `;` → run → print → Assign
+                → Import
                 → _typeof-Id-Aliase → Arithmetik/Bitwise → unäres Minus/~/Klammern → Increment
                 → Bool-Primitive → While → If-else → _isneg → not → Vergleiche
                 → Logik (and/or) → Listen-Literal → Länge → Lesezugriff → Schreibzugriff → for → until
@@ -124,9 +124,8 @@ erlaubt, wo ein Ausdruck stehen darf, und ihr Text *wird tokenisiert*. Letzteres
 sondern der Normalfall — deshalb musste `T-012` mit `T-008` zusammen landen: `0044)` in einem Kommentar ist
 seither ein Wort und kein Ladefehler (konzept.md §1.3).
 
-Was beide **nicht** können: innerhalb eines `{ … }`-Blocks hinter einem Statement stehen. Die
-Unit-Level-Policy greift in `parse_unit`, und ein Block ist bis `_bindbody` (`T-001`) kein Body, sondern ein
-Slot. Dort trennt weiterhin `;`.
+Seit `_bindbody` (ADR 0085) gilt das auch **innerhalb eines `{ … }`**: ein Block ist ein Rumpf, die
+Unit-Level-Policy greift darin. In einem `( … )` nicht — das ist ein Wert-Slot, dort trennt `;`.
 
 ## String-Literal
 
@@ -153,8 +152,8 @@ läuft.
 _rule 90 _pattern " { " _binddefer BLOCK_M " } " _end _macro BLOCK_M _end
 ```
 
-`{ e }` ist Zucker für `_macro e _end`: der `_binddefer`-Slot parst `e` normal und bindet die Slice als Makro
-(konzept.md §3.4b), und das Makro reduziert zu genau diesem Makro — dieselbe Bewegung, die die Klammer-Regel
+`{ … }` ist Zucker für `_macro … _end`: der `_bindbody`-Slot liest *Units* bis zu seinem `}` und bindet
+die Slice als Makro (konzept.md §3.4c), und das Makro reduziert zu genau diesem Makro — dieselbe Bewegung, die die Klammer-Regel
 weiter unten für `( … )` macht. Ein Block ist damit speicher- und übergabefähig: `x = { a + 1 }` legt ein
 Makro in `x`, `run x` führt es aus. Auch diese Regel selbst kann `{ … }` noch nicht für ihren eigenen Rumpf
 benutzen — sie *ist* die Regel, die es installiert — und bleibt beim nackten `_macro … _end`.
@@ -162,13 +161,18 @@ benutzen — sie *ist* die Regel, die es installiert — und bleibt beim nackten
 Er sitzt so früh, weil fast jede Schicht darunter ihn benutzt: von `;` bis `until` ist `{ … }` die
 Standardform für einen einzeiligen Rumpf.
 
-**Mehrzeilig geht seit ADR 0079** — ein `{ … }` darf Zeilen überspannen, und mit der EOL-Regel gleich
-darunter zählt ein Zeilenumbruch darin als Trenner:
+**Ein Block ist ein Rumpf, keine Klammer** (ADR 0085). Das ist der ganze Unterschied zwischen
+`_bindbody` und dem `_binddefer`, das hier bis P4 stand: in einem Rumpf hat der Zeilenumbruch nichts über
+sich, er beendet also die Unit — ein Statement pro Zeile, ohne `;`, und die Unit-Level-Policy greift darin
+genau wie auf Top-Level:
 
 ```
 if C > 3 then {
     print 100
-    print 200
+    print 200 /* Kommentar ohne Trenner, wie auf Top-Level */
+    D = 9
+    - 1              /* eigene Unit, keine Subtraktion */
+    print D
 }
 ```
 
@@ -199,27 +203,13 @@ aus — ein trailing `;` verwirft den Wert von `a ; b`.
 `_ruleright`, seit sie selbst Core-Ops sind.
 
 **Wofür `;` bleibt.** Elf Vorkommen sind mit `T-008` aus dieser Datei verschwunden — die, die nur einen
-Kommentar von seinem Statement trennten. Zwei Aufgaben behält es: zwei Statements in *eine Zeile* schreiben,
-und innerhalb eines `{ … }` hinter ein Statement noch etwas setzen, wo die Unit-Level-Policy nicht greift.
+Kommentar von seinem Statement trennten. Was bleibt, ist die eine Aufgabe, die kein Zeilenumbruch
+übernehmen kann: zwei Statements in *eine Zeile* schreiben. Und `( … )` ist ein gewöhnlicher Wert-Slot,
+kein Rumpf — dort trennt weiterhin nur `;`.
 
-## Zeilentrenner `EOL`
-
-```
-_ruleright 0 _pattern _bind STMT EOL _opt _bind STMTREST _end _end { STMTREST }
-```
-
-Dieselbe Regel wie `;`, mit dem Zeilenumbruch als Terminal. `EOL` ist der vorbelegte Schlüssel, der das
-Newline-Zeichen hält (konzept.md §2, ADR 0081) — kein Schlüsselwort, ein gewöhnlicher String an einem
-gewöhnlichen Namen, und ein Pattern-Element ist eine Wertposition, also derefiert er dort einfach.
-
-Sie greift **nicht überall**, und das ist Absicht. Auf Top-Level schliesst der Zeilenumbruch hart (dort
-soll er trennen, nicht falten); innerhalb eines Konstrukts kommt sie erst zum Zug, wenn die nächste Zeile
-nichts fortsetzt und auch nicht das erwartete Terminal bringt (ADR 0083). Deshalb macht sie den mehrzeiligen
-Block, ohne `A = ( 1` / `+ 2 )` zu zerlegen.
-
-Der Preis, bis `_bindbody` (`T-001`) da ist: „innerhalb eines Konstrukts" ist gröber als „in einem Rumpf".
-In einem Block liest `foo` / Umbruch / `- 1` als Subtraktion, auf Top-Level als zwei Units — `-` ist im
-Prelude beides, und die Fortsetzung gewinnt.
+Zwischenzeitlich (P2) stand hier eine zweite Trennerregel mit `EOL` als Terminal. Sie war der Behelf,
+solange „Rumpf" kein struktureller Zustand war, und ist mit `_bindbody` weggefallen. Dass `EOL` als
+Terminal schreibbar ist, bleibt (konzept.md §2, ADR 0081) — es braucht in dieser Datei nur niemand mehr.
 
 ## Makro-als-Ausdruck (`run`)
 
@@ -711,9 +701,6 @@ Slot-Key wiederverwendet.
 **Eine led-Regel pro Token.** Die jüngste unter einem Head-Token installierte Regel verdeckt jede ältere
 vollständig. Deshalb musste der Listen-Setter auf `( )` ausweichen, und es ist eine Falle für jede künftige
 Infix-Regel, die sich einen Token teilen will.
-
-**Ein Kommentar innerhalb eines `{ … }`.** Die Unit-Level-Policy greift in `parse_unit`, ein Block ist bis
-`_bindbody` (`T-001`) aber ein Slot und kein Rumpf. Dort braucht ein nachgestellter Kommentar weiterhin `;`.
 
 **`//` braucht sein Leerzeichen.** Ein Terminal ist ein Whitespace-Chunk, seit `//` kein Lexer-Zweig mehr
 ist — `//x` ist ein Wort, kein Kommentar. Dieselbe Regel, die schon immer für `" "` und `" + "` galt.

@@ -139,13 +139,17 @@ Statement stehen, während `print X Y` weiterhin ein Fehler ist statt still in z
 `_unit` ist ein Wrapper um den Pattern-*Wert*, kein Kopf-Schlüsselwort: `right` und „unit-level" sind
 orthogonal, und als Wrapper komponiert es mit `_pattern` genau wie mit `_quote`.
 
-**Was der Default noch nicht kann.** „Ich stehe auf Body-Ebene" ist bis heute kein struktureller Zustand,
-sondern nur „irgendein Pattern wartet noch auf ein Terminal". Ein `{ … }`-Rumpf ist ein `_binddefer`-Slot
-und parst auf demselben `min_prec`, mit dem der Treiber eine Top-Level-Unit anfängt — der Parser kann die
-beiden also nicht unterscheiden. Auf Top-Level schliesst der Umbruch darum *hart*, und eine EOL-Regel wirkt
-nur innerhalb eines Konstrukts. Erst ein echter Body-Leser (`_bindbody`, T-001) machte die Ebene
-strukturell und damit eine layout-freie Zielsprache — `;` als einziger Trenner, EOL bedeutungslos —
-überhaupt ausdrückbar.
+**Body-Ebene ist strukturell** (ADR 0085). „Über dieser Unit ist nichts offen" ist keine Näherung mehr:
+ein `_bindbody`-Slot (§3.4c) liest *Units* bis zu dem Terminal, das im Pattern hinter ihm steht, und in
+einer solchen Unit hat der Umbruch nichts über sich — er schliesst also, genau wie auf Top-Level. Die
+Frage „welches Terminal erwartet eine umschliessende Regel" (das `_opt`-Gate) und die Frage „ist etwas
+offen" (der EOL-Default) laufen dafür über zwei getrennte Grössen; ein Body-Stop beantwortet die erste und
+nicht die zweite. `Parse.parse_unit` ist derselbe Leser mit dem Stromende als Stop, Frame 0 und ein
+Blockrumpf segmentieren also buchstäblich nach einer Regel.
+
+Was das **nicht** ändert: die Grammatik kann innerhalb eines Rumpfes weiterhin nicht wachsen. Der
+Extent-Scan parst, evaluiert aber nicht — ein `_rule` im Rumpf hat also noch nicht gewirkt, wenn der Rumpf
+gelesen wird. ADR 0080s Gesetz steht (§3.4b).
 
 ### 1.4 Kern-Instruktionen
 
@@ -507,6 +511,26 @@ Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Re
 oben). Bei einer Statement-Regel mit hoher Präzedenz lässt das nichts mehr zu — ein trailing Zweig braucht dann
 weiterhin ein explizites `_macro … _end`. Folgt dem Slot dagegen ein **Terminal**, parst er beim `loosest`
 floor und nimmt auch Zuweisungen auf.
+
+### 3.4c Rumpf-Slots (`_bindbody`)
+
+`_bindbody <key>` bindet einen Slot als **Folge von Units** statt als einen Ausdruck. Seine Ausdehnung ist
+keine Präzedenzfrage: er liest, bis das Terminal kommt, das im Pattern hinter ihm steht — das muss es
+deshalb geben, und in `_opt`/`_rep` steht es nicht fest, dort ist der Modus verboten. Der verbrauchte
+Slice wird wie bei `_binddefer` als `_macro … _end` gebunden, die Regel entscheidet also weiter, *ob* und
+*wie oft* er läuft.
+
+```
+_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end   _macro BLOCK_M _end
+```
+
+Das ist ProScripts `{ … }`. Der Unterschied zum `_binddefer` davor ist die **Ebene**: in einem Rumpf
+schliesst der Zeilenumbruch die Unit (§1.3a), ein Block nimmt also ein Statement pro Zeile ohne `;`, die
+Unit-Level-Policy greift darin, und `- 1` auf eigener Zeile ist eine eigene Unit statt einer Subtraktion —
+alles drei genau wie auf Top-Level, was vorher nicht so war.
+
+Ein Rumpf ist trotzdem ein Slot: sein Stop-Terminal wird an ein verschachteltes abschliessendes `_opt`
+vererbt wie jede andere FOLLOW auch.
 
 ### 3.5 Inline `_macro`/`_pattern` als Operand
 

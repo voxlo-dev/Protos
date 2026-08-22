@@ -70,21 +70,23 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`unit-boundaries` — die Unit-Grenze gehört der Grammatik. `Lex.consume_to_eol` schneidet eine Unit
-heute am Zeilenende ab, bevor ein Parser sie sieht; der Parser findet die Grenze aber längst
-selbst. EOL wird ein Token wie jedes andere, mit einem Default statt eines Gesetzes: auf
-Body-Ebene schliesst es die Unit, im Pattern oder Slot wird es übersprungen (ADR 0079). `_delim`
-wird nicht gebaut — mehrzeiliges `{ … }` fällt von selbst ab (ADR 0080); das Newline-Terminal ist
-der Dict-Default `EOL = "
-"` (ADR 0081), und `_unit` markiert eine Regel als Statement
-(ADR 0082). Frame, Entscheidungen und Board: `artefacts/unit-boundaries/sprint.md`, vier Tickets
-(T-002 · T-001 · T-008 · T-012), Spec `artefacts/unit-boundaries/spec_unit-boundaries.md` mit vier
-Paketen und einem Ausstiegspunkt nach P3.
+`unit-boundaries` — die Unit-Grenze gehört der Grammatik. **Alle vier Pakete gefahren**, alle vier
+Tickets auf `to test`: `Lex.consume_to_eol` ist weg, eine Unit ist ein maximaler Pratt-Parse
+(ADR 0079), EOL ist als Dict-Default `EOL` in Patterns schreibbar (0081), `_unit` markiert eine
+Statement-Regel (0082), am Zeilenumbruch entscheiden drei Anwärter in fester Reihenfolge (0083),
+ein Quote konsumiert einen schliessenden Umbruch nicht (0084), und `_bindbody` macht die
+Body-Ebene strukturell (0085). `_delim` wurde nicht gebaut (0080) — `T-001`s Prämisse ist falsch
+statt ungelöst. `T-012` lief mit `T-008` zusammen statt danach: sobald `//` aus dem Tokenizer
+fällt, wird Kommentartext zu Tokens.
 
-Abnahmesignal: `lib/lex.ml` enthält nur noch den Tokenizer — kein `//`, keine Delimiter-Liste,
-keine Segmentierung. Ein mehrzeiliges `if … then { … } else { … }` parst, und ein Zeilenkommentar
-ist eine Regel in `examples/proscript.prs` statt ein Zweig im Lexer.
+Frame, Entscheidungen und Board: `artefacts/unit-boundaries/sprint.md`, Spec
+`artefacts/unit-boundaries/spec_unit-boundaries.md` (Status done).
 
-Der Vorgänger `core-expressions` ist geschlossen und in `main` gemerged (2026-08-21): `build.ml`
-342 → 143 Zeilen, die Prelude 275 → 181, 171 Unit-Tests und 59 Corpus-Fälle grün. Alles nicht
-Gezogene bleibt in `backlog/backlog.md` (14 Tickets).
+Abnahmesignal erreicht: `lib/lex.ml` enthält nur noch den Tokenizer — kein `//`, keine
+Delimiter-Liste, keine Segmentierung, und er kann nicht mehr fehlschlagen. Ein mehrzeiliges
+`if … then { … } else { … }` parst mit einem Statement pro Zeile ohne `;`, ein Zeilenkommentar ist
+eine Regel in `examples/proscript.prs`. 186 Unit-Tests, 60 Corpus-Fälle.
+
+Bewusst offen geblieben: `T-004`/`T-005` (Grammatikwachstum innerhalb eines Rumpfes — der
+Extent-Scan parst, evaluiert aber nicht, ADR 0080 steht). Alles nicht Gezogene bleibt in
+`backlog/backlog.md` (14 Tickets).

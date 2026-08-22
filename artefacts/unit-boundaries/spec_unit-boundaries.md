@@ -1,6 +1,6 @@
 # Spec — Unit boundaries: EOL wird ein Grammatik-Token
 
-Date: 2026-08-22 · Status: P1–P3 done, P4 open · Tickets: `T-002`, `T-001`, `T-008`, `T-012`
+Date: 2026-08-22 · Status: done (P1–P4) · Tickets: `T-002`, `T-001`, `T-008`, `T-012`
 
 Feature spec für `dynamic-workflow` — das *Pflichtenheft*, geschrieben von `spec-design`.
 **Ein Wegwerf-Artefakt:** die dauerhafte Wahrheit graduiert im Docs-Schritt — Semantik →
@@ -167,7 +167,7 @@ Entschieden von `spec-design`; die Pipeline folgt dem, ohne neu zu entscheiden.
 - **P3 — `//` raus** — `//`-Zweig aus `tokenize` gelöscht; Zeilenkommentar als Regel
   (`_quote _word // _bind C EOL`, `_unit`-markiert); Prelude, `examples/*.prs` und Corpus
   nachgezogen · ticket: `T-008` · files: `lib/lex.ml`, `examples/*.prs`, `corpus/`
-- **P4 — `_bindbody`** (Ausstiegspunkt davor) — Slot-Sort, der Units bis zum FOLLOW liest;
+- **P4 — `_bindbody`** (Ausstiegspunkt davor; vom User gezogen, gelandet) — Slot-Sort, der Units bis zum FOLLOW liest;
   Frame 0 wird derselbe Leser mit FOLLOW = Stromende; `{ … }` wechselt von `_binddefer` auf
   `_bindbody`. Macht die Body-Ebene strukturell und damit eine layout-freie Zielsprache
   ausdrückbar · ticket: `T-001` · files: `lib/parse.ml`, `lib/build.ml`, `lib/eval.ml`,
@@ -190,7 +190,10 @@ Entschieden von `spec-design`; die Pipeline folgt dem, ohne neu zu entscheiden.
       (`X = 1 /* c */`), eine unmarkierte nicht (`print X Y` → Fehler an `Y`, nicht zwei Units).
 - [x] `lib/lex.ml` enthält keinen `//`-Zweig und keine Delimiter-Liste mehr; ein Zeilenkommentar
       ist eine Regel in `examples/proscript.prs`.
-- [x] `dune test` grün: 182 Unit-Tests und 60 Corpus-Fälle, pro Paket geblesst.
+- [x] `dune test` grün: 186 Unit-Tests und 60 Corpus-Fälle, pro Paket geblesst.
+- [x] **P4:** `{ … }` ist ein Rumpf — ein Statement pro Zeile ohne `;`, ein Kommentar darf darin hinter
+      einem Statement stehen, und `- 1` auf eigener Zeile ist dort eine eigene Unit statt einer
+      Subtraktion. Die EOL-Behelfsregel ist aus dem Prelude verschwunden.
 - [x] `examples/brainfck.prs` und `examples/bubblesort.prs` laufen unverändert durch.
 
 ## Was die Umsetzung hinzugefügt hat

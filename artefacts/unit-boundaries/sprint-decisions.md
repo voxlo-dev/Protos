@@ -166,3 +166,35 @@ wozu seine Regel dient, und soll es nicht wissen.
 Der Inhalt ändert sich dadurch nicht — er wird aus `sep ^ raw` der *inneren* Tokens plus dem `sep` des
 Schluss-Delimiters gebaut, und der Umbruch selbst gehörte nie dazu.
 
+## 0085 — `_bindbody`: ein Slot, dessen Ausdehnung Units sind, nicht Präzedenz
+
+- **Ticket:** `T-001` — Paket P4, der Ausstiegspunkt des Sprints, vom User gezogen
+
+ADR 0079 nahm die Unit-Grenze aus dem Lexer, konnte aber „ich stehe auf Body-Ebene" nicht
+ausdrücken: ein `{ … }`-Rumpf war ein `_binddefer`-Slot und parste auf demselben `min_prec`, mit
+dem der Treiber eine Top-Level-Unit anfängt. ADR 0083 musste sich deshalb mit „irgendein Pattern
+wartet noch auf ein Terminal" behelfen — nah genug für P2, aber messbar falsch an zwei Stellen:
+ein Kommentar durfte im Block nicht hinter einem Statement stehen, und `- 1` auf eigener Zeile las
+sich dort als Subtraktion statt als eigene Unit.
+
+Gewählt: ein **dritter Bind-Modus**. `_bind*` hatte bisher zwei Lesarten — eine Präzedenzfrage
+(`Plain`) und dieselbe Präzedenzfrage mit weggeworfenem Ergebnis (`Defer`). `Body` ist die erste,
+die *keine* ist: der Slot liest Units, bis das Terminal kommt, das im Pattern hinter ihm steht.
+Deshalb wird aus `slot.defer : bool` ein `slot.mode : bindmode`, statt ein zweites Flag danebenzu­
+setzen — die drei schliessen einander aus, und ein `bool * bool` hätte einen vierten, sinnlosen
+Zustand.
+
+Die tragende Änderung ist aber `pstate.body_floor`. `pending` beantwortete zwei Fragen auf einem
+Stack: *welches* Terminal eine umschliessende Regel erwartet (für das `_opt`-Gate,
+spec_follow-gate.md P1b) und *ob über dieser Unit überhaupt etwas offen ist* (für den EOL-Default).
+Ein Body braucht die erste Antwort und darf die zweite nicht geben. `body_floor` merkt sich die
+Tiefe von `pending` beim Beginn der Unit; „nichts offen" heisst jetzt „`pending` nicht tiefer als
+der Floor". Verworfen wurde, `pending` im Body einfach zu leeren — das kostete genau die
+FOLLOW-Vererbung, die `corpus/follow-gate-slot` festhält.
+
+**Folge:** `parse_unit` ist `body_unit` ohne Stop — Frame 0 und ein Blockrumpf sind buchstäblich
+derselbe Leser. Die EOL-Trennerregel fällt aus dem Prelude, sie war der Behelf aus P2.
+**Nicht** gefallen ist ADR 0080: der Extent-Scan parst, evaluiert aber nicht, also kann die
+Grammatik innerhalb eines Rumpfes weiterhin nicht wachsen. Die Tür ist offen, durchgegangen wird
+nicht — `T-004` bleibt ein eigener Sprint.
+
