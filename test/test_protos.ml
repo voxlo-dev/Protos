@@ -205,7 +205,7 @@ let lex_suite =
 (* --- grammar: install, lookup, slot precedence ----------------------------- *)
 
 let mk_rule ?(prec = 50) ?(right = false) ~role ~head () : rule =
-  { prec; right; role; head; pattern = [ PTerm head ]; macro = Nil }
+  { prec; right; role; head; pattern = [ PTerm head ]; is_unit = false; macro = Nil }
 
 let t_install_bumps_version () =
   Alcotest.(check int) "empty is v0" 0 Grammar.empty.v;
@@ -285,7 +285,8 @@ let grammar_suite =
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
 
 let sl typ dst = PSlot { typ; dst; collect = false; defer = false }
-let mk ~prec ~right ~role ~head ~pattern : rule = { prec; right; role; head; pattern; macro = Nil }
+let mk ~prec ~right ~role ~head ~pattern : rule =
+  { prec; right; role; head; pattern; is_unit = false; macro = Nil }
 
 (* a small prelude-like grammar for parser tests *)
 let g_test =
@@ -309,6 +310,7 @@ let op_str = function
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
   | Rule -> "_rule" | Ruleright -> "_ruleright"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+  | Unitmark -> "_unit"
 
 let rec node_str = function
   | NCore (op, args) ->
@@ -845,6 +847,83 @@ let t_terminal_is_a_string () =
       Alcotest.(check string) "a terminal carries its own name" "moin" (Types.string_of_seq s)
   | v -> Alcotest.failf "_word should build a string, got %s" (val_str v)
 
+(* --- EOL as a writable terminal, and `_unit` (ADR 0081/0082) --------------- *)
+
+(* The dict default is the only thing `EOL` is: an ordinary string. The pattern path needs no
+   code for it — an element is a value position, so a bare key derefs, and a string element has
+   always become a [PTerm]. *)
+let t_eol_is_a_dict_default () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Alcotest.(check string) "EOL holds the newline" "\n"
+    (match Hashtbl.find Build.mem "EOL" with
+     | VSeq (TChar, s) -> string_of_seq s
+     | _ -> "not a string");
+  (* and it is writable in a pattern before any rule exists — no string rule needed to spell it *)
+  ignore (eb "_store P _pattern _word ! EOL _end");
+  match find "P" with
+  | Pat { pels = [ PTerm "!"; PTerm nl ]; unitlevel = false } ->
+      Alcotest.(check string) "the second element is the newline terminal" "\n" nl
+  | v -> Alcotest.fail ("expected a two-terminal pattern, got " ^ val_str v)
+
+(* No source chunk can ever spell this terminal: [Lex.tokenize] splits on whitespace, so the
+   newline is only reachable as a [TNL]. That is what makes the head collision-free by
+   construction rather than by convention (ADR 0081). *)
+let t_eol_terminal_matches_only_a_newline () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store M _macro _end");
+  ignore (eb "_rule 0 _pattern _word done EOL _end M");
+  (* the rule fires on a real line break *)
+  ignore (Parse.parse_expr !Grammar.current (Lex.tokenize "done\n"));
+  (* and cannot be reached by writing the word — `\n` is not a possible chunk, so the closest a
+     program can come is a different terminal, which simply does not match *)
+  expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize "done n"))
+
+(* `_unit` is a wrapper over a pattern VALUE, so it composes with whatever produced that value —
+   `_pattern` and `_quote` alike (ADR 0082). *)
+let t_unit_marks_a_pattern () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store P _unit _pattern _word ! _end");
+  (match find "P" with
+   | Pat { unitlevel = true; _ } -> ()
+   | v -> Alcotest.fail ("expected a marked pattern, got " ^ val_str v));
+  ignore (eb "_store Q _unit _quote _word /* _bind C _word */ _end");
+  match find "Q" with
+  | Pat { pels = [ PQuote _ ]; unitlevel = true } -> ()
+  | v -> Alcotest.fail ("expected a marked quote pattern, got " ^ val_str v)
+
+(* Splicing a marked pattern into another would leave the mark with nothing to mean, so it is
+   refused rather than dropped (ADR 0082). *)
+let t_unit_pattern_cannot_be_spliced () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store P _unit _pattern _word ! _end");
+  expect_build (fun () -> eb "_store Q _pattern P _word ? _end");
+  (* the unmarked one splices as it always did *)
+  ignore (eb "_store R _pattern _word ! _end");
+  ignore (eb "_store S _pattern R _word ? _end");
+  match find "S" with
+  | Pat { pels = [ PTerm "!"; PTerm "?" ]; _ } -> ()
+  | v -> Alcotest.fail ("expected the spliced pattern, got " ^ val_str v)
+
+(* The unit-level policy (ADR 0082): a leftover position is legal exactly where a marked nud
+   rule opens. That is the whole difference between a comment behind a statement and a typo. *)
+let t_unit_level_policy () =
+  fresh ();
+  Eval.preload_defaults ();
+  ignore (eb "_store M _macro _end");
+  ignore (eb "_rule 95 _unit _pattern _word # _end M");
+  ignore (eb "_rule 40 _pattern _word shout _bind X _end M");
+  let toks = Lex.tokenize "shout 1 #" in
+  (match Parse.parse_unit !Grammar.current toks 0 with
+   | Some (_, endp) ->
+       Alcotest.(check bool) "the statement ends where the marked rule begins" true (endp < Array.length toks)
+   | None -> Alcotest.fail "expected a unit");
+  (* and the negative half is untouched: an unmarked head is still a trailing token *)
+  expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 shout 2") 0)
+
 let build_suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
@@ -879,6 +958,13 @@ let build_suite =
       t_bare_rep_rule_names_missing_head
   ; Alcotest.test_case "bare _opt rule names the missing head (T-023)" `Quick
       t_bare_opt_rule_names_missing_head
+  ; Alcotest.test_case "EOL is an ordinary dict default" `Quick t_eol_is_a_dict_default
+  ; Alcotest.test_case "the EOL terminal matches only a newline" `Quick
+      t_eol_terminal_matches_only_a_newline
+  ; Alcotest.test_case "_unit marks a pattern (_pattern and _quote)" `Quick t_unit_marks_a_pattern
+  ; Alcotest.test_case "a _unit pattern cannot be spliced" `Quick t_unit_pattern_cannot_be_spliced
+  ; Alcotest.test_case "unit-level policy: marked head may follow a statement" `Quick
+      t_unit_level_policy
   ]
 
 (* --- frame: stack, depth limit ---------------------------------------------- *)
@@ -1081,7 +1167,7 @@ let t_type_id_leaves () =
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; parse = None }));
-  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat []));
+  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; defer = false }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
@@ -2297,7 +2383,8 @@ let t_node_str () =
     (Oracle.node_str
        (let s t = { typ = t; dst = "x"; collect = false; defer = false } in
         NRule
-          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; macro = Nil }
+          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false;
+              macro = Nil }
           , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
 
 let oracle_suite =

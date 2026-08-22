@@ -63,6 +63,11 @@ let core_arity = function
 let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
 let advance st = st.pos <- st.pos + 1
 
+(* The head a [TNL] token dispatches on (ADR 0081). Not a reserved word but a reserved
+   *character*: [Lex.tokenize] splits chunks on whitespace, so no source chunk can spell it and
+   nothing else can ever match this terminal. `EOL` is the dict default that writes it. *)
+let nl_head = "\n"
+
 (* --- the EOL default (ADR 0079) -------------------------------------------- *)
 
 (* A newline is skipped wherever a construct is still open: an operand position, a pattern's
@@ -108,15 +113,48 @@ and led_loop st min_prec left =
      holds the terminals the enclosing slots are still waiting for. Something still open means
      the fold goes on across the line (`( 1` / newline / `+ 2 )`); nothing open means the fold
      stops, and that is where a unit ends on body level. *)
-  | Some TNL when st.pending <> [] -> skip_nl st; led_loop st min_prec left
-  | Some TNL -> left
+  (* On body level nothing is open, so the unit closes here — [st.pending], the terminals the
+     enclosing slots are still waiting for, is what says so. It is a coarse instrument: until
+     `_bindbody` (P4) a block interior parses at the very [min_prec] the driver starts a unit at,
+     so this is the only signal [led_loop] has. *)
+  | Some TNL when st.pending = [] -> left
+  | Some TNL -> (
+      (* Inside an open construct, two things could want this newline, and CONTINUATION wins:
+         if the next line begins with an operator that binds here, the expression was never
+         finished (`( 1` / newline / `+ 2 )`). Only when nothing folds across it does the
+         newline dispatch on [nl_head] as an ordinary terminal (ADR 0081) — which is how a
+         line-separated block gets its statements.
+         Either way, a newline nothing can use is left WHERE IT IS: consuming it would take the
+         boundary away from whichever enclosing construct it actually belongs to. *)
+      let binds w =
+        match Grammar.find_led st.g w with r :: _ -> r.prec > min_prec | [] -> false
+      in
+      let awaited w = match st.pending with t :: _ -> String.equal w t | [] -> false in
+      match peek_nl st with
+      | Some (TWord w) when binds w -> skip_nl st; led_loop st min_prec left
+      (* the terminal the innermost enclosing pattern is waiting for stands on the next line:
+         the newline is layout between the two, and belongs to neither *)
+      | Some (TWord w) when awaited w -> left
+      | Some (TWord _ | TNum _) | Some TNL | None -> (
+          match Grammar.find_led st.g nl_head with
+          | r :: _ when r.prec > min_prec -> led_loop st min_prec (apply_led st r left)
+          | [] | _ :: _ -> left))
   | Some (TNum _) | None -> left
 
 (* nud position: a number is a value literal; a word with a nud rule applies it; any other word
    is a bare identifier atom (NKey), coerced only at bind time. *)
 and nud st =
-  skip_nl st;
+  (* Reaching [nud] at all means an operand is still missing, so the EOL default skips a
+     newline here — unless a nud rule claims the newline head, which gets first refusal
+     (ADR 0079/0081). *)
+  (match peek st with
+   | Some TNL -> (match Grammar.find_nud st.g nl_head with [] -> skip_nl st | _ :: _ -> ())
+   | Some (TWord _ | TNum _) | None -> ());
   match peek st with
+  | Some TNL -> (
+      match Grammar.find_nud st.g nl_head with
+      | r :: _ -> apply_nud st r
+      | [] -> raise (ParseError "internal: [skip_nl] above rules this out"))
   | Some (TNum n) -> advance st; NLit (Val n)
   (* An `_end` in operand position closes nothing: [capture_build] and [parse_pattern_block]
      consume their own, so anything reaching here is stray. Reported at the token — the
@@ -173,6 +211,9 @@ and nud st =
   (* Built in, ahead of the grammar lookup: `_rule`/`_ruleright` install a rule, so no installed
      rule can ever shadow them. Three operands, each one nud atom (ADR 0075) — same law, same
      reading, as every other core op. *)
+  (* Built in, ahead of the grammar lookup, for the same reason `_rule` is: it is part of how a
+     rule is written. One operand, one nud atom (ADR 0075/0082). *)
+  | Some (TWord "_unit") -> advance st; NCore (Unitmark, [ parse st Grammar.tightest ])
   | Some (TWord ("_rule" | "_ruleright" as w)) ->
       let op = if String.equal w "_rule" then Rule else Ruleright in
       advance st;
@@ -194,7 +235,6 @@ and nud st =
       match Grammar.find_nud st.g w with
       | r :: _ -> apply_nud st r
       | [] -> advance st; NKey w)
-  | Some TNL -> raise (ParseError "internal: [skip_nl] above rules this out")
   | None -> raise (ParseError "unexpected end of expression unit")
 
 (* Inline `_macro … _end` operand (§7c, ADR 0010, T-026): capture the raw `… _end` slice
@@ -270,6 +310,13 @@ and apply_led st r left =
 and walk st r pels ~rep ~outer acc =
   match pels with
   | [] -> List.rev acc
+  (* The newline terminal matches a [TNL] and nothing else (ADR 0081) — and must not be skipped
+     over on the way, which is why the skip below is conditional. *)
+  | PTerm t :: rest when String.equal t nl_head -> (
+      match peek st with
+      | Some TNL -> advance st; walk st r rest ~rep ~outer acc
+      | Some (TWord _ | TNum _) | None ->
+          raise (ParseError "expected end of line"))
   | PTerm t :: rest -> (
       (* the pattern is open, so a newline before its next terminal is skipped (ADR 0079) *)
       skip_nl st;
@@ -563,7 +610,13 @@ let parse_unit (g : grammar) (toks : tok array) (pos : int) : (node * int) optio
   else begin
     let st = { toks; pos = !i; g; pending = [] } in
     let node = parse st Grammar.loosest in
+    (* Unit-level policy (ADR 0082): a leftover position is legal exactly when a `_unit`-marked
+       nud rule opens there — that is what lets a comment stand behind a finished statement with
+       no separator. Anything else is still an error, so `print X Y` stays a mistake instead of
+       silently becoming two units. *)
     (match if st.pos < n then Some toks.(st.pos).k else None with
+     | Some (TWord w) when (match Grammar.find_nud g w with r :: _ -> r.is_unit | [] -> false)
+       -> ()
      | Some (TWord _ | TNum _) ->
          raise
            (ParseError

@@ -136,7 +136,7 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unitmark
   | Pattern | Opt | Rep | Quote ->
       raise (RunError "not an arithmetic opcode")
 
@@ -282,7 +282,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Pattern | Opt | Rep | Quote), _ ->
+    | Rule | Ruleright | Pattern | Opt | Rep | Quote | Unitmark), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -370,7 +370,12 @@ and write_file path s =
 and pelem_of_value = function
   | VSeq (TChar, s) -> [ PTerm (string_of_seq s) ]
   | NT slot -> [ PSlot slot ]
-  | Pat pels -> pels
+  (* A marked pattern spliced into another has nothing left to mark — the enclosing rule's
+     unit-level-ness is its own business. Refused loudly rather than silently dropped
+     (ADR 0082). *)
+  | Pat { unitlevel = true; _ } ->
+      raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
+  | Pat { pels; unitlevel = false } -> pels
   | Nil | Val _ | Key _ | Macro _ | VSeq _ ->
       raise (RunError "a pattern element must be a string, a bind, or a pattern")
 
@@ -413,7 +418,7 @@ and eval_pattern op args =
       let pels = eval_pattern_elems args in
       Build.check_follow ~outer:None pels;
       Build.check_dst_sorts pels;
-      Pat pels
+      Pat { pels; unitlevel = false }
   | Opt ->
       let pels = eval_pattern_elems args in
       List.iter
@@ -421,7 +426,7 @@ and eval_pattern op args =
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
           | PTerm _ | PSlot _ | POpt _ | PRep _ -> ())
         pels;
-      Pat [ POpt pels ]
+      Pat { pels = [ POpt pels ]; unitlevel = false }
   | Rep ->
       let pels = eval_pattern_elems args in
       List.iter
@@ -441,7 +446,7 @@ and eval_pattern op args =
          other case), so "any slot at all" and "any collect slot" coincide here. *)
       if not (List.exists (function PSlot _ -> true | _ -> false) pels) then
         raise (BuildError "_rep body must contain at least one _collect slot");
-      Pat [ PRep pels ]
+      Pat { pels = [ PRep pels ]; unitlevel = false }
   | Quote -> (
       match args with
       | [ a; b; c ] ->
@@ -453,11 +458,13 @@ and eval_pattern op args =
           let closing = match value_of c with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
           (* the slot is structurally TSeq TChar regardless of which _bind* keyword produced it
              (ADR 0044) — nothing to declare, nothing to check *)
-          Pat [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ]
+          Pat
+            { pels = [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ];
+              unitlevel = false }
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright ->
+  | Cast _ | Rule | Ruleright | Unitmark ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>` (T-026): the three operands are ordinary nodes
@@ -496,6 +503,17 @@ and eval_core op args =
       match args with
       | [ v ] -> Val (Int (type_id (value_of v)))
       | _ -> raise (RunError "_typeof needs a value"))
+  (* `_unit <pattern>` (ADR 0082): mark, nothing more. The operand is an ordinary value
+     position, so `_unit MYPAT` marks a stored pattern just as `_unit _pattern … _end` marks a
+     literal one. *)
+  | Unitmark -> (
+      match args with
+      | [ a ] -> (
+          match value_of a with
+          | Pat p -> Pat { p with unitlevel = true }
+          | Nil | Val _ | Key _ | NT _ | Macro _ | VSeq _ ->
+              raise (RunError "_unit marks a pattern"))
+      | _ -> raise (RunError "_unit takes one pattern"))
   | Whilenz -> do_while num_is_nonzero args
   | Whilelz -> do_while num_is_neg args
   | Exec -> exec args
@@ -712,7 +730,13 @@ let run_toplevel ?(src = "") toks = ignore (drive_frame0 ~src toks)
 (* Interpreter-predefined dict defaults (konzept §2, §9.1): the prelude uses these unbound. *)
 let preload_defaults () =
   store "NIL" Nil;
-  store "NIL_KEY" (Key "NIL") (* key-typed default; makes VAR key-typed, derefs to NIL *)
+  store "NIL_KEY" (Key "NIL"); (* key-typed default; makes VAR key-typed, derefs to NIL *)
+  (* The newline terminal, writable (ADR 0081). A pattern element is a VALUE position, so a bare
+     `EOL` derefs through [value_of] and [pelem_of_value] turns the string into [PTerm "\n"] —
+     no code in the pattern path, and no reserved name: the head is the newline CHARACTER, and
+     [Lex.tokenize] splits chunks on whitespace, so no chunk can ever spell it. Overridable like
+     [NIL]; installed rules keep the [PTerm] they were built with. *)
+  store "EOL" (seq_of_string "\n")
 
 let reset () =
   Build.reset ();

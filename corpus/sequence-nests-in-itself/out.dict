@@ -1,4 +1,6 @@
 E : seq(nil) = [ 2 3 ]
+EOL : string = 
+
 L : seq(nil) = [ [ [ 5 ] ] ]
 LIST_M : macro#1 cap=v0
 N : value = 3

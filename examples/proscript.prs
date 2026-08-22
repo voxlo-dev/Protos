@@ -1,5 +1,5 @@
-_rule 95 _quote _word /* _bind CMT _word */ _end _macro _end
-/* ^^^ Kommentar-Regel */
+_rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
+/* ^^^ Kommentar-Regel; _unit heisst: darf hinter einem fertigen Statement stehen */
 /* ============================================================ */
 /* ProScript v5                                                 */
 /* Konventionen; interne Keys GROSS, Makros X_M                 */
@@ -13,6 +13,10 @@ _rule 90 _pattern " { " _binddefer BLOCK_M " } " _end _macro BLOCK_M _end
 
 /* --- Statement-Trenner `;` --- */
 _ruleright 0 _pattern _bind STMT " ; " _opt _bind STMTREST _end _end { STMTREST }
+
+/* --- Zeilenumbruch als Trenner; EOL ist ein vorbelegter Key, siehe ADR 0081 --- */
+/* Greift nur innerhalb eines Konstrukts, und nur wenn die naechste Zeile nichts fortsetzt */
+_ruleright 0 _pattern _bind STMT EOL _opt _bind STMTREST _end _end { STMTREST }
 
 /* --- Makro-als-Ausdruck (run) --- */
 _rule 95 _pattern " run " _bindmacro RUNMACRO _end { _exec RUNMACRO }
@@ -81,15 +85,15 @@ _rule 100 _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end WH
 /* --- If - else --- */
 /* nutzt _whilenot0 direkt: while laeuft ueber WHILE_M und teilt ACC/EVAL_M/WBODY_M global, verschachtelt bricht das */
 IF_ELSE_M = _macro             /* Todo T-001 für cleane syntax */
-    RUNELSE = true             ; /* Default; if-Zweig laeuft nicht -> else noetig */
-    RUNIF = ACC                ; /* Bedingung festhalten, bevor der Rumpf ACC klobbert */
+    RUNELSE = true /* Default; if-Zweig laeuft nicht -> else noetig */
+    RUNIF = ACC /* Bedingung festhalten, bevor der Rumpf ACC klobbert */
     _whilenot0 RUNIF _macro    /* if-Zweig; Trigger genau wenn Bedingung != 0 (wahr) */
-        RUNIF = false          ; /* break */
+        RUNIF = false /* break */
         RUNELSE = false
         IFRES = _exec TRUE_M
     _end
     _whilenot0 RUNELSE _macro  /* else-Zweig; nur falls if-Zweig nicht lief; FALSE_M kann Nil sein */
-        RUNELSE = false        ; /* break */
+        RUNELSE = false /* break */
         IFRES = _exec FALSE_M
     _end
     IFRES
@@ -98,9 +102,9 @@ _rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _opt " else " _bi
 
 /* --- _isneg helper (einziger _whileneg user)-- */ 
 ISNEG_M = _macro
-    RES = false                ; /* Default; ACC >= 0 (Schleife laeuft nicht an) */
+    RES = false /* Default; ACC >= 0 (Schleife laeuft nicht an) */
     _whileneg ACC _macro       /* Trigger genau wenn ACC < 0 */
-        ACC = 0                ; /* break; null ist nicht < 0 , haelt _whileneg nicht mehr an */
+        ACC = 0 /* break; null ist nicht < 0 , haelt _whileneg nicht mehr an */
         RES = true
     _end
     RES
@@ -111,7 +115,7 @@ _rule 32 _pattern " not " _bind ACC _end { if ACC then { false } else { true } }
 
 /* --- Vergleichs-Regeln --- */
 _rule 50 _pattern _bind ACC " == " _bind OP _end { not ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) } ; /* kanonisieren */
+_rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) } /* kanonisieren */
 _rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP ) }
 _rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
 /* TEMP-Rettung weiterhin noetig: ACC/OP-Aliasing mit _isneg's eigenem _bind ACC, unabhaengig vom Write-Back */
@@ -122,7 +126,7 @@ _rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ( TEMP = ACC ) 
 AND_M = _macro     
     RES = false
     if ACC then _macro        /* Default; links falsch -> Ergebnis false, OPD ungenutzt */
-        RES = not not run OPD ; /* kanonisieren */
+        RES = not not run OPD /* kanonisieren */
     _end
     RES
 _end
@@ -130,7 +134,7 @@ _end
 OR_M = _macro
     RES = true
     if not ACC then _macro    /* Default; links true -> Ergebnis true, OPD ungenutzt */
-        RES = not not run OPD ; /* kanonisieren */
+        RES = not not run OPD /* kanonisieren */
     _end
     RES
 _end
@@ -146,7 +150,7 @@ _rule 90 _pattern " [ " _opt _collect _bind LIST _end _rep " , " _collect _bind 
 _rule 85 _pattern " lengthof " _bind LSEQ _end { _len LSEQ }
 
 /* --- Listen-Lesezugriff --- */
-_rule 92 _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end { _nth LSEQ LIST_INDEX } ; /* Zugriff bindet fester als jeder Operator */
+_rule 92 _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end { _nth LSEQ LIST_INDEX } /* Zugriff bindet fester als jeder Operator */
 
 /* --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14 */
 _rule 45 _pattern _bindkey LIST_VAR " ( " _bind LIST_INDEX " ) " " = " _bind LIST_VAL _end { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
@@ -157,7 +161,7 @@ FOR_M = _macro
     ITREM = lengthof ITSEQ
     _whilenot0 ITREM _macro       /* kein `while`: sonst waere jedes `while` im Rumpf verschachtelt */
         ITCUR = ITSEQ [ ITID ]
-        _store _get ITVAR ITCUR   ; /* in den benannten Key schreiben, nicht in den Slot ITVAR */
+        _store _get ITVAR ITCUR /* in den benannten Key schreiben, nicht in den Slot ITVAR */
         run ITBODY
         ++ ITID
         -- ITREM

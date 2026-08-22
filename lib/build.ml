@@ -116,7 +116,12 @@ and check_dst_sorts pels =
    from pattern[0], and install (§7). Role/head derivation and every error message are unchanged
    from the old token-cursor version — only where the pattern and macro come from moved. *)
 let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
-  let pattern = match pattern_val with Pat p -> p | _ -> raise (BuildError "_rule argument is not a pattern") in
+  let { pels = pattern; unitlevel } =
+    match pattern_val with
+    | Pat p -> p
+    | Nil | Val _ | Key _ | NT _ | Macro _ | VSeq _ ->
+        raise (BuildError "_rule argument is not a pattern")
+  in
   (match macro_val with Macro _ -> () | _ -> raise (BuildError "_rule argument is not a macro"));
   let role, head =
     match pattern with
@@ -140,4 +145,5 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
   Grammar.current :=
-    Grammar.install !Grammar.current { prec; right; role; head; pattern; macro = macro_val }
+    Grammar.install !Grammar.current
+      { prec; right; role; head; pattern; is_unit = unitlevel; macro = macro_val }

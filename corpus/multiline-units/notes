@@ -1,0 +1,18 @@
+Herkunft: Sprint `unit-boundaries`, Paket P2 (Spec `artefacts/unit-boundaries/`), Tickets T-002
+und T-001. Der End-to-End-Fall auf die Abnahmekriterien der Spec.
+
+Sechs Dinge in einem Fall, weil sie eine einzige Regel sind: die Unit-Grenze entsteht im Parser
+(ADR 0079). Ein Zeilenumbruch wird uebersprungen, solange etwas offen ist (1, 5, 6), und beendet
+die Unit, sobald nichts mehr offen ist (2). Die beiden Haelften sind derselbe Default, nicht zwei
+Regeln — und (2) ist die Probe darauf, dass die schliessende Haelfte wirklich schliesst: `- 1`
+ist im Prelude sowohl Praefix (prec 80) als auch Infix (prec 60), also verraet das Ergebnis
+sofort, welche der beiden Lesarten gewonnen hat.
+
+(3) ist die Unit-Level-Policy: eine Restposition nach einem fertigen Parse ist genau dann legal,
+wenn dort eine `_unit`-markierte Nud-Regel eroeffnet (ADR 0082). `print X Y` bleibt ein Fehler.
+
+(4) ist die einzige Stelle, die eine INSTALLIERTE Regel braucht statt nur den Default: die
+EOL-Regel im Prelude, geschrieben mit dem vorbelegten Key `EOL` (ADR 0081). Sie greift nur
+innerhalb eines Konstrukts und nur dort, wo die naechste Zeile nichts fortsetzt — deshalb
+kollidiert sie nicht mit (1), wo `+` weiterbindet. Bis `_bindbody` (P4) ist "innerhalb eines
+Konstrukts" das Feinste, was der Parser unterscheiden kann.
