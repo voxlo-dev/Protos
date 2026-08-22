@@ -155,9 +155,17 @@ let ensure_body macro =
          error's own line points into the body, but the unit the caller sees is the activation
          site, and without this note the two look like a contradiction (ADR 0048). *)
       let note m = m ^ " — in a macro body, parsed here on first activation" in
-      let units_toks = Lex.segment (Array.of_list macro.toks) in
+      (* Same reader as the top level (ADR 0079): a body is a sequence of maximal Pratt parses
+         out of the raw token slice, not of lexical line slices. *)
+      let toks = Array.of_list macro.toks in
       let units =
-        try Array.map (fun u -> Parse.parse_expr macro.cap u) units_toks with
+        let acc = ref [] and pos = ref 0 in
+        let rec go () =
+          match Parse.parse_unit macro.cap toks !pos with
+          | None -> ()
+          | Some (node, endp) -> acc := node :: !acc; pos := endp; go ()
+        in
+        try go (); Array.of_list (List.rev !acc) with
         | ParseError m -> raise (ParseError (note m))
         | BuildError m -> raise (BuildError (note m))
       in
@@ -610,11 +618,13 @@ and exec args =
 
    In the [let rec] chain (not a plain [let]) because [exec] reaches it via [drive_located] for a
    nested `_exec` on a string. *)
-and toplevel_unit idx u =
+and toplevel_unit idx toks pos =
   let g = !Grammar.current in
-  let node = Parse.parse_expr g u in
-  if !log_parses then parse_log := (idx, g.v, node) :: !parse_log;
-  node
+  match Parse.parse_unit g toks pos with
+  | None -> None
+  | Some (node, endp) ->
+      if !log_parses then parse_log := (idx, g.v, node) :: !parse_log;
+      Some (node, endp)
 
 (* Run a token stream under a fresh top-level frame 0 against the *current* global state,
    returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL
@@ -622,8 +632,9 @@ and toplevel_unit idx u =
    persisting state.
 
    Segmentation is pulled, not precomputed (ADR 0033): unit i is fully evaluated before unit i+1's
-   extent is asked for. Behaviour is identical today — [Lex.next_unit] is still purely lexical —
-   but the seam now exists where a grammar-dependent boundary could be consulted.
+   extent is asked for — and since ADR 0079 that extent is decided by the parser, with the
+   grammar current at that moment. The seam is no longer merely available, it is load-bearing:
+   the rule unit i installs can change where unit i+1 ends.
 
    This is also the one place that formats the §10 error context: an error unwinds to here with
    the frame stack intact, because [activate] deliberately does not pop on the error path. Since a
@@ -636,13 +647,14 @@ and toplevel_unit idx u =
 and drive_located ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
   Frame.push f0;
-  let c = Lex.cursor toks in
+  let n = Array.length toks in
+  let pos = ref 0 in
   let idx = ref 0 in
   (* The unit currently being evaluated, so the handlers below can name its source line. A
      lazily-parsed macro body (§5.2) reports the line of the unit that ACTIVATED it, not the line
      inside the body — the token carries the finer position, but reaching it would mean touching
      every raise site instead of this one. *)
-  let cur = ref [||] in
+  let cur_line = ref 0 in
   (* Fallback only: a message that already names a line names a *better* one (it had a token;
      this has only the unit), so don't append a second, coarser position next to it. The probe is
      for the " (line " prefix that [describe_tok] emits — no other producer of these messages
@@ -655,21 +667,29 @@ and drive_located ~src (toks : tok array) : value =
     scan 0
   in
   let at m =
-    let l = Array.fold_left (fun acc t -> if acc = 0 then t.line else acc) 0 !cur in
+    let l = !cur_line in
     if l = 0 || has_line m then ""
     else if src = "" then Printf.sprintf " (line %d)" l
     else Printf.sprintf " (line %d in %s)" l src
   in
   (try
      let rec go () =
-       match Lex.next_unit c with
-       | None -> ()
-       | Some u ->
-           cur := u;
-           let v = eval_unit (toplevel_unit !idx u) in
-           if not (is_nil v) then f0.result <- v;
-           incr idx;
-           go ()
+       (* the line this unit starts on, for [at] above — read before the parse, so a ParseError
+          inside it is still located. [parse_unit] skips these separators itself as well. *)
+       while !pos < n && (match toks.(!pos).k with TNL -> true | TWord _ | TNum _ -> false) do
+         incr pos
+       done;
+       if !pos < n then begin
+         cur_line := toks.(!pos).line;
+         match toplevel_unit !idx toks !pos with
+         | None -> ()
+         | Some (node, endp) ->
+             pos := endp;
+             let v = eval_unit node in
+             if not (is_nil v) then f0.result <- v;
+             incr idx;
+             go ()
+       end
      in
      go ()
    with

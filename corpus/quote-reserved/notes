@@ -1,13 +1,15 @@
 Herkunft: Spec 2 (`artefacts/sequences-types/spec_quote-prelude.md`, §2, "Bekannte Grenze,
-bewusst akzeptiert"), Paket 2. NEGATIVFALL — er erwartet einen Fehler (`out.error`).
+bewusst akzeptiert"), Paket 2 — dort als NEGATIVFALL angelegt, mit der ausdruecklichen Ansage:
+"wenn BACKLOG 1 kommt, gibt es hier einen Fall zum Umdrehen, statt dass die Grenze unbemerkt
+verschwindet". Genau das ist hier passiert (Sprint `unit-boundaries`, ADR 0079, T-002).
 
-Was er festnagelt: `_quote` ist keine eigene lexikalische Schicht. Der Inhalt wird aus schon
-tokenisiertem Text rekonstruiert, also gelten fuer ihn weiter alle Privilegien der Ebenen 0
-und 2 — einzeilig, kein `;`, und keines der Woerter `_end`/`_macro`/`_pattern`/`_opt`/`_rep`
-im Text, weil `Lex.consume_to_eol` die `_end`-Bilanz blind zaehlt. Hier kippt das `_end` die
-Bilanz auf -1, die Unit endet nie an ihrem Zeilenende und schluckt die beiden Folgezeilen mit
-— der Parser sieht Tokens hinter dem fertigen Ausdruck.
+Was er jetzt festnagelt: `_quote` ist immer noch keine eigene lexikalische Schicht — der Inhalt
+wird weiter aus schon tokenisiertem Text rekonstruiert, Sigma (sep ^ raw) ueber die inneren
+Tokens. Verschwunden ist nur, was der Segmenter darueber verhaengt hatte. `Lex.consume_to_eol`
+zaehlte die `_end`-Bilanz blind, bevor irgendeine Grammatik existierte; ein `_end` im Text
+kippte sie auf -1, die Unit endete nie an ihrem Zeilenende und schluckte den Rest der Datei.
+Es gibt keinen Segmenter mehr: die Unit endet, wo der Pratt-Parse endet.
 
-Das ist bewusst so stehen gelassen und keine Schwaeche von `_quote`: grammatikbewusste
-Segmentierung ist BACKLOG 1–2. Der Fall existiert genau deshalb — wenn BACKLOG 1 kommt, gibt
-es hier einen Fall zum Umdrehen, statt dass die Grenze unbemerkt verschwindet.
+Zwei Grenzen fallen damit zusammen, und beide stehen oben im Fall — ein reserviertes Kernwort
+im Text, und ein Quote ueber zwei Zeilen. Das `TNL` traegt `raw = "\n"`, also landet der
+Umbruch durch dieselbe Rekonstruktion verbatim im String; `_len` zaehlt ihn mit.

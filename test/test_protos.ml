@@ -16,7 +16,18 @@ let contains_sub s sub =
   go 0
 
 let toks_str (a : tok array) = Array.to_list a |> List.map tok_str
-let units_of s = Lex.segment (Lex.tokenize s)
+(* Unit boundaries are the parser's since ADR 0079, so they are asserted through it: how many
+   maximal parses does this source fall into, under this grammar. *)
+let units_with g s =
+  let toks = Lex.tokenize s in
+  let rec go pos acc =
+    match Parse.parse_unit g toks pos with
+    | None -> List.rev acc
+    | Some (node, endp) -> go endp (node :: acc)
+  in
+  go 0 []
+
+let units_of s = units_with Grammar.empty s
 
 let expect_lex f =
   try ignore (f ()); Alcotest.fail "expected LexError"
@@ -85,74 +96,67 @@ let t_tw_src () =
 (* --- lex: segmentation ----------------------------------------------------- *)
 
 let t_core_arity () =
-  let u = units_of "_store VAR NIL_KEY" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "tokens" [ "_store"; "VAR"; "NIL_KEY" ] (toks_str u.(0))
+  Alcotest.(check int) "one unit" 1 (List.length (units_of "_store VAR NIL_KEY"))
 
 let t_get_is_one_arg () =
-  let u = units_of "_store _get VAR VAL" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "_get X counts as one arg"
-    [ "_store"; "_get"; "VAR"; "VAL" ] (toks_str u.(0))
+  Alcotest.(check int) "_get X counts as one arg, so still one unit" 1
+    (List.length (units_of "_store _get VAR VAL"))
 
-(* A `_macro` block operand keeps the whole unit together across lines: [consume_to_eol] retains
-   TNL while the `_end` balance is > 0, and that is all it takes — no arity knowledge (B4). *)
+(* A `_macro` block operand keeps the whole unit together across lines: [capture_build] balances
+   `_end` over the raw slice, newlines and all — the one construct whose extent is still found
+   lexically, which is exactly what lets its grammar grow (ADR 0080). *)
 let t_macro_block_arg () =
-  let u = units_of "_store ASSIGN_M _macro
+  Alcotest.(check int) "spans the whole multi-line _macro block" 1
+    (List.length (units_of "_store ASSIGN_M _macro
 _store _get VAR VAL
 VAL
-_end" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check int) "spans the whole multi-line _macro block, TNL included" 12
-    (Array.length u.(0))
+_end"))
 
-let t_expr_to_eol () =
-  let u = units_of "ACC = false" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "expr unit runs to EOL"
-    [ "ACC"; "="; "false" ] (toks_str u.(0))
+(* The EOL default's closing half (ADR 0079): a parse that is COMPLETE at end of line ends
+   there. Two core ops on two lines are two units — no lexical cut involved. *)
+let t_complete_parse_ends_at_eol () =
+  Alcotest.(check int) "two lines, two units" 2
+    (List.length (units_of "_add ACC OP\n_sub ACC OP"));
+  Alcotest.(check int) "blank lines are separators, not empty units" 2
+    (List.length (units_of "\n\n_add ACC OP\n\n\n_sub ACC OP\n\n"))
+
+(* And the opening half: a parse that is still OPEN runs on. A core op short of an operand takes
+   it from the next line, exactly as it would from the next token. *)
+let t_open_parse_crosses_eol () =
+  Alcotest.(check int) "an unfinished operand list continues on the next line" 1
+    (List.length (units_of "_store VAR\nVAL"));
+  Alcotest.(check int) "and across several" 1 (List.length (units_of "_setnth\nS\nI\nV"))
 
 let t_multiline_macro_keeps_tnl () =
-  let u = units_of "_store M _macro\n_add ACC OP\n_end" in
-  Alcotest.(check int) "one unit spanning lines" 1 (Array.length u);
-  Alcotest.(check (list string)) "internal TNL retained for lazy body segmentation"
-    [ "_store"; "M"; "_macro"; "\\n"; "_add"; "ACC"; "OP"; "\\n"; "_end" ]
-    (toks_str u.(0))
+  Alcotest.(check int) "one unit spanning lines" 1
+    (List.length (units_of "_store M _macro\n_add ACC OP\n_end"))
 
 let t_expr_rule_one_unit () =
-  let u = units_of "_rule 90 _pattern _word ( _bind ACC _word ) _end IDENT_M" in
-  Alcotest.(check int) "_rule line is one unit" 1 (Array.length u);
-  Alcotest.(check int) "including its balanced _pattern block and trailing macro name" 11
-    (Array.length u.(0))
+  Alcotest.(check int) "_rule line is one unit" 1
+    (List.length (units_of "_rule 90 _pattern _word ( _bind ACC _word ) _end IDENT_M"))
 
-(* B4 (ADR 0071): a unit boundary knows nothing about arities any more, so two core ops on one
-   line are ONE unit — and a ParseError, because the second one is a trailing token. The
-   statement separator `:` is what separates them now. *)
+(* B4 (ADR 0071): a unit boundary knows nothing about arities. Two core ops on ONE line are one
+   attempted unit — and a ParseError, because the second one is a trailing token. Silently
+   splitting there is exactly what the unit-level rule refuses to do. *)
 let t_two_core_ops_one_line () =
-  let u = units_of "_add ACC OP _sub ACC OP" in
-  Alcotest.(check int) "one unit, to end of line" 1 (Array.length u);
-  expect_parse (fun () -> Parse.parse_expr Grammar.empty u.(0))
+  expect_parse (fun () -> units_of "_add ACC OP _sub ACC OP")
 
 (* _whilenot0/_whileneg are arity-2 like the branches they replaced (decisions 0024-0027); their
-   second operand is usually an inline `_macro … _end`, which segmentation must skip as a
-   balanced block, exactly like a core op's macro-block argument. *)
+   second operand is usually an inline `_macro … _end`, which the parse must carry whole. *)
 let t_loop_core_arity () =
-  let u = units_of "_whilenot0 K _macro _sub K 1 _end" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check int) "spans the whole inline macro block" 7 (Array.length u.(0))
+  Alcotest.(check int) "spans the whole inline macro block" 1
+    (List.length (units_of "_whilenot0 K _macro _sub K 1 _end"))
 
 let t_loop_key_operand () =
-  let u = units_of "_whileneg K M" in
-  Alcotest.(check int) "one unit" 1 (Array.length u);
-  Alcotest.(check (list string)) "key-operand form (no inline block)"
-    [ "_whileneg"; "K"; "M" ] (toks_str u.(0))
+  Alcotest.(check int) "key-operand form (no inline block)" 1
+    (List.length (units_of "_whileneg K M"))
 
 (* ADR 0055: `_whilenot0` is the first core name carrying a digit. Classification reads the FIRST
    character of a chunk (konzept §1.3) and that is `_`, so the digit never reaches the number
    path — this test is the standing answer to "does that lex?". *)
 let t_digit_in_a_core_name () =
   Alcotest.(check (list string)) "a digit inside a core name is part of the word"
-    [ "_whilenot0" ] (toks_str (units_of "_whilenot0 K M").(0) |> List.filteri (fun i _ -> i = 0))
+    [ "_whilenot0"; "K"; "M" ] (toks_str (Lex.tokenize "_whilenot0 K M"))
 
 (* The old names are gone, not aliased: nothing answers to them any more. *)
 let t_old_names_are_not_core_ops () =
@@ -162,9 +166,9 @@ let t_old_names_are_not_core_ops () =
     (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_arity w = None))
     [ "_delete"; "_whilenz"; "_whilelz"; "_nt"; "_t" ]
 
-(* A stray `_end` is reported at itself. Before, it drove the balance negative, which silenced
-   the end-of-line stop for the rest of the stream: the unit swallowed every following line and
-   the error surfaced wherever that garbage unit happened to fail. *)
+(* A stray `_end` is reported at itself. The balance-counting segmenter used to do this; with
+   segmentation gone the diagnostic moved to [nud], where the token is still in hand. Without it
+   the `_end` would parse as a bare key and the error would surface somewhere later. *)
 let t_stray_end_is_located () =
   match units_of "_store M _macro\n  _store A 1\n_end\n_end\n_store B 2\n" with
   | exception ParseError m ->
@@ -189,7 +193,8 @@ let lex_suite =
   ; Alcotest.test_case "core arity" `Quick t_core_arity
   ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
   ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg
-  ; Alcotest.test_case "expr to EOL" `Quick t_expr_to_eol
+  ; Alcotest.test_case "a completed parse ends at EOL" `Quick t_complete_parse_ends_at_eol
+  ; Alcotest.test_case "an open parse crosses EOL" `Quick t_open_parse_crosses_eol
   ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
   ; Alcotest.test_case "two core ops on one line are one unit" `Quick t_two_core_ops_one_line
@@ -359,6 +364,52 @@ let t_type_guard () =
 let t_trailing_tokens () =
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
 
+(* --- the EOL default, through a real grammar (ADR 0079) -------------------- *)
+
+let units_g s = units_with g_test s
+
+(* The one rule, in both directions: a newline is skipped while something is still open, and
+   stops the fold once nothing is. `( 1` waits for its `)`, so the `+ 2` on the next line is part
+   of the same expression; `1 + 2` on its own is finished, so the next line is the next unit. *)
+let t_eol_inside_an_open_construct () =
+  Alcotest.(check string) "a paren group folds across the line" "(( (+ 1 2))"
+    (pe "( 1\n+ 2 )");
+  Alcotest.(check string) "so does the terminal it is still waiting for" "(( (+ 1 2))"
+    (pe "( 1 + 2\n)");
+  Alcotest.(check int) "one unit, not two" 1 (List.length (units_g "( 1\n+ 2 )"))
+
+let t_eol_closes_a_finished_expression () =
+  Alcotest.(check int) "two complete expressions are two units" 2
+    (List.length (units_g "1 + 2\n3 * 4"));
+  (* the case that made a grammar-blind boundary tempting in the first place: `- 1` is a prefix
+     nud, so without the stop it would fold onto the line above as a subtraction *)
+  Alcotest.(check int) "a prefix nud on the next line starts its own unit" 2
+    (List.length (units_g "foo\n- 1"));
+  Alcotest.(check string) "and it is a prefix there, not an infix" "(- 1)"
+    (node_str (List.nth (units_g "foo\n- 1") 1))
+
+(* A mandatory continuation reads across the line: an operand a nud still needs, and a terminal
+   a pattern is still missing. Both are "something is open", stated at the two dispatch points
+   that see it — [nud] and [walk]'s PTerm arm. *)
+let t_eol_before_a_missing_operand () =
+  Alcotest.(check string) "an operator's right operand may sit on the next line" "(+ 1 2)"
+    (pe "1 +\n2");
+  Alcotest.(check string) "and a prefix nud's operand too" "(- 3)" (pe "-\n3")
+
+(* A quote is content, not structure: the newline goes in verbatim (ADR 0079 removed the raise
+   that used to stand here). *)
+let t_quote_spans_lines () =
+  let g_q =
+    Grammar.install Grammar.empty
+      (mk ~prec:95 ~right:false ~role:Nud ~head:"\""
+         ~pattern:[ PQuote ("\"", Build.mk_slot ~collect:false (TSeq TChar, false) "STR", "\"") ])
+  in
+  match Parse.parse_expr g_q (Lex.tokenize "\" a\nb \"") with
+  | NRule (_, [ BVal (_, NLit (VSeq (TChar, seq))) ]) ->
+      Alcotest.(check string) "the line break is part of the string" "a\nb"
+        (string_of_seq seq)
+  | _ -> Alcotest.fail "expected a quote literal binding"
+
 (* --- the operand precedence (ADR 0075) ------------------------------------- *)
 
 (* [g_test] plus the tightest shape a program can install: ProScript's `[ ]` getter at 92, the
@@ -450,6 +501,10 @@ let parse_suite =
   ; Alcotest.test_case "right associativity" `Quick t_right_assoc
   ; Alcotest.test_case "type guard" `Quick t_type_guard
   ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
+  ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
+  ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand
+  ; Alcotest.test_case "a quote may span lines" `Quick t_quote_spans_lines
   ; Alcotest.test_case "operand precedence (ADR 0075)" `Quick t_operand_prec
   ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
   ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
@@ -937,6 +992,22 @@ let t_coerce_char () =
     (val_str (Eval.coerce TChar (Key "c")));
   Alcotest.(check bool) "tag_ok: TChar rejects a float" false (Eval.tag_ok TChar (Val (Flt 1.5)));
   expect_run (fun () -> Eval.coerce TChar (Key "f"))
+
+(* One reader, two callers (ADR 0079): the top-level driver and [ensure_body] both go through
+   [Parse.parse_unit], so a macro body splits into units by exactly the rule the file does —
+   an operator still short of its right operand reads across the line, the finished statement
+   below it does not. *)
+let t_body_and_toplevel_segment_alike () =
+  run_src "M = _macro
+  a = 1 +
+  2
+  b = 4 * 2
+_end
+_exec M
+";
+  Alcotest.(check string) "the missing operand came off the next line" "int:3"
+    (val_str (memv "a"));
+  Alcotest.(check string) "and the line below it was its own unit" "int:8" (val_str (memv "b"))
 
 let t_assign () =
   run_src "a = 5";
@@ -2119,6 +2190,7 @@ let eval_suite =
   ; Alcotest.test_case "no ~src ⇒ error message unchanged" `Quick t_error_no_src_unchanged
   ; Alcotest.test_case "rule expression as lvalue ⇒ RunError, not ParseError" `Quick
       t_rule_expr_lvalue_is_a_runtime_error
+  ; Alcotest.test_case "a macro body segments like the top level" `Quick t_body_and_toplevel_segment_alike
   ; Alcotest.test_case "assignment through key" `Quick t_assign
   ; Alcotest.test_case "chained assignment" `Quick t_assign_chain
   ; Alcotest.test_case "arithmetic" `Quick t_arith
