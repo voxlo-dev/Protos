@@ -113,3 +113,56 @@ Die Ablage am Pattern ist nicht willkürlich: `install_rule` liest Rolle und Hea
 `pattern[0]` ab — das Dispatch-Verhalten einer Regel wird ohnehin am Pattern abgelesen, und
 „unit-level" ist eine Eigenschaft mehr in derselben Reihe. **Guard:** ein markiertes `Pat`, das
 in ein anderes Pattern gespliced wird, ist sinnlos und wird von `pelem_of_value` laut abgelehnt.
+
+## 0083 — Am Zeilenumbruch entscheiden drei Anwärter, in fester Reihenfolge
+
+- **Ticket:** `T-002` — fiel bei der Umsetzung von P2, nicht im Brainstorming
+
+ADR 0079 stellte den Default auf „offen ⇒ überspringen, nichts offen ⇒ Schluss". P2 legte offen, dass
+„offen" an einem Umbruch **mehrdeutig** ist, sobald eine EOL-Led-Regel existiert: dieselbe Stelle kann eine
+Fortsetzung sein (`( 1` / Umbruch / `+ 2 )`), blosses Layout vor dem erwarteten Terminal
+(`if X > 3` / Umbruch / `then …`), oder eine Statement-Grenze (`print 1` / Umbruch / `print 2`). Die erste
+Fassung fragte nur die EOL-Regel und zerlegte damit jeden mehrzeiligen Klammerausdruck.
+
+Gewählt ist eine Reihenfolge statt einer Präzedenz-Konstruktion, weil die drei Fälle nicht auf einer Skala
+liegen:
+
+1. **Fortsetzung** — die nächste Zeile beginnt mit einem Operator, der auf diesem `min_prec` bindet. Dann
+   war der Ausdruck nie fertig, und kein Trenner darf dazwischen. (Scala und Kotlin entscheiden dieselbe
+   Frage genauso; JavaScripts ASI ist das Spiegelbild und gilt als der schlechtere Handel.)
+2. **Das erwartete Terminal** — dort steht das Terminal, auf das das innerste umschliessende Pattern
+   wartet. Der Umbruch gehört dann keinem von beiden.
+3. **Die EOL-Regel** — erst jetzt darf eine installierte Led-Regel auf dem Newline-Head greifen.
+
+Und die vierte Möglichkeit ist die eigentliche Korrektur: **ein Umbruch, den keiner brauchen kann, bleibt
+liegen.** Die P1-Fassung konsumierte ihn, sobald *irgendein* Pattern noch offen war — auch wenn das offene
+Pattern zwei Ebenen weiter aussen sass. `print 1` / Umbruch / `print 2` innerhalb eines `{ … }` verlor so
+seine Grenze an `print`s eigenen Operanden-Slot.
+
+Der Preis, offen benannt: „innerhalb eines Konstrukts" ist bis `_bindbody` (ADR 0080, P4) das Feinste, was
+der Parser unterscheiden kann. Deshalb liest `foo` / Umbruch / `- 1` auf Top-Level als zwei Units, in einem
+Block aber als eine Subtraktion — `-` ist im Prelude beides. Die Asymmetrie ist die von ADR 0079 bereits
+angekündigte, hier nur an einer konkreten Stelle sichtbar.
+
+## 0084 — Ein Quote konsumiert einen schliessenden Zeilenumbruch nicht
+
+- **Ticket:** `T-008` — fiel bei der Umsetzung von P3
+
+`quote_literal` verbraucht sein Schluss-Delimiter, seit es `_quote` gibt: bei `" … "` ist das richtig, das
+Anführungszeichen gehört zum Literal und sonst nirgendwohin. Mit ADR 0081 kann `EOL` das Schluss-Delimiter
+sein — und dann ist es falsch. Der Zeilenkommentar `_quote _word // _bind C EOL _end` schluckte den Umbruch
+und damit die Unit-Grenze; das erste Token der Folgezeile stand danach als Trailing-Token hinter einem
+fertigen Ausdruck.
+
+Entschieden: **ein Newline wird nie konsumiert, auch nicht als Schluss-Delimiter.** Ein Umbruch ist eine
+Grenze, kein Zeichen, das der Text besitzt — dieselbe Regel, die ADR 0083 in `led_loop` formuliert („was
+keiner brauchen kann, bleibt liegen"), hier an der zweiten Stelle, die Terminals konsumiert.
+
+Verworfen: die Unit-Level-Policy so aufweichen, dass ein Restposten *nach* einem Zeilenwechsel generell
+erlaubt ist. Das hätte `print X` / Umbruch / `Y` klaglos akzeptiert und die Policy um genau die Schärfe
+gebracht, für die sie da ist. Verworfen ebenso ein Sonderfall nur für den Kommentar: `_quote` weiss nicht,
+wozu seine Regel dient, und soll es nicht wissen.
+
+Der Inhalt ändert sich dadurch nicht — er wird aus `sep ^ raw` der *inneren* Tokens plus dem `sep` des
+Schluss-Delimiters gebaut, und der Umbruch selbst gehörte nie dazu.
+

@@ -1,6 +1,6 @@
 # Spec — Unit boundaries: EOL wird ein Grammatik-Token
 
-Date: 2026-08-22 · Status: draft · Tickets: `T-002`, `T-001`, `T-008`
+Date: 2026-08-22 · Status: P1–P3 done, P4 open · Tickets: `T-002`, `T-001`, `T-008`, `T-012`
 
 Feature spec für `dynamic-workflow` — das *Pflichtenheft*, geschrieben von `spec-design`.
 **Ein Wegwerf-Artefakt:** die dauerhafte Wahrheit graduiert im Docs-Schritt — Semantik →
@@ -175,23 +175,35 @@ Entschieden von `spec-design`; die Pipeline folgt dem, ohne neu zu entscheiden.
 
 ## Acceptance criteria
 
-- [ ] Ein Ausdruck, dessen Pattern am Zeilenende noch offen ist, läuft über die Zeile weiter;
+- [x] Ein Ausdruck, dessen Pattern am Zeilenende noch offen ist, läuft über die Zeile weiter;
       einer, der vollständig ist, endet dort. `foo` und `- 1` auf zwei Zeilen bleiben zwei Units.
-- [ ] `if C then { … } else { … }` über mehrere Zeilen parst — ab P2 mit einem Statement pro
+- [x] `if C then { … } else { … }` über mehrere Zeilen parst — ab P2 mit einem Statement pro
       Zeile und ohne `;`.
-- [ ] Ein `_quote`-Literal darf Zeilen überspannen; der Zeilenumbruch steht verbatim im String.
+- [x] Ein `_quote`-Literal darf Zeilen überspannen; der Zeilenumbruch steht verbatim im String.
       Der `TNL`-Raise in `quote_literal` existiert nicht mehr.
-- [ ] `EOL` ist bar in einem Pattern schreibbar, **bevor** die String-Regel installiert ist, und
+- [x] `EOL` ist bar in einem Pattern schreibbar, **bevor** die String-Regel installiert ist, und
       liefert `PTerm "
 "`; ein Quelltext-Chunk kann dieses Terminal nicht matchen.
-- [ ] `_unit` komponiert mit `_pattern` und mit `_quote`; ein markiertes Pattern, das in ein
+- [x] `_unit` komponiert mit `_pattern` und mit `_quote`; ein markiertes Pattern, das in ein
       anderes gespliced wird, gibt einen BuildError.
-- [ ] Eine `_unit`-markierte Regel darf direkt hinter einem abgeschlossenen Statement stehen
+- [x] Eine `_unit`-markierte Regel darf direkt hinter einem abgeschlossenen Statement stehen
       (`X = 1 /* c */`), eine unmarkierte nicht (`print X Y` → Fehler an `Y`, nicht zwei Units).
-- [ ] `lib/lex.ml` enthält keinen `//`-Zweig und keine Delimiter-Liste mehr; ein Zeilenkommentar
+- [x] `lib/lex.ml` enthält keinen `//`-Zweig und keine Delimiter-Liste mehr; ein Zeilenkommentar
       ist eine Regel in `examples/proscript.prs`.
-- [ ] `dune test` grün: 171+ Unit-Tests und 59 Corpus-Fälle, pro Paket geblesst.
-- [ ] `examples/brainfck.prs` und `examples/bubblesort.prs` laufen unverändert durch.
+- [x] `dune test` grün: 182 Unit-Tests und 60 Corpus-Fälle, pro Paket geblesst.
+- [x] `examples/brainfck.prs` und `examples/bubblesort.prs` laufen unverändert durch.
+
+## Was die Umsetzung hinzugefügt hat
+
+- **`T-012` war kein Nachzügler, sondern ein Blocker für P3.** Sobald `//` aus dem Tokenizer fällt, wird
+  Kommentartext zu gewöhnlichen Tokens — und `0044)` darin tötete den Ladevorgang. Die Zahlenform ist
+  deshalb mit P3 zusammen gelandet, nicht danach.
+- **Zwei Entscheidungen fielen erst beim Bauen** und stehen als ADR 0083/0084 in
+  `sprint-decisions.md`: die Reihenfolge der Anwärter am Zeilenumbruch, und dass ein Quote einen
+  schliessenden Umbruch nicht konsumiert. Beide sind Verfeinerungen von 0079, keine Kurskorrekturen.
+- **Eine EOL-Led-Regel im Prelude war der Test der Spec-These** „eine EOL-Led-Regel wirkt nur innerhalb
+  eines Konstrukts". Sie stimmt — aber nur mit ADR 0083 davor. Ohne die Anwärter-Reihenfolge zerlegte die
+  Regel jeden mehrzeiligen Klammerausdruck und lieferte trotzdem keinen mehrzeiligen Block.
 
 ## Open questions
 
@@ -199,7 +211,12 @@ Entschieden von `spec-design`; die Pipeline folgt dem, ohne neu zu entscheiden.
   das dann aktuelle Maximum prüfen, bevor Nummern festgeschrieben werden. Zu erwarten sind vier:
   Unit-Grenze wandert in den Parser · `EOL` als Dict-Default und `_unit` als Pattern-Marker · `//` gelöscht ·
   (bei P4) `_bindbody` neben `_binddefer`.
-- **`parse_expr`:** bleibt es als schmaler Test-Einstieg bestehen, oder geht es ganz in
-  `parse_unit` auf? Entscheidung in P1, wenn die Testaufrufe sichtbar sind.
-- **Prelude-Aufräumung:** die `;`-Krücken hinter Statements fallen in P2/P3. Ob `;` als
-  Sequenz-Operator danach überhaupt noch gebraucht wird, zeigt der Diff — nicht vorab entscheiden.
+- ~~**`parse_expr`:** bleibt es als schmaler Test-Einstieg bestehen?~~ **Ja, entschieden in P1.**
+  „Diese Slice ist genau eine Unit" ist ein anderer Vertrag als „lies die nächste Unit", und nur der
+  erste kann eine *zweite* Unit als Fehler melden. `parse_expr` ist jetzt ein Aufruf von `parse_unit`
+  plus diese Prüfung.
+- ~~**Prelude-Aufräumung:** wird `;` als Sequenz-Operator danach noch gebraucht?~~ **Ja.** 11 Krücken
+  vor Kommentaren sind gefallen, aber `;` bleibt der einzige Weg, zwei Statements in *eine Zeile* zu
+  schreiben — und innerhalb eines `{ … }` der einzige Weg, hinter ein Statement noch etwas zu setzen,
+  weil die Unit-Level-Policy nur in `parse_unit` greift und ein Block bis P4 kein Body ist.
+- **ADR-Nummern:** vergeben als 0079–0082 (Sprint-Öffnung) und 0083–0084 (Umsetzung). Nächste freie: 0085.

@@ -17,9 +17,11 @@
 -->
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0083. Entries up to 0078 predate the ticket board, so none
+     Next free number: 0085. Entries up to 0078 predate the ticket board, so none
      of them names a ticket — the reasoning is in the linked sprint file. -->
 
+- **0084** Ein Quote konsumiert einen schliessenden Zeilenumbruch nicht (T-008) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0083** Am Zeilenumbruch entscheiden drei Anwärter in fester Reihenfolge: Fortsetzung, erwartetes Terminal, EOL-Regel (T-002, refines 0079) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0082** `_unit` markiert eine Regel als Statement: Wrapper um den Pattern-Wert, nicht Kopf-Variante (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0081** Das Newline-Terminal ist `"\n"`, geschrieben als Dict-Default `EOL` (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0080** Blockdelimiter bleiben grammatikgetrieben; `_delim` wird nicht gebaut (T-001, closes 0028) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
