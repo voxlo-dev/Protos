@@ -118,10 +118,14 @@ Exit with Ctrl-D/Ctrl-Z.
   here. `KEY = …` needs the `=` rule installed (ASSIGN_M); before that — or for anything not
   going through `=` — bind with `_store KEY <expr>` (ADR 0076: the old `KEY = <meta-block>`
   bootstrap form is gone). Install the rules the case is about and drive them from a bare unit.
-- **One unit per line.** A unit boundary is purely lexical (`_end`-balance 0 to end of line), so
-  a second op — or a trailing `/* … */`, which is a rule and not a lexeme — on the same line is
-  a trailing token. Inside a `{ }` block, where no newline can reach, the statement separator
-  `;` is the only way to get a second unit.
+- **One unit per line, unless something is still open.** A unit is a maximal Pratt parse
+  (ADR 0079): a line break ends it when the parse is complete and is skipped when it is not, so a
+  case may spread one expression over several lines. A second op after a *complete* one on the
+  same line is still a trailing token — the exception is a `_unit`-marked rule, which is why a
+  trailing `/* … */` now parses (ADR 0082). **A core-only case has no comment rule at all**:
+  `//` left the tokenizer with T-008, so put a core case's prose in its `notes`, not its `in.src`.
+  Inside a `{ }` block the unit-level policy does not apply, so `;` is still the only way to put
+  something behind a statement there.
 - A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
   `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
   flags) and a `+proscript` marker to opt into the bootstrap (the runner reads

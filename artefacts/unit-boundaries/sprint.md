@@ -98,7 +98,14 @@ bleibt nach `T-008` bestehen, weil auch ein Regel-Kommentar gelext wird.
 fasst die Segmentierung jedes einzelnen Falls an, und ein reviewbarer Diff hat genau eine
 Ursache.
 
-- [`T-002`](../../backlog/T-002-eol-loses-privilege.md) EOL loses its privileged status — a grammar-aware segmenter makes "runs to end of line" a default rather than a law, allowing multi-line expressions and rule definitions · decision · medium · M–L · [spec](spec_unit-boundaries.md) · open
-- [`T-001`](../../backlog/T-001-runtime-block-delimiters.md) Runtime block delimiters — block delimiters become a runtime table instead of hardcoded lists in `lib/lex.ml`, so `{ … }` may span lines · decision · high · M · [spec](spec_unit-boundaries.md) · open
-- [`T-008`](../../backlog/T-008-drop-line-comment-from-lexer.md) Drop `//` from the tokenizer — `/* … */` already exists as an ordinary ProScript rule, so the lexical comment is a removable privilege; afterwards the tokenizer knows only whitespace · refactor · medium · S · [spec](spec_unit-boundaries.md) · open
-- [`T-012`](../../backlog/T-012-number-grammar-for-chunks.md) A digit-initial chunk should match a number *grammar* — `Lex.classify_chunk` classifies on the first character alone, so `0044)` inside a comment is a fatal LexError · feature · medium · S · open
+**Stand nach P1–P3** (Commits `805a5cb`, `1de57fa`, `94665a1`, Docs `746fffc`): alle
+Abnahmekriterien der Spec sind erfüllt, 182 Unit-Tests und 60 Corpus-Fälle grün. `T-012` ist
+mitgelaufen statt hinterher — sobald `//` aus dem Tokenizer fällt, wird Kommentartext zu Tokens,
+und ein ziffernbeginnender Chunk darin war ein Ladefehler. `T-001` steht auf `active`, weil sein
+*What* und sein Abnahmefall geliefert sind, das Paket P4 (`_bindbody`) aber offen ist — das ist
+der Ausstiegspunkt und eine Entscheidung des Users, kein Rest.
+
+- [`T-002`](../../backlog/T-002-eol-loses-privilege.md) EOL loses its privileged status — a grammar-aware segmenter makes "runs to end of line" a default rather than a law, allowing multi-line expressions and rule definitions · decision · medium · M–L · [spec](spec_unit-boundaries.md) · to test
+- [`T-001`](../../backlog/T-001-runtime-block-delimiters.md) Runtime block delimiters — block delimiters become a runtime table instead of hardcoded lists in `lib/lex.ml`, so `{ … }` may span lines · decision · high · M · [spec](spec_unit-boundaries.md) · active
+- [`T-008`](../../backlog/T-008-drop-line-comment-from-lexer.md) Drop `//` from the tokenizer — `/* … */` already exists as an ordinary ProScript rule, so the lexical comment is a removable privilege; afterwards the tokenizer knows only whitespace · refactor · medium · S · [spec](spec_unit-boundaries.md) · to test
+- [`T-012`](../../backlog/T-012-number-grammar-for-chunks.md) A digit-initial chunk should match a number *grammar* — `Lex.classify_chunk` classifies on the first character alone, so `0044)` inside a comment is a fatal LexError · feature · medium · S · to test
