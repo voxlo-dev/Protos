@@ -19,7 +19,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 171 unit tests + a 59-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 188 unit tests + a 61-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -99,4 +99,4 @@ auf, lag aber still auch in ProScripts eigenem `and`/`or`.
 
 Bewusst offen geblieben: `T-004`/`T-005` (Grammatikwachstum innerhalb eines Rumpfes — der
 Extent-Scan parst, evaluiert aber nicht, ADR 0080 steht). Alles nicht Gezogene bleibt in
-`backlog/backlog.md` (23 Tickets).
+`backlog/backlog.md` (14 Tickets).
