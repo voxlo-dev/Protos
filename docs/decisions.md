@@ -1,8 +1,12 @@
 # Decisions — Protos
 
+Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
+
+**Next decision: `0088`**
+
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
-     Next free number: 0088. Entries up to 0078 predate the ticket board, so none
-     of them names a ticket — the reasoning is in the linked sprint file. -->
+     Entries up to 0078 predate the ticket board, so none of them names a ticket — the
+     reasoning is in the linked sprint file. -->
 
 - **0087** Eine wertlose Unit überschreibt das Ergebnisregister eines Rumpfes nicht; wie Frame 0 gewinnt die letzte Unit MIT Wert (re-motivates 0073) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0086** `_unit` heisst Statement: eine markierte Nud-Regel betritt `led_loop` nicht, ein Statement ist kein Operand (completes 0082) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
