@@ -35,4 +35,4 @@ Two halves with very different costs; **they must not be taken as one item**.
 ## Links
 
 Old `docs/backlog.md` item 6 ("BACKLOG 6"). ADR 0056/0059/0060 (`_word`), ADR 0041/0044
-(`_quote`), konzept §1.2, §3.4b, §7.2.
+(`_quote`), konzept §1.2, §3.4b, §7.2. Related: `T-036` (a `_raw` quote would absorb `_unpackmacro`).

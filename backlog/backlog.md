@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-036`**
+**Next ticket: `T-037`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -12,6 +12,7 @@ elsewhere" section.
 ## Draft
 
 - [`T-017`](T-017-non-local-exit.md) Non-local exit has no replacement — `return`/`break` across frame boundaries went away with the labels; the one-shot-loop idiom covers it at the cost of readability · decision · low
+- [`T-036`](T-036-minimal-kernel.md) A minimal kernel: `_store`, `_exec`, `_raw` and a dict of primitives — Shrink the interpreter's fixed language to two instructions (`_store`, `_exec`) and one quotation form (`_raw … _end`); every other core op and literal form becomes a primitive value in a pre-filled dict, given syntax by a bootstrap that runs before ProScript · decision · low · L · depends on `T-030`, `T-034`
 
 ## Backlog
 
