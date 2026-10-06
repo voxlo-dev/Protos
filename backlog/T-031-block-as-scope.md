@@ -1,6 +1,6 @@
-# T-031 — Ist ein Block ein Scope?
+# T-031 — Is a block a scope?
 
-- **Summary:** Hat Protos sichtbare Scope-Syntax — ist `{ … }` eine Namensraum-Grenze, gibt es eine Deklaration, oder bleibt Lokalität unsichtbar und rein an die Aktivierung gebunden?
+- **Summary:** Does Protos have visible scope syntax — is `{ … }` a namespace boundary, is there a declaration, or does locality stay invisible and tied to the activation alone?
 - **Category:** decision
 - **Importance:** medium
 - **Effort:** M
@@ -8,40 +8,35 @@
 
 ## Why
 
-Die meisten Sprachen hängen Scopes an Block-Statements, und die Oberfläche dafür existiert hier
-längst: `{ … }` ist eine gewöhnliche ProScript-Regel
-([proscript.prs:12](../examples/proscript.prs#L12)), kein Kern-Konstrukt. Sie zum Scope zu
-erklären wäre also keine Delimiter-Arbeit, sondern eine **semantische** Zuschreibung an eine
-bestehende Regel.
+Most languages hang scopes on block statements, and the surface for that already exists here:
+`{ … }` is an ordinary ProScript rule over a `_bindbody` slot (ADR 0085), not a core construct.
+Declaring it a scope would therefore be no delimiter work, but a **semantic** attribution to an
+existing rule — block delimiters stay grammar-driven (ADR 0080), so scope and delimiter are
+independent questions.
 
-Genau deshalb ist es eine eigene Entscheidung und nicht Teil von `T-030`: ein Block-Scope
-repariert die dort beschriebenen Fälle **nicht** — verschachteltes `while` führt zweimal
-denselben Blocktext aus, beide Aktivierungen sähen denselben Block-Scope. Wer die Oberfläche
-zuerst entscheidet, repariert das falsche Problem.
-
-Umgekehrt hängt an dieser Frage, ob `T-001` überhaupt berührt ist: nur wenn Scope-Grenzen
-**benutzerdeklarierbare Delimiter** sein sollen, sind Scope und Block-Delimiter dieselbe Frage.
-Wenn Lokalität unsichtbar an der Aktivierung hängt, sind sie unabhängig.
+That is exactly why this is its own decision and not part of `T-030`: a block scope does **not**
+fix the cases described there — nested `while` executes the same block text twice, and both
+activations would see the same block scope. Deciding the surface first fixes the wrong problem.
 
 ## What
 
-Zu entscheiden: welche Scope-Oberfläche hat die Sprache — falls überhaupt eine.
+Decide which scope surface the language has — if any.
 
-Bekannte Optionen:
+Known options:
 
-- **Keine.** Lokalität ist eine reine Aktivierungs-Eigenschaft (`T-030`), unsichtbar im Quelltext.
-  Billig, keine neue Syntax, und für die beobachteten Fehler ausreichend — aber nichts, womit ein
-  Programm absichtlich einen Namen abschirmen kann.
-- **Der Block ist die Grenze.** `{ … }` schirmt ab. Verlangt eine Antwort darauf, was das für ein
-  `{ }` bedeutet, das als `_binddefer`-Slot woanders ausgeführt wird, und was mit einer Zuweisung
-  an einen äusseren Namen passiert (schreibt sie durch oder erzeugt sie einen neuen?).
-- **Explizite Deklaration.** Ein `_local`-artiges Konstrukt bzw. eine Regel darüber. Explizit und
-  unabhängig von Blöcken, aber neue Sprachoberfläche in einem Kern, dessen These Minimalität ist
-  (ADR 0026, ADR 0022 zur Grammatik-Wucherung).
+- **None.** Locality is purely a property of the activation (`T-030`), invisible in the source.
+  Cheap, no new syntax, and enough for the observed failures — but nothing lets a program
+  shield a name on purpose.
+- **The block is the boundary.** `{ … }` shields. Requires an answer to what that means for a
+  `{ }` passed as a `_binddefer` slot and run elsewhere, and to what an assignment to an outer
+  name does (write through, or create a new one?).
+- **Explicit declaration.** A `_local`-like construct, or a rule over one. Explicit and
+  independent of blocks, but new language surface in a core whose thesis is minimality
+  (ADR 0026, ADR 0022 on grammar sprawl).
 
-Mitzuentscheiden, sobald eine Oberfläche gewählt wird: ob sie im Kern oder in ProScript lebt.
+To be decided alongside, once a surface is chosen: whether it lives in the core or in ProScript.
 
 ## Links
 
-`examples/proscript.prs` (die `{ }`-Regel), `IF_ELSE_M` trägt bereits ein `Todo T-001` für
-saubere Syntax. Verwandt: `T-030` (der Motor, zuerst), `T-032` (Funktionen), `T-001`/`T-002`.
+`examples/proscript.prs` (the `{ }` rule), ADR 0080, ADR 0085. Related: `T-030` (the engine,
+first), `T-032` (functions).

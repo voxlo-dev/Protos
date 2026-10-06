@@ -1,58 +1,57 @@
-# T-030 — Eine Regelaktivierung hat keinen eigenen Namensraum
+# T-030 — A rule activation has no namespace of its own
 
-- **Summary:** Die Slots einer Regel binden unter ihren NT-Namen in den einen globalen Dict, also klobbert jede innere Aktivierung die äussere — verschachteltes `while` ist deshalb heute schon kaputt, rekursive Makros ebenso
+- **Summary:** A rule's slots bind under their NT names in the one global dict, so every inner activation clobbers the outer one — nested `while` is broken today, and so are recursive macros
 - **Category:** decision
 - **Importance:** high
 - **Effort:** M
-- **Depends on:** `none`
+- **Depends on:** none
 
 ## Why
 
-Nicht zwei lexikalische Blöcke kollidieren, sondern **zwei Aktivierungen derselben Regel**. Eine
-Regel bindet ihre Slots unter festen Keys (`ACC`, `OP`, `EVAL_M`, …); wird sie in sich selbst
-aktiviert, schreiben beide Aktivierungen dieselben Keys. Der Befund steht bereits in der Prelude
-und im Corpus, er ist nicht neu entdeckt, nur nie als Ticket geführt worden:
+The collision is not between two lexical blocks but between **two activations of the same rule**.
+A rule binds its slots under fixed keys (`ACC`, `OP`, `EVAL_M`, …); activated inside itself, both
+activations write the same keys. ProScript and the corpus already show it:
 
-- [proscript.prs:82](../examples/proscript.prs#L82) sagt es wörtlich: „while laeuft ueber WHILE_M
-  und teilt ACC/EVAL_M/WBODY_M global, **verschachtelt bricht das**". Es geht also nicht erst um
-  Rekursion — verschachteltes `while` ist heute kaputt.
-- `IF_ELSE_M` zahlt sichtbar dafür: `RUNIF = ACC` existiert nur, um die Bedingung zu retten,
-  bevor der Rumpf `ACC` überschreibt; `RUNELSE`/`IFRES` sind global genauso kollisionsanfällig.
-- Die `TEMP`-Rettung bei `<=`/`>` ([proscript.prs:117-119](../examples/proscript.prs#L117-L119))
-  ist dasselbe Muster in klein, dort schon als Aliasing-Regel dokumentiert.
-- `corpus/recursion` läuft **wegen** der Globalität: die Notes sagen „`N` is shared global state",
-  und die erwartete Ausgabe hängt daran, dass alle Frames dasselbe `N` sehen.
+- `examples/proscript.prs` says it in so many words above `IF_ELSE_M`: `while` runs through
+  `WHILE_M` and shares `ACC`/`EVAL_M`/`WBODY_M` globally, so nesting breaks. Not only recursion —
+  nested `while` is broken today, which is why `if` and `for` drive `_whilenot0` directly instead
+  of building on `while`.
+- `IF_ELSE_M` pays for it visibly: `RUNIF = ACC` exists only to rescue the condition before the
+  body clobbers `ACC`; `RUNELSE`/`IFRES` are just as exposed.
+- `corpus/recursion` passes **because of** the globality: its notes say `N` is shared global
+  state, and the expected output depends on every frame seeing the same `N`.
 
-Die halbe Maschine steht: `Frame` hat Push/Pop, Tiefenzähler und Identität
-([frame.ml](../lib/frame.ml)) — was fehlt, ist eine Bindungstabelle darin. Der Preis ist keine
-Implementierung, sondern eine Festlegung gegen konzept §1.1: „der Frame-Stack ist nicht
-adressierbar, nicht im Dict". Ein Frame mit Bindungen ist genau das.
+The `( TEMP = ACC )` rescues in `<=`/`>` look similar but are a different defect — one binding
+step reading its own writes — and are `T-034`.
+
+Half the machinery exists: `Frame` has push/pop, a depth counter and an identity
+(`lib/frame.ml`) — what is missing is a binding table in it. The price is not implementation but
+a commitment against konzept §1.1: "the frame stack is not addressable, not in the dict". A frame
+with bindings is exactly that.
 
 ## What
 
-Zu entscheiden: bekommt eine Aktivierung einen eigenen Namensraum — und wenn ja, welchen.
+Decide whether an activation gets its own namespace — and if so, which.
 
-Zwei Achsen, unabhängig voneinander zu beantworten:
+Two axes, answerable independently:
 
-- **Was ist lokal?** Alle Keys · nur die Slotnamen einer Regelaktivierung · nur explizit
-  deklarierte. Die mittlere Variante repariert exakt die beobachteten Fälle, lässt `_store N 4`
-  global und braucht **keine neue Oberfläche** — was sie zum Ausgangspunkt macht, nicht zur
-  Vorentscheidung.
-- **Dynamisch oder lexikalisch aufgelöst?** Der Härtetest ist `_binddefer`: `AND_M`, `OR_M` und
-  `WHILE_M`s `run EVAL_M` führen aufgeschobenen, fremden Code in einem *anderen* Frame aus.
-  Dynamisch ist billig und passt zur Sprache (Makros sind Werte, `cap` friert die Grammatik ein,
-  nicht Bindungen); lexikalisch heisst Closures und ist ein eigenes Projekt.
+- **What is local?** All keys · only the slot names of a rule activation · only explicitly
+  declared ones. The middle option fixes exactly the observed cases, leaves `_store N 4` global
+  and needs **no new surface** — which makes it the starting point, not the verdict.
+- **Resolved dynamically or lexically?** The hard test is `_binddefer`: `AND_M`, `OR_M` and
+  `WHILE_M`'s `run EVAL_M` execute deferred, foreign code in a *different* frame. Dynamic is cheap
+  and fits the language (macros are values, `cap` freezes the grammar, not bindings); lexical
+  means closures and is a project of its own.
 
-**Vorher messen, nicht schätzen:** jeder Corpus-Fall dumpt den Dict (`out.dict`), eine
-Scope-Änderung ist also an ~50 Erwartungen sichtbar. `corpus/recursion` müsste dabei
-*umgeschrieben* werden, nicht neu geblesst — er prüft heute die Globalität selbst.
+**Measure, don't estimate:** every corpus case dumps the dict (`out.dict`), so a scope change is
+visible across all 61 cases. `corpus/recursion` has to be *rewritten*, not re-blessed — today it
+tests the globality itself.
 
-**Nicht in Scope:** die Oberflächenfrage (ist ein Block ein Scope, gibt es überhaupt sichtbare
-Scope-Syntax) — das ist `T-031`. Dieses Ticket entscheidet den Motor.
+**Not in scope:** the surface question (is a block a scope, is there visible scope syntax at
+all) — that is `T-031`. This ticket decides the engine.
 
 ## Links
 
-`examples/proscript.prs` (WHILE_M, IF_ELSE_M, die TEMP-Rettungen), `corpus/recursion`,
-konzept §1.1 und §6.1, ADR 0073 (ein Makro liefert den Wert seiner letzten Unit).
-Verwandt: `T-031` (Oberfläche), `T-032` (Funktionen), `T-001` (nur falls Scopes deklarierbar
-werden sollen).
+`examples/proscript.prs` (`WHILE_M`, `IF_ELSE_M`), `corpus/recursion`, konzept §1.1 and §6.1,
+ADR 0073 (a macro yields the value of its last unit). Related: `T-031` (surface), `T-032`
+(functions), `T-034` (binding reads its own writes).

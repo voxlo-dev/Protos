@@ -1,53 +1,47 @@
-# T-032 — Funktionen: Parameter und Lokalität
+# T-032 — Functions: parameters and locality
 
-- **Summary:** Das letzte fehlende ProScript-Feature — die Rückgabe-Hälfte steht seit ADR 0073, es fehlen Parameter und Lokalität, und beide fallen aus der Scope-Entscheidung heraus
+- **Summary:** The last missing ProScript feature — the return half stands since ADR 0073; parameters and locality are missing, and both fall out of the scope decision
 - **Category:** feature
 - **Importance:** high
 - **Effort:** L
-- **Depends on:** `T-030` — praktisch ausserdem `T-002`
+- **Depends on:** `T-030`
 
 ## Why
 
-Ein Makro ist heute fast schon eine Funktion: es ist ein Wert, es wird aktiviert, es bekommt
-einen Frame, und **es liefert einen Wert** — ADR 0073 hat die Rückgabe-Hälfte ohne
-Nil-Sonderregel geklärt. Was fehlt, sind genau zwei Dinge:
+A macro is almost a function already: it is a value, it is activated, it gets a frame, and **it
+yields a value** — ADR 0073/0087 settled the return half. Exactly two things are missing:
 
-- **Parameter.** Ein Aufruf übergibt heute über feste globale Keys; das ist dieselbe Kollision,
-  die `T-030` beschreibt, nur an der Aufrufstelle.
-- **Lokalität.** Ohne sie ist keine Funktion rekursiv aufrufbar, und zwei Aufrufe derselben
-  Funktion in einem Ausdruck stören sich.
+- **Parameters.** A call passes arguments through fixed global keys today — the same collision
+  `T-030` describes, only at the call site.
+- **Locality.** Without it no function can call itself, and two calls of the same function in
+  one expression interfere.
 
-Deshalb ist dies kein eigenständiges Sprach-Feature, sondern die Ernte von `T-030`: sobald eine
-Aktivierung einen Namensraum hat, ist eine Funktion ein Makro plus Parameternamen plus dem
-bereits existierenden Ergebniswert.
-
-**`T-002` praktisch, nicht formal:** eine mehrzeilige Funktionsdefinition braucht eine Unit, die
-über mehrere Zeilen läuft. Heute geht das nur `_end`-balanciert (`_macro … _end`) — also genau
-die Schreibweise, die die Prelude an anderer Stelle schon als unschön markiert. Ohne `T-002`
-liesse sich das Feature bauen, aber nicht schön schreiben.
+So this is not a standalone language feature but the harvest of `T-030`: once an activation has
+a namespace, a function is a macro plus parameter names plus the result value that already
+exists. A multi-line definition is no obstacle — `{ … }` reads a body of units (ADR 0085).
 
 ## What
 
-Funktionen als ProScript-Oberfläche: Definition mit benannten Parametern, Aufruf mit Argumenten,
-lokale Namen im Rumpf, Ergebnis = Wert der letzten Unit (ADR 0073, unverändert).
+Functions as ProScript surface: definition with named parameters, call with arguments, local
+names in the body, result = value of the last unit that has one (ADR 0073/0087, unchanged).
 
-Offen und Teil der Arbeit:
+Open, and part of the work:
 
-- Ob Parameterbindung ein Sonderfall der Slot-Bindung ist oder ein eigener Mechanismus — eine
-  Regel bindet ihre Slots bereits „wie Parameter", nur global.
-- Ob eine Funktion ein Wert ist wie ein Makro (dann ist Übergabe und Rückgabe von Funktionen
-  gratis) und was das für `_typeof` bedeutet.
-- Rekursion als Abnahmekriterium: eine rekursive Funktion, die **ohne** geteilten globalen
-  Zustand terminiert — das ist der Test, den `corpus/recursion` heute gerade nicht stellt.
+- Whether parameter binding is a special case of slot binding or a mechanism of its own — a rule
+  already binds its slots "like parameters", only globally.
+- Whether a function is a value like a macro (then passing and returning functions comes free)
+  and what that means for `_typeof`.
+- Recursion as the acceptance criterion: a recursive function that terminates **without** shared
+  global state — the test `corpus/recursion` deliberately does not pose today.
 
-**Nicht in Scope:** Closures und lexikalische Auflösung, ausser `T-030` entscheidet sich dafür.
+**Not in scope:** closures and lexical resolution, unless `T-030` decides for them.
 
 ## User story
 
-Als ProScript-Nutzer will ich eine Funktion mit Parametern schreiben und rekursiv aufrufen
-können, ohne mir globale Hilfskeys und Rettungs-`TEMP`s auszudenken.
+As a ProScript user, I want to write a function with parameters and call it recursively, without
+inventing global helper keys and `TEMP` rescues.
 
 ## Links
 
-ADR 0073 (Rückgabewert), ADR 0074/0076 (die Meta-Ebene ist die Ausdrucks-Ebene).
-Verwandt: `T-030` (Voraussetzung), `T-031` (Oberfläche), `T-002` (mehrzeilige Units).
+ADR 0073/0087 (return value), ADR 0074/0076 (the meta layer is the expression layer), ADR 0085.
+Related: `T-030` (prerequisite), `T-031` (surface).

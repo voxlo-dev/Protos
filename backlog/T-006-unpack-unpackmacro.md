@@ -12,13 +12,11 @@ Together with `_quote` these close the loop between the sequence type and `macro
 could compute its own syntax, the self-extension thesis taken to its end. That is precisely the
 observability §7.2 (Wand) and the triviality result are about.
 
-**`_pack` is gone — do not resurrect it.** The original sketch had three parts, the first being
-`_pack … _end` to collect quoted tokens into a string sequence. That is exactly what the `_quote`
-pattern element does (sprint `sequences-types`, AD-8), and it does it *better*: `_quote` takes its
-delimiters from the grammar, whereas `_pack` would have been a core head — one more pre-assigned
-mechanism in a language whose thesis is that none should be. `_unword` fell with it: it only
-existed to rebuild the number/word classification a tokenising collector would have thrown away.
-What remains of it is string→number, which `_read` needs anyway and which is not a meta feature.
+**No `_pack`.** Collecting quoted tokens into a string sequence is what the `_quote` pattern
+element does (sprint `sequences-types`, AD-8), and it does it *better* than a `_pack … _end` core
+head could: `_quote` takes its delimiters from the grammar instead of adding one more pre-assigned
+mechanism to a language whose thesis is that none should be. No `_unword` either: string→number
+is `_int`/`_float` on a string (ADR 0042), which is not a meta feature.
 
 **Not a replacement for `_binddefer`:** `_binddefer` works at *parse* time on a
 **precedence-delimited** slice — exactly what a raw token scan cannot do (konzept §3.4b:
@@ -28,13 +26,13 @@ What remains of it is string→number, which `_read` needs anyway and which is n
 
 Two halves with very different costs; **they must not be taken as one item**.
 
-- `_unpackmacro` is now **nearly free**: strings and the `_word` unification both exist, and a
+- `_unpackmacro` is **nearly free**: strings and the `_word` unification both exist, and a
   macro already *is* a `tok list` — so this is a conversion, not a mechanism. One opcode.
-  Nothing blocks it any more except deciding to spend the sprint.
+  Nothing blocks it except deciding to spend the sprint.
 - `_unpack` re-enters the **parser** at runtime and is the risky half: which grammar version
   applies, and §1.2 forbids a unit from influencing its own parse. Own ADR, not a feature.
 
 ## Links
 
 Old `docs/backlog.md` item 6 ("BACKLOG 6"). ADR 0056/0059/0060 (`_word`), ADR 0041/0044
-(`_quote`), konzept §1.2, §3.4b, §7.2. Related: `T-007`.
+(`_quote`), konzept §1.2, §3.4b, §7.2.

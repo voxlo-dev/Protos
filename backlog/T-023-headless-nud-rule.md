@@ -6,7 +6,7 @@
 - **Category:** decision
 - **Importance:** medium
 - **Effort:** M
-- **Depends on:** `T-021` (the trailing `_rep` it would consume). — **met**, shipped in sprint `pattern-slots` (2026-08-20); the ticket file dissolved at close, the record is the frozen board plus its ADRs
+- **Depends on:** none
 
 ## Why
 
@@ -14,12 +14,13 @@
 items" — is the shape a whole-line or whole-program rule wants, and it is what
 `examples/brainfck.prs` writes in its commented-out `RUNLINE` line.
 
-It cannot be installed. `install_rule` derives `(role, head)` from `pattern[0]`
-([build.ml:236](../lib/build.ml#L236)) and `grammar.nud` is a `StrMap` **keyed by that head**;
-a `PRep`-led pattern offers nothing to key on and falls into the catch-all BuildError.
+It cannot be installed. `Build.install_rule` derives `(role, head)` from `pattern[0]` and
+`grammar.nud` is a `StrMap` **keyed by that head**; a `PRep`-led pattern offers nothing to key on
+and is rejected with a BuildError that points here.
 
-`T-021` and `T-022` were both read at some point as fixing this. Neither does: `T-021` lets a
-`_rep` sit *last* in a pattern that still has a head, `T-022` only drops the `_pattern` wrapper.
+A trailing `_rep` does not help — it still needs a head in front. `_unit` (ADR
+0082/0086) does not either: it marks a rule as a statement, but the rule is still found by its
+head.
 
 ## What
 
@@ -30,13 +31,13 @@ rule — does not deliver the motivating case: a Brainfuck line starts with `+`,
 rule, so the fallback never fires. What `RUNLINE` actually means is "this rule owns the whole
 unit", which is a second dispatch mode above the Pratt loop rather than an entry in it. That is
 the decision: reject the shape for good and say so in the error, or introduce a unit-level rule
-role beside `Nud`/`Led` — with its own arbitration when several exist.
+role beside `Nud`/`Led` — with its own arbitration when several exist, and a defined relation to
+`_unit`.
 
 Weigh against ADR 0062 (the LL(1)/no-backtracking property) and ADR 0022 (grammar sprawl).
 
 ## Links
 
-Found while speccing `T-016`/`T-010`/`T-021`
-(`artefacts/pattern-slots/spec_follow-gate.md`). `examples/brainfck.prs`, the commented
-`RUNLINE` rule. Related: `T-021`, `T-022`, `T-002` (EOL loses its privilege — the same
-"what is a unit" question from the other side).
+`artefacts/pattern-slots/spec_follow-gate.md`. `examples/brainfck.prs`, the commented `RUNLINE`
+rule. ADR 0079 (a unit is a maximal Pratt parse — the same "what is a unit" question from the
+other side), ADR 0082/0086 (`_unit`).
