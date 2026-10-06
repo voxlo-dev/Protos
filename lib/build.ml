@@ -25,9 +25,10 @@ let fresh_body_id () = let i = !next_body_id in incr next_body_id; i
    resource, and losing an entry costs a good error message, never a semantics. *)
 let origin : (string, string) Hashtbl.t = Hashtbl.create 16
 
-(* Every dict write goes through here, so a key that is overwritten by anything other than a
+(* Every dict write goes through these two, so a key that is overwritten by anything other than a
    `_read` loses its origin rather than keeping a stale one. *)
 let set_mem k v = Hashtbl.remove origin k; Hashtbl.replace mem k v
+let del_mem k = Hashtbl.remove origin k; Hashtbl.remove mem k
 
 (* clear program state (dict + body-id counter) — fresh run / test isolation *)
 let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
@@ -36,14 +37,16 @@ let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
    mapping is the whole grammar. Shared by the scalar and the `_collect` path (below) so the two
    can never drift — `_collect <kw>` composes with any of these five, the keyword still giving
    the *element* sort. *)
-let bind_kw_typ = function
-  | "_bind" -> Some (TNil, Plain)
-  | "_bindkey" -> Some (TKey, Plain)
-  | "_bindmacro" -> Some (TMacro, Plain)
-  | "_bindchar" -> Some (TChar, Plain)
-  | "_binddefer" -> Some (TMacro, Defer)
-  | "_bindbody" -> Some (TMacro, Body)
-  | _ -> None
+let bind_kws =
+  [ ("_bind", (TNil, Plain)); ("_bindkey", (TKey, Plain)); ("_bindmacro", (TMacro, Plain));
+    ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body)) ]
+
+let bind_kw_typ w = List.assoc_opt w bind_kws
+
+(* The inverse, for messages and dumps. A nested `_collect` sort ([TSeq _]) has no keyword of its
+   own, hence the fallback. *)
+let bind_kw_of sort =
+  match List.find_opt (fun (_, s) -> s = sort) bind_kws with Some (w, _) -> w | None -> "_bind*"
 
 let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
 

@@ -118,7 +118,9 @@ Das **Newline-Terminal** ist das Zeichen selbst, geschrieben als der Dict-Defaul
 Ein Pattern schreibt es bar: `_pattern _bind STMT EOL _end`. Es braucht dafür keinen eigenen Kern-Nud —
 ein Pattern-Element ist eine Wertposition, ein barer Schlüssel derefiert also, und ein String-Element war
 immer schon ein Terminal. Und es ist **konstruktiv** kollisionsfrei statt per Konvention: Chunking trennt
-an Whitespace, also kann kein Chunk je einen Newline enthalten.
+an Whitespace, also kann kein Chunk je einen Newline enthalten. Das **Eingabeende** zählt als Zeilenende:
+ein Pattern-Terminal `EOL` und ein mit `EOL` geschlossener Quote passen auch dort, ohne etwas zu
+konsumieren — ein Zeilenkommentar in der letzten Zeile (und jede REPL-Eingabe) braucht keinen Umbruch dahinter.
 
 Diese Anwärter-Ordnung greift **nur, wenn über der Unit etwas offen ist**. Ist nichts offen, endet die
 Unit am Umbruch, ohne dass irgendeine Regel gefragt wird — `led_loop` steigt davor aus. Das ist der
@@ -229,7 +231,8 @@ Was bleibt, ist die **Weite** eines einzelnen Operanden: er parst als genau ein 
 Operandenposition braucht `( )`.
 
 `_input` liefert einen String, keine Zahl; String→Zahl macht die Operandenform `_int`/`_float`, die dafür
-einen String-Fall hat. Damit kann `_input` nicht an „keine Zahl" scheitern — der Fehler steht dort, wo der
+einen String-Fall hat — mit derselben Zahlengrammatik wie der Tokenizer (§1.3) plus einem optionalen
+Vorzeichen; `_int` nimmt nur eine ganze Zahl. Damit kann `_input` nicht an „keine Zahl" scheitern — der Fehler steht dort, wo der
 Nutzer die Konversion hinschreibt, und ist optional statt unausweichlich.
 
 Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` — der Rumpf wird also normalerweise
@@ -335,8 +338,8 @@ Reifizierte `_word`/`_bind` (kein Shadowing, kein Quoting-Sonderfall), Pattern-K
 Bind-Guard, Slot-Präzedenz emergent aus der Position.
 
 **Slot-Präzedenz:** folgt einem Slot direkt ein Terminal, parst er beim **`loosest` floor** (−1), nicht bei 0.
-Regel-Präzedenzen sind konstruktionsbedingt nicht-negativ — der Tokenizer klassifiziert einen Chunk nur als
-Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_rule -1 …` lexed also gar nicht. Ein `0`-Boden schlösse
+Regel-Präzedenzen sind nicht-negativ: `_rule`/`_ruleright` lehnen eine negative Präzedenz als RunError ab,
+weil eine solche Led-Regel nie falten könnte. Ein `0`-Boden schlösse
 willkürlich die losesten Operatoren aus jedem terminal-gefolgten Slot aus; das Lockern ist gefahrlos, weil das
 folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet.
 

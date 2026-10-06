@@ -14,10 +14,9 @@ The code moved faster than its comments, and the comments recorded the moves. Th
 problem, and the first one is caused by the second:
 
 - **False statements.** `parse.ml`'s `parse_pattern_block` comment says a segmenter retains `TNL`
-  and that `nud` raises on it — there is no segmenter, and `nud` skips a newline. `grammar.ml`
-  justifies non-negative precedences with `Build.read_int`, which is gone, and the claim itself
-  no longer holds. `types.ml` says segmentation strips `TNL`, that a pattern body is read by
-  Build's meta cursor, and that `slot.collect` is a dead field — none true. `walk_rep` cites
+  and that `nud` raises on it — there is no segmenter, and `nud` skips a newline. `types.ml` says
+  segmentation strips `TNL`, that a pattern body is read by Build's meta cursor, and that
+  `slot.collect` is a dead field — none true. `walk_rep` cites
   `build_pattern`; `lex.ml` points to an architecture section ("Lexer & pre-scan") that is now
   called "Tokenizer"; `build.ml` mentions lazy segmentation.
 - **History instead of state.** "no longer decides", "used to live in [Lex]", "used to be the stdin
@@ -40,5 +39,4 @@ problem, and the first one is caused by the second:
 ## Links
 
 Found in the 2026-10-06 whole-project review. Global `AGENTS.md`, Code style ("Present state
-only", "Comments sit one level above the code"). The negative-precedence *code* fix is not part
-of this ticket — it is done directly in the minimal workflow; this ticket only fixes the comment.
+only", "Comments sit one level above the code").

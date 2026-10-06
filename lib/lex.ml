@@ -48,7 +48,10 @@ let num_of_chunk (s : string) : num option =
   else if n >= 3 && s.[0] = '0' && (s.[1] = 'x' || s.[1] = 'X') then begin
     let ok = ref true in
     for k = 2 to n - 1 do if not (is_hexdigit s.[k]) then ok := false done;
-    if !ok then Option.map (fun i -> Int i) (int_of_string_opt s) else None
+    (* OCaml reads hex as unsigned and wraps values above [max_int] to negative — overflow too *)
+    if !ok then
+      match int_of_string_opt s with Some i when i >= 0 -> Some (Int i) | Some _ | None -> None
+    else None
   end
   else begin
     let i = ref 0 in
@@ -82,8 +85,8 @@ let tokenize ?(src = "") (text : string) : tok array =
   let out = ref [] in
   let buf = Buffer.create 32 in
   let ws = Buffer.create 8 in (* whitespace seen since the last emitted token → its [sep] *)
-  let line = ref 1 and col = ref 1 in
-  let chunk_line = ref 1 and chunk_col = ref 1 in
+  let line = ref 1 in
+  let chunk_line = ref 1 in
   let take_sep () = let s = Buffer.contents ws in Buffer.clear ws; s in
   let flush () =
     if Buffer.length buf > 0 then begin
@@ -101,13 +104,12 @@ let tokenize ?(src = "") (text : string) : tok array =
      | '\n' ->
        flush ();
        out := { k = TNL; sep = take_sep (); raw = "\n"; line = !line; src } :: !out;
-       incr line; col := 0 (* reset; the trailing [incr col] makes the next line start at 1 *)
+       incr line
      | ' ' | '\t' | '\r' -> flush (); Buffer.add_char ws c
      | _ ->
-       if Buffer.length buf = 0 then begin chunk_line := !line; chunk_col := !col end;
+       if Buffer.length buf = 0 then chunk_line := !line;
        Buffer.add_char buf c);
-    incr i;
-    incr col
+    incr i
   done;
   flush ();
   Array.of_list (List.rev !out)

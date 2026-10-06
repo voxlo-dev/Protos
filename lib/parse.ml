@@ -41,39 +41,29 @@ type rep_pos = Outside | Separated | Adjacent
 
 (* --- core ops as nuds (ADR 0071) ------------------------------------------- *)
 
-(* A core op's fixed arity. It used to live in [Lex] and cut the unit boundary before any parser
-   saw the head (§3.1); since T-003 it does the one job it was ever about — how many operands
-   this nud reads. [Get] and the two casts are here too: they are ordinary unary ops now, not a
-   separate operand language.
+(* The fixed-arity core ops: keyword, opcode, and how many operands the nud reads — the one
+   table both directions ([core_op], [Oracle.opcode_str]'s round-trip test) are checked against.
    Every operand is read at [Grammar.tightest], so exactly one nud atom (ADR 0075). Nesting is
    unaffected — a nud is entered regardless of [min_prec] — so `_store K _add A B` still parses
    without brackets; only a surface led operator in operand position needs `( )`. *)
-let opcode_of = function
-  | "_store" -> Store | "_del" -> Delete
-  | "_add" -> Add | "_sub" -> Sub | "_mul" -> Mul | "_div" -> Div | "_mod" -> Mod
-  | "_and" -> And | "_or" -> Or | "_xor" -> Xor
-  | "_whilenot0" -> Whilenz | "_whileneg" -> Whilelz
-  | "_exec" -> Exec | "_print" -> Print | "_input" -> Input
-  | "_read" -> Read | "_write" -> Write
-  | "_len" -> Len | "_nth" -> Nth | "_setnth" -> Setnth | "_append" -> Append
-  | "_typeof" -> Typeof
-  | "_get" -> Get
-  | "_float" -> Cast ToFloat | "_int" -> Cast ToInt
-  | w -> raise (ParseError (Printf.sprintf "not a core opcode: %S" w))
+let core_ops =
+  [ ("_store", Store, 2); ("_del", Delete, 1);
+    ("_add", Add, 2); ("_sub", Sub, 2); ("_mul", Mul, 2); ("_div", Div, 2); ("_mod", Mod, 2);
+    ("_and", And, 2); ("_or", Or, 2); ("_xor", Xor, 2);
+    ("_whilenot0", Whilenz, 2); ("_whileneg", Whilelz, 2);
+    ("_exec", Exec, 1); ("_print", Print, 1); ("_input", Input, 0);
+    ("_read", Read, 2); ("_write", Write, 2);
+    ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
+    ("_typeof", Typeof, 1);
+    ("_get", Get, 1);
+    ("_float", Cast ToFloat, 1); ("_int", Cast ToInt, 1) ]
 
-let core_arity = function
-  | "_store" -> Some 2
-  | "_del" -> Some 1
-  | "_add" | "_sub" | "_mul" | "_div" | "_mod"
-  | "_and" | "_or" | "_xor"
-  | "_whilenot0" | "_whileneg" -> Some 2
-  | "_exec" | "_print" | "_len" -> Some 1
-  | "_nth" | "_append" | "_read" | "_write" -> Some 2
-  | "_setnth" -> Some 3
-  | "_typeof" -> Some 1
-  | "_input" -> Some 0
-  | "_get" | "_float" | "_int" -> Some 1
-  | _ -> None
+let core_op_tbl =
+  let t = Hashtbl.create 32 in
+  List.iter (fun (w, op, a) -> Hashtbl.replace t w (op, a)) core_ops;
+  t
+
+let core_op w = Hashtbl.find_opt core_op_tbl w
 
 (* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
 let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
@@ -259,9 +249,8 @@ and nud st =
   (* Built in, ahead of the grammar lookup: a core op is not installable, so no `_rule` can
      shadow one. Operands are read left to right — an explicit loop, because [List.init]'s
      evaluation order is unspecified and these calls consume the token stream. *)
-  | Some (TWord w) when core_arity w <> None ->
-      let op = opcode_of w in
-      let a = match core_arity w with Some a -> a | None -> assert false in
+  | Some (TWord w) when core_op w <> None ->
+      let op, a = Option.get (core_op w) in
       advance st;
       let ops = ref [] in
       for _ = 1 to a do ops := parse st Grammar.tightest :: !ops done;
@@ -353,7 +342,9 @@ and walk st r pels ~rep ~outer acc =
   | PTerm t :: rest when String.equal t nl_head -> (
       match peek st with
       | Some TNL -> advance st; walk st r rest ~rep ~outer acc
-      | Some (TWord _ | TNum _) | None -> raise (ParseError "expected end of line"))
+      (* end of input is a line end too, and there is nothing to consume *)
+      | None -> walk st r rest ~rep ~outer acc
+      | Some (TWord _ | TNum _) -> raise (ParseError "expected end of line"))
   | PTerm t :: rest -> (
       (* the pattern is open, so a newline before its next terminal is skipped (ADR 0079) *)
       skip_nl st;
@@ -455,7 +446,9 @@ and quote_literal st ~opening ~closing =
      through the same Σ (sep ^ raw) below that reconstructs everything else. Unless the newline
      IS the closing terminal, which is what makes a line comment expressible (T-008). *)
   while st.pos < n && not (tok_is_term st.toks.(st.pos).k closing) do advance st done;
-  if st.pos >= n then
+  (* end of input is a line end: a line comment on the last line needs no trailing newline *)
+  let at_eof = st.pos >= n in
+  if at_eof && not (String.equal closing nl_head) then
     raise (ParseError (Printf.sprintf "unterminated quote: no closing %S" closing));
   (* Content = Σ (sep ^ raw) over the inner tokens, plus the closing delimiter's own [sep] —
      that reconstructs the source between the delimiters exactly. *)
@@ -464,7 +457,7 @@ and quote_literal st ~opening ~closing =
     Buffer.add_string b st.toks.(i).sep;
     Buffer.add_string b st.toks.(i).raw
   done;
-  Buffer.add_string b st.toks.(st.pos).sep;
+  if not at_eof then Buffer.add_string b st.toks.(st.pos).sep;
   (* Past the closing delimiter — unless it is the newline, which is a BOUNDARY and not a
      delimiter the text owns. Eating it would take the unit boundary with it, and a line comment
      (`_quote _word // _bind C EOL _end`) would swallow the first token of the next line. *)
@@ -510,11 +503,15 @@ and read_body st ~stop =
      done
    with e -> pop (); raise e);
   pop ();
-  let slice = Array.sub st.toks start (st.pos - start) in
+  (* the newlines around the body are layout, so they must not decide whether it passes through *)
+  let is_nl i = match st.toks.(i).k with TNL -> true | TWord _ | TNum _ -> false in
+  let first = ref start and last = ref st.pos in
+  while !first < !last && is_nl !first do incr first done;
+  while !last > !first && is_nl (!last - 1) do decr last done;
+  let slice = Array.sub st.toks !first (!last - !first) in
   match Array.to_list slice with
   (* an explicit inline `_macro … _end` as the whole body passes through, same as a deferred
      slot accepts both forms *)
-  | [ { k = TWord "_macro"; _ } ] -> NBuild (Array.to_list slice, st.g, ref None)
   | ({ k = TWord "_macro"; _ } :: _) as l when is_whole_macro slice ->
       NBuild (l, st.g, ref None)
   | l -> NBuild ((tw "_macro" :: l) @ [ tw "_end" ], st.g, ref None)

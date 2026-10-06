@@ -175,11 +175,15 @@ let t_digit_in_a_core_name () =
 
 (* The old names are gone, not aliased: nothing answers to them any more. *)
 let t_old_names_are_not_core_ops () =
-  (* the arity table lives in [Parse] since T-003 — it says how many operands a nud reads, and
-     no longer where a unit ends *)
   List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_arity w = None))
+    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_op w = None))
     [ "_delete"; "_whilenz"; "_whilelz"; "_nt"; "_t" ]
+
+(* One table, two directions: every core keyword names the opcode the dumps print it as. *)
+let t_core_ops_round_trip () =
+  List.iter
+    (fun (w, op, _) -> Alcotest.(check string) (w ^ " round-trips") w (Oracle.opcode_str op))
+    Parse.core_ops
 
 (* A stray `_end` is reported at itself. The balance-counting segmenter used to do this; with
    segmentation gone the diagnostic moved to [nud], where the token is still in hand. Without it
@@ -191,8 +195,18 @@ let t_stray_end_is_located () =
         (contains_sub m "_end" && contains_sub m "line 4")
   | _ -> Alcotest.fail "a stray _end should be a ParseError"
 
+(* OCaml reads hex as unsigned; a literal above [max_int] is overflow, so a word, not a negative int. *)
+let t_hex_overflow_is_a_word () =
+  Alcotest.(check (list string)) "max_int is a number, one past it is a word"
+    [ string_of_int max_int; "0x4000000000000000" ]
+    (toks_str (Lex.tokenize "0x3FFFFFFFFFFFFFFF 0x4000000000000000"));
+  match (Lex.tokenize "0x7FFFFFFFFFFFFFFF").(0).k with
+  | TWord _ -> ()
+  | TNum _ | TNL -> Alcotest.fail "a wrapping hex literal must not become a number"
+
 let lex_suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
+  ; Alcotest.test_case "hex overflow falls back to a word" `Quick t_hex_overflow_is_a_word
   ; Alcotest.test_case "a stray _end is reported at itself" `Quick t_stray_end_is_located
   ; Alcotest.test_case "a core name may contain a digit" `Quick t_digit_in_a_core_name
   ; Alcotest.test_case "the old core names are gone" `Quick t_old_names_are_not_core_ops
@@ -214,6 +228,7 @@ let lex_suite =
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
   ; Alcotest.test_case "two core ops on one line are one unit" `Quick t_two_core_ops_one_line
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (inline macro block)" `Quick t_loop_core_arity
+  ; Alcotest.test_case "core keyword table round-trips through opcode_str" `Quick t_core_ops_round_trip
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (key operand)" `Quick t_loop_key_operand
   ]
 
@@ -1114,8 +1129,8 @@ let t_depth_limit () =
   Frame.push (mk_frame 0);
   Frame.push (mk_frame 1);
   Frame.push (mk_frame 2);
-  expect_run (fun () -> Frame.push (mk_frame 3));
-  Frame.max_depth := 10000
+  Fun.protect ~finally:(fun () -> Frame.max_depth := 10000) (fun () ->
+      expect_run (fun () -> Frame.push (mk_frame 3)))
 
 (* ADR 0054: frame 0 names the stream it drives, so nested top-levels (P5) don't collapse into
    indistinguishable "top-level" links. Only frame 0 carries it — a macro frame's tokens speak
@@ -1259,8 +1274,8 @@ let t_recursion () =
 let t_depth_limit () =
   Frame.max_depth := 50;
   let loop = "_store LOOP_M _macro _exec LOOP_M _end\n_exec LOOP_M" in
-  expect_run (fun () -> run_src loop);
-  Frame.max_depth := 10000
+  Fun.protect ~finally:(fun () -> Frame.max_depth := 10000) (fun () ->
+      expect_run (fun () -> run_src loop))
 
 (* A nested sequence, end to end: `_collect _bind` elements go in as KEYS whose values happen to
    be sequences themselves — TNil accepts a sequence (P1), so this builds without a rank-2 element
@@ -2307,8 +2322,23 @@ run K = 7
   Alcotest.(check string) "the rule expression assigned through to its key" "int:7"
     (val_str (memv "NIL"))
 
+(* End of input is a line end: a `//` comment on the last line needs no trailing newline — the
+   REPL never sends one. *)
+let t_proscript_comment_at_eof () =
+  run_proscript "a = 1 // no newline after this";
+  Alcotest.(check string) "the statement before the comment ran" "int:1" (val_str (memv "a"));
+  run_proscript "a = 2\n// a last line without newline";
+  Alcotest.(check string) "a whole-line comment as the last line" "int:2" (val_str (memv "a"))
+
+(* An explicit `_macro … _end` body passes through whether or not it sits on the brace's line. *)
+let t_proscript_body_passthrough_ignores_newlines () =
+  run_proscript "M = { _macro _print 7 _end }\nN = {\n  _macro _print 8 _end\n}\n_exec M\n_exec N\n";
+  Alcotest.(check (list int)) "both bodies run when executed" [ 7; 8 ] (printed_ints ())
+
 let proscript_suite =
   [ Alcotest.test_case "string literal through ProScript" `Quick t_proscript_string_literal
+  ; Alcotest.test_case "a line comment may end the input" `Quick t_proscript_comment_at_eof
+  ; Alcotest.test_case "body pass-through ignores surrounding newlines" `Quick t_proscript_body_passthrough_ignores_newlines
   ; Alcotest.test_case "_word binds in expression position" `Quick t_proscript_word_nud
   ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_proscript_block_comment
   ; Alcotest.test_case "a list literal is an expression with a value" `Quick t_proscript_list_literal_is_a_value
@@ -2354,8 +2384,47 @@ let t_word_needs_a_token () =
      Alcotest.fail "expected a ParseError"
    with ParseError _ -> ())
 
+let run_core src =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize src)
+
+(* Below [Grammar.loosest] a led rule could never fold, so installing one is the error. *)
+let t_negative_precedence_rejected () =
+  expect_run (fun () -> run_core "_rule _sub 0 5 _pattern _bind A _word ++ _bind B _end _macro _end")
+
+(* `_int`/`_float` read text with the lexer's number grammar (plus a sign), not OCaml's. *)
+let t_casts_use_the_number_grammar () =
+  run_core "_store A _int _word -42
+_store B _float _word 2.5e1
+_store C _float _word 0xFF";
+  Alcotest.(check string) "signed int" "int:-42" (val_str (memv "A"));
+  Alcotest.(check string) "exponent float" "flt:25" (val_str (memv "B"));
+  Alcotest.(check string) "hex to float" "flt:255" (val_str (memv "C"));
+  List.iter
+    (fun src -> expect_run (fun () -> run_core src))
+    [ "_int _word 1_000"; "_float _word 0x1p3"; "_float _word nan"; "_int _word 2.5" ]
+
+(* An end-of-line terminal also matches end of input — no trailing newline needed. *)
+let t_eol_terminal_at_eof () =
+  run_core "_rule 10 _pattern _word say _bind X EOL _end _macro _print X _end
+say 5";
+  Alcotest.(check (list int)) "the rule matched at end of input" [ 5 ] (printed_ints ())
+
+(* `_del` goes through the dict funnel, so a deleted key loses its read origin too. *)
+let t_del_clears_origin () =
+  run_core "_store K 1";
+  Hashtbl.replace Build.origin "K" "some/path";
+  Eval.run_toplevel (Lex.tokenize "_del K");
+  Alcotest.(check bool) "origin dropped" false (Hashtbl.mem Build.origin "K");
+  Alcotest.(check bool) "key dropped" false (Hashtbl.mem Build.mem "K")
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
+  ; Alcotest.test_case "a negative rule precedence is rejected" `Quick t_negative_precedence_rejected
+  ; Alcotest.test_case "_int/_float use the number grammar" `Quick t_casts_use_the_number_grammar
+  ; Alcotest.test_case "an EOL terminal matches end of input" `Quick t_eol_terminal_at_eof
+  ; Alcotest.test_case "_del drops the read origin" `Quick t_del_clears_origin
   ; Alcotest.test_case "_word is a core operand" `Quick t_word_as_core_operand
   ; Alcotest.test_case "_word keeps a number's raw text" `Quick t_word_keeps_raw_text
   ; Alcotest.test_case "_word is not a store target" `Quick t_word_is_not_a_store_target
@@ -2511,8 +2580,24 @@ let t_node_str () =
               macro = Nil }
           , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
 
+(* Floats dump in their shortest exact form: two different floats never print alike. *)
+let t_float_dump_is_exact () =
+  List.iter
+    (fun (f, want) -> Alcotest.(check string) want want (Oracle.num_str (Flt f)))
+    [ (1.0000001, "1.0000001"); (1234567.5, "1234567.5"); (0.1, "0.1"); (3.0, "3.0");
+      (1.0 /. 3.0, "0.3333333333333333") ]
+
+(* A pattern dump names each slot's keyword, so a mode or collect change shows in out.dict. *)
+let t_pattern_dump_names_slot_keywords () =
+  run_core "_store P _pattern _word a _binddefer X _bindbody Y _word b _collect _bind Z _end";
+  Alcotest.(check string) "keywords and collect are visible"
+    "pattern = [ _word a _binddefer macro@X _bindbody macro@Y _word b _collect _bind nil@Z ]"
+    (Oracle.value_str (memv "P"))
+
 let oracle_suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
+  ; Alcotest.test_case "float dump is exact" `Quick t_float_dump_is_exact
+  ; Alcotest.test_case "pattern dump names slot keywords" `Quick t_pattern_dump_names_slot_keywords
   ; Alcotest.test_case "dict float marker" `Quick t_dict_float
   ; Alcotest.test_case "dict macro identity" `Quick t_dict_macro
   ; Alcotest.test_case "dict list (VList)" `Quick t_dict_list

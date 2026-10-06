@@ -111,6 +111,18 @@ let in_range s i =
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
 
 let to_float = function Int i -> float_of_int i | Flt f -> f
+
+(* Text to number for `_int`/`_float`: the lexer's own number grammar, plus one optional sign —
+   the source has no negative literals, but text read at runtime does. *)
+let num_of_text text =
+  let t = String.trim text in
+  let n = String.length t in
+  if n > 1 && (t.[0] = '-' || t.[0] = '+') then
+    match Lex.num_of_chunk (String.sub t 1 (n - 1)) with
+    | Some (Int i) when t.[0] = '-' -> Some (Int (-i))
+    | Some (Flt f) when t.[0] = '-' -> Some (Flt (-.f))
+    | r -> r
+  else Lex.num_of_chunk t
 let num_binop iop fop x y =
   match x, y with Int a, Int b -> Int (iop a b) | _ -> Flt (fop (to_float x) (to_float y))
 let force_float fop x y = Flt (fop (to_float x) (to_float y))
@@ -397,22 +409,6 @@ and eval_pattern_elems nodes =
        (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
        [] nodes)
 
-(* The keyword a [PSlot] would have come from, reconstructed from its (typ, mode) pair — the
-   inverse of [Build.bind_kw_typ]. Only used to name the offending keyword in the `_rep` message
-   below; every [PSlot] a pattern element can produce comes from exactly one of these five
-   keywords (parse.ml's literal `_bind*`/`_collect` nuds), so the fallback arms are unreachable in
-   practice, not a silent wildcard over the sort space. *)
-and bind_kw_of (typ, mode) =
-  match typ, mode with
-  | TNil, Plain -> "_bind"
-  | TKey, Plain -> "_bindkey"
-  | TMacro, Plain -> "_bindmacro"
-  | TChar, Plain -> "_bindchar"
-  | TMacro, Defer -> "_binddefer"
-  | TMacro, Body -> "_bindbody"
-  | (TNil | TKey | TChar), (Defer | Body)
-  | TPattern, _ | TNT, _ | TSeq _, _ -> "_bind*" (* unreachable: see comment above *)
-
 (* Build a [Pat] from a pattern-block's element nodes (P2, ADR 0077, T-007). The four opcodes
    share [eval_pattern_elems]/[pelem_of_value] for assembling their own [pelem list]; what differs
    is which structural checks apply — the same checks [Build.read_pelems]/[read_subpattern] used
@@ -439,7 +435,7 @@ and eval_pattern op args =
       List.iter
         (function
           | PSlot s when not s.collect ->
-              let kw = bind_kw_of (s.typ, s.mode) in
+              let kw = Build.bind_kw_of (s.typ, s.mode) in
               raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
           | PRep _ -> raise (BuildError "nested _rep is out of scope")
@@ -484,9 +480,10 @@ and eval_rule ~right args =
   match args with
   | [ prec_n; pattern_n; macro_n ] ->
       let prec =
+        (* below [Grammar.loosest] a led rule could never fold *)
         match value_of prec_n with
-        | Val (Int i) -> i
-        | _ -> raise (RunError "_rule/_ruleright: precedence must be an int")
+        | Val (Int i) when i >= 0 -> i
+        | _ -> raise (RunError "_rule/_ruleright: precedence must be a non-negative int")
       in
       let pattern_v = coerce TPattern (eval_node pattern_n) in
       let macro_v = coerce TMacro (eval_node macro_n) in
@@ -501,8 +498,8 @@ and eval_core op args =
       match args with
       | [ t ] ->
           let k = target_of t in
-          let old = try Hashtbl.find mem k with Not_found -> Nil in
-          Hashtbl.remove mem k; Hashtbl.remove Build.origin k; old
+          let old = Option.value (lookup k) ~default:Nil in
+          Build.del_mem k; old
       | _ -> raise (RunError "_del needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith op args
   | Len | Nth | Setnth | Append -> seq_op op args
@@ -578,14 +575,15 @@ and eval_core op args =
           | ToFloat, (Val (Flt _) as v) -> v
           | ToInt, (Val (Int _) as v) -> v
           | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
-          | ToInt, VSeq (TChar, sq) ->
-              let text = String.trim (string_of_seq sq) in
-              (try Val (Int (int_of_string text))
-               with Failure _ -> raise (RunError (Printf.sprintf "_int: %S is not a number" text)))
-          | ToFloat, VSeq (TChar, sq) ->
-              let text = String.trim (string_of_seq sq) in
-              (try Val (Flt (float_of_string text))
-               with Failure _ -> raise (RunError (Printf.sprintf "_float: %S is not a number" text)))
+          | ToInt, VSeq (TChar, sq) -> (
+              match num_of_text (string_of_seq sq) with
+              | Some (Int i) -> Val (Int i)
+              | Some (Flt _) | None ->
+                  raise (RunError (Printf.sprintf "_int: %S is not an integer" (string_of_seq sq))))
+          | ToFloat, VSeq (TChar, sq) -> (
+              match num_of_text (string_of_seq sq) with
+              | Some n -> Val (Flt (to_float n))
+              | None -> raise (RunError (Printf.sprintf "_float: %S is not a number" (string_of_seq sq))))
           | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
       | _ -> raise (RunError "_float/_int takes one operand"))
 

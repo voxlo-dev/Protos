@@ -8,11 +8,15 @@ open Types
 
 (* --- shared value formatting ---------------------------------------------- *)
 
-(* A float always shows a decimal marker so it can't be mistaken for an int in a diff. *)
+(* A float prints in the fewest digits that read back as the same float, and always shows a
+   decimal marker so it can't be mistaken for an int in a diff. *)
 let num_str = function
   | Int i -> string_of_int i
   | Flt f ->
-      let s = Printf.sprintf "%g" f in
+      let exact p = let s = Printf.sprintf "%.*g" p f in
+        if Float.is_nan f || float_of_string s = f then Some s else None in
+      let s = match exact 15 with Some s -> s | None ->
+        (match exact 16 with Some s -> s | None -> Printf.sprintf "%.17g" f) in
       if String.contains s '.' || String.contains s 'e'
          || String.contains s 'n' (* nan *) || String.contains s 'i' (* inf *)
       then s
@@ -28,7 +32,9 @@ let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
 let rec pelem_str = function
   | PTerm t -> Printf.sprintf "_word %s" t
-  | PSlot s -> Printf.sprintf "_bind %s" (slot_str s)
+  | PSlot s ->
+      Printf.sprintf "%s%s %s" (if s.collect then "_collect " else "")
+        (Build.bind_kw_of (s.typ, s.mode)) (slot_str s)
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c

@@ -181,15 +181,15 @@ let run_corpus ~bless ~global root =
 
 (* --- REPL ------------------------------------------------------------------ *)
 
-(* An input is incomplete while a _macro/_pattern block is still open (unbalanced _end), so the
-   REPL keeps reading continuation lines until the block closes. *)
+(* An input is incomplete while an `_end`-closed block is still open, so the REPL keeps reading
+   continuation lines until the block closes. *)
 let block_balance src =
   Lex.tokenize src
   |> Array.fold_left
        (fun bal t ->
          match t.k with
-         | TWord ("_macro" | "_pattern") -> bal + 1
          | TWord "_end" -> bal - 1
+         | TWord w when Lex.is_end_opener w -> bal + 1
          | _ -> bal)
        0
 
@@ -224,7 +224,8 @@ let run_repl () =
     | exception RunError m -> Printf.printf "! RunError: %s\n" m
     | result ->
         let now = !Eval.printed in
-        let fresh = List.filteri (fun i _ -> i < List.length now - base) now |> List.rev in
+        let added = List.length now - base in
+        let fresh = List.filteri (fun i _ -> i < added) now |> List.rev in
         List.iter (fun v -> print_endline (Oracle.trace_line v)) fresh;
         (* Delta 6: every op yields now, so `_print` would otherwise echo twice — once as its
            own output above, once here — and `_read`/`_store` would dump their whole value.
@@ -232,7 +233,7 @@ let run_repl () =
            the echo when the result IS the value just printed (physical equality — `_print`
            returns the very object it pushed onto `Eval.printed`), and cap a long value's line. *)
         let just_printed =
-          List.length now > base && match now with v :: _ -> v == result | [] -> false
+          added > 0 && match now with v :: _ -> v == result | [] -> false
         in
         let max_len = 200 in
         if (not (Eval.is_nil result)) && not just_printed then begin

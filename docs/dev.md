@@ -66,7 +66,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (188 cases) and the corpus gate (61 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (198 cases) and the corpus gate (61 cases).
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
   ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
@@ -76,7 +76,7 @@
 
 `dune exec bin/main.exe -- --repl` starts an interactive
 read-eval-print loop. The dict, grammar and body-id counter persist across inputs (only the
-frame stack and unit cache reset each input); a `_macro`/`_pattern` block spanning lines keeps
+frame stack and unit cache reset each input); an `_end`-closed block (`_macro`/`_pattern`/`_opt`/`_rep`/`_quote`) spanning lines keeps
 reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
 then `=> <result>` (the result register, suppressed when nil). Protos errors are reported and
 the session continues. The REPL starts **bare** — core only, no grammar (ADR 0058); to speak

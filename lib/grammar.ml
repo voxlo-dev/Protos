@@ -30,10 +30,8 @@ let find_led (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.led with Some l -> l | None -> []
 
 (* The loosest possible [min_prec]: strictly below every installable rule precedence, so *every*
-   led rule folds. Rule precedences are non-negative by construction — [Build.read_int] only
-   accepts a [TNum (Int _)], and the tokenizer classifies a chunk as a number only when it starts
-   with a digit (a sign is a separate token, konzept §1.3), so `_rule -1 …` cannot even lex.
-   −1 is therefore already below all of them, and it is a real min_prec value in use: an
+   led rule folds. [Eval.eval_rule] rejects a negative precedence, so −1 is below all of them,
+   and it is a real min_prec value in use: an
    `_ruleright 0` rule (ASSIGN_M) parses its trailing slot at prec−1 = −1. Kept as an ordinary
    int rather than [min_int] so the value stays reasonable to print and to do arithmetic on. *)
 let loosest = -1
