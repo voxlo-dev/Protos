@@ -1,0 +1,3 @@
+a = 1
+run UNLOAD_PROSCRIPT
+b = 2

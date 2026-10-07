@@ -1,14 +1,14 @@
-AND_M : macro#37 cap=v35
-BLOCK_M : macro#45 cap=v43
-CMT : string = --- `+` auf Sequenzen ---
+AND_M : macro#38 cap=v36
+BLOCK_M : macro#47 cap=v45
+CMT : string = --- Entladen: nimmt jede ProScript-Regel zurueck ---
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-FOR_M : macro#43 cap=v41
-HASH_M : macro#46 cap=v44
-IF_ELSE_M : macro#27 cap=v26
-ISNEG_M : macro#28 cap=v27
+FOR_M : macro#44 cap=v42
+HASH_M : macro#48 cap=v45
+IF_ELSE_M : macro#28 cap=v27
+ISNEG_M : macro#29 cap=v28
 LACC : value = 11
 LCMT : string = under one frozen grammar, ADR 0031), and only a live-driven nested top-level can.
 LIBPATH : string = lib.prs
@@ -28,9 +28,11 @@ LOP : value = 6
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#38 cap=v35
-PLUS_M : macro#45 cap=v43
+OR_M : macro#39 cap=v36
+PLUS_M : macro#46 cap=v44
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v4 nud """ rule@v5 nud "'" rule@v6 nud "{" rule@v7 led ";" rule@v8 nud "run" rule@v9 nud "print" rule@v10 led "=" rule@v11 nud "import" rule@v12 led "+" rule@v13 led "-" rule@v14 led "*" rule@v15 led "/" rule@v16 led "%" rule@v17 led "|" rule@v18 led "^" rule@v19 led "&" rule@v20 nud "-" rule@v21 nud "~" rule@v22 nud "(" rule@v23 nud "++" rule@v24 nud "--" rule@v25 led "++" rule@v26 led "--" rule@v27 nud "while" rule@v28 nud "if" rule@v29 nud "_isneg" rule@v30 nud "not" rule@v31 led "==" rule@v32 led "!=" rule@v33 led "<" rule@v34 led ">=" rule@v35 led "<=" rule@v36 led ">" rule@v37 led "and" rule@v38 led "or" rule@v39 nud "[" rule@v40 nud "lengthof" rule@v41 led "[" rule@v42 led "[" rule@v43 nud "for" rule@v44 led "until" rule@v45 led "+" ]
 R : value = 11
+REGRULE : rule@v45 led "+"
 STR : string = lib.prs
 T_BINDING : value = 4
 T_CHAR : value = 7
@@ -42,9 +44,10 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#44 cap=v42
-VAL : macro#46 cap=v44
+UNLOAD_PROSCRIPT : macro#47 cap=v45
+UNTIL_M : macro#45 cap=v43
+VAL : macro#48 cap=v45
 VAR : key = HASH_M
-WHILE_M : macro#26 cap=v25
+WHILE_M : macro#27 cap=v26
 false : value = 0
 true : value = 1

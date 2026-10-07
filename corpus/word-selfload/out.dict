@@ -1,22 +1,25 @@
-AND_M : macro#37 cap=v35
-BLOCK_M : macro#45 cap=v43
-CMT : string = --- `+` auf Sequenzen ---
+AND_M : macro#38 cap=v36
+BLOCK_M : macro#47 cap=v45
+CMT : string = --- Entladen: nimmt jede ProScript-Regel zurueck ---
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-FOR_M : macro#43 cap=v41
-IF_ELSE_M : macro#27 cap=v26
-ISNEG_M : macro#28 cap=v27
+FOR_M : macro#44 cap=v42
+IF_ELSE_M : macro#28 cap=v27
+ISNEG_M : macro#29 cap=v28
 LCMT : string = installed after for/until so their captured `+` stays the numeric one; core ops only, no shared-slot macros in the body
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#38 cap=v35
-PLUS_M : macro#45 cap=v43
+OR_M : macro#39 cap=v36
+PLUS_M : macro#46 cap=v44
 PRINT : string = Hello, World!
-PRS : string = _rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
-_rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v4 nud """ rule@v5 nud "'" rule@v6 nud "{" rule@v7 led ";" rule@v8 nud "run" rule@v9 nud "print" rule@v10 led "=" rule@v11 nud "import" rule@v12 led "+" rule@v13 led "-" rule@v14 led "*" rule@v15 led "/" rule@v16 led "%" rule@v17 led "|" rule@v18 led "^" rule@v19 led "&" rule@v20 nud "-" rule@v21 nud "~" rule@v22 nud "(" rule@v23 nud "++" rule@v24 nud "--" rule@v25 led "++" rule@v26 led "--" rule@v27 nud "while" rule@v28 nud "if" rule@v29 nud "_isneg" rule@v30 nud "not" rule@v31 led "==" rule@v32 led "!=" rule@v33 led "<" rule@v34 led ">=" rule@v35 led "<=" rule@v36 led ">" rule@v37 led "and" rule@v38 led "or" rule@v39 nud "[" rule@v40 nud "lengthof" rule@v41 led "[" rule@v42 led "[" rule@v43 nud "for" rule@v44 led "until" rule@v45 led "+" ]
+PRS : string = _store PROSCRIPT_RULES EMPTY_LIST
+_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind REGRULE _end _macro _store PROSCRIPT_RULES _append PROSCRIPT_RULES REGRULE _end
+_register _rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
+_register _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
 // ^^^ Kommentar-Regeln; _unit heisst: darf hinter einem fertigen Statement stehen.
 
 /* ============================================================ *
@@ -25,30 +28,30 @@ _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
  * ============================================================ */
 
 /* --- String-Literal --- */
-_rule 95 _quote _word " _bind STR _word " _end _macro STR _end
+_register _rule 95 _quote _word " _bind STR _word " _end _macro STR _end
 
 /* --- Char-Literal --- */
-_rule 95 _quote _word ' _bind CSTR _word ' _end _macro _char CSTR _end
+_register _rule 95 _quote _word ' _bind CSTR _word ' _end _macro _char CSTR _end
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
-_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
+_register _rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
 
 /* --- Statement-Trenner `;` --- */
-_ruleright 0 _pattern _bind STMT " ; " _opt _bind STMTREST _end _end { STMTREST }
+_register _ruleright 0 _pattern _bind STMT " ; " _opt _bind STMTREST _end _end { STMTREST }
 
 /* --- Makro-als-Ausdruck (run) --- */
-_rule 95 _pattern " run " _bindmacro RUNMACRO _end { _exec RUNMACRO }
+_register _rule 95 _pattern " run " _bindmacro RUNMACRO _end { _exec RUNMACRO }
 
 /* --- print Expression --- */
-_rule 40 _pattern " print " _bind PRINT _end { _print PRINT }
+_register _rule 40 _pattern " print " _bind PRINT _end { _print PRINT }
 
 /* --- Assign Expr --- */
 // _store liefert seit ADR 0072 und ADR 0073 selbst den gespeicherten Wert; keine eigene Ergebniszeile noetig
-_ruleright 10 _pattern _bindkey VAR " = " _bind VAL _end { _store _get VAR VAL }
+_register _ruleright 10 _pattern _bindkey VAR " = " _bind VAL _end { _store _get VAR VAL }
 
 /* --- Import --- */
 // _exec not run: run's _bindmacro needs a Macro, but _read yields a string; _exec accepts either
-_rule 95 _pattern " import " _bind STR _end { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
+_register _rule 95 _pattern " import " _bind STR _end { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
 
 /* --- _typeof id-Aliase --- */
 T_NIL     = 0
@@ -66,25 +69,25 @@ T_STRING  = 23
 // a negative literal does not lex; build minus one from core ops before any unary minus rule exists
 _store NEGONE _sub 0 1
 
-_rule 60 _pattern _bind ACC " + " _bind OP _end { _add ACC OP }
-_rule 60 _pattern _bind ACC " - " _bind OP _end { _sub ACC OP }
-_rule 61 _pattern _bind ACC " * " _bind OP _end { _mul ACC OP }
-_rule 61 _pattern _bind ACC " / " _bind OP _end { _div ACC OP }
-_rule 61 _pattern _bind ACC " % " _bind OP _end { _mod ACC OP }
-_rule 70 _pattern _bind ACC " | " _bind OP _end { _or ACC OP }
-_rule 71 _pattern _bind ACC " ^ " _bind OP _end { _xor ACC OP }
-_rule 72 _pattern _bind ACC " & " _bind OP _end { _and ACC OP }
-_rule 80 _pattern " - " _bind ACC _end { _mul ACC NEGONE }
-_rule 81 _pattern " ~ " _bind ACC _end { _xor ACC NEGONE }
-_rule 90 _pattern " ( " _bind ACC " ) " _end { ACC }
+_register _rule 60 _pattern _bind ACC " + " _bind OP _end { _add ACC OP }
+_register _rule 60 _pattern _bind ACC " - " _bind OP _end { _sub ACC OP }
+_register _rule 61 _pattern _bind ACC " * " _bind OP _end { _mul ACC OP }
+_register _rule 61 _pattern _bind ACC " / " _bind OP _end { _div ACC OP }
+_register _rule 61 _pattern _bind ACC " % " _bind OP _end { _mod ACC OP }
+_register _rule 70 _pattern _bind ACC " | " _bind OP _end { _or ACC OP }
+_register _rule 71 _pattern _bind ACC " ^ " _bind OP _end { _xor ACC OP }
+_register _rule 72 _pattern _bind ACC " & " _bind OP _end { _and ACC OP }
+_register _rule 80 _pattern " - " _bind ACC _end { _mul ACC NEGONE }
+_register _rule 81 _pattern " ~ " _bind ACC _end { _xor ACC NEGONE }
+_register _rule 90 _pattern " ( " _bind ACC " ) " _end { ACC }
 
 /* --- Increment/Decrement --- */
 // calculators do not write back any more, so store explicitly; parens needed, an operand is one nud atom
-_rule 91 _pattern " ++ " _bindkey VAR _end { _store _get VAR ( _get VAR + 1 ) }
-_rule 91 _pattern " -- " _bindkey VAR _end { _store _get VAR ( _get VAR - 1 ) }
+_register _rule 91 _pattern " ++ " _bindkey VAR _end { _store _get VAR ( _get VAR + 1 ) }
+_register _rule 91 _pattern " -- " _bindkey VAR _end { _store _get VAR ( _get VAR - 1 ) }
 // _store not =: the assign rule's own pattern also binds the key VAR and would clobber ours
-_rule 91 _pattern _bindkey VAR " ++ " _end { _store TEMP _get VAR ; ++ _get VAR ; TEMP }
-_rule 91 _pattern _bindkey VAR " -- " _end { _store TEMP _get VAR ; -- _get VAR ; TEMP }
+_register _rule 91 _pattern _bindkey VAR " ++ " _end { _store TEMP _get VAR ; ++ _get VAR ; TEMP }
+_register _rule 91 _pattern _bindkey VAR " -- " _end { _store TEMP _get VAR ; -- _get VAR ; TEMP }
 
 /* --- Bool-Primitive --- */
 true = 1
@@ -98,7 +101,7 @@ WHILE_M = {
         ACC = run EVAL_M
    }
 }
-_rule 100 _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end WHILE_M
+_register _rule 100 _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end WHILE_M
 
 /* --- If - else --- */
 // nutzt _whilenot0 direkt: while laeuft ueber WHILE_M und teilt ACC/EVAL_M/WBODY_M global, verschachtelt bricht das
@@ -116,7 +119,7 @@ IF_ELSE_M = {
     }
     IFRES
 }
-_rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _opt " else " _bindmacro FALSE_M _end _end IF_ELSE_M
+_register _rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _opt " else " _bindmacro FALSE_M _end _end IF_ELSE_M
 
 /* --- _isneg helper (einziger _whileneg user)-- */ 
 ISNEG_M = {
@@ -127,17 +130,17 @@ ISNEG_M = {
     }
     RES
 }
-_rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
+_register _rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
 
-_rule 32 _pattern " not " _bind ACC _end { if ACC then { false } else { true } }
+_register _rule 32 _pattern " not " _bind ACC _end { if ACC then { false } else { true } }
 
 /* --- Vergleichs-Regeln --- */
-_rule 50 _pattern _bind ACC " == " _bind OP _end { not ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) } // kanonisieren
-_rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ACC ) }
-_rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ACC ) }
+_register _rule 50 _pattern _bind ACC " == " _bind OP _end { not ( ACC - OP ) }
+_register _rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) } // kanonisieren
+_register _rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP ) }
+_register _rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
+_register _rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ACC ) }
+_register _rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ACC ) }
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {     
@@ -157,20 +160,20 @@ OR_M = {
 }
 
 /* --- Logik-Regeln --- */
-_rule 31 _pattern _bind ACC " and " _binddefer OPD _end AND_M
-_rule 30 _pattern _bind ACC " or "  _binddefer OPD _end OR_M
+_register _rule 31 _pattern _bind ACC " and " _binddefer OPD _end AND_M
+_register _rule 30 _pattern _bind ACC " or "  _binddefer OPD _end OR_M
 
 /* --- Listen-Literal --- */
-_rule 90 _pattern " [ " _opt _collect _bind LIST _end _rep " , " _collect _bind LIST _end " ] " _end { LIST }
+_register _rule 90 _pattern " [ " _opt _collect _bind LIST _end _rep " , " _collect _bind LIST _end " ] " _end { LIST }
 
 /* --- Listen-Länge --- */
-_rule 85 _pattern " lengthof " _bind LSEQ _end { _len LSEQ }
+_register _rule 85 _pattern " lengthof " _bind LSEQ _end { _len LSEQ }
 
 /* --- Listen-Lesezugriff --- */
-_rule 92 _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end { _nth LSEQ LIST_INDEX } // Zugriff bindet fester als jeder Operator
+_register _rule 92 _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end { _nth LSEQ LIST_INDEX } // Zugriff bindet fester als jeder Operator
 
-/* --- Listen-Schreibzugriff `a ( i ) = v` --- TEMPORAERE FORM, siehe BACKLOG 14 */
-_rule 45 _pattern _bindkey LIST_VAR " ( " _bind LIST_INDEX " ) " " = " _bind LIST_VAL _end { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
+/* --- Listen-Schreibzugriff `a [ i ] = v` --- */
+_register _rule 45 _pattern _bindkey LIST_VAR " [ " _bind LIST_INDEX " ] " " = " _bind LIST_VAL _end { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
 
 /* --- Iteration `for … in … do` --- */
 FOR_M = {
@@ -185,7 +188,7 @@ FOR_M = {
     }
     ITSEQ       // deliberate result: for reduces to its own sequence
 }
-_rule 100 _pattern " for " _bindkey ITVAR " in " _bind ITSEQ " do " _bindmacro ITBODY _end FOR_M
+_register _rule 100 _pattern " for " _bindkey ITVAR " in " _bind ITSEQ " do " _bindmacro ITBODY _end FOR_M
 
 /* --- until expression --- */
 UNTIL_M = {
@@ -197,7 +200,7 @@ UNTIL_M = {
     }
     USEQ        // already deliberate: the loop above is not the last unit
 }
-_rule 80 _pattern _bind FROM " until " _bind TO _end UNTIL_M
+_register _rule 80 _pattern _bind FROM " until " _bind TO _end UNTIL_M
 
 /* --- `+` auf Sequenzen --- */
 // installed after for/until so their captured `+` stays the numeric one; core ops only, no shared-slot macros in the body
@@ -223,8 +226,20 @@ PLUS_M = {
     }
     PLRES
 }
-_rule 60 _pattern _bind PLA " + " _bind PLB _end PLUS_M
+_register _rule 60 _pattern _bind PLA " + " _bind PLB _end PLUS_M
 
+/* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
+UNLOAD_PROSCRIPT = {
+    UNI = 0
+    UNN = _len PROSCRIPT_RULES
+    _whilenot0 UNN {
+        _unrule _nth PROSCRIPT_RULES UNI
+        UNI = _add UNI 1
+        UNN = _sub UNN 1
+    }
+}
+
+REGRULE : rule@v45 led "+"
 STR : string = Hello, World!
 T_BINDING : value = 4
 T_CHAR : value = 7
@@ -236,9 +251,10 @@ T_NIL : value = 0
 T_PATTERN : value = 3
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#44 cap=v42
-VAL : macro#45 cap=v43
-VAR : key = PLUS_M
-WHILE_M : macro#26 cap=v25
+UNLOAD_PROSCRIPT : macro#47 cap=v45
+UNTIL_M : macro#45 cap=v43
+VAL : macro#47 cap=v45
+VAR : key = UNLOAD_PROSCRIPT
+WHILE_M : macro#27 cap=v26
 false : value = 0
 true : value = 1
