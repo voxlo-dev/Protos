@@ -1,0 +1,69 @@
+# Sprint — core-hygiene
+
+Date: 2026-10-07 · template: `~/.agents/skills/shape/templates/SPRINT_TEMPLATE.md`
+
+## Goal
+
+**Clear the ground before the namespace.** `T-030` (activation namespaces) is the next large
+semantic change, and it will move every slot binding in ProScript. This sprint takes everything
+that is sensible to settle *before* it and does not depend on it: the binding step that reads its
+own writes (`T-034`), output that only appears after the run (`T-033`), source comments that
+describe a system that no longer exists (`T-035`), and the sequence core that is hostile to code
+written directly against it (`T-015`, `T-020`, `T-019`) — plus the one parser-dispatch decision
+that stands alone (`T-023`).
+
+**Acceptance signal:** `B <+> A` prints `2 1` and ProScript's `TEMP` rescues are gone; a failing
+program shows what it printed before the error; no comment in `lib/`/`bin/` narrates history or
+runs past ~5 lines; `" a " + " b "` concatenates; and `T-020`/`T-023` each stand as an ADR.
+
+## Non-goals
+
+- **Activation namespaces and everything behind them** — `T-030`, `T-031`, `T-032`, `T-017`.
+  `T-034` fixes a single binding step reading its own writes; two activations sharing one set of
+  keys stays broken (nested `while`, `corpus/recursion` unchanged).
+- **Places as lvalues** (`T-014`). Which namespace a `_bindkey` key resolves in is `T-030`'s
+  answer; a place slot builds on it, so it waits.
+- **`_unpack`/`_unpackmacro`** (`T-006`) — a `_raw` quote from `T-036` would absorb it.
+- **Live macro bodies** (`T-004`/`T-005`, deliberately closed) and the **corpus rework** (`T-013`).
+- **The minimal kernel and layer models** (`T-036`–`T-039`, Draft). `T-023` is decided with
+  `T-039` in view — a number rule is exactly a nud without a fixed head — but nothing is built for it.
+
+## Behaviour context
+
+The rulebook is `docs/konzept.md`; the slice this sprint touches:
+
+- **§4.2 Post-order eval** — the invariant "every slot operand is evaluated before any slot is
+  written" holds for flowed values only; a bare key is dereferenced in the write phase. The
+  caveat paragraph and its authoring rule (a slot key must not be a bare operand of an expression
+  that binds it) **shall be replaced by the invariant itself** (`T-034`, ADR).
+- **§4.4 Bind coercion** — `_bind` derefs once at bind time, `_bindkey` binds raw. Unchanged in
+  meaning; `T-034` only moves *when* the deref happens relative to sibling stores.
+- **§2 Type system** — `char` is "a codepoint, narrowed to int"; `string` is `listof char`, and
+  `_nth` on a string yields an int. **May change** with `T-020` (char as its own value form) and
+  `T-015` (`_char` cast). Fixed regardless: an empty string stays distinguishable from an empty
+  list (ADR 0037), and `_setnth`/`_append` construct new sequences (value semantics, ADR 0078).
+- **§1.4 Core instructions** — `_append` takes an element; there is no sequence initialiser and
+  no `_char` cast. **Shall change** per `T-015`'s decisions.
+- **§3 / §3.1 Parsing** — nud rules are keyed by their head terminal. **May change** with
+  `T-023` (a unit-level dispatch role), or the rejection becomes a stated rule.
+- `_print` semantics are unchanged; `T-033` changes only *when* output reaches stdout.
+
+## Decisions
+
+- **0088** — End of input counts as a line end · [sprint-decisions.md](sprint-decisions.md#0088--end-of-input-counts-as-a-line-end)
+
+`T-015`, `T-020` and `T-023` are open `decision` tickets; `T-034` will record its ADR when built.
+
+---
+
+## Board
+
+### Tickets
+
+- [`T-033`](../../backlog/T-033-print-is-buffered.md) `_print` output is held back until the run ends — A plain run writes `_print` output only after the program finishes, so everything printed before an error is lost, a prompt before `_input` never appears, and a long loop shows nothing · open
+- [`T-034`](../../backlog/T-034-bind-reads-its-own-writes.md) A rule's slot binding reads its own writes — A bare identifier operand is dereferenced only when its slot is stored, after sibling slots are already written — so `B <+> A` into slots `A`/`B` yields `2 2` instead of `2 1`, and ProScript needs `TEMP` rescues to avoid it · open
+- [`T-035`](../../backlog/T-035-comment-sweep.md) Comments in `lib/` and `bin/` describe a system that no longer exists — Source comments assert removed mechanisms as fact, narrate history, and run to essay length — correct them, strip the history, and move the long explanations to `docs/` · open
+- [`T-015`](../../backlog/T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — The core cannot make an empty or computed sequence, `_append` takes only an element, and there is no `_char` cast — the sequence core works as specified and stays hostile to code written directly against it · open
+- [`T-020`](../../backlog/T-020-char-as-value-subtype.md) Is a character its own value, or just an int? — A character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number — revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float · open
+- [`T-019`](../../backlog/T-019-overloaded-plus.md) `+` overloads on the sort of its operands — `" a " + " b "` is a RunError — with `_typeof` available, `ADD_M` can dispatch on its operands' sort and concatenate strings and lists instead of failing · open
+- [`T-023`](../../backlog/T-023-headless-nud-rule.md) Can a rule have no head terminal? — A rule whose pattern begins with `_rep` or `_opt` has no head terminal, so the head-keyed nud table cannot hold it — "this rule matches the whole unit" is a different dispatch, not a missing case · open

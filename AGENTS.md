@@ -75,4 +75,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`unit-boundaries` — closed and merged into `main` (2026-08-22, merge `f1604af`); no sprint is active. The next one is opened with `open-sprint`, which moves this pointer. Frame, decisions and board: `artefacts/unit-boundaries/sprint.md`.
+`core-hygiene` — branch `core-hygiene`, opened 2026-10-07. Frame, decisions and board: `artefacts/core-hygiene/sprint.md`.
