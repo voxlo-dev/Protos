@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** A same-shape rule silently shadows the older one (ADR 0093) — a warning would catch accidental redefinitions, but the interpreter has no diagnostic channel at all; adding one is a new principle
+- **Summary:** A younger rule silently shadows every older rule of its shape or that it conflicts with (ADR 0093) — a warning would catch accidental redefinitions, but the interpreter has no diagnostic channel at all; adding one is a new principle
 - **Category:** decision
 - **Importance:** low
 - **Effort:** S

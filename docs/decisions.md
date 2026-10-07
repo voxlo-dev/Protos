@@ -9,7 +9,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
      reasoning is in the linked sprint file. -->
 
 - **0094** A rule needs a head terminal; a unit-owning rule role is deferred (T-023) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
-- **0093** Rules sharing a head form a group, chosen LL(1) where their patterns diverge; same shape shadows, ambiguity is a BuildError, a led group folds by its maximum precedence with a veto (T-041, supersedes 0062) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0093** Rules sharing a head form a group, chosen LL(1) where their patterns diverge; the younger shadows the same shape and every rule it conflicts with, a led group folds by its maximum precedence with a veto (T-041, supersedes 0062) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0092** The core spells empty sequences as preset keys (`EMPTY_STRING`/`EMPTY_LIST`) and casts with `_char`; concatenation is grammar, not a core op (T-015) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0091** A char is its own scalar value; kernel arithmetic accepts every scalar, float contagious, otherwise left-determined (T-020, revisits 0039) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0090** A bind step reads every operand before it writes any slot — bare-key operands included; the ACC/OP authoring rule is gone (T-034) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)

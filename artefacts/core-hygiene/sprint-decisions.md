@@ -113,17 +113,25 @@ Decided: rules with one head and role form a group. Same shape for the parser (t
 structure, slot mode and collect — not slot names or types) is a redefinition and the youngest
 shadows, as before; a different shape joins. The parser walks the active group in lockstep and
 chooses where the patterns diverge, with the gates `_opt` already has (terminal by the next token,
-end vs rest as a terminal- or slot-led `_opt`). Everything undecidable is a BuildError at install.
+end vs rest as a terminal- or slot-led `_opt`). Two rules that can never be told apart
+*conflict*, and the younger wins: it shadows every older rule it conflicts with, so the active
+group is always decidable and `_unrule` brings the shadowed rules back.
 A led group folds by its highest precedence; a chosen rule whose own precedence does not exceed
 the context is a ParseError (`x + a [ i ] = v`) — the one way to give the getter (92) and the
 setter (45) their own precedences without backtracking. Same precedence for a whole group was
 simpler but rules out the motivating case; folding by the maximum without the veto parses
 `x + (a [ i ] = v)` silently.
 
-Shadowing stays silent; a strict variant (same shape is an error, redefinition only through
-`_unrule`) breaks re-running a definition (`import` twice, a macro that runs twice). Whether
-shadowing should warn is a new principle — the interpreter has no diagnostic channel — and is
-`T-042`. Compound lvalues (`a [ i ] ++`, `m [ i ] [ j ] = v`) are not solved by this and stay
+Conflicts were first meant to be BuildErrors. `examples/brainfck.prs` showed what that forbids: a
+DSL taking over a head (its `_unit` `-` and `[` against ProScript's prefix minus and list literal)
+— and deferring the check to parse time would not help, since the BF text hits the ambiguity at
+once, or worse, the gate would silently read `- +` as a negation. A strict variant (every clash an
+error, takeover only through `_unrule`) costs every DSL a dependency on the host language's rule
+names; it stays available as a tool instead: ProScript collects its rules and `UNLOAD_PROSCRIPT`
+removes them, for a DSL that wants only its own syntax. Silent shadowing — of the same shape or on
+conflict — also keeps re-running a definition harmless (`import` twice). Whether a conflict-shadow
+should warn is a new principle — the interpreter has no diagnostic channel — and is `T-042`.
+Compound lvalues (`a [ i ] ++`, `m [ i ] [ j ] = v`) are not solved by this and stay
 `T-014`.
 
 ## 0094 — A rule needs a head terminal

@@ -32,8 +32,11 @@ lockstep and chooses where the patterns diverge — and builds removal on that s
 Two rules with the same head and role have the **same shape** when their patterns are equal for
 the parser: same terminals, same structure, each slot pair equal in `mode` and `collect`. Slot
 names (`dst`) and slot types (`typ`) do not count — neither steers parsing. The **active group**
-of a head is the youngest rule of each shape. A younger rule of the same shape *shadows* (today's
-redefinition semantics, ProScript's `PLUS_M` relies on it); a rule of a different shape *joins*.
+of a head is computed youngest first: a rule is active unless a younger active rule has its shape
+or **conflicts** with it (the two cannot be told apart, see below). So a younger rule *shadows*
+every older rule of its shape (today's redefinition semantics, ProScript's `PLUS_M` relies on it)
+and every older rule it conflicts with (a DSL taking over a head — `examples/brainfck.prs`
+replaces ProScript's prefix `-` and list literal `[`); a rule it can be told apart from *joins*.
 
 **Lockstep walk.** `apply_nud`/`apply_led` receive the active group. While every candidate's next
 pattern element has the same shape, the element is parsed once and its node is kept for every
@@ -51,11 +54,17 @@ Once one candidate remains the ordinary `walk` takes over. Bindings are built at
 the **chosen** rule's slots (positional), so `guard` and `coerce` judge the chosen rule's types:
 a `_bind` lead beside a `_bindkey` lead is fine.
 
-**Install-time checks** (`Build`): the new rule is checked against the group it would join, by the
-same divergence logic run statically. BuildError when two rules can never be told apart: two
-slot-led rests at one point, an `_opt`/`_rep` at a divergence point, a shared slot whose computed
-slot precedence or FOLLOW differs between candidates, or a nud group whose `_unit` marks differ.
-Nothing ambiguous reaches the parser.
+**Conflicts** are decided statically by the same divergence logic: two rules conflict when they
+can never be told apart — two slot-led rests at one point, an `_opt`/`_rep` at a divergence point,
+a shared slot whose computed slot precedence or FOLLOW differs, or a nud pair whose `_unit` marks
+differ. A conflict is not an error: the younger rule wins it (above). The active group is
+therefore always decidable, and nothing ambiguous reaches the parser. Whether a conflict-shadow
+should warn is `T-042`. The active group is computed when the grammar changes (install/remove),
+not on every lookup.
+
+**Clean takeover.** ProScript collects every rule it installs in `PROSCRIPT_RULES` and defines
+`UNLOAD_PROSCRIPT`, a macro that `_unrule`s each of them — a DSL that wants *only* its own syntax
+defines its actions under ProScript, unloads it, then installs its rules in core syntax.
 
 **Precedence: fold by the maximum, veto by the choice.** A led group folds when its highest
 precedence exceeds `min_prec`. After the choice, if the chosen rule's own precedence does not
@@ -78,7 +87,8 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
 
 - **§3 Parsing — rule groups.** Rules sharing head and role coexist when their shapes differ, and
   are chosen LL(1) where their patterns diverge, by the table above. Same shape = redefinition:
-  the youngest shadows. Every ambiguity is a BuildError at install. ADR 0062 is superseded.
+  the youngest shadows. A younger rule also shadows every older rule it cannot be told apart
+  from; `_unrule` of the younger one brings them back. ADR 0062 is superseded.
 - **§3 Parsing — precedence of a led group.** The group folds by its highest precedence; a chosen
   rule whose own precedence does not exceed the context's is a ParseError.
 - **§3 Parsing — head terminal.** Every rule has one: a nud rule begins with a terminal or a
@@ -99,11 +109,11 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
 - **`lib/types.ml`** — `rule.rv : gv`; `value` gains `Rule of rule`; `opcode` gains `Unrule`; any
   value tag the exhaustive matches need for it (no `_bind*` keyword).
 - **`lib/grammar.ml`** — `install` stamps `rv`; `same_shape : rule -> rule -> bool`;
-  `active : rule list -> rule list` (youngest per shape); `find_nud`/`find_led` return the active
-  group; `remove : grammar -> rule -> grammar option` (`None` = not installed). The PEG comment on
+  `conflicts : rule -> rule -> bool`; the active group (youngest first, dropping every rule a younger
+  active rule shares a shape or conflicts with), cached per head at install/remove;
+  `find_nud`/`find_led` return it; `remove : grammar -> rule -> grammar option` (`None` = not installed). The PEG comment on
   the per-head list goes.
-- **`lib/build.ml`** — `install_rule` returns the installed `rule`; the group conflict check
-  (static divergence walk over the active group plus the new rule); the T-023 error text.
+- **`lib/build.ml`** — `install_rule` returns the installed `rule`; the T-023 error text.
 - **`lib/parse.ml`** — `apply_nud`/`apply_led` take a group: the lockstep walk and the divergence
   gates (reusing `walk_opt`'s gate logic, not duplicating it); `led_loop`/`binds` fold by the
   group's maximum precedence; the veto after the choice; `nud`/`body_unit` read `is_unit` off the
@@ -111,7 +121,8 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
 - **`lib/eval.ml`** — `Rule`/`Ruleright` arms yield `Rule r`; the `Unrule` arm; `type_id` 8;
   `coerce`/`tag_ok` arms for the new value form.
 - **`lib/oracle.ml`** — dump/print of a rule value; `_unrule` op name.
-- **`examples/proscript.prs`** — the setter on `[`; `a ( i ) = v` removed; every use rewritten.
+- **`examples/proscript.prs`** — the setter on `[`; `a ( i ) = v` removed; every use rewritten;
+  every rule collected in `PROSCRIPT_RULES`, `UNLOAD_PROSCRIPT` removes them.
 - **Tests:** `test/test_protos.ml` (extend — no second file); `corpus/` cases.
 
 ## Strategy
@@ -119,11 +130,11 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
 - **Testing:** core · **e2e:** no
 - **Test scope:** `Grammar` — `same_shape` (dst/typ ignored, mode/collect/terminals not),
   `active`, `remove` (shadow revealed, overload alternative only, not installed → `None`);
-  `Build` — every BuildError row of the conflict check, the T-023 message; `Parse` — each row of
+  `Grammar.conflicts` — every conflict row; `Build` — the T-023 message; `Parse` — each row of
   the divergence table for nud and led, a shared prefix carrying a slot, the precedence veto,
   `_unit` on a group; `Eval` — `_rule` yields a rule, `_unrule` twice raises, `cap` keeps a removed
   rule, `_typeof` 8; `Oracle` — rule dump line.
-  Corpus: new cases for overloading (getter/setter, veto error), install conflicts, `_unrule`
+  Corpus: new cases for overloading (getter/setter, veto error), conflict-shadowing, `_unrule`
   (reveal, twice, cap), the headless-rule error; `corpus/list-set` moves to `a [ i ] = v`.
   **The result-register shift is checked by hand per case, never blessed blind** (`git status
   corpus/` after every bless). A new rule used inside a `for` body gets a nested test (memory:
@@ -134,12 +145,13 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
 
 ## Implement packages
 
-1. **Rule groups in the grammar** — shape equality, active groups, install-time conflict check,
+1. **Rule groups in the grammar** — shape equality, conflicts, active groups,
    `rv` stamp, T-023 law and message · ticket: `T-041`, `T-023` · files: `lib/types.ml`,
    `lib/grammar.ml`, `lib/build.ml`, `lib/parse.ml` (only `find_*` call sites, still taking the
    first of the group), `test/test_protos.ml`, `corpus/`
-   - [ ] a younger same-shape rule shadows (ProScript `PLUS_M` behaves as before); a different-shape rule joins the active group
-   - [ ] each BuildError row (two slot-led rests, `_opt`/`_rep` at divergence, shared slot with differing precedence/FOLLOW, mixed `_unit` marks) has a test with a message naming both rules' head
+   - [ ] a younger same-shape rule shadows (ProScript `PLUS_M` behaves as before); a different-shape rule it can be told apart from joins the active group
+   - [ ] each conflict row (two slot-led rests, `_opt`/`_rep` at divergence, shared slot with differing precedence/FOLLOW, mixed `_unit` marks) has a test: the younger rule is active, the older one is not
+   - [ ] `examples/brainfck.prs` runs unchanged (its `_unit` `-` and `[` shadow ProScript's)
    - [ ] a `_rep`/`_opt`-led rule raises the law's message (no ticket reference), covered by a corpus case
    - [ ] `dune build` clean, no wildcard catch-alls; existing suite and corpus unchanged
 2. **Lockstep parsing** — group walk, divergence gates, max-fold and veto · ticket: `T-041` ·
@@ -152,17 +164,18 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
    `lib/oracle.ml`, `lib/parse.ml`, `lib/grammar.ml`, `test/test_protos.ml`, `corpus/`
    - [ ] `R = _rule …` stores a rule; `_typeof R` is 8; the dump line reads `rule@v<n> <role> "<head>"`
    - [ ] `_unrule R` removes it: its syntax fails afterwards; a shadowed same-shape rule is active again; in a group only that alternative goes
-   - [ ] `_unrule` on a removed rule or a non-rule raises; a macro defined before the removal still parses with the rule
+   - [ ] `_unrule` on a removed rule or a non-rule raises; a macro defined before the removal still parses with the rule; removing a conflict-shadowing rule brings the shadowed ones back
    - [ ] every corpus diff from the result register reviewed by hand and listed in the report
-4. **ProScript setter** — `a [ i ] = v` replaces `a ( i ) = v` · ticket: `T-041` · files:
+4. **ProScript setter and unload** — `a [ i ] = v` replaces `a ( i ) = v`; `PROSCRIPT_RULES` / `UNLOAD_PROSCRIPT` · ticket: `T-041`, `T-040` · files:
    `examples/proscript.prs`, `corpus/`, `examples/*.prs`
    - [ ] no `( … ) =` setter left in `examples/` or `corpus/`; `corpus/list-set` shows `a [ i ] = v`
+   - [ ] a corpus case loads ProScript, defines actions as macros, runs `UNLOAD_PROSCRIPT`, installs its own rules in core syntax: ProScript syntax fails afterwards, the macros still run
    - [ ] `dune test` green
 
 ## Acceptance criteria
 
 - [ ] Two rules with one head and different shapes both parse, chosen by one token (`a [ i ]` / `a [ i ] = v`)
-- [ ] A same-shape rule still shadows; an undecidable pair is a BuildError at install, never a parse-time surprise
+- [ ] A same-shape rule still shadows, and so does a rule over every older one it cannot be told apart from — the active group is always decidable, never a parse-time surprise
 - [ ] A led group folds by its maximum precedence and vetoes a looser choice with a ParseError
 - [ ] `_unrule R` takes back the rule `R = _rule …` installed (sprint acceptance signal); shadowed rules reappear; `cap` keeps removed rules
 - [ ] A headless rule is rejected with a message that states the law and the two alternatives
