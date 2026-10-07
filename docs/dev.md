@@ -66,7 +66,9 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (198 cases) and the corpus gate (61 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (239 cases) and the corpus gate (71 cases).
+  With nothing rebuilt, dune replays nothing and prints nothing — a cached red test stays
+  invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
   ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
