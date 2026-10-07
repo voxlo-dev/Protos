@@ -1,6 +1,6 @@
 # Spec — rule groups: overloading by shared prefix, removable rules, the head-terminal law
 
-Date: 2026-10-07 · Status: approved · Tickets: `T-041`, `T-023`, `T-040`
+Date: 2026-10-07 · Status: done · Tickets: `T-041`, `T-023`, `T-040`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -73,8 +73,8 @@ exceed `min_prec`, the parse is a ParseError that names the operator and the enc
 happens silently. Slots after the divergence parse at their own rule's precedence.
 
 **Rule values.** `rule` gains `rv : gv`, the grammar version its install created — unique, so it
-is the rule's identity and its printable name. `value` gains `Rule of rule`. `_rule`/`_ruleright`
-yield it. `_unrule <expr>` (core op, arity 1) removes exactly that rule from `Grammar.current` as
+is the rule's identity and its printable name. `value` gains `RuleV of rule`. `_rule`/`_ruleright`
+yield it (`RuleV r`). `_unrule <expr>` (core op, arity 1) removes exactly that rule from `Grammar.current` as
 a new version; a shadowed rule of the same shape becomes active again, an overload loses only that
 alternative.
 
@@ -106,7 +106,7 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
 
 ## Components
 
-- **`lib/types.ml`** — `rule.rv : gv`; `value` gains `Rule of rule`; `opcode` gains `Unrule`; any
+- **`lib/types.ml`** — `rule.rv : gv`; `value` gains `RuleV of rule`; `opcode` gains `Unrule`; any
   value tag the exhaustive matches need for it (no `_bind*` keyword).
 - **`lib/grammar.ml`** — `install` stamps `rv`; `same_shape : rule -> rule -> bool`;
   `conflicts : rule -> rule -> bool`; the active group (youngest first, dropping every rule a younger
@@ -118,7 +118,7 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
   gates (reusing `walk_opt`'s gate logic, not duplicating it); `led_loop`/`binds` fold by the
   group's maximum precedence; the veto after the choice; `nud`/`body_unit` read `is_unit` off the
   group; `_unrule` in the core-op table.
-- **`lib/eval.ml`** — `Rule`/`Ruleright` arms yield `Rule r`; the `Unrule` arm; `type_id` 8;
+- **`lib/eval.ml`** — `Rule`/`Ruleright` arms yield `RuleV r`; the `Unrule` arm; `type_id` 8;
   `coerce`/`tag_ok` arms for the new value form.
 - **`lib/oracle.ml`** — dump/print of a rule value; `_unrule` op name.
 - **`examples/proscript.prs`** — the setter on `[`; `a ( i ) = v` removed; every use rewritten;
@@ -149,35 +149,35 @@ Against the sprint file's §3 / §3.1–§3.2 / §4.3 slice:
    `rv` stamp, T-023 law and message · ticket: `T-041`, `T-023` · files: `lib/types.ml`,
    `lib/grammar.ml`, `lib/build.ml`, `lib/parse.ml` (only `find_*` call sites, still taking the
    first of the group), `test/test_protos.ml`, `corpus/`
-   - [ ] a younger same-shape rule shadows (ProScript `PLUS_M` behaves as before); a different-shape rule it can be told apart from joins the active group
-   - [ ] each conflict row (two slot-led rests, `_opt`/`_rep` at divergence, shared slot with differing precedence/FOLLOW, mixed `_unit` marks) has a test: the younger rule is active, the older one is not
-   - [ ] `examples/brainfck.prs` runs unchanged (its `_unit` `-` and `[` shadow ProScript's)
-   - [ ] a `_rep`/`_opt`-led rule raises the law's message (no ticket reference), covered by a corpus case
-   - [ ] `dune build` clean, no wildcard catch-alls; existing suite and corpus unchanged
+   - [x] a younger same-shape rule shadows (ProScript `PLUS_M` behaves as before); a different-shape rule it can be told apart from joins the active group
+   - [x] each conflict row (two slot-led rests, `_opt`/`_rep` at divergence, shared slot with differing precedence/FOLLOW, mixed `_unit` marks) has a test: the younger rule is active, the older one is not
+   - [x] `examples/brainfck.prs` runs unchanged (its `_unit` `-` and `[` shadow ProScript's)
+   - [x] a `_rep`/`_opt`-led rule raises the law's message (no ticket reference), covered by a corpus case
+   - [x] `dune build` clean, no wildcard catch-alls; existing suite and corpus unchanged
 2. **Lockstep parsing** — group walk, divergence gates, max-fold and veto · ticket: `T-041` ·
    files: `lib/parse.ml`, `lib/grammar.ml`, `test/test_protos.ml`, `corpus/`
-   - [ ] a corpus case defines `a [ i ]` and `a [ i ] = v` side by side; both work, also inside a `for` body and across a newline before `=`
-   - [ ] every row of the divergence table has a parse test (nud and led)
-   - [ ] `x + a [ i ] = v` (setter 45 under `+` 60) is a ParseError naming the operator; `y = a [ i ] = v` parses
-   - [ ] all existing corpus cases pass unchanged
+   - [x] a corpus case defines `a [ i ]` and `a [ i ] = v` side by side; both work, also inside a `for` body and across a newline before `=`
+   - [x] every row of the divergence table has a parse test (nud and led)
+   - [x] `x + a [ i ] = v` (setter 45 under `+` 60) is a ParseError naming the operator; `y = a [ i ] = v` parses
+   - [x] all existing corpus cases pass unchanged
 3. **Rule values and `_unrule`** · ticket: `T-040` · files: `lib/types.ml`, `lib/eval.ml`,
    `lib/oracle.ml`, `lib/parse.ml`, `lib/grammar.ml`, `test/test_protos.ml`, `corpus/`
-   - [ ] `R = _rule …` stores a rule; `_typeof R` is 8; the dump line reads `rule@v<n> <role> "<head>"`
-   - [ ] `_unrule R` removes it: its syntax fails afterwards; a shadowed same-shape rule is active again; in a group only that alternative goes
-   - [ ] `_unrule` on a removed rule or a non-rule raises; a macro defined before the removal still parses with the rule; removing a conflict-shadowing rule brings the shadowed ones back
-   - [ ] every corpus diff from the result register reviewed by hand and listed in the report
+   - [x] `R = _rule …` stores a rule; `_typeof R` is 8; the dump line reads `rule@v<n> <role> "<head>"`
+   - [x] `_unrule R` removes it: its syntax fails afterwards; a shadowed same-shape rule is active again; in a group only that alternative goes
+   - [x] `_unrule` on a removed rule or a non-rule raises; a macro defined before the removal still parses with the rule; removing a conflict-shadowing rule brings the shadowed ones back
+   - [x] every corpus diff from the result register reviewed by hand and listed in the report
 4. **ProScript setter and unload** — `a [ i ] = v` replaces `a ( i ) = v`; `PROSCRIPT_RULES` / `UNLOAD_PROSCRIPT` · ticket: `T-041`, `T-040` · files:
    `examples/proscript.prs`, `corpus/`, `examples/*.prs`
-   - [ ] no `( … ) =` setter left in `examples/` or `corpus/`; `corpus/list-set` shows `a [ i ] = v`
-   - [ ] a corpus case loads ProScript, defines actions as macros, runs `UNLOAD_PROSCRIPT`, installs its own rules in core syntax: ProScript syntax fails afterwards, the macros still run
-   - [ ] `dune test` green
+   - [x] no `( … ) =` setter left in `examples/` or `corpus/`; `corpus/list-set` shows `a [ i ] = v`
+   - [x] a corpus case loads ProScript, defines actions as macros, runs `UNLOAD_PROSCRIPT`, installs its own rules in core syntax: ProScript syntax fails afterwards, the macros still run
+   - [x] `dune test` green
 
 ## Acceptance criteria
 
-- [ ] Two rules with one head and different shapes both parse, chosen by one token (`a [ i ]` / `a [ i ] = v`)
-- [ ] A same-shape rule still shadows, and so does a rule over every older one it cannot be told apart from — the active group is always decidable, never a parse-time surprise
-- [ ] A led group folds by its maximum precedence and vetoes a looser choice with a ParseError
-- [ ] `_unrule R` takes back the rule `R = _rule …` installed (sprint acceptance signal); shadowed rules reappear; `cap` keeps removed rules
-- [ ] A headless rule is rejected with a message that states the law and the two alternatives
-- [ ] `T-041`/`T-023` each stand as an ADR (0093 supersedes 0062; 0094)
-- [ ] `dune test` green
+- [x] Two rules with one head and different shapes both parse, chosen by one token (`a [ i ]` / `a [ i ] = v`)
+- [x] A same-shape rule still shadows, and so does a rule over every older one it cannot be told apart from — the active group is always decidable, never a parse-time surprise
+- [x] A led group folds by its maximum precedence and vetoes a looser choice with a ParseError
+- [x] `_unrule R` takes back the rule `R = _rule …` installed (sprint acceptance signal); shadowed rules reappear; `cap` keeps removed rules
+- [x] A headless rule is rejected with a message that states the law and the two alternatives
+- [x] `T-041`/`T-023` each stand as an ADR (0093 supersedes 0062; 0094)
+- [x] `dune test` green
