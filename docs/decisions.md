@@ -2,12 +2,14 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0091`**
+**Next decision: `0093`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0092** The core spells empty sequences as preset keys (`EMPTY_STRING`/`EMPTY_LIST`) and casts with `_char`; concatenation is grammar, not a core op (T-015) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0091** A char is its own scalar value; kernel arithmetic accepts every scalar, float contagious, otherwise left-determined (T-020, revisits 0039) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0090** A bind step reads every operand before it writes any slot — bare-key operands included; the ACC/OP authoring rule is gone (T-034) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0089** A grammar rule is a value: `_rule` yields it, `_unrule` removes exactly it; `_del` stays a dict operation (T-040) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0088** End of input counts as a line end: an `EOL` terminal and an `EOL`-closed quote match there without consuming (refines 0081/0084) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)

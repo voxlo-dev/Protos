@@ -59,8 +59,10 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 - **0088** — End of input counts as a line end · [sprint-decisions.md](sprint-decisions.md#0088--end-of-input-counts-as-a-line-end)
 - **0089** — A grammar rule is a value; `_unrule` removes it, `_del` stays a dict operation · [sprint-decisions.md](sprint-decisions.md#0089--a-grammar-rule-is-a-value-_unrule-removes-it-_del-stays-a-dict-operation)
 - **0090** — A bind step reads every operand before it writes any slot · [sprint-decisions.md](sprint-decisions.md#0090--a-bind-step-reads-every-operand-before-it-writes-any-slot)
+- **0091** — A char is its own scalar value; kernel arithmetic is permissive · [sprint-decisions.md](sprint-decisions.md#0091--a-char-is-its-own-scalar-value-kernel-arithmetic-is-permissive-float-contagious-otherwise-left-determined)
+- **0092** — Empty sequences as preset keys, `_char`; concatenation is grammar · [sprint-decisions.md](sprint-decisions.md#0092--the-core-spells-empty-sequences-as-preset-keys-and-casts-with-_char-concatenation-is-grammar)
 
-`T-015`, `T-020` and `T-023` are open `decision` tickets;
+`T-023` is an open `decision` ticket; `T-015`/`T-020` are settled (0091/0092).
 
 ---
 
@@ -71,8 +73,8 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 - [`T-033`](../../backlog/T-033-print-is-buffered.md) `_print` output is held back until the run ends — A plain run writes `_print` output only after the program finishes, so everything printed before an error is lost, a prompt before `_input` never appears, and a long loop shows nothing · to test
 - [`T-034`](../../backlog/T-034-bind-reads-its-own-writes.md) A rule's slot binding reads its own writes — A bare identifier operand is dereferenced only when its slot is stored, after sibling slots are already written — so `B <+> A` into slots `A`/`B` yields `2 2` instead of `2 1`, and ProScript needs `TEMP` rescues to avoid it · to test
 - [`T-035`](../../backlog/T-035-comment-sweep.md) Comments in `lib/` and `bin/` describe a system that no longer exists — Source comments assert removed mechanisms as fact, narrate history, and run to essay length — correct them, strip the history, and move the long explanations to `docs/` · open
-- [`T-015`](../../backlog/T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — The core cannot make an empty or computed sequence, `_append` takes only an element, and there is no `_char` cast — the sequence core works as specified and stays hostile to code written directly against it · open
-- [`T-020`](../../backlog/T-020-char-as-value-subtype.md) Is a character its own value, or just an int? — A character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number — revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float · open
-- [`T-019`](../../backlog/T-019-overloaded-plus.md) `+` overloads on the sort of its operands — `" a " + " b "` is a RunError — with `_typeof` available, `ADD_M` can dispatch on its operands' sort and concatenate strings and lists instead of failing · open
+- [`T-015`](../../backlog/T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — The core cannot make an empty or computed sequence, `_append` takes only an element, and there is no `_char` cast — the sequence core works as specified and stays hostile to code written directly against it · [spec](spec_char-and-sequences.md) · active
+- [`T-020`](../../backlog/T-020-char-as-value-subtype.md) Is a character its own value, or just an int? — A character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number — revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float · [spec](spec_char-and-sequences.md) · active
+- [`T-019`](../../backlog/T-019-overloaded-plus.md) `+` overloads on the sort of its operands — `" a " + " b "` is a RunError — with `_typeof` available, `ADD_M` can dispatch on its operands' sort and concatenate strings and lists instead of failing · [spec](spec_char-and-sequences.md) · active
 - [`T-023`](../../backlog/T-023-headless-nud-rule.md) Can a rule have no head terminal? — A rule whose pattern begins with `_rep` or `_opt` has no head terminal, so the head-keyed nud table cannot hold it — "this rule matches the whole unit" is a different dispatch, not a missing case · open
 - [`T-040`](../../backlog/T-040-removable-rules.md) Grammar rules cannot be removed — Once installed, a rule holds for the rest of the run — `_rule` should yield the rule as a value, and `_unrule` should remove exactly that rule again · open

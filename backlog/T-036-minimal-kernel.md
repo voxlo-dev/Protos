@@ -60,7 +60,7 @@ Common to both, and part of this decision:
   | Corpus runner | a minimal OCaml gate | the runner | `_keys`, directory listing, a fresh-state run |
   | Dumps | `--parse-dump` (nodes are not values) | value formatting | `_keys`, `_typeof` |
   | REPL | — | all of it | `_try` |
-  | `_print` | write text to stdout | value → text | `_str` |
+  | `_print` | write text to stdout | value → text, dispatching on `_typeof` (a char answers 7, ADR 0091) | `_str` |
   | CLI | take a file and arguments | `--trace` & co. as tools | `ARGS` default |
   | Depth limit | the check | the value, as a dict default like `EOL` | — |
   | Import | `_read` | search paths, modules | — |

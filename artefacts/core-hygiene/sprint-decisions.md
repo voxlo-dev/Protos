@@ -59,3 +59,43 @@ which is activation sharing, not this step, so the deref stays after all evaluat
 
 Corpus shift: only `TEMP` residue in five `out.dict` dumps and the prelude text in
 `word-selfload`; no `out.trace` moved. Two activations sharing one set of keys stays as it was.
+
+## 0091 — A char is its own scalar value; kernel arithmetic is permissive, float contagious, otherwise left-determined
+
+- **Ticket:** `T-020` — revisits ADR 0039
+
+ADR 0039 gave `char` a name but not a type: a char was an int, so a lone char printed as `72` and
+`_typeof` could not answer its reserved id 7. Keeping that and adding a display hook later
+(`T-036`'s `_str`) was weighed and rejected: the hook would receive a bare `72` with the "this was
+a char" information already gone. Representation is the kernel's job even in the minimal-kernel
+direction (`T-036`: mechanism down, policy up); syntax (a char literal) and meaning (what `+`
+does) stay grammar. Dropping `TChar` entirely fails ADR 0037 — an empty string must stay
+distinguishable from an empty list.
+
+Decided: `num` gains `Chr` beside `Int`/`Flt`; `coerce TChar` converts an in-range int to a char,
+so programs that write codepoints keep working. Kernel arithmetic accepts every scalar; what `+`
+means and whether it is allowed is the language's call. Result form: float is contagious,
+otherwise the left operand decides (`c + 1` is a char, `sum + c` an int — the accumulator's form
+stays stable). Purely left-determined was the first preference but truncates `2 - 2.5` to `0`,
+which breaks ProScript's `_sub`-based comparisons; "char always decays to int" forces a `_char`
+re-wrap on every char computation. `T-039` is neutral here: it moves where a literal is
+recognised, not what arithmetic does with it.
+
+## 0092 — The core spells empty sequences as preset keys and casts with `_char`; concatenation is grammar
+
+- **Ticket:** `T-015` (with `T-019` consuming it)
+
+The core had no spelling for an empty sequence, no char cast, and `_append` takes one element.
+For the empty sequence, `_empty <bindkw>` (the sort vocabulary of ADR 0065) was weighed against
+preset keys; preset keys need no new instruction and cover the two sorts a hand-written program
+starts from — `EMPTY_STRING`, `EMPTY_LIST`, ordinary overwritable values like `EOL`. Rarer empty
+sorts still come from `_collect`.
+
+`_char` joins `_int`/`_float` as a cast (int, float, char, or a one-char string → char).
+
+No concatenation instruction: overloading `_append` on a sequence operand cannot work, since a
+`listof nil` accepts any value as an element; and a native `_concat` would not beat a loop
+asymptotically — the persistent map inserts each element at O(log n) either way. Only a
+different representation (rope, RRB vector) gives sub-linear concat, which is a separate
+question. So concatenation is written in ProScript as a loop over `_append`, which preserves the
+left operand's element tag by construction.
