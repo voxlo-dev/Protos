@@ -9,7 +9,7 @@ EOL : string =
 FOR_M : macro#43 cap=v41
 IF_ELSE_M : macro#27 cap=v26
 ISNEG_M : macro#28 cap=v27
-LCMT : string = installed after for/until so their captured `+` stays the numeric one; scalars fall through to _add
+LCMT : string = installed after for/until so their captured `+` stays the numeric one; core ops only, no shared-slot macros in the body
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL

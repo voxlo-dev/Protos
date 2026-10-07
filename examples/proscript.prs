@@ -183,7 +183,7 @@ UNTIL_M = {
 _rule 80 _pattern _bind FROM " until " _bind TO _end UNTIL_M
 
 /* --- `+` auf Sequenzen --- */
-// installed after for/until so their captured `+` stays the numeric one; scalars fall through to _add
+// installed after for/until so their captured `+` stays the numeric one; core ops only, no shared-slot macros in the body
 PLUS_M = {
     PLBOTH = _mul _div _typeof PLA 16 _div _typeof PLB 16
     PLSCAL = 1
@@ -192,7 +192,13 @@ PLUS_M = {
         PLBOTH = 0
         PLSCAL = 0
         PLRES = PLA
-        for PLX in PLB do { PLRES = _append PLRES PLX }
+        PLI = 0
+        PLN = _len PLB
+        _whilenot0 PLN {
+            PLRES = _append PLRES _nth PLB PLI
+            PLI = _add PLI 1
+            PLN = _sub PLN 1
+        }
     }
     _whilenot0 PLSCAL {
         PLSCAL = 0

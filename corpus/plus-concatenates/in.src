@@ -9,3 +9,13 @@ print 2 + 3
 print 1.5 + 1
 e = EMPTY_STRING + EMPTY_STRING
 print _typeof e
+s = " "
+for w in [ " ab " , " cd " , " ef " ] do _macro
+    s = s + w
+_end
+print s
+t = 0
+for v in [ 1 , 2 , 3 ] do _macro
+    t = t + v
+_end
+print t
