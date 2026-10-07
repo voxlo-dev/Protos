@@ -99,3 +99,44 @@ asymptotically — the persistent map inserts each element at O(log n) either wa
 different representation (rope, RRB vector) gives sub-linear concat, which is a separate
 question. So concatenation is written in ProScript as a loop over `_append`, which preserves the
 left operand's element tag by construction.
+
+## 0093 — Rules sharing a head form a group, chosen LL(1) where their patterns diverge
+
+- **Ticket:** `T-041` (with `T-040` building on it) — supersedes 0062
+
+ADR 0062 recorded that one led rule per token is reachable: a second rule on `[` deletes the getter,
+so ProScript writes lists with `a ( i ) = v`. ADR 0067 then dropped the only remedy on the table,
+PEG ordered choice, because backtracking costs the LL(1) property. Overloading itself was never
+weighed — only backtracking.
+
+Decided: rules with one head and role form a group. Same shape for the parser (terminals,
+structure, slot mode and collect — not slot names or types) is a redefinition and the youngest
+shadows, as before; a different shape joins. The parser walks the active group in lockstep and
+chooses where the patterns diverge, with the gates `_opt` already has (terminal by the next token,
+end vs rest as a terminal- or slot-led `_opt`). Everything undecidable is a BuildError at install.
+A led group folds by its highest precedence; a chosen rule whose own precedence does not exceed
+the context is a ParseError (`x + a [ i ] = v`) — the one way to give the getter (92) and the
+setter (45) their own precedences without backtracking. Same precedence for a whole group was
+simpler but rules out the motivating case; folding by the maximum without the veto parses
+`x + (a [ i ] = v)` silently.
+
+Shadowing stays silent; a strict variant (same shape is an error, redefinition only through
+`_unrule`) breaks re-running a definition (`import` twice, a macro that runs twice). Whether
+shadowing should warn is a new principle — the interpreter has no diagnostic channel — and is
+`T-042`. Compound lvalues (`a [ i ] ++`, `m [ i ] [ j ] = v`) are not solved by this and stay
+`T-014`.
+
+## 0094 — A rule needs a head terminal
+
+- **Ticket:** `T-023`
+
+A `_rep`/`_opt`-led pattern has nothing to key the nud table on. The alternative was a third rule
+role that owns a whole unit, tried before the Pratt loop. It has no consumer: `examples/brainfck.prs`
+gives each token its own `_unit` rule, and a construct that needs the whole line as one list can
+put a head terminal before a `_bindbody`. The role would also need its own arbitration, an answer
+to how a program leaves it (every later line belongs to it, `_unrule` included), and a relation to
+body level and `cap`. `T-039`'s number rule is no case for it either — that is a nud at an
+expression position found by token class, not a unit owner.
+
+Decided: every rule has a head terminal, stated as law in konzept §3; the BuildError names both
+ways out. The unit role stays a Draft (`T-043`) until a program needs it.

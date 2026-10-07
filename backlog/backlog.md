@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-042`**
+**Next ticket: `T-044`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -16,6 +16,7 @@ elsewhere" section.
 - [`T-037`](T-037-four-layer-model.md) Four-layer model — Implement the minimal kernel with four layers — an OCaml kernel of `_store`/`_exec`/`_raw`, a native primitive library bound in the dict (literal builders included), the `core.prs` bootstrap, and programs; layers 1–3 ship, layer 4 is user code · feature · low · L · depends on `T-036`
 - [`T-038`](T-038-three-layer-model.md) Three-layer model — Implement the minimal kernel with three layers — `_macro` stays syntax beside `_store`/`_exec`/`_raw`, the kernel carries a closed list of δ-rules as dict defaults, and everything else moves into `core.prs`; layers 1–2 ship, layer 3 is user code · feature · low · L · depends on `T-036`
 - [`T-039`](T-039-numbers-as-grammar.md) Numbers as grammar — The tokenizer still decides what a number is; it could emit only words, with a nud rule in `core.prs` recognising numbers — then even the number grammar is written in Protos · decision · low · M · depends on `T-036`
+- [`T-043`](T-043-unit-rule-role.md) A rule role that owns a whole unit — A third role beside nud/led, tried at the start of every unit, so a headless pattern can receive a whole line as one list — deferred by ADR 0094 until a program needs it · feature · low · M
 
 ## Backlog
 
@@ -27,3 +28,4 @@ elsewhere" section.
 - [`T-030`](T-030-activation-namespace.md) A rule activation has no namespace of its own — A rule's slots bind under their NT names in the one global dict, so every inner activation clobbers the outer one — nested `while` is broken today, and so are recursive macros · decision · high · M
 - [`T-031`](T-031-block-as-scope.md) Is a block a scope? — Does Protos have visible scope syntax — is `{ … }` a namespace boundary, is there a declaration, or does locality stay invisible and tied to the activation alone? · decision · medium · M · depends on `T-030`
 - [`T-032`](T-032-functions.md) Functions: parameters and locality — The last missing ProScript feature — the return half stands since ADR 0073; parameters and locality are missing, and both fall out of the scope decision · feature · high · L · depends on `T-030`
+- [`T-042`](T-042-shadowing-warning.md) Should shadowing a rule warn? — A same-shape rule silently shadows the older one (ADR 0093); a warning needs a diagnostic channel the interpreter does not have · decision · low · S
