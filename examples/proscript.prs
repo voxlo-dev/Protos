@@ -1,5 +1,8 @@
 _store PROSCRIPT_RULES EMPTY_LIST
-_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind REGRULE _end _macro _store PROSCRIPT_RULES _append PROSCRIPT_RULES REGRULE _end
+_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind REGRULE _end _macro
+    _store PROSCRIPT_RULES _append PROSCRIPT_RULES REGRULE
+    REGRULE
+_end
 _register _rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
 _register _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
 // ^^^ Kommentar-Regeln; _unit heisst: darf hinter einem fertigen Statement stehen.
@@ -44,6 +47,7 @@ T_BINDING = 4
 T_INT     = 5
 T_FLOAT   = 6
 T_CHAR    = 7
+T_RULE    = 8
 T_SEQ     = 16
 T_STRING  = 23
 
@@ -112,7 +116,8 @@ ISNEG_M = {
     }
     RES
 }
-_register _rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
+// intern: nur fuer die Vergleiche, danach wieder entfernt
+ISNEG_R = _rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
 
 _register _rule 32 _pattern " not " _bind ACC _end { if ACC then { false } else { true } }
 
@@ -123,6 +128,7 @@ _register _rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP )
 _register _rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
 _register _rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ACC ) }
 _register _rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ACC ) }
+_unrule ISNEG_R
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {     

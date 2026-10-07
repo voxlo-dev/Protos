@@ -1,24 +1,25 @@
-AND_M : macro#38 cap=v36
-BLOCK_M : macro#47 cap=v45
+AND_M : macro#38 cap=v37
+BLOCK_M : macro#47 cap=v46
 CMT : string = --- Entladen: nimmt jede ProScript-Regel zurueck ---
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-FOR_M : macro#44 cap=v42
+FOR_M : macro#44 cap=v43
 IF_ELSE_M : macro#28 cap=v27
 ISNEG_M : macro#29 cap=v28
+ISNEG_R : rule@v29 nud "_isneg"
 LCMT : string = installed after for/until so their captured `+` stays the numeric one; core ops only, no shared-slot macros in the body
 M : value = 0
 N : value = -1
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#39 cap=v36
-PLUS_M : macro#46 cap=v44
-PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v4 nud """ rule@v5 nud "'" rule@v6 nud "{" rule@v7 led ";" rule@v8 nud "run" rule@v9 nud "print" rule@v10 led "=" rule@v11 nud "import" rule@v12 led "+" rule@v13 led "-" rule@v14 led "*" rule@v15 led "/" rule@v16 led "%" rule@v17 led "|" rule@v18 led "^" rule@v19 led "&" rule@v20 nud "-" rule@v21 nud "~" rule@v22 nud "(" rule@v23 nud "++" rule@v24 nud "--" rule@v25 led "++" rule@v26 led "--" rule@v27 nud "while" rule@v28 nud "if" rule@v29 nud "_isneg" rule@v30 nud "not" rule@v31 led "==" rule@v32 led "!=" rule@v33 led "<" rule@v34 led ">=" rule@v35 led "<=" rule@v36 led ">" rule@v37 led "and" rule@v38 led "or" rule@v39 nud "[" rule@v40 nud "lengthof" rule@v41 led "[" rule@v42 led "[" rule@v43 nud "for" rule@v44 led "until" rule@v45 led "+" ]
-REGRULE : rule@v45 led "+"
-STEP : macro#49 cap=v45
+OR_M : macro#39 cap=v37
+PLUS_M : macro#46 cap=v45
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v4 nud """ rule@v5 nud "'" rule@v6 nud "{" rule@v7 led ";" rule@v8 nud "run" rule@v9 nud "print" rule@v10 led "=" rule@v11 nud "import" rule@v12 led "+" rule@v13 led "-" rule@v14 led "*" rule@v15 led "/" rule@v16 led "%" rule@v17 led "|" rule@v18 led "^" rule@v19 led "&" rule@v20 nud "-" rule@v21 nud "~" rule@v22 nud "(" rule@v23 nud "++" rule@v24 nud "--" rule@v25 led "++" rule@v26 led "--" rule@v27 nud "while" rule@v28 nud "if" rule@v30 nud "not" rule@v31 led "==" rule@v32 led "!=" rule@v33 led "<" rule@v34 led ">=" rule@v35 led "<=" rule@v36 led ">" rule@v38 led "and" rule@v39 led "or" rule@v40 nud "[" rule@v41 nud "lengthof" rule@v42 led "[" rule@v43 led "[" rule@v44 nud "for" rule@v45 led "until" rule@v46 led "+" ]
+REGRULE : rule@v46 led "+"
+STEP : macro#49 cap=v46
 STR : string = +
 SUM : value = 6
 T_BINDING : value = 4
@@ -29,11 +30,12 @@ T_KEY : value = 1
 T_MACRO : value = 2
 T_NIL : value = 0
 T_PATTERN : value = 3
+T_RULE : value = 8
 T_SEQ : value = 16
 T_STRING : value = 23
-UNLOAD_PROSCRIPT : macro#47 cap=v45
-UNTIL_M : macro#45 cap=v43
-VAL : macro#49 cap=v45
+UNLOAD_PROSCRIPT : macro#47 cap=v46
+UNTIL_M : macro#45 cap=v44
+VAL : macro#49 cap=v46
 VAR : key = STEP
 WHILE_M : macro#27 cap=v26
 false : value = 0
