@@ -121,6 +121,10 @@ let in_range s i =
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
 
+let char_of_code i =
+  if Uchar.is_valid i then Val (Chr i)
+  else raise (RunError (Printf.sprintf "_char: %d is outside the Unicode scalar range" i))
+
 let to_float = function Int i | Chr i -> float_of_int i | Flt f -> f
 
 (* Text to number for `_int`/`_float`: the lexer's own number grammar, plus one optional sign —
@@ -613,8 +617,10 @@ and eval_core op args =
           match cast, value_of n with
           | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
           | ToFloat, (Val (Flt _) as v) -> v
+          | ToFloat, Val (Chr c) -> Val (Flt (float_of_int c))
           | ToInt, (Val (Int _) as v) -> v
           | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
+          | ToInt, Val (Chr c) -> Val (Int c)
           | ToInt, VSeq (TChar, sq) -> (
               match num_of_text (string_of_seq sq) with
               | Some (Int i) -> Val (Int i)
@@ -624,8 +630,16 @@ and eval_core op args =
               match num_of_text (string_of_seq sq) with
               | Some n -> Val (Flt (to_float n))
               | None -> raise (RunError (Printf.sprintf "_float: %S is not a number" (string_of_seq sq))))
+          | ToChar, (Val (Chr _) as v) -> v
+          | ToChar, Val (Int i) -> char_of_code i
+          | ToChar, Val (Flt f) -> char_of_code (int_of_float (Float.trunc f))
+          | ToChar, VSeq (TChar, { len = 1; elems }) -> IntMap.find 0 elems
+          | ToChar, (VSeq _ as v) ->
+              raise (RunError (Printf.sprintf "_char: expected a one-character string, got %s of length %d"
+                                 (sort_name v) (match v with VSeq (_, sq) -> sq.len | _ -> 0)))
+          | ToChar, v -> raise (RunError (Printf.sprintf "_char: cannot convert %s" (sort_name v)))
           | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
-      | _ -> raise (RunError "_float/_int takes one operand"))
+      | _ -> raise (RunError "_float/_int/_char takes one operand"))
 
 (* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
    Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can
@@ -781,7 +795,10 @@ let preload_defaults () =
      no code in the pattern path, and no reserved name: the head is the newline CHARACTER, and
      [Lex.tokenize] splits chunks on whitespace, so no chunk can ever spell it. Overridable like
      [NIL]; installed rules keep the [PTerm] they were built with. *)
-  store "EOL" (seq_of_string "\n")
+  store "EOL" (seq_of_string "\n");
+  (* The two empty sequences, which hand-written core has no other way to spell. *)
+  store "EMPTY_STRING" (VSeq (TChar, empty_seq));
+  store "EMPTY_LIST" (VSeq (TNil, empty_seq))
 
 let reset () =
   Build.reset ();

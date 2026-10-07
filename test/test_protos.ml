@@ -338,7 +338,7 @@ let op_str = function
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
-  | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
+  | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
@@ -1534,6 +1534,35 @@ let t_char_oracle () =
   Alcotest.(check string) "list of chars shows chars" "seq(nil) = [ H i ]"
     (Oracle.value_str (seq_of_list TNil [ Val (Chr 72); Val (Chr 105) ]))
 
+let t_char_cast () =
+  fresh ();
+  Eval.store "S1" (seq_of_string "!");
+  Eval.store "S2" (seq_of_string "ab");
+  Eval.store "S0" (seq_of_string "");
+  Eval.store "C" (Val (Chr 33));
+  let ch src = chr_s (eb src) in
+  Alcotest.(check string) "int" "chr:33" (ch "_char 33");
+  Alcotest.(check string) "float truncates" "chr:33" (ch "_char 33.9");
+  Alcotest.(check string) "char" "chr:33" (ch "_char C");
+  Alcotest.(check string) "one-char string" "chr:33" (ch "_char S1");
+  Alcotest.(check string) "last scalar" "chr:1114111" (ch "_char 1114111");
+  List.iter (fun src -> expect_run (fun () -> eb src))
+    [ "_char S2"; "_char S0"; "_char 55296"; "_char 1114112"; "_char _sub 0 1"; "_char NIL" ];
+  Alcotest.(check string) "_int of a char" "int:33" (ch "_int C");
+  Alcotest.(check string) "_float of a char" "flt:33" (ch "_float C");
+  Alcotest.(check string) "round trip" "int:33" (ch "_int _char 33")
+
+let t_empty_preset_keys () =
+  fresh ();
+  Eval.preload_defaults ();
+  (match memv "EMPTY_STRING" with
+   | VSeq (TChar, s) -> Alcotest.(check int) "EMPTY_STRING is an empty char sequence" 0 s.len
+   | _ -> Alcotest.fail "EMPTY_STRING is not a char sequence");
+  (match memv "EMPTY_LIST" with
+   | VSeq (TNil, s) -> Alcotest.(check int) "EMPTY_LIST is an empty nil-tagged sequence" 0 s.len
+   | _ -> Alcotest.fail "EMPTY_LIST is not a nil-tagged sequence");
+  Alcotest.(check bool) "they differ" true (memv "EMPTY_STRING" <> memv "EMPTY_LIST")
+
 let t_sort_naming_error () =
   fresh ();
   Eval.store "S" (seq_of_string "ab");
@@ -2607,6 +2636,8 @@ let eval_suite =
   ; Alcotest.test_case "char nth/typeof/dump" `Quick t_char_nth_typeof
   ; Alcotest.test_case "char as index" `Quick t_char_index
   ; Alcotest.test_case "char oracle" `Quick t_char_oracle
+  ; Alcotest.test_case "_char cast and _int/_float on chars" `Quick t_char_cast
+  ; Alcotest.test_case "EMPTY_STRING / EMPTY_LIST preset keys" `Quick t_empty_preset_keys
   ; Alcotest.test_case "arithmetic names both sorts" `Quick t_sort_naming_error
   ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
   ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero

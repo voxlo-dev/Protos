@@ -20,7 +20,7 @@ type num = Int of int | Flt of float | Chr of int
 (* Explicit numeric coercion in operand position (ADR 0042), replacing the `f` opcode variants:
    arithmetic has no type dimension any more, the operand carries it. [ToInt] truncates toward
    zero (C/OCaml convention). *)
-type numcast = ToFloat | ToInt
+type numcast = ToFloat | ToInt | ToChar
 type gv = int                          (* grammar version number *)
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
 

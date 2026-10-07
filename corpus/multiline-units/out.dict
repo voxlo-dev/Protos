@@ -7,6 +7,8 @@ C : value = 7
 CMT : string = auch hier kein Trenner noetig
 D : value = 9
 E : value = 42
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 FALSE_M : macro#46 cap=v42

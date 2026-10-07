@@ -2,6 +2,8 @@ ACC : value = 0
 AND_M : macro#36 cap=v34
 BLOCK_M : macro#57 cap=v40
 CMT : string = --- until expression ---
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 EVAL_M : macro#58 cap=v42

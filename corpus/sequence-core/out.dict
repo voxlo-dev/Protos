@@ -5,6 +5,8 @@ BLOCK_M : macro#43 cap=v41
 C : seq(nil) = [ 10 20 30 40 ]
 CMT : string = --- until expression ---
 E : value = 0
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 FOR_M : macro#42 cap=v40

@@ -1,0 +1,5 @@
+T-015: ohne ProScript lassen sich leere Sequenzen (EMPTY_STRING, EMPTY_LIST) und Zeichen
+(_char: int, float, char, Ein-Zeichen-String) von Hand bilden. Der leere String und die leere
+Liste unterscheiden sich im Tag (_typeof 23 vs 16, Dump `string` vs `seq(nil)`).
+
+trace: Hi!, !, 33, [10 20], 23, 16, der leere String, die leere Liste.

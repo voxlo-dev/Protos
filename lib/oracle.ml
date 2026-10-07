@@ -105,7 +105,7 @@ let opcode_str = function
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
   | Get -> "_get"
-  | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
+  | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"

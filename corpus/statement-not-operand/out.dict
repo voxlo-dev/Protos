@@ -4,6 +4,8 @@ BLOCK_M : macro#51 cap=v25
 CMT : string = 2. Eine wertlose Unit am Zeilenende ueberschreibt das Ergebnis eines Rumpfes nicht.
       Ohne das liefert jeder Rumpf, dessen letzte Zeile einen Kommentar traegt, nil --
       und genau so lag es still in AND_M/OR_M.
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 FALSE_M : macro#50 cap=v27

@@ -1,4 +1,6 @@
 E : seq(nil) = [ 7 ]
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 LIST : seq(nil) = [ 7 ]

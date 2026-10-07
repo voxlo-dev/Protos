@@ -3,6 +3,8 @@ AND_M : macro#36 cap=v34
 BLOCK_M : macro#43 cap=v41
 C : char = H
 CMT : string = nach dem Trenner
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 FOR_M : macro#42 cap=v40
