@@ -10,6 +10,9 @@ _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
 /* --- String-Literal --- */
 _rule 95 _quote _word " _bind STR _word " _end _macro STR _end
 
+/* --- Char-Literal --- */
+_rule 95 _quote _word ' _bind CSTR _word ' _end _macro _char CSTR _end
+
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
 _rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
 
@@ -178,3 +181,23 @@ UNTIL_M = {
     USEQ        // already deliberate: the loop above is not the last unit
 }
 _rule 80 _pattern _bind FROM " until " _bind TO _end UNTIL_M
+
+/* --- `+` auf Sequenzen --- */
+// installed after for/until so their captured `+` stays the numeric one; scalars fall through to _add
+PLUS_M = {
+    PLBOTH = _mul _div _typeof PLA 16 _div _typeof PLB 16
+    PLSCAL = 1
+    PLRES = 0
+    _whilenot0 PLBOTH {
+        PLBOTH = 0
+        PLSCAL = 0
+        PLRES = PLA
+        for PLX in PLB do { PLRES = _append PLRES PLX }
+    }
+    _whilenot0 PLSCAL {
+        PLSCAL = 0
+        PLRES = _add PLA PLB
+    }
+    PLRES
+}
+_rule 60 _pattern _bind PLA " + " _bind PLB _end PLUS_M

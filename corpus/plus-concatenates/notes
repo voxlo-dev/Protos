@@ -1,0 +1,3 @@
+T-019: the char literal rule and the sequence-aware `+` (installed after for/until, so their
+numeric `+` is untouched). Covers string/list/char concatenation, scalars unchanged, and
+EMPTY_STRING + EMPTY_STRING staying a string (typeof 23).

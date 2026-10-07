@@ -1,0 +1,11 @@
+// ' x ' is a char literal; + concatenates two sequences, adds two scalars.
+print ' ! '
+print ' a ' + 1
+print " a " + " b "
+print " a " + " b " + " c "
+print " ab " + [ 33 ]
+print [ 1 , 2 ] + [ 3 ]
+print 2 + 3
+print 1.5 + 1
+e = EMPTY_STRING + EMPTY_STRING
+print _typeof e
