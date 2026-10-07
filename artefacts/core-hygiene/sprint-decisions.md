@@ -115,7 +115,10 @@ shadows, as before; a different shape joins. The parser walks the active group i
 chooses where the patterns diverge, with the gates `_opt` already has (terminal by the next token,
 end vs rest as a terminal- or slot-led `_opt`). Two rules that can never be told apart
 *conflict*, and the younger wins: it shadows every older rule it conflicts with, so the active
-group is always decidable and `_unrule` brings the shadowed rules back.
+group is always decidable and `_unrule` brings the shadowed rules back. A slot shared right before
+the divergence is anchored for the whole group the way an `_opt` would anchor it — led by
+terminals and the pattern end, it parses as before a terminal — so `if C then T` and
+`if C then T else F` coexist exactly as the single `_opt` rule did.
 A led group folds by its highest precedence; a chosen rule whose own precedence does not exceed
 the context is a ParseError (`x + a [ i ] = v`) — the one way to give the getter (92) and the
 setter (45) their own precedences without backtracking. Same precedence for a whole group was

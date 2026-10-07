@@ -143,13 +143,26 @@ let slot_follow ~(outer : string option) (rest : pelem list) : string option =
   | PSlot _ :: _ | POpt _ :: _ -> None
   | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> follow_of ~outer rest
 
+(* How a slot shared by a group is anchored — its [next_is_term] and FOLLOW — given each
+   candidate's tail behind it. Where the tails diverge right there, the divergence reads like an
+   `_opt` (ADR 0093): led only by terminals and the pattern end it anchors the slot as a
+   terminal-led `_opt` does, a slot-led tail does not; either way it hands down no FOLLOW. *)
+let shared_anchor ~(end_is_term : bool) ~(outer : string option) (tails : cand list) :
+    bool * string option =
+  match partition tails with
+  | [] | [ [] ] -> (end_is_term, outer)
+  | [ (_, tail) :: _ ] -> (next_is_term ~end_is_term tail, slot_follow ~outer tail)
+  | parts ->
+      let slot_led = function (_, rest) :: _ -> branch_of rest = SlotLed | [] -> false in
+      (not (List.exists slot_led parts), None)
+
 (* Whether two rules of one head and role can never be told apart by the parser. They are walked
    in lockstep over their patterns (a led rule's leading slot is parsed before the rule is known,
    so the walk starts behind it); elements equal for the parser are shared, and where the rules
    differ one token must decide: distinct terminals, at most one pattern end, at most one
    slot-led rest. They conflict on: two slot-led rests, an `_opt`/`_rep` where they differ, one
-   terminal beginning two different elements, a shared slot with another slot precedence or FOLLOW
-   in each rule, a shared `_opt`/`_rep` (unless terminal-led `_opt`) with another FOLLOW, and, for
+   terminal beginning two different elements, a shared slot with another slot precedence in each
+   rule ([shared_anchor]) or a shared body slot where they diverge, a shared `_opt`/`_rep` (unless terminal-led `_opt`) with another FOLLOW, and, for
    nud rules, differing `_unit` marks. Pure over patterns; [partition]/[branch_of] are the
    classification the parser's lockstep walk uses too. *)
 exception Conflict
@@ -160,18 +173,22 @@ let conflicts (a : rule) (b : rule) : bool =
     | Nud -> r.pattern
     | Led -> (match r.pattern with _ :: rest -> rest | [] -> [])
   in
-  let slot_demand ((r : rule), rest) =
-    match rest with
-    | PSlot s :: tail ->
-        let prec =
-          match s.mode with
-          | Body -> 0 (* a body slot's extent is its terminal, not a precedence *)
-          | Plain | Defer ->
-              slot_prec ~prec:r.prec ~right:r.right
-                ~next_is_term:(next_is_term ~end_is_term:false tail) ~atom:false
+  let all_equal f = function
+    | [] -> ()
+    | c :: more -> let x = f c in List.iter (fun c' -> if f c' <> x then raise Conflict) more
+  in
+  let tails = List.map (fun (r, rest) -> (r, match rest with _ :: tail -> tail | [] -> [])) in
+  (* a shared slot is parsed once, so every candidate must give it the same precedence; a body
+     slot's extent is the one terminal behind it, so its candidates may not diverge there *)
+  let check_slot (s : slot) group =
+    match s.mode with
+    | Body -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
+    | Plain | Defer ->
+        let next_is_term, _ =
+          try shared_anchor ~end_is_term:false ~outer:None (tails group)
+          with BuildError _ -> (false, None)
         in
-        (prec, (try slot_follow ~outer:None tail with BuildError _ -> None))
-    | [] | (PTerm _ | PQuote _ | POpt _ | PRep _) :: _ -> (0, None)
+        all_equal (fun ((r : rule), _) -> slot_prec ~prec:r.prec ~right:r.right ~next_is_term ~atom:false) group
   in
   let gate_follow (_, rest) =
     match rest with
@@ -179,19 +196,15 @@ let conflicts (a : rule) (b : rule) : bool =
     | (POpt _ | PRep _) :: tail -> (try Some (follow_of ~outer:None tail) with BuildError _ -> None)
     | [] | (PTerm _ | PSlot _ | PQuote _) :: _ -> None
   in
-  let all_equal f = function
-    | [] -> ()
-    | c :: more -> let x = f c in List.iter (fun c' -> if f c' <> x then raise Conflict) more
-  in
   let rec walk (cands : cand list) =
     match partition cands with
     | [] | [ [] ] | [ (_, []) :: _ ] -> ()
     | [ (_, el :: _) :: _ as group ] ->
         (match el with
-         | PSlot _ -> all_equal slot_demand group
+         | PSlot s -> check_slot s group
          | POpt _ | PRep _ -> all_equal gate_follow group
          | PTerm _ | PQuote _ -> ());
-        walk (List.map (fun (r, rest) -> (r, match rest with _ :: tail -> tail | [] -> [])) group)
+        walk (tails group)
     | parts ->
         let branches =
           List.filter_map

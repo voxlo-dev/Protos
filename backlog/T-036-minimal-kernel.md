@@ -75,6 +75,10 @@ Common to both, and part of this decision:
   (ADR 0031); errors from Protos code still name the user's source line; performance measured
   before and after with a reproducible script; a REPL story.
 
+- **Where comments live:** today `//` and `/* */` are ProScript rules, so `UNLOAD_PROSCRIPT`
+  (ADR 0093) takes them with it and a DSL loaded after the unload has none. Whether comments are
+  layer-1/2 (survive any unload) or language grammar is this ticket's layer question.
+
 Natural first cut, either model: the pure calculator ops (arithmetic, `_len`/`_nth`, `_typeof`,
 casts) as dict primitives.
 

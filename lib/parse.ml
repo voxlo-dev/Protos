@@ -374,16 +374,21 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
        | Some _ | None -> ());
       let shared = reslot r (List.rev prefix) in
       (r, shared @ walk st r rest ~rep:Outside ~outer:None [])
-  | (r0, rest0) :: others -> (
+  | (r0, rest0) :: _ -> (
       match Grammar.partition cands with
       | [ _ ] -> (
           match rest0 with
           | [] -> lockstep st ~veto [ (r0, rest0) ] prefix
           | el :: after ->
-              let bs = step st r0 (erase_typ el) after ~rep:Outside ~outer:None in
               let advance_cand (r, rest) = (r, match rest with _ :: t -> t | [] -> []) in
-              lockstep st ~veto (List.map advance_cand ((r0, rest0) :: others))
-                (List.rev_append bs prefix))
+              let tails = List.map advance_cand cands in
+              let anchor =
+                match el with
+                | PSlot _ -> Some (Grammar.shared_anchor ~end_is_term:false ~outer:None tails)
+                | PTerm _ | PQuote _ | POpt _ | PRep _ -> None
+              in
+              let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:None in
+              lockstep st ~veto tails (List.rev_append bs prefix))
       | parts -> lockstep st ~veto (diverge st parts) prefix)
 
 (* The part of a diverging group that the next token selects: terminals first, then the slot-led
@@ -446,8 +451,9 @@ and walk st r pels ~rep ~outer acc =
   | el :: rest ->
       walk st r rest ~rep ~outer (List.rev_append (step st r el rest ~rep ~outer) acc)
 
-(* One pattern element, [rest] being what follows it: the bindings it produces, in order. *)
-and step st r el rest ~rep ~outer =
+(* One pattern element, [rest] being what follows it: the bindings it produces, in order. A slot
+   shared by a rule group gets its [anchor] from the whole group ([Grammar.shared_anchor]). *)
+and step ?anchor st r el rest ~rep ~outer =
   match el with
   (* The newline terminal matches a [TNL] and nothing else (ADR 0081) — and must not be skipped
      over on the way, which is why the skip below is conditional. *)
@@ -486,7 +492,9 @@ and step st r el rest ~rep ~outer =
           | Adjacent -> false
           | Outside -> (match outer with Some _ -> true | None -> false)
         in
-        Grammar.next_is_term ~end_is_term rest
+        match anchor with
+        | Some (next_is_term, _) -> next_is_term
+        | None -> Grammar.next_is_term ~end_is_term rest
       in
       (* nothing anchors this slot's end: it is an element of an unseparated `_rep` with no
          terminal after it, so it must be a single atom (ADR 0069) *)
@@ -496,7 +504,9 @@ and step st r el rest ~rep ~outer =
          rule's trailing `_opt`/`_rep` cannot see past its own pattern otherwise. Undecidable
          shapes (another slot or `_opt` right after) push nothing — [Grammar.follow_of] would
          raise on them, and there is nothing sound to hand down anyway. *)
-      let slot_follow = Grammar.slot_follow ~outer rest in
+      let slot_follow =
+        match anchor with Some (_, follow) -> follow | None -> Grammar.slot_follow ~outer rest
+      in
       (match slot_follow with Some t -> st.pending <- t :: st.pending | None -> ());
       let start = st.pos in
       let node =

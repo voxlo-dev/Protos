@@ -2844,12 +2844,31 @@ let t_conflict_opt_at_divergence () =
 let t_conflict_shared_slot_prec () =
   younger_only ~head:"f" "precedence" "_pattern _word f _bind X _bind Y _end"
     "_pattern _word f _bind X _bind Y _word z _end";
-  younger_only "anchored vs unanchored" "_pattern _word [ _bind A _end"
-    "_pattern _word [ _bind A _word ] _end"
+  younger_only ~head:"f" "unanchored before a slot-led tail" "_pattern _word f _bind X _end"
+    "_pattern _word f _bind X _bind Y _end"
 
-let t_conflict_shared_slot_follow () =
-  younger_only ~head:"f" "FOLLOW" "_pattern _word f _bind X _word ; _word a _end"
-    "_pattern _word f _bind X _word : _word b _end"
+(* A divergence right behind a shared slot reads like an `_opt` there: led by terminals and the
+   pattern end, it anchors the slot for every candidate, so neither precedence nor FOLLOW differ. *)
+let t_divergence_anchors_shared_slot () =
+  let both name first second head =
+    groups_fresh ();
+    rule_src ~prec:10 first;
+    rule_src ~prec:11 second;
+    Alcotest.(check int) (name ^ ": both rules active") 2
+      (List.length (Grammar.find_nud !Grammar.current head))
+  in
+  both "end vs terminal" "_pattern _word [ _bind A _end" "_pattern _word [ _bind A _word ] _end" "[";
+  both "two terminals" "_pattern _word f _bind X _word ; _word a _end"
+    "_pattern _word f _bind X _word : _word b _end" "f";
+  groups_fresh ();
+  rule_src ~prec:100 "_pattern _word if _bind C _word then _bind T _end";
+  rule_src ~prec:100 "_pattern _word if _bind C _word then _bind T _word else _bind F _end";
+  let chosen = function
+    | NRule (r, _) -> List.length r.pattern
+    | NCore _ | NLit _ | NKey _ | NBuild _ -> 0
+  in
+  Alcotest.(check (list int)) "if beside if-else, each line picks its own" [ 6; 4; 6 ]
+    (List.map chosen (units_with !Grammar.current "if 1 then 2 else 3\nif 1 then 2\nif 0 then 4\nelse 6"))
 
 let t_conflict_unit_marks () =
   younger_only ~head:"u" "_unit" "_unit _pattern _word u _end" "_pattern _word u _word v _end"
@@ -3079,7 +3098,7 @@ let groups_suite =
   ; Alcotest.test_case "conflict, younger wins: two slot-led rests" `Quick t_conflict_two_slot_rests
   ; Alcotest.test_case "conflict, younger wins: _opt/_rep at divergence" `Quick t_conflict_opt_at_divergence
   ; Alcotest.test_case "conflict, younger wins: shared slot precedence" `Quick t_conflict_shared_slot_prec
-  ; Alcotest.test_case "conflict, younger wins: shared slot FOLLOW" `Quick t_conflict_shared_slot_follow
+  ; Alcotest.test_case "a divergence anchors the shared slot before it" `Quick t_divergence_anchors_shared_slot
   ; Alcotest.test_case "conflict, younger wins: mixed _unit marks" `Quick t_conflict_unit_marks
   ; Alcotest.test_case "conflict, younger wins: one terminal, two elements" `Quick
       t_conflict_same_terminal_two_elements

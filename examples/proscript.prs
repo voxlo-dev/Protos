@@ -89,23 +89,33 @@ WHILE_M = {
 }
 _register _rule 100 _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end WHILE_M
 
-/* --- If - else --- */
+/* --- If / If - else (zwei Ueberladungen von `if`) --- */
 // nutzt _whilenot0 direkt: while laeuft ueber WHILE_M und teilt ACC/EVAL_M/WBODY_M global, verschachtelt bricht das
+IF_M = {
+    IFRES = NIL                 // Default; Bedingung falsch -> Nil
+    RUNIF = ACC                 // Bedingung festhalten, bevor der Rumpf ACC klobbert
+    _whilenot0 RUNIF {          // Trigger genau wenn Bedingung != 0 (wahr)
+        RUNIF = false           // break
+        IFRES = _exec TRUE_M
+    }
+    IFRES
+}
 IF_ELSE_M = {
     RUNELSE = true              // Default; if-Zweig laeuft nicht -> else noetig
-    RUNIF = ACC                 // Bedingung festhalten, bevor der Rumpf ACC klobbert
-    _whilenot0 RUNIF {          // if-Zweig; Trigger genau wenn Bedingung != 0 (wahr)
-        RUNIF = false           // break
+    RUNIF = ACC
+    _whilenot0 RUNIF {
+        RUNIF = false
         RUNELSE = false
         IFRES = _exec TRUE_M
     }
-    _whilenot0 RUNELSE {        // else-Zweig; nur falls if-Zweig nicht lief; FALSE_M kann Nil sein */
-        RUNELSE = false         // break
+    _whilenot0 RUNELSE {        // else-Zweig; nur falls if-Zweig nicht lief
+        RUNELSE = false
         IFRES = _exec FALSE_M
     }
     IFRES
 }
-_register _rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _opt " else " _bindmacro FALSE_M _end _end IF_ELSE_M
+_register _rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _end IF_M
+_register _rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M " else " _bindmacro FALSE_M _end IF_ELSE_M
 
 /* --- _isneg helper (einziger _whileneg user)-- */ 
 ISNEG_M = {
