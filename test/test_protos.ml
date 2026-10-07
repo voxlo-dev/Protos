@@ -6,7 +6,7 @@ open Types
 let tok_str (t : tok) =
   match t.k with
   | TNum (Int i) -> string_of_int i
-  | TNum (Flt f) -> Printf.sprintf "%g" f
+  | TNum (Flt f) -> Oracle.c99_exponent (Printf.sprintf "%g" f)
   | TNum (Chr c) -> Printf.sprintf "chr:%d" c
   | TWord w -> w
   | TNL -> "\\n"

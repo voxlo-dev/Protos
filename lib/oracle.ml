@@ -14,14 +14,25 @@ let chr_str c =
   if Uchar.is_valid c then (let b = Buffer.create 4 in Buffer.add_utf_8_uchar b (Uchar.of_int c); Buffer.contents b)
   else "?"
 
+(* The C runtime decides the exponent width (mingw writes `9e+010`); dumps use C99's: at least
+   two digits, so a dump reads the same on every platform. *)
+let c99_exponent s =
+  match String.index_opt s 'e' with
+  | None -> s
+  | Some i ->
+      let sign_end = if i + 1 < String.length s && (s.[i + 1] = '+' || s.[i + 1] = '-') then i + 2 else i + 1 in
+      let digits = String.sub s sign_end (String.length s - sign_end) in
+      let rec strip d = if String.length d > 2 && d.[0] = '0' then strip (String.sub d 1 (String.length d - 1)) else d in
+      String.sub s 0 sign_end ^ strip digits
+
 let num_str = function
   | Int i -> string_of_int i
   | Chr c -> chr_str c
   | Flt f ->
-      let exact p = let s = Printf.sprintf "%.*g" p f in
+      let exact p = let s = c99_exponent (Printf.sprintf "%.*g" p f) in
         if Float.is_nan f || float_of_string s = f then Some s else None in
       let s = match exact 15 with Some s -> s | None ->
-        (match exact 16 with Some s -> s | None -> Printf.sprintf "%.17g" f) in
+        (match exact 16 with Some s -> s | None -> c99_exponent (Printf.sprintf "%.17g" f)) in
       if String.contains s '.' || String.contains s 'e'
          || String.contains s 'n' (* nan *) || String.contains s 'i' (* inf *)
       then s
