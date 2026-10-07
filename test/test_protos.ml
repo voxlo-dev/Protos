@@ -2878,6 +2878,105 @@ let t_conflict_legal_divergences () =
   Alcotest.(check int) "terminals, one slot-led rest and the end coexist" 4
     (List.length (Grammar.find_nud !Grammar.current "h"))
 
+
+(* --- lockstep parsing: the chosen rule of a group (spec_rule-groups.md) ------- *)
+
+(* the chosen rule's precedence, then the tree: which rule was taken and what it bound *)
+let gp src =
+  match Parse.parse_expr !Grammar.current (Lex.tokenize src) with
+  | NRule (r, _) as n -> Printf.sprintf "%d %s" r.prec (node_str n)
+  | n -> node_str n
+
+let t_lockstep_distinct_terminals () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _word a _end";
+  rule_src ~prec:2 "_pattern _word h _word b _end";
+  Alcotest.(check (list string)) "nud: the next token selects" [ "1 (h)"; "2 (h)" ] [ gp "h a"; gp "h b" ];
+  groups_fresh ();
+  rule_src ~prec:11 "_pattern _bind L _word o _word a _end";
+  rule_src ~prec:12 "_pattern _bind L _word o _word b _end";
+  Alcotest.(check (list string)) "led: the next token selects" [ "11 (o x)"; "12 (o x)" ]
+    [ gp "x o a"; gp "x o b" ]
+
+let t_lockstep_end_vs_terminal () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _end";
+  rule_src ~prec:2 "_pattern _word h _word x _end";
+  Alcotest.(check (list string)) "nud: continue iff the terminal follows" [ "1 (h)"; "2 (h)" ]
+    [ gp "h"; gp "h x" ];
+  Alcotest.(check string) "also across a newline, like a terminal-led _opt" "2 (h)" (gp "h
+x");
+  groups_fresh ();
+  rule_src ~prec:11 "_pattern _bind L _word o _end";
+  rule_src ~prec:12 "_pattern _bind L _word o _word x _end";
+  Alcotest.(check (list string)) "led: continue iff the terminal follows" [ "11 (o y)"; "12 (o y)" ]
+    [ gp "y o"; gp "y o x" ]
+
+let t_lockstep_slot_led_rest () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _end";
+  rule_src ~prec:2 "_pattern _word h _word a _end";
+  rule_src ~prec:3 "_pattern _word h _bind X _end";
+  rule_src ~prec:9 "_pattern _word ( _bind A _word ) _end";
+  Alcotest.(check (list string)) "nud: terminal first, then the slot branch, else the end"
+    [ "1 (h)"; "2 (h)"; "3 (h 5)" ] [ gp "h"; gp "h a"; gp "h 5" ];
+  Alcotest.(check string) "the FOLLOW on pending closes the slot branch" "9 (( (h))" (gp "( h )");
+  groups_fresh ();
+  rule_src ~prec:11 "_pattern _bind L _word o _end";
+  rule_src ~prec:12 "_pattern _bind L _word o _word a _end";
+  rule_src ~prec:13 "_pattern _bind L _word o _bind X _end";
+  Alcotest.(check (list string)) "led: terminal first, then the slot branch, else the end"
+    [ "11 (o y)"; "12 (o y)"; "13 (o y 5)" ] [ gp "y o"; gp "y o a"; gp "y o 5" ]
+
+let t_lockstep_no_branch () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _word a _end";
+  rule_src ~prec:2 "_pattern _word h _word b _end";
+  let err src =
+    match gp src with
+    | exception ParseError m -> m
+    | s -> Alcotest.failf "expected ParseError, parsed %s" s
+  in
+  Alcotest.(check string) "names the expected terminals, youngest rule first" "expected \"b\" or \"a\"" (err "h c");
+  Alcotest.(check string) "also at the end of the unit" "expected \"b\" or \"a\"" (err "h")
+
+let t_lockstep_shared_slot () =
+  groups_fresh ();
+  rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
+  rule_src ~prec:45 "_pattern _bindkey V _word [ _bind I _word ] _word = _bind X _end";
+  rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
+  Alcotest.(check (list string)) "the shared index is parsed once, the rest per rule"
+    [ "92 ([ a 1)"; "45 ([ a 1 2)"; "45 ([ a (+ 1 2) 3)" ]
+    [ gp "a [ 1 ]"; gp "a [ 1 ] = 2"; gp "a [ 1 + 2 ] = 3" ];
+  Alcotest.(check string) "a newline before the terminal continues the choice" "45 ([ a 1 2)"
+    (gp "a [ 1 ]
+= 2");
+  Alcotest.(check string) "the chosen rule's lead judges the left operand" "92 ([ 5 1)" (gp "5 [ 1 ]");
+  expect_parse (fun () -> gp "5 [ 1 ] = 2")
+
+let t_lockstep_chosen_types () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _bind X _word ; _end";
+  rule_src ~prec:2 "_pattern _word h _bindkey X _word ; _word b _end";
+  Alcotest.(check string) "a value binds the _bind rule" "1 (h 5)" (gp "h 5 ;");
+  Alcotest.(check string) "a key binds the _bindkey rule" "2 (h k)" (gp "h k ; b");
+  expect_parse (fun () -> gp "h 5 ; b")
+
+let t_lockstep_precedence_veto () =
+  groups_fresh ();
+  rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
+  rule_src ~prec:45 "_pattern _bindkey V _word [ _bind I _word ] _word = _bind X _end";
+  rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
+  ignore (eb "_ruleright 10 _pattern _bindkey VAR _word = _bind VAL _end M");
+  Alcotest.(check string) "the group folds by its maximum: the getter fits under +" "60 (+ x ([ a 1))"
+    (gp "x + a [ 1 ]");
+  (match gp "x + a [ 1 ] = 2" with
+   | exception ParseError m ->
+       Alcotest.(check string) "the veto names the operator" "\"[ … =\" binds looser than the enclosing operator" m
+   | s -> Alcotest.failf "expected the veto, parsed %s" s);
+  Alcotest.(check string) "under a looser context the setter is fine" "10 (= y ([ a 1 2))"
+    (gp "y = a [ 1 ] = 2")
+
 let groups_suite =
   [ Alcotest.test_case "same_shape" `Quick t_same_shape
   ; Alcotest.test_case "active: youngest per shape" `Quick t_active
@@ -2896,6 +2995,13 @@ let groups_suite =
   ; Alcotest.test_case "legal divergences" `Quick t_conflict_legal_divergences
   ; Alcotest.test_case "a conflict-shadowed rule stays in the history" `Quick
       t_conflict_older_returns_when_younger_gone
+  ; Alcotest.test_case "lockstep: distinct terminals" `Quick t_lockstep_distinct_terminals
+  ; Alcotest.test_case "lockstep: pattern end vs terminal" `Quick t_lockstep_end_vs_terminal
+  ; Alcotest.test_case "lockstep: slot-led rest" `Quick t_lockstep_slot_led_rest
+  ; Alcotest.test_case "lockstep: no branch matches" `Quick t_lockstep_no_branch
+  ; Alcotest.test_case "lockstep: shared slot prefix" `Quick t_lockstep_shared_slot
+  ; Alcotest.test_case "lockstep: chosen rule's types" `Quick t_lockstep_chosen_types
+  ; Alcotest.test_case "lockstep: precedence veto" `Quick t_lockstep_precedence_veto
   ]
 
 let () =

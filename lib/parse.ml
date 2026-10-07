@@ -113,6 +113,30 @@ let peek_nl st =
   in
   go st.pos
 
+(* The precedence a led group folds by: its highest (an empty group never folds). *)
+let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
+
+(* A pattern element with its slot types erased: a shared prefix is parsed before the rule is
+   chosen, so no candidate's types may judge it; [reslot] re-judges it against the chosen rule. *)
+let rec erase_typ = function
+  | PTerm _ as t -> t
+  | PSlot s -> PSlot { s with typ = TNil }
+  | PQuote (o, s, c) -> PQuote (o, { s with typ = TNil }, c)
+  | POpt sub -> POpt (List.map erase_typ sub)
+  | PRep sub -> PRep (List.map erase_typ sub)
+
+(* The terminals a rule is written with, first to last — its name in diagnostics. *)
+let operator_name (r : rule) =
+  let terms =
+    List.filter_map
+      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ -> None)
+      r.pattern
+  in
+  match (terms, List.rev terms) with
+  | first :: _, last :: _ when not (String.equal first last) -> first ^ " … " ^ last
+  | first :: _, _ -> first
+  | [], _ -> r.head
+
 (* parse a sub-expression binding no looser than [min_prec]; then greedily fold led operators
    whose precedence exceeds [min_prec]. Top-level starts at [Grammar.loosest] so the loosest
    operators (the statement separator `:`, prec 0) still bind. *)
@@ -130,7 +154,8 @@ and led_loop st min_prec left =
   match peek st with
   | Some (TWord w) -> (
       match Grammar.find_led st.g w with
-      | r :: _ when r.prec > min_prec -> led_loop st min_prec (apply_led st r left)
+      | group when group_prec group > min_prec ->
+          led_loop st min_prec (apply_led st ~min_prec group left)
       | [] | _ :: _ -> left)
   (* The two halves of the EOL default meet here, and [st.pending] is what tells them apart: it
      holds the terminals the enclosing slots are still waiting for. Something still open means
@@ -149,7 +174,7 @@ and led_loop st min_prec left =
          Either way, a newline nothing can use is left WHERE IT IS: consuming it would take the
          boundary away from whichever enclosing construct it actually belongs to. *)
       let binds w =
-        match Grammar.find_led st.g w with r :: _ -> r.prec > min_prec | [] -> false
+        group_prec (Grammar.find_led st.g w) > min_prec
       in
       let awaited w = match st.pending with t :: _ -> String.equal w t | [] -> false in
       match peek_nl st with
@@ -159,7 +184,8 @@ and led_loop st min_prec left =
       | Some (TWord w) when awaited w -> left
       | Some (TWord _ | TNum _) | Some TNL | None -> (
           match Grammar.find_led st.g nl_head with
-          | r :: _ when r.prec > min_prec -> led_loop st min_prec (apply_led st r left)
+          | group when group_prec group > min_prec ->
+              led_loop st min_prec (apply_led st ~min_prec group left)
           | [] | _ :: _ -> left))
   | Some (TNum _) | None -> left
 
@@ -175,8 +201,8 @@ and nud st =
   match peek st with
   | Some TNL -> (
       match Grammar.find_nud st.g nl_head with
-      | r :: _ ->
-          let n = apply_nud st r in
+      | r :: _ as group ->
+          let n = apply_nud st group in
           st.unit_head <- r.is_unit;
           n
       | [] -> raise (ParseError "internal: [skip_nl] above rules this out"))
@@ -257,8 +283,8 @@ and nud st =
       NCore (op, List.rev !ops)
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
-      | r :: _ ->
-          let n = apply_nud st r in
+      | r :: _ as group ->
+          let n = apply_nud st group in
           st.unit_head <- r.is_unit;
           n
       | [] -> advance st; NKey w)
@@ -309,19 +335,99 @@ and parse_pattern_block st w =
   done;
   NCore (op, List.rev !elems)
 
-and apply_nud st r =
-  (* pattern[0] is the head terminal; [walk] consumes it and the rest. Top level: FOLLOW is
-     end-of-unit (spec_follow-gate.md). *)
-  NRule (r, walk st r r.pattern ~rep:Outside ~outer:None [])
+(* A rule is chosen from its head's active group by walking the group's patterns in lockstep
+   ([lockstep]); a single-rule group is the degenerate walk. Top level: FOLLOW is end-of-unit
+   (spec_follow-gate.md). *)
+and apply_nud st group =
+  let r, bindings = lockstep st ~veto:None (List.map (fun r -> (r, r.pattern)) group) [] in
+  NRule (r, bindings)
 
-and apply_led st r left =
-  (* pattern[0] is the leading slot, already parsed as [left]; the rest starts with the head
-     terminal (the operator token peeked by led_loop, not yet consumed) *)
+(* The leading slot is the already-parsed [left], shared by every candidate; the rest starts with
+   the head terminal (the operator token peeked by led_loop, not yet consumed). A group folds by
+   its maximum precedence, so the chosen rule may still bind looser than [min_prec]: that is a
+   ParseError, never a silent re-parse. *)
+and apply_led st ~min_prec group left =
+  let tail r =
+    match r.pattern with
+    | PSlot _ :: rest -> (r, rest)
+    | _ -> raise (ParseError "led rule pattern must begin with a slot")
+  in
+  let r, bindings = lockstep st ~veto:(Some min_prec) (List.map tail group) [] in
   match r.pattern with
-  | PSlot lead :: rest ->
+  | PSlot lead :: _ ->
       guard lead left;
-      NRule (r, BVal (lead, left) :: walk st r rest ~rep:Outside ~outer:None [])
+      NRule (r, BVal (lead, left) :: bindings)
   | _ -> raise (ParseError "led rule pattern must begin with a slot")
+
+(* Walk the candidates' unconsumed patterns together. While their next element is the same for
+   the parser it is parsed once ([prefix], reversed, keeps the bindings); where they diverge one
+   token selects the branch (spec_rule-groups.md). One candidate left → its own [walk]. *)
+and lockstep st ~veto (cands : Grammar.cand list) prefix =
+  match cands with
+  | [] -> raise (ParseError "internal: empty rule group")
+  | [ (r, rest) ] ->
+      (match veto with
+       | Some min_prec when r.prec <= min_prec ->
+           raise
+             (ParseError
+                (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
+       | Some _ | None -> ());
+      let shared = reslot r (List.rev prefix) in
+      (r, shared @ walk st r rest ~rep:Outside ~outer:None [])
+  | (r0, rest0) :: others -> (
+      match Grammar.partition cands with
+      | [ _ ] -> (
+          match rest0 with
+          | [] -> lockstep st ~veto [ (r0, rest0) ] prefix
+          | el :: after ->
+              let bs = step st r0 (erase_typ el) after ~rep:Outside ~outer:None in
+              let advance_cand (r, rest) = (r, match rest with _ :: t -> t | [] -> []) in
+              lockstep st ~veto (List.map advance_cand ((r0, rest0) :: others))
+                (List.rev_append bs prefix))
+      | parts -> lockstep st ~veto (diverge st parts) prefix)
+
+(* The part of a diverging group that the next token selects: terminals first, then the slot-led
+   rest under [walk_opt]'s slot gate, then the pattern end. *)
+and diverge st (parts : Grammar.cand list list) =
+  let branches =
+    List.filter_map
+      (function [] -> None | (_, rest) :: _ as part -> Some (Grammar.branch_of rest, part))
+      parts
+  in
+  let terminal_seen t =
+    if String.equal t nl_head then (match peek st with Some TNL | None -> true | Some _ -> false)
+    else match peek_nl st with Some (TWord w) -> String.equal w t | Some (TNum _) | Some TNL | None -> false
+  in
+  let find p = List.find_map (fun (br, part) -> if p br then Some part else None) branches in
+  let by_terminal = find (function Grammar.Starts t -> terminal_seen t | Ends | SlotLed | Gated -> false) in
+  let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:None | Ends | Starts _ | Gated -> false) in
+  let at_end = find (function Grammar.Ends -> true | Starts _ | SlotLed | Gated -> false) in
+  match (by_terminal, by_slot, at_end) with
+  | Some part, _, _ | None, Some part, _ | None, None, Some part -> part
+  | None, None, None ->
+      let expected =
+        List.filter_map
+          (fun (br, _) -> match br with Grammar.Starts t -> Some (Printf.sprintf "%S" t) | Ends | SlotLed | Gated -> None)
+          branches
+      in
+      raise (ParseError ("expected " ^ String.concat " or " expected))
+
+(* Rebind the shared prefix's bindings to the chosen rule's own slots, position by position, and
+   judge them by its types. *)
+and reslot r bindings =
+  let pels = match r.role with Nud -> r.pattern | Led -> (match r.pattern with _ :: t -> t | [] -> []) in
+  let rec go bs slots =
+    match (bs, slots) with
+    | [], _ -> []
+    | b :: bs', s :: ss ->
+        (match b with
+         | BVal (_, n) -> guard s n; BVal (s, n)
+         | BNil _ -> BNil s
+         | BCollect (_, ns) -> List.iter (guard s) ns; BCollect (s, ns))
+        :: go bs' ss
+    | _ :: _, [] -> raise (ParseError "internal: more shared bindings than slots")
+  in
+  go bindings (opt_slots pels)
 
 (* Walk the remaining pelems into one binding per slot (§6.3): match terminals literally, parse
    slots at their slot precedence (§2) and type-guard each, descend into `_opt` (FOLLOW-gated,
@@ -337,30 +443,36 @@ and apply_led st r left =
 and walk st r pels ~rep ~outer acc =
   match pels with
   | [] -> List.rev acc
+  | el :: rest ->
+      walk st r rest ~rep ~outer (List.rev_append (step st r el rest ~rep ~outer) acc)
+
+(* One pattern element, [rest] being what follows it: the bindings it produces, in order. *)
+and step st r el rest ~rep ~outer =
+  match el with
   (* The newline terminal matches a [TNL] and nothing else (ADR 0081) — and must not be skipped
      over on the way, which is why the skip below is conditional. *)
-  | PTerm t :: rest when String.equal t nl_head -> (
+  | PTerm t when String.equal t nl_head -> (
       match peek st with
-      | Some TNL -> advance st; walk st r rest ~rep ~outer acc
+      | Some TNL -> advance st; []
       (* end of input is a line end too, and there is nothing to consume *)
-      | None -> walk st r rest ~rep ~outer acc
+      | None -> []
       | Some (TWord _ | TNum _) -> raise (ParseError "expected end of line"))
-  | PTerm t :: rest -> (
+  | PTerm t -> (
       (* the pattern is open, so a newline before its next terminal is skipped (ADR 0079) *)
       skip_nl st;
       match peek st with
-      | Some (TWord w) when String.equal w t -> advance st; walk st r rest ~rep ~outer acc
+      | Some (TWord w) when String.equal w t -> advance st; []
       | Some (TWord _ | TNum _) | Some TNL | None ->
           raise (ParseError (Printf.sprintf "expected terminal %S" t)))
   (* A body slot reads UNITS, not one expression, so none of the precedence machinery below
      applies to it — its extent is the terminal that follows it ([Build.check_body_slots]
      guarantees there is one). *)
-  | PSlot ({ mode = Body; _ } as slot) :: rest ->
+  | PSlot ({ mode = Body; _ } as slot) ->
       let stop = match rest with PTerm t :: _ -> Some t | _ -> None in
       let node = read_body st ~stop in
       guard slot node;
-      walk st r rest ~rep ~outer (BVal (slot, node) :: acc)
-  | PSlot slot :: rest ->
+      [ BVal (slot, node) ]
+  | PSlot slot ->
       (* a PQuote counts as a terminal here: it is terminal-led by construction. A terminal-led
          `_opt` counts too, for the same reason — its raw terminal, if present, has no led rule
          and stops the fold regardless (grammar.ml's [slot_prec] doc). A slot-led `_opt` does NOT:
@@ -400,24 +512,17 @@ and walk st r pels ~rep ~outer acc =
         | Plain | Body -> node
       in
       guard slot node;
-      let binding =
-        match rep with
-        | Outside when slot.collect -> BCollect (slot, [ node ])
-        | Outside | Separated | Adjacent -> BVal (slot, node)
-      in
-      walk st r rest ~rep ~outer (binding :: acc)
-  | POpt sub :: rest ->
-      let follow = Grammar.follow_of ~outer rest in
-      walk st r rest ~rep ~outer (List.rev_append (walk_opt st r sub ~follow) acc)
-  | PRep sub :: rest ->
-      let stop = Grammar.follow_of ~outer rest in
-      walk st r rest ~rep ~outer (List.rev_append (walk_rep st r sub ~stop) acc)
-  | PQuote (opening, slot, closing) :: rest ->
+      [ (match rep with
+         | Outside when slot.collect -> BCollect (slot, [ node ])
+         | Outside | Separated | Adjacent -> BVal (slot, node)) ]
+  | POpt sub -> walk_opt st r sub ~follow:(Grammar.follow_of ~outer rest)
+  | PRep sub -> walk_rep st r sub ~stop:(Grammar.follow_of ~outer rest)
+  | PQuote (opening, slot, closing) ->
       let node = NLit (quote_literal st ~opening ~closing) in
       (* no [guard]: the produced type is structurally TSeq TChar, forced at [PQuote]'s
          construction ([eval_core]'s [Quote] arm) regardless of which `_bind*` keyword the
          pattern used for the middle element *)
-      walk st r rest ~rep ~outer (BVal (slot, node) :: acc)
+      [ BVal (slot, node) ]
 
 (* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
    match stays side-effect-free (§4.1) — an immutable literal value is constructed, exactly as
@@ -582,28 +687,27 @@ and walk_opt st r sub ~follow =
       match peek_nl st with
       | Some (TWord w) when String.equal w opening -> enter_sub ()
       | Some (TWord _ | TNum _) | Some TNL | None -> absent_bindings sub)
-  | PSlot _ :: _ ->
-      let enter =
-        (* [peek], not [peek_nl]: see the note there — a slot-led gate cannot tell a
-           continuation from the next unit, so end of line ends it *)
-        match peek st with
-        | None -> false
-        | Some TNL -> false
-        | Some (TNum _) -> true
-        | Some (TWord w) -> (
-            match follow with
-            | Some t -> not (String.equal w t)
-            (* No FOLLOW of our own (end-of-*pattern*, spec_follow-gate.md): a rule parsed
-               inside another rule's slot inherits that enclosing terminal via [st.pending]
-               (P1b) instead of degenerating to "always enter". True top level has nothing
-               pending, so this still reduces to P1's "enter iff a token is left". *)
-            | None -> (
-                match st.pending with t :: _ -> not (String.equal w t) | [] -> true))
-      in
-      if enter then enter_sub () else absent_bindings sub
+  | PSlot _ :: _ -> if slot_gate st ~follow then enter_sub () else absent_bindings sub
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
   | [] -> absent_bindings sub
+
+(* Does a slot-led alternative start here? Only a negative test is possible, since a value's
+   FIRST is effectively every token: yes iff a token is left on the line and it is not the
+   FOLLOW. [peek], not [peek_nl]: a slot-led gate cannot tell a continuation from the next unit,
+   so end of line ends it. Shared by [walk_opt] and the group divergence [diverge]. *)
+and slot_gate st ~follow =
+  match peek st with
+  | None | Some TNL -> false
+  | Some (TNum _) -> true
+  | Some (TWord w) -> (
+      match follow with
+      | Some t -> not (String.equal w t)
+      (* No FOLLOW of our own (end-of-*pattern*, spec_follow-gate.md): a rule parsed inside
+         another rule's slot inherits that enclosing terminal via [st.pending] (P1b) instead of
+         degenerating to "always enter". True top level has nothing pending, so this reduces to
+         P1's "enter iff a token is left". *)
+      | None -> (match st.pending with t :: _ -> not (String.equal w t) | [] -> true))
 
 (* All slots reachable inside a sub-pattern, bound absent: Nil for a scalar slot, the empty
    sequence for a collect slot (ADR 0066). *)

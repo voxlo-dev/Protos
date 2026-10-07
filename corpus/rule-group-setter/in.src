@@ -1,0 +1,25 @@
+// Der Setter `a [ i ] = v` tritt neben den Getter `a [ i ]` aus ProScript: zwei led-Regeln
+// unter dem Kopf `[`, die sich erst nach `]` unterscheiden -- folgt ein `=`, gilt der Setter.
+_rule 45 _pattern _bindkey SETV " [ " _bind SETI " ] " " = " _bind SETX _end { _setnth _get SETV SETI SETX ; SETX }
+
+a = [ 1 , 2 , 3 ]
+a [ 1 ] = 99
+_print a
+print a [ 1 ]
+
+// der Setter liefert den geschriebenen Wert und steht rechts von `=`
+y = a [ 0 ] = 7
+print y
+_print a
+
+// in einer Schleife; Getter und Setter im selben Rumpf
+f = [ 1 , 2 , 3 ]
+for k in 0 until 3 do _macro
+    f [ k ] = f [ k ] * 10
+_end
+_print f
+
+// das `=` darf auf der naechsten Zeile stehen
+a [ 2 ]
+    = 5
+_print a

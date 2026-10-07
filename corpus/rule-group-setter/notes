@@ -1,0 +1,10 @@
+Haelt Regel-Gruppen im Parser fest (Spec rule-groups, Paket 2): Getter (ProScript, 92) und
+Setter (hier installiert, 45) teilen den Kopf `[` und das Praefix `_bind … [ _bind … ]`. Der
+Parser liest das Praefix einmal und entscheidet am Musterende mit einem Token -- `=` (auch
+ueber einen Zeilenumbruch) waehlt den Setter, sonst gilt der Getter.
+
+Die Gruppe faltet nach ihrer hoechsten Prazedenz (92); die gewaehlte Regel (45) muss den
+Kontext trotzdem uebertreffen, sonst ist es ein ParseError (`x + a [ i ] = v`, Unit-Test).
+`y = a [ 0 ] = 7` geht, weil `=` rechts-assoziativ auf Stufe 10 den Setter-Kontext lockert.
+
+trace: 1 99 3 / 99 / 7 / 7 99 3 / 10 20 30 / 7 99 5.
