@@ -1,6 +1,6 @@
 # Spec — char as a value, sequence ergonomics, `+` on sequences
 
-Date: 2026-10-07 · Status: approved · Tickets: `T-020`, `T-015`, `T-019`
+Date: 2026-10-07 · Status: done · Tickets: `T-020`, `T-015`, `T-019`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -32,7 +32,9 @@ arithmetic path as a number and the exhaustive matches point at each site that m
 into `Chr` elements.
 
 `+` is reinstalled in ProScript after `for` exists, with a dispatch: two sequences → append each
-element of the right onto the left; anything else → `_add` as today. `Grammar.install` prepends,
+element of the right onto the left; anything else → `_add` as today. The concatenation loop is
+core `_whilenot0` over `PL*`-keys only — an inner `for` would clobber the shared slots of a user
+`for` the `+` runs inside (activation sharing, `T-030`). `Grammar.install` prepends,
 so the new rule shadows the old one, and every macro installed earlier (`++`, `for`, `until`, …)
 keeps the fast numeric `+` its captured grammar holds — the dispatch costs only in code written
 after it.
@@ -103,29 +105,29 @@ Against the sprint file's §1.4 / §2 slice:
 1. **char as a value** — `Chr` form, coerce, `_typeof`, display, arithmetic table, char index,
    sort-naming error · ticket: `T-020` · files: `lib/types.ml`, `lib/eval.ml`, `lib/oracle.ml`,
    `lib/parse.ml`, `test/test_protos.ml`, `corpus/string-as-chars`, `corpus/string-iteration`
-   - [ ] `_nth " Hallo " 0` prints `H`, dumps as `char = H`, `_typeof` answers 7
-   - [ ] `chars[ 72 97 108 108 111 ]`, `_append T 33`, `_setnth R 0 74` behave as before (now as chars)
-   - [ ] every cell of the result-form table has a unit test; an out-of-range char result raises
-   - [ ] `_add` on a string and an int raises naming both sorts
-   - [ ] `dune build` clean with no new wildcard catch-alls on `num`/`value`; re-blessed corpus diffs reviewed and limited to char display
+   - [x] `_nth " Hallo " 0` prints `H`, dumps as `char = H`, `_typeof` answers 7
+   - [x] `chars[ 72 97 108 108 111 ]`, `_append T 33`, `_setnth R 0 74` behave as before (now as chars)
+   - [x] every cell of the result-form table has a unit test; an out-of-range char result raises
+   - [x] `_add` on a string and an int raises naming both sorts
+   - [x] `dune build` clean with no new wildcard catch-alls on `num`/`value`; re-blessed corpus diffs reviewed and limited to char display
 2. **core spelling** — `_char` cast, `_int`/`_float` on chars, `EMPTY_STRING`/`EMPTY_LIST` ·
    ticket: `T-015` · files: `lib/eval.ml`, `lib/parse.ml`, `lib/oracle.ml`, `lib/types.ml`,
    `test/test_protos.ml`, `corpus/`
-   - [ ] `_char 33`, `_char 33.9`, `_char <one-char string>` yield `!`; a longer string, a negative or surrogate codepoint raise
-   - [ ] a core-only corpus case builds a string from `EMPTY_STRING` with `_append` + `_char` and a list from `EMPTY_LIST`, and shows an empty string ≠ empty list
-   - [ ] every corpus dump's only extra change is the two preset-key lines
+   - [x] `_char 33`, `_char 33.9`, `_char <one-char string>` yield `!`; a longer string, a negative or surrogate codepoint raise
+   - [x] a core-only corpus case builds a string from `EMPTY_STRING` with `_append` + `_char` and a list from `EMPTY_LIST`, and shows an empty string ≠ empty list
+   - [x] every corpus dump's only extra change is the two preset-key lines
 3. **ProScript `+` and char literal** · ticket: `T-019` · files: `examples/proscript.prs`, `corpus/`
-   - [ ] `' ! '` is a char; `' a ' + 1` prints `b`
-   - [ ] `" a " + " b "` prints `ab`; `" ab " + [ 33 ]` prints `ab!`; `[ 1 , 2 ] + [ 3 ]` is `[1 2 3]`; `EMPTY_STRING + EMPTY_STRING` dumps as a string; `" a " + 1` raises
-   - [ ] `++`/`for`/`until` still use the numeric `+` (no dispatch in their bodies)
-   - [ ] bubblesort (or the heaviest loop corpus case) timed before/after with the same command; numbers in the report
+   - [x] `' ! '` is a char; `' a ' + 1` prints `b`
+   - [x] `" a " + " b "` prints `ab`; `" ab " + [ 33 ]` prints `ab!`; `[ 1 , 2 ] + [ 3 ]` is `[1 2 3]`; `EMPTY_STRING + EMPTY_STRING` dumps as a string; `" a " + 1` raises
+   - [x] `++`/`for`/`until` still use the numeric `+` (no dispatch in their bodies)
+   - [x] bubblesort (or the heaviest loop corpus case) timed before/after with the same command; numbers in the report
 
 ## Acceptance criteria
 
-- [ ] A lone char is a char: printed as text, dumped as `char`, `_typeof` 7
-- [ ] Every existing codepoint-writing program still runs (coerce converts)
-- [ ] Kernel arithmetic follows the result-form table; ProScript comparisons with mixed int/float stay correct (`2 < 2.5` is true)
-- [ ] `_char` round-trips with `_int`; out-of-range codepoints raise
-- [ ] `EMPTY_STRING`/`EMPTY_LIST` exist and differ
-- [ ] `" a " + " b "` concatenates (sprint acceptance signal); mixed sequence/scalar `+` raises
-- [ ] `dune test` green
+- [x] A lone char is a char: printed as text, dumped as `char`, `_typeof` 7
+- [x] Every existing codepoint-writing program still runs (coerce converts)
+- [x] Kernel arithmetic follows the result-form table; ProScript comparisons with mixed int/float stay correct (`2 < 2.5` is true)
+- [x] `_char` round-trips with `_int`; out-of-range codepoints raise
+- [x] `EMPTY_STRING`/`EMPTY_LIST` exist and differ
+- [x] `" a " + " b "` concatenates (sprint acceptance signal); mixed sequence/scalar `+` raises
+- [x] `dune test` green
