@@ -189,7 +189,15 @@ and pelem =
          rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
          terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
 
-and grammar = { v : gv; nud : rule list StrMap.t; led : rule list StrMap.t }
+(* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the
+   active group of each head (Grammar.active), recomputed whenever the grammar changes. *)
+and grammar = {
+  v : gv;
+  nud : rule list StrMap.t;
+  led : rule list StrMap.t;
+  nud_act : rule list StrMap.t;
+  led_act : rule list StrMap.t;
+}
 
 and rule = {
   prec : int;

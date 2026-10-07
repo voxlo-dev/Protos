@@ -1336,7 +1336,7 @@ let t_nested_sequence () =
 
 (* type_id (ADR 0067): every value form and the recursive sequence case. *)
 let t_type_id_leaves () =
-  let g = { v = 1; nud = StrMap.empty; led = StrMap.empty } in
+  let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; parse = None }));
@@ -2688,7 +2688,7 @@ let t_dict_float () =
 
 let t_dict_macro () =
   Eval.reset ();
-  let g = { v = 7; nud = StrMap.empty; led = StrMap.empty } in
+  let g = { Grammar.empty with v = 7 } in
   Eval.store "ADD_M" (Macro { id = 3; toks = []; cap = g; parse = None });
   Alcotest.(check string) "macro identity form (§8)"
     "ADD_M : macro#3 cap=v7"
@@ -2794,19 +2794,18 @@ let t_shadow_and_join_in_grammar () =
   let g = Grammar.install g (grule "f" [ PTerm "f"; gslot "X" ]) in
   Alcotest.(check int) "different shape joins" 2 (List.length (Grammar.find_nud g "f"))
 
-(* --- install-time conflict check, through `_rule` ----------------------------- *)
+(* --- conflicts: the younger rule wins, through `_rule` ------------------------ *)
 
 let rule_src ?(prec = 10) src = ignore (eb (Printf.sprintf "_rule %d %s M" prec src))
 let groups_fresh () = fresh (); ignore (eb "_store M _macro _end")
 
-let conflict_msg first second =
+(* [first] is installed, then [second]: the younger wins the conflict and is the only active rule *)
+let younger_only ?(head = "[") name first second =
   groups_fresh ();
-  first ();
-  try second (); "no error was raised" with BuildError m -> m
-
-let check_conflict name needle msg =
-  Alcotest.(check bool) (name ^ ": " ^ msg) true
-    (contains_sub msg "cannot be told apart" && contains_sub msg needle)
+  rule_src ~prec:10 first;
+  rule_src ~prec:11 second;
+  Alcotest.(check (list int)) (name ^ ": only the younger rule is active") [ 11 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud !Grammar.current head))
 
 let t_group_getter_setter_joins () =
   groups_fresh ();
@@ -2835,51 +2834,40 @@ let t_install_rule_returns_stamped () =
   Alcotest.(check int) "returned rule carries the new version" (v + 1) r.rv
 
 let t_conflict_two_slot_rests () =
-  let msg =
-    conflict_msg
-      (fun () -> rule_src "_pattern _word [ _bind A _end")
-      (fun () -> rule_src "_pattern _word [ _binddefer B _end")
-  in
-  check_conflict "slot-led rests" "two slot-led alternatives" msg;
-  check_conflict "names the head" "\"[\"" msg
+  younger_only "slot-led rests" "_pattern _word [ _bind A _end" "_pattern _word [ _binddefer B _end"
 
 let t_conflict_opt_at_divergence () =
-  check_conflict "_opt" "_opt/_rep"
-    (conflict_msg
-       (fun () -> rule_src "_pattern _word [ _bind A _word ] _end")
-       (fun () -> rule_src "_pattern _word [ _opt _word x _end _end"));
-  check_conflict "_rep" "_opt/_rep"
-    (conflict_msg
-       (fun () -> rule_src "_pattern _word [ _word a _end")
-       (fun () -> rule_src "_pattern _word [ _rep _collect _bind A _end _end"))
+  younger_only "_opt" "_pattern _word [ _bind A _word ] _end" "_pattern _word [ _opt _word x _end _end";
+  younger_only "_rep" "_pattern _word [ _word a _end" "_pattern _word [ _rep _collect _bind A _end _end"
 
 let t_conflict_shared_slot_prec () =
-  check_conflict "precedence" "precedence"
-    (conflict_msg
-       (fun () -> rule_src ~prec:10 "_pattern _word f _bind X _bind Y _end")
-       (fun () -> rule_src ~prec:20 "_pattern _word f _bind X _bind Y _word z _end"));
-  check_conflict "anchored vs unanchored" "precedence"
-    (conflict_msg
-       (fun () -> rule_src "_pattern _word [ _bind A _end")
-       (fun () -> rule_src "_pattern _word [ _bind A _word ] _end"))
+  younger_only ~head:"f" "precedence" "_pattern _word f _bind X _bind Y _end"
+    "_pattern _word f _bind X _bind Y _word z _end";
+  younger_only "anchored vs unanchored" "_pattern _word [ _bind A _end"
+    "_pattern _word [ _bind A _word ] _end"
 
 let t_conflict_shared_slot_follow () =
-  check_conflict "FOLLOW" "followed by"
-    (conflict_msg
-       (fun () -> rule_src "_pattern _word f _bind X _word ; _word a _end")
-       (fun () -> rule_src "_pattern _word f _bind X _word : _word b _end"))
+  younger_only ~head:"f" "FOLLOW" "_pattern _word f _bind X _word ; _word a _end"
+    "_pattern _word f _bind X _word : _word b _end"
 
 let t_conflict_unit_marks () =
-  check_conflict "_unit" "_unit"
-    (conflict_msg
-       (fun () -> rule_src "_unit _pattern _word u _end")
-       (fun () -> rule_src "_pattern _word u _word v _end"))
+  younger_only ~head:"u" "_unit" "_unit _pattern _word u _end" "_pattern _word u _word v _end"
 
 let t_conflict_same_terminal_two_elements () =
-  check_conflict "terminal vs quote" "both begin with"
-    (conflict_msg
-       (fun () -> rule_src "_pattern _word q _word ' _end")
-       (fun () -> rule_src "_pattern _word q _quote _word ' _bind S _word ' _end _end"))
+  younger_only ~head:"q" "terminal vs quote" "_pattern _word q _word ' _end"
+    "_pattern _word q _quote _word ' _bind S _word ' _end _end"
+
+let t_conflict_older_returns_when_younger_gone () =
+  (* the older rule is only shadowed: it stays in the history, so a grammar without the younger
+     one (package 3's removal) has it active again *)
+  groups_fresh ();
+  rule_src ~prec:10 "_pattern _word [ _bind A _end";
+  let before = !Grammar.current in
+  rule_src ~prec:11 "_pattern _word [ _binddefer B _end";
+  Alcotest.(check int) "history keeps both" 2
+    (List.length (StrMap.find "[" !Grammar.current.nud));
+  Alcotest.(check (list int)) "older grammar still has the older rule" [ 10 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud before "["))
 
 let t_conflict_legal_divergences () =
   groups_fresh ();
@@ -2890,13 +2878,6 @@ let t_conflict_legal_divergences () =
   Alcotest.(check int) "terminals, one slot-led rest and the end coexist" 4
     (List.length (Grammar.find_nud !Grammar.current "h"))
 
-let t_conflict_shadowed_rule_is_not_a_candidate () =
-  groups_fresh ();
-  rule_src "_pattern _word [ _bind A _end";
-  (* same shape as the first: it shadows instead of conflicting with it *)
-  rule_src "_pattern _word [ _bind B _end";
-  Alcotest.(check int) "one active rule" 1 (List.length (Grammar.find_nud !Grammar.current "["))
-
 let groups_suite =
   [ Alcotest.test_case "same_shape" `Quick t_same_shape
   ; Alcotest.test_case "active: youngest per shape" `Quick t_active
@@ -2905,16 +2886,16 @@ let groups_suite =
   ; Alcotest.test_case "getter and setter join" `Quick t_group_getter_setter_joins
   ; Alcotest.test_case "a redefinition shadows" `Quick t_group_redefinition_shadows
   ; Alcotest.test_case "install_rule returns the stamped rule" `Quick t_install_rule_returns_stamped
-  ; Alcotest.test_case "conflict: two slot-led rests" `Quick t_conflict_two_slot_rests
-  ; Alcotest.test_case "conflict: _opt/_rep at divergence" `Quick t_conflict_opt_at_divergence
-  ; Alcotest.test_case "conflict: shared slot precedence" `Quick t_conflict_shared_slot_prec
-  ; Alcotest.test_case "conflict: shared slot FOLLOW" `Quick t_conflict_shared_slot_follow
-  ; Alcotest.test_case "conflict: mixed _unit marks" `Quick t_conflict_unit_marks
-  ; Alcotest.test_case "conflict: one terminal, two elements" `Quick
+  ; Alcotest.test_case "conflict, younger wins: two slot-led rests" `Quick t_conflict_two_slot_rests
+  ; Alcotest.test_case "conflict, younger wins: _opt/_rep at divergence" `Quick t_conflict_opt_at_divergence
+  ; Alcotest.test_case "conflict, younger wins: shared slot precedence" `Quick t_conflict_shared_slot_prec
+  ; Alcotest.test_case "conflict, younger wins: shared slot FOLLOW" `Quick t_conflict_shared_slot_follow
+  ; Alcotest.test_case "conflict, younger wins: mixed _unit marks" `Quick t_conflict_unit_marks
+  ; Alcotest.test_case "conflict, younger wins: one terminal, two elements" `Quick
       t_conflict_same_terminal_two_elements
   ; Alcotest.test_case "legal divergences" `Quick t_conflict_legal_divergences
-  ; Alcotest.test_case "a shadowed rule is no candidate" `Quick
-      t_conflict_shadowed_rule_is_not_a_candidate
+  ; Alcotest.test_case "a conflict-shadowed rule stays in the history" `Quick
+      t_conflict_older_returns_when_younger_gone
   ]
 
 let () =

@@ -5,7 +5,8 @@
 
 open Types
 
-let empty : grammar = { v = 0; nud = StrMap.empty; led = StrMap.empty }
+let empty : grammar =
+  { v = 0; nud = StrMap.empty; led = StrMap.empty; nud_act = StrMap.empty; led_act = StrMap.empty }
 
 (* The interpreter's current grammar (§2). `_rule`/`_ruleright` bump it via [install]; macro
    values capture a snapshot of it at definition time; top-level units parse against it live. *)
@@ -31,38 +32,6 @@ and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x 
 (* Same role, head and parser-equal pattern: the younger of two such rules shadows the older. *)
 let same_shape (a : rule) (b : rule) =
   a.role = b.role && String.equal a.head b.head && same_pels a.pattern b.pattern
-
-(* The rules of a youngest-first list that are in force: the youngest of each shape. *)
-let active (rules : rule list) : rule list =
-  match rules with
-  | [] | [ _ ] -> rules
-  | _ :: _ :: _ ->
-      List.rev
-        (List.fold_left
-           (fun kept r -> if List.exists (same_shape r) kept then kept else r :: kept)
-           [] rules)
-
-(* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
-let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
-
-(* Install a rule, yielding version v+1. The per-head value is every rule ever installed under it,
-   youngest first; [active] picks the ones in force, so a younger rule of the same shape shadows
-   the older and a rule of a different shape joins. *)
-let install (g : grammar) (r : rule) : grammar =
-  let r = stamp g r in
-  let prepend map =
-    let existing = match StrMap.find_opt r.head map with Some l -> l | None -> [] in
-    StrMap.add r.head (r :: existing) map
-  in
-  match r.role with
-  | Nud -> { v = g.v + 1; nud = prepend g.nud; led = g.led }
-  | Led -> { v = g.v + 1; nud = g.nud; led = prepend g.led }
-
-let find_nud (g : grammar) (head : string) : rule list =
-  match StrMap.find_opt head g.nud with Some l -> active l | None -> []
-
-let find_led (g : grammar) (head : string) : rule list =
-  match StrMap.find_opt head g.led with Some l -> active l | None -> []
 
 (* --- divergence of a group --------------------------------------------------- *)
 
@@ -173,3 +142,109 @@ let slot_follow ~(outer : string option) (rest : pelem list) : string option =
   match rest with
   | PSlot _ :: _ | POpt _ :: _ -> None
   | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> follow_of ~outer rest
+
+(* Whether two rules of one head and role can never be told apart by the parser. They are walked
+   in lockstep over their patterns (a led rule's leading slot is parsed before the rule is known,
+   so the walk starts behind it); elements equal for the parser are shared, and where the rules
+   differ one token must decide: distinct terminals, at most one pattern end, at most one
+   slot-led rest. They conflict on: two slot-led rests, an `_opt`/`_rep` where they differ, one
+   terminal beginning two different elements, a shared slot with another slot precedence or FOLLOW
+   in each rule, a shared `_opt`/`_rep` (unless terminal-led `_opt`) with another FOLLOW, and, for
+   nud rules, differing `_unit` marks. Pure over patterns; [partition]/[branch_of] are the
+   classification the parser's lockstep walk uses too. *)
+exception Conflict
+
+let conflicts (a : rule) (b : rule) : bool =
+  let body (r : rule) =
+    match r.role with
+    | Nud -> r.pattern
+    | Led -> (match r.pattern with _ :: rest -> rest | [] -> [])
+  in
+  let slot_demand ((r : rule), rest) =
+    match rest with
+    | PSlot s :: tail ->
+        let prec =
+          match s.mode with
+          | Body -> 0 (* a body slot's extent is its terminal, not a precedence *)
+          | Plain | Defer ->
+              slot_prec ~prec:r.prec ~right:r.right
+                ~next_is_term:(next_is_term ~end_is_term:false tail) ~atom:false
+        in
+        (prec, (try slot_follow ~outer:None tail with BuildError _ -> None))
+    | [] | (PTerm _ | PQuote _ | POpt _ | PRep _) :: _ -> (0, None)
+  in
+  let gate_follow (_, rest) =
+    match rest with
+    | POpt (PTerm _ :: _) :: _ | POpt (PQuote _ :: _) :: _ -> None
+    | (POpt _ | PRep _) :: tail -> (try Some (follow_of ~outer:None tail) with BuildError _ -> None)
+    | [] | (PTerm _ | PSlot _ | PQuote _) :: _ -> None
+  in
+  let all_equal f = function
+    | [] -> ()
+    | c :: more -> let x = f c in List.iter (fun c' -> if f c' <> x then raise Conflict) more
+  in
+  let rec walk (cands : cand list) =
+    match partition cands with
+    | [] | [ [] ] | [ (_, []) :: _ ] -> ()
+    | [ (_, el :: _) :: _ as group ] ->
+        (match el with
+         | PSlot _ -> all_equal slot_demand group
+         | POpt _ | PRep _ -> all_equal gate_follow group
+         | PTerm _ | PQuote _ -> ());
+        walk (List.map (fun (r, rest) -> (r, match rest with _ :: tail -> tail | [] -> [])) group)
+    | parts ->
+        let branches =
+          List.filter_map
+            (function [] -> None | (_, rest) :: _ as part -> Some (branch_of rest, part))
+            parts
+        in
+        if List.exists (fun (br, _) -> br = Gated) branches then raise Conflict;
+        (match List.filter (fun (br, _) -> br = SlotLed) branches with
+         | _ :: _ :: _ -> raise Conflict
+         | [] | [ _ ] -> ());
+        let rec dup = function
+          | [] -> ()
+          | (Starts t, _) :: more ->
+              if List.exists (fun (br, _) -> br = Starts t) more then raise Conflict;
+              dup more
+          | ((Ends | SlotLed | Gated), _) :: more -> dup more
+        in
+        dup branches;
+        List.iter (function _ :: _ :: _ as part -> walk part | [] | [ _ ] -> ()) parts
+  in
+  a.role = b.role
+  && String.equal a.head b.head
+  && ((a.role = Nud && a.is_unit <> b.is_unit)
+      || (try walk [ (a, body a); (b, body b) ]; false with Conflict -> true))
+
+(* The rules of a youngest-first list that are in force: walking from the youngest, a rule stays
+   unless a younger active rule has its shape or cannot be told apart from it. *)
+let active (rules : rule list) : rule list =
+  List.rev
+    (List.fold_left
+       (fun kept r ->
+         if List.exists (fun k -> same_shape k r || conflicts k r) kept then kept else r :: kept)
+       [] rules)
+
+(* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
+let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
+
+(* Install a rule, yielding version v+1. The per-head list keeps every rule ever installed,
+   youngest first, so removing a younger rule can bring older ones back; the active group of the
+   head is recomputed here, not on lookup. *)
+let install (g : grammar) (r : rule) : grammar =
+  let r = stamp g r in
+  let add all act =
+    let existing = match StrMap.find_opt r.head all with Some l -> l | None -> [] in
+    let full = r :: existing in
+    (StrMap.add r.head full all, StrMap.add r.head (active full) act)
+  in
+  match r.role with
+  | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v = g.v + 1; nud; nud_act }
+  | Led -> let led, led_act = add g.led g.led_act in { g with v = g.v + 1; led; led_act }
+
+let find_nud (g : grammar) (head : string) : rule list =
+  match StrMap.find_opt head g.nud_act with Some l -> l | None -> []
+
+let find_led (g : grammar) (head : string) : rule list =
+  match StrMap.find_opt head g.led_act with Some l -> l | None -> []
