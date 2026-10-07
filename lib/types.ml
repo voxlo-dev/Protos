@@ -14,7 +14,8 @@ module IntMap = Map.Make (Int)
 
 (* --- leaf types (no cycles) ------------------------------------------------ *)
 
-type num = Int of int | Flt of float   (* uint32-packing is out of scope, §11 *)
+(* [Chr] holds a Unicode scalar value. uint32-packing is out of scope, §11. *)
+type num = Int of int | Flt of float | Chr of int
 
 (* Explicit numeric coercion in operand position (ADR 0042), replacing the `f` opcode variants:
    arithmetic has no type dimension any more, the operand carries it. [ToInt] truncates toward
@@ -74,7 +75,7 @@ type role = Nud | Led
 
 (* Type tag: the bind-guard/coercion target (§4.4, §6.2). Recursive since ADR 0036: [TSeq]
    carries its element type, so `listof listof value` is expressible and `string` is just
-   [TSeq TChar]. [TChar] is a codepoint — value-like, but narrowed to ints. [TNil] is also the
+   [TSeq TChar]. [TChar] is a char value ([Chr]); an int in scalar range converts on bind. [TNil] is also the
    permissive/untyped tag (former [TValue], merged per spec_slot-sorts.md P1): "any value". *)
 type ttag =
   | TNil | TKey | TMacro | TPattern | TNT
@@ -258,17 +259,17 @@ let seq_of_string s =
     else
       let d = String.get_utf_8_uchar s i in
       go (i + Uchar.utf_decode_length d)
-        (Val (Int (Uchar.to_int (Uchar.utf_decode_uchar d))) :: acc)
+        (Val (Chr (Uchar.to_int (Uchar.utf_decode_uchar d))) :: acc)
   in
   seq_of_list TChar (go 0 [])
 
-(* codepoint sequence -> UTF-8 string. An element outside Unicode shows as '?' rather than
+(* char sequence -> UTF-8 string. An element that is not a char shows as '?' rather than
    raising — a dump must never be the thing that fails a run. *)
 let string_of_seq (s : seq) =
   let b = Buffer.create (s.len * 2) in
   for i = 0 to s.len - 1 do
     match IntMap.find i s.elems with
-    | Val (Int c) when Uchar.is_valid c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)
+    | Val (Chr c) when Uchar.is_valid c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)
     | _ -> Buffer.add_char b '?'
   done;
   Buffer.contents b

@@ -33,13 +33,12 @@ let deref1 k =
 let tag_ok ttag v =
   match ttag, v with
   | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _
-  | TChar, Val (Int _) -> true
+  | TChar, Val (Chr _) -> true
   | TSeq want, VSeq (got, _) -> want = got
   | (TNil | TKey | TMacro | TPattern | TNT | TChar | TSeq _), _ -> false
 
 (* Runtime "what is this" (ADR 0067): one id space for value forms and element tags, a sequence
-   composing as 16 + <element id>. 7 is reserved for [TChar] as a value — a char is an int at
-   runtime, so no value ever answers 7 today (T-020). *)
+   composing as 16 + <element id>. A char value and the [TChar] tag share id 7. *)
 let rec type_id = function
   | Nil -> 0
   | Key _ -> 1
@@ -48,6 +47,7 @@ let rec type_id = function
   | NT _ -> 4
   | Val (Int _) -> 5
   | Val (Flt _) -> 6
+  | Val (Chr _) -> 7
   | VSeq (t, _) -> 16 + tag_id t
 
 and tag_id = function
@@ -59,7 +59,8 @@ and tag_id = function
   | TChar -> 7
   | TSeq t -> 16 + tag_id t
 
-(* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2). *)
+(* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2).
+   [TChar] additionally converts an int in the Unicode scalar range to a char. *)
 let coerce ttag value =
   match ttag with
   | TKey -> (match value with Key _ -> value | _ -> raise (RunError "expected a key (lvalue slot)"))
@@ -67,7 +68,9 @@ let coerce ttag value =
   | TMacro | TPattern | TNT | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check (TSeq ← a VList or a sequence-tagged key) *)
       let v = match value with Key k -> deref1 k | v -> v in
-      if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
+      match ttag, v with
+      | TChar, Val (Int i) when Uchar.is_valid i -> Val (Chr i)
+      | _ -> if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
 
 (* Read/Write path & content operands are strings, checked via the same bind guard as any
    other slot type (§6.2) instead of a second, parallel type check. *)
@@ -89,7 +92,11 @@ let as_text value =
    before any evaluation. It dies with the write-back itself (T-027) — without it there is no
    target left to determine. *)
 
-let as_num = function Val n -> n | _ -> raise (RunError "arithmetic on a non-value")
+(* The sort of a value as an error message names it. *)
+let sort_name = function
+  | Nil -> "nil" | Key _ -> "key" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt"
+  | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
+  | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
 
 (* --- sequences (ADR 0036–0038) --------------------------------------------- *)
 
@@ -105,8 +112,8 @@ let as_seq = function
   | _ -> raise (RunError "expected a sequence")
 
 let as_index = function
-  | Val (Int i) -> i
-  | _ -> raise (RunError "a sequence index must be an integer")
+  | Val (Int i | Chr i) -> i
+  | _ -> raise (RunError "a sequence index must be an integer or a char")
 
 let in_range s i =
   if i < 0 || i >= s.len then
@@ -114,7 +121,7 @@ let in_range s i =
 
 (* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
 
-let to_float = function Int i -> float_of_int i | Flt f -> f
+let to_float = function Int i | Chr i -> float_of_int i | Flt f -> f
 
 (* Text to number for `_int`/`_float`: the lexer's own number grammar, plus one optional sign —
    the source has no negative literals, but text read at runtime does. *)
@@ -127,11 +134,31 @@ let num_of_text text =
     | Some (Flt f) when t.[0] = '-' -> Some (Flt (-.f))
     | r -> r
   else Lex.num_of_chunk t
+(* Result form of an integer-valued operation: the left operand decides between int and char
+   (float never reaches here — it is contagious and handled by the callers). *)
+let int_result left r =
+  match left with
+  | Chr _ ->
+      if Uchar.is_valid r then Chr r
+      else raise (RunError (Printf.sprintf "char result %d is outside the Unicode scalar range" r))
+  | Int _ | Flt _ -> Int r
+
 let num_binop iop fop x y =
-  match x, y with Int a, Int b -> Int (iop a b) | _ -> Flt (fop (to_float x) (to_float y))
+  match x, y with
+  | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
+  | Flt _, _ | _, Flt _ -> Flt (fop (to_float x) (to_float y))
 let force_float fop x y = Flt (fop (to_float x) (to_float y))
 let int_binop iop x y =
-  match x, y with Int a, Int b -> Int (iop a b) | _ -> raise (RunError "bitwise op requires integers")
+  match x, y with
+  | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
+  | Flt _, _ | _, Flt _ -> raise (RunError "bitwise op requires integers")
+
+let arith_name = function
+  | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unitmark
+  | Pattern | Opt | Rep | Quote -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -140,13 +167,13 @@ let apply_arith op x y =
   | Mul -> num_binop ( * ) ( *. ) x y
   | Div -> (
       match x, y with
-      | _, Int 0 -> raise (RunError "division by zero")
-      | Int a, Int b -> Int (a / b)
+      | _, (Int 0 | Chr 0) -> raise (RunError "division by zero")
+      | (Int a | Chr a), (Int b | Chr b) -> int_result x (a / b)
       | _ -> if to_float y = 0.0 then raise (RunError "division by zero") else Flt (to_float x /. to_float y))
   | Mod -> (
       match x, y with
-      | _, Int 0 -> raise (RunError "mod by zero")
-      | Int a, Int b -> Int (a mod b)
+      | _, (Int 0 | Chr 0) -> raise (RunError "mod by zero")
+      | (Int a | Chr a), (Int b | Chr b) -> int_result x (a mod b)
       | _ -> raise (RunError "mod requires integers"))
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
@@ -158,8 +185,8 @@ let apply_arith op x y =
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
 
-let num_is_nonzero = function Int 0 -> false | Int _ -> true | Flt f -> f <> 0.0
-let num_is_neg = function Int i -> i < 0 | Flt f -> f < 0.0
+let num_is_nonzero = function Int 0 | Chr 0 -> false | Int _ | Chr _ -> true | Flt f -> f <> 0.0
+let num_is_neg = function Int i | Chr i -> i < 0 | Flt f -> f < 0.0
 
 (* --- lazy macro-body parse (§5.2) ------------------------------------------ *)
 
@@ -307,7 +334,13 @@ and seq_op op args =
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
 and arith op args =
   match args with
-  | [ a; b ] -> Val (apply_arith op (as_num (value_of a)) (as_num (value_of b)))
+  | [ a; b ] -> (
+      let x = value_of a in
+      let y = value_of b in
+      match x, y with
+      | Val nx, Val ny -> Val (apply_arith op nx ny)
+      | _ ->
+          raise (RunError (Printf.sprintf "%s: %s and %s" (arith_name op) (sort_name x) (sort_name y))))
   | _ -> raise (RunError "an arithmetic op takes exactly two operands")
 
 and activate_value = function
@@ -585,7 +618,7 @@ and eval_core op args =
           | ToInt, VSeq (TChar, sq) -> (
               match num_of_text (string_of_seq sq) with
               | Some (Int i) -> Val (Int i)
-              | Some (Flt _) | None ->
+              | Some (Flt _ | Chr _) | None ->
                   raise (RunError (Printf.sprintf "_int: %S is not an integer" (string_of_seq sq))))
           | ToFloat, VSeq (TChar, sq) -> (
               match num_of_text (string_of_seq sq) with

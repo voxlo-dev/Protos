@@ -10,8 +10,13 @@ open Types
 
 (* A float prints in the fewest digits that read back as the same float, and always shows a
    decimal marker so it can't be mistaken for an int in a diff. *)
+let chr_str c =
+  if Uchar.is_valid c then (let b = Buffer.create 4 in Buffer.add_utf_8_uchar b (Uchar.of_int c); Buffer.contents b)
+  else "?"
+
 let num_str = function
   | Int i -> string_of_int i
+  | Chr c -> chr_str c
   | Flt f ->
       let exact p = let s = Printf.sprintf "%.*g" p f in
         if Float.is_nan f || float_of_string s = f then Some s else None in
@@ -45,6 +50,7 @@ and pat_str ps = String.concat " " (List.map pelem_str ps)
    their bare form ([elem_str]) so a whole list stays readable and deterministic. *)
 let rec value_str = function
   | Nil -> "nil"
+  | Val (Chr _ as n) -> Printf.sprintf "char = %s" (num_str n)
   | Val n -> Printf.sprintf "value = %s" (num_str n)
   | Key k -> Printf.sprintf "key = %s" k
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)

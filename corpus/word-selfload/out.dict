@@ -44,7 +44,7 @@ _ruleright 10 _pattern _bindkey VAR " = " _bind VAL _end { _store _get VAR VAL }
 // _exec not run: run's _bindmacro needs a Macro, but _read yields a string; _exec accepts either
 _rule 95 _pattern " import " _bind STR _end { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
 
-/* --- _typeof id-Aliase; T_CHAR reserviert, char ist heute ein int, siehe BACKLOG T-020 --- */
+/* --- _typeof id-Aliase --- */
 T_NIL     = 0
 T_KEY     = 1
 T_MACRO   = 2

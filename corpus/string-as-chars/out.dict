@@ -1,4 +1,4 @@
-C : value = 72
+C : char = H
 CHARS : string = 
 CHARS_M : macro#1 cap=v0
 E : value = 0

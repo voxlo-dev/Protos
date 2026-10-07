@@ -7,6 +7,7 @@ let tok_str (t : tok) =
   match t.k with
   | TNum (Int i) -> string_of_int i
   | TNum (Flt f) -> Printf.sprintf "%g" f
+  | TNum (Chr c) -> Printf.sprintf "chr:%d" c
   | TWord w -> w
   | TNL -> "\\n"
 
@@ -552,6 +553,7 @@ let val_str = function
   | Nil -> "nil"
   | Val (Int i) -> "int:" ^ string_of_int i
   | Val (Flt f) -> "flt:" ^ Printf.sprintf "%g" f
+  | Val (Chr c) -> "chr:" ^ string_of_int c
   | Key k -> "key:" ^ k
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
@@ -1212,10 +1214,19 @@ let t_coerce_char () =
   Eval.reset ();
   Eval.store "c" (Val (Int 65));
   Eval.store "f" (Val (Flt 1.5));
-  Alcotest.(check string) "TChar derefs a key to its codepoint" "int:65"
+  Alcotest.(check string) "TChar derefs a key and converts an in-range int to a char" "chr:65"
     (val_str (Eval.coerce TChar (Key "c")));
+  Alcotest.(check string) "TChar keeps a char" "chr:66" (val_str (Eval.coerce TChar (Val (Chr 66))));
+  Alcotest.(check string) "top of the scalar range converts" "chr:1114111"
+    (val_str (Eval.coerce TChar (Val (Int 0x10FFFF))));
   Alcotest.(check bool) "tag_ok: TChar rejects a float" false (Eval.tag_ok TChar (Val (Flt 1.5)));
-  expect_run (fun () -> Eval.coerce TChar (Key "f"))
+  Alcotest.(check bool) "tag_ok: TChar rejects a bare int" false (Eval.tag_ok TChar (Val (Int 65)));
+  expect_run (fun () -> Eval.coerce TChar (Key "f"));
+  expect_run (fun () -> Eval.coerce TChar (Val (Int (-1))));
+  expect_run (fun () -> Eval.coerce TChar (Val (Int 0xD800)));
+  expect_run (fun () -> Eval.coerce TChar (Val (Int 0xDFFF)));
+  expect_run (fun () -> Eval.coerce TChar (Val (Int 0x110000)));
+  expect_run (fun () -> Eval.coerce TChar Nil)
 
 (* One reader, two callers (ADR 0079): the top-level driver and [ensure_body] both go through
    [Parse.parse_unit], so a macro body splits into units by exactly the rule the file does —
@@ -1442,7 +1453,7 @@ let t_string_is_a_sequence () =
            _store T S\n_store T _append T 33\n";
   Alcotest.(check string) "_print/dump decodes to text" "string = Hi" (Oracle.value_str (memv "S"));
   Alcotest.(check string) "_len counts characters" "int:2" (val_str (memv "N"));
-  Alcotest.(check string) "_nth yields a codepoint, not a character" "int:72" (val_str (memv "C"));
+  Alcotest.(check string) "_nth yields a char" "chr:72" (val_str (memv "C"));
   Alcotest.(check string) "_append grows it" "string = Hi!" (Oracle.value_str (memv "T"));
   Alcotest.(check string) "value semantics hold here too" "string = Hi" (Oracle.value_str (memv "S"))
 
@@ -1459,6 +1470,75 @@ let t_string_non_ascii () =
   run_str "cs[ 955 ]\n_store S CS\n";
   Alcotest.(check string) "codepoints are encoded as UTF-8, not truncated to bytes"
     "string = \xce\xbb" (Oracle.value_str (memv "S"))
+
+(* --- char as a value (T-020) ------------------------------------------------ *)
+
+let chr_s = function
+  | Val (Chr c) -> "chr:" ^ string_of_int c
+  | Val (Int i) -> "int:" ^ string_of_int i
+  | Val (Flt f) -> "flt:" ^ Printf.sprintf "%g" f
+  | v -> val_str v
+
+(* Every cell of the result-form table, with the left operand deciding int vs char. *)
+let t_char_arith_table () =
+  let c = Chr 72 and i = Int 2 and f = Flt 2.0 in
+  let check name expect x y =
+    Alcotest.(check string) name expect (chr_s (Val (Eval.apply_arith Add x y)))
+  in
+  check "char+char" "chr:144" c c;
+  check "char+int" "chr:74" c i;
+  check "char+float" "flt:74" c f;
+  check "int+char" "int:74" i c;
+  check "int+int" "int:4" i i;
+  check "int+float" "flt:4" i f;
+  check "float+char" "flt:74" f c;
+  check "float+int" "flt:4" f i;
+  check "float+float" "flt:4" f f;
+  List.iter
+    (fun (name, op, expect) ->
+      Alcotest.(check string) name expect (chr_s (Val (Eval.apply_arith op c i))))
+    [ ("sub", Sub, "chr:70"); ("mul", Mul, "chr:144"); ("div", Div, "chr:36"); ("mod", Mod, "chr:0")
+    ; ("and", And, "chr:0"); ("or", Or, "chr:74"); ("xor", Xor, "chr:74") ];
+  Alcotest.(check string) "int - char stays int" "int:-70" (chr_s (Val (Eval.apply_arith Sub i c)));
+  expect_run (fun () -> Eval.apply_arith And c f);
+  expect_run (fun () -> Eval.apply_arith Div c (Chr 0))
+
+let t_char_arith_out_of_range () =
+  expect_run (fun () -> Eval.apply_arith Add (Chr 0x10FFFF) (Int 1));
+  expect_run (fun () -> Eval.apply_arith Sub (Chr 0) (Int 1));
+  expect_run (fun () -> Eval.apply_arith Add (Chr 0xD7FF) (Int 1));
+  Alcotest.(check string) "an int result is never range-checked" "int:1114112"
+    (chr_s (Val (Eval.apply_arith Add (Int 0x10FFFF) (Chr 1))))
+
+let t_char_nth_typeof () =
+  run_str "cs[ 72 105 ]
+_store S CS
+_store C _nth S 0
+_store T _typeof C
+";
+  Alcotest.(check string) "char dumps as char = H" "char = H" (Oracle.value_str (memv "C"));
+  Alcotest.(check string) "_typeof answers 7" "int:7" (val_str (memv "T"))
+
+let t_char_index () =
+  fresh ();
+  Eval.store "L" (seq_of_list TNil [ Val (Int 10); Val (Int 20); Val (Int 30) ]);
+  Eval.store "I" (Val (Chr 1));
+  Alcotest.(check string) "a char indexes by its codepoint" "int:20" (val_str (eb "_nth L I"));
+  Eval.store "I" (Val (Chr 3));
+  expect_run (fun () -> eb "_nth L I")
+
+let t_char_oracle () =
+  Alcotest.(check string) "dump" "char = H" (Oracle.value_str (Val (Chr 72)));
+  Alcotest.(check string) "trace line is the UTF-8 text" "\xce\xbb" (Oracle.trace_line (Val (Chr 955)));
+  Alcotest.(check string) "list element is the text" "H" (Oracle.elem_str (Val (Chr 72)));
+  Alcotest.(check string) "list of chars shows chars" "seq(nil) = [ H i ]"
+    (Oracle.value_str (seq_of_list TNil [ Val (Chr 72); Val (Chr 105) ]))
+
+let t_sort_naming_error () =
+  fresh ();
+  Eval.store "S" (seq_of_string "ab");
+  let msg = try ignore (eb "_add S 1"); "" with RunError m -> m in
+  Alcotest.(check string) "names op and both sorts" "_add: string and int" msg
 
 (* --- numeric coercion in operand position (ADR 0035/0042) ------------------ *)
 
@@ -2184,7 +2264,7 @@ let t_quote_non_ascii () =
   match memv "STR" with
   | VSeq (TChar, s) ->
       Alcotest.(check int) "decoded per codepoint, not per byte" 1 s.len;
-      Alcotest.(check string) "U+03BB" "int:955" (val_str (IntMap.find 0 s.elems))
+      Alcotest.(check string) "U+03BB" "chr:955" (val_str (IntMap.find 0 s.elems))
   | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
 
 (* v1: no nesting — walk_rep expects a flat body, walk_opt a PTerm-led sub-pattern. *)
@@ -2281,7 +2361,7 @@ let t_proscript_for_over_list () =
 let t_proscript_for_over_string () =
   run_proscript "n = 0\nfor c in \" Hallo \" do _macro\n  n = n + c\n_end\nprint n\n";
   Alcotest.(check string) "codepoints are ordinary values" "int:496" (val_str (memv "n"));
-  Alcotest.(check string) "last codepoint bound" "int:111" (val_str (memv "c"))
+  Alcotest.(check string) "last codepoint bound" "chr:111" (val_str (memv "c"))
 
 (* An empty sequence runs zero iterations — `_whilenot0` tests before the body. *)
 let t_proscript_for_empty () =
@@ -2522,6 +2602,12 @@ let eval_suite =
   ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence
   ; Alcotest.test_case "string element type is enforced" `Quick t_string_element_type_is_checked
   ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii
+  ; Alcotest.test_case "char arithmetic result forms" `Quick t_char_arith_table
+  ; Alcotest.test_case "char arithmetic range" `Quick t_char_arith_out_of_range
+  ; Alcotest.test_case "char nth/typeof/dump" `Quick t_char_nth_typeof
+  ; Alcotest.test_case "char as index" `Quick t_char_index
+  ; Alcotest.test_case "char oracle" `Quick t_char_oracle
+  ; Alcotest.test_case "arithmetic names both sorts" `Quick t_sort_naming_error
   ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
   ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero
   ; Alcotest.test_case "_int on a string" `Quick t_cast_int_from_string

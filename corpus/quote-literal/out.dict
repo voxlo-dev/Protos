@@ -1,8 +1,8 @@
-C : value = 72
+C : char = H
 EOL : string = 
 
 L : string = λ
-LC : value = 955
+LC : char = λ
 LN : value = 1
 N : value = 5
 NIL : nil

@@ -696,7 +696,7 @@ and guard slot node =
      [coerce] decides at bind time. *)
   | NCore _ -> ()
   | NLit _ -> (
-      (* TChar is value-like: a literal may be a codepoint; [coerce] narrows it to an int *)
+      (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
       match slot.typ with
       | TNil | TChar -> ()
       | TKey | TMacro | TPattern | TNT | TSeq _ ->
