@@ -19,3 +19,23 @@ defining it. Not consuming is the only consistent choice: there is nothing to co
 0084 already established that the closing newline is not the quote's.
 
 Refines 0081/0084; stated in `docs/konzept.md` §1.3a.
+
+## 0089 — A grammar rule is a value; `_unrule` removes it, `_del` stays a dict operation
+
+- **Ticket:** `T-040` — the shape settled in the sprint planning, the details are the spec's
+
+A rule could be installed but never removed: `_rule` yields `Nil`, so nothing names it afterwards.
+The first idea was a rule id stored in the dict and removed with `_del`. But `_del` deletes a
+*key*, not the value behind it — overloading it means `_del x` on a variable that happens to hold
+a rule id changes the grammar as a side effect, while every other key holding the same id goes
+stale. That couples the dict to the grammar.
+
+Decided: `_rule`/`_ruleright` yield a first-class rule value (as macro, pattern and NT already
+are), and a new core instruction `_unrule <expr>` removes exactly that rule as a new grammar
+version; a shadowed older rule becomes visible again. Grammar snapshots (`_grammar` /
+`_setgrammar`) were considered as the alternative: cheap on the persistent map and good for
+"a DSL for one section", but they roll back *everything* since the snapshot, not one rule — a
+possible later addition, not the answer here.
+
+Consequence: a `_rule` line now has a value and counts for the result register (ADR 0087);
+grammar captured before a removal (`cap`) keeps the rule.

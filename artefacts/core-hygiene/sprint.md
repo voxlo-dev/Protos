@@ -10,11 +10,12 @@ that is sensible to settle *before* it and does not depend on it: the binding st
 own writes (`T-034`), output that only appears after the run (`T-033`), source comments that
 describe a system that no longer exists (`T-035`), and the sequence core that is hostile to code
 written directly against it (`T-015`, `T-020`, `T-019`) — plus the one parser-dispatch decision
-that stands alone (`T-023`).
+that stands alone (`T-023`) and removable grammar rules (`T-040`).
 
 **Acceptance signal:** `B <+> A` prints `2 1` and ProScript's `TEMP` rescues are gone; a failing
 program shows what it printed before the error; no comment in `lib/`/`bin/` narrates history or
-runs past ~5 lines; `" a " + " b "` concatenates; and `T-020`/`T-023` each stand as an ADR.
+runs past ~5 lines; `" a " + " b "` concatenates; `_unrule R` takes back the rule
+`R = _rule …` installed; and `T-020`/`T-023` each stand as an ADR.
 
 ## Non-goals
 
@@ -46,11 +47,16 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
   no `_char` cast. **Shall change** per `T-015`'s decisions.
 - **§3 / §3.1 Parsing** — nud rules are keyed by their head terminal. **May change** with
   `T-023` (a unit-level dispatch role), or the rejection becomes a stated rule.
+- **§3.1–§3.2 Grammar versions and capture** — install only ever grows the grammar. **Shall
+  change** (`T-040`): `_rule` yields a rule value, `_unrule` removes it as a new version; captured
+  grammars (`cap`) keep it. **§4.3** — a `_rule` line now has a value, so it counts for the
+  result register.
 - `_print` semantics are unchanged; `T-033` changes only *when* output reaches stdout.
 
 ## Decisions
 
 - **0088** — End of input counts as a line end · [sprint-decisions.md](sprint-decisions.md#0088--end-of-input-counts-as-a-line-end)
+- **0089** — A grammar rule is a value; `_unrule` removes it, `_del` stays a dict operation · [sprint-decisions.md](sprint-decisions.md#0089--a-grammar-rule-is-a-value-_unrule-removes-it-_del-stays-a-dict-operation)
 
 `T-015`, `T-020` and `T-023` are open `decision` tickets; `T-034` will record its ADR when built.
 
@@ -67,3 +73,4 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 - [`T-020`](../../backlog/T-020-char-as-value-subtype.md) Is a character its own value, or just an int? — A character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number — revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float · open
 - [`T-019`](../../backlog/T-019-overloaded-plus.md) `+` overloads on the sort of its operands — `" a " + " b "` is a RunError — with `_typeof` available, `ADD_M` can dispatch on its operands' sort and concatenate strings and lists instead of failing · open
 - [`T-023`](../../backlog/T-023-headless-nud-rule.md) Can a rule have no head terminal? — A rule whose pattern begins with `_rep` or `_opt` has no head terminal, so the head-keyed nud table cannot hold it — "this rule matches the whole unit" is a different dispatch, not a missing case · open
+- [`T-040`](../../backlog/T-040-removable-rules.md) Grammar rules cannot be removed — Once installed, a rule holds for the rest of the run — `_rule` should yield the rule as a value, and `_unrule` should remove exactly that rule again · open
