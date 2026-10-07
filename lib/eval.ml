@@ -207,8 +207,9 @@ let rec eval_node = function
       memo := Some v;
       v
   | NRule (r, bs) ->
-      (* §6.3 aliasing invariant: evaluate ALL slot nodes before binding ANY slot. Phase 1
-         resolves each binding to its value(s); phase 2 writes the coerced results to the dict. *)
+      (* §4.2 aliasing invariant: read ALL slot operands before binding ANY slot. Phase 1
+         evaluates every binding; phase 2 coerces them — a bare key derefs here, so it sees the
+         dict as it was before this step; phase 3 writes the results. *)
       let resolved =
         List.map
           (function
@@ -218,29 +219,31 @@ let rec eval_node = function
           bs
       in
       (* `Collect` results sharing a `dst` concatenate (P2, spec_follow-gate.md delta 6) instead of
-         the last one winning: gathered here, keyed by `dst`, in pattern order, and stored once
-         after the loop. `Val`/`Nil` keep the direct per-binding store — `check_dst_sorts` (build.ml)
-         already rules out a collect/scalar mix on one `dst`, so the two paths never touch the same
-         key. If two collect slots sharing a `dst` carry different element sorts (only possible via
-         nested `_collect`, e.g. one plain and one `listof`), the FIRST slot encountered decides the
-         sequence's element sort and every element — including later slots' — is coerced to it;
-         simplest defensible choice, not a spec requirement. *)
+         the last one winning: gathered keyed by `dst`, in pattern order, and stored once after the
+         scalar slots. `check_dst_sorts` (build.ml) rules out a collect/scalar mix on one `dst`, so
+         the two paths never touch the same key. If two collect slots sharing a `dst` carry
+         different element sorts (only possible via nested `_collect`), the FIRST slot decides the
+         sequence's element sort and every element is coerced to it. *)
       let collect_order = ref [] in
       let collect_tbl : (string, ttag * value list) Hashtbl.t = Hashtbl.create 4 in
-      List.iter
-        (function
-          | `Val (s, v) -> store s.dst (coerce s.typ v)
-          | `Nil s -> store s.dst Nil
-          | `Collect (s, vs) ->
-              let typ, acc =
-                match Hashtbl.find_opt collect_tbl s.dst with
-                | Some (typ, acc) -> (typ, acc)
-                | None ->
-                    collect_order := s.dst :: !collect_order;
-                    (s.typ, [])
-              in
-              Hashtbl.replace collect_tbl s.dst (typ, acc @ List.map (coerce typ) vs))
-        resolved;
+      let scalars =
+        List.filter_map
+          (function
+            | `Val (s, v) -> Some (s.dst, coerce s.typ v)
+            | `Nil s -> Some (s.dst, Nil)
+            | `Collect (s, vs) ->
+                let typ, acc =
+                  match Hashtbl.find_opt collect_tbl s.dst with
+                  | Some (typ, acc) -> (typ, acc)
+                  | None ->
+                      collect_order := s.dst :: !collect_order;
+                      (s.typ, [])
+                in
+                Hashtbl.replace collect_tbl s.dst (typ, acc @ List.map (coerce typ) vs);
+                None)
+          resolved
+      in
+      List.iter (fun (dst, v) -> store dst v) scalars;
       List.iter
         (fun dst ->
           let typ, vs = Hashtbl.find collect_tbl dst in

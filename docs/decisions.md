@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0090`**
+**Next decision: `0091`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0090** A bind step reads every operand before it writes any slot — bare-key operands included; the ACC/OP authoring rule is gone (T-034) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0089** A grammar rule is a value: `_rule` yields it, `_unrule` removes exactly it; `_del` stays a dict operation (T-040) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0088** End of input counts as a line end: an `EOL` terminal and an `EOL`-closed quote match there without consuming (refines 0081/0084) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0087** Eine wertlose Unit überschreibt das Ergebnisregister eines Rumpfes nicht; wie Frame 0 gewinnt die letzte Unit MIT Wert (re-motivates 0073) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)

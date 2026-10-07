@@ -1250,6 +1250,19 @@ let t_precedence_eval () =
   run_src "y = 3 * 4 + 5";
   Alcotest.(check string) "post-order aliasing: (3*4)+5" "int:17" (val_str (memv "y"))
 
+(* A bare-key operand is read before any sibling slot is written (T-034): swapping two slot keys
+   into each other must not see either write. *)
+let t_bind_reads_before_writes () =
+  run_src
+    (String.concat "
+"
+       [ "A = 1"; "B = 2"
+       ; "_rule 60 _pattern _bind A _word <+> _bind B _end _macro"
+       ; "    _print A"; "    _print B"
+       ; "_end"
+       ; "B <+> A" ]);
+  Alcotest.(check (list int)) "B <+> A prints 2,1" [ 2; 1 ] (printed_ints ())
+
 (* Recursion via a one-shot `_whilenot0` around the recursive `_exec` (ADR 0027): each frame's loop
    checks N once, and since N is shared global state, the deepest call drives it to 0 before any
    ancestor frame re-checks — so every frame's loop naturally runs exactly one iteration. *)
@@ -2603,6 +2616,7 @@ let oracle_suite =
   ; Alcotest.test_case "dict list (VList)" `Quick t_dict_list
   ; Alcotest.test_case "trace emission order" `Quick t_trace_order
   ; Alcotest.test_case "node dump" `Quick t_node_str
+  ; Alcotest.test_case "bind reads before writes" `Quick t_bind_reads_before_writes
   ]
 
 let () =

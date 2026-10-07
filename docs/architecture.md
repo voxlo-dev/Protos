@@ -204,8 +204,8 @@ other write so the name can never go stale.
   that *has* one — a nil unit leaves it alone, in a macro frame exactly as at frame 0
   (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY` and `EOL` (ADR 0081), the three keys a
   pattern may name before any grammar exists.
-  `eval_node` resolves all bindings before writing any (two-phase, preserves the aliasing
-  invariant); in that second phase, several collect bindings sharing one `dst` concatenate in
+  `eval_node` reads all bindings before writing any (evaluate, coerce, store — a bare key derefs
+  before any sibling store, so the aliasing invariant holds for key operands too); in the coerce phase, several collect bindings sharing one `dst` concatenate in
   pattern order into a single sequence, coerced against the first-seen slot's element sort
   (ADR 0068's strict list is one rule with two such slots). It builds an `NBuild` node once and
   memoises it — under the grammar the node was *parsed*

@@ -36,7 +36,6 @@ RUNMACRO : macro#27 cap=v26
 STMT : value = 2
 STMTREST : value = 3
 STR : string = until
-TEMP : value = 1
 TO : value = 9
 TRUE_M : macro#60 cap=v42
 T_BINDING : value = 4

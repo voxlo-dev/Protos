@@ -130,9 +130,8 @@ _rule 50 _pattern _bind ACC " == " _bind OP _end { not ( ACC - OP ) }
 _rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) } // kanonisieren
 _rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP ) }
 _rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
-// TEMP-Rettung weiterhin noetig: ACC/OP-Aliasing mit _isneg's eigenem _bind ACC, unabhaengig vom Write-Back
-_rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ( TEMP = ACC ) ) }
-_rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ( TEMP = ACC ) ) }
+_rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ACC ) }
+_rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ACC ) }
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {     

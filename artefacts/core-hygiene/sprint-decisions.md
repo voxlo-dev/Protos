@@ -39,3 +39,23 @@ possible later addition, not the answer here.
 
 Consequence: a `_rule` line now has a value and counts for the result register (ADR 0087);
 grammar captured before a removal (`cap`) keeps the rule.
+
+## 0090 — A bind step reads every operand before it writes any slot
+
+- **Ticket:** `T-034`
+
+The §4.2 aliasing invariant held for flowed values only. A bare identifier evaluates to a `Key`
+and was dereferenced by `coerce` in the write loop, interleaved with the sibling stores — so
+`B <+> A` into slots `A`/`B` printed `2 2`, and every rule author had to follow the ACC/OP rule
+(never use a slot key as a bare operand of an expression that binds it), with `TEMP` rescues in
+ProScript's `<=`/`>`.
+
+Decided: a bind step runs in three phases — evaluate every slot node, coerce every result (the
+deref of a bare key happens here), then store. The authoring rule and the rescues are gone;
+konzept §4.2 states the invariant without the caveat. Dereferencing each key operand at its own
+evaluation (left to right, interleaved with nested rule evaluation) was the alternative; it
+would also change what a key operand sees after a sibling's nested activation clobbered it,
+which is activation sharing, not this step, so the deref stays after all evaluation.
+
+Corpus shift: only `TEMP` residue in five `out.dict` dumps and the prelude text in
+`word-selfload`; no `out.trace` moved. Two activations sharing one set of keys stays as it was.

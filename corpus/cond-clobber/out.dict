@@ -20,7 +20,6 @@ RUNELSE : value = 0
 RUNIF : value = 0
 RUNMACRO : macro#27 cap=v26
 STR : string = until
-TEMP : value = 12
 TRUE_M : macro#52 cap=v42
 T_BINDING : value = 4
 T_CHAR : value = 7

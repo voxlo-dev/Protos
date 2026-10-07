@@ -580,6 +580,7 @@ vollständigem Parse läuft `eval` über den Baum.
 ```
 eval(node):
   vals = [eval(child) für jeden gebundenen Slot]   ; Kinder ZUERST, vollständig
+  vals = [coerce(slot, v) für (slot, v)]           ; Derefs (§4.4) — noch vor jedem Store
   für (slotkey, v) in zip(slots, vals): mem[slotkey] = v
   result = run_body(node.rule.macro)               ; Aktivierung, §5.3
   return result
@@ -590,13 +591,12 @@ reines Scratch — die Ergebnisse fließen als Werte über die Eval-Rekursion. T
 DIV-Knoten evaluiert komplett zu 4 (die Scratch-Keys dabei beliebig verwüstet), *dann* schreibt MUL seine
 Operanden `3, 4` → 12. ✓
 
-> **Caveat — die Invariante deckt nur *geflossene* Werte, nicht bare Key-Operanden.** Ein nackter Bezeichner
-> als Operand evaluiert zu `Key k` (verzögerter Deref, §4.4); der Deref passiert erst beim Bind, verschränkt
-> mit den Slot-Stores der Geschwister. Ist dieser Key selbst ein Slot-Key, klobbert ein früherer
-> Geschwister-Bind ihn vorher. Konkret: `x + ACC` bindet den linken Slot `ACC ← x`, *dann* dereferenziert es
-> den rechten Operanden `ACC` — der jetzt `x` ist. **Regel für Makro-Autoren: ein Slot-Key darf nicht selbst
-> als Operand in einer Expression auftauchen, die ihn bindet.** Muss ein Makro den alten Wert nutzen, rettet es
-> ihn erst in einen Hilfs-Key.
+**Die Invariante deckt auch nackte Key-Operanden** (ADR 0090). Ein nackter Bezeichner evaluiert zu `Key k`
+(§4.4); sein Deref passiert in der Lesephase, bevor irgendein Slot dieses Schritts geschrieben wird. `x + ACC`
+bindet also `ACC ← x` und `OP ←` den *alten* Wert von `ACC`; eine Regel mit Slots `A`/`B` vertauscht bei
+`B <+> A` korrekt. Ein Slot-Key darf deshalb frei als Operand der Expression stehen, die ihn bindet. Was die
+Invariante nicht abdeckt, sind zwei *Aktivierungen*, die dieselben Keys teilen: ein Makrorumpf, der während
+seines Laufs dieselben Slot-Keys neu bindet, überschreibt die seines Aufrufers.
 
 ### 4.3 Ergebnis-Semantik: der Wert der letzten Unit mit Wert
 
@@ -628,7 +628,8 @@ Mit aktivem `key`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifier 
 Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim **Bind**, typgesteuert:
 
 - Slot-Typ `key` (`_bindkey`) → bindet den Key **roh** (lvalue).
-- Slot-Typ `nil` (`_bind`, Default) → **ein Deref** beim Bind (`mem[key]`); undefinierter Key = Laufzeitfehler.
+- Slot-Typ `nil` (`_bind`, Default) → **ein Deref** beim Bind (`mem[key]`), gelesen vor jedem Store desselben
+  Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
   `nil` ist seit ADR 0065 der einzige derefende Skalar-Sort — der frühere separate `value`-Sort ist darin
   aufgegangen, weil `coerce` auf `value` Sequenzen ablehnte und damit genau die Ops sperrte, die `nil`
   eigentlich brauchten.

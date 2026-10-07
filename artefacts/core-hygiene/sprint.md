@@ -57,8 +57,9 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 
 - **0088** — End of input counts as a line end · [sprint-decisions.md](sprint-decisions.md#0088--end-of-input-counts-as-a-line-end)
 - **0089** — A grammar rule is a value; `_unrule` removes it, `_del` stays a dict operation · [sprint-decisions.md](sprint-decisions.md#0089--a-grammar-rule-is-a-value-_unrule-removes-it-_del-stays-a-dict-operation)
+- **0090** — A bind step reads every operand before it writes any slot · [sprint-decisions.md](sprint-decisions.md#0090--a-bind-step-reads-every-operand-before-it-writes-any-slot)
 
-`T-015`, `T-020` and `T-023` are open `decision` tickets; `T-034` will record its ADR when built.
+`T-015`, `T-020` and `T-023` are open `decision` tickets;
 
 ---
 
@@ -67,7 +68,7 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 ### Tickets
 
 - [`T-033`](../../backlog/T-033-print-is-buffered.md) `_print` output is held back until the run ends — A plain run writes `_print` output only after the program finishes, so everything printed before an error is lost, a prompt before `_input` never appears, and a long loop shows nothing · open
-- [`T-034`](../../backlog/T-034-bind-reads-its-own-writes.md) A rule's slot binding reads its own writes — A bare identifier operand is dereferenced only when its slot is stored, after sibling slots are already written — so `B <+> A` into slots `A`/`B` yields `2 2` instead of `2 1`, and ProScript needs `TEMP` rescues to avoid it · open
+- [`T-034`](../../backlog/T-034-bind-reads-its-own-writes.md) A rule's slot binding reads its own writes — A bare identifier operand is dereferenced only when its slot is stored, after sibling slots are already written — so `B <+> A` into slots `A`/`B` yields `2 2` instead of `2 1`, and ProScript needs `TEMP` rescues to avoid it · to test
 - [`T-035`](../../backlog/T-035-comment-sweep.md) Comments in `lib/` and `bin/` describe a system that no longer exists — Source comments assert removed mechanisms as fact, narrate history, and run to essay length — correct them, strip the history, and move the long explanations to `docs/` · open
 - [`T-015`](../../backlog/T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — The core cannot make an empty or computed sequence, `_append` takes only an element, and there is no `_char` cast — the sequence core works as specified and stays hostile to code written directly against it · open
 - [`T-020`](../../backlog/T-020-char-as-value-subtype.md) Is a character its own value, or just an int? — A character is an int at runtime, so `_nth " Hallo " 0` answers `72` and `_typeof` cannot tell a char from a number — revisit ADR 0039 and decide whether `char` becomes a real value form beside int and float · open

@@ -498,8 +498,8 @@ _rule 50 _pattern _bind ACC " == " _bind OP _end { not ( ACC - OP ) }
 _rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) }
 _rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP ) }
 _rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ( TEMP = ACC ) ) }
-_rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ( TEMP = ACC ) ) }
+_rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ACC ) }
+_rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ACC ) }
 ```
 
 Alle sechs sind jetzt ein einziger Ausdruck, komponiert aus `not`, `_isneg` und der bereits installierten
@@ -507,14 +507,8 @@ Arithmetik — kein `EQ_M`/`GT_M`/`LE_M` mit eigenem Rumpf mehr. `==` ist „Dif
 doppelte Negation (kanonisiert nonzero auf `1`), `<` ist „Differenz ist negativ", `>=` dessen Negation.
 
 `<=`/`>` vertauschen die Operanden (`a <= b` ⇔ `b - a >= 0` ⇔ `not _isneg (b - a)`) statt mit einem `±1`-Trick
-zu arbeiten — float-sicher. Der `TEMP = ACC`-Zwischenschritt ist die **ACC/OP-Aliasing-Regel** (konzept.md
-§4.2, Caveat zu §4.2): `_isneg` bindet in seinem eigenen Pattern `_bind ACC`, ein nacktes `ACC` als Operand an
-dieser Stelle würde also vom Geschwister-Bind der `_isneg`-Aktivierung überschrieben, bevor es gelesen wird.
-`OP - ( TEMP = ACC )` rettet den alten `ACC`-Wert über `TEMP`, *bevor* `_isneg` seinen eigenen `ACC` bindet.
-
-Der Quell-Kommentar hält fest, was die Spec als offene Frage benannte: **die `TEMP`-Rettung bleibt nötig**,
-und zwar unabhängig vom Wegfall des Write-Backs — sie war nie eine Notmaßnahme gegen den Write-Back, sondern
-gegen das Slot-Aliasing zwischen zwei Regeln, die denselben Namen `ACC` verwenden.
+zu arbeiten — float-sicher. `OP - ACC` bindet die Slots `ACC`/`OP` der Subtraktion über Kreuz aus genau diesen
+Keys; das ist sicher, weil ein Bind-Schritt alle Operanden liest, bevor er einen Slot schreibt (konzept.md §4.2).
 
 ## Logik, kurzschließend
 

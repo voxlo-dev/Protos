@@ -33,7 +33,6 @@ S : string = zwei
 zeilen
 STR : string = zwei
 zeilen
-TEMP : value = 7
 TRUE_M : macro#45 cap=v42
 T_BINDING : value = 4
 T_CHAR : value = 7
