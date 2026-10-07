@@ -1263,6 +1263,18 @@ let t_bind_reads_before_writes () =
        ; "B <+> A" ]);
   Alcotest.(check (list int)) "B <+> A prints 2,1" [ 2; 1 ] (printed_ints ())
 
+(* `_print` reaches [Eval.emit] as it happens, so output before a failure is already out (T-033). *)
+let t_print_streams_before_error () =
+  let seen = ref [] in
+  let saved = !Eval.emit in
+  Eval.emit := (fun v -> seen := v :: !seen);
+  Fun.protect ~finally:(fun () -> Eval.emit := saved) (fun () ->
+      match run_src "_print 1\n_print 2\n_add X 1" with
+      | () -> Alcotest.fail "expected a RunError"
+      | exception RunError _ ->
+          let ints = List.rev_map (function Val (Int i) -> i | _ -> -999) !seen in
+          Alcotest.(check (list int)) "1,2 emitted before the error" [ 1; 2 ] ints)
+
 (* Recursion via a one-shot `_whilenot0` around the recursive `_exec` (ADR 0027): each frame's loop
    checks N once, and since N is shared global state, the deepest call drives it to 0 before any
    ancestor frame re-checks — so every frame's loop naturally runs exactly one iteration. *)
@@ -2617,6 +2629,7 @@ let oracle_suite =
   ; Alcotest.test_case "trace emission order" `Quick t_trace_order
   ; Alcotest.test_case "node dump" `Quick t_node_str
   ; Alcotest.test_case "bind reads before writes" `Quick t_bind_reads_before_writes
+  ; Alcotest.test_case "print streams before error" `Quick t_print_streams_before_error
   ]
 
 let () =

@@ -200,7 +200,8 @@ other write so the name can never go stale.
   instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
   backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–6 per value form, a
   sequence recursively as `16 + <element-id>`.
-- **Interface:** `eval_node`, `coerce`; a frame's result register carries the value of the last unit
+- **Interface:** `eval_node`, `coerce`; `emit` is where a `_print` goes — by default the `printed`
+  log the trace reads, while a plain run and the REPL stream to stdout instead. A frame's result register carries the value of the last unit
   that *has* one — a nil unit leaves it alone, in a macro frame exactly as at frame 0
   (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY` and `EOL` (ADR 0081), the three keys a
   pattern may name before any grammar exists.

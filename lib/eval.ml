@@ -13,6 +13,10 @@ let is_nil = function Nil -> true | _ -> false
 (* _print outputs, collected in order for the trace (§8); oracle formats them. *)
 let printed : value list ref = ref []
 
+(* Where a `_print` goes. The default records it for the trace; a plain run and the REPL stream it
+   instead (bin/main.ml), so output appears as it happens and survives a later error. *)
+let emit : (value -> unit) ref = ref (fun v -> printed := v :: !printed)
+
 (* out.parse log (§8): each top-level parse event (idx, gv-at-parse, result), newest-first.
    Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
    The gv column is the regression net for "unit i parses under the grammar unit i-1 installed". *)
@@ -528,7 +532,7 @@ and eval_core op args =
       match args with
       | [ v ] ->
           let vv = value_of v in
-          printed := vv :: !printed;
+          !emit vv;
           vv
       | _ -> raise (RunError "_print takes one operand"))
   | Input -> (

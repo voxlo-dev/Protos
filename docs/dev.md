@@ -86,7 +86,8 @@ Exit with Ctrl-D/Ctrl-Z.
 ### CLI flags (`bin/main.ml`, spec §9)
 
 - `--trace` — single-file mode: print the sectioned `=== out.dict === / === out.trace ===` dump
-  (the corpus oracle's view). Without it a run prints only what the program itself printed.
+  (the corpus oracle's view). Without it a run prints only what the program itself printed, each `_print` as it happens — output
+  before an error stays on screen.
 - `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8).
 - `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
 

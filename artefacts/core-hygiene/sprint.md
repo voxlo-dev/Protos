@@ -51,7 +51,8 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
   change** (`T-040`): `_rule` yields a rule value, `_unrule` removes it as a new version; captured
   grammars (`cap`) keep it. **§4.3** — a `_rule` line now has a value, so it counts for the
   result register.
-- `_print` semantics are unchanged; `T-033` changes only *when* output reaches stdout.
+- `_print` semantics are unchanged; a plain run and the REPL now write each `_print` to stdout as it
+  happens, so output before an error or an `_input` is visible (`T-033`); `--trace` still dumps the log.
 
 ## Decisions
 
@@ -67,7 +68,7 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 
 ### Tickets
 
-- [`T-033`](../../backlog/T-033-print-is-buffered.md) `_print` output is held back until the run ends — A plain run writes `_print` output only after the program finishes, so everything printed before an error is lost, a prompt before `_input` never appears, and a long loop shows nothing · open
+- [`T-033`](../../backlog/T-033-print-is-buffered.md) `_print` output is held back until the run ends — A plain run writes `_print` output only after the program finishes, so everything printed before an error is lost, a prompt before `_input` never appears, and a long loop shows nothing · to test
 - [`T-034`](../../backlog/T-034-bind-reads-its-own-writes.md) A rule's slot binding reads its own writes — A bare identifier operand is dereferenced only when its slot is stored, after sibling slots are already written — so `B <+> A` into slots `A`/`B` yields `2 2` instead of `2 1`, and ProScript needs `TEMP` rescues to avoid it · to test
 - [`T-035`](../../backlog/T-035-comment-sweep.md) Comments in `lib/` and `bin/` describe a system that no longer exists — Source comments assert removed mechanisms as fact, narrate history, and run to essay length — correct them, strip the history, and move the long explanations to `docs/` · open
 - [`T-015`](../../backlog/T-015-sequence-core-by-hand.md) The sequence core is unusable by hand — The core cannot make an empty or computed sequence, `_append` takes only an element, and there is no `_char` cast — the sequence core works as specified and stays hostile to code written directly against it · open

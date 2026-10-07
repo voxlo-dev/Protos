@@ -81,17 +81,20 @@ let run_source ?(proscript = "") ~name flags src =
 
 (* --- single-file mode ------------------------------------------------------ *)
 
+(* Write one `_print` to stdout the moment it happens — flushed, so it precedes a later error on
+   stderr and a prompt is visible before `_input` blocks. *)
+let stream_print v = print_endline (Oracle.trace_line v); flush stdout
+
 (* No bootstrap is prepended: a program says for itself which language it speaks, by reading
    and _exec'ing ProScript (see examples/helloworld.prs). *)
 let run_file flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
+  (* a plain run shows only what the program printed, as it prints it; the dumps need the log *)
+  if not (flags.trace || flags.parse_dump) then Eval.emit := stream_print;
   match run_source ~name:path flags (read_file path) with
   | `Ok (d, t, p) ->
-      if flags.trace || flags.parse_dump then begin
-        if flags.trace then (section "out.dict" d; section "out.trace" t);
-        if flags.parse_dump then section "out.parse" p
-      end
-      else if t <> "" then print_endline t (* plain run: only what the program printed *)
+      if flags.trace then (section "out.dict" d; section "out.trace" t);
+      if flags.parse_dump then section "out.parse" p
   | `Err (cls, m) -> Printf.eprintf "%s: %s\n" cls m; exit 1
 
 (* --- corpus mode ----------------------------------------------------------- *)
@@ -214,27 +217,24 @@ let run_repl () =
     print_string (if Buffer.length buf = 0 then "protos> " else "   ...> ");
     flush stdout
   in
-  (* show newly-printed values (Eval.printed is newest-first) then the result register *)
+  (* `_print` streams as it happens, even ahead of an error; [last] keeps this input's latest
+     print for the echo check below *)
+  let last = ref None in
+  Eval.emit := (fun v -> last := Some v; stream_print v);
   let show src =
-    let base = List.length !Eval.printed in
+    last := None;
     match eval_input src with
     | exception LexError m -> Printf.printf "! LexError: %s\n" m
     | exception ParseError m -> Printf.printf "! ParseError: %s\n" m
     | exception BuildError m -> Printf.printf "! BuildError: %s\n" m
     | exception RunError m -> Printf.printf "! RunError: %s\n" m
     | result ->
-        let now = !Eval.printed in
-        let added = List.length now - base in
-        let fresh = List.filteri (fun i _ -> i < added) now |> List.rev in
-        List.iter (fun v -> print_endline (Oracle.trace_line v)) fresh;
         (* Delta 6: every op yields now, so `_print` would otherwise echo twice — once as its
-           own output above, once here — and `_read`/`_store` would dump their whole value.
+           own output, once here — and `_read`/`_store` would dump their whole value.
            Presentation is the REPL's job (uniform yield is affordable because of this): skip
            the echo when the result IS the value just printed (physical equality — `_print`
-           returns the very object it pushed onto `Eval.printed`), and cap a long value's line. *)
-        let just_printed =
-          added > 0 && match now with v :: _ -> v == result | [] -> false
-        in
+           returns the very object it emitted), and cap a long value's line. *)
+        let just_printed = match !last with Some v -> v == result | None -> false in
         let max_len = 200 in
         if (not (Eval.is_nil result)) && not just_printed then begin
           let line = Oracle.trace_line result in
