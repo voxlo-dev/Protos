@@ -366,22 +366,15 @@ and walk st r pels ~rep ~outer acc =
          and stops the fold regardless (grammar.ml's [slot_prec] doc). A slot-led `_opt` does NOT:
          its content (if present) is itself an expression with no fixed anchor. *)
       let next_is_term =
-        match rest with
         (* end of this pattern list: what follows is the enclosing `_opt`'s FOLLOW, or — inside a
            `_rep` — the next iteration's separator or the stop, both terminals (ADR 0069) *)
-        | [] -> (
-            match rep with
-            | Separated -> true
-            | Adjacent -> false
-            | Outside -> (match outer with Some _ -> true | None -> false))
-        | PTerm _ :: _ -> true
-        | PQuote _ :: _ -> true
-        | PSlot _ :: _ -> false
-        | PRep _ :: _ -> false
-        | POpt sub :: _ -> (
-            match sub with
-            | PTerm _ :: _ -> true
-            | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | [] -> false)
+        let end_is_term =
+          match rep with
+          | Separated -> true
+          | Adjacent -> false
+          | Outside -> (match outer with Some _ -> true | None -> false)
+        in
+        Grammar.next_is_term ~end_is_term rest
       in
       (* nothing anchors this slot's end: it is an element of an unseparated `_rep` with no
          terminal after it, so it must be a single atom (ADR 0069) *)
@@ -391,11 +384,7 @@ and walk st r pels ~rep ~outer acc =
          rule's trailing `_opt`/`_rep` cannot see past its own pattern otherwise. Undecidable
          shapes (another slot or `_opt` right after) push nothing — [Grammar.follow_of] would
          raise on them, and there is nothing sound to hand down anyway. *)
-      let slot_follow =
-        match rest with
-        | PSlot _ :: _ | POpt _ :: _ -> None
-        | _ -> Grammar.follow_of ~outer rest
-      in
+      let slot_follow = Grammar.slot_follow ~outer rest in
       (match slot_follow with Some t -> st.pending <- t :: st.pending | None -> ());
       let start = st.pos in
       let node =

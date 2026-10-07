@@ -202,7 +202,9 @@ and rule = {
      with no separator between them ([Parse.parse_unit]'s unit-level policy). Spelled differently
      from [pattern.unitlevel] it comes from only because a label may not name two records. *)
   is_unit : bool;
-  macro : value;                     (* the macro VALUE, snapshot at install time (§3.2) *)
+  (* the grammar version this rule's install created: unique per rule, so it is its identity *)
+  rv : gv;
+  macro : value;                   (* the macro VALUE, snapshot at install time (§3.2) *)
 }
 
 and node =

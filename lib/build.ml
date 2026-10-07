@@ -140,7 +140,123 @@ let rec check_body_slots ~top pels =
   | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
   | (PSlot _ | PTerm _ | PQuote _) :: rest -> check_body_slots ~top rest
 
-let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
+(* Group conflict check: [r_new] joins the rules in force under its head only if a parser can
+   always tell them apart. The candidates (those it does not shadow, plus itself) are walked in
+   lockstep over their patterns; elements the parser sees as equal are shared, and at a point where
+   they differ the choice has to be made by one token — distinct terminals, at most one pattern
+   end, at most one slot-led rest. A led rule's leading slot is parsed before the rule is known, so
+   the walk starts behind it. [Grammar.partition]/[Grammar.branch_of] are the classification the
+   parser's lockstep walk uses too. *)
+let check_group (r_new : rule) (group : rule list) : unit =
+  let others = List.filter (fun r -> not (Grammar.same_shape r r_new)) group in
+  let fail ~after what =
+    raise
+      (BuildError
+         (Printf.sprintf "rules on %S cannot be told apart: %s after %S" r_new.head what after))
+  in
+  let body (r : rule) =
+    match r.role with
+    | Nud -> r.pattern
+    | Led -> (match r.pattern with _ :: rest -> rest | [] -> [])
+  in
+  let show_follow = function Some t -> Printf.sprintf "%S" t | None -> "the end of the unit" in
+  (* what a candidate demands of the slot at the head of [rest] *)
+  let slot_demand ((r : rule), rest) =
+    match rest with
+    | PSlot s :: tail ->
+        let prec =
+          match s.mode with
+          | Body -> 0 (* a body slot's extent is its terminal, not a precedence *)
+          | Plain | Defer ->
+              Grammar.slot_prec ~prec:r.prec ~right:r.right
+                ~next_is_term:(Grammar.next_is_term ~end_is_term:false tail) ~atom:false
+        in
+        (prec, (try Grammar.slot_follow ~outer:None tail with BuildError _ -> None))
+    | [] | (PTerm _ | PQuote _ | POpt _ | PRep _) :: _ -> (0, None)
+  in
+  let check_shared_slot ~after group =
+    match List.map slot_demand group with
+    | [] -> ()
+    | (prec, follow) :: more ->
+        List.iter
+          (fun (p, f) ->
+            if p <> prec then
+              fail ~after
+                (Printf.sprintf "a shared slot parses at precedence %d in one rule and %d in another" prec p);
+            if f <> follow then
+              fail ~after
+                (Printf.sprintf "a shared slot is followed by %s in one rule and %s in another"
+                   (show_follow follow) (show_follow f)))
+          more
+  in
+  (* a shared `_opt`/`_rep` gates on its FOLLOW unless it is a terminal-led `_opt` *)
+  let check_shared_gate ~after group =
+    let follows =
+      List.map
+        (fun (_, rest) ->
+          match rest with
+          | (POpt (PTerm _ :: _) | POpt (PQuote _ :: _)) :: _ -> None
+          | (POpt _ | PRep _) :: tail -> (try Some (Grammar.follow_of ~outer:None tail) with BuildError _ -> None)
+          | [] | (PTerm _ | PSlot _ | PQuote _) :: _ -> None)
+        group
+    in
+    match follows with
+    | [] -> ()
+    | f :: more ->
+        List.iter
+          (fun f' ->
+            if f' <> f then
+              fail ~after "a shared _opt/_rep is followed by different terminals in the two rules")
+          more
+  in
+  let rec walk ~after (cands : Grammar.cand list) =
+    match Grammar.partition cands with
+    | [] -> ()
+    | [ ((_, []) :: _) ] -> ()
+    | [ ((_, el :: _) :: _ as group) ] ->
+        let after =
+          match el with
+          | PTerm t -> t
+          | PQuote (_, _, closing) -> closing
+          | PSlot _ -> check_shared_slot ~after group; after
+          | POpt _ | PRep _ -> check_shared_gate ~after group; after
+        in
+        walk ~after
+          (List.map (fun (r, rest) -> (r, match rest with _ :: tail -> tail | [] -> [])) group)
+    | [ [] ] -> ()
+    | parts ->
+        let branches =
+          List.filter_map
+            (function [] -> None | (_, rest) :: _ as part -> Some (Grammar.branch_of rest, part))
+            parts
+        in
+        if List.exists (fun (b, _) -> b = Grammar.Gated) branches then
+          fail ~after "an _opt/_rep stands where the rules differ";
+        (match List.filter (fun (b, _) -> b = Grammar.SlotLed) branches with
+         | _ :: _ :: _ -> fail ~after "two slot-led alternatives"
+         | [] | [ _ ] -> ());
+        let rec dup_terms = function
+          | [] -> ()
+          | (Grammar.Starts t, _) :: more ->
+              if List.exists (fun (b, _) -> b = Grammar.Starts t) more then
+                fail ~after (Printf.sprintf "two different elements both begin with %S" t);
+              dup_terms more
+          | (Grammar.(Ends | SlotLed | Gated), _) :: more -> dup_terms more
+        in
+        dup_terms branches;
+        List.iter (function _ :: _ :: _ as part -> walk ~after part | [] | [ _ ] -> ()) parts
+  in
+  match others with
+  | [] -> ()
+  | _ :: _ ->
+      if r_new.role = Nud && List.exists (fun r -> r.is_unit <> r_new.is_unit) others then
+        raise
+          (BuildError
+             (Printf.sprintf "rules on %S cannot be told apart: only some of them are marked _unit"
+                r_new.head));
+      walk ~after:r_new.head (List.map (fun r -> (r, body r)) (r_new :: others))
+
+let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let { pels = pattern; unitlevel } =
     match pattern_val with
     | Pat p -> p
@@ -163,15 +279,15 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : unit =
          | Body -> raise (BuildError "a led rule's leading slot cannot be _bindbody")
          | Plain -> ());
         (Led, t)
-    (* the nud table is a StrMap keyed by head terminal; a _rep/_opt-led pattern offers none to
-       key on — "this rule matches the whole unit" needs a dispatch mode beside Nud/Led, which
-       T-023 has open. Not fixed here. *)
+    (* rules are keyed by head terminal, so a _rep/_opt-led pattern has nothing to key on *)
     | (PRep _ | POpt _) :: _ ->
         raise
           (BuildError
-             "a _rep/_opt-led rule has no head terminal to key the nud table on (see T-023)")
+             "a rule needs a head terminal: give each token its own _unit rule, or put a head terminal before a _bindbody")
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
-  Grammar.current :=
-    Grammar.install !Grammar.current
-      { prec; right; role; head; pattern; is_unit = unitlevel; macro = macro_val }
+  let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = macro_val } in
+  let g = !Grammar.current in
+  check_group r (match role with Nud -> Grammar.find_nud g head | Led -> Grammar.find_led g head);
+  Grammar.current := Grammar.install g r;
+  Grammar.stamp g r

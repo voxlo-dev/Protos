@@ -236,7 +236,7 @@ let lex_suite =
 (* --- grammar: install, lookup, slot precedence ----------------------------- *)
 
 let mk_rule ?(prec = 50) ?(right = false) ~role ~head () : rule =
-  { prec; right; role; head; pattern = [ PTerm head ]; is_unit = false; macro = Nil }
+  { prec; right; role; head; pattern = [ PTerm head ]; is_unit = false; rv = 0; macro = Nil }
 
 let t_install_bumps_version () =
   Alcotest.(check int) "empty is v0" 0 Grammar.empty.v;
@@ -317,7 +317,7 @@ let grammar_suite =
 
 let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
 let mk ~prec ~right ~role ~head ~pattern : rule =
-  { prec; right; role; head; pattern; is_unit = false; macro = Nil }
+  { prec; right; role; head; pattern; is_unit = false; rv = 0; macro = Nil }
 
 (* a small prelude-like grammar for parser tests *)
 let g_test =
@@ -846,9 +846,8 @@ let t_wrapped_quote_rule_unaffected () =
         (s.dst = "STR" && s.typ = TSeq TChar)
   | _ -> Alcotest.fail "wrapped _quote rule not installed"
 
-(* A bare `_rep`/`_opt` has no head terminal — the nud table is keyed by head, so it stays a
-   BuildError. P4 only changes the message: it must name the actual reason (T-023), not the old
-   generic "need a leading terminal (nud) or slot+terminal (led)" catch-all. *)
+(* A bare `_rep`/`_opt` has no head terminal — rules are keyed by head, so it is a BuildError whose
+   message states that law, not the generic "need a leading terminal" catch-all. *)
 let t_bare_rep_rule_names_missing_head () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
@@ -856,8 +855,8 @@ let t_bare_rep_rule_names_missing_head () =
     try ignore (eb "_rule 1 _rep _collect _binddefer LINE _end   NOOP_M"); "no error was raised"
     with BuildError m -> m
   in
-  Alcotest.(check bool) ("names the missing head terminal and T-023: " ^ msg) true
-    (contains_sub msg "T-023")
+  Alcotest.(check bool) ("states the head-terminal law: " ^ msg) true
+    (contains_sub msg "needs a head terminal" && not (contains_sub msg "T-023"))
 
 let t_bare_opt_rule_names_missing_head () =
   fresh ();
@@ -866,8 +865,8 @@ let t_bare_opt_rule_names_missing_head () =
     try ignore (eb "_rule 1 _opt _bind A _end   NOOP_M"); "no error was raised"
     with BuildError m -> m
   in
-  Alcotest.(check bool) ("names the missing head terminal and T-023: " ^ msg) true
-    (contains_sub msg "T-023")
+  Alcotest.(check bool) ("states the head-terminal law: " ^ msg) true
+    (contains_sub msg "needs a head terminal" && not (contains_sub msg "T-023"))
 
 (* ADR 0056: `_word` in VALUE position is a string, not a [Term] of its own. The pattern element
    is unaffected — it is read by the meta cursor, which never runs the grammar. *)
@@ -1084,9 +1083,9 @@ let build_suite =
   ; Alcotest.test_case "bare _quote rule installs (P4)" `Quick t_bare_quote_rule_installs
   ; Alcotest.test_case "_pattern-wrapped _quote rule unaffected by P4" `Quick
       t_wrapped_quote_rule_unaffected
-  ; Alcotest.test_case "bare _rep rule names the missing head (T-023)" `Quick
+  ; Alcotest.test_case "bare _rep rule states the head-terminal law" `Quick
       t_bare_rep_rule_names_missing_head
-  ; Alcotest.test_case "bare _opt rule names the missing head (T-023)" `Quick
+  ; Alcotest.test_case "bare _opt rule states the head-terminal law" `Quick
       t_bare_opt_rule_names_missing_head
   ; Alcotest.test_case "EOL is an ordinary dict default" `Quick t_eol_is_a_dict_default
   ; Alcotest.test_case "the EOL terminal matches only a newline" `Quick
@@ -2718,7 +2717,7 @@ let t_node_str () =
     (Oracle.node_str
        (let s t = { typ = t; dst = "x"; collect = false; mode = Plain } in
         NRule
-          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false;
+          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false; rv = 0;
               macro = Nil }
           , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
 
@@ -2749,12 +2748,182 @@ let oracle_suite =
   ; Alcotest.test_case "print streams before error" `Quick t_print_streams_before_error
   ]
 
+(* --- rule groups: shape, active group, install-time conflicts ---------------- *)
+
+let gslot ?(mode = Plain) ?(collect = false) ?(typ = TNil) dst = PSlot { typ; dst; collect; mode }
+let grule ?(prec = 50) ?(role = Nud) head pattern : rule =
+  { prec; right = false; role; head; pattern; is_unit = false; rv = 0; macro = Nil }
+
+let t_same_shape () =
+  let base = grule "f" [ PTerm "f"; gslot "A"; PTerm ")" ] in
+  Alcotest.(check bool) "dst and typ are ignored" true
+    (Grammar.same_shape base (grule "f" [ PTerm "f"; gslot ~typ:TKey "Z"; PTerm ")" ]));
+  Alcotest.(check bool) "prec is ignored" true (Grammar.same_shape base { base with prec = 7 });
+  Alcotest.(check bool) "mode counts" false
+    (Grammar.same_shape base (grule "f" [ PTerm "f"; gslot ~mode:Defer "A"; PTerm ")" ]));
+  Alcotest.(check bool) "collect counts" false
+    (Grammar.same_shape base (grule "f" [ PTerm "f"; gslot ~collect:true "A"; PTerm ")" ]));
+  Alcotest.(check bool) "terminals count" false
+    (Grammar.same_shape base (grule "f" [ PTerm "f"; gslot "A"; PTerm "]" ]));
+  Alcotest.(check bool) "structure counts" false
+    (Grammar.same_shape base (grule "f" [ PTerm "f"; POpt [ gslot "A" ]; PTerm ")" ]));
+  Alcotest.(check bool) "role counts" false (Grammar.same_shape base { base with role = Led });
+  Alcotest.(check bool) "_opt bodies are compared" false
+    (Grammar.same_shape (grule "f" [ PTerm "f"; POpt [ PTerm "x" ] ])
+       (grule "f" [ PTerm "f"; POpt [ PTerm "y" ] ]))
+
+let t_active () =
+  let a = grule ~prec:1 "f" [ PTerm "f" ] and a' = grule ~prec:2 "f" [ PTerm "f" ] in
+  let b = grule "f" [ PTerm "f"; gslot "X" ] in
+  Alcotest.(check (list int)) "youngest of a shape wins, others join, order kept" [ 2; 50 ]
+    (List.map (fun r -> r.prec) (Grammar.active [ a'; b; a ]));
+  Alcotest.(check int) "empty" 0 (List.length (Grammar.active []))
+
+let t_install_stamps_rv () =
+  let g = Grammar.install Grammar.empty (grule "f" [ PTerm "f" ]) in
+  let g = Grammar.install g (grule "g" [ PTerm "g" ]) in
+  match (Grammar.find_nud g "f", Grammar.find_nud g "g") with
+  | [ f ], [ g' ] ->
+      Alcotest.(check (pair int int)) "rv is the version the install created" (1, 2) (f.rv, g'.rv)
+  | _ -> Alcotest.fail "expected one rule per head"
+
+let t_shadow_and_join_in_grammar () =
+  let g = Grammar.install Grammar.empty (grule ~prec:1 "f" [ PTerm "f" ]) in
+  let g = Grammar.install g (grule ~prec:2 "f" [ PTerm "f" ]) in
+  Alcotest.(check int) "same shape: one active rule" 1 (List.length (Grammar.find_nud g "f"));
+  let g = Grammar.install g (grule "f" [ PTerm "f"; gslot "X" ]) in
+  Alcotest.(check int) "different shape joins" 2 (List.length (Grammar.find_nud g "f"))
+
+(* --- install-time conflict check, through `_rule` ----------------------------- *)
+
+let rule_src ?(prec = 10) src = ignore (eb (Printf.sprintf "_rule %d %s M" prec src))
+let groups_fresh () = fresh (); ignore (eb "_store M _macro _end")
+
+let conflict_msg first second =
+  groups_fresh ();
+  first ();
+  try second (); "no error was raised" with BuildError m -> m
+
+let check_conflict name needle msg =
+  Alcotest.(check bool) (name ^ ": " ^ msg) true
+    (contains_sub msg "cannot be told apart" && contains_sub msg needle)
+
+let t_group_getter_setter_joins () =
+  groups_fresh ();
+  rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
+  rule_src ~prec:45 "_pattern _bind L _word [ _bind I _word ] _word = _bind V _end";
+  Alcotest.(check int) "led getter and setter coexist" 2
+    (List.length (Grammar.find_led !Grammar.current "["));
+  rule_src "_pattern _word ( _bind A _word ) _end";
+  rule_src "_pattern _word ( _bind A _word ) _word , _bind B _end";
+  Alcotest.(check int) "so do nud rules" 2 (List.length (Grammar.find_nud !Grammar.current "("))
+
+let t_group_redefinition_shadows () =
+  groups_fresh ();
+  rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
+  rule_src ~prec:99 "_pattern _bind X _word + _bind Y _end";
+  match Grammar.find_led !Grammar.current "+" with
+  | [ r ] -> Alcotest.(check int) "the younger rule is the group" 99 r.prec
+  | l -> Alcotest.failf "expected one active rule, got %d" (List.length l)
+
+let t_install_rule_returns_stamped () =
+  groups_fresh ();
+  let v = !Grammar.current.v in
+  let r =
+    Build.install_rule ~right:false ~prec:5 (eb "_pattern _word w _end") (eb "_store M2 _macro _end")
+  in
+  Alcotest.(check int) "returned rule carries the new version" (v + 1) r.rv
+
+let t_conflict_two_slot_rests () =
+  let msg =
+    conflict_msg
+      (fun () -> rule_src "_pattern _word [ _bind A _end")
+      (fun () -> rule_src "_pattern _word [ _binddefer B _end")
+  in
+  check_conflict "slot-led rests" "two slot-led alternatives" msg;
+  check_conflict "names the head" "\"[\"" msg
+
+let t_conflict_opt_at_divergence () =
+  check_conflict "_opt" "_opt/_rep"
+    (conflict_msg
+       (fun () -> rule_src "_pattern _word [ _bind A _word ] _end")
+       (fun () -> rule_src "_pattern _word [ _opt _word x _end _end"));
+  check_conflict "_rep" "_opt/_rep"
+    (conflict_msg
+       (fun () -> rule_src "_pattern _word [ _word a _end")
+       (fun () -> rule_src "_pattern _word [ _rep _collect _bind A _end _end"))
+
+let t_conflict_shared_slot_prec () =
+  check_conflict "precedence" "precedence"
+    (conflict_msg
+       (fun () -> rule_src ~prec:10 "_pattern _word f _bind X _bind Y _end")
+       (fun () -> rule_src ~prec:20 "_pattern _word f _bind X _bind Y _word z _end"));
+  check_conflict "anchored vs unanchored" "precedence"
+    (conflict_msg
+       (fun () -> rule_src "_pattern _word [ _bind A _end")
+       (fun () -> rule_src "_pattern _word [ _bind A _word ] _end"))
+
+let t_conflict_shared_slot_follow () =
+  check_conflict "FOLLOW" "followed by"
+    (conflict_msg
+       (fun () -> rule_src "_pattern _word f _bind X _word ; _word a _end")
+       (fun () -> rule_src "_pattern _word f _bind X _word : _word b _end"))
+
+let t_conflict_unit_marks () =
+  check_conflict "_unit" "_unit"
+    (conflict_msg
+       (fun () -> rule_src "_unit _pattern _word u _end")
+       (fun () -> rule_src "_pattern _word u _word v _end"))
+
+let t_conflict_same_terminal_two_elements () =
+  check_conflict "terminal vs quote" "both begin with"
+    (conflict_msg
+       (fun () -> rule_src "_pattern _word q _word ' _end")
+       (fun () -> rule_src "_pattern _word q _quote _word ' _bind S _word ' _end _end"))
+
+let t_conflict_legal_divergences () =
+  groups_fresh ();
+  rule_src "_pattern _word h _word a _end";
+  rule_src "_pattern _word h _word b _end";
+  rule_src "_pattern _word h _bind X _end";
+  rule_src "_pattern _word h _end";
+  Alcotest.(check int) "terminals, one slot-led rest and the end coexist" 4
+    (List.length (Grammar.find_nud !Grammar.current "h"))
+
+let t_conflict_shadowed_rule_is_not_a_candidate () =
+  groups_fresh ();
+  rule_src "_pattern _word [ _bind A _end";
+  (* same shape as the first: it shadows instead of conflicting with it *)
+  rule_src "_pattern _word [ _bind B _end";
+  Alcotest.(check int) "one active rule" 1 (List.length (Grammar.find_nud !Grammar.current "["))
+
+let groups_suite =
+  [ Alcotest.test_case "same_shape" `Quick t_same_shape
+  ; Alcotest.test_case "active: youngest per shape" `Quick t_active
+  ; Alcotest.test_case "install stamps rv" `Quick t_install_stamps_rv
+  ; Alcotest.test_case "shadow and join in the grammar" `Quick t_shadow_and_join_in_grammar
+  ; Alcotest.test_case "getter and setter join" `Quick t_group_getter_setter_joins
+  ; Alcotest.test_case "a redefinition shadows" `Quick t_group_redefinition_shadows
+  ; Alcotest.test_case "install_rule returns the stamped rule" `Quick t_install_rule_returns_stamped
+  ; Alcotest.test_case "conflict: two slot-led rests" `Quick t_conflict_two_slot_rests
+  ; Alcotest.test_case "conflict: _opt/_rep at divergence" `Quick t_conflict_opt_at_divergence
+  ; Alcotest.test_case "conflict: shared slot precedence" `Quick t_conflict_shared_slot_prec
+  ; Alcotest.test_case "conflict: shared slot FOLLOW" `Quick t_conflict_shared_slot_follow
+  ; Alcotest.test_case "conflict: mixed _unit marks" `Quick t_conflict_unit_marks
+  ; Alcotest.test_case "conflict: one terminal, two elements" `Quick
+      t_conflict_same_terminal_two_elements
+  ; Alcotest.test_case "legal divergences" `Quick t_conflict_legal_divergences
+  ; Alcotest.test_case "a shadowed rule is no candidate" `Quick
+      t_conflict_shadowed_rule_is_not_a_candidate
+  ]
+
 let () =
   Alcotest.run "protos"
     [ ("lex", lex_suite)
     ; ("grammar", grammar_suite)
     ; ("parse", parse_suite)
     ; ("build", build_suite)
+    ; ("groups", groups_suite)
     ; ("frame", frame_suite)
     ; ("eval", eval_suite)
     ; ("quote", quote_suite)

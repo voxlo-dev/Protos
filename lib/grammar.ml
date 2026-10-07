@@ -11,10 +11,45 @@ let empty : grammar = { v = 0; nud = StrMap.empty; led = StrMap.empty }
    values capture a snapshot of it at definition time; top-level units parse against it live. *)
 let current : grammar ref = ref empty
 
-(* Install a rule, yielding version v+1. A later rule with the same head+role is *prepended*
-   (youngest wins — the documented redefinition semantics, §2). The per-head value is a list to
-   prepare PEG ordered choice; in the rewrite each list is length 1 until a redefinition. *)
+(* --- rule shapes and groups ------------------------------------------------ *)
+
+(* Two patterns are equal for the parser when they have the same terminals and structure and each
+   slot pair agrees in [mode] and [collect]; slot names and types steer nothing at parse time. *)
+let same_slot (a : slot) (b : slot) = a.mode = b.mode && a.collect = b.collect
+
+let rec same_pelem a b =
+  match (a, b) with
+  | PTerm x, PTerm y -> String.equal x y
+  | PSlot x, PSlot y -> same_slot x y
+  | POpt x, POpt y | PRep x, PRep y -> same_pels x y
+  | PQuote (o1, s1, c1), PQuote (o2, s2, c2) ->
+      String.equal o1 o2 && String.equal c1 c2 && same_slot s1 s2
+  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PQuote _), _ -> false
+
+and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x y
+
+(* Same role, head and parser-equal pattern: the younger of two such rules shadows the older. *)
+let same_shape (a : rule) (b : rule) =
+  a.role = b.role && String.equal a.head b.head && same_pels a.pattern b.pattern
+
+(* The rules of a youngest-first list that are in force: the youngest of each shape. *)
+let active (rules : rule list) : rule list =
+  match rules with
+  | [] | [ _ ] -> rules
+  | _ :: _ :: _ ->
+      List.rev
+        (List.fold_left
+           (fun kept r -> if List.exists (same_shape r) kept then kept else r :: kept)
+           [] rules)
+
+(* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
+let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
+
+(* Install a rule, yielding version v+1. The per-head value is every rule ever installed under it,
+   youngest first; [active] picks the ones in force, so a younger rule of the same shape shadows
+   the older and a rule of a different shape joins. *)
 let install (g : grammar) (r : rule) : grammar =
+  let r = stamp g r in
   let prepend map =
     let existing = match StrMap.find_opt r.head map with Some l -> l | None -> [] in
     StrMap.add r.head (r :: existing) map
@@ -24,10 +59,49 @@ let install (g : grammar) (r : rule) : grammar =
   | Led -> { v = g.v + 1; nud = g.nud; led = prepend g.led }
 
 let find_nud (g : grammar) (head : string) : rule list =
-  match StrMap.find_opt head g.nud with Some l -> l | None -> []
+  match StrMap.find_opt head g.nud with Some l -> active l | None -> []
 
 let find_led (g : grammar) (head : string) : rule list =
-  match StrMap.find_opt head g.led with Some l -> l | None -> []
+  match StrMap.find_opt head g.led with Some l -> active l | None -> []
+
+(* --- divergence of a group --------------------------------------------------- *)
+
+(* A group member in a lockstep walk: the rule and the part of its pattern not yet consumed. *)
+type cand = rule * pelem list
+
+(* What a pattern's next element lets a parser decide on. *)
+type branch =
+  | Ends                  (* the pattern is over *)
+  | Starts of string      (* a terminal (a [PQuote] counts by its opener) *)
+  | SlotLed               (* a slot: every token starts it *)
+  | Gated                 (* [POpt]/[PRep]: absent or repeated, so no single token decides *)
+
+let branch_of : pelem list -> branch = function
+  | [] -> Ends
+  | PTerm t :: _ -> Starts t
+  | PQuote (opening, _, _) :: _ -> Starts opening
+  | PSlot _ :: _ -> SlotLed
+  | (POpt _ | PRep _) :: _ -> Gated
+
+(* Split candidates by whether their next element is the same for the parser (all-ended counts as
+   one). Several parts mean the group diverges here; one part means the element is shared and
+   parsed once. First-appearance order. *)
+let partition (cands : cand list) : cand list list =
+  let same_first (_, a) (_, b) =
+    match (a, b) with
+    | [], [] -> true
+    | x :: _, y :: _ -> same_pelem x y
+    | [], _ :: _ | _ :: _, [] -> false
+  in
+  let add parts c =
+    let rec go = function
+      | [] -> [ [ c ] ]
+      | (h :: _ as part) :: more when same_first h c -> (part @ [ c ]) :: more
+      | part :: more -> part :: go more
+    in
+    go parts
+  in
+  List.fold_left add [] cands
 
 (* The loosest possible [min_prec]: strictly below every installable rule precedence, so *every*
    led rule folds. [Eval.eval_rule] rejects a negative precedence, so −1 is below all of them,
@@ -80,3 +154,22 @@ let rec follow_of ~(outer : string option) (pels : pelem list) : string option =
   | [] -> outer
   | PSlot _ :: _ -> raise (BuildError "a slot cannot be a FOLLOW (undecidable: FIRST is every token)")
   | POpt _ :: _ -> raise (BuildError "an _opt cannot be a FOLLOW (needs its own FIRST and FOLLOW)")
+
+(* Whether a terminal anchors the end of a slot that is followed by [rest] — the input to
+   [slot_prec]'s [~next_is_term]. [~end_is_term] answers for the end of the pattern list. A
+   terminal-led `_opt` counts, a slot-led one does not (its content has no fixed anchor). *)
+let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
+  | [] -> end_is_term
+  | PTerm _ :: _ | PQuote _ :: _ -> true
+  | PSlot _ :: _ | PRep _ :: _ -> false
+  | POpt sub :: _ -> (
+      match sub with
+      | PTerm _ :: _ -> true
+      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | [] -> false)
+
+(* A slot's own FOLLOW, handed down to whatever rule parses it: undecidable shapes (another slot
+   or `_opt` right after) have none. *)
+let slot_follow ~(outer : string option) (rest : pelem list) : string option =
+  match rest with
+  | PSlot _ :: _ | POpt _ :: _ -> None
+  | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> follow_of ~outer rest

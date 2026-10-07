@@ -531,7 +531,7 @@ and eval_rule ~right args =
       in
       let pattern_v = coerce TPattern (eval_node pattern_n) in
       let macro_v = coerce TMacro (eval_node macro_n) in
-      Build.install_rule ~right ~prec pattern_v macro_v;
+      ignore (Build.install_rule ~right ~prec pattern_v macro_v);
       Nil
   | _ -> raise (RunError "_rule/_ruleright takes three operands")
 
