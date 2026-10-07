@@ -243,6 +243,20 @@ let install (g : grammar) (r : rule) : grammar =
   | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v = g.v + 1; nud; nud_act }
   | Led -> let led, led_act = add g.led g.led_act in { g with v = g.v + 1; led; led_act }
 
+(* Remove the rule stamped [r.rv] from the history of its head and role, as version v+1, and
+   recompute that head's active group; [None] when no such rule is installed. *)
+let remove (g : grammar) (r : rule) : grammar option =
+  let drop all act =
+    match StrMap.find_opt r.head all with
+    | Some l when List.exists (fun x -> x.rv = r.rv) l ->
+        let rest = List.filter (fun x -> x.rv <> r.rv) l in
+        Some (StrMap.add r.head rest all, StrMap.add r.head (active rest) act)
+    | Some _ | None -> None
+  in
+  match r.role with
+  | Nud -> Option.map (fun (nud, nud_act) -> { g with v = g.v + 1; nud; nud_act }) (drop g.nud g.nud_act)
+  | Led -> Option.map (fun (led, led_act) -> { g with v = g.v + 1; led; led_act }) (drop g.led g.led_act)
+
 let find_nud (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.nud_act with Some l -> l | None -> []
 

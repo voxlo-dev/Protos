@@ -32,10 +32,10 @@ let deref1 k =
    no scan, and an empty sequence still knows what it is a sequence OF. *)
 let tag_ok ttag v =
   match ttag, v with
-  | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _
+  | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _ | TRule, RuleV _
   | TChar, Val (Chr _) -> true
   | TSeq want, VSeq (got, _) -> want = got
-  | (TNil | TKey | TMacro | TPattern | TNT | TChar | TSeq _), _ -> false
+  | (TNil | TKey | TMacro | TPattern | TNT | TRule | TChar | TSeq _), _ -> false
 
 (* Runtime "what is this" (ADR 0067): one id space for value forms and element tags, a sequence
    composing as 16 + <element id>. A char value and the [TChar] tag share id 7. *)
@@ -45,6 +45,7 @@ let rec type_id = function
   | Macro _ -> 2
   | Pat _ -> 3
   | NT _ -> 4
+  | RuleV _ -> 8
   | Val (Int _) -> 5
   | Val (Flt _) -> 6
   | Val (Chr _) -> 7
@@ -56,6 +57,7 @@ and tag_id = function
   | TMacro -> 2
   | TPattern -> 3
   | TNT -> 4
+  | TRule -> 8
   | TChar -> 7
   | TSeq t -> 16 + tag_id t
 
@@ -65,7 +67,7 @@ let coerce ttag value =
   match ttag with
   | TKey -> (match value with Key _ -> value | _ -> raise (RunError "expected a key (lvalue slot)"))
   | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref, permissive *) | v -> v)
-  | TMacro | TPattern | TNT | TChar | TSeq _ ->
+  | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check (TSeq ← a VList or a sequence-tagged key) *)
       let v = match value with Key k -> deref1 k | v -> v in
       match ttag, v with
@@ -94,7 +96,7 @@ let as_text value =
 
 (* The sort of a value as an error message names it. *)
 let sort_name = function
-  | Nil -> "nil" | Key _ -> "key" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt"
+  | Nil -> "nil" | Key _ -> "key" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
   | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
   | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
 
@@ -161,7 +163,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
   | Pattern | Opt | Rep | Quote -> "arithmetic"
 
 let apply_arith op x y =
@@ -183,7 +185,7 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
   | Pattern | Opt | Rep | Quote ->
       raise (RunError "not an arithmetic opcode")
 
@@ -332,7 +334,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Pattern | Opt | Rep | Quote | Unitmark), _ ->
+    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -437,7 +439,7 @@ and pelem_of_value = function
   | Pat { unitlevel = true; _ } ->
       raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
   | Pat { pels; unitlevel = false } -> pels
-  | Nil | Val _ | Key _ | Macro _ | VSeq _ ->
+  | Nil | Val _ | Key _ | Macro _ | RuleV _ | VSeq _ ->
       raise (RunError "a pattern element must be a string, a bind, or a pattern")
 
 (* Evaluate a `_pattern`/`_opt`/`_rep`'s element nodes into one flat [pelem list], STRICTLY left to
@@ -511,7 +513,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unitmark ->
+  | Cast _ | Rule | Ruleright | Unrule | Unitmark ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>` (T-026): the three operands are ordinary nodes
@@ -531,8 +533,7 @@ and eval_rule ~right args =
       in
       let pattern_v = coerce TPattern (eval_node pattern_n) in
       let macro_v = coerce TMacro (eval_node macro_n) in
-      ignore (Build.install_rule ~right ~prec pattern_v macro_v);
-      Nil
+      RuleV (Build.install_rule ~right ~prec pattern_v macro_v)
   | _ -> raise (RunError "_rule/_ruleright takes three operands")
 
 and eval_core op args =
@@ -559,7 +560,7 @@ and eval_core op args =
       | [ a ] -> (
           match value_of a with
           | Pat p -> Pat { p with unitlevel = true }
-          | Nil | Val _ | Key _ | NT _ | Macro _ | VSeq _ ->
+          | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
               raise (RunError "_unit marks a pattern"))
       | _ -> raise (RunError "_unit takes one pattern"))
   | Whilenz -> do_while num_is_nonzero args
@@ -609,6 +610,18 @@ and eval_core op args =
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
+  | Unrule -> (
+      match args with
+      | [ n ] -> (
+          match value_of n with
+          | RuleV r -> (
+              match Grammar.remove !Grammar.current r with
+              | Some g -> Grammar.current := g; Nil
+              | None ->
+                  raise (RunError (Printf.sprintf "_unrule: rule@v%d is not in the current grammar" r.rv)))
+          | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
+              raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
+      | _ -> raise (RunError "_unrule takes one rule"))
   | Pattern | Opt | Rep | Quote -> eval_pattern op args
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast cast -> (
@@ -679,7 +692,7 @@ and exec args =
           match named with
           | Some k -> exec_text (stream_name k) v
           | None -> exec_text "<_exec>" v)
-      | Val _ | Key _ | Pat _ | NT _ | VSeq _ ->
+      | Val _ | Key _ | Pat _ | NT _ | RuleV _ | VSeq _ ->
           raise
             (RunError
                (match named with

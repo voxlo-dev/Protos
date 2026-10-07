@@ -54,7 +54,7 @@ let core_ops =
     ("_exec", Exec, 1); ("_print", Print, 1); ("_input", Input, 0);
     ("_read", Read, 2); ("_write", Write, 2);
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
-    ("_typeof", Typeof, 1);
+    ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
     ("_get", Get, 1);
     ("_float", Cast ToFloat, 1); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
@@ -766,7 +766,7 @@ and walk_rep st r sub ~stop =
 
    The reachable slot sorts are exactly what [Build.bind_kw_typ] can produce — [TNil] (`_bind`,
    unconstrained), [TKey], [TMacro], [TChar] — plus [TSeq _] from `_collect`/`_quote`.
-   [TPattern] and [TNT] are value tags only: no binding keyword yields them, so the arms naming
+   [TPattern], [TNT] and [TRule] are value tags only: no binding keyword yields them, so the arms naming
    them below are unreachable, and are spelled out rather than folded into a wildcard because
    that is what makes a new sort a compile error here (AGENTS.md). *)
 and guard slot node =
@@ -777,7 +777,7 @@ and guard slot node =
   | NLit (VSeq (TChar, _)) -> (
       match slot.typ with
       | TNil | TSeq TChar -> ()
-      | TKey | TMacro | TPattern | TNT | TChar | TSeq _ ->
+      | TKey | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
   (* ADR 0064, ratified by ADR 0070 (T-009): a rule's result sort stopped being static at
      ADR 0036 — a rule may yield a sequence, and `{ … }` reduces to a macro-typed slot. Treated
@@ -792,7 +792,7 @@ and guard slot node =
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
       match slot.typ with
       | TNil | TChar -> ()
-      | TKey | TMacro | TPattern | TNT | TSeq _ ->
+      | TKey | TMacro | TPattern | TNT | TRule | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
       (* produced type is static: the leading token decides it (§7c). Since P2 an [NBuild] is
@@ -802,7 +802,7 @@ and guard slot node =
       | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
-          | TKey | TPattern | TNT | TChar | TSeq _ ->
+          | TKey | TPattern | TNT | TRule | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro"))
 

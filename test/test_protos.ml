@@ -339,7 +339,7 @@ let op_str = function
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
-  | Rule -> "_rule" | Ruleright -> "_ruleright"
+  | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
 
@@ -557,6 +557,7 @@ let val_str = function
   | Key k -> "key:" ^ k
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
+  | RuleV r -> Printf.sprintf "rule@v%d" r.rv
   | Macro m -> Printf.sprintf "macro#%d" m.id
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
@@ -2977,6 +2978,96 @@ let t_lockstep_precedence_veto () =
   Alcotest.(check string) "under a looser context the setter is fine" "10 (= y ([ a 1 2))"
     (gp "y = a [ 1 ] = 2")
 
+(* --- rule values and _unrule ------------------------------------------------- *)
+
+let t_remove_reveals_shadowed () =
+  let a = grule ~prec:1 "f" [ PTerm "f" ] and b = grule ~prec:2 "f" [ PTerm "f" ] in
+  let g = Grammar.install (Grammar.install Grammar.empty a) b in
+  let young = List.hd (Grammar.find_nud g "f") in
+  (match Grammar.remove g young with
+   | Some g' ->
+       Alcotest.(check (list int)) "the shadowed rule is active again" [ 1 ]
+         (List.map (fun r -> r.prec) (Grammar.find_nud g' "f"));
+       Alcotest.(check int) "removal is a new version" (g.v + 1) g'.v
+   | None -> Alcotest.fail "expected the rule to be removed");
+  Alcotest.(check int) "the old version is untouched" 1 (List.length (Grammar.find_nud g "f"))
+
+let t_remove_reveals_conflict_shadowed () =
+  let a = grule ~prec:1 "f" [ PTerm "f"; gslot "X" ] in
+  let b = grule ~prec:2 "f" [ PTerm "f"; gslot ~mode:Defer "X" ] in
+  let g = Grammar.install (Grammar.install Grammar.empty a) b in
+  Alcotest.(check (list int)) "the younger wins the conflict" [ 2 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud g "f"));
+  match Grammar.remove g (List.hd (Grammar.find_nud g "f")) with
+  | Some g' ->
+      Alcotest.(check (list int)) "the conflict-shadowed rule returns" [ 1 ]
+        (List.map (fun r -> r.prec) (Grammar.find_nud g' "f"))
+  | None -> Alcotest.fail "expected the rule to be removed"
+
+let t_remove_overload_alternative () =
+  let a = grule ~prec:1 "f" [ PTerm "f" ] and b = grule ~prec:2 "f" [ PTerm "f"; PTerm "x" ] in
+  let g = Grammar.install (Grammar.install Grammar.empty a) b in
+  Alcotest.(check int) "both alternatives active" 2 (List.length (Grammar.find_nud g "f"));
+  match Grammar.remove g (List.hd (Grammar.find_nud g "f")) with
+  | Some g' ->
+      Alcotest.(check (list int)) "only that alternative goes" [ 1 ]
+        (List.map (fun r -> r.prec) (Grammar.find_nud g' "f"))
+  | None -> Alcotest.fail "expected the rule to be removed"
+
+let t_remove_not_installed () =
+  let g = Grammar.install Grammar.empty (grule "f" [ PTerm "f" ]) in
+  let r = List.hd (Grammar.find_nud g "f") in
+  Alcotest.(check bool) "unknown rule" true (Grammar.remove Grammar.empty r = None);
+  match Grammar.remove g r with
+  | Some g' -> Alcotest.(check bool) "removed twice" true (Grammar.remove g' r = None)
+  | None -> Alcotest.fail "expected the rule to be removed"
+
+let t_rule_yields_rule () =
+  groups_fresh ();
+  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
+  (match memv "R" with
+   | RuleV r ->
+       Alcotest.(check string) "dump line" (Printf.sprintf "rule@v%d nud \"zz\"" r.rv) (Oracle.value_str (RuleV r))
+   | v -> Alcotest.failf "expected a rule, got %s" (val_str v));
+  Alcotest.(check string) "_typeof answers 8" "int:8" (val_str (eb "_typeof R"));
+  ignore (eb "_store R2 _ruleright 5 _pattern _bind A _word zz2 _bind B _end M");
+  match memv "R2" with
+  | RuleV r -> Alcotest.(check string) "led dump" (Printf.sprintf "rule@v%d led \"zz2\"" r.rv) (Oracle.value_str (RuleV r))
+  | v -> Alcotest.failf "expected a rule, got %s" (val_str v)
+
+let t_unrule_removes () =
+  groups_fresh ();
+  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
+  Alcotest.(check int) "installed" 1 (List.length (Grammar.find_nud !Grammar.current "zz"));
+  Alcotest.(check string) "_unrule yields nil" "nil" (val_str (eb "_unrule R"));
+  Alcotest.(check int) "gone" 0 (List.length (Grammar.find_nud !Grammar.current "zz"))
+
+let t_unrule_reveals_shadowed () =
+  groups_fresh ();
+  ignore (eb "_store R1 _rule 1 _pattern _word zz _end M");
+  ignore (eb "_store R2 _rule 2 _pattern _word zz _end M");
+  ignore (eb "_unrule R2");
+  Alcotest.(check (list int)) "the older rule is back" [ 1 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud !Grammar.current "zz"))
+
+let t_unrule_twice_and_non_rule () =
+  groups_fresh ();
+  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
+  ignore (eb "_unrule R");
+  expect_run (fun () -> eb "_unrule R");
+  expect_run (fun () -> eb "_unrule 5");
+  expect_run (fun () -> eb "_unrule M")
+
+let t_unrule_cap_keeps_rule () =
+  groups_fresh ();
+  ignore (eb "_store M _macro _store HIT 1 _end");
+  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
+  ignore (eb "_store C _macro zz _end");
+  ignore (eb "_unrule R");
+  ignore (eb "_store HIT 0");
+  ignore (eb "_exec C");
+  Alcotest.(check string) "the macro's captured grammar still has the rule" "int:1" (val_str (memv "HIT"))
+
 let groups_suite =
   [ Alcotest.test_case "same_shape" `Quick t_same_shape
   ; Alcotest.test_case "active: youngest per shape" `Quick t_active
@@ -3002,6 +3093,15 @@ let groups_suite =
   ; Alcotest.test_case "lockstep: shared slot prefix" `Quick t_lockstep_shared_slot
   ; Alcotest.test_case "lockstep: chosen rule's types" `Quick t_lockstep_chosen_types
   ; Alcotest.test_case "lockstep: precedence veto" `Quick t_lockstep_precedence_veto
+  ; Alcotest.test_case "remove: shadowed rule revealed" `Quick t_remove_reveals_shadowed
+  ; Alcotest.test_case "remove: conflict-shadowed rule revealed" `Quick t_remove_reveals_conflict_shadowed
+  ; Alcotest.test_case "remove: overload alternative only" `Quick t_remove_overload_alternative
+  ; Alcotest.test_case "remove: not installed" `Quick t_remove_not_installed
+  ; Alcotest.test_case "_rule yields a rule value" `Quick t_rule_yields_rule
+  ; Alcotest.test_case "_unrule removes" `Quick t_unrule_removes
+  ; Alcotest.test_case "_unrule reveals a shadowed rule" `Quick t_unrule_reveals_shadowed
+  ; Alcotest.test_case "_unrule twice / non-rule raises" `Quick t_unrule_twice_and_non_rule
+  ; Alcotest.test_case "_unrule: cap keeps the rule" `Quick t_unrule_cap_keeps_rule
   ]
 
 let () =

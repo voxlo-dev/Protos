@@ -78,7 +78,7 @@ type role = Nud | Led
    [TSeq TChar]. [TChar] is a char value ([Chr]); an int in scalar range converts on bind. [TNil] is also the
    permissive/untyped tag (former [TValue], merged per spec_slot-sorts.md P1): "any value". *)
 type ttag =
-  | TNil | TKey | TMacro | TPattern | TNT
+  | TNil | TKey | TMacro | TPattern | TNT | TRule
   | TChar
   | TSeq of ttag
 
@@ -116,6 +116,8 @@ type opcode =
      [right] is folded into the opcode rather than a node field, so the arity table and the nud
      dispatch stay a single lookup, same as every other core op. *)
   | Rule | Ruleright
+  (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
+  | Unrule
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a unary nud over a pattern, not a
      head variant — [right] and [unit] are orthogonal, so a keyword per combination would open
      the cross product. Being a wrapper is also what lets it compose with `_quote`, which the
@@ -142,6 +144,7 @@ type value =
   | NT of slot
   | Pat of pattern
   | Macro of macro
+  | RuleV of rule                    (* an installed rule, named by its [rv] *)
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
                                         the _store would survive neither the result register nor

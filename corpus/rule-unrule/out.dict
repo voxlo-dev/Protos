@@ -1,0 +1,13 @@
+CAP : macro#3 cap=v3
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+NIL : nil
+NIL_KEY : key = NIL
+R1 : rule@v1 nud "zz"
+R2 : rule@v2 nud "zz"
+RA : rule@v5 nud "yy"
+RB : rule@v6 nud "yy"
+SET1 : macro#1 cap=v0
+SET2 : macro#2 cap=v0

@@ -29,7 +29,7 @@ let num_str = function
 
 let rec ttag_str = function
   | TNil -> "nil" | TKey -> "key" | TMacro -> "macro"
-  | TPattern -> "pattern" | TNT -> "nt" | TChar -> "char"
+  | TPattern -> "pattern" | TNT -> "nt" | TRule -> "rule" | TChar -> "char"
   | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
   | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
 
@@ -57,8 +57,9 @@ let rec value_str = function
   | Pat p ->
       Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pat_str p.pels)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
+  | RuleV r -> Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
-  | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TSeq _) as et), s) ->
+  | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
         (String.concat " " (List.map elem_str (Eval.seq_list s)))
 
@@ -70,7 +71,7 @@ and elem_str = function
   | Key k -> k
   | VSeq (TChar, s) -> string_of_seq s
   | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (Eval.seq_list s)))
-  | (NT _ | Pat _ | Macro _) as v -> value_str v
+  | (NT _ | Pat _ | Macro _ | RuleV _) as v -> value_str v
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
@@ -106,7 +107,7 @@ let opcode_str = function
   | Typeof -> "_typeof"
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
-  | Rule -> "_rule" | Ruleright -> "_ruleright"
+  | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
 

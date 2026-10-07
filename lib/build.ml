@@ -144,7 +144,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let { pels = pattern; unitlevel } =
     match pattern_val with
     | Pat p -> p
-    | Nil | Val _ | Key _ | NT _ | Macro _ | VSeq _ ->
+    | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a pattern")
   in
   (match macro_val with Macro _ -> () | _ -> raise (BuildError "_rule argument is not a macro"));
