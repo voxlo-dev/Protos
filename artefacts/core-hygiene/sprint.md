@@ -62,7 +62,7 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 - **0091** — A char is its own scalar value; kernel arithmetic is permissive · [sprint-decisions.md](sprint-decisions.md#0091--a-char-is-its-own-scalar-value-kernel-arithmetic-is-permissive-float-contagious-otherwise-left-determined)
 - **0092** — Empty sequences as preset keys, `_char`; concatenation is grammar · [sprint-decisions.md](sprint-decisions.md#0092--the-core-spells-empty-sequences-as-preset-keys-and-casts-with-_char-concatenation-is-grammar)
 
-`T-023` is an open `decision` ticket; `T-015`/`T-020` are settled (0091/0092).
+`T-023` and `T-041` are open `decision` tickets, decided with `T-040`; `T-015`/`T-020` are settled (0091/0092).
 
 ---
 
@@ -78,3 +78,4 @@ The rulebook is `docs/konzept.md`; the slice this sprint touches:
 - [`T-019`](../../backlog/T-019-overloaded-plus.md) `+` overloads on the sort of its operands — `" a " + " b "` is a RunError — with `_typeof` available, `ADD_M` can dispatch on its operands' sort and concatenate strings and lists instead of failing · [spec](spec_char-and-sequences.md) · to test
 - [`T-023`](../../backlog/T-023-headless-nud-rule.md) Can a rule have no head terminal? — A rule whose pattern begins with `_rep` or `_opt` has no head terminal, so the head-keyed nud table cannot hold it — "this rule matches the whole unit" is a different dispatch, not a missing case · open
 - [`T-040`](../../backlog/T-040-removable-rules.md) Grammar rules cannot be removed — Once installed, a rule holds for the rest of the run — `_rule` should yield the rule as a value, and `_unrule` should remove exactly that rule again · open
+- [`T-041`](../../backlog/T-041-rule-overloading.md) Rules sharing a head cannot coexist — Per head and role the youngest rule wins and every older one is unreachable — rules with a common prefix could instead merge and dispatch at their divergence point on one token, keeping LL(1) · open
