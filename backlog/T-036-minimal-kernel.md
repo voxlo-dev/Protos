@@ -1,8 +1,8 @@
-# T-036 — A minimal kernel: `_store`, `_exec`, `_raw` and a dict of primitives
+# T-036 — A minimal kernel: two instructions, a quote, and primitives as dict values
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** Shrink the interpreter's fixed language to two instructions (`_store`, `_exec`) and one quotation form (`_raw … _end`); every other core op and literal form becomes a primitive value in a pre-filled dict, given syntax by a bootstrap that runs before ProScript
+- **Summary:** Shrink the interpreter's fixed language to `_store`/`_exec` plus quotation, move every other core op into dict-bound primitives and everything with a policy into Protos code — and decide which layer model carries it: four layers (`T-037`) or three (`T-038`)
 - **Category:** decision
 - **Importance:** low
 - **Effort:** L
@@ -17,65 +17,69 @@ parser still hard-codes ~35 keywords. Taken to its end, that line gives a kernel
 state as a calculus.
 
 **Primitives move from the grammar into the data.** `_add` has to add somewhere — `_store` and
-`_exec` alone cannot compute. So primitives do not disappear; they become a value form (native,
+`_exec` alone cannot compute. Primitives do not disappear; they become a value form (native,
 activated like a macro) bound in a pre-filled dict, the way Scheme binds `+` and Forth builds on
-a dictionary of native words. They become nameable, inspectable (`_typeof`) and overridable.
+a dictionary of native words — nameable, inspectable (`_typeof`), overridable.
 
-**Literal forms move from the parser into functions over one quote.** Internally a `_macro … _end`
-is already a token slice plus the grammar it was parsed under (`NBuild`), and `_binddefer`/
-`_bindbody` already capture token slices and wrap them. Making that intermediate a value — a
-**raw**: tokens plus frozen grammar, returned by `_raw … _end` — turns the literal forms into
-primitives over it: a macro, a string (tokens carry their whitespace, so text is exact), a slot,
-a pattern. `_end` then closes only `_raw`, so the reserved-closer list collapses to one word, and
-what a captured region *means* is decided by the rule that captured it, not by the parser.
+**Literal forms become functions over one quote.** Internally a `_macro … _end` is already a
+token slice plus the grammar it was parsed under (`NBuild`), and `_binddefer`/`_bindbody` already
+capture token slices. Making that intermediate a value — a **raw** from `_raw … _end` — lets
+string, slot and pattern builders be primitives over it, lets the rule that captured a region
+decide what it means, and leaves `_end` closing only one form. Code becomes data a program can
+compute, which closes the self-extension thesis (`T-006`'s `_unpackmacro` falls out of it).
 
-**What stays irreducible** is what the parser needs while reading: the Pratt loop, the pattern
-matcher, and the three ways a slot's extent is found — by precedence (`_binddefer`), units until
-a terminal (`_bindbody`), tokens until a terminal (`_quote`'s scan). Those modes would yield a
-raw instead of a fixed wrapping.
+**Irreducible** is what the parser needs while reading: the Pratt loop, the pattern matcher with
+its shape checks, and the three ways a slot's extent is found — by precedence (`_binddefer`),
+units until a terminal (`_bindbody`), tokens until a terminal (`_quote`'s scan).
 
-**The calculus anchor** is McCarthy's 1960 Lisp: `quote` + evaluation/application + a handful of
-primitives. Here: `_raw` as quote, `_exec` as application, `_store` as binding, the sequence ops
-over raw values as `car`/`cdr`/`cons`. It is an *applied* calculus with a store — primitives are
-δ-rules. It only approaches a pure one if activations get parameters (`T-030`), at which point
-`_macro` is close to λ and `_exec` to application. Code becomes data a program can compute,
-which also closes the self-extension thesis (`T-006`'s `_unpackmacro` falls out of it).
+**The calculus anchor** is McCarthy's 1960 Lisp: quote + application + a small set of primitives
+as δ-rules — an *applied* calculus with a store. It approaches a pure one only once activations
+have parameters (`T-030`).
 
 ## What
 
-Decide whether Protos adopts this kernel, and if so its shape:
+Decide whether Protos adopts this kernel, and with which layer model:
 
-- **The kernel:** parser (Pratt + pattern matching + extent modes, numbers, keys, `_raw … _end`),
-  the instructions `_store` and `_exec`, and a native primitive value form. Everything else —
-  arithmetic, sequence ops, `_typeof`, casts, loops, I/O, `_rule`, and the builders for macro,
-  string, slot and pattern — is a dict default.
-- **The calling convention** — the crux. Without fixed arities in the parser, arguments reach a
-  primitive either assembler-style (`_store` into argument keys, then `_exec`) or through rules a
-  bootstrap installs (`_rule … _pattern _word _add _bind A _bind B _end ADD`, the rule's macro
-  being the primitive itself). Both pass through dict keys, which is why `T-030` (activation
-  namespaces) and `T-034` (binding reads its own writes) must be settled first.
-- **The bootstrap layer** — a program before ProScript (`core.prs`) that gives the primitives
-  their syntax. It will be the least readable code in the project; that is acceptable only if it
-  stays small.
+- **`T-037` — four layers:** kernel (`_store`/`_exec`/`_raw`) · native primitive library incl.
+  the literal builders (`_macro` = raw + a builder) · `core.prs` · programs.
+- **`T-038` — three layers:** kernel with `_macro` as syntax and a closed set of δ-rules ·
+  `core.prs` with everything else · programs.
 
-Constraints any answer must meet:
+Common to both, and part of this decision:
 
-- **Identity and caching.** A raw literal is built once per site and carries its body-parse cache,
-  as `NBuild` does today. Otherwise a loop re-parses its body on every iteration.
-- **Frozen grammar.** Building a pattern or macro from a raw parses under the raw's captured
-  grammar (ADR 0031), never the current one — else this inherits `_unpack`'s open question.
-- **Diagnostics.** Errors inside primitives still name the source line and the operand, not just
-  argument keys.
-- **Performance is measured, not assumed:** a benchmark (bubblesort or similar) before and after,
-  with a reproducible script — the recorded baseline is not.
-- **The REPL story.** It starts without a grammar today; decide whether it loads `core.prs` or
-  stays at assembler level.
+- **The calling convention** — the crux. Without parser-known arities, arguments reach a
+  primitive assembler-style (`_store` into argument keys, then `_exec`) or through rules the
+  bootstrap installs, the rule's macro being the primitive itself. Both pass through dict keys,
+  hence `T-030` and `T-034` first.
+- **What moves up into Protos** regardless of model — mechanism stays down, policy goes up:
 
-Natural first cut, if adopted: the pure calculator ops (arithmetic, `_len`/`_nth`, `_typeof`,
-casts) as dict primitives — no control flow, no parse-time effects.
+  | Component | Stays in the kernel | Moves up | Needs |
+  | --- | --- | --- | --- |
+  | Types | value representation, the one-step deref on bind | slot sorts as checker macros | `_typeof` |
+  | Errors | raising with location (only the kernel knows tokens/frames), a fallback printer | taxonomy, formatting, `assert` | `_fail`, `_try`, errors as values |
+  | Corpus runner | a minimal OCaml gate | the runner | `_keys`, directory listing, a fresh-state run |
+  | Dumps | `--parse-dump` (nodes are not values) | value formatting | `_keys`, `_typeof` |
+  | REPL | — | all of it | `_try` |
+  | `_print` | write text to stdout | value → text | `_str` |
+  | CLI | take a file and arguments | `--trace` & co. as tools | `ARGS` default |
+  | Depth limit | the check | the value, as a dict default like `EOL` | — |
+  | Import | `_read` | search paths, modules | — |
+
+- **Warnings that bind either model:** a trusted base — Alcotest and an OCaml gate keep testing
+  the kernel, the Protos-side corpus tests the layers above it (a bless once froze a total failure
+  as green). Fresh-state runs need their own semantics (what is shared with the caller, how the
+  result comes back). Catchable errors collide with ADR 0032 — the frame stack must unwind, and
+  the chain must be copied into the error value first.
+- **Constraints:** a raw/macro literal is built once per site and carries its parse cache (else a
+  loop re-parses every iteration); building from a raw parses under its captured grammar
+  (ADR 0031); errors from Protos code still name the user's source line; performance measured
+  before and after with a reproducible script; a REPL story.
+
+Natural first cut, either model: the pure calculator ops (arithmetic, `_len`/`_nth`, `_typeof`,
+casts) as dict primitives.
 
 ## Links
 
-ADR 0031, ADR 0053 (`_exec` on a string), ADR 0071, ADR 0074, ADR 0077, ADR 0081.
-Related: `T-006` (largely absorbed by `_raw`), `T-015` (sequence ops over raw values), `T-023`
-(rule dispatch), `T-030`, `T-034`.
+ADR 0031, ADR 0032, ADR 0053, ADR 0071, ADR 0074, ADR 0077, ADR 0081. Variants: `T-037`,
+`T-038`. Related: `T-006`, `T-015`, `T-023`, `T-030`, `T-033` (a text-only `_print` streams by
+construction), `T-034`, `T-039`.
