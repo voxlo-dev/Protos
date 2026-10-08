@@ -1,5 +1,7 @@
 A : value = 8
 B : value = 1
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 L : seq(nil) = [  ]

@@ -3,6 +3,8 @@ AN : value = 4
 B : string =  a 
 BN : value = 3
 E : string = 
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EN : value = 0
 EOL : string = 
 

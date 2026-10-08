@@ -1,28 +1,22 @@
-(* Tokenizer — see docs/architecture.md, "Lexer & pre-scan".
-   Purely lexical and nothing more (konzept §1.3): since ADR 0079 this module no longer decides
-   where a unit ends. A unit is a maximal Pratt parse, found by [Parse.parse_unit]; the newline is
-   an ordinary [TNL] token the parser dispatches on like any other. *)
+(* Tokenizer — see docs/architecture.md, "Tokenizer".
+   Purely lexical (konzept §1.3): where a unit ends is [Parse.parse_unit]'s question, and the
+   newline is an ordinary [TNL] token (ADR 0079). *)
 
 open Types
 
 (* --- token classification (fixed, lexical) --------------------------------- *)
 
-(* Heads whose `_end` must be balanced when capturing a block's raw extent: `_macro`/`_pattern`
-   plus the pattern-internal `_end`-closed sub-patterns `_opt`/`_rep`/`_quote`. Not a delimiter
-   table (ADR 0080) — the core's reserved word set, and reserved words may be lexical. Sole
-   consumer: [Parse.capture_build]. *)
+(* Heads that open an `_end`-closed block, for whoever balances `_end` over raw tokens
+   ([Parse.capture_build], [Parse.is_whole_macro], the REPL). Not a delimiter table (ADR 0080):
+   the core's reserved words, which may be lexical. *)
 let is_end_opener = function
   | "_macro" | "_pattern" | "_opt" | "_rep" | "_quote" -> true
   | _ -> false
 
 (* --- tokenizer ------------------------------------------------------------- *)
 
-(* Whitespace is the only thing this tokenizer knows about besides chunks (T-008): the `//`
-   branch is gone, and a line comment is an ordinary rule in `examples/proscript.prs` —
-   `_quote _word // _bind C EOL _end`, closable on the newline terminal because ADR 0079 stopped
-   the segmenter from cutting the unit there first.
-   INVARIANT (relied on downstream, e.g. [Parse.quote_literal]): a token's [sep] is whitespace
-   and nothing else. It holds trivially now — nothing else is ever skipped. *)
+(* The tokenizer knows whitespace and chunks, nothing else — comments are grammar rules (T-008).
+   INVARIANT (relied on by [Parse.quote_literal]): a token's [sep] is whitespace only. *)
 
 let is_digit c = c >= '0' && c <= '9'
 let is_hexdigit c = is_digit c || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
@@ -32,16 +26,9 @@ let is_hexdigit c = is_digit c || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F
      number := '0' ('x' | 'X') hexdigit+
              | digit+ ( '.' digit+ )? ( ('e' | 'E') ('+' | '-')? digit+ )?
 
-   A digit-initial chunk that does not match is a WORD, not an error. It used to be fatal —
-   classification read the first character and then insisted — which made `0044)` inside a
-   comment kill the load, and that stopped being a curiosity when T-008 made comment text
-   ordinary tokens.
-
-   No fallback-by-exception: "try [int_of_string], catch [Failure]" would define the number/word
-   boundary as whatever the OCaml runtime happens to accept (`int_of_string "1_000"` = 1000),
-   which is neither ours nor specifiable. The one thing still delegated is the conversion itself,
-   and an overflowing literal that matched the grammar falls back to a word rather than raising —
-   the only case where the two disagree. *)
+   A chunk that does not match is a WORD, never an error (comment text is ordinary tokens). The
+   form is matched here rather than by trying [int_of_string], which accepts more (`1_000`); only
+   the conversion is delegated, and an overflowing literal falls back to a word. *)
 let num_of_chunk (s : string) : num option =
   let n = String.length s in
   if n = 0 || not (is_digit s.[0]) then None
@@ -73,10 +60,8 @@ let num_of_chunk (s : string) : num option =
     else Option.map (fun i -> Int i) (int_of_string_opt s)
   end
 
-(* Classify a whitespace-delimited chunk: a number if it matches the form above, otherwise a
-   word. Total — this tokenizer cannot fail, which is konzept §1.3's own claim that whitespace
-   chunking is the only hard layer. [LexError] survives in the §10 taxonomy with nothing left to
-   raise it. *)
+(* A number if the chunk matches the form above, otherwise a word. Total: the tokenizer cannot
+   fail (konzept §1.3). *)
 let classify_chunk chunk : tkind =
   match num_of_chunk chunk with Some n -> TNum n | None -> TWord chunk
 

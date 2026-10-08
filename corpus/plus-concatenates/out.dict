@@ -1,0 +1,65 @@
+ACC : value = 0
+AND_M : macro#39 cap=v38
+BLOCK_M : macro#49 cap=v46
+CMT : string = --- Entladen: nimmt jede ProScript-Regel zurueck ---
+CSTR : string = a
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+FOR_M : macro#45 cap=v44
+IF_ELSE_M : macro#29 cap=v27
+IF_M : macro#28 cap=v27
+ISNEG_M : macro#30 cap=v29
+ISNEG_R : rule@v30 nud "_isneg"
+ITBODY : macro#54 cap=v47
+ITCUR : value = 3
+ITID : value = 3
+ITREM : value = 0
+ITSEQ : seq(nil) = [ 1 2 3 ]
+ITVAR : key = v
+LCMT : string = deliberate result: for reduces to its own sequence
+LIST : seq(nil) = [ 1 2 3 ]
+LIST_INDEX : value = 2
+LSEQ : seq(nil) = [ 1 2 3 ]
+NEGONE : value = -1
+NIL : nil
+NIL_KEY : key = NIL
+OP : value = 1
+OR_M : macro#40 cap=v38
+PLA : value = 3
+PLB : value = 3
+PLBOTH : value = 0
+PLI : value = 2
+PLN : value = 0
+PLRES : value = 6
+PLSCAL : value = 0
+PLUS_M : macro#47 cap=v46
+PRINT : value = 6
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v4 nud """ rule@v5 nud "'" rule@v6 nud "{" rule@v7 led ";" rule@v8 nud "run" rule@v9 nud "print" rule@v10 led "=" rule@v11 nud "import" rule@v12 led "+" rule@v13 led "-" rule@v14 led "*" rule@v15 led "/" rule@v16 led "%" rule@v17 led "|" rule@v18 led "^" rule@v19 led "&" rule@v20 nud "-" rule@v21 nud "~" rule@v22 nud "(" rule@v23 nud "++" rule@v24 nud "--" rule@v25 led "++" rule@v26 led "--" rule@v27 nud "while" rule@v28 nud "if" rule@v29 nud "if" rule@v31 nud "not" rule@v32 led "==" rule@v33 led "!=" rule@v34 led "<" rule@v35 led ">=" rule@v36 led "<=" rule@v37 led ">" rule@v39 led "and" rule@v40 led "or" rule@v41 nud "[" rule@v42 nud "lengthof" rule@v43 led "[" rule@v44 led "[" rule@v45 nud "for" rule@v46 led "until" rule@v47 led "+" ]
+REGRULE : rule@v47 led "+"
+RUNMACRO : macro#54 cap=v47
+STR : string = ef
+T_BINDING : value = 4
+T_CHAR : value = 7
+T_FLOAT : value = 6
+T_INT : value = 5
+T_KEY : value = 1
+T_MACRO : value = 2
+T_NIL : value = 0
+T_PATTERN : value = 3
+T_RULE : value = 8
+T_SEQ : value = 16
+T_STRING : value = 23
+UNLOAD_PROSCRIPT : macro#48 cap=v47
+UNTIL_M : macro#46 cap=v45
+VAL : value = 6
+VAR : key = ITREM
+WHILE_M : macro#27 cap=v26
+e : string = 
+false : value = 0
+s : string = abcdef
+t : value = 6
+true : value = 1
+v : value = 3
+w : string = ef

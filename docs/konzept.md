@@ -194,6 +194,9 @@ _whileneg  <key> <makro>            wiederhole makro solange key <  0
 Aktivierung
 _exec  <key>                        Makro: aktivieren (§5.3) · String: als Quelltext treiben (§6.5)
 
+Grammatik (§3.1)
+_unrule <regel>                     neue Grammatik-Version ohne diese Regel
+
 IO
 _print <any>
 _input                               eine Zeile stdin, als String
@@ -201,7 +204,7 @@ _read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <ke
 _write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
 ```
 
-**21 Opcodes.** Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
+**22 Opcodes.** Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
 wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und
 eine Datei *ist* ein String, seit die Sequenz der Aggregattyp ist. Der Preis — keine großen Dateien, kein
 zeilenweises Streamen — ist für einen Interpreter, dessen Dict eine Hashtable im Prozess ist, keiner.
@@ -245,12 +248,24 @@ Folge für die Schreibweise: **eine Unit pro Zeile**, solange nichts offen ist �
 *vollständigen* Ausdruck in derselben Zeile steht, ist ein Trailing-Token, es sei denn dort eröffnet eine
 `_unit`-markierte Regel (§1.3a). Ein nachgestelltes `/* … */` ist damit erlaubt, ein zweiter Op nicht.
 
-**Arithmetik hat keine Typdimension.** Die Ops promoten bei gemischt int/float. Float erzwingt der
-**Operand**: `_float` / `_int` sind unäre Ops wie `_get`, die einen Wert koerzieren statt eine Zelle zu
-schreiben. `_div _float a b`
-zwingt die Division ins Float; die Koerzierung ist rein — ob und wohin das Gesamtergebnis geschrieben wird,
-entscheidet allein die umgebende Operation: ein Rechner (siehe unten) gar nicht, ein Effekt-Op in sein eigenes
-Ziel. `_int` trunkiert Richtung Null.
+**Arithmetik hat keine Typdimension** (ADR 0091). Alle acht Ops nehmen jede skalare Form; die Ergebnisform
+regelt eine Zeile: **float ist ansteckend, sonst entscheidet der linke Operand.**
+
+| links \ rechts | char | int | float |
+| --- | --- | --- | --- |
+| char | char | char | float |
+| int | int | int | float |
+| float | float | float | float |
+
+Ein char-Ergebnis ausserhalb des Unicode-Skalarbereichs ist ein RunError, Bit-Ops auf einem float ebenso.
+Arithmetik auf einem Nicht-Skalar nennt beide Sorten (`_add: string and int`).
+
+Eine Form erzwingt der **Operand**: `_float` / `_int` / `_char` sind unäre Ops wie `_get`, die einen Wert
+koerzieren statt eine Zelle zu schreiben. `_div _float a b` zwingt die Division ins Float; die Koerzierung ist
+rein — ob und wohin das Gesamtergebnis geschrieben wird, entscheidet allein die umgebende Operation: ein
+Rechner (siehe unten) gar nicht, ein Effekt-Op in sein eigenes Ziel. `_int` trunkiert Richtung Null und macht
+aus einem char seinen Codepoint. `_char` nimmt einen int oder (trunkierten) float im Skalarbereich, einen char
+oder einen einelementigen String; alles andere ist ein RunError.
 
 **Zwei Op-Klassen, seit ADR 0072/0078.** *Rechner* — `_add` `_sub` `_mul` `_div` `_mod` `_and` `_or` `_xor`
 `_len` `_nth` `_typeof` `_input` `_append` — schreiben nirgendwo zurück: sie berechnen und liefern, jeder
@@ -292,23 +307,25 @@ genau das, was die Konstruktion braucht.
 **Jeder Typ ist ein gewöhnlicher Dict-Wert** — speicherbar, zuweisbar, löschbar. `MyMacro = _macro … _end`
 ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key, der es hält) aktivierbar.
 
-**Vorbelegte Schlüssel.** Der Interpreter legt genau drei an, alle überschreibbar wie jeder andere Wert:
-`NIL` (nil), `NIL_KEY` (der Key `NIL`, macht einen `_bindkey`-Slot key-typisiert) und `EOL` — der String
-mit dem Zeilenumbruch, mit dem ein Pattern das Newline-Terminal schreibt (§1.3a, ADR 0081). Alle drei sind
-gewöhnliche Werte an gewöhnlichen Namen, keine Schlüsselwörter: `_print EOL` druckt einen Umbruch. Eine
-installierte Regel hält ihr Terminal eingefroren, ein späteres `EOL = …` ändert also nur danach
-geschriebene Patterns.
+**Vorbelegte Schlüssel.** Der Interpreter legt genau fünf an, alle überschreibbar wie jeder andere Wert:
+`NIL` (nil), `NIL_KEY` (der Key `NIL`, macht einen `_bindkey`-Slot key-typisiert), `EOL` — der String
+mit dem Zeilenumbruch, mit dem ein Pattern das Newline-Terminal schreibt (§1.3a, ADR 0081) — sowie
+`EMPTY_STRING` und `EMPTY_LIST`, die leere `listof char` und die leere `listof nil`, die der Kern sonst
+nicht buchstabieren kann (ADR 0092). Alle fünf sind gewöhnliche Werte an gewöhnlichen Namen, keine
+Schlüsselwörter: `_print EOL` druckt einen Umbruch. Eine installierte Regel hält ihr Terminal eingefroren,
+ein späteres `EOL = …` ändert also nur danach geschriebene Patterns.
 
 | Typ | Bemerkung |
 |---|---|
-| `nil` | Default; steht bei `_bind` für „beliebig" — umfasst auch int/float (kein eigener `value`-Typ mehr, ADR 0065) |
+| `nil` | Default; steht bei `_bind` für „beliebig" — umfasst auch int/float (kein eigener `value`-Typ, ADR 0065) |
 | `key` | via `_get`; nackte Identifier parsen als `key`-Atom (§4.4) |
-| `char` | ein Codepoint; wie `nil`, auf int verengt |
+| `char` | eigene skalare Wertform neben int und float (ADR 0091): ein Unicode-Skalarwert. Ein `char`-Slot nimmt einen char oder einen int im Skalarbereich, den er zum char macht; als Sequenz-Index zählt sein Codepoint |
 | `listof <typ>` | element-typisierte Sequenz, parametrisch und rekursiv: `listof listof nil` ist schreibbar. Bau via `_rep`/`_collect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
-| `string` | kein eigener Typ, sondern **`listof char`**. Dieselben vier Ops; `_nth` liefert einen int-Codepoint, nur die Ausgabe unterscheidet sich (`_print` dekodiert nach UTF-8) |
+| `string` | kein eigener Typ, sondern **`listof char`**. Dieselben vier Ops; `_nth` liefert einen char, den `_print` als Text ausgibt |
 | `macro` | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
 | `pattern` | first-class |
 | `terminal` / `nonterminal` | first-class |
+| `rule` | eine installierte Regel, wie `_rule` sie liefert (§3.1); kein Bind-Schlüsselwort, sie bindet über `_bind` |
 
 `struct` ist **kein** Werttyp: ein Feld ist eine Grammatik-Regel Name → Index über einer Sequenz (§9), kein
 Wertkonstruktor.
@@ -326,8 +343,8 @@ nötig.
 
 Der Sort eines Slots wird **im Pattern gespellt**, über die Bind-Keyword (§3.3) — es gibt keine globale
 Deklaration mehr (ADR 0065, ersetzt das frühere `_type <key> <typ>`). Zur Laufzeit ist der Sort über
-`_typeof <any>` abfragbar: eine kleine int-Id pro Wertform, 0–6 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float,
-`16 + <element-id>` rekursiv für Sequenzen (`string` = 23, `listof nil` = 16) — ADR 0067.
+`_typeof <any>` abfragbar: eine kleine int-Id pro Wertform, 0–8 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float/
+char/rule, `16 + <element-id>` rekursiv für Sequenzen (`string` = 23, `listof nil` = 16) — ADR 0067.
 
 ---
 
@@ -363,12 +380,40 @@ Kern-eigene Zahl aus dem Präzedenz-Band eines Programms (ADR 0058).
 in jeder Variante korrekt, und reiner Kern-Code komponiert klammerfrei (`_append ARR _nth ARR CUR 0`). Was
 nicht ohne Klammern geht, ist ein Oberflächen-led-Operator in Operandenposition: `_append ARR ( ARR [ CUR ] ) 0`.
 
+**Jede Regel hat ein Kopf-Terminal** (ADR 0094). Eine nud-Regel beginnt mit einem Terminal oder einem
+`_quote` (dessen öffnendes Terminal der Kopf ist), eine led-Regel mit einem Slot und dann einem Terminal.
+Ein `_opt`/`_rep`-geführtes Pattern hat keinen Kopf und ist ein BuildError, der sagt, wie das Konstrukt
+stattdessen zu schreiben ist: jedes Token als eigene `_unit`-Regel, oder ein Kopf-Terminal vor einem
+`_bindbody`.
+
+**Regeln mit gleichem Kopf bilden eine Gruppe** (ADR 0093). Regeln mit demselben Kopf und derselben Rolle
+bestehen nebeneinander, solange ihre Patterns sich unterscheiden. Der Parser geht ihre Patterns im
+Gleichschritt: was für ihn gleich ist (gleiche Terminale, Slots gleichen Modus), parst er einmal, und wo sie
+auseinanderlaufen, entscheidet **ein** Token — ein Terminal vor dem Slot-geführten Rest, dieser vor dem
+Pattern-Ende. Das hält die Grammatik LL(1); `if … then { … }` und `if … then { … } else { … }` sind so zwei
+Überladungen eines Kopfes.
+
+- **Gleiche Form ist Neudefinition:** die jüngere Regel überschattet die ältere. Sie überschattet ebenso
+  jede ältere Regel, von der der Parser sie nicht unterscheiden kann — zwei Slot-geführte Reste, ein
+  `_opt`/`_rep` an der Gabelung, ein Terminal, das zwei verschiedene Elemente beginnt, ein geteilter Slot
+  mit verschiedener Slot-Präzedenz, unterschiedliche `_unit`-Marken. Nimmt `_unrule` die jüngere zurück,
+  gelten die älteren wieder.
+- **Eine led-Gruppe faltet mit ihrer höchsten Präzedenz.** Bindet die tatsächlich gewählte Regel lockerer,
+  als der Kontext verlangt, ist das ein ParseError, kein stilles Umparsen.
+
 ### 3.1 Grammatik als persistente, versionierte Map
 
 Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit
 Struktur-Sharing: eine Änderung erzeugt in O(log r) eine neue Version, die den unveränderten Teil mit der
 alten teilt; alte Versionen bleiben gültig, ein Snapshot kostet O(1). Jede `_rule`-Installation erzeugt
 Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache-Keys von §8.
+
+**Eine Regel ist ein Wert** (ADR 0089). `_rule`/`_ruleright` liefern die installierte Regel, `R = _rule …`
+hält sie also fest; der Dump zeigt sie als `rule@v<n> <nud|led> "<kopf>"`. `_unrule R` erzeugt Version
+*v+1* ohne genau diese Regel und liefert `nil` — eine Grammatik-Op, kein Dict-Effekt; `_del` bleibt eine
+reine Dict-Operation. Eine Regel, die nicht in der aktuellen Grammatik steht, oder ein Wert, der keine Regel
+ist, ist ein RunError. Auch aus der eigenen Aktivierung der Regel heraus wirkt die Entfernung erst ab der
+nächsten Unit, und ein Makro, dessen Capture (§5.1) älter ist, behält die Regel.
 
 ### 3.2 Regel-Installation captured den Makro-*Wert*
 
@@ -380,9 +425,7 @@ deterministisch (§7.1) und das Caching (§8) bräche.
 
 `<pattern>` ist entweder `_pattern … _end`, oder — Zucker — direkt ein nackter `_opt`/`_rep`/`_quote`, wenn das
 ganze Pattern aus genau diesem einen Element besteht. Ein nackter `_quote` installiert, weil sein öffnendes
-Terminal der Head ist; ein nackter `_opt`/`_rep` kann nicht installieren, weil die nud-Tabelle über das
-Kopf-Terminal indiziert ist und ein `_opt`/`_rep`-Kopf keins hat (kein Backtracking, das erst zur Laufzeit
-klärt — `T-023`).
+Terminal der Head ist; ein nackter `_opt`/`_rep` hat kein Kopf-Terminal (§3) und installiert nicht.
 
 ### 3.3 Die Bind-Keyword trägt den Sort (ADR 0065)
 
@@ -395,7 +438,7 @@ verschiedene Sorts tragen.
 | `_bind X` | `nil` | nein | Default, ein Deref |
 | `_bindkey X` | `key` | nein | kein Deref |
 | `_bindmacro X` | `macro` | nein | Deref plus Tag-Check |
-| `_bindchar X` | `char` | nein | wertartig; `coerce` verengt auf int-Codepoint |
+| `_bindchar X` | `char` | nein | wertartig; `coerce` nimmt einen char, ein int im Skalarbereich wird zum char |
 | `_binddefer X` | `macro` | ja | geparst, aber unausgewertet (§3.4b) |
 
 ```
@@ -580,6 +623,7 @@ vollständigem Parse läuft `eval` über den Baum.
 ```
 eval(node):
   vals = [eval(child) für jeden gebundenen Slot]   ; Kinder ZUERST, vollständig
+  vals = [coerce(slot, v) für (slot, v)]           ; Derefs (§4.4) — noch vor jedem Store
   für (slotkey, v) in zip(slots, vals): mem[slotkey] = v
   result = run_body(node.rule.macro)               ; Aktivierung, §5.3
   return result
@@ -590,13 +634,12 @@ reines Scratch — die Ergebnisse fließen als Werte über die Eval-Rekursion. T
 DIV-Knoten evaluiert komplett zu 4 (die Scratch-Keys dabei beliebig verwüstet), *dann* schreibt MUL seine
 Operanden `3, 4` → 12. ✓
 
-> **Caveat — die Invariante deckt nur *geflossene* Werte, nicht bare Key-Operanden.** Ein nackter Bezeichner
-> als Operand evaluiert zu `Key k` (verzögerter Deref, §4.4); der Deref passiert erst beim Bind, verschränkt
-> mit den Slot-Stores der Geschwister. Ist dieser Key selbst ein Slot-Key, klobbert ein früherer
-> Geschwister-Bind ihn vorher. Konkret: `x + ACC` bindet den linken Slot `ACC ← x`, *dann* dereferenziert es
-> den rechten Operanden `ACC` — der jetzt `x` ist. **Regel für Makro-Autoren: ein Slot-Key darf nicht selbst
-> als Operand in einer Expression auftauchen, die ihn bindet.** Muss ein Makro den alten Wert nutzen, rettet es
-> ihn erst in einen Hilfs-Key.
+**Die Invariante deckt auch nackte Key-Operanden** (ADR 0090). Ein nackter Bezeichner evaluiert zu `Key k`
+(§4.4); sein Deref passiert in der Lesephase, bevor irgendein Slot dieses Schritts geschrieben wird. `x + ACC`
+bindet also `ACC ← x` und `OP ←` den *alten* Wert von `ACC`; eine Regel mit Slots `A`/`B` vertauscht bei
+`B <+> A` korrekt. Ein Slot-Key darf deshalb frei als Operand der Expression stehen, die ihn bindet. Was die
+Invariante nicht abdeckt, sind zwei *Aktivierungen*, die dieselben Keys teilen: ein Makrorumpf, der während
+seines Laufs dieselben Slot-Keys neu bindet, überschreibt die seines Aufrufers.
 
 ### 4.3 Ergebnis-Semantik: der Wert der letzten Unit mit Wert
 
@@ -609,8 +652,9 @@ Datei, der REPL, ein `_exec` auf einem String, §6.5) — führt ein Result-Regi
 Die Regel hatte ursprünglich einen anderen Zweck: sie schützte davor, dass die reinen Effekt-Instruktionen
 (`_store`, `_del`, …) das Register mit `nil` klobbern. Seit sie selbst einen Wert liefern (§1.4, ADR 0072)
 greift dieser Schutz ins Leere, und ADR 0073 nahm sie aus dem Makro-Frame heraus — Frame 0 behielt sie, weil
-dort Kommentar- und Regel-installierende Zeilen (beide reduzieren zu `nil`) mit bedeutungstragenden gemischt
-stehen und sonst jede `/* … */`-Zeile das zuletzt sichtbare Ergebnis verdeckt hätte.
+dort Kommentarzeilen (sie reduzieren zu `nil`) mit bedeutungstragenden gemischt stehen und sonst jede
+`/* … */`-Zeile das zuletzt sichtbare Ergebnis verdeckt hätte. Eine `_rule`-Zeile hat einen Wert, die Regel
+(§3.1), und zählt wie jede andere.
 
 Genau dieses Argument gilt seit `_bindbody` (§3.4c) auch im Rumpf: ein `{ … }` segmentiert wie das
 Top-Level, ein nachgestellter Kommentar ist dort also eine eigene, wertlose Unit. Deshalb führt ADR 0087 den
@@ -628,7 +672,8 @@ Mit aktivem `key`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifier 
 Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim **Bind**, typgesteuert:
 
 - Slot-Typ `key` (`_bindkey`) → bindet den Key **roh** (lvalue).
-- Slot-Typ `nil` (`_bind`, Default) → **ein Deref** beim Bind (`mem[key]`); undefinierter Key = Laufzeitfehler.
+- Slot-Typ `nil` (`_bind`, Default) → **ein Deref** beim Bind (`mem[key]`), gelesen vor jedem Store desselben
+  Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
   `nil` ist seit ADR 0065 der einzige derefende Skalar-Sort — der frühere separate `value`-Sort ist darin
   aufgegangen, weil `coerce` auf `value` Sequenzen ablehnte und damit genau die Ops sperrte, die `nil`
   eigentlich brauchten.
@@ -653,7 +698,7 @@ Fassung („eine Regel liefert nie einen Key") stimmt, wie das Beispiel zeigt.
 **Der statische Guard urteilt daher nur über zwei Knotenformen:** ein Literal (dessen Sort auf der Hand liegt)
 und einen Inline-Build (dessen führendes Schlüsselwort ihn festlegt, §7c). Die überhaupt erreichbaren
 Slot-Sorten sind genau die der fünf Bind-Schlüsselwörter — `nil` · `key` · `macro` · `char` — plus
-`listof …` aus `_collect`/`_quote`. `pattern` und `nt` sind reine **Wert**-Tags: kein Slot trägt sie.
+`listof …` aus `_collect`/`_quote`. `pattern`, `nt` und `rule` sind reine **Wert**-Tags: kein Slot trägt sie.
 
 ---
 

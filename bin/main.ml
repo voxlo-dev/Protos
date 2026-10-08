@@ -1,14 +1,6 @@
 (* CLI + corpus runner — see docs/architecture.md, "Oracle / corpus runner".
-   Two modes:
-     protos [flags] FILE        run one source, dump out.dict/out.trace (+out.parse) to stdout
-     protos --corpus DIR [...]  run every case under DIR, diff against its expected files
-   Flags: --parse-dump  emit/check out.parse (the optional node dump, §8)
-          --max-depth N  stack-depth ceiling (§5, runaway-recursion guard)
-          --bless        corpus mode only: (re)write each case's expected files from the actual run
-
-   Corpus case = a directory with `in.src`. Optional `args` file holds extra per-case flags.
-   Expected outputs: `out.dict`, `out.trace`, optional `out.parse`, optional `out.error`
-   (its first token is the expected error class: LexError|ParseError|BuildError|RunError). *)
+   Three modes — run one FILE, `--corpus DIR [--bless]`, `--repl`; flags and the corpus case
+   layout are in docs/dev.md, "CLI flags" and "Corpus runner". *)
 
 open Protos
 open Types
@@ -24,9 +16,8 @@ let write_file path s =
   let oc = open_out_bin path in
   Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
 
-(* newline-agnostic comparison: corpus files may be checked out CRLF on Windows (§ dev.md).
-   Drop every '\r' and keep the '\n' structure — the earlier split/concat form *inserted* a
-   newline per '\r' instead of removing it, so any multi-line CRLF file compared unequal. *)
+(* newline-agnostic comparison: corpus files may be checked out CRLF on Windows (docs/dev.md).
+   Drops every '\r', keeping the '\n' structure. *)
 let norm s = String.split_on_char '\r' s |> String.concat "" |> String.trim
 let same a b = String.equal (norm a) (norm b)
 
@@ -52,14 +43,9 @@ let parse_flags ~init args =
 (* --- a single run ---------------------------------------------------------- *)
 
 (* [`Ok (dict, trace, parse)] or [`Err (class, message)]; parse is "" unless --parse-dump.
-   [proscript] is the self-extension bootstrap, run BEFORE the case source and as its own token
-   stream. Concatenating the two sources instead would make every reported line an offset into
-   proscript+src, i.e. useless for locating anything in the case (ADR 0048). Dict, grammar and
-   body-id counter persist across the two runs; that persistence is the whole bootstrap, and it
-   is a property of [Eval], not of the token stream.
-
-   Only the corpus runner passes it. A program loads ProScript itself (`_read` + `_exec`), which
-   is why there is no --prelude switch any more: the language can do it. *)
+   [proscript] (corpus runner only) runs first as its own token stream, so reported lines stay
+   lines of the case (ADR 0048); dict and grammar persist into the case. A program loads
+   ProScript itself (`_read` + `_exec`). *)
 let proscript_name = "<proscript>"
 
 let run_source ?(proscript = "") ~name flags src =
@@ -81,17 +67,20 @@ let run_source ?(proscript = "") ~name flags src =
 
 (* --- single-file mode ------------------------------------------------------ *)
 
+(* Write one `_print` to stdout the moment it happens — flushed, so it precedes a later error on
+   stderr and a prompt is visible before `_input` blocks. *)
+let stream_print v = print_endline (Oracle.trace_line v); flush stdout
+
 (* No bootstrap is prepended: a program says for itself which language it speaks, by reading
    and _exec'ing ProScript (see examples/helloworld.prs). *)
 let run_file flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
+  (* a plain run shows only what the program printed, as it prints it; the dumps need the log *)
+  if not (flags.trace || flags.parse_dump) then Eval.emit := stream_print;
   match run_source ~name:path flags (read_file path) with
   | `Ok (d, t, p) ->
-      if flags.trace || flags.parse_dump then begin
-        if flags.trace then (section "out.dict" d; section "out.trace" t);
-        if flags.parse_dump then section "out.parse" p
-      end
-      else if t <> "" then print_endline t (* plain run: only what the program printed *)
+      if flags.trace then (section "out.dict" d; section "out.trace" t);
+      if flags.parse_dump then section "out.parse" p
   | `Err (cls, m) -> Printf.eprintf "%s: %s\n" cls m; exit 1
 
 (* --- corpus mode ----------------------------------------------------------- *)
@@ -99,12 +88,9 @@ let run_file flags path =
 let error_class s = match String.split_on_char ':' (String.trim s) with c :: _ -> String.trim c | [] -> ""
 
 (* Run one case dir; return (pass?, one-line report). In --bless mode, (re)write expected files.
-   A case prepends [proscript] iff it carries a [+proscript] marker file (opt-in to the bootstrap).
-   A case may read/write fixture files of its own (_read/_write, ADR 0051) resolved against its
-   own directory, not the repo root — so the run itself happens under a [chdir] into [dir],
-   scoped tightly around [run_source] with [Fun.protect] to always chdir back. Everything else
-   (reading in.src/args/+proscript, writing out.*, [name] for error messages) stays relative to
-   the original cwd. *)
+   [proscript] runs first iff the case carries a [+proscript] marker. The run itself happens
+   [chdir]ed into [dir], so a case's fixture files resolve against it (ADR 0051); everything else
+   stays relative to the original cwd. *)
 let run_case ~bless ~global ~proscript dir =
   let path f = Filename.concat dir f in
   let case_args =
@@ -160,9 +146,8 @@ let run_case ~bless ~global ~proscript dir =
   |> Array.iter (fun f -> if Filename.check_suffix f ".tmp" then Sys.remove (Filename.concat dir f));
   result
 
-(* TEMPORARY (spec_rename-word.md, BACKLOG): the runner is test infrastructure, so it knows where
-   ProScript lives instead of taking a switch. The path is wired here until the planned corpus
-   rework moves it — don't let it quietly become the permanent arrangement. *)
+(* TEMPORARY (T-013): the runner is test infrastructure, so it knows where ProScript lives
+   instead of taking a switch — until the corpus rework moves it. *)
 let proscript_path = "examples/proscript.prs"
 
 let run_corpus ~bless ~global root =
@@ -202,8 +187,7 @@ let eval_input ?(name = repl_name) src =
   Frame.reset ();
   Eval.drive_frame0 ~src:name (Lex.tokenize ~src:name src)
 
-(* The REPL starts bare — core only, no grammar. It gets no back door to a bootstrap the language
-   has just stopped needing one for: to speak ProScript, load it like any program would
+(* The REPL starts bare — core only, no grammar; ProScript loads like in any program
    (`_read P _word examples/proscript.prs` then `_exec P`). *)
 let run_repl () =
   Eval.reset ();
@@ -214,27 +198,21 @@ let run_repl () =
     print_string (if Buffer.length buf = 0 then "protos> " else "   ...> ");
     flush stdout
   in
-  (* show newly-printed values (Eval.printed is newest-first) then the result register *)
+  (* `_print` streams as it happens, even ahead of an error; [last] keeps this input's latest
+     print for the echo check below *)
+  let last = ref None in
+  Eval.emit := (fun v -> last := Some v; stream_print v);
   let show src =
-    let base = List.length !Eval.printed in
+    last := None;
     match eval_input src with
     | exception LexError m -> Printf.printf "! LexError: %s\n" m
     | exception ParseError m -> Printf.printf "! ParseError: %s\n" m
     | exception BuildError m -> Printf.printf "! BuildError: %s\n" m
     | exception RunError m -> Printf.printf "! RunError: %s\n" m
     | result ->
-        let now = !Eval.printed in
-        let added = List.length now - base in
-        let fresh = List.filteri (fun i _ -> i < added) now |> List.rev in
-        List.iter (fun v -> print_endline (Oracle.trace_line v)) fresh;
-        (* Delta 6: every op yields now, so `_print` would otherwise echo twice — once as its
-           own output above, once here — and `_read`/`_store` would dump their whole value.
-           Presentation is the REPL's job (uniform yield is affordable because of this): skip
-           the echo when the result IS the value just printed (physical equality — `_print`
-           returns the very object it pushed onto `Eval.printed`), and cap a long value's line. *)
-        let just_printed =
-          added > 0 && match now with v :: _ -> v == result | [] -> false
-        in
+        (* Every op yields, so skip the echo when the result IS the value just printed
+           (physical equality: `_print` returns the object it emitted), and cap a long line. *)
+        let just_printed = match !last with Some v -> v == result | None -> false in
         let max_len = 200 in
         if (not (Eval.is_nil result)) && not just_printed then begin
           let line = Oracle.trace_line result in
@@ -251,7 +229,7 @@ let run_repl () =
        if Buffer.length buf > 0 then Buffer.add_char buf '\n';
        Buffer.add_string buf line;
        let src = Buffer.contents buf in
-       (* an unterminated block waits for more; a tokenizer error is surfaced by eval below *)
+       (* an unterminated block waits for more *)
        if (try block_balance src <= 0 with LexError _ -> true) then begin
          if String.trim src <> "" then show src;
          Buffer.clear buf

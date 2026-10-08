@@ -1,0 +1,1 @@
+T-019: sequence + scalar is not an append; the kernel's _add raises (class RunError).

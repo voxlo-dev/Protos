@@ -1,22 +1,34 @@
-ACC : value = 2
-AND_M : macro#36 cap=v34
-BLOCK_M : macro#43 cap=v41
-CMT : string = --- until expression ---
+ACC : value = 3
+AND_M : macro#39 cap=v38
+BLOCK_M : macro#50 cap=v46
+CMT : string = --- Entladen: nimmt jede ProScript-Regel zurueck ---
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
-FOR_M : macro#42 cap=v40
-IF_ELSE_M : macro#26 cap=v25
-ISNEG_M : macro#27 cap=v26
+FOR_M : macro#45 cap=v44
+IF_ELSE_M : macro#29 cap=v27
+IF_M : macro#28 cap=v27
+ISNEG_M : macro#30 cap=v29
+ISNEG_R : rule@v30 nud "_isneg"
 LCMT : string = run bindet als Primaerausdruck (prec 95): run inc + 100 == (run inc) + 100
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OP : value = 100
-OR_M : macro#37 cap=v34
-RUNMACRO : macro#44 cap=v42
+OP : value = 1
+OR_M : macro#40 cap=v38
+PLA : value = 2
+PLB : value = 100
+PLBOTH : value = 0
+PLRES : value = 102
+PLSCAL : value = 0
+PLUS_M : macro#47 cap=v46
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v4 nud """ rule@v5 nud "'" rule@v6 nud "{" rule@v7 led ";" rule@v8 nud "run" rule@v9 nud "print" rule@v10 led "=" rule@v11 nud "import" rule@v12 led "+" rule@v13 led "-" rule@v14 led "*" rule@v15 led "/" rule@v16 led "%" rule@v17 led "|" rule@v18 led "^" rule@v19 led "&" rule@v20 nud "-" rule@v21 nud "~" rule@v22 nud "(" rule@v23 nud "++" rule@v24 nud "--" rule@v25 led "++" rule@v26 led "--" rule@v27 nud "while" rule@v28 nud "if" rule@v29 nud "if" rule@v31 nud "not" rule@v32 led "==" rule@v33 led "!=" rule@v34 led "<" rule@v35 led ">=" rule@v36 led "<=" rule@v37 led ">" rule@v39 led "and" rule@v40 led "or" rule@v41 nud "[" rule@v42 nud "lengthof" rule@v43 led "[" rule@v44 led "[" rule@v45 nud "for" rule@v46 led "until" rule@v47 led "+" ]
+REGRULE : rule@v47 led "+"
+RUNMACRO : macro#49 cap=v47
 STMT : value = 2
 STMTREST : value = 2
-STR : string = until
+STR : string = +
 TEMP : value = 2
 T_BINDING : value = 4
 T_CHAR : value = 7
@@ -26,15 +38,17 @@ T_KEY : value = 1
 T_MACRO : value = 2
 T_NIL : value = 0
 T_PATTERN : value = 3
+T_RULE : value = 8
 T_SEQ : value = 16
 T_STRING : value = 23
-UNTIL_M : macro#43 cap=v41
+UNLOAD_PROSCRIPT : macro#48 cap=v47
+UNTIL_M : macro#46 cap=v45
 VAL : value = 102
 VAR : key = z
-WHILE_M : macro#25 cap=v24
+WHILE_M : macro#27 cap=v26
 false : value = 0
 i : value = 3
-inc : macro#44 cap=v42
+inc : macro#49 cap=v47
 true : value = 1
 x : value = 0
 y : value = 1

@@ -8,15 +8,31 @@ open Types
 
 (* --- shared value formatting ---------------------------------------------- *)
 
+let chr_str c =
+  if Uchar.is_valid c then (let b = Buffer.create 4 in Buffer.add_utf_8_uchar b (Uchar.of_int c); Buffer.contents b)
+  else "?"
+
+(* The C runtime decides the exponent width (mingw writes `9e+010`); dumps use C99's: at least
+   two digits, so a dump reads the same on every platform. *)
+let c99_exponent s =
+  match String.index_opt s 'e' with
+  | None -> s
+  | Some i ->
+      let sign_end = if i + 1 < String.length s && (s.[i + 1] = '+' || s.[i + 1] = '-') then i + 2 else i + 1 in
+      let digits = String.sub s sign_end (String.length s - sign_end) in
+      let rec strip d = if String.length d > 2 && d.[0] = '0' then strip (String.sub d 1 (String.length d - 1)) else d in
+      String.sub s 0 sign_end ^ strip digits
+
 (* A float prints in the fewest digits that read back as the same float, and always shows a
    decimal marker so it can't be mistaken for an int in a diff. *)
 let num_str = function
   | Int i -> string_of_int i
+  | Chr c -> chr_str c
   | Flt f ->
-      let exact p = let s = Printf.sprintf "%.*g" p f in
+      let exact p = let s = c99_exponent (Printf.sprintf "%.*g" p f) in
         if Float.is_nan f || float_of_string s = f then Some s else None in
       let s = match exact 15 with Some s -> s | None ->
-        (match exact 16 with Some s -> s | None -> Printf.sprintf "%.17g" f) in
+        (match exact 16 with Some s -> s | None -> c99_exponent (Printf.sprintf "%.17g" f)) in
       if String.contains s '.' || String.contains s 'e'
          || String.contains s 'n' (* nan *) || String.contains s 'i' (* inf *)
       then s
@@ -24,7 +40,7 @@ let num_str = function
 
 let rec ttag_str = function
   | TNil -> "nil" | TKey -> "key" | TMacro -> "macro"
-  | TPattern -> "pattern" | TNT -> "nt" | TChar -> "char"
+  | TPattern -> "pattern" | TNT -> "nt" | TRule -> "rule" | TChar -> "char"
   | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
   | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
 
@@ -45,14 +61,16 @@ and pat_str ps = String.concat " " (List.map pelem_str ps)
    their bare form ([elem_str]) so a whole list stays readable and deterministic. *)
 let rec value_str = function
   | Nil -> "nil"
+  | Val (Chr _ as n) -> Printf.sprintf "char = %s" (num_str n)
   | Val n -> Printf.sprintf "value = %s" (num_str n)
   | Key k -> Printf.sprintf "key = %s" k
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
   | Pat p ->
       Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pat_str p.pels)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
+  | RuleV r -> Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
-  | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TSeq _) as et), s) ->
+  | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
         (String.concat " " (List.map elem_str (Eval.seq_list s)))
 
@@ -64,7 +82,7 @@ and elem_str = function
   | Key k -> k
   | VSeq (TChar, s) -> string_of_seq s
   | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (Eval.seq_list s)))
-  | (NT _ | Pat _ | Macro _) as v -> value_str v
+  | (NT _ | Pat _ | Macro _ | RuleV _) as v -> value_str v
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
@@ -99,13 +117,12 @@ let opcode_str = function
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
   | Get -> "_get"
-  | Cast ToFloat -> "_float" | Cast ToInt -> "_int"
-  | Rule -> "_rule" | Ruleright -> "_ruleright"
+  | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
+  | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
 
-(* A core op dumps as its head plus its operand NODES — the shape it now has (ADR 0071). The old
-   unit-level `(core _add ACC OP)` line is gone with [UCore]; an operand is an ordinary node. *)
+(* A core op dumps as its head plus its operand nodes (ADR 0071). *)
 let rec node_str = function
   | NCore (op, args) ->
       Printf.sprintf "(core %s%s)" (opcode_str op)
@@ -126,9 +143,7 @@ and binding_str = function
   | BNil _ -> "(opt-absent)"
   | BCollect (_, ns) -> Printf.sprintf "(collect %s)" (String.concat " " (List.map node_str ns))
 
-(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). Since T-026 every unit is a node — the
-   old "(meta ...)" placeholder is gone, a rule install dumps as an ordinary core node with its
-   operands (behaviour delta 9). *)
+(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
 let parse_line ~idx ~gv node =
   Printf.sprintf "(unit %d gv=%d %s)" idx gv (node_str node)
 

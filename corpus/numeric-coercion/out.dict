@@ -1,5 +1,7 @@
 A : value = 3.5
 B : value = 3
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
 EOL : string = 
 
 F : value = -3.5

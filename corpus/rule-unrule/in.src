@@ -1,0 +1,22 @@
+_store SET1 _macro _print 1 _end
+_store SET2 _macro _print 2 _end
+
+_store R1 _rule 10 _pattern _word zz _end SET1
+_print _typeof R1
+zz
+
+_store R2 _rule 10 _pattern _word zz _end SET2
+zz
+_unrule R2
+zz
+
+_store CAP _macro zz _end
+_unrule R1
+_exec CAP
+
+_store RA _rule 10 _pattern _word yy _end SET1
+_store RB _rule 10 _pattern _word yy _word b _end SET2
+yy
+yy b
+_unrule RB
+yy

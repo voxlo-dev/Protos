@@ -2,12 +2,19 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0088`**
+**Next decision: `0095`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0094** A rule needs a head terminal; a unit-owning rule role is deferred (T-023) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0093** Rules sharing a head form a group, chosen LL(1) where their patterns diverge; the younger shadows the same shape and every rule it conflicts with, a led group folds by its maximum precedence with a veto (T-041, supersedes 0062) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0092** The core spells empty sequences as preset keys (`EMPTY_STRING`/`EMPTY_LIST`) and casts with `_char`; concatenation is grammar, not a core op (T-015) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0091** A char is its own scalar value; kernel arithmetic accepts every scalar, float contagious, otherwise left-determined (T-020, revisits 0039) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0090** A bind step reads every operand before it writes any slot — bare-key operands included; the ACC/OP authoring rule is gone (T-034) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0089** A grammar rule is a value: `_rule` yields it, `_unrule` removes exactly it; `_del` stays a dict operation (T-040) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
+- **0088** End of input counts as a line end: an `EOL` terminal and an `EOL`-closed quote match there without consuming (refines 0081/0084) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0087** Eine wertlose Unit überschreibt das Ergebnisregister eines Rumpfes nicht; wie Frame 0 gewinnt die letzte Unit MIT Wert (re-motivates 0073) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0086** `_unit` heisst Statement: eine markierte Nud-Regel betritt `led_loop` nicht, ein Statement ist kein Operand (completes 0082) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0085** `_bindbody`: ein Slot, dessen Ausdehnung Units sind statt Präzedenz; `body_floor` trennt FOLLOW-Vererbung von „etwas ist offen" (T-001, completes 0080) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
@@ -33,7 +40,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
 - **0065** Sort and arity are properties of the pattern, not of the key · `accepted` 2026-08-19 · [pattern-slots](../artefacts/pattern-slots/sprint-decisions.md)
 - **0064** A rule expression is statically untyped; the guard stops judging it · `accepted` 2026-08-17 · [proscript-fixes](../artefacts/proscript-fixes/sprint-decisions.md)
 - **0063** Reading a sequence does not coerce; building one does · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
-- **0062** One led rule per token; the youngest wins and the rest are unreachable · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
+- **0062** One led rule per token; the youngest wins and the rest are unreachable · `superseded by 0093` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0061** A string read from a file remembers which file, for error messages only · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0060** 0056's predicted dispatch adjustment was unnecessary · `accepted` 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)
 - **0059** `_word` is an operand keyword; core instructions stay unnestable · `accepted`, superseded by 0071 2026-08-15 · [file-io-names](../artefacts/file-io-names/sprint-decisions.md)

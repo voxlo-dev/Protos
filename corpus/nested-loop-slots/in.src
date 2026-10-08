@@ -36,8 +36,8 @@ for i in 0 until lengthof array do _macro
     while k < lengthof array - i - 1 do _macro
         if array [ k ] > array [ k + 1 ] then _macro
             temp = array [ k ]
-            array ( k ) = array [ k + 1 ]
-            array ( k + 1 ) = temp
+            array [ k ] = array [ k + 1 ]
+            array [ k + 1 ] = temp
         _end
         ++ k
     _end

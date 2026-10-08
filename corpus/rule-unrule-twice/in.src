@@ -1,0 +1,4 @@
+_store M _macro _end
+_store R _rule 10 _pattern _word zz _end M
+_unrule R
+_unrule R

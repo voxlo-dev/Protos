@@ -60,7 +60,7 @@ Common to both, and part of this decision:
   | Corpus runner | a minimal OCaml gate | the runner | `_keys`, directory listing, a fresh-state run |
   | Dumps | `--parse-dump` (nodes are not values) | value formatting | `_keys`, `_typeof` |
   | REPL | — | all of it | `_try` |
-  | `_print` | write text to stdout | value → text | `_str` |
+  | `_print` | write text to stdout | value → text, dispatching on `_typeof` (a char answers 7, ADR 0091) | `_str` |
   | CLI | take a file and arguments | `--trace` & co. as tools | `ARGS` default |
   | Depth limit | the check | the value, as a dict default like `EOL` | — |
   | Import | `_read` | search paths, modules | — |
@@ -74,6 +74,10 @@ Common to both, and part of this decision:
   loop re-parses every iteration); building from a raw parses under its captured grammar
   (ADR 0031); errors from Protos code still name the user's source line; performance measured
   before and after with a reproducible script; a REPL story.
+
+- **Where comments live:** today `//` and `/* */` are ProScript rules, so `UNLOAD_PROSCRIPT`
+  (ADR 0093) takes them with it and a DSL loaded after the unload has none. Whether comments are
+  layer-1/2 (survive any unload) or language grammar is this ticket's layer question.
 
 Natural first cut, either model: the pure calculator ops (arithmetic, `_len`/`_nth`, `_typeof`,
 casts) as dict primitives.
