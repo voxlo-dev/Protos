@@ -118,21 +118,20 @@ Exit with Ctrl-D/Ctrl-Z.
   because `_print`'s operand is special. Each operand is exactly one nud atom (ADR 0075), so a
   surface operator in operand position needs `( )` — which is itself a rule, hence unavailable
   here. `KEY = …` needs the `=` rule installed (ASSIGN_M); before that — or for anything not
-  going through `=` — bind with `_store KEY <expr>` (ADR 0076: the old `KEY = <meta-block>`
-  bootstrap form is gone). Install the rules the case is about and drive them from a bare unit.
+  going through `=` — bind with `_store KEY <expr>` (ADR 0076). Install the rules the case is about and drive them from a bare unit.
 - **One unit per line, unless something is still open.** A unit is a maximal Pratt parse
   (ADR 0079): a line break ends it when the parse is complete and is skipped when it is not, so a
   case may spread one expression over several lines. A second op after a *complete* one on the
   same line is still a trailing token — the exception is a `_unit`-marked rule, which is why a
-  trailing `/* … */` now parses (ADR 0082). **A core-only case has no comment rule at all**:
-  `//` left the tokenizer with T-008, so put a core case's prose in its `notes`, not its `in.src`.
+  trailing `/* … */` now parses (ADR 0082). **A core-only case has no comment rule at all**
+  (comments are ProScript rules, T-008), so put a core case's prose in its `notes`, not its `in.src`.
   Inside a `{ }` block everything above applies unchanged — a body segments like the top level
   (ADR 0085). A `( … )` value slot does not: that is one expression, so two statements there still
   need `;`.
 - A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
   `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
   flags) and a `+proscript` marker to opt into the bootstrap (the runner reads
-  `examples/proscript.prs` — a wired path, BACKLOG 13). Comparison is CRLF-agnostic (Windows
+  `examples/proscript.prs` — a wired path, T-013). Comparison is CRLF-agnostic (Windows
   checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-
   test surface only, not part of the corpus gate.
 - `corpus/word-selfload/out.dict` embeds `examples/proscript.prs` **verbatim** (the case `_read`s

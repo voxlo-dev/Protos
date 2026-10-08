@@ -18,21 +18,21 @@ document is its home, not a frozen artefact.
 | --- | --- | --- |
 | `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
-| `lib/lex.ml` | Tokenizer, and nothing else since ADR 0079 (113 lines): whitespace chunking, the number grammar (`classify_chunk`, T-012), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no `//` — and it cannot fail | `tokenize` |
+| `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): whitespace chunking, the number grammar (`classify_chunk`, T-012), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no `//` — and it cannot fail | `tokenize` |
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence, and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
 | `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065) and installing a grammar rule from evaluated values (`install_rule`) | — |
-| `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and, since ADR 0079, the place its boundary is decided** | `parse_unit`, `parse_expr` |
+| `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and the place its boundary is decided** (ADR 0079) | `parse_unit`, `parse_expr` |
 | `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (both comment forms/string literals/`{ … }`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `corpus/` | §9 acceptance suite (61 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and — since file I/O — any fixture files the case reads | run via `dune test` |
+| `corpus/` | §9 acceptance suite (71 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
-`grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`. The
-former slot-type registry is gone (ADR 0065) — a slot's sort now lives entirely in the pattern
-that binds it, so there is nothing left to track outside the dict. `origin` (ADR 0061) maps a key to the path `_read` filled it from, so
+`grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`. A
+slot's sort lives entirely in the pattern that binds it (ADR 0065), so there is nothing to track
+outside the dict. `origin` (ADR 0061) maps a key to the path `_read` filled it from, so
 `_exec` can name a driven string after its **file** instead of after the key; it is diagnostics
 only, and `Build.set_mem` — the single funnel for every dict write — drops the entry on any
 other write so the name can never go stale.
@@ -42,8 +42,8 @@ other write so the name can never go stale.
 ### Tokenizer
 
 - **Status:** implemented
-- **Purpose:** turn the whole source into tokens, once. That is the entire job since ADR 0079 —
-  the unit boundary moved to the parser, so this module no longer knows what a unit is.
+- **Purpose:** turn the whole source into tokens, once — nothing else. Where a unit ends is the
+  parser's question (ADR 0079).
 - **Interface:** `tokenize ~src` over the whole string. `is_end_opener` is the one thing left that
   other modules ask it: the two consumers that balance `_end` themselves (`capture_build`,
   `parse_pattern_block`) need to know which heads open one.
@@ -91,8 +91,15 @@ other write so the name can never go stale.
 - **Status:** implemented
 - **Purpose:** persistent, versioned nud/led rule map; `_rule`/`_ruleright` installs a new
   version effective from the next unit (spec §2, §3.1).
-- **Interface:** `install`, rule lookup by head; macro values capture a grammar snapshot at
-  definition time (closure-over-grammar semantics).
+- **Interface:** `install`/`remove` (`_unrule`, ADR 0089), each yielding version v+1;
+  `find_nud`/`find_led` return a head's **active group**. Macro values capture a grammar snapshot
+  at definition time (closure-over-grammar semantics).
+  A grammar keeps two maps per role: `nud`/`led` hold every rule ever installed per head, youngest
+  first, and `nud_act`/`led_act` cache each head's active group (`active`: walking from the
+  youngest, a rule stays unless a younger active rule has its shape or `conflicts` with it). The
+  cache is recomputed for the one head `install`/`remove` touches, never on lookup — which is also
+  what lets removing a younger rule bring the older ones back. A rule's `rv` is the version its
+  install created, unique per rule and therefore its identity.
 - **Depends on:** `types.ml`.
 - **Notes:** two pure functions here are shared vocabulary rather than grammar state, and they
   live in this module because `build.ml` and `parse.ml` both depend on it and neither depends on
@@ -116,7 +123,7 @@ other write so the name can never go stale.
 
 - **Status:** implemented
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
-  tree (spec §4); a match now yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
+  tree (spec §4); a match yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
   `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
 - **Interface:** `parse_unit` is the driver-facing entry (see **Unit boundary** above); `parse_expr`
   is the same parse over a token array that is already exactly one unit, which is what the unit
@@ -128,21 +135,19 @@ other write so the name can never go stale.
   `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change.
   A `_bindbody` slot is the third of the same family and the one that is *not* a precedence
   question: `read_body` reads whole units until the terminal standing behind the slot in the
-  pattern, then wraps the same way (ADR 0085). `slot.mode : bindmode` (`Plain | Defer | Body`)
-  replaced the old `slot.defer : bool` for exactly that reason — the three are mutually exclusive,
-  and a second flag would have had a fourth, meaningless state. A
-  core operand may itself be an inline `_macro … _end` — the loop ops' body form, and since ADR 0071
-  an ordinary `NBuild` like any other, memoised the same way. `_word <token>` is a built-in nud
+  pattern, then wraps the same way (ADR 0085). `slot.mode : bindmode` (`Plain | Defer | Body`) is
+  one field because the three are mutually exclusive. A core operand may itself be an inline
+  `_macro … _end` — the loop ops' body form — an ordinary `NBuild` like any other (ADR 0071). `_word <token>` is a built-in nud
   producing a string `NLit`, so a terminal reads the same in every position (ADR 0056/0059); built
   in rather than installed as a rule, because the bootstrap loader must be able to name a path with
   no grammar loaded. Core instructions **are** expressions (ADR 0071): each is a built-in nud
   reading its fixed arity of operands at `Grammar.tightest` — exactly one nud atom each (ADR 0075)
   — so they nest freely while a surface led operator in operand position needs `( )`.
-  `corpus/core-op-nests` and `corpus/operand-is-one-atom` pin both halves. Since ADR 0074,
-  `_rule`/`_ruleright` are nuds too (`NCore (Rule|Ruleright, [prec; pattern; macro])`, operands at
+  `corpus/core-op-nests` and `corpus/operand-is-one-atom` pin both halves.
+  `_unit` and `_rule`/`_ruleright` are nuds too (ADR 0074) (`NCore (Rule|Ruleright, [prec; pattern; macro])`, operands at
   `Grammar.tightest`), and `_bind*`/`_collect` are literal nuds (`NLit (NT slot)`, ADR 0074/0065) — the
-  slot is fully known at parse time, so they need no evaluator arm at all. Since ADR 0077,
-  `_pattern`/`_opt`/`_rep`/`_quote` are element-reading nuds too (`NCore (Pattern|Opt|Rep|Quote,
+  slot is fully known at parse time, so they need no evaluator arm at all.
+  `_pattern`/`_opt`/`_rep`/`_quote` are element-reading nuds too (ADR 0077) (`NCore (Pattern|Opt|Rep|Quote,
   elems)`): each element parses at `Grammar.tightest` like any other operand, and its *value*
   decides the pelem in `eval.ml` — a string becomes `PTerm`, an `NT` becomes `PSlot`, a `Pat`
   splices in (so a named pattern fragment composes into the enclosing one). `PQuote` is the one
@@ -160,20 +165,31 @@ other write so the name can never go stale.
   rule's slot has no other way to see the enclosing terminal, which is what an `_opt` at the end
   of a nested pattern must gate on (ADR 0066). Pushed and popped in the `PSlot` branch around
   the recursive `parse`, including on the exception path.
+  **Choosing a rule from a group** (ADR 0093): `apply_nud`/`apply_led` hand the head's active
+  group to `lockstep`, which walks the candidates' remaining patterns together. While their next
+  element is the same for the parser (`Grammar.partition` yields one part), `step` parses it once
+  — erasing slot types, since no candidate may judge a shared operand — and the bindings are
+  later re-judged against the chosen rule (`reslot`). A shared slot takes its anchor from the whole
+  group (`Grammar.shared_anchor`). Where the candidates diverge, `diverge` lets one token select
+  the part: a terminal first (seen across a newline, except the newline terminal itself), then
+  the slot-led rest under `slot_gate` — the same negative test a slot-led `_opt` uses — then the
+  pattern end. One candidate left continues with its own `walk`. A led group folds by its highest
+  precedence (`group_prec`); if the chosen rule's own precedence does not exceed the context's,
+  the veto raises a `ParseError` rather than re-parsing.
 
 ### Meta value building (`build.ml`)
 
 - **Status:** implemented
-- **Purpose:** since ADR 0074/0077 the meta layer's units — `_macro`, `_pattern`/`_opt`/`_rep`/
-  `_quote`, the `_bind*` family, `_rule`/`_ruleright` — parse and evaluate exactly like any other
-  expression through `parse.ml`/`eval.ml`; there is no second reader over a unit any more. What
-  is left in `build.ml` is what neither of those two owns: the one value form whose construction
+- **Purpose:** the meta layer's units — `_macro`, `_pattern`/`_opt`/`_rep`/`_quote`, the `_bind*`
+  family, `_rule`/`_ruleright` — parse and evaluate like any other expression through
+  `parse.ml`/`eval.ml` (ADR 0074/0077). `build.ml` holds what neither of those two owns: the one value form whose construction
   still needs raw tokens (`Macro`, via `make_macro`), the pattern's static shape checks shared by
   more than one caller, the sole source of a slot's sort, and installing a grammar rule from
   already-evaluated values.
 - **Interface:** `make_macro` strips the `_macro … _end` wrapper `Parse.capture_build` already
-  captured — no cursor needed to find where it ends. `install_rule ~right ~prec pattern_val
-  macro_val` derives a rule's `(role, head)` from `pattern[0]` and installs it; its two operands
+  captured. `install_rule ~right ~prec pattern_val
+  macro_val` derives a rule's `(role, head)` from the pattern's first elements — a head terminal is required
+  (ADR 0094) — installs it and returns the stored rule; its two operands
   arrive already evaluated and `coerce`d by `Eval.eval_core`'s Rule/Ruleright arm, so a sort
   mismatch is a `RunError` raised there, not here. `bind_kw_typ` maps a binding keyword to its
   slot sort **and its bind mode** (`Plain | Defer | Body`) and `mk_slot` builds the slot; `_collect`
@@ -182,16 +198,14 @@ other write so the name can never go stale.
   cannot be the lead slot of a led rule, and inside `_opt`/`_rep` there is no fixed one at all.
   `set_mem` is the single funnel for every dict write.
 - **Depends on:** `types.ml`, `grammar.ml` (for `follow_of`).
-- **Notes:** this module is where a pattern is *validated*, and since ADR 0065 it is also the
-  only place a slot's sort comes from — there is no registry and no declaration step left. Two
+- **Notes:** this module is where a pattern is *validated*, and the only place a slot's sort comes
+  from (ADR 0065). Two
   static checks run over the finished pattern (built by `eval.ml`'s Pattern/Opt/Rep/Quote arms
   from already-evaluated elements, ADR 0077): `check_follow` walks it top-down with the inherited
   FOLLOW and rejects what `follow_of` cannot decide (a slot or an `_opt` where a stop terminal is
   needed, two adjacent `_rep`s), and `check_dst_sorts` rejects one `dst` bound by both a collect
   and a scalar slot. Both raise `BuildError` at install time, which is the point: an unparseable
-  pattern never reaches the parser. Since P2 this module went from 342 to ~175 lines — the entire
-  meta-unit cursor (`bpeek`/`badv`/`read_name`/`expect`/`read_int`/`build`/`build_pattern`/
-  `read_pelems`/`read_subpattern`/`read_quote`/`eval_build`/`build_one`) is gone.
+  pattern never reaches the parser.
 
 ### Frames & activation
 
@@ -209,13 +223,13 @@ other write so the name can never go stale.
 - **Status:** implemented
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
   instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
-  backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–6 per value form, a
+  backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–8 per value form, a
   sequence recursively as `16 + <element-id>`.
 - **Interface:** `eval_node`, `coerce`; `emit` is where a `_print` goes — by default the `printed`
   log the trace reads, while a plain run and the REPL stream to stdout instead. A frame's result register carries the value of the last unit
   that *has* one — a nil unit leaves it alone, in a macro frame exactly as at frame 0
-  (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY` and `EOL` (ADR 0081), the three keys a
-  pattern may name before any grammar exists.
+  (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY`, `EOL` (ADR 0081) and `EMPTY_STRING`/`EMPTY_LIST`
+  (ADR 0092), the keys a program may name before any grammar exists.
   `eval_node` reads all bindings before writing any (evaluate, coerce, store — a bare key derefs
   before any sibling store, so the aliasing invariant holds for key operands too); in the coerce phase, several collect bindings sharing one `dst` concatenate in
   pattern order into a single sequence, coerced against the first-seen slot's element sort
@@ -285,7 +299,7 @@ other write so the name can never go stale.
 ## Boundaries & cross-cutting
 
 - Error taxonomy (Lex/Parse/Build/Run) and where each is raised: spec §10 — not duplicated here.
-  **`LexError` has no raise site left** since ADR 0079/T-012: the tokenizer is total. The class stays
+  **`LexError` has no raise site** (ADR 0079, T-012): the tokenizer is total. The class stays
   in the taxonomy rather than being deleted, so a future lexical failure has a home.
   Every message carries the line **and the source name** the failing token was lexed from (ADR 0057);
   `out.error` stores only the error *class*, so the corpus can never be the net for a message-shaped

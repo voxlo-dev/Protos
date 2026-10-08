@@ -1,8 +1,8 @@
 # ProScript — von oben nach unten gelesen
 
-Protos startet als Dictionary und 21 Kern-Instruktionen. Alles, was man *Syntax* nennen würde — Zuweisung,
-Arithmetik, Vergleich, `if`, `while`, `for`, Listen- und String-Literale, sogar Kommentare — kommt aus
-`examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v5, 190 Zeilen). Dieses Dokument geht diese
+Protos startet als Dictionary und 22 Kern-Instruktionen. Alles, was man *Syntax* nennen würde — Zuweisung,
+Arithmetik, Vergleich, `if`, `while`, `for`, Listen-, String- und Char-Literale, sogar Kommentare — kommt aus
+`examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v5, rund 240 Zeilen). Dieses Dokument geht diese
 Datei der Reihe nach durch und erklärt, warum jede Schicht dort steht, wo sie steht.
 
 Am besten neben der Quelle lesen. Die Abschnittsüberschriften entsprechen den Banner-Kommentaren der Quelle.
@@ -27,11 +27,12 @@ Definitionsstelle). Ein Rumpf, der Oberflächensyntax benutzt, muss deshalb *nac
 diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung der Datei:
 
 ```
-Kommentar-Regeln → String → Block-Literal → Statement-Trenner `;` → run → print → Assign
-                → Import
+_register → Kommentar-Regeln → String → Char → Block-Literal → Statement-Trenner `;` → run → print
+                → Assign → Import
                 → _typeof-Id-Aliase → Arithmetik/Bitwise → unäres Minus/~/Klammern → Increment
-                → Bool-Primitive → While → If-else → _isneg → not → Vergleiche
+                → Bool-Primitive → While → if / if-else → _isneg → not → Vergleiche (danach _isneg weg)
                 → Logik (and/or) → Listen-Literal → Länge → Lesezugriff → Schreibzugriff → for → until
+                → `+` auf Sequenzen → UNLOAD_PROSCRIPT
 ```
 
 Jede Schicht darf nur benutzen, was schon über ihr steht. `<=` darf `_isneg` schreiben, weil die
@@ -55,7 +56,7 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | prec | Regeln |
 | --- | --- |
 | 100 | `if … then … else`, `while … do`, `for … in … do` |
-| 95 | `/* … */`, `" … "`, `run`, `import` |
+| 95 | `/* … */`, `" … "`, `' … '`, `run`, `import` |
 | 92 | `a [ i ]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
 | 90 | `( … )`, `{ … }`, `[ … ]` |
@@ -64,17 +65,37 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | 72 / 71 / 70 | `&`, `^`, `\|` |
 | 61 / 60 | `*` `/` `%`, `+` `-` |
 | 50 | `==` `!=` `<` `>` `<=` `>=` |
-| 45 | `a ( i ) = v` |
+| 45 | `a [ i ] = v` |
 | 40 | `print` |
 | 33 | `_isneg` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
 | 10 | `=` |
+| 5 | `_register` |
 | 0 | `;` |
 
 Die Literal-Regeln (95) sind ein Sonderfall: es sind nud-Regeln, deren Head das führende Terminal ist und
 deren einziger Slot beidseitig von Terminals eingezäunt ist. Es gibt nichts, womit sie konkurrieren, die Zahl
 ist also **inert** — gemessen, nicht angenommen. 95 steht trotzdem da, weil es die Konvention für primäre
 Ausdrücke ist.
+
+## `_register` — jede Regel merkt sich
+
+```
+_store PROSCRIPT_RULES EMPTY_LIST
+_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind REGRULE _end _macro
+    _store PROSCRIPT_RULES _append PROSCRIPT_RULES REGRULE
+    REGRULE
+_end
+```
+
+Ein `_rule` liefert die installierte Regel als Wert (konzept.md §3.1, ADR 0089). `_register` ist ein
+Präfix, das diesen Wert an `PROSCRIPT_RULES` anhängt und ihn unverändert weiterreicht — `R = _register _rule …`
+hält also dieselbe Regel. Jede ProScript-Regel darunter steht hinter `_register`; die Ausschnitte in diesem
+Dokument lassen es der Lesbarkeit halber weg. `_register` registriert sich selbst als erste: es ist die
+einzige Regel, die in Kern-Schreibweise installiert wird, `_word` inklusive. Unter ProScript ist
+`_register` damit ein reserviertes Wort.
+
+Die Liste ist das, was `UNLOAD_PROSCRIPT` am Dateiende zurücknimmt.
 
 ## Kommentare kommen zuerst
 
@@ -91,18 +112,17 @@ macht, der zu nichts auswertet. Inline geschrieben, weil noch keine einzige Rege
 sich für ein benanntes Zwischenmakro lohnte.
 
 Der Zeilenkommentar schliesst auf **`EOL`** — dem vorbelegten Schlüssel, der den Zeilenumbruch hält
-(konzept.md §1.3a, ADR 0081). Er ist erst seit ADR 0079 schreibbar: vorher schnitt der Segmenter die Unit
-am Zeilenende ab, bevor irgendein `_quote` sie sehen konnte, ein Quote *bis* zum Zeilenende war also nicht
-formulierbar. Und weil ein Terminal ein Whitespace-Chunk ist, braucht `//` das Leerzeichen dahinter:
-`//x` ist ein Wort.
+(konzept.md §1.3a, ADR 0081). Das Eingabeende zählt als Zeilenende (ADR 0088), ein Kommentar in der
+letzten Zeile braucht also keinen Umbruch dahinter. Und weil ein Terminal ein Whitespace-Chunk ist, braucht
+`//` das Leerzeichen dahinter: `//x` ist ein Wort.
 
 **`_unit`** (ADR 0082) markiert beide Regeln als Statement: sie beenden eine Unit und dürfen eine
 beginnen. Das ist der Grund, warum in dieser Datei elf `;` verschwunden sind — ein Kommentar darf jetzt
 direkt hinter einem fertigen Statement stehen. `X = 1 /* … */` ist zwei Units, kein Trailing-Token.
 
 Das Pattern ist ein **nackter** `_quote` — kein `_pattern … _end`-Wrapper. `_rule <prec>` akzeptiert ein
-`_opt`/`_rep`/`_quote` direkt als sein ganzes Pattern (konzept.md §3.1); ein `_quote` installiert, weil sein
-öffnendes Terminal der Head ist, ein `_opt`/`_rep` allein könnte es nicht (kein Head-Terminal, `T-023`).
+`_opt`/`_rep`/`_quote` direkt als sein ganzes Pattern (konzept.md §3.2); ein `_quote` installiert, weil sein
+öffnendes Terminal der Head ist, ein `_opt`/`_rep` allein könnte es nicht (kein Kopf-Terminal, ADR 0094).
 
 Das Terminal ist noch `_word`-geschrieben (`_word /*` … `_word */`), nicht `" … "`: die Regel, die `"…"` zu
 einem gewöhnlichen String-Ausdruck macht, kommt erst in der **nächsten** Zeile. Dieselbe
@@ -142,6 +162,17 @@ Pattern-Element — ein String wird zum Terminal (`PTerm`), eine Regel-Referenz 
 zwei Stellen nötig: hier und in den Kommentar-Regeln darüber, weil die String-Regel zum Zeitpunkt ihrer
 eigenen Installation noch nicht existiert — und beim `_read PRS _word …`-Bootstrap ganz oben, der mit leerer Grammatik
 läuft.
+
+## Char-Literal
+
+```
+_rule 95 _quote _word ' _bind CSTR _word ' _end _macro _char CSTR _end
+```
+
+`' x '` ist ein einzelnes Zeichen: derselbe Quote wie beim String, dessen Inhalt `_char` zum char macht
+(konzept.md §2, ADR 0091). Ein Inhalt, der nicht genau ein Zeichen ist, ist ein RunError. Ein char ist
+kein int — `_typeof ' a '` ist 7 —, rechnet aber mit: `' a ' + 1` ergibt `b`, weil bei gemischter
+Arithmetik der linke Operand die Form bestimmt (konzept.md §1.4).
 
 ## Ausdrucks-Block `{ … }` (Makro-Literal)
 
@@ -305,13 +336,14 @@ T_BINDING = 4
 T_INT     = 5
 T_FLOAT   = 6
 T_CHAR    = 7
+T_RULE    = 8
 T_SEQ     = 16
 T_STRING  = 23
 ```
 
 Reine Zahlen-Aliase auf die `_typeof`-Id-Tabelle (konzept.md §2, ADR 0067) — SHOUTY geschrieben wie `NEGONE`
 weiter unten, weil eine nackte `nil`/`key`/`macro` hier wie ein Sort-Wort läse, obwohl die Pattern-Sprache
-seit ADR 0065 keine Sort-Wörter mehr kennt. `T_CHAR` ist reserviert (`T-020`; ein Zeichen ist heute ein int),
+keine Sort-Wörter kennt. `T_CHAR` und `T_RULE` sind die Ids der Wertformen char und rule,
 `T_SEQ` ist der Stride für rekursive Sequenz-Ids (`16 + <Element-Id>`), `T_STRING` der häufigste konkrete
 Fall. Sie stehen so weit oben, weil sie nichts außer Zuweisung brauchen — die einzige Voraussetzung, die
 bereits über ihnen installiert ist — und weil jede spätere Schicht sie potenziell zum Debuggen braucht.
@@ -343,18 +375,16 @@ liefert, `ACC`/`OP` bleiben Scratch, wie sie es immer waren, nur ohne den Seiten
 Wert zusätzlich in `ACC` ablegte.
 
 ```
-NEGONE = 0
-_store NEGONE _sub NEGONE 1
+_store NEGONE _sub 0 1
 _rule 80 _pattern " - " _bind ACC _end { _mul ACC NEGONE }
 _rule 81 _pattern " ~ " _bind ACC _end { _xor ACC NEGONE }
 _rule 90 _pattern " ( " _bind ACC " ) " _end { ACC }
 ```
 
 Ein negatives Literal lext nicht — ein Vorzeichen ist eine eigene Regel, kein Teil der Zahl (konzept.md
-§1.3) — `NEGONE` muss also aus dem Kern gebaut werden, bevor irgendeine Minus-Regel existiert. **Das ist die
-erste Stelle in der Datei, an der der Wegfall des Write-Backs sichtbar Mehrarbeit macht**: `_sub NEGONE 1`
-allein tut jetzt nichts mehr für `NEGONE` — es berechnet `-1` und wirft es weg. `_store NEGONE _sub NEGONE 1`
-ist die explizite Form desselben In-Place-Dekrements, das die v4-Prelude implizit bekam. Unäres `-` und `~`
+§1.3) — `NEGONE` muss also aus dem Kern gebaut werden, bevor irgendeine Minus-Regel existiert:
+`_sub 0 1` berechnet `-1`, und weil eine Rechen-Op nichts zurückschreibt (ADR 0072), legt `_store` es ab.
+Unäres `-` und `~`
 sind danach reine Ausdrucksregeln: `-x` ist `x * -1`, `~x` ist `x xor -1` (Zweierkomplement). Die
 Klammer-Regel reduziert zu ihrem Inhalt, dieselbe Bewegung wie beim Block-Literal.
 
@@ -395,13 +425,13 @@ braucht.
 ## While-Schleife (einziger `_whilenot0`-Nutzer)
 
 ```
-WHILE_M = _macro
+WHILE_M = {
     ACC = run EVAL_M
-    _whilenot0 ACC _macro
+    _whilenot0 ACC {
         run WBODY_M
         ACC = run EVAL_M
-   _end
-_end
+   }
+}
 _rule 100 _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end WHILE_M
 ```
 
@@ -415,81 +445,85 @@ Der Klammer-Kommentar im Bannernamen der Quelle (*„einziger whilenot0 user"*) 
 Schleife (`for`) bewusst **nicht** über `while` geschrieben ist, sondern direkt über `_whilenot0` — sonst
 teilten sich verschachtelte Konstrukte dieselben globalen Slots.
 
-## If-else
+## If / If-else — zwei Überladungen von `if`
 
 ```
-IF_ELSE_M = _macro
+IF_M = {
+    IFRES = NIL
+    RUNIF = ACC
+    _whilenot0 RUNIF {
+        RUNIF = false
+        IFRES = _exec TRUE_M
+    }
+    IFRES
+}
+IF_ELSE_M = {
     RUNELSE = true
     RUNIF = ACC
-    _whilenot0 RUNIF _macro
+    _whilenot0 RUNIF {
         RUNIF = false
         RUNELSE = false
-        _exec TRUE_M
-    _end
-    _whilenot0 RUNELSE _macro
+        IFRES = _exec TRUE_M
+    }
+    _whilenot0 RUNELSE {
         RUNELSE = false
-        _exec FALSE_M
-    _end
-_end
-_rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _opt " else " _bindmacro FALSE_M _end _end IF_ELSE_M
+        IFRES = _exec FALSE_M
+    }
+    IFRES
+}
+_rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _end IF_M
+_rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M " else " _bindmacro FALSE_M _end IF_ELSE_M
 ```
 
-Eine Regel deckt beide Formen ab: der else-Zweig ist ein `_opt`-Sub-Pattern. Fehlt `else`, bindet `_opt`
-`FALSE_M = Nil`, und `_exec Nil` ist ein No-op — dasselbe Makro ist mit und ohne `else` korrekt.
+Zwei Regeln auf demselben Kopf `if`: sie bilden eine Gruppe (konzept.md §3, ADR 0093). Bis `then … ` sind
+ihre Patterns gleich und werden einmal geparst; dahinter entscheidet ein Token — steht `else`, gilt die
+zweite, sonst endet die erste. Der geteilte Rumpf-Slot `TRUE_M` ist dabei verankert wie vor einem
+terminal-geführten `_opt`. `else` darf auf der nächsten Zeile stehen, weil ein Terminal über den Umbruch
+gesehen werden darf (konzept.md §1.3a).
 
-`IF_ELSE_M` benutzt `_whilenot0` **direkt**, nicht `while … do`: `while` läuft selbst über `WHILE_M`, das
+Beide liefern den Wert des gewählten Zweigs in `IFRES`, als bewusste letzte Zeile — ohne sie reduzierte
+das Makro zum `nil` der Schleife davor. Ein `if` ohne `else`, dessen Bedingung falsch ist, liefert `nil`.
+
+Die Makros benutzen `_whilenot0` **direkt**, nicht `while … do`: `while` läuft selbst über `WHILE_M`, das
 `ACC`/`EVAL_M`/`WBODY_M` global teilt — ein `if` im Rumpf eines `while` würde dieselben Slots klobbern, wenn
-es dieselbe Maschinerie benutzte. `RUNIF`/`RUNELSE` sind eigene Schleifen-Keys, gerade weil `IF_ELSE_M` Code
-aktiviert (`TRUE_M`/`FALSE_M`), den es nicht kontrolliert — jede Arithmetik darin darf `ACC` verwüsten, ohne
-die eigene Schleifenbedingung zu berühren.
-
-`IF_ELSE_M` liefert **absichtlich keinen Wert**: seine letzte Unit ist ein `_whilenot0`, das zu `Nil`
-reduziert (konzept.md §6.1). Unter ADR 0073 heißt das: `if … then … else …` als *Ausdruck* verwendet liefert
-`Nil` — das ist genau der Grund, warum `not` (unten) sich **nicht** über `if` schreiben lässt.
+es dieselbe Maschinerie benutzte. `RUNIF`/`RUNELSE` sind eigene Schleifen-Keys, gerade weil die Makros Code
+aktivieren (`TRUE_M`/`FALSE_M`), den sie nicht kontrollieren — jede Arithmetik darin darf `ACC` verwüsten,
+ohne die eigene Schleifenbedingung zu berühren.
 
 ## `_isneg`-Helfer (einziger `_whileneg`-Nutzer)
 
 ```
-ISNEG_M = _macro
+ISNEG_M = {
     RES = false
-    _whileneg ACC _macro
+    _whileneg ACC {
         ACC = 0
         RES = true
-    _end
+    }
     RES
-_end
-_rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
+}
+ISNEG_R = _rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
+…
+_unrule ISNEG_R
 ```
 
 Die Einmal-Schleife als Kontrollstruktur (konzept.md §6.2): der Default `RES = false` deckt „Schleife startet
 nie" (`ACC >= 0`), der Rumpf — der `ACC` sofort auf einen nicht-triggernden Wert setzt, also `break`t — deckt
-„Schleife startet einmal" ab. Die **letzte Zeile ist `RES`**, bewusst: seit ADR 0073 gibt es keine
-Nil-Sonderregel mehr, ohne dieses `RES` würde `ISNEG_M` zu `Nil` reduzieren (dem Ergebnis des `_whileneg`
-davor).
+„Schleife startet einmal" ab. Die **letzte Zeile ist `RES`**, bewusst: ohne sie würde `ISNEG_M` zum `nil`
+des `_whileneg` davor reduzieren.
 
-`_isneg` bekommt hier erstmals eine eigene Oberflächen-Regel (prec 33) — in der Vorgänger-Prelude war dieselbe
-Logik nur intern in den Vergleichs-Makros verdrahtet. Das macht sie wiederverwendbar für `<`/`<=`/`>`/`>=`
-unten, ohne Duplikation.
+Die Regel ist **intern**: sie existiert nur, damit die Vergleiche `<`/`<=`/`>`/`>=` unten sie ohne
+Duplikation schreiben können. Sie steht deshalb nicht hinter `_register`, sondern ihr Wert in `ISNEG_R`, und
+direkt nach den Vergleichen nimmt `_unrule ISNEG_R` sie zurück (konzept.md §3.1). Die Vergleichsrümpfe
+haben die Grammatik zu ihrer Definitionszeit eingefroren und behalten `_isneg`; ein ProScript-Programm sieht
+die Regel nicht.
 
 ## `not`-Regel
 
 ```
-NOT_M = _macro
-    RES = true
-    _whilenot0 ACC _macro
-        ACC = 0
-        RES = false
-    _end
-    RES
-_end
-_rule 32 _pattern " not " _bind ACC _end { run NOT_M }
+_rule 32 _pattern " not " _bind ACC _end { if ACC then { false } else { true } }
 ```
 
-Dieselbe Form wie `ISNEG_M`, gespiegelt auf `_whilenot0`/`RES = true`. **`not` kann nicht über `if` geschrieben
-werden**, obwohl `if` längst existiert: `IF_ELSE_M`s letzte Unit reduziert zu `Nil` (siehe oben), ein
-`if ACC then { false } else { true }` würde also unter ADR 0073 selbst zu `Nil` auswerten, nicht zu einem
-Bool. Der Quell-Kommentar sagt das explizit: *„if geht nicht, IF_ELSE_M liefert immer Nil"*. `not` braucht
-deshalb dieselbe rohe Einmal-Schleifen-Form wie `_isneg`, mit eigenem `RES` als letzter Zeile.
+Ein einziger Ausdruck über `if`/`else`, das den Wert seines Zweigs liefert.
 
 ## Vergleichs-Regeln
 
@@ -513,30 +547,29 @@ Keys; das ist sicher, weil ein Bind-Schritt alle Operanden liest, bevor er einen
 ## Logik, kurzschließend
 
 ```
-AND_M = _macro
+AND_M = {
     RES = false
-    if ACC then _macro
+    if ACC then {
         RES = not not run OPD
-    _end
+    }
     RES
-_end
+}
 
-OR_M = _macro
+OR_M = {
     RES = true
-    if not ACC then _macro
+    if not ACC then {
         RES = not not run OPD
-    _end
+    }
     RES
-_end
+}
 
 _rule 31 _pattern _bind ACC " and " _binddefer OPD _end AND_M
 _rule 30 _pattern _bind ACC " or "  _binddefer OPD _end OR_M
 ```
 
-`and`/`or` sind die erste Stelle, an der `if` **als Statement** benutzt wird, nicht als Ausdruck — sein
-Rückgabewert (immer `Nil`, siehe oben) wird nicht gelesen; `AND_M`/`OR_M` schreiben ihr Ergebnis selbst in
-`RES` und geben `RES` als eigene letzte Zeile zurück. Das ist genau die Grenze, die `not` oben nicht nutzen
-konnte: `not` *ist* der Rückgabewert, `and`/`or` benutzen `if` nur für seinen Seiteneffekt.
+`and`/`or` benutzen `if` **als Statement**: sein Wert wird nicht gelesen, `AND_M`/`OR_M` schreiben ihr
+Ergebnis selbst in `RES` und geben `RES` als eigene letzte Zeile zurück — das deckt auch den Fall ab, in dem
+der Zweig gar nicht läuft.
 
 Der rechte Operand kommt über `_binddefer` in `OPD` (konzept.md §3.4b) und läuft **nur**, wenn der linke die
 Antwort offenlässt — echtes Short-Circuit. `not not run OPD` kanonisiert einen beliebigen nonzero-Rückgabewert
@@ -583,38 +616,40 @@ Dieselbe Begründung wie `lengthof`: `_nth` ist seit ADR 0072 ein Rechner, `LSEQ
 Präzedenz (92) muss stärker binden als jeder Operator, sonst faltete `a [ j ] > a [ j + 1 ]` falsch, weil `>`
 ebenfalls bei 50 steht und `OP` nur `a` bände.
 
-## Listen-Schreibzugriff `a ( i ) = v` — TEMPORÄRE FORM, siehe BACKLOG T-014
+## Listen-Schreibzugriff `a [ i ] = v`
 
 ```
-_rule 45 _pattern _bindkey LIST_VAR " ( " _bind LIST_INDEX " ) " " = " _bind LIST_VAL _end { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
+_rule 45 _pattern _bindkey LIST_VAR " [ " _bind LIST_INDEX " ] " " = " _bind LIST_VAL _end { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
 ```
 
 `_setnth` ist der eine Rechner-artige Op, der seinen Write-Back **behält** (ADR 0078): es mutiert die
 *benannte* Liste, im Unterschied zu `_append`, das nur eine neue konstruiert (siehe „Iteration" unten). Genau
 deshalb braucht dieser Rumpf jetzt zwingend die zweite Zeile `; LIST_VAL`: `_setnth` selbst liefert seit
 ADR 0072/0078 nicht mehr den neuen Wert, sondern den **alten, verdrängten** — würde der Rumpf beim `_setnth`
-enden, gäbe `a ( i ) = v` also den vorherigen Inhalt von `a[i]` zurück statt `v`. Das nackte `LIST_VAL` am
+enden, gäbe `a [ i ] = v` also den vorherigen Inhalt von `a[i]` zurück statt `v`. Das nackte `LIST_VAL` am
 Ende ist deshalb kein Stil, sondern die einzige Stelle, an der der neue Wert überhaupt noch verfügbar ist.
 
 `LIST_VAR` trägt `_bindkey`: der Setter braucht ein **lvalue**, weil `_setnth` in den Namen zurückschreibt.
-Lesen (`[ ]`) und Schreiben (`( ) =`) benutzen verschiedene Klammern, weil pro Token nur eine led-Regel
-erreichbar ist — ein Setter auf `[` würde den Getter löschen, nicht ergänzen.
+Getter und Setter sind zwei Überladungen der led-Regel auf `[` (konzept.md §3, ADR 0093): bis `]` gleich,
+dann entscheidet `=`. Die Gruppe faltet mit ihrer höchsten Präzedenz, der des Getters (92); wählt sie den
+Setter (45) in einem Kontext, der fester bindet, ist das ein ParseError. Weil `=` als Terminal über einen
+Umbruch gesehen wird, setzt eine Zeile, die mit `=` beginnt, ein vorangehendes `a [ i ]` fort.
 
 ## Iteration `for … in … do`
 
 ```
-FOR_M = _macro
+FOR_M = {
     ITID = 0
     ITREM = lengthof ITSEQ
-    _whilenot0 ITREM _macro
+    _whilenot0 ITREM {
         ITCUR = ITSEQ [ ITID ]
         _store _get ITVAR ITCUR
         run ITBODY
         ++ ITID
         -- ITREM
-    _end
+    }
     ITSEQ
-_end
+}
 _rule 100 _pattern " for " _bindkey ITVAR " in " _bind ITSEQ " do " _bindmacro ITBODY _end FOR_M
 ```
 
@@ -633,33 +668,70 @@ eigenen Sequenz reduzieren, komponierbar wie jedes andere Listen-Literal.
 ## `until`-Ausdruck
 
 ```
-UNTIL_M = _macro
+UNTIL_M = {
     USEQ = [ ]
     UCUR = FROM
-    while UCUR < TO do _macro
+    while UCUR < TO do {
         USEQ = _append USEQ UCUR
         ++ UCUR
-    _end
+    }
     USEQ
-_end
+}
 _rule 80 _pattern _bind FROM " until " _bind TO _end UNTIL_M
 ```
 
-Die letzte und neueste Schicht — sie ist vollständig in *Oberflächen*-Protos geschrieben (`[ ]`, `while … do`,
-`<`, `++`, `_append`), jedes Stück davon installiert von einer Zeile weiter oben, und genau deshalb muss sie
-zuletzt stehen.
+Diese Schicht ist vollständig in *Oberflächen*-Protos geschrieben (`[ ]`, `while … do`, `<`, `++`,
+`_append`), jedes Stück davon installiert von einer Zeile weiter oben, und muss deshalb so spät stehen.
 
 **`USEQ = _append USEQ UCUR`, nicht `_append USEQ UCUR` allein** — die zweite konkrete Illustration der
 Rechner/Effekt-Op-Spaltung (ADR 0078): `_append` konstruiert eine *neue*, um eins längere Sequenz, schreibt sie
 aber nirgends zurück. Die v4-Prelude verließ sich auf den Write-Back, um `USEQ` in-place wachsen zu lassen;
 hier muss das Ergebnis explizit re-assigned werden, genau wie `NEGONE` weiter oben.
 
-Der Rumpf-Kommentar hält fest, dass die abschließende Zeile `USEQ` **bereits vor** ADR 0073 dort stand: die
-`while`-Schleife ist ohnehin nicht die letzte Unit des Rumpfs, `UNTIL_M` brauchte also keine Umstrukturierung,
-nur `not`/`_isneg`/`for` taten das.
-
 `1 until 5` baut `[ 1 2 3 4 ]` — halboffen, wie Kotlins. `FROM`/`TO` bleiben `_bind` (nil); `USEQ` selbst
 trägt keine Bind-Keyword, reiner Rumpf-Scratch.
+
+## `+` auf Sequenzen
+
+```
+PLUS_M = {
+    PLBOTH = _mul _div _typeof PLA 16 _div _typeof PLB 16
+    PLSCAL = 1
+    PLRES = 0
+    _whilenot0 PLBOTH { … PLRES = PLA, dann jedes Element von PLB per _append … }
+    _whilenot0 PLSCAL { PLSCAL = 0 ; PLRES = _add PLA PLB }
+    PLRES
+}
+_rule 60 _pattern _bind PLA " + " _bind PLB _end PLUS_M
+```
+
+Ein zweites `+` mit derselben Form wie das arithmetische: gleiche Form ist Neudefinition, es überschattet
+das alte (konzept.md §3). Sind beide Operanden Sequenzen — `_typeof` ab 16, geteilt durch 16 also ≥ 1 —,
+hängt es die Elemente von `b` an `a` an, jedes in `a`s Element-Tag koerziert: `" ab " + " cd "` ist `abcd`,
+`" ab " + [ 33 ]` ist `ab!`. Sonst rechnet es mit `_add`. Sequenz plus Skalar ist ein RunError.
+
+Die Regel steht **nach** `for` und `until`, damit deren eingefangene Grammatik das numerische `+` behält,
+und ihr Rumpf benutzt nur Kern-Ops: keine Regel mit eigenen Slot-Keys, die eine äussere Aktivierung
+klobbern könnte.
+
+## Entladen: `UNLOAD_PROSCRIPT`
+
+```
+UNLOAD_PROSCRIPT = {
+    UNI = 0
+    UNN = _len PROSCRIPT_RULES
+    _whilenot0 UNN {
+        _unrule _nth PROSCRIPT_RULES UNI
+        UNI = _add UNI 1
+        UNN = _sub UNN 1
+    }
+}
+```
+
+`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel zurück; danach gilt wieder nur der
+Kern, Kommentare eingeschlossen. Gedacht für ein Programm, das eine eigene Sprache auf einem Kopf
+installieren will, den ProScript belegt — etwa ein Brainfuck-Interpreter, dessen Regeln sonst mit `+`,
+`[` oder `<` kollidieren und überschattet würden.
 
 ## Grenzen, ehrlich benannt
 
@@ -681,20 +753,15 @@ Faustregel: ein Schleifen-Konstrukt pro Verschachtelungsebene, `for` und `while`
 **Skalare haben Länge 1.** `for x in 5 do …` läuft genau eine Iteration und scheitert dann an `_nth`.
 Dokumentiert, nicht abgefangen.
 
-**Rumpf-Slots sind makro-typisiert.** Inline `_macro … _end` funktioniert; ein `{ … }`-Literal nur über einen
-Key (`B = { … }` … `for x in L do B`). Gilt für `if`/`while` gleichermaßen.
-
 **`while` braucht seinen eigenen Rumpf-Slot.** Teilte es sich `TRUE_M` mit `if`, führte die Schleife ab der
 zweiten Runde den if-Zweig statt ihres eigenen Rumpfes aus und terminierte nicht — der Rumpf-Slot heißt
 deshalb `WBODY_M`, nicht `TRUE_M`. Dieselbe Falle trifft jedes neue Konstrukt, das einen existierenden
 Slot-Key wiederverwendet.
 
-**Eine led-Regel pro Token.** Die jüngste unter einem Head-Token installierte Regel verdeckt jede ältere
-vollständig. Deshalb musste der Listen-Setter auf `( )` ausweichen, und es ist eine Falle für jede künftige
-Infix-Regel, die sich einen Token teilen will.
+**Ein Kopf, viele Regeln — solange der Parser sie unterscheiden kann.** Regeln auf demselben Token
+koexistieren, wenn ein Token sie trennt (`if`, `[`). Eine neue Regel, die das nicht tut, überschattet die
+alte still, bis `_unrule` sie zurücknimmt. Eine Sprache, die einen ProScript-Kopf anders belegen will,
+entlädt ProScript besser vorher (`UNLOAD_PROSCRIPT`).
 
-**`//` braucht sein Leerzeichen.** Ein Terminal ist ein Whitespace-Chunk, seit `//` kein Lexer-Zweig mehr
-ist — `//x` ist ein Wort, kein Kommentar. Dieselbe Regel, die schon immer für `" "` und `" + "` galt.
-
-**Ein Kommentar am Dateiende ohne Zeilenumbruch.** Der Zeilenkommentar schliesst auf `EOL`; fehlt der,
-ist es ein unterminierter Quote — dieselbe Diagnose wie bei einem `"` ohne Partner.
+**`//` braucht sein Leerzeichen.** Ein Terminal ist ein Whitespace-Chunk — `//x` ist ein Wort, kein
+Kommentar. Dieselbe Regel gilt für `" "` und `" + "`.
