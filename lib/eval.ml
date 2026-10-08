@@ -68,7 +68,7 @@ let coerce ttag value =
   | TKey -> (match value with Key _ -> value | _ -> raise (RunError "expected a key (lvalue slot)"))
   | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref, permissive *) | v -> v)
   | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
-      (* deref a key, keep a raw value; then tag-check (TSeq ← a VList or a sequence-tagged key) *)
+      (* deref a key, keep a raw value; then tag-check *)
       let v = match value with Key k -> deref1 k | v -> v in
       match ttag, v with
       | TChar, Val (Int i) when Uchar.is_valid i -> Val (Chr i)
@@ -83,16 +83,9 @@ let as_text value =
 
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
-(* Since T-003 there is no second operand language: an operand IS a node, and the two positions
-   are the two [coerce] targets a slot bind already uses (ADR 0065/0071). Value position is
-   [coerce TNil] — one deref on a key atom; target position is [coerce TKey]. Both live below,
-   next to their callers, because [value_of] needs [eval_node] and lands in the [let rec] chain.
-
-   [target_of] is the one thing that does NOT fall out of [coerce]: a cast is TRANSPARENT as a
-   target (`_div _float A 2` writes into A, ADR 0042), but evaluating it yields a number, and
-   [coerce TKey] on a number can only fail. So the target is read STRUCTURALLY, off the node,
-   before any evaluation. It dies with the write-back itself (T-027) — without it there is no
-   target left to determine. *)
+(* An operand is a node in one of two positions (ADR 0065/0071): value position is [value_of]
+   ([coerce TNil], one deref), target position is [target_of], which reads the key off the node
+   structurally. Both sit in the [let rec] chain below, next to [eval_node]. *)
 
 (* The sort of a value as an error message names it. *)
 let sort_name = function
@@ -103,9 +96,6 @@ let sort_name = function
 (* --- sequences (ADR 0036–0038) --------------------------------------------- *)
 
 let empty_seq = { len = 0; elems = IntMap.empty }
-
-(* [seq_of_list] now lives in types.ml (Parse needs it for `_quote` literals) and arrives here
-   through [open Types]. *)
 
 let seq_list s = List.init s.len (fun i -> IntMap.find i s.elems)
 
@@ -121,7 +111,7 @@ let in_range s i =
   if i < 0 || i >= s.len then
     raise (RunError (Printf.sprintf "sequence index %d out of range (length %d)" i s.len))
 
-(* --- arithmetic (§6.1, ADR 0004: non-f promote, f force float) ------------- *)
+(* --- arithmetic (§6.1): mixed int/float promotes, a char left operand stays a char -- *)
 
 let char_of_code i =
   if Uchar.is_valid i then Val (Chr i)
@@ -153,7 +143,6 @@ let num_binop iop fop x y =
   match x, y with
   | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
   | Flt _, _ | _, Flt _ -> Flt (fop (to_float x) (to_float y))
-let force_float fop x y = Flt (fop (to_float x) (to_float y))
 let int_binop iop x y =
   match x, y with
   | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
@@ -200,12 +189,10 @@ let ensure_body macro =
   match macro.parse with
   | Some body -> body
   | None ->
-      (* A body is parsed here, on first activation — never where it was written. Say so: the
-         error's own line points into the body, but the unit the caller sees is the activation
-         site, and without this note the two look like a contradiction (ADR 0048). *)
+      (* A body is parsed on first activation, so its error's line points into the body while
+         the reported unit is the activation site — the note reconciles the two (ADR 0048). *)
       let note m = m ^ " — in a macro body, parsed here on first activation" in
-      (* Same reader as the top level (ADR 0079): a body is a sequence of maximal Pratt parses
-         out of the raw token slice, not of lexical line slices. *)
+      (* same reader as the top level (ADR 0079) *)
       let toks = Array.of_list macro.toks in
       let units =
         let acc = ref [] and pos = ref 0 in
@@ -224,10 +211,8 @@ let ensure_body macro =
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
-(* Transport-only: marks an exception as already decorated by [drive_located] (line + source,
-   and for RunError the §10 frame chain), so an outer, enclosing drive does not decorate it a
-   second time. Never leaves this module — the §10 taxonomy stays at four classes (types.ml),
-   and the corpus runner matches on those, not on this. *)
+(* Marks an exception [drive_located] has already decorated, so an enclosing drive passes it
+   through. Never leaves this module: [drive_frame0] unwraps it. *)
 exception Located of exn
 
 let rec eval_node = function
@@ -236,10 +221,9 @@ let rec eval_node = function
   | NKey k -> Key k (* the binder coerces (§6.3) *)
   | NBuild (_, _, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
   | NBuild (toks, cap, memo) ->
-      (* first eval: build via the meta evaluator (allocates the body_id — the deliberate §4.1
-         deviation for inline macros), then memoise. [cap] is the grammar the node was PARSED
-         under, not the one current here: the value is built once, so a build-time freeze would
-         pin it to whichever activation happened to reach this site first (ADR 0031). *)
+      (* first eval: build (allocating the body_id, §4.1's deliberate deviation), then memoise.
+         [cap] is the grammar the node was PARSED under, not whichever is current at the first
+         activation that reaches it (ADR 0031). *)
       let v = Build.make_macro ~cap toks in
       memo := Some v;
       v
@@ -255,12 +239,9 @@ let rec eval_node = function
             | BCollect (s, ns) -> `Collect (s, List.map eval_node ns))
           bs
       in
-      (* `Collect` results sharing a `dst` concatenate (P2, spec_follow-gate.md delta 6) instead of
-         the last one winning: gathered keyed by `dst`, in pattern order, and stored once after the
-         scalar slots. `check_dst_sorts` (build.ml) rules out a collect/scalar mix on one `dst`, so
-         the two paths never touch the same key. If two collect slots sharing a `dst` carry
-         different element sorts (only possible via nested `_collect`), the FIRST slot decides the
-         sequence's element sort and every element is coerced to it. *)
+      (* `Collect` results sharing a `dst` concatenate in pattern order and are stored once, after
+         the scalars ([Build.check_dst_sorts] keeps the two apart). The first such slot decides
+         the element sort. *)
       let collect_order = ref [] in
       let collect_tbl : (string, ttag * value list) Hashtbl.t = Hashtbl.create 4 in
       let scalars =
@@ -290,10 +271,8 @@ let rec eval_node = function
 
 and value_of n = coerce TNil (eval_node n)
 
-(* store target, read off the NODE (see the section note above): a bare key names itself,
-   `_get X` names the key held in X, and a cast is transparent — it renames nothing, it only
-   reads the cell differently. Re-evaluating the inner node here is harmless: both forms that
-   reach it are side-effect-free. *)
+(* Store target, read off the NODE before any evaluation: a bare key names itself, `_get X` the
+   key held in X, and a cast is transparent (`_div _float A 2` writes into A, ADR 0042). *)
 and target_of = function
   | NKey k -> k
   | NCore (Get, [ n ]) -> (
@@ -308,12 +287,12 @@ and target_of = function
 
 (* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
    `_setnth` is the one effect op here — it mutates the named list and yields the OLD element it
-   displaced (delta 3/4). Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq either
+   displaced. Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq either
    way, so any other key holding the old one is untouched; the persistent map makes that free. *)
 and seq_op op args =
   match op, args with
   | Len, [ a ] ->
-      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open (sprint plan AD-5) *)
+      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open *)
       let n = match value_of a with VSeq (_, s) -> s.len | _ -> 1 in
       Val (Int n)
   | Nth, [ a; b ] ->
@@ -368,10 +347,9 @@ and activate macro =
   Frame.pop ();
   f.result
 
-(* A body is a plain sequence (decisions 0024–0027): run it straight through. The last unit that
-   HAS a value wins (ADR 0073, re-motivated by 0087) — a nil unit leaves the register alone,
-   exactly as at frame 0. Since P4 a body segments like the top level, so a value-less unit (a
-   comment) can end one; it must not be able to silently answer "what does this macro yield?". *)
+(* A body is a plain sequence (ADR 0024–0027): run it straight through. The last unit that HAS a
+   value wins (ADR 0073/0087), so a value-less unit such as a trailing comment cannot answer
+   "what does this macro yield?". *)
 and run f =
   Array.iter
     (fun u ->
@@ -379,10 +357,8 @@ and run f =
       if not (is_nil v) then f.result <- v)
     f.body.units
 
-(* Every unit is a node now (T-026: the Pratt parser is the only reader). The bare-atom rule
-   survives unchanged — a unit that is nothing but a key derefs as an rvalue (§6.1) — spelled out
-   per constructor rather than a catch-all [node -> eval_node node], so a new [node] case is a
-   compile error here too (AGENTS.md). *)
+(* A unit that is nothing but a key derefs as an rvalue (§6.1); every other node evaluates.
+   Spelled out per constructor so a new [node] case is a compile error here. *)
 and eval_unit = function
   | NKey k -> deref1 k (* bare-atom unit: rvalue default, the bare-VAL trick (§6.1) *)
   | NCore _ as n -> eval_node n
@@ -406,9 +382,8 @@ and do_while cond args =
       Nil
   | _ -> raise (RunError "a loop takes a condition key and a macro")
 
-(* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Mirrors
-   bin/main.ml's read_file/write_file, but a Protos value crossed a RunError boundary — every
-   Sys_error names the path so the corpus/user sees which file failed, not just "no such file". *)
+(* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Every [Sys_error]
+   becomes a RunError naming the path. *)
 and read_file path =
   try
     let ic = open_in_bin path in
@@ -422,44 +397,31 @@ and write_file path s =
     Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
   with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
 
-(* One pattern element's VALUE decides the [pelem] it stands for (P2, ADR 0077, T-007): a string
-   is a terminal (this is what makes a quoted-string element inside `_pattern … _end` install a
-   rule headed by that text — the installed quote rule yields a string like any other, and a
-   pattern element reads it the same way an operand does), an [NT] is a slot literally as
-   `_bind*` produced it, and a [Pat] SPLICES —
-   its own pelems fold straight into the enclosing list, so a named pattern fragment composes.
-   Anything else has no pattern meaning: a [RunError], not a [BuildError] — this is a VALUE
-   mismatch (§6.2's territory), not a shape defect in an already-built pattern. *)
+(* One pattern element's VALUE decides its [pelem] (ADR 0077): a string is a terminal, an [NT] a
+   slot, and a [Pat] splices its elements in, so a named fragment composes. Anything else is a
+   value mismatch (RunError), not a pattern shape defect (BuildError). *)
 and pelem_of_value = function
   | VSeq (TChar, s) -> [ PTerm (string_of_seq s) ]
   | NT slot -> [ PSlot slot ]
-  (* A marked pattern spliced into another has nothing left to mark — the enclosing rule's
-     unit-level-ness is its own business. Refused loudly rather than silently dropped
-     (ADR 0082). *)
+  (* a spliced mark would mean nothing; refused rather than dropped (ADR 0082) *)
   | Pat { unitlevel = true; _ } ->
       raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
   | Pat { pels; unitlevel = false } -> pels
   | Nil | Val _ | Key _ | Macro _ | RuleV _ | VSeq _ ->
       raise (RunError "a pattern element must be a string, a bind, or a pattern")
 
-(* Evaluate a `_pattern`/`_opt`/`_rep`'s element nodes into one flat [pelem list], STRICTLY left to
-   right: a string element can activate a rule macro with side effects (e.g. binding a key), and
-   [List.map]'s evaluation order is unspecified — this cost real time earlier in the sprint
-   (docs/dev.md's OCaml-gotchas section), so an explicit fold replaces it here on purpose.
-   [value_of], not raw [eval_node]: an element is a VALUE position, same as any other operand
-   (§6.1) — a bare key derefs to what it holds, which is what lets a stored [Pat] be referenced by
-   name and splice in. *)
+(* Element nodes to one flat [pelem list], STRICTLY left to right — an element may activate a
+   rule macro with side effects, and [List.map]'s order is unspecified (docs/dev.md, OCaml
+   gotchas). An element is a value position, so a key naming a stored [Pat] splices it in. *)
 and eval_pattern_elems nodes =
   List.rev
     (List.fold_left
        (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
        [] nodes)
 
-(* Build a [Pat] from a pattern-block's element nodes (P2, ADR 0077, T-007). The four opcodes
-   share [eval_pattern_elems]/[pelem_of_value] for assembling their own [pelem list]; what differs
-   is which structural checks apply — the same checks [Build.read_pelems]/[read_subpattern] used
-   to make while scanning raw tokens (P1 and earlier), now made here because the [pelem list] only
-   exists once every element has been evaluated. *)
+(* Build a [Pat] from a pattern block's element nodes (ADR 0077), then run the structural checks
+   that block kind needs — here, because the [pelem list] exists only once every element is
+   evaluated. *)
 and eval_pattern op args =
   match op with
   | Pattern ->
@@ -516,12 +478,9 @@ and eval_pattern op args =
   | Cast _ | Rule | Ruleright | Unrule | Unitmark ->
       raise (RunError "not a pattern opcode")
 
-(* `_rule`/`_ruleright <prec> <pattern> <macro>` (T-026): the three operands are ordinary nodes
-   now — evaluate all three, [coerce] the second to [TPattern] and the third to [TMacro] (a sort
-   mismatch is therefore a RunError, [coerce]'s verdict, not a BuildError any more), take the
-   first as an int, and hand the evaluated values to [Build.install_rule]. Installing itself still
-   happens at eval time, exactly as the old [eval_build] did, so grammar-version sequencing is
-   unchanged (behaviour delta 8). *)
+(* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
+   and macro (a sort mismatch is a RunError), and install via [Build.install_rule] — at eval time,
+   so the rule is visible from the next unit on. *)
 and eval_rule ~right args =
   match args with
   | [ prec_n; pattern_n; macro_n ] ->
@@ -598,9 +557,8 @@ and eval_core op args =
           let content = as_text vv and path = as_text (value_of p) in
           write_file path content; vv
       | _ -> raise (RunError "_write needs a value and a path"))
-  (* `_get X` yields the KEY held in X — one indirection, not two. The second one is [coerce]'s
-     job and happens only in value position, which is exactly what makes [arg_value]/[arg_target]
-     unnecessary (ADR 0071). *)
+  (* `_get X` yields the KEY held in X — one indirection; the second is [coerce]'s, in value
+     position only (ADR 0071) *)
   | Get -> (
       match args with
       | [ n ] -> (
@@ -654,13 +612,9 @@ and eval_core op args =
           | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
       | _ -> raise (RunError "_float/_int/_char takes one operand"))
 
-(* _exec (§6.5): one deref to a Macro (_get gives the second indirection); no slot binding.
-   Executing Nil is a no-op (ADR 0015): an absent `_opt` slot binds Nil, so a rule macro can
-   `_exec` an optional sub-macro unconditionally — the empty/absent macro simply does nothing.
-   A string operand (ADR 0053) is decoded, tokenized and driven live as a NESTED top-level —
-   not activated as a macro body — so unit i of the imported source can install a grammar rule
-   unit i+1 of that same source needs (the reason import can't go through [ensure_body], which
-   parses a whole macro body up front under one frozen [cap], ADR 0031). *)
+(* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
+   macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
+   nested top level, not a macro body, so its unit i can install a rule its unit i+1 needs. *)
 and exec_text src v = drive_located ~src (Lex.tokenize ~src (as_text v))
 
 (* Name the nested stream after the file the text was read from when that is known, so an error
@@ -702,12 +656,8 @@ and exec args =
 
 (* --- top-level driver: frame 0, parse-then-eval per unit (§6.3, §6.6) ------- *)
 
-(* Each unit is parsed with the grammar current *at that point* and evaluated immediately (§5.1,
-   "top level parses live"): unit i can install the rule unit i+1 needs. Without jumps every unit
-   is reached exactly once, so there is nothing to cache and nothing to re-parse.
-
-   In the [let rec] chain (not a plain [let]) because [exec] reaches it via [drive_located] for a
-   nested `_exec` on a string. *)
+(* Parse the next unit with the grammar current *at that point* (§5.1), logging it for the parse
+   dump. Part of the [let rec] chain because a nested `_exec` on a string reaches it. *)
 and toplevel_unit idx toks pos =
   let g = !Grammar.current in
   match Parse.parse_unit g toks pos with
@@ -716,40 +666,22 @@ and toplevel_unit idx toks pos =
       if !log_parses then parse_log := (idx, g.v, node) :: !parse_log;
       Some (node, endp)
 
-(* Run a token stream under a fresh top-level frame 0 against the *current* global state,
-   returning its result register. Does not touch the dict/grammar/body-id counter, so a REPL
-   (or a nested `_exec` on a string, ADR 0053) can drive it repeatedly/recursively on the
-   persisting state.
-
-   Segmentation is pulled, not precomputed (ADR 0033): unit i is fully evaluated before unit i+1's
-   extent is asked for — and since ADR 0079 that extent is decided by the parser, with the
-   grammar current at that moment. The seam is no longer merely available, it is load-bearing:
-   the rule unit i installs can change where unit i+1 ends.
-
-   This is also the one place that formats the §10 error context: an error unwinds to here with
-   the frame stack intact, because [activate] deliberately does not pop on the error path. Since a
-   nested drive (an `_exec`-on-string within this same stream) runs through this very function
-   again, its errors are decorated here TOO — first, at the innermost drive. The result is tagged
-   [Located] rather than raised bare, and the leading catch-all arm below passes an already-tagged
-   [Located] straight through unchanged: the innermost decoration wins, because [Frame.context ()]
-   reads the whole stack and so already includes every enclosing drive. [drive_frame0] is the only
-   place that unwraps [Located] back to the plain exception. *)
+(* Run a token stream under a fresh frame 0 against the *current* global state, returning its
+   result register; the REPL and a nested `_exec` on a string drive it on persisting state.
+   Units are pulled one at a time (ADR 0033): unit i is evaluated before unit i+1's extent is
+   parsed. Also the one place that decorates errors with the §10 context, at the innermost drive
+   — see docs/architecture.md, "Evaluator". *)
 and drive_located ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
   Frame.push f0;
   let n = Array.length toks in
   let pos = ref 0 in
   let idx = ref 0 in
-  (* The unit currently being evaluated, so the handlers below can name its source line. A
-     lazily-parsed macro body (§5.2) reports the line of the unit that ACTIVATED it, not the line
-     inside the body — the token carries the finer position, but reaching it would mean touching
-     every raise site instead of this one. *)
+  (* The line of the unit being evaluated, for the handlers below. An error inside a macro body
+     reports the activating unit's line unless its message names a finer one. *)
   let cur_line = ref 0 in
-  (* Fallback only: a message that already names a line names a *better* one (it had a token;
-     this has only the unit), so don't append a second, coarser position next to it. The probe is
-     for the " (line " prefix that [describe_tok] emits — no other producer of these messages
-     exists, and that prefix is unchanged by ADR 0054's source suffix ("(line %d in %s)" still
-     starts with it), so the probe still catches every describe_tok-sourced message. *)
+  (* A message that already names a line (via [describe_tok]'s " (line " prefix) names a better
+     one, so the unit's line is only a fallback. *)
   let has_line m =
     let n = String.length m and p = " (line " in
     let k = String.length p in
@@ -790,8 +722,8 @@ and drive_located ~src (toks : tok array) : value =
   Frame.pop ();
   f0.result
 
-(* Public entry: unwrap [Located] back to the plain exception. Same signature/behaviour as before
-   the P5 driver split — [bin/main.ml] and the tests see exactly what they did before. *)
+(* Public entry: unwrap [Located] back to the plain exception, so callers see only the four §10
+   classes. *)
 let drive_frame0 ?(src = "") (toks : tok array) : value =
   try drive_located ~src toks with Located e -> raise e
 
@@ -803,11 +735,8 @@ let run_toplevel ?(src = "") toks = ignore (drive_frame0 ~src toks)
 let preload_defaults () =
   store "NIL" Nil;
   store "NIL_KEY" (Key "NIL"); (* key-typed default; makes VAR key-typed, derefs to NIL *)
-  (* The newline terminal, writable (ADR 0081). A pattern element is a VALUE position, so a bare
-     `EOL` derefs through [value_of] and [pelem_of_value] turns the string into [PTerm "\n"] —
-     no code in the pattern path, and no reserved name: the head is the newline CHARACTER, and
-     [Lex.tokenize] splits chunks on whitespace, so no chunk can ever spell it. Overridable like
-     [NIL]; installed rules keep the [PTerm] they were built with. *)
+  (* The newline terminal (ADR 0081): as a pattern element it becomes [PTerm "\n"], a head no
+     chunk can spell. Overridable like [NIL]. *)
   store "EOL" (seq_of_string "\n");
   (* The two empty sequences, which hand-written core has no other way to spell. *)
   store "EMPTY_STRING" (VSeq (TChar, empty_seq));

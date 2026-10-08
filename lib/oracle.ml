@@ -8,8 +8,6 @@ open Types
 
 (* --- shared value formatting ---------------------------------------------- *)
 
-(* A float prints in the fewest digits that read back as the same float, and always shows a
-   decimal marker so it can't be mistaken for an int in a diff. *)
 let chr_str c =
   if Uchar.is_valid c then (let b = Buffer.create 4 in Buffer.add_utf_8_uchar b (Uchar.of_int c); Buffer.contents b)
   else "?"
@@ -25,6 +23,8 @@ let c99_exponent s =
       let rec strip d = if String.length d > 2 && d.[0] = '0' then strip (String.sub d 1 (String.length d - 1)) else d in
       String.sub s 0 sign_end ^ strip digits
 
+(* A float prints in the fewest digits that read back as the same float, and always shows a
+   decimal marker so it can't be mistaken for an int in a diff. *)
 let num_str = function
   | Int i -> string_of_int i
   | Chr c -> chr_str c
@@ -122,8 +122,7 @@ let opcode_str = function
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
 
-(* A core op dumps as its head plus its operand NODES — the shape it now has (ADR 0071). The old
-   unit-level `(core _add ACC OP)` line is gone with [UCore]; an operand is an ordinary node. *)
+(* A core op dumps as its head plus its operand nodes (ADR 0071). *)
 let rec node_str = function
   | NCore (op, args) ->
       Printf.sprintf "(core %s%s)" (opcode_str op)
@@ -144,9 +143,7 @@ and binding_str = function
   | BNil _ -> "(opt-absent)"
   | BCollect (_, ns) -> Printf.sprintf "(collect %s)" (String.concat " " (List.map node_str ns))
 
-(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). Since T-026 every unit is a node — the
-   old "(meta ...)" placeholder is gone, a rule install dumps as an ordinary core node with its
-   operands (behaviour delta 9). *)
+(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
 let parse_line ~idx ~gv node =
   Printf.sprintf "(unit %d gv=%d %s)" idx gv (node_str node)
 

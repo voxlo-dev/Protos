@@ -55,13 +55,15 @@ other write so the name can never go stale.
   and falls back to a word (T-012). Together with the removal of `//` this makes the tokenizer
   **total**: `LexError` stays in the §10 taxonomy with no raise site left, because comment text is
   now ordinary tokens and `0044)` inside one must not be a fatal load error.
-  A token is `{ k : tkind; sep; raw }` (ADR 0043): its exact source text plus the whitespace run
-  immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source. This is what makes `_quote`
+  A token is `{ k : tkind; sep; raw; line; src }` (ADR 0043): its exact source text plus the
+  whitespace run immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source — `raw` is
+  not redundant for a number (`1.50` and `1.5` are one `Flt`). This is what makes `_quote`
   possible at all — and it lives *on the token*, not as an offset, because a token slice outlives
-  its source string (REPL per-input tokenisation, lazy macro-body parse). `Build.bpeek`/`Parse.peek`
-  return `tkind option`; anything needing a span indexes the array directly. `src` (ADR 0057) rides
-  along for the same reason: `Lex.tokenize ~src` stamps every token, so a lazily-parsed body still
-  names the file it was *written* in rather than the one that activated it.
+  its source string (REPL per-input tokenisation, lazy macro-body parse). `Parse.peek` returns
+  `tkind option`; anything needing a span indexes the array directly. `line` (1-based, 0 =
+  synthesised) and `src` (ADR 0057) ride along for the same reason: `Lex.tokenize ~src` stamps
+  every token, so an error in a lazily-parsed body still names the line and file it was
+  *written* in rather than the ones that activated it.
 
 ### Unit boundary
 
@@ -100,6 +102,15 @@ other write so the name can never go stale.
   position in a pattern*: `build.ml` validates a pattern against it at install time and
   `parse.ml` gates on it at match time, so the two can never disagree about where an `_opt` or a
   `_rep` ends.
+  Rules sharing a head form a group (ADR 0093). `conflicts` decides whether two rules of one head
+  and role can never be told apart: it walks their patterns in lockstep (behind a led rule's lead
+  slot, which is parsed before the rule is known), shares parser-equal elements, and where they
+  differ requires one token to decide — distinct terminals, at most one pattern end, at most one
+  slot-led rest. They conflict on two slot-led rests; an `_opt`/`_rep` where they differ; one
+  terminal beginning two different elements; a shared slot with a different slot precedence in
+  each rule, or a shared body slot where they diverge; a shared `_opt`/`_rep` (other than a
+  terminal-led `_opt`) with a different FOLLOW; and, for nud rules, differing `_unit` marks.
+  `partition`/`branch_of` are the classification the parser's lockstep walk uses too.
 
 ### Parser
 

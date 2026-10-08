@@ -72,49 +72,29 @@ let partition (cands : cand list) : cand list list =
   in
   List.fold_left add [] cands
 
-(* The loosest possible [min_prec]: strictly below every installable rule precedence, so *every*
-   led rule folds. [Eval.eval_rule] rejects a negative precedence, so −1 is below all of them,
-   and it is a real min_prec value in use: an
-   `_ruleright 0` rule (ASSIGN_M) parses its trailing slot at prec−1 = −1. Kept as an ordinary
-   int rather than [min_int] so the value stays reasonable to print and to do arithmetic on. *)
+(* The loosest [min_prec]: below every installable precedence ([Eval.eval_rule] rejects negative
+   ones), so every led rule folds. An `_ruleright 0` rule parses its trailing slot at −1 too. *)
 let loosest = -1
 
-(* The mirror of [loosest]: strictly above every installable rule precedence, so *no* led rule
-   folds and the parse takes exactly one nud atom. This is the precedence of a *juxtaposed*
-   operand — one that no terminal separates from what comes after it, so nothing anchors a fold
-   and any fold would swallow the neighbour instead of stopping (ADR 0075, konzept §3). Two
-   constructs have that shape: an element of an *unseparated* `_rep` (ADR 0069), which reaches
-   it through [slot_prec ~atom:true], and an operand written next to its siblings, which passes
-   this value to [Parse.parse] directly. Nesting stays free either way — a nud is entered
-   regardless of [min_prec], so only the width of a *single* operand is at stake.
-   [max_int] rather than a printable constant: rule precedences are ordinary ints read from the
-   source, so nothing smaller is safe — least of all a number lifted from ProScript's own tiers,
-   which are one program's convention and not the interpreter's (ADR 0058). *)
+(* The mirror of [loosest]: above every installable precedence, so no led rule folds and the parse
+   takes exactly one nud atom — the precedence of a juxtaposed operand, which no terminal anchors
+   (ADR 0075). [max_int] because precedences are arbitrary source ints. *)
 let tightest = max_int
 
-(* Slot precedence for parsing a PSlot's sub-expression (§2, §4.2): a slot immediately followed
-   by a terminal parses at [loosest] — the terminal re-anchors the parse and has no led rule of
-   its own, so it stops the fold regardless; capping at 0 instead would only, arbitrarily, lock
-   the loosest operators (the statement separator `:`) out of such slots (ADR 0020). Otherwise the slot parses at
-   the rule's precedence (prec−1 for right-associative rules, so the operator to the right binds
-   tighter). [~atom] overrides both: an unseparated `_rep` element has no anchor at all
-   (ADR 0069) and parses at [tightest] — this function is the *slot* entry into that law, not
-   the law itself (ADR 0075), which is why a juxtaposed operand outside a pattern uses
-   [tightest] directly instead of routing through here. *)
+(* Slot precedence (§2, §4.2): a slot followed by a terminal parses at [loosest], since the
+   terminal stops the fold anyway (ADR 0020); otherwise at the rule's precedence (prec−1 when
+   right-associative). [~atom] — an unseparated `_rep` element, unanchored (ADR 0069) — parses
+   at [tightest]. *)
 let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) ~(atom : bool) : int =
   if atom then tightest
   else if next_is_term then loosest
   else if right then prec - 1
   else prec
 
-(* What terminal (if any) follows a position in a pattern (spec_follow-gate.md): the shared
-   notion behind both gates — `_opt`'s FIRST/FOLLOW decision and `_rep`'s stop terminal. [~outer]
-   is the FOLLOW inherited from the enclosing `_opt`/`_rep`; at top level it is [None], meaning
-   the unit ends there. A `_rep` in the tail is transparent — its own stop is whatever follows
-   IT, so an `_opt`/`_rep` before a `_rep` gates on the `_rep`'s stop (ADR 0066). A slot or
-   another `_opt` in the tail makes the FOLLOW undecidable: a slot's FIRST is effectively every
-   token, and an `_opt`'s own gate needs FIRST *and* FOLLOW of what comes after it — out of scope
-   (v1), same as two adjacent `_rep`s (`Build.check_follow`'s job, not this function's). *)
+(* What terminal (if any) follows a position in a pattern: the FOLLOW behind both `_opt`'s gate
+   and `_rep`'s stop. [~outer] is the FOLLOW inherited from the enclosing `_opt`/`_rep` ([None]
+   at top level: the unit ends). A `_rep` in the tail is transparent (ADR 0066); a slot or an
+   `_opt` there makes the FOLLOW undecidable. *)
 let rec follow_of ~(outer : string option) (pels : pelem list) : string option =
   match pels with
   | PTerm t :: _ -> Some t
@@ -156,15 +136,9 @@ let shared_anchor ~(end_is_term : bool) ~(outer : string option) (tails : cand l
       let slot_led = function (_, rest) :: _ -> branch_of rest = SlotLed | [] -> false in
       (not (List.exists slot_led parts), None)
 
-(* Whether two rules of one head and role can never be told apart by the parser. They are walked
-   in lockstep over their patterns (a led rule's leading slot is parsed before the rule is known,
-   so the walk starts behind it); elements equal for the parser are shared, and where the rules
-   differ one token must decide: distinct terminals, at most one pattern end, at most one
-   slot-led rest. They conflict on: two slot-led rests, an `_opt`/`_rep` where they differ, one
-   terminal beginning two different elements, a shared slot with another slot precedence in each
-   rule ([shared_anchor]) or a shared body slot where they diverge, a shared `_opt`/`_rep` (unless terminal-led `_opt`) with another FOLLOW, and, for
-   nud rules, differing `_unit` marks. Pure over patterns; [partition]/[branch_of] are the
-   classification the parser's lockstep walk uses too. *)
+(* Whether two rules of one head and role can never be told apart by the parser (ADR 0093): a
+   lockstep walk over their patterns, sharing what is parser-equal and requiring one token to
+   decide where they differ. The conflict cases are listed in docs/architecture.md, "Grammar". *)
 exception Conflict
 
 let conflicts (a : rule) (b : rule) : bool =
