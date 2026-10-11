@@ -17,6 +17,16 @@ let printed : value list ref = ref []
    instead (bin/main.ml), so output appears as it happens and survives a later error. *)
 let emit : (value -> unit) ref = ref (fun v -> printed := v :: !printed)
 
+(* The directory of the file whose stream is being driven (ADR 0099): a relative `_read`/`_write`
+   path resolves against it, so a library loads its neighbours wherever it is run from. [None]
+   (REPL, a string with no file behind it) leaves the path to the process cwd. *)
+let base_dir : string option ref = ref None
+
+let resolve_path p =
+  match !base_dir with
+  | Some d when Filename.is_relative p -> Filename.concat d p
+  | Some _ | None -> p
+
 (* out.parse log (§8): each top-level parse event (idx, gv-at-parse, result), newest-first.
    Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
    The gv column is the regression net for "unit i parses under the grammar unit i-1 installed". *)
@@ -555,7 +565,7 @@ and eval_core op args =
   | Read -> (
       match args with
       | [ t; p ] ->
-          let path = as_text (value_of p) in
+          let path = resolve_path (as_text (value_of p)) in
           let v = seq_of_string (read_file path) in
           let k = target_of t in
           store k v;
@@ -568,7 +578,7 @@ and eval_core op args =
       match args with
       | [ v; p ] ->
           let vv = value_of v in
-          let content = as_text vv and path = as_text (value_of p) in
+          let content = as_text vv and path = resolve_path (as_text (value_of p)) in
           write_file path content; vv
       | _ -> raise (RunError "_write needs a value and a path"))
   (* `_get X` yields the KEY held in X — one indirection; the second is [coerce]'s, in value
@@ -629,15 +639,16 @@ and eval_core op args =
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
    nested top level, not a macro body, so its unit i can install a rule its unit i+1 needs. *)
-and exec_text src v = drive_located ~src (Lex.tokenize ~src (as_text v))
+and exec_text ?dir src v = drive_located ?dir ~src (Lex.tokenize ~src (as_text v))
 
 (* Name the nested stream after the file the text was read from when that is known, so an error
-   inside an imported source says WHICH source (ADR 0061). Falls back to the key, which is all
-   `_exec` can see on its own — the text is just a string by then. *)
-and stream_name k =
+   inside an imported source says WHICH source (ADR 0061), and drive it from that file's
+   directory (ADR 0099). Falls back to the key, which is all `_exec` can see on its own — the text
+   is just a string by then. *)
+and exec_named k v =
   match Hashtbl.find_opt Build.origin k with
-  | Some path -> "<" ^ path ^ ">"
-  | None -> "<_exec " ^ k ^ ">"
+  | Some path -> exec_text ~dir:(Filename.dirname path) ("<" ^ path ^ ">") v
+  | None -> exec_text ("<_exec " ^ k ^ ">") v
 
 and exec args =
   match args with
@@ -658,7 +669,7 @@ and exec args =
       | Nil -> Nil
       | VSeq (TChar, _) as v -> (
           match named with
-          | Some k -> exec_text (stream_name k) v
+          | Some k -> exec_named k v
           | None -> exec_text "<_exec>" v)
       | Val _ | Key _ | Pat _ | NT _ | RuleV _ | VSeq _ ->
           raise
@@ -685,7 +696,12 @@ and toplevel_unit idx toks pos =
    Units are pulled one at a time (ADR 0033): unit i is evaluated before unit i+1's extent is
    parsed. Also the one place that decorates errors with the §10 context, at the innermost drive
    — see docs/architecture.md, "Evaluator". *)
-and drive_located ~src (toks : tok array) : value =
+and drive_located ?dir ~src (toks : tok array) : value =
+  let outer_dir = !base_dir in
+  (match dir with Some _ -> base_dir := dir | None -> ());
+  Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
+
+and drive_stream ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
   Frame.push f0;
   let n = Array.length toks in
@@ -738,10 +754,10 @@ and drive_located ~src (toks : tok array) : value =
 
 (* Public entry: unwrap [Located] back to the plain exception, so callers see only the four §10
    classes. *)
-let drive_frame0 ?(src = "") (toks : tok array) : value =
-  try drive_located ~src toks with Located e -> raise e
+let drive_frame0 ?dir ?(src = "") (toks : tok array) : value =
+  try drive_located ?dir ~src toks with Located e -> raise e
 
-let run_toplevel ?(src = "") toks = ignore (drive_frame0 ~src toks)
+let run_toplevel ?dir ?(src = "") toks = ignore (drive_frame0 ?dir ~src toks)
 
 (* --- run setup ------------------------------------------------------------- *)
 

@@ -71,8 +71,10 @@
   invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
-  ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
-  cwd, so run examples from the repo root: `dune exec bin/main.exe -- examples/helloworld.prs`.
+  ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. A relative path resolves
+  against the running file's directory (ADR 0099), so an example runs from any cwd; the REPL and
+  the corpus prelude resolve against the cwd and `examples/` respectively. A file a test or corpus
+  case reaches this way must be a `deps` of its dune stanza.
 
 ### REPL
 

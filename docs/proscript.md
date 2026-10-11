@@ -11,14 +11,14 @@ Am besten neben der Quelle lesen. Die Abschnittsüberschriften entsprechen den B
 selbst kann:
 
 ```
-_read PRS _word examples/proscript.prs
+_read PRS _word proscript.prs
 _exec PRS
 ```
 
 `_word <token>` macht das möglich, bevor irgendeine Grammatik existiert: `"…"` ist selbst eine Regel, die
 weiter unten in genau dieser Datei installiert wird — der Loader kann sie also nicht benutzen, um seinen
-eigenen Pfad zu benennen. Pfade lösen gegen das Arbeitsverzeichnis auf, Beispiele laufen also aus dem
-Repo-Wurzelverzeichnis.
+eigenen Pfad zu benennen. Der Pfad löst gegen das Verzeichnis der ladenden Datei auf (ADR 0099) — so
+schreibt ein Programm in `examples/` ihn, und so lädt ProScript seinerseits `ebnf.prs`.
 
 ## Die eine Regel, die die Reihenfolge festlegt
 

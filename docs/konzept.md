@@ -211,15 +211,19 @@ zeilenweises Streamen — ist für einen Interpreter, dessen Dict eine Hashtable
 
 `<pfad>` ist ein **Key, der einen String hält**, oder die Operandenform `_word <token>` — nie ein
 `"…"`-Literal: Core-Operanden werden als rohe Tokens gelesen, und `"…"` ist eine Grammatikregel (§3.4a); der
-Kern weiß nicht, was ein Anführungszeichen ist. Pfade lösen gegen das **Arbeitsverzeichnis** auf, nicht gegen
-die aufrufende Datei: `_read` ist eine reine Daten-Op und weiß nicht, wer sie gerufen hat.
+Kern weiß nicht, was ein Anführungszeichen ist. Ein relativer Pfad löst gegen das Verzeichnis der **Datei
+auf, deren Strom gerade getrieben wird** (ADR 0099): die laufende Quelldatei, ein per `_read` gelesener und
+`_exec`-getriebener Text die Datei, aus der er stammt. Eine Bibliothek lädt ihre Nachbarn damit unabhängig
+davon, von wo sie gestartet wird. Ohne Datei hinter dem Strom (REPL, ein String ohne Herkunft) gilt das
+Arbeitsverzeichnis. Maßgeblich ist der getriebene *Strom*, nicht der Ort eines Makros: ein Makro aus einer
+Bibliothek, das im Strom eines Programms läuft, löst gegen dessen Verzeichnis auf.
 
 Genau dafür gibt es `_word`: ein Programm, das seine eigene Sprache lädt, läuft **bevor** irgendeine Grammatik
 existiert — es kann also keine Regel benutzen, um einen Pfad zu schreiben. Der Bootstrap ist damit zwei
 Zeilen, die nichts außer dem Kern brauchen:
 
 ```
-_read PRS _word examples/proscript.prs
+_read PRS _word proscript.prs
 _exec PRS
 ```
 

@@ -2,4 +2,4 @@
  (name test_protos)
  (libraries protos alcotest)
  ; the ProScript-level tests run against the real bootstrap source, not a mini copy
- (deps ../examples/proscript.prs ../examples/brainfck.prs))
+ (deps ../examples/proscript.prs ../examples/ebnf.prs ../examples/brainfck.prs))

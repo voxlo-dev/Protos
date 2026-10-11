@@ -48,15 +48,22 @@ let parse_flags ~init args =
    ProScript itself (`_read` + `_exec`). *)
 let proscript_name = "<proscript>"
 
-let run_source ?(proscript = "") ~name flags src =
+(* TEMPORARY (T-013): the runner is test infrastructure, so it knows where ProScript lives
+   instead of taking a switch — until the corpus rework moves it. *)
+let proscript_path = "examples/proscript.prs"
+let prelude_dir = Filename.concat (Sys.getcwd ()) (Filename.dirname proscript_path)
+
+(* [dir] is the directory the case's relative paths resolve against (ADR 0099); the prelude
+   resolves against its own, absolute because a corpus case runs chdir'ed. *)
+let run_source ?(proscript = "") ?dir ~name flags src =
   Eval.reset ();
   Frame.max_depth := flags.max_depth;
   Eval.log_parses := flags.parse_dump;
   try
     Eval.preload_defaults ();
     if proscript <> "" then
-      Eval.run_toplevel ~src:proscript_name (Lex.tokenize ~src:proscript_name proscript);
-    Eval.run_toplevel ~src:name (Lex.tokenize ~src:name src);
+      Eval.run_toplevel ~dir:prelude_dir ~src:proscript_name (Lex.tokenize ~src:proscript_name proscript);
+    Eval.run_toplevel ?dir ~src:name (Lex.tokenize ~src:name src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
   with
@@ -77,7 +84,7 @@ let run_file flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
   (* a plain run shows only what the program printed, as it prints it; the dumps need the log *)
   if not (flags.trace || flags.parse_dump) then Eval.emit := stream_print;
-  match run_source ~name:path flags (read_file path) with
+  match run_source ~dir:(Filename.dirname path) ~name:path flags (read_file path) with
   | `Ok (d, t, p) ->
       if flags.trace then (section "out.dict" d; section "out.trace" t);
       if flags.parse_dump then section "out.parse" p
@@ -146,9 +153,6 @@ let run_case ~bless ~global ~proscript dir =
   |> Array.iter (fun f -> if Filename.check_suffix f ".tmp" then Sys.remove (Filename.concat dir f));
   result
 
-(* TEMPORARY (T-013): the runner is test infrastructure, so it knows where ProScript lives
-   instead of taking a switch — until the corpus rework moves it. *)
-let proscript_path = "examples/proscript.prs"
 
 let run_corpus ~bless ~global root =
   let proscript = read_file proscript_path in

@@ -1,4 +1,4 @@
-_read PRS _word examples/proscript.prs
+_read PRS _word proscript.prs
 _exec PRS
 
 /* Brainf*ck interpreter in 9 Zeilen ProScript */

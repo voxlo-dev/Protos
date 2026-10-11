@@ -2342,7 +2342,7 @@ let real_proscript =
 let run_proscript extra =
   Eval.reset ();
   Eval.preload_defaults ();
-  Eval.run_toplevel (Lex.tokenize (real_proscript ^ "\n" ^ extra))
+  Eval.run_toplevel ~dir:"../examples" (Lex.tokenize (real_proscript ^ "\n" ^ extra))
 
 let t_proscript_string_literal () =
   run_proscript "s = \" Hallo Welt \"\nprint s\n";
@@ -2612,6 +2612,23 @@ beep ! !
 _store C 2";
   Alcotest.(check string) "the next line is its own unit" "int:2" (val_str (memv "C"))
 
+(* ADR 0099: a relative path resolves against the directory of the file being driven, so a file
+   read and _exec'd loads its own neighbours; with no file behind the stream, the cwd. *)
+let t_read_resolves_against_the_running_file () =
+  let dir = Filename.concat (Filename.get_temp_dir_name ()) "protos_t0099" in
+  (try Sys.mkdir dir 0o755 with Sys_error _ -> ());
+  let put f s = let oc = open_out_bin (Filename.concat dir f) in output_string oc s; close_out oc in
+  put "lib.prs" "_read NEIGHBOUR _word data.txt
+";
+  put "data.txt" "hi";
+  let lib = String.map (fun c -> if c = '\\' then '/' else c) (Filename.concat dir "lib.prs") in
+  run_core ("_store P _word " ^ lib ^ "
+_read L P
+_exec L");
+  Alcotest.(check string) "the neighbour of lib.prs" "string = hi" (Oracle.value_str (memv "NEIGHBOUR"));
+  run_core "_store X 1";
+  Alcotest.(check bool) "the base is gone once the stream ends" true (!Eval.base_dir = None)
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -2619,6 +2636,8 @@ let eval_suite =
   ; Alcotest.test_case "collected raw elements build one pattern" `Quick t_collect_raw_builds_a_pattern
   ; Alcotest.test_case "_bind* _get names the slot at eval" `Quick t_slot_named_at_eval
   ; Alcotest.test_case "a _rep body may be terminals only" `Quick t_terminal_only_rep
+  ; Alcotest.test_case "a relative path resolves against the running file" `Quick
+      t_read_resolves_against_the_running_file
   ; Alcotest.test_case "a negative rule precedence is rejected" `Quick t_negative_precedence_rejected
   ; Alcotest.test_case "_int/_float use the number grammar" `Quick t_casts_use_the_number_grammar
   ; Alcotest.test_case "an EOL terminal matches end of input" `Quick t_eol_terminal_at_eof

@@ -62,3 +62,21 @@ text through `_exec` (live parse, §6.5) and `_unrule`s them again. No core mech
 scoping, so the library stays a program; the price is a one-line, non-nesting scope whose
 closing word cannot occur inside. A slot parsed under a grammar value would lift all three
 limits and is `T-045`; alternation is `T-044`.
+
+## 0099 — A relative path resolves against the running file
+
+- **Ticket:** none — settled in a run on `ebnf-patterns` after ProScript started loading `ebnf.prs`
+
+ADR 0051 resolved paths against the cwd: `_read` is a pure data op. That held while ProScript was
+the only file anyone loaded. Once ProScript itself loads `ebnf.prs`, one relative path cannot be
+right for every caller — a program run from the repo root, a corpus case run chdir'ed into its
+dir, the unit tests in `_build/default/test` — and the whole corpus failed on `No such file`.
+
+Decided: a relative `_read`/`_write` path resolves against the directory of the file whose stream
+is being driven: the source file given to the interpreter, or — for `_exec` on a text `_read` from
+a file — that file (the origin ADR 0061 already tracks). No file behind the stream (REPL, a plain
+string) → the cwd. The base follows the *stream*, not the macro: ProScript's `import` body runs in
+the importing program's stream, so `import " x.prs "` resolves next to the program. The
+alternative, keeping the cwd and teaching each runner a working directory, fixes the runners and
+leaves the next library with the same bug. Price: programs in `examples/` write `proscript.prs`
+instead of `examples/proscript.prs`.

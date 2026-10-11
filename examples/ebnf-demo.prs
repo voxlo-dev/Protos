@@ -1,7 +1,6 @@
-_read PRS _word examples/proscript.prs
+_read PRS _word proscript.prs
 _exec PRS
-import " examples/ebnf.prs "
-// ^^^ ProScript, dann die EBNF-Notation laden
+// ^^^ ProScript laden (bringt die EBNF-Notation mit)
 
 rule ebnf ACC " plus " OP end prec 60 run { _add ACC OP }
 rule ebnf " loop " defer EVAL_M " do " macro WBODY_M end prec 100 run WHILE_M
