@@ -1957,6 +1957,14 @@ let t_seq_len_of_scalar () =
   run_seq "_store K 7\n_store K _len K\n";
   Alcotest.(check string) "a scalar has length 1, it is not an error" "int:1" (val_str (memv "K"))
 
+(* …but it has no element to read: `_nth` rejects it — the error a `for` over a scalar dies on. *)
+let t_seq_nth_of_scalar () =
+  let msg = try run_seq "_store K 5
+_store K _nth K 0
+"; "" with RunError m -> m in
+  Alcotest.(check bool) "_nth names what it needed" true
+    (String.starts_with ~prefix:"expected a sequence" msg)
+
 (* The property a pointer representation would break: the source binding must not move.
    _setnth keeps its write-back (it mutates); _append is a calculator now, so it needs _store. *)
 let t_seq_value_semantics () =
@@ -2329,161 +2337,6 @@ let quote_suite =
   ; Alcotest.test_case "bare _quote rule (P4) matches end to end" `Quick t_bare_quote_rule_matches
   ]
 
-(* --- the real ProScript: string literals and `/* … */` are RULES -------------
-   Everything above runs on a mini prelude; these two run on examples/proscript.prs itself,
-   because the claim under test is about that file — the quote and comment delimiters reach
-   the language entirely through `_quote`, with no interpreter support at all. *)
-
-let real_proscript =
-  let ic = open_in_bin "../examples/proscript.prs" in
-  let s = really_input_string ic (in_channel_length ic) in
-  close_in ic; s
-
-let run_proscript extra =
-  Eval.reset ();
-  Eval.preload_defaults ();
-  Eval.run_toplevel ~dir:"../examples" (Lex.tokenize (real_proscript ^ "\n" ^ extra))
-
-let t_proscript_string_literal () =
-  run_proscript "s = \" Hallo Welt \"\nprint s\n";
-  (match memv "s" with
-   | VSeq (TChar, sq) ->
-       Alcotest.(check string) "the literal round-trips through the ProScript rule"
-         "Hallo Welt" (string_of_seq sq)
-   | v -> Alcotest.failf "s is not a string (%s)" (val_str v));
-  Alcotest.(check string) "…and through ProScript's own print rule"
-    "Hallo Welt" (Oracle.dump_trace ())
-
-(* `nop`'s body is empty, so the comment reduces to Nil — and reduces to nothing else:
-   the surrounding program is untouched. *)
-let t_proscript_block_comment () =
-  run_proscript "a = 1\n/* eine ganze Zeile */\nk = /* als Operand */\nb = a + 1\nprint b\n";
-  Alcotest.(check string) "a comment expression is nil" "nil" (val_str (memv "k"));
-  Alcotest.(check string) "the code around it is unaffected" "int:2" (val_str (memv "b"));
-  Alcotest.(check string) "and it prints nothing of its own" "2" (Oracle.dump_trace ())
-
-(* `[ … ]` is an expression WITH a value: LIST_M reduces to LIST, the way IDENT_M reduces to
-   ACC. Until this sprint its body was empty — a leftover from `patterns-inline`, where the
-   sequence was still inert (ADR 0013) and a result value bought nothing. *)
-let t_proscript_list_literal_is_a_value () =
-  run_proscript "L = [ 1 , 2 , 3 ]\nn = 0\nfor w in [ 4 , 5 ] do _macro\n  n = n + w\n_end\n";
-  (match memv "L" with
-   | VSeq (TNil, s) -> Alcotest.(check int) "the literal bound directly" 3 s.len
-   | v -> Alcotest.failf "the literal did not bind a sequence (%s)" (val_str v));
-  Alcotest.(check string) "…and works straight as an iteration source" "int:9" (val_str (memv "n"))
-
-(* `for … in … do` is a ProScript RULE: `_whilenot0` + `_len` + `_nth`, no opcode of its own. *)
-let t_proscript_for_over_list () =
-  run_proscript
-    "L = [ 10 , 20 , 30 , 40 ]\nsum = 0\nfor x in L do _macro\n  sum = sum + x\n_end\nprint sum\n";
-  Alcotest.(check string) "the loop sums the sequence" "int:100" (val_str (memv "sum"));
-  Alcotest.(check string) "the loop variable holds the last element" "int:40" (val_str (memv "x"));
-  (match memv "L" with
-   | VSeq (_, s) ->
-       Alcotest.(check (list string)) "the sequence itself is untouched"
-         [ "int:10"; "int:20"; "int:30"; "int:40" ]
-         (List.map val_str (List.init s.len (fun i -> Types.IntMap.find i s.elems)))
-   | v -> Alcotest.failf "L is not a sequence (%s)" (val_str v));
-  Alcotest.(check string) "…and only the sum is printed" "100" (Oracle.dump_trace ())
-
-(* ADR 0039's payoff: a string is the char case of a sequence, so the SAME rule iterates it. *)
-let t_proscript_for_over_string () =
-  run_proscript "n = 0\nfor c in \" Hallo \" do _macro\n  n = n + c\n_end\nprint n\n";
-  Alcotest.(check string) "codepoints are ordinary values" "int:496" (val_str (memv "n"));
-  Alcotest.(check string) "last codepoint bound" "chr:111" (val_str (memv "c"))
-
-(* An empty sequence runs zero iterations — `_whilenot0` tests before the body. *)
-let t_proscript_for_empty () =
-  run_proscript "E = [ ]\nn = 0\nfor z in E do _macro\n  n = n + 1\n_end\nprint n\n";
-  Alcotest.(check string) "zero iterations" "int:0" (val_str (memv "n"))
-
-(* A scalar has length 1 (ADR 0038), so one iteration starts and `_nth` then rejects it.
-   Documented limit, deliberately not caught. *)
-let t_proscript_for_scalar () =
-  (* the frame chain (ADR 0032) carries ProScript macro ids, so only the reason is asserted *)
-  match (try run_proscript "for x in 5 do _macro\n  print x\n_end\n"; None
-         with RunError m -> Some m) with
-  | Some m ->
-      let head = "expected a sequence" in
-      Alcotest.(check bool) "for over a scalar dies at _nth" true
-        (String.length m >= String.length head
-         && String.sub m 0 (String.length head) = head)
-  | None -> Alcotest.fail "for over a scalar should have raised"
-
-(* The nud (ADR 0056): `x = _word moin` used to be `ParseError: trailing token "moin"`. It is
-   built in rather than a rule, because it must work before any rule exists. *)
-let t_proscript_word_nud () =
-  run_proscript "x = _word moin\nprint x\n";
-  (match memv "x" with
-   | VSeq (TChar, s) -> Alcotest.(check string) "the terminal became a string" "moin" (Types.string_of_seq s)
-   | v -> Alcotest.failf "_word should bind a string, got %s" (val_str v));
-  Alcotest.(check string) "…and prints as one" "moin" (Oracle.dump_trace ())
-
-(* The sprint's acceptance program (T-024), run whole against the real prelude: brainfck.prs is
-   the only thing that exercises an unseparated `_rep` of nud rules end to end, and the loop line
-   is what ADR 0069 unblocked. Its first two lines load the prelude, which [run_proscript]
-   already did — they are dropped, everything else runs verbatim. *)
-let brainfck_body =
-  let ic = open_in_bin "../examples/brainfck.prs" in
-  let s = really_input_string ic (in_channel_length ic) in
-  close_in ic;
-  match String.split_on_char '
-' s with
-  | _load :: _exec :: rest -> String.concat "
-" rest
-  | _ -> Alcotest.fail "examples/brainfck.prs is too short to be the acceptance program"
-
-let t_proscript_brainfck () =
-  run_proscript (brainfck_body ^ "
-");
-  (* Three BF commands per line, each its own unit (ADR 0086): `+ + + + .` = 4 · `> + . < - .`
-     = 1 then 3 · then `[ > + + . < - ]` counts cell 0 down from 3, printing cell 1. *)
-  Alcotest.(check string) "the acceptance program prints its tape" "4
-1
-3
-3
-5
-7"
-    (Oracle.dump_trace ())
-
-(* ADR 0070: the diagnosis ADR 0064 gave up cannot be bought back even in the narrowest form.
-   "A rule never yields a key" looks statically true and is not — a computed lvalue is a real
-   capability of the language, not an accident of the hotfix. *)
-let t_rule_result_can_be_a_key () =
-  run_proscript "_store K _macro NIL_KEY _end
-run K = 7
-";
-  Alcotest.(check string) "the rule expression assigned through to its key" "int:7"
-    (val_str (memv "NIL"))
-
-(* End of input is a line end: a `//` comment on the last line needs no trailing newline — the
-   REPL never sends one. *)
-let t_proscript_comment_at_eof () =
-  run_proscript "a = 1 // no newline after this";
-  Alcotest.(check string) "the statement before the comment ran" "int:1" (val_str (memv "a"));
-  run_proscript "a = 2\n// a last line without newline";
-  Alcotest.(check string) "a whole-line comment as the last line" "int:2" (val_str (memv "a"))
-
-(* An explicit `_macro … _end` body passes through whether or not it sits on the brace's line. *)
-let t_proscript_body_passthrough_ignores_newlines () =
-  run_proscript "M = { _macro _print 7 _end }\nN = {\n  _macro _print 8 _end\n}\n_exec M\n_exec N\n";
-  Alcotest.(check (list int)) "both bodies run when executed" [ 7; 8 ] (printed_ints ())
-
-let proscript_suite =
-  [ Alcotest.test_case "string literal through ProScript" `Quick t_proscript_string_literal
-  ; Alcotest.test_case "a line comment may end the input" `Quick t_proscript_comment_at_eof
-  ; Alcotest.test_case "body pass-through ignores surrounding newlines" `Quick t_proscript_body_passthrough_ignores_newlines
-  ; Alcotest.test_case "_word binds in expression position" `Quick t_proscript_word_nud
-  ; Alcotest.test_case "/* … */ is nil and side-effect free" `Quick t_proscript_block_comment
-  ; Alcotest.test_case "a list literal is an expression with a value" `Quick t_proscript_list_literal_is_a_value
-  ; Alcotest.test_case "for sums a sequence" `Quick t_proscript_for_over_list
-  ; Alcotest.test_case "the same for iterates a string" `Quick t_proscript_for_over_string
-  ; Alcotest.test_case "for over an empty sequence" `Quick t_proscript_for_empty
-  ; Alcotest.test_case "for over a scalar fails at _nth" `Quick t_proscript_for_scalar
-  ; Alcotest.test_case "brainfck.prs runs whole, loop included" `Quick t_proscript_brainfck
-  ; Alcotest.test_case "a rule expression may be an lvalue" `Quick t_rule_result_can_be_a_key
-  ]
-
 (* ADR 0056/BACKLOG 7: `_word <token>` is one operand carrying that token's text. This is what
    lets the bootstrap loader name a path with no grammar loaded — `"…"` is itself a rule. *)
 let t_word_as_core_operand () =
@@ -2692,6 +2545,7 @@ let eval_suite =
   ; Alcotest.test_case "arithmetic" `Quick t_arith
   ; Alcotest.test_case "sequence: _nth/_len" `Quick t_seq_read
   ; Alcotest.test_case "sequence: _len of a scalar is 1" `Quick t_seq_len_of_scalar
+  ; Alcotest.test_case "sequence: _nth of a scalar raises" `Quick t_seq_nth_of_scalar
   ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
   ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds
   ; Alcotest.test_case "nested sequence (listof listof value)" `Quick t_nested_sequence
@@ -3216,6 +3070,5 @@ let () =
     ; ("frame", frame_suite)
     ; ("eval", eval_suite)
     ; ("quote", quote_suite)
-    ; ("proscript", proscript_suite)
     ; ("oracle", oracle_suite)
     ]

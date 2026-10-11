@@ -1,0 +1,9 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+M = { _macro _print 7 _end }
+N = {
+  _macro _print 8 _end
+}
+_exec M
+_exec N

@@ -1,0 +1,5 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+a = 2
+// a last line without newline

@@ -1,0 +1,2 @@
+§9 (ADR 0088): a whole-line `//` comment may be the last line of the input, without a
+trailing newline. in.src deliberately ends without a newline.
