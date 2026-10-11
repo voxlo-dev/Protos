@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // String-Literale und `/* … */`-Kommentare kommen hier NICHT aus dem Fall selbst
 // (vgl. corpus/quote-literal), sondern aus der Prelude: `+prelude` genuegt, beide
 // Regeln stehen schon da. Weder `"` noch `/*` kennt der Interpreter — sie sind

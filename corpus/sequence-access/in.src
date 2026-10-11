@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // `lengthof` und `a [ i ]` binden ihre Sequenz an LSEQ (`nil`), nicht an LIST
 // (`listof value`). Lesen coerciert nichts -- das schaltet drei Faelle frei, die
 // vorher am Slot-Typ starben.

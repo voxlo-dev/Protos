@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 /* 1. Ein `_unit`-markiertes Statement wird nicht zum linken Operanden.
       Die Regel teilt ihren Kopf mit einem Infix-Operator -- die Form aus
       examples/brainfck.prs, hier ohne zweite Sprache nachgebaut. */

@@ -26,7 +26,7 @@ document is its home, not a frozen artefact.
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (both comment forms/string literals/`{ … }`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `corpus/` | §9 acceptance suite (71 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args`, a `+proscript` opt-in marker (ADR 0008) and any fixture files the case reads | run via `dune test` |
+| `corpus/` | §9 acceptance suite (71 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
@@ -274,8 +274,8 @@ other write so the name can never go stale.
 - **Status:** implemented
 - **Purpose:** deterministic conformance artifacts (`out.dict`, `out.trace`, optional
   `out.parse`) for the test corpus (spec §8, §9).
-- **Interface:** invoked from `main.ml`'s corpus runner (`--corpus DIR [--bless]`, prepends the
-  ProScript to cases carrying a `+proscript` marker) and formats `Eval.parse_log` for `out.parse`.
+- **Interface:** invoked from `main.ml`'s corpus runner (`--corpus DIR [--bless]`; every case loads
+  its own language, ADR 0100) and formats `Eval.parse_log` for `out.parse`.
   The runner is a `dune test` gate; unit tests run through Alcotest.
 - **Depends on:** `build.ml` (dict), `eval.ml` (print + parse logs).
 

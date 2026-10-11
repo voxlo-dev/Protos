@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // Der Setter `a [ i ] = v` tritt neben den Getter `a [ i ]` aus ProScript: zwei led-Regeln
 // unter dem Kopf `[`, die sich erst nach `]` unterscheiden -- folgt ein `=`, gilt der Setter.
 _rule 45 _pattern _bindkey SETV " [ " _bind SETI " ] " " = " _bind SETX _end { _setnth _get SETV SETI SETX ; SETX }

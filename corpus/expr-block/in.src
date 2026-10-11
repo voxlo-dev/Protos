@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // `{ e }` ist ein Makro-Literal (Zucker fuer `_macro e _end`, ADR 0020): speicherbar,
 // mehrfach ausfuehrbar, und dank des loosest floor nimmt es auch Zuweisungen auf.
 a = 0

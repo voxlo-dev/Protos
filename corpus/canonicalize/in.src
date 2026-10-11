@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 _store R1 ( 2 and 3 )
 _print R1
 _store R2 ( 0 or 7 )

@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // Eine if-Regel, beide Formen, then/else als inline _macro (ADR 0010).
 // else fehlt + Bedingung falsch -> _opt bindet ELSEMACRO=Nil -> _exec Nil = No-op (ADR 0015).
 if 1 < 2 then _macro _print 111 _end else _macro _print 222 _end

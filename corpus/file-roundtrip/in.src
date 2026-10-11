@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // _write/_read round-trip (ADR 0051): a file IS a string, no handles. Both operands are
 // keys, never a literal (Approach section) — the path comes from a string-literal key via
 // the prelude's `"…"` rule (STR_M), same as the content.

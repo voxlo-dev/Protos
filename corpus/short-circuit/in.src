@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // and/or werten den rechten Operanden nur aus, wenn das Ergebnis noch offen ist
 // (_binddefer, ADR 0019). BUMP ist der beobachtbare Seiteneffekt: z wird hochgezaehlt.
 z = 0

@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 _store ACC 10
 _store OP 5
 _store ADD_M _macro _add ACC OP _end

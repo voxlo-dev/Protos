@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // ' x ' is a char literal; + concatenates two sequences, adds two scalars.
 print ' ! '
 print ' a ' + 1

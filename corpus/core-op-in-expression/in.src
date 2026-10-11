@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // The rest of Quirk 3 (T-003): a core op reaches the Pratt parser, so it may stand
 // wherever an expression may — behind a statement separator, inside a block, as an operand.
 i = 5

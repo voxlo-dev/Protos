@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // NEGATIVFALL (ADR 0068): die alte space-getrennte Listen-Form ist mit der strengen
 // Grammatik kein gueltiger Listen-Ausdruck mehr -- das Komma ist Pflicht-Trenner.
 [ 1 2 3 ]

@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // _read on a path that does not exist is a RunError naming the path (behaviour delta 1).
 " does-not-exist.tmp "
 _store PATH STR

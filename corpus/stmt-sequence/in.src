@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // Statement-Trenner `;` — mehrere Ausdruecke in EINER Unit (ADR 0021).
 x = 0
 i = 0
