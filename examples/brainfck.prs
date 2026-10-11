@@ -6,16 +6,16 @@ _exec PRS
 ARR = [ 0 ]
 CUR = 0
 
-rule _unit ebnf " + " end prec 3 run { ARR [ CUR ] = ARR [ CUR ] + 1 }
-rule _unit ebnf " - " end prec 3 run { ARR [ CUR ] = ARR [ CUR ] - 1 }
-rule _unit ebnf " < " end prec 3 run { -- CUR }
-rule _unit ebnf " > " end prec 3 run { ++ CUR ; if lengthof ARR <= CUR then { ARR = _append ARR 0 } }
-rule _unit ebnf " . " end prec 3 run { print ARR [ CUR ] }
-rule _unit ebnf " , " end prec 3 run { ARR [ CUR ] = _int _input }
+rule unit ebnf " + " end prec 3 run { ARR [ CUR ] = ARR [ CUR ] + 1 }
+rule unit ebnf " - " end prec 3 run { ARR [ CUR ] = ARR [ CUR ] - 1 }
+rule unit ebnf " < " end prec 3 run { -- CUR }
+rule unit ebnf " > " end prec 3 run { ++ CUR ; if lengthof ARR <= CUR then { ARR = _append ARR 0 } }
+rule unit ebnf " . " end prec 3 run { print ARR [ CUR ] }
+rule unit ebnf " , " end prec 3 run { ARR [ CUR ] = _int _input }
 
-rule _unit ebnf " [ " _bindbody INNER " ] " end prec 2 run { while ARR [ CUR ] != 0 do INNER }
+rule unit ebnf " [ " _bindbody INNER " ] " end prec 2 run { while ARR [ CUR ] != 0 do INNER }
 
-rule _unit ebnf _quote " ; " _bind CMT EOL _end end prec 95 run { }
+rule unit ebnf quote " ; " CMT eol end prec 95 run { }
 
 ; run UNLOAD_PROSCRIPT
 
