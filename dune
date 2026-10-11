@@ -5,6 +5,7 @@
  (alias runtest)
  (deps
   (source_tree corpus)
-  examples/proscript.prs)
+  examples/proscript.prs
+  examples/ebnf.prs)
  (action
   (run %{exe:bin/main.exe} --corpus corpus)))
