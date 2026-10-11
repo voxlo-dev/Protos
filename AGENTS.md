@@ -19,7 +19,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 239 unit tests + a 71-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 244 unit tests + a 72-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -75,4 +75,5 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`core-hygiene` — branch `core-hygiene`, opened 2026-10-07. Frame, decisions and board: `artefacts/core-hygiene/sprint.md`.
+None open — `core-hygiene` is closed. Branch `ebnf-patterns` carries a standalone run (EBNF
+pattern layer, `examples/ebnf.prs`): spec and decisions in `artefacts/ebnf-patterns/`.

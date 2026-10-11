@@ -1,6 +1,6 @@
 # Spec — EBNF pattern layer
 
-Date: 2026-10-11 · Status: approved · Tickets: —
+Date: 2026-10-11 · Status: done · Tickets: —
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -56,7 +56,8 @@ terminal; a nested group arrives as a `Pat` and splices.
   named by the key `_get X` yields; anything but a key is a RunError. Without `_get` the name is
   still the literal next token.
 - **`_rep` may be slot-free:** a body of terminals only (optionally with terminal-only `_opt`)
-  is valid; it binds nothing. An empty body stays a BuildError.
+  is valid; it binds nothing. An empty body stays a BuildError. A terminal-led body iterates
+  only when its lead terminal comes next (ADR 0097).
 
 ## Components
 
@@ -91,19 +92,19 @@ terminal; a nested group arrives as a `Pat` and splices.
 1. **Core extensions** — splice, key-as-slot, `_bindraw`, `_bind* _get X`, slot-free `_rep`, with
    unit tests · files: `lib/types.ml`, `lib/build.ml`, `lib/parse.ml`, `lib/eval.ml`,
    `test/test_protos.ml`
-   - [ ] each Behaviour-delta rule has a unit test, all green
-   - [ ] corpus against the `9e6cb84` ProScript still 71/71
+   - [x] each Behaviour-delta rule has a unit test, all green
+   - [x] corpus against the `9e6cb84` ProScript still 71/71
 2. **EBNF library + demo** — `examples/ebnf.prs`, `examples/ebnf-demo.prs` · files: those two
-   - [ ] the three goal rules install through `ebnf … end` under ProScript and compute
-   - [ ] after the scope, ProScript's `( )`, `[ ]`, `{ }` and `"` behave as before
+   - [x] the three goal rules install through `ebnf … end` under ProScript and compute
+   - [x] after the scope, ProScript's `( )`, `[ ]`, `{ }` and `"` behave as before
 3. **Corpus case** — `corpus/ebnf/` core-only, blessed · files: `corpus/ebnf/*`
-   - [ ] the case passes and its `out.dict` shows the built patterns
+   - [x] the case passes and its `out.dict` shows the built patterns
 
 ## Acceptance criteria
 
-- [ ] `_pattern E _end` with a collected list of strings/keys/patterns builds the spliced pattern
-- [ ] `ebnf ACC " + " OP end` yields `[ _bind nil@ACC _word + _bind nil@OP ]`
-- [ ] `defer X`, `macro X`, `key X`, `char X`, `collect X` inside the scope yield the matching slot sorts
-- [ ] `{ " a " }` inside the scope builds a terminal-only `_rep`, and a rule using it matches `a a a`
-- [ ] the EBNF rules are gone after the scope (`_unrule`), the host grammar unchanged
-- [ ] `dune test` units green; scratch corpus 72/72
+- [x] `_pattern E _end` with a collected list of strings/keys/patterns builds the spliced pattern
+- [x] `ebnf ACC " + " OP end` yields `[ _bind nil@ACC _word + _bind nil@OP ]`
+- [x] `defer X`, `macro X`, `key X`, `char X`, `collect X` inside the scope yield the matching slot sorts
+- [x] `{ " a " }` inside the scope builds a terminal-only `_rep`, and a rule using it matches `a a a`
+- [x] the EBNF rules are gone after the scope (`_unrule`), the host grammar unchanged
+- [x] `dune test` units green; scratch corpus 72/72 (decisions 0095–0098)
