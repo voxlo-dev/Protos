@@ -1,0 +1,62 @@
+_store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
+
+; Erweitere Backus-Naur Form in Protos zum anlegen von Patterns (ohne ProScript, Experimentell)
+
+; Terminale (overshadowed von proscript)
+_rule 95 _quote _word " _bind T _word " _end 
+_macro 
+    T 
+_end
+
+; Nicht-Terminale (Assignment)
+_rule 10 _pattern _bindkey NT " ::= " _bind PAT _end 
+_macro 
+    _store _get NT PAT 
+_end
+
+; Gruppierung
+_rule 11 _pattern " ( " _bind PAT " ) " _end
+_macro
+    _pattern PAT _end
+_end
+
+; Option
+_rule 11 _pattern " [ " _bind PAT " ] " _end
+_macro
+    _opt PAT _end
+_end
+
+; Optionale Wiederholung
+_rule 11 _pattern " { " _bind PAT " } " _end
+_macro
+    _rep PAT _end
+_end
+
+; Auflistung
+_rule 12 _pattern _collect _bind PAT _rep _collect _bind LIST _end _end
+_macro
+    _pattern LIST _end ; geht aktuell nicht, pattern muss die liste entpacken
+_end
+
+; Multi Option
+_rule 11 _pattern " [ " _opt _collect _bind OPTS _end _rep " , " _collect _bind OPTS _end " ] "
+_macro
+    ; ToDo
+_end
+
+; Alternative
+_rule 13 _opt _collect _bind ALTS _end _rep " | " _collect _bind ALTS _end 
+_macro
+    ; ToDo
+_end
+
+; Beispiele:
+
+A ::= " b "
+Alternative ::= " b " | " c " | " d "
+OptionaleWiederholung ::= { " a " }
+Option ::= [ " - " , " + " ] " 123456 "
+Gruppierung ::= " a " , ( " a " | " b " )
+
+_unrule cmt
+
