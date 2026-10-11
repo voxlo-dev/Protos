@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-046`**
+**Next ticket: `T-048`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -25,7 +25,6 @@ elsewhere" section.
 - [`T-004`](T-004-macro-bodies-parse-live.md) Macro bodies parse live — A macro body is parsed whole at first activation under a frozen `cap`; making it live means dropping both the freeze and the unconditional cache · feature · low · L
 - [`T-005`](T-005-collapse-body-record.md) Collapse the `body` record — `type body = { units : node array }` is a one-field record; collapsing it to the bare array is trivial and must wait for `T-004` · chore · low · XS · depends on `T-004`
 - [`T-006`](T-006-unpack-unpackmacro.md) `_unpack` / `_unpackmacro` — `_unpackmacro <key>` turns a token sequence into a macro value (nearly free); `_unpack <key>` feeds one back into the parser at runtime (risky, own ADR) · feature · medium · S + L
-- [`T-013`](T-013-corpus-proscript-path.md) The corpus runner's wired ProScript path — `bin/main.ml` holds `proscript_path = "examples/proscript.prs"` as a constant — the last place where one program is privileged · chore · low · S
 - [`T-014`](T-014-list-setter-syntax.md) What may be an lvalue? — Every writer binds a bare key, so a writer cannot compose with an accessor — `a [ i ] = v` exists only as its own overload, `a [ i ] ++` would need another, `m [ i ] [ j ] = v` cannot be written; decide whether a slot can bind a *place* (key plus path) · decision · medium · M · depends on `T-030`
 - [`T-030`](T-030-activation-namespace.md) A rule activation has no namespace of its own — A rule's slots bind under their NT names in the one global dict, so every inner activation clobbers the outer one — nested `while` is broken today, and so are recursive macros · decision · high · M
 - [`T-031`](T-031-block-as-scope.md) Is a block a scope? — Does Protos have visible scope syntax — is `{ … }` a namespace boundary, is there a declaration, or does locality stay invisible and tied to the activation alone? · decision · medium · M · depends on `T-030`

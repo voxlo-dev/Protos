@@ -1,4 +1,4 @@
-# Decisions — run ebnf-patterns
+# Decisions — sprint ebnf-patterns
 
 Template: `~/.agents/skills/shape/templates/SPRINT_DECISIONS_TEMPLATE.md`
 

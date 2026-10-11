@@ -75,5 +75,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-None open — `core-hygiene` is closed. Branch `ebnf-patterns` carries a standalone run (EBNF
-pattern layer, `examples/ebnf.prs`): spec and decisions in `artefacts/ebnf-patterns/`.
+`ebnf-patterns` — `artefacts/ebnf-patterns/sprint.md`.
