@@ -46,6 +46,6 @@ own `in.src`, not a runner feature (`T-013`).
 
 ### Tickets
 
-- [`T-013`](../../backlog/T-013-corpus-proscript-path.md) The corpus runner's wired ProScript path — `bin/main.ml` holds `proscript_path = "examples/proscript.prs"` as a constant — the last place where one program is privileged · active · [spec](spec_test-setup.md)
-- [`T-047`](../../backlog/T-047-proscript-tests-to-corpus.md) ProScript unit tests move to the corpus — The unit suite `proscript` runs programs against `examples/proscript.prs` and `brainfck.prs` — move those tests into the corpus so the unit tests reference no ProScript at all · active · [spec](spec_test-setup.md)
-- [`T-046`](../../backlog/T-046-split-unit-tests.md) Split `test_protos.ml` — `test/test_protos.ml` is one 3,200-line file holding every unit suite — split it into one file per suite, still one `dune test` executable · active · [spec](spec_test-setup.md)
+- [`T-013`](../../backlog/T-013-corpus-proscript-path.md) The corpus runner's wired ProScript path — `bin/main.ml` holds `proscript_path = "examples/proscript.prs"` as a constant — the last place where one program is privileged · to test · [spec](spec_test-setup.md)
+- [`T-047`](../../backlog/T-047-proscript-tests-to-corpus.md) ProScript unit tests move to the corpus — The unit suite `proscript` runs programs against `examples/proscript.prs` and `brainfck.prs` — move those tests into the corpus so the unit tests reference no ProScript at all · to test · [spec](spec_test-setup.md)
+- [`T-046`](../../backlog/T-046-split-unit-tests.md) Split `test_protos.ml` — `test/test_protos.ml` is one 3,200-line file holding every unit suite — split it into one file per suite, still one `dune test` executable · to test · [spec](spec_test-setup.md)

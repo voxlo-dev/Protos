@@ -1,6 +1,6 @@
 # Spec — Test setup without ProScript
 
-Date: 2026-10-11 · Status: approved · Tickets: `T-013`, `T-047`, `T-046`
+Date: 2026-10-11 · Status: done · Tickets: `T-013`, `T-047`, `T-046`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
