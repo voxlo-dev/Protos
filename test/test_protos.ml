@@ -341,7 +341,7 @@ let op_str = function
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
-  | Unitmark -> "_unit"
+  | Unitmark -> "_unit" | Mkslot -> "_bind*"
 
 let rec node_str = function
   | NCore (op, args) ->
@@ -753,13 +753,13 @@ let t_same_key_different_sorts_in_different_rules () =
   Alcotest.(check bool) "askey binds K as TKey" true (typ_at "askey" = TKey);
   Alcotest.(check bool) "asmacro binds the same key K as TMacro" true (typ_at "asmacro" = TMacro)
 
-(* _rep with a body that never collects anything has nothing for walk_rep to gather per
-   iteration — a terminal-only _rep body is a BuildError, not a silent no-op loop. *)
-let t_rep_without_collect_slot_is_build_error () =
+(* Progress needs one consumed token per iteration: a terminal guarantees it as well as a slot, so
+   a terminal-only _rep body installs; an empty body is the BuildError. *)
+let t_rep_without_collect_slot () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  expect_build (fun () ->
-      eb "_rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M")
+  ignore (eb "_rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M");
+  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _end _word ] _end NOOP_M")
 
 (* ADR 0065's `_type` deletion: no meta head reads that word anymore, so a program using it fails
    like any other undefined name. Since T-026 there is no meta cursor left to raise a BuildError
@@ -1073,8 +1073,8 @@ let build_suite =
       t_bindkw_standalone_values
   ; Alcotest.test_case "the same key carries different sorts in different rules" `Quick
       t_same_key_different_sorts_in_different_rules
-  ; Alcotest.test_case "_rep with no collect slot is a BuildError" `Quick
-      t_rep_without_collect_slot_is_build_error
+  ; Alcotest.test_case "a _rep needs a slot or a terminal, not a collect slot" `Quick
+      t_rep_without_collect_slot
   ; Alcotest.test_case "_type is no longer a meta head" `Quick t_type_no_longer_a_meta_head
   ; Alcotest.test_case "_quote slot needs no declaration" `Quick t_quote_slot_needs_no_declaration
   ; Alcotest.test_case "a string-valued pattern element is a terminal (T-007)" `Quick
@@ -2553,8 +2553,67 @@ let t_del_clears_origin () =
   Alcotest.(check bool) "origin dropped" false (Hashtbl.mem Build.origin "K");
   Alcotest.(check bool) "key dropped" false (Hashtbl.mem Build.mem "K")
 
+(* EBNF pattern layer (spec_ebnf-patterns.md): a raw slot keeps a bare word as its key, so the
+   tests stash keys through this rule. *)
+let raw_rule = "_rule 51 _pattern _word raw _bindraw RV _word as _bindkey RT _end _macro _store _get RT RV _end
+"
+let pat_str k = Oracle.value_str (memv k)
+
+let t_bindraw_keeps_the_key () =
+  run_core (raw_rule ^ "raw FOO as A
+raw _word str as B
+_store X 5
+raw X as C");
+  Alcotest.(check string) "a bare word binds as its key" "key = FOO" (pat_str "A");
+  Alcotest.(check string) "a value binds as itself" "string = str" (pat_str "B");
+  Alcotest.(check string) "a bound key is not dereffed either" "key = X" (pat_str "C")
+
+let t_sequence_and_key_elements () =
+  run_core (raw_rule
+    ^ "raw ACC as K
+_store L _append _append _append EMPTY_LIST _word a _bindkey X _pattern _word b _end
+"
+    ^ "_store P _pattern L _word c K _end
+_store E _pattern EMPTY_LIST _word d _end");
+  Alcotest.(check string) "a list splices, a key value is a plain slot"
+    "pattern = [ _word a _bindkey key@X _word b _word c _bind nil@ACC ]" (pat_str "P");
+  Alcotest.(check string) "the empty list contributes nothing" "pattern = [ _word d ]" (pat_str "E")
+
+let t_collect_raw_builds_a_pattern () =
+  run_core (raw_rule
+    ^ "_rule 52 _pattern _word cr _rep _collect _bindraw E _end _word ; _end _macro _pattern E _end _end
+"
+    ^ "_store P cr A _word b _pattern _word c _end ;");
+  Alcotest.(check string) "collected raw elements become one pattern"
+    "pattern = [ _bind nil@A _word b _word c ]" (pat_str "P")
+
+let t_slot_named_at_eval () =
+  run_core (raw_rule
+    ^ "raw EVAL_M as K
+_store A _pattern _bind _get K _end
+_store D _pattern _binddefer _get K _end
+"
+    ^ "_store C _pattern _word q _rep _word , _collect _bind _get K _end _end");
+  Alcotest.(check string) "_bind _get" "pattern = [ _bind nil@EVAL_M ]" (pat_str "A");
+  Alcotest.(check string) "_binddefer _get" "pattern = [ _binddefer macro@EVAL_M ]" (pat_str "D");
+  Alcotest.(check string) "_collect _bind _get"
+    "pattern = [ _word q _rep[ _word , _collect _bind nil@EVAL_M ] ]" (pat_str "C");
+  expect_run (fun () -> run_core "_store N 5
+_store X _pattern _bind _get N _end")
+
+let t_terminal_only_rep () =
+  run_core "_rule 50 _pattern _word zz _rep _word a _end _word yy _end _macro _store HIT 1 _end
+zz a a a yy
+zz yy";
+  Alcotest.(check string) "a slot-free _rep matches its terminals" "int:1" (val_str (memv "HIT"))
+
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
+  ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
+  ; Alcotest.test_case "a list splices and a key value is a slot" `Quick t_sequence_and_key_elements
+  ; Alcotest.test_case "collected raw elements build one pattern" `Quick t_collect_raw_builds_a_pattern
+  ; Alcotest.test_case "_bind* _get names the slot at eval" `Quick t_slot_named_at_eval
+  ; Alcotest.test_case "a _rep body may be terminals only" `Quick t_terminal_only_rep
   ; Alcotest.test_case "a negative rule precedence is rejected" `Quick t_negative_precedence_rejected
   ; Alcotest.test_case "_int/_float use the number grammar" `Quick t_casts_use_the_number_grammar
   ; Alcotest.test_case "an EOL terminal matches end of input" `Quick t_eol_terminal_at_eof
