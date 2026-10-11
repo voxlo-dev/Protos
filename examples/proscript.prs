@@ -14,7 +14,7 @@ _register _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
  * ============================================================ */
 
 /* --- EBNF laden --- */
-_read EBNF _word examples/ebnf.prs
+_read EBNF _word ebnf.prs
 _exec EBNF
 
 /* --- Saubere Regeldefinition --- */
@@ -30,6 +30,10 @@ _end
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
 rule ebnf " { " body BLOCK_M " } " end 
 prec 90 run _macro BLOCK_M _end
+
+/* --- Unit-Marke: `rule unit ebnf … end` darf hinter einem fertigen Statement stehen --- */
+rule ebnf " unit " UPAT end
+prec 95 run { _unit UPAT }
 
 /* --- Statement-Trenner `;` --- */
 rule ebnf STMT " ; " [ STMTREST ] end
@@ -49,16 +53,16 @@ rule ebnf key VAR " = " VAL end
 prec 10 assoc right run { _store _get VAR VAL }
 
 /* --- String-Literal --- */
-rule ebnf _quote _word " _bind STR _word " _end end
+rule ebnf quote ' " ' STR ' " ' end
 prec 95 run { STR }
 
 /* --- Char-Literal --- */
-rule ebnf _quote " ' " _bind CSTR " ' " _end end
+rule ebnf quote " ' " CSTR " ' " end
 prec 95 run { _char CSTR }
 
 /* --- Import --- */
 // _exec not run: run's _bindmacro needs a Macro, but _read yields a string; _exec accepts either
-rule ebnf _word " import _word " STR end
+rule ebnf " import " STR end
 prec 95 run { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
 
 /* --- _typeof id-Aliase --- */

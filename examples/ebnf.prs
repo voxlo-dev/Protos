@@ -2,12 +2,20 @@ _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
 ; ebnf <elemente> end liefert ein Pattern; eine Zeile, kein `end` im Inneren
-; nacktes Wort = _bind-Slot, " x " = Terminal, ( ) Gruppe, [ ] Option, { } Wiederholung
+; nacktes Wort = _bind-Slot, " x " oder ' x ' = Terminal, eol = Zeilenende
+; ( ) Gruppe, [ ] Option, { } Wiederholung, quote AUF SLOT ZU = Quote-Slot
 ; key/macro/char/defer/body/collect X = Slot dieser Sorte; keine Alternative (T-044)
 
 ; Terminal
 _store EB_STR_P _quote _word " _bind EB_T _word " _end
 _store EB_STR_M _macro EB_T _end
+_store EB_SQ_P _quote _word ' _bind EB_T _word ' _end
+_store EB_EOL_P _pattern _word eol _end
+_store EB_EOL_M _macro EOL _end
+
+; Quote: Oeffner, Slot, Schliesser
+_store EB_QUO_P _pattern _word quote _bindraw EB_QO _bindraw EB_QK _bindraw EB_QC _end
+_store EB_QUO_M _macro _quote EB_QO _bind _get EB_QK EB_QC _end _end
 
 ; Elementfolge des ganzen Scopes, intern geklammert
 _store EB_SEQ_P _pattern _word <<ebnf _rep _collect _bindraw EB_SEQ _end _word ebnf>> _end
@@ -64,6 +72,9 @@ _store EBNF_M _macro
     _store EB_R9 _rule 95 EB_DEF_P EB_DEF_M
     _store EB_R10 _rule 95 EB_BDY_P EB_BDY_M
     _store EB_R11 _rule 95 EB_COL_P EB_COL_M
+    _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
+    _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
+    _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
     _store EB_A _append _word <<ebnf _char 32
     _store EB_B EB_SRC
     _exec EB_CAT_M
@@ -82,6 +93,9 @@ _store EBNF_M _macro
     _unrule EB_R9
     _unrule EB_R10
     _unrule EB_R11
+    _unrule EB_R12
+    _unrule EB_R13
+    _unrule EB_R14
     EB_RES
 _end
 _rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M
