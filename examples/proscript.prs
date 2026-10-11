@@ -13,48 +13,52 @@ _register _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
  * Konventionen; interne Keys GROSS, Makros X_M                 *
  * ============================================================ */
 
+/* --- EBNF laden --- */
+_read EBNF _word examples/ebnf.prs
+_exec EBNF
+
 /* --- Saubere Regeldefinition --- */
-_register _rule 100 _pattern _word rule _bind RPAT _word prec _bind RPREC _word run _bindmacro RMACRO _end
+_register _rule 100 ebnf " rule " RPAT " prec " RPREC " run " macro RMACRO end
 _macro
     _register _rule RPREC RPAT RMACRO 
 _end
-_register _rule 100 _pattern _word rule _bind RPAT _word prec _bind RPREC _word assoc _word right _word run _bindmacro RMACRO _end 
+_register _rule 100 ebnf " rule " RPAT " prec " RPREC " assoc " " right " " run " macro RMACRO end 
 _macro
     _register _ruleright RPREC RPAT RMACRO 
 _end
 
-/* --- String-Literal --- */
-rule _quote _word " _bind STR _word " _end
-prec 95 run _macro STR _end
-
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
-rule _pattern " { " _bindbody BLOCK_M " } " _end 
+rule ebnf " { " body BLOCK_M " } " end 
 prec 90 run _macro BLOCK_M _end
 
-/* --- Char-Literal --- */
-rule _quote " ' " _bind CSTR " ' " _end
-prec 95 run { _char CSTR }
-
 /* --- Statement-Trenner `;` --- */
-rule _pattern _bind STMT " ; " _opt _bind STMTREST _end _end
+rule ebnf STMT " ; " [ STMTREST ] end
 prec 0 assoc right run { STMTREST }
 
 /* --- Makro-als-Ausdruck (run) --- */
-rule _pattern " run " _bindmacro RUNMACRO _end
+rule ebnf " run " macro RUNMACRO end
 prec 95 run { _exec RUNMACRO }
 
 /* --- print Expression --- */
-rule _pattern " print " _bind PRINT _end
+rule ebnf " print " PRINT end
 prec 40 run { _print PRINT }
 
 /* --- Assign Expr --- */
 // _store liefert seit ADR 0072 und ADR 0073 selbst den gespeicherten Wert; keine eigene Ergebniszeile noetig
-rule _pattern _bindkey VAR " = " _bind VAL _end
-prec 10 run { _store _get VAR VAL }
+rule ebnf key VAR " = " VAL end
+prec 10 assoc right run { _store _get VAR VAL }
+
+/* --- String-Literal --- */
+rule ebnf _quote _word " _bind STR _word " _end end
+prec 95 run { STR }
+
+/* --- Char-Literal --- */
+rule ebnf _quote " ' " _bind CSTR " ' " _end end
+prec 95 run { _char CSTR }
 
 /* --- Import --- */
 // _exec not run: run's _bindmacro needs a Macro, but _read yields a string; _exec accepts either
-rule _pattern " import " _bind STR _end
+rule ebnf _word " import _word " STR end
 prec 95 run { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
 
 /* --- _typeof id-Aliase --- */
@@ -74,52 +78,52 @@ T_STRING  = 23
 // a negative literal does not lex; build minus one from core ops before any unary minus rule exists
 _store NEGONE _sub 0 1 // Todo zuweisung (dict differs)?
 
-rule _pattern _bind ACC " + " _bind OP _end
+rule ebnf ACC " + " OP end
 prec 60 run { _add ACC OP }
 
-rule _pattern _bind ACC " - " _bind OP _end
+rule ebnf ACC " - " OP end
 prec 60 run { _sub ACC OP }
 
-rule _pattern _bind ACC " * " _bind OP _end
+rule ebnf ACC " * " OP end
 prec 61 run { _mul ACC OP }
 
-rule _pattern _bind ACC " / " _bind OP _end
+rule ebnf ACC " / " OP end
 prec 61 run { _div ACC OP }
 
-rule _pattern _bind ACC " % " _bind OP _end
+rule ebnf ACC " % " OP end
 prec 61 run { _mod ACC OP }
 
-rule _pattern _bind ACC " | " _bind OP _end
+rule ebnf ACC " | " OP end
 prec 70 run { _or ACC OP }
 
-rule _pattern _bind ACC " ^ " _bind OP _end
+rule ebnf ACC " ^ " OP end
 prec 71 run { _xor ACC OP }
 
-rule _pattern _bind ACC " & " _bind OP _end 
+rule ebnf ACC " & " OP end 
 prec 72 run { _and ACC OP }
 
-rule _pattern " - " _bind ACC _end
+rule ebnf " - " ACC end
 prec 80 run { _mul ACC NEGONE }
 
-rule _pattern " ~ " _bind ACC _end 
+rule ebnf " ~ " ACC end 
 prec 81 run { _xor ACC NEGONE }
 
-rule _pattern " ( " _bind ACC " ) " _end 
+rule ebnf " ( " ACC " ) " end 
 prec 90 run { ACC }
 
 /* --- Increment/Decrement --- */
 // calculators do not write back any more, so store explicitly; parens needed, an operand is one nud atom
-rule _pattern " ++ " _bindkey VAR _end
+rule ebnf " ++ " key VAR end
 prec 91 run { _store _get VAR ( _get VAR + 1 ) }
 
-rule _pattern " -- " _bindkey VAR _end
+rule ebnf " -- " key VAR end
 prec 91 run { _store _get VAR ( _get VAR - 1 ) }
 
 // _store not =: the assign rule's own pattern also binds the key VAR and would clobber ours
-rule _pattern _bindkey VAR " ++ " _end
+rule ebnf key VAR " ++ " end
 prec 91 run { _store TEMP _get VAR ; ++ _get VAR ; TEMP }
 
-rule _pattern _bindkey VAR " -- " _end
+rule ebnf key VAR " -- " end
 prec 91 run { _store TEMP _get VAR ; -- _get VAR ; TEMP }
 
 /* --- Bool-Primitive --- */
@@ -134,7 +138,7 @@ WHILE_M = {
         ACC = run EVAL_M
    }
 }
-rule _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end
+rule ebnf " while " defer EVAL_M " do " macro WBODY_M end
 prec 100 run WHILE_M
 
 /* --- If / If - else (zwei Ueberladungen von `if`) --- */
@@ -162,10 +166,10 @@ IF_ELSE_M = {
     }
     IFRES
 }
-rule _pattern " if " _bind ACC " then " _bindmacro TRUE_M _end
+rule ebnf " if " ACC " then " macro TRUE_M end
 prec 100 run IF_M
 
-rule _pattern " if " _bind ACC " then " _bindmacro TRUE_M " else " _bindmacro FALSE_M _end
+rule ebnf " if " ACC " then " macro TRUE_M " else " macro FALSE_M end
 prec 100 run IF_ELSE_M
 
 /* --- _isneg helper (einziger _whileneg user)-- */ 
@@ -178,28 +182,28 @@ ISNEG_M = {
     RES
 }
 // intern: nur fuer die Vergleiche, danach wieder entfernt
-ISNEG_R = _rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
+ISNEG_R = _rule 33 ebnf " _isneg " ACC end { run ISNEG_M }
 
-rule _pattern " not " _bind ACC _end
+rule ebnf " not " ACC end
 prec 32 run { if ACC then { false } else { true } }
 
 /* --- Vergleichs-Regeln --- */
-rule _pattern _bind ACC " == " _bind OP _end
+rule ebnf ACC " == " OP end
 prec 50 run { not ( ACC - OP ) }
 
-rule _pattern _bind ACC " != " _bind OP _end
+rule ebnf ACC " != " OP end
 prec 50 run { not not ( ACC - OP ) } // kanonisieren
 
-rule _pattern _bind ACC " < "  _bind OP _end
+rule ebnf ACC " < " OP end
 prec 50 run { _isneg ( ACC - OP ) }
 
-rule _pattern _bind ACC " >= " _bind OP _end 
+rule ebnf ACC " >= " OP end 
 prec 50 run { not _isneg ( ACC - OP ) }
 
-rule _pattern _bind ACC " <= " _bind OP _end
+rule ebnf ACC " <= " OP end
 prec 50 run { not _isneg ( OP - ACC ) }
 
-rule _pattern _bind ACC " > "  _bind OP _end
+rule ebnf ACC " > " OP end
 prec 50 run { _isneg ( OP - ACC ) }
 
 _unrule ISNEG_R
@@ -222,26 +226,26 @@ OR_M = {
 }
 
 /* --- Logik-Regeln --- */
-rule _pattern _bind ACC " and " _binddefer OPD _end
+rule ebnf ACC " and " defer OPD end
 prec 31 run AND_M
 
-rule _pattern _bind ACC " or "  _binddefer OPD _end
+rule ebnf ACC " or " defer OPD end
 prec 30 run OR_M
 
 /* --- Listen-Literal --- */
-rule _pattern " [ " _opt _collect _bind LIST _end _rep " , " _collect _bind LIST _end " ] " _end
+rule ebnf " [ " [ collect LIST { " , " collect LIST } ] " ] " end
 prec 90 run { LIST }
 
 /* --- Listen-Länge --- */
-rule _pattern " lengthof " _bind LSEQ _end
+rule ebnf " lengthof " LSEQ end
 prec 85 run { _len LSEQ }
 
 /* --- Listen-Lesezugriff --- */
-rule _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end
+rule ebnf LSEQ " [ " LIST_INDEX " ] " end
 prec 92 run { _nth LSEQ LIST_INDEX } // Zugriff bindet fester als jeder Operator
 
 /* --- Listen-Schreibzugriff `a [ i ] = v` --- */
-rule _pattern _bindkey LIST_VAR " [ " _bind LIST_INDEX " ] " " = " _bind LIST_VAL _end
+rule ebnf key LIST_VAR " [ " LIST_INDEX " ] " " = " LIST_VAL end
 prec 45 run { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
 
 /* --- Iteration `for … in … do` --- */
@@ -257,7 +261,7 @@ FOR_M = {
     }
     ITSEQ       // deliberate result: for reduces to its own sequence
 }
-rule _pattern " for " _bindkey ITVAR " in " _bind ITSEQ " do " _bindmacro ITBODY _end
+rule ebnf " for " key ITVAR " in " ITSEQ " do " macro ITBODY end
 prec 100 run FOR_M
 
 /* --- until expression --- */
@@ -270,7 +274,7 @@ UNTIL_M = {
     }
     USEQ        // already deliberate: the loop above is not the last unit
 }
-rule _pattern _bind FROM " until " _bind TO _end
+rule ebnf FROM " until " TO end
 prec 80 run UNTIL_M
 
 /* --- `+` auf Sequenzen --- */
@@ -297,7 +301,7 @@ PLUS_M = {
     }
     PLRES
 }
-rule _pattern _bind PLA " + " _bind PLB _end
+rule ebnf PLA " + " PLB end
 prec 60 run PLUS_M
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */

@@ -12,6 +12,7 @@ FAK_M = {
     ACC = R                       // Ergebnis der Regel zurueck nach ACC
 }
 
-rule _pattern _bind ACC " ! " _end 
+
+rule ebnf ACC " ! " end 
 prec 80 run FAK_M
 
