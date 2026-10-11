@@ -2605,7 +2605,12 @@ let t_terminal_only_rep () =
   run_core "_rule 50 _pattern _word zz _rep _word a _end _word yy _end _macro _store HIT 1 _end
 zz a a a yy
 zz yy";
-  Alcotest.(check string) "a slot-free _rep matches its terminals" "int:1" (val_str (memv "HIT"))
+  Alcotest.(check string) "a slot-free _rep matches its terminals" "int:1" (val_str (memv "HIT"));
+  (* a terminal-led _rep ending the pattern stops at a line that does not start with its lead *)
+  run_core "_rule 50 _pattern _word beep _rep _word ! _end _end _macro _store B 1 _end
+beep ! !
+_store C 2";
+  Alcotest.(check string) "the next line is its own unit" "int:2" (val_str (memv "C"))
 
 let eval_suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce

@@ -674,10 +674,10 @@ and opt_slots pels =
    collect slot gathers its per-iteration nodes into one [BCollect]. Zero iterations bind empty
    sequences. LL(1), no backtracking. *)
 and walk_rep st r sub ~stop =
-  let body_pos =
+  let body_pos, lead =
     match sub with
-    | (PTerm _ | PQuote _) :: _ -> Separated
-    | (PSlot _ | POpt _ | PRep _) :: _ | [] -> Adjacent
+    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, Some t)
+    | (PSlot _ | POpt _ | PRep _) :: _ | [] -> (Adjacent, None)
   in
   let cslots = Array.of_list (opt_slots sub) in
   let bufs = Array.make (Array.length cslots) [] in
@@ -689,6 +689,11 @@ and walk_rep st r sub ~stop =
     match (match body_pos with Separated -> peek_nl st | Adjacent | Outside -> peek st) with
     | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) ->
         go := false
+    (* a terminal-led body gates positively, like [walk_opt]: anything but its lead ends the
+       repetition, so a `_rep` at the pattern's end does not swallow the next line *)
+    | Some (TWord w) when (match lead with Some t -> not (String.equal w t) | None -> false) ->
+        go := false
+    | Some (TNum _) when lead <> None -> go := false
     | None -> go := false
     | Some TNL -> go := false
     | Some (TWord _) | Some (TNum _) ->
