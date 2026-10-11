@@ -38,6 +38,7 @@ own `in.src`, not a runner feature (`T-013`).
 - [0097](sprint-decisions.md) A `_rep` body may be terminals only; a terminal-led body iterates only on its lead terminal
 - [0098](sprint-decisions.md) The EBNF scope lives in Protos, not in the core
 - [0099](sprint-decisions.md) A relative `_read`/`_write` path resolves against the running file's directory
+- [0100](sprint-decisions.md) A corpus case loads ProScript itself; the runner knows no prelude
 
 ---
 
@@ -45,6 +46,6 @@ own `in.src`, not a runner feature (`T-013`).
 
 ### Tickets
 
-- [`T-013`](../../backlog/T-013-corpus-proscript-path.md) The corpus runner's wired ProScript path — `bin/main.ml` holds `proscript_path = "examples/proscript.prs"` as a constant — the last place where one program is privileged · open
-- [`T-047`](../../backlog/T-047-proscript-tests-to-corpus.md) ProScript unit tests move to the corpus — The unit suite `proscript` runs programs against `examples/proscript.prs` and `brainfck.prs` — move those tests into the corpus so the unit tests reference no ProScript at all · open
-- [`T-046`](../../backlog/T-046-split-unit-tests.md) Split `test_protos.ml` — `test/test_protos.ml` is one 3,200-line file holding every unit suite — split it into one file per suite, still one `dune test` executable · open
+- [`T-013`](../../backlog/T-013-corpus-proscript-path.md) The corpus runner's wired ProScript path — `bin/main.ml` holds `proscript_path = "examples/proscript.prs"` as a constant — the last place where one program is privileged · active · [spec](spec_test-setup.md)
+- [`T-047`](../../backlog/T-047-proscript-tests-to-corpus.md) ProScript unit tests move to the corpus — The unit suite `proscript` runs programs against `examples/proscript.prs` and `brainfck.prs` — move those tests into the corpus so the unit tests reference no ProScript at all · active · [spec](spec_test-setup.md)
+- [`T-046`](../../backlog/T-046-split-unit-tests.md) Split `test_protos.ml` — `test/test_protos.ml` is one 3,200-line file holding every unit suite — split it into one file per suite, still one `dune test` executable · active · [spec](spec_test-setup.md)

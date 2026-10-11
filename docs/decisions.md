@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0100`**
+**Next decision: `0101`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0100** A corpus case loads ProScript itself (`_read` · `_exec` · `_del`); the runner knows no prelude (T-013, refines 0008) · `accepted` 2026-10-11 · [ebnf-patterns](../artefacts/ebnf-patterns/sprint-decisions.md)
 - **0099** A relative `_read`/`_write` path resolves against the directory of the file whose stream is driven; no file → cwd (refines 0051) · `accepted` 2026-10-11 · [ebnf-patterns](../artefacts/ebnf-patterns/sprint-decisions.md)
 - **0098** The EBNF scope lives in Protos (`examples/ebnf.prs`: `_quote` + shadowing + `_exec` + `_unrule`), not in the core (T-045) · `accepted` 2026-10-11 · [ebnf-patterns](../artefacts/ebnf-patterns/sprint-decisions.md)
 - **0097** A `_rep` body may be terminals only; a terminal-led body iterates only on its lead terminal · `accepted` 2026-10-11 · [ebnf-patterns](../artefacts/ebnf-patterns/sprint-decisions.md)

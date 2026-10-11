@@ -80,3 +80,21 @@ the importing program's stream, so `import " x.prs "` resolves next to the progr
 alternative, keeping the cwd and teaching each runner a working directory, fixes the runners and
 leaves the next library with the same bug. Price: programs in `examples/` write `proscript.prs`
 instead of `examples/proscript.prs`.
+
+## 0100 — A corpus case loads ProScript itself; the runner knows no prelude
+
+- **Ticket:** `T-013` — settled in `spec_test-setup`
+
+The corpus runner prepended `examples/proscript.prs` to every case carrying a `+proscript`
+marker, through a path constant in `bin/main.ml` — the last place the interpreter privileged one
+program after ADR 0058 removed `--prelude`. The long-term goal is a Protos that is built and tested
+without any reference to ProScript.
+
+Decided: a case that speaks ProScript loads it in its own `in.src`, with
+`_read PRS _word ../../examples/proscript.prs` · `_exec PRS` · `_del PRS`. ADR 0099 resolves the
+path against the case, so the same text works from the repo root and from dune's `_build`. The
+`_del` keeps ProScript's source out of `out.dict`, which leaves every expected file byte-identical
+(tried on two cases before deciding). The alternatives were a per-case runner config, which keeps
+the runner aware of preludes, and the two-line form `corpus/word-selfload` uses, which embeds
+~16 KB of source in 48 dicts and re-blesses them on every ProScript edit. Price: three lines of
+boilerplate per case, and the case's line numbers shift by three.
