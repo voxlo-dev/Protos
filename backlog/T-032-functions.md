@@ -1,50 +1,39 @@
-# T-032 — Functions: parameters and locality
+# T-032 — Functions as rules
 
-- **Summary:** The last missing ProScript feature — the return half stands since ADR 0073; parameters and locality are missing, and both fall out of the scope decision
+- **Summary:** Build ADR 0103 in ProScript — a function definition installs a rule whose pattern is the call syntax and whose slots are the parameters; the body is parsed after the rule exists, so a function can call itself
 - **Category:** feature
 - **Importance:** high
 - **Effort:** L
-- **Depends on:** `T-030`
+- **Depends on:** `T-030`, `T-031`
 
 ## Why
 
-A macro is almost a function already: it is a value, it is activated, it gets a frame, and **it
-yields a value** — ADR 0073/0087 settled the return half. Exactly two things are missing:
-
-- **Parameters.** A call passes arguments through fixed global keys today — the same collision
-  `T-030` describes, only at the call site.
-- **Locality.** Without it no function can call itself, and two calls of the same function in
-  one expression interfere.
-
-So this is not a standalone language feature but the harvest of `T-030`: once an activation has
-a namespace, a function is a macro plus parameter names plus the result value that already
-exists. A multi-line definition is no obstacle — `{ … }` reads a body of units (ADR 0085).
+Functions are the last missing ProScript feature. A rule activation already has everything one
+needs once `T-030` stands: its own namespace, parameters bound by name (its slots) and a result
+(ADR 0073/0087). The open part is recursion. A `{ … }` body is parsed eagerly under the grammar
+frozen at its definition (ADR 0080), before the function's own rule exists, so a recursive call
+in it would not parse.
 
 ## What
 
-Functions as ProScript surface: definition with named parameters, call with arguments, local
-names in the body, result = value of the last unit that has one (ADR 0073/0087, unchanged).
+- **Definition surface** in ProScript: name, parameter list and a body. The concrete keyword and
+  call shape (`fn fac ( n ) { … }` / `fac ( 5 )` or similar) are the spec's call. They must not
+  collide with an existing ProScript head.
+- **Installation:** the definer builds the rule's pattern from the name and parameters, with
+  ADR 0096's `_get` naming for the slots. It installs the rule (registered, so
+  `UNLOAD_PROSCRIPT` removes it), then parses the body raw, the way `ebnf.prs` parses its scope.
+- **Body:** a scope (ADR 0102), so `local` works in it. Its result is the value of its last unit
+  that has one.
+- **Docs:** `docs/proscript.md` gets a functions section.
 
-Open, and part of the work:
+**Acceptance:** a recursive factorial and a recursive Fibonacci return the right values without
+any global helper key. Two calls of the same function in one expression (`f ( 2 ) + f ( 3 )`)
+do not interfere. A function calling another function defined after it works, or the spec
+states why not. `examples/fakultaet.prs` is rewritten on functions.
 
-- Whether parameter binding is a special case of slot binding or a mechanism of its own — a rule
-  already binds its slots "like parameters", only globally. If `T-030` gives only *rule*
-  activations a namespace, a function may simply be a rule: its call syntax is its pattern, its
-  parameters are its slots.
-- Whether a function is a value like a macro (then passing and returning functions comes free)
-  and what that means for `_typeof`.
-- Recursion as the acceptance criterion: a recursive function that terminates **without** shared
-  global state, the test `corpus/recursion` deliberately does not pose today. The measured
-  baseline: a recursive factorial macro with a scratch key returns 16 for 5!.
-
-**Not in scope:** closures and lexical resolution, unless `T-030` decides for them.
-
-## User story
-
-As a ProScript user, I want to write a function with parameters and call it recursively, without
-inventing global helper keys and `TEMP` rescues.
+**Not in scope:** functions as values (passing, returning), early return (`T-017`).
 
 ## Links
 
-ADR 0073/0087 (return value), ADR 0074/0076 (the meta layer is the expression layer), ADR 0085.
-Related: `T-030` (prerequisite), `T-031` (surface).
+ADR 0103, ADR 0073/0087, ADR 0080, ADR 0096, `examples/ebnf.prs` (parse-after-install),
+`examples/fakultaet.prs`. Related: `T-030`, `T-031`, `T-017`.

@@ -2,12 +2,15 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0101`**
+**Next decision: `0104`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0103** A function is a rule: call syntax is its pattern, parameters are its slots; the definer parses the body after installing the rule (T-032) · `accepted` 2026-10-14 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
+- **0102** Every ProScript `{ … }` is a scope; `local x = v` declares, an undeclared write goes outward (T-031) · `accepted` 2026-10-14 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
+- **0101** A rule activation holds its slots in its own namespace; `_scope … _end` + `_local` declare; reads and writes resolve innermost-out to the dict; code bound through a slot runs at its call site (T-030, revisits konzept §1.1) · `accepted` 2026-10-14 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0100** A corpus case loads ProScript itself (`_read` · `_exec` · `_del`); the runner knows no prelude (T-013, refines 0008) · `accepted` 2026-10-11 · [ebnf-patterns](../artefacts/ebnf-patterns/sprint-decisions.md)
 - **0099** A relative `_read`/`_write` path resolves against the directory of the file whose stream is driven; no file → cwd (refines 0051) · `accepted` 2026-10-11 · [ebnf-patterns](../artefacts/ebnf-patterns/sprint-decisions.md)
 - **0098** The EBNF scope lives in Protos (`examples/ebnf.prs`: `_quote` + shadowing + `_exec` + `_unrule`), not in the core (T-045) · `accepted` 2026-10-11 · [ebnf-patterns](../artefacts/ebnf-patterns/sprint-decisions.md)

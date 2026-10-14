@@ -8,8 +8,8 @@ Date: 2026-10-14 · template: `~/.agents/skills/shape/templates/SPRINT_TEMPLATE.
 writes lives in the one global dict today, so an inner activation clobbers the outer one. On
 `main` this means nested `while` silently runs once, nested `for` dies, and a recursive macro
 computes 16 for 5!. ProScript's workarounds (`RUNIF`, `TEMP`, `for` built on `_whilenot0`, a
-table of allowed nestings) all come from this one cause. The sprint decides the engine in the
-core (`T-030`), then the surface on top of it (`T-031`), then harvests functions with
+table of allowed nestings) all come from this one cause. The sprint builds the namespace model in the
+core (`T-030`), then ProScript's blocks and `local` on top of it (`T-031`), then functions with
 parameters and recursion (`T-032`).
 
 **Acceptance signal:** the three probes (nested `while`, nested `for`, recursive factorial
@@ -39,13 +39,15 @@ No `behaviour.md`; `konzept.md` is the slice. What holds today:
 - §5.1: a macro captures the grammar at its definition site (`cap`), not bindings.
 - §9: every corpus case dumps the global dict (`out.dict`); `out.trace` is the gate.
 
-What shall change: §1.1 and §5.4 get rewritten by `T-030`'s answer. Frames carry bindings, and
-konzept states which keys are local, which activation owns them, and how a name resolves.
+What shall change (ADR 0101–0103): a frame carries bindings. §1.1 and §5.4 describe activation
+namespaces, `_scope`/`_local`, innermost-out resolution and call-site code.
 `docs/proscript.md`'s nesting table goes once the nestings work.
 
 ## Decisions
 
-none yet. `T-030` and `T-031` are open `decision` tickets; their specs settle them.
+- [0101](sprint-decisions.md) A rule activation holds its slots in its own namespace; `_scope … _end` + `_local` declare; reads and writes resolve innermost-out to the dict; code bound through a slot runs at its call site
+- [0102](sprint-decisions.md) Every ProScript `{ … }` is a scope; `local x = v` declares, an undeclared write goes outward
+- [0103](sprint-decisions.md) A function is a rule: call syntax is its pattern, parameters are its slots; the definer parses the body after installing the rule
 
 ---
 
@@ -53,6 +55,6 @@ none yet. `T-030` and `T-031` are open `decision` tickets; their specs settle th
 
 ### Tickets
 
-- [`T-030`](../../backlog/T-030-activation-namespace.md) A rule activation has no namespace of its own — Every key a rule body writes — its slots and its scratch keys alike — lives in the one global dict, so an inner activation clobbers the outer one; nested `while` silently runs once, nested `for` dies, and a recursive macro computes garbage · open
-- [`T-031`](../../backlog/T-031-block-as-scope.md) Is a block a scope? — Does Protos have visible scope syntax — is `{ … }` a namespace boundary, is there a declaration, or does locality stay invisible and tied to the activation alone? · open
-- [`T-032`](../../backlog/T-032-functions.md) Functions: parameters and locality — The last missing ProScript feature — the return half stands since ADR 0073; parameters and locality are missing, and both fall out of the scope decision · open
+- [`T-030`](../../backlog/T-030-activation-namespace.md) Activation namespaces in the core — Build ADR 0101 in the core — a rule activation holds its slots in its own namespace, `_scope … _end` + `_local` declare, reads and writes resolve innermost-out to the dict, and code bound through a slot runs at its call site · open
+- [`T-031`](../../backlog/T-031-block-as-scope.md) ProScript blocks are scopes, `local` declares — Build ADR 0102 in ProScript — `{ … }` runs its body in `_scope`, a `local x = v` rule declares, ProScript's own rules keep their scratch in `local` and drop the clobbering workarounds · open
+- [`T-032`](../../backlog/T-032-functions.md) Functions as rules — Build ADR 0103 in ProScript — a function definition installs a rule whose pattern is the call syntax and whose slots are the parameters; the body is parsed after the rule exists, so a function can call itself · open
