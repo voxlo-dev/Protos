@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // _typeof id-Tabelle end-to-end durch ProScript (ADR 0067, T_* aus proscript.prs)
 N = 0
 N = _typeof N

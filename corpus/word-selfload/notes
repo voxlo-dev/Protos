@@ -1,5 +1,5 @@
-§9: the bootstrap without a switch (ADR 0053 + 0056). No `+proscript` marker — the case
-loads ProScript itself, exactly as examples/helloworld.prs does. This is the case that would
+§9: the bootstrap without a switch (ADR 0053 + 0056). Unlike the other ProScript cases it
+keeps `PRS` (no `_del`), exactly as examples/helloworld.prs does. This is the case that would
 break if `_word` stopped working in operand position, or if `_exec` stopped driving a string.
 
 Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein

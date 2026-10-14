@@ -1,0 +1,3 @@
+_read B _word ../../examples/brainfck.prs
+_exec B
+_del B

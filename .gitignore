@@ -39,3 +39,6 @@ _build/
 
 # Corpus fixtures written by _write during a --bless run (second net; the runner cleans these too)
 corpus/*/*.tmp
+
+# temporary
+base.prs

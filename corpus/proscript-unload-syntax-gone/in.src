@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 a = 1
 run UNLOAD_PROSCRIPT
 b = 2

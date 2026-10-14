@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 x = 5
 y = x ++            // post: y = alt (5), x -> 6
 z = 10

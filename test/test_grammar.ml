@@ -1,0 +1,84 @@
+(* Suite "grammar". *)
+
+open Protos
+open Types
+
+(* --- grammar: install, lookup, slot precedence ----------------------------- *)
+
+let mk_rule ?(prec = 50) ?(right = false) ~role ~head () : rule =
+  { prec; right; role; head; pattern = [ PTerm head ]; is_unit = false; rv = 0; macro = Nil }
+
+let t_install_bumps_version () =
+  Alcotest.(check int) "empty is v0" 0 Grammar.empty.v;
+  let g = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
+  Alcotest.(check int) "install ⇒ v+1" 1 g.v
+
+let t_redefine_prepends () =
+  let r1 = mk_rule ~role:Led ~head:"+" ~prec:60 () in
+  let r2 = mk_rule ~role:Led ~head:"+" ~prec:99 () in
+  let g = Grammar.install (Grammar.install Grammar.empty r1) r2 in
+  match Grammar.find_led g "+" with
+  | first :: _ -> Alcotest.(check int) "youngest wins (prepended)" 99 first.prec
+  | [] -> Alcotest.fail "expected a led rule for +"
+
+let t_lookup_miss () =
+  Alcotest.(check int) "no nud for unknown head" 0
+    (List.length (Grammar.find_nud Grammar.empty "nope"))
+
+let t_nud_led_separate () =
+  let g = Grammar.install Grammar.empty (mk_rule ~role:Nud ~head:"-" ()) in
+  Alcotest.(check int) "nud has it" 1 (List.length (Grammar.find_nud g "-"));
+  Alcotest.(check int) "led does not" 0 (List.length (Grammar.find_led g "-"))
+
+let t_slot_prec () =
+  (* a terminal re-anchors the slot, so it parses at the loosest floor — low enough that even a
+     precedence-0 operator (`=`) folds inside it, e.g. `( x = 1 )` (ADR 0020) *)
+  Alcotest.(check int) "followed by terminal ⇒ loosest" Grammar.loosest
+    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:true ~atom:false);
+  Alcotest.(check bool) "loosest is below every installable precedence" true (Grammar.loosest < 0);
+  Alcotest.(check int) "left-assoc ⇒ prec" 60
+    (Grammar.slot_prec ~prec:60 ~right:false ~next_is_term:false ~atom:false);
+  Alcotest.(check int) "right-assoc ⇒ prec-1" 59
+    (Grammar.slot_prec ~prec:60 ~right:true ~next_is_term:false ~atom:false);
+  (* an unseparated `_rep` element has no anchor at all and parses as one atom (ADR 0069) *)
+  Alcotest.(check int) "atom ⇒ tightest" Grammar.tightest
+    (Grammar.slot_prec ~prec:2 ~right:false ~next_is_term:false ~atom:true);
+  Alcotest.(check bool) "tightest is above every installable precedence" true
+    (Grammar.tightest > 1_000_000)
+
+(* --- grammar: follow_of (spec_follow-gate.md) ------------------------------- *)
+
+let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; mode = Plain }
+
+let t_follow_of_decidable () =
+  Alcotest.(check (option string)) "terminal ⇒ itself" (Some "+")
+    (Grammar.follow_of ~outer:None [ PTerm "+"; a_slot ]);
+  Alcotest.(check (option string)) "_quote ⇒ its opener" (Some "\"")
+    (Grammar.follow_of ~outer:None
+       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; mode = Plain }, "\"") ]);
+  Alcotest.(check (option string)) "_rep is transparent ⇒ recurse into what follows it" (Some ";")
+    (Grammar.follow_of ~outer:None [ PRep [ a_slot ]; PTerm ";" ]);
+  Alcotest.(check (option string)) "a _rep at the tail ⇒ outer" (Some "$")
+    (Grammar.follow_of ~outer:(Some "$") [ PRep [ a_slot ] ]);
+  Alcotest.(check (option string)) "empty tail ⇒ outer, Some" (Some "$")
+    (Grammar.follow_of ~outer:(Some "$") []);
+  Alcotest.(check (option string)) "empty tail ⇒ outer, None (end of unit)" None
+    (Grammar.follow_of ~outer:None [])
+
+let t_follow_of_undecidable () =
+  let raises f = try ignore (f ()); false with BuildError _ -> true in
+  Alcotest.(check bool) "a slot tail is undecidable" true
+    (raises (fun () -> Grammar.follow_of ~outer:None [ a_slot ]));
+  Alcotest.(check bool) "an _opt tail is undecidable" true
+    (raises (fun () -> Grammar.follow_of ~outer:None [ POpt [ PTerm "x" ] ]))
+
+let suite =
+  [ Alcotest.test_case "install bumps version" `Quick t_install_bumps_version
+  ; Alcotest.test_case "redefine prepends" `Quick t_redefine_prepends
+  ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
+  ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
+  ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
+  ; Alcotest.test_case "follow_of: every decidable shape" `Quick t_follow_of_decidable
+  ; Alcotest.test_case "follow_of: slot tail and _opt tail are BuildError" `Quick
+      t_follow_of_undecidable
+  ]

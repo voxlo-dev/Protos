@@ -1,0 +1,179 @@
+(* Suite "parse". *)
+
+open Protos
+open Types
+open Helpers
+
+let pe s = node_str (Parse.parse_expr g_test (Lex.tokenize s))
+
+let t_atoms () =
+  Alcotest.(check string) "number literal" "42" (pe "42");
+  Alcotest.(check string) "bare identifier ⇒ key atom" "ACC" (pe "ACC");
+  Alcotest.(check string) "float literal" "1.5" (pe "1.5")
+
+let t_precedence () =
+  Alcotest.(check string) "flat" "(+ 3 4)" (pe "3 + 4");
+  Alcotest.(check string) "* binds tighter than +" "(+ 3 (* 4 5))" (pe "3 + 4 * 5");
+  Alcotest.(check string) "left operand grouped" "(+ (* 3 4) 5)" (pe "3 * 4 + 5")
+
+let t_left_assoc () =
+  Alcotest.(check string) "- is left-associative" "(+ (+ 1 2) 3)" (pe "1 + 2 + 3")
+
+let t_prefix_and_parens () =
+  Alcotest.(check string) "prefix minus" "(- 3)" (pe "- 3");
+  Alcotest.(check string) "prefix binds tighter than +" "(+ (- 3) 4)" (pe "- 3 + 4");
+  (* parens override precedence: root becomes * over the ( ) group *)
+  Alcotest.(check bool) "parens re-root at *" true
+    (String.length (pe "( 3 + 4 ) * 5") >= 3 && String.sub (pe "( 3 + 4 ) * 5") 0 2 = "(*")
+
+let t_right_assoc () =
+  Alcotest.(check string) "assign is right-associative" "(= a (= b 5))" (pe "a = b = 5");
+  Alcotest.(check string) "assign binds loosest" "(= a (+ 1 2))" (pe "a = 1 + 2")
+
+let t_type_guard () =
+  (* NLit 5 cannot bind to the TKey VAR slot — the guard still judges what it can see *)
+  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "5 = 3"));
+  (* ADR 0064: an NRule is statically unknown, so it reaches the same TKey slot. The type error
+     does not disappear, it moves to the runtime coerce (see the eval suite). *)
+  Alcotest.(check string) "a rule expression passes the guard" "(= (+ 1 1) 5)" (pe "1 + 1 = 5")
+
+let t_trailing_tokens () =
+  expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
+
+(* --- the EOL default, through a real grammar (ADR 0079) -------------------- *)
+
+let units_g s = units_with g_test s
+
+(* The one rule, in both directions: a newline is skipped while something is still open, and
+   stops the fold once nothing is. `( 1` waits for its `)`, so the `+ 2` on the next line is part
+   of the same expression; `1 + 2` on its own is finished, so the next line is the next unit. *)
+
+let t_eol_inside_an_open_construct () =
+  Alcotest.(check string) "a paren group folds across the line" "(( (+ 1 2))"
+    (pe "( 1\n+ 2 )");
+  Alcotest.(check string) "so does the terminal it is still waiting for" "(( (+ 1 2))"
+    (pe "( 1 + 2\n)");
+  Alcotest.(check int) "one unit, not two" 1 (List.length (units_g "( 1\n+ 2 )"))
+
+let t_eol_closes_a_finished_expression () =
+  Alcotest.(check int) "two complete expressions are two units" 2
+    (List.length (units_g "1 + 2\n3 * 4"));
+  (* the case that made a grammar-blind boundary tempting in the first place: `- 1` is a prefix
+     nud, so without the stop it would fold onto the line above as a subtraction *)
+  Alcotest.(check int) "a prefix nud on the next line starts its own unit" 2
+    (List.length (units_g "foo\n- 1"));
+  Alcotest.(check string) "and it is a prefix there, not an infix" "(- 1)"
+    (node_str (List.nth (units_g "foo\n- 1") 1))
+
+(* A mandatory continuation reads across the line: an operand a nud still needs, and a terminal
+   a pattern is still missing. Both are "something is open", stated at the two dispatch points
+   that see it — [nud] and [walk]'s PTerm arm. *)
+
+let t_eol_before_a_missing_operand () =
+  Alcotest.(check string) "an operator's right operand may sit on the next line" "(+ 1 2)"
+    (pe "1 +\n2");
+  Alcotest.(check string) "and a prefix nud's operand too" "(- 3)" (pe "-\n3")
+
+(* A quote is content, not structure: the newline goes in verbatim (ADR 0079 removed the raise
+   that used to stand here). *)
+
+let t_quote_spans_lines () =
+  let g_q =
+    Grammar.install Grammar.empty
+      (mk ~prec:95 ~right:false ~role:Nud ~head:"\""
+         ~pattern:[ PQuote ("\"", Build.mk_slot ~collect:false (TSeq TChar, Plain) "STR", "\"") ])
+  in
+  match Parse.parse_expr g_q (Lex.tokenize "\" a\nb \"") with
+  | NRule (_, [ BVal (_, NLit (VSeq (TChar, seq))) ]) ->
+      Alcotest.(check string) "the line break is part of the string" "a\nb"
+        (string_of_seq seq)
+  | _ -> Alcotest.fail "expected a quote literal binding"
+
+let t_operand_prec () =
+  Alcotest.(check (pair string int)) "`_add A + B C` does not eat `A + B`" ("A", 1)
+    (operand "A + B C");
+  Alcotest.(check (pair string int)) "not even the tightest installable rule folds" ("A", 1)
+    (operand "A [ I ] 0");
+  (* the counterpart, and the reason one atom is affordable: nud entry ignores min_prec *)
+  Alcotest.(check (pair string int)) "a nud operand is entered whole" ("(( (+ A B))", 5)
+    (operand "( A + B ) C");
+  Alcotest.(check (pair string int)) "a prefix nud carries its own operand" ("(- 3)", 2)
+    (operand "- 3 4");
+  (* the same law, reached through the pattern side: `slot_prec ~atom:true` (ADR 0069) *)
+  Alcotest.(check int) "one law, one constant" Grammar.tightest
+    (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
+
+(* inline _macro operand → NBuild node, wrapper tokens and all (ADR 0010). Since P2 the pattern
+   heads (_pattern/_opt/_rep/_quote) no longer capture a raw slice this way — they read their
+   elements directly into an NCore (see the _rule/_macro node-shapes test below). *)
+
+let t_inline_nud () =
+  Alcotest.(check string) "inline _macro as an operand parses to an NBuild node"
+    "<_macro>" (pe "_macro _add ACC OP _end");
+  Alcotest.(check string) "the `(...)` value-slot rule still parses a plain value"
+    "(( 5)" (pe "( 5 )")
+
+let t_inline_guard () =
+  (* TValue/TNil merged (P1): TNil is now permissive, so `(...)`'s ACC slot no longer rejects an
+     inline _macro. The guard still rejects a non-nil, non-macro slot type — exercise that on a
+     TKey slot instead. *)
+  let g_key = Grammar.install g_test (mk ~prec:90 ~right:false ~role:Nud ~head:"@"
+    ~pattern:[ PTerm "@"; sl TKey "K" ]) in
+  expect_parse (fun () -> Parse.parse_expr g_key (Lex.tokenize "@ _macro _end"))
+
+(* T-026: the meta layer lost its own reader, so there is no more dispatch to speak of — every
+   unit, `_rule`/`_macro`/`_store`/plain arithmetic alike, is one Pratt parse. What used to be
+   [t_dispatch_core]/[t_dispatch_meta]/[t_dispatch_expr] collapses into node-shape assertions:
+   `_get`/`_float`/`_int` among the operands as ordinary unary ops, `_rule` as an ordinary
+   NCore(Rule, …), an inline `_macro` operand as an NBuild — one tree, no separate meta form. *)
+
+let t_core_op_shapes () =
+  Alcotest.(check string) "store simple" "(_store ACC 0)" (pe "_store ACC 0");
+  Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (pe "_store _get VAR VAL");
+  Alcotest.(check string) "operand cast" "(_div (_float A) 2)" (pe "_div _float A 2");
+  Alcotest.(check string) "loop, key operand" "(_whilenot0 ACC LOOP_M)" (pe "_whilenot0 ACC LOOP_M");
+  Alcotest.(check string) "loop, inline macro operand" "(_whileneg ACC <_macro>)"
+    (pe "_whileneg ACC _macro _sub ACC 1 _end");
+  Alcotest.(check string) "exec" "(_exec ISZERO_M)" (pe "_exec ISZERO_M");
+  (* nesting is free — a nud is entered regardless of min_prec (ADR 0075) *)
+  Alcotest.(check string) "a core op nests without brackets" "(_store K (_add A B))"
+    (pe "_store K _add A B")
+
+let t_rule_shape () =
+  Alcotest.(check string) "a top-level `_macro` block parses to NBuild, wrapper tokens and all"
+    "<_macro>" (pe "_macro _add ACC OP _end");
+  (* Since P2 (T-007, ADR 0077) the pattern operand is itself an NCore(Pattern, elems) — no more
+     NBuild wrapper — so its dump reflects the one element (`_word +`, an [NLit] this local
+     [node_str] doesn't decode beyond "lit?"), not a raw-slice placeholder. *)
+  Alcotest.(check string) "`_rule` is an ordinary NCore(Rule, [prec; pattern; macro])"
+    "(_rule 60 (_pattern lit?) ADD_M)" (pe "_rule 60 _pattern _word + _end ADD_M");
+  Alcotest.(check string) "`_store` of an inline macro is one node, no separate meta form"
+    "(_store ASSIGN_M <_macro>)" (pe "_store ASSIGN_M _macro _add ACC OP _end")
+
+(* ADR 0076: the bootstrap assignment `KEY = <meta-block>` is gone with the second reader that
+   made it possible — no predicate resurrects it once `=` is not yet installed. *)
+
+let t_bootstrap_assignment_is_gone () =
+  expect_parse (fun () ->
+      Parse.parse_expr Grammar.empty (Lex.tokenize "M = _macro _add ACC OP _end"))
+
+let suite =
+  [ Alcotest.test_case "atoms" `Quick t_atoms
+  ; Alcotest.test_case "precedence" `Quick t_precedence
+  ; Alcotest.test_case "left associativity" `Quick t_left_assoc
+  ; Alcotest.test_case "prefix and parens" `Quick t_prefix_and_parens
+  ; Alcotest.test_case "right associativity" `Quick t_right_assoc
+  ; Alcotest.test_case "type guard" `Quick t_type_guard
+  ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
+  ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
+  ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand
+  ; Alcotest.test_case "a quote may span lines" `Quick t_quote_spans_lines
+  ; Alcotest.test_case "operand precedence (ADR 0075)" `Quick t_operand_prec
+  ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
+  ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
+  ; Alcotest.test_case "core op node shapes" `Quick t_core_op_shapes
+  ; Alcotest.test_case "_rule/_macro node shapes" `Quick t_rule_shape
+  ; Alcotest.test_case "bootstrap assignment is gone (ADR 0076)" `Quick
+      t_bootstrap_assignment_is_gone
+  ]

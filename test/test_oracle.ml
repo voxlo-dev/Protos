@@ -1,0 +1,115 @@
+(* Suite "oracle". *)
+
+open Protos
+open Types
+open Helpers
+
+(* A bare-key operand is read before any sibling slot is written (T-034): swapping two slot keys
+   into each other must not see either write. *)
+
+let t_bind_reads_before_writes () =
+  run_src
+    (String.concat "
+"
+       [ "A = 1"; "B = 2"
+       ; "_rule 60 _pattern _bind A _word <+> _bind B _end _macro"
+       ; "    _print A"; "    _print B"
+       ; "_end"
+       ; "B <+> A" ]);
+  Alcotest.(check (list int)) "B <+> A prints 2,1" [ 2; 1 ] (printed_ints ())
+
+(* `_print` reaches [Eval.emit] as it happens, so output before a failure is already out (T-033). *)
+
+let t_print_streams_before_error () =
+  let seen = ref [] in
+  let saved = !Eval.emit in
+  Eval.emit := (fun v -> seen := v :: !seen);
+  Fun.protect ~finally:(fun () -> Eval.emit := saved) (fun () ->
+      match run_src "_print 1\n_print 2\n_add X 1" with
+      | () -> Alcotest.fail "expected a RunError"
+      | exception RunError _ ->
+          let ints = List.rev_map (function Val (Int i) -> i | _ -> -999) !seen in
+          Alcotest.(check (list int)) "1,2 emitted before the error" [ 1; 2 ] ints)
+
+(* --- oracle: dict / trace / parse dumps (§8) ------------------------------- *)
+
+let t_dict_sorted_typed () =
+  Eval.reset ();
+  Eval.store "ACC" (Val (Int 4));
+  Eval.store "K" (Key "ACC");
+  Eval.store "NIL" Nil;
+  Alcotest.(check string) "keys sorted, value/key/nil typed"
+    "ACC : value = 4\nK : key = ACC\nNIL : nil"
+    (Oracle.dump_dict ())
+
+let t_dict_float () =
+  Eval.reset ();
+  Eval.store "F" (Val (Flt 1.5));
+  Eval.store "G" (Val (Flt 2.0));
+  Alcotest.(check string) "float keeps a decimal marker (2.0 not 2)"
+    "F : value = 1.5\nG : value = 2.0"
+    (Oracle.dump_dict ())
+
+let t_dict_macro () =
+  Eval.reset ();
+  let g = { Grammar.empty with v = 7 } in
+  Eval.store "ADD_M" (Macro { id = 3; toks = []; cap = g; parse = None });
+  Alcotest.(check string) "macro identity form (§8)"
+    "ADD_M : macro#3 cap=v7"
+    (Oracle.dump_dict ())
+
+let t_dict_list () =
+  Eval.reset ();
+  Eval.store "L" (Types.seq_of_list TNil [ Val (Int 1); Val (Int 2); Val (Int 3) ]);
+  Eval.store "E" (Types.seq_of_list TNil []);
+  (* the element type is part of the dump: an empty sequence still says what it holds *)
+  Alcotest.(check string) "sequence prints elements bare, tagged with its element type"
+    "E : seq(nil) = [  ]\nL : seq(nil) = [ 1 2 3 ]"
+    (Oracle.dump_dict ());
+  (* part-1 "comparability": two structurally-equal sequences produce identical dumps *)
+  Alcotest.(check bool) "structural equality ⇒ identical repr" true
+    (Oracle.value_str (Types.seq_of_list TNil [ Val (Int 1); Nil ])
+     = Oracle.value_str (Types.seq_of_list TNil [ Val (Int 1); Nil ]))
+
+let t_trace_order () =
+  run_src countdown_whilenz;
+  Alcotest.(check string) "trace is print order, one per line" "2\n1\n0" (Oracle.dump_trace ())
+
+let t_node_str () =
+  Alcotest.(check string) "lit/key/rule node dump"
+    "(rule + (lit 3) (key a))"
+    (Oracle.node_str
+       (let s t = { typ = t; dst = "x"; collect = false; mode = Plain } in
+        NRule
+          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false; rv = 0;
+              macro = Nil }
+          , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
+
+(* Floats dump in their shortest exact form: two different floats never print alike. *)
+
+let t_float_dump_is_exact () =
+  List.iter
+    (fun (f, want) -> Alcotest.(check string) want want (Oracle.num_str (Flt f)))
+    [ (1.0000001, "1.0000001"); (1234567.5, "1234567.5"); (0.1, "0.1"); (3.0, "3.0");
+      (1.0 /. 3.0, "0.3333333333333333") ]
+
+(* A pattern dump names each slot's keyword, so a mode or collect change shows in out.dict. *)
+
+let t_pattern_dump_names_slot_keywords () =
+  run_core "_store P _pattern _word a _binddefer X _bindbody Y _word b _collect _bind Z _end";
+  Alcotest.(check string) "keywords and collect are visible"
+    "pattern = [ _word a _binddefer macro@X _bindbody macro@Y _word b _collect _bind nil@Z ]"
+    (Oracle.value_str (memv "P"))
+
+let suite =
+  [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
+  ; Alcotest.test_case "float dump is exact" `Quick t_float_dump_is_exact
+  ; Alcotest.test_case "pattern dump names slot keywords" `Quick t_pattern_dump_names_slot_keywords
+  ; Alcotest.test_case "dict float marker" `Quick t_dict_float
+  ; Alcotest.test_case "dict macro identity" `Quick t_dict_macro
+  ; Alcotest.test_case "dict list (VList)" `Quick t_dict_list
+  ; Alcotest.test_case "trace emission order" `Quick t_trace_order
+  ; Alcotest.test_case "node dump" `Quick t_node_str
+  ; Alcotest.test_case "bind reads before writes" `Quick t_bind_reads_before_writes
+  ; Alcotest.test_case "print streams before error" `Quick t_print_streams_before_error
+  ]

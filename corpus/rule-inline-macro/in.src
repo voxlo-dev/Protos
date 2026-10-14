@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // T-026 (`artefacts/core-expressions/spec_meta-as-expressions.md`, P3 / ADR 0074): a rule's
 // macro operand is read like any other operand, at `Grammar.tightest` — `{ … }` is a nud, so it
 // works directly as the third operand. No named intermediate macro (`FOO_M = { … }`, then

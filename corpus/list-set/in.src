@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // Schreibender Listenzugriff `a [ i ] = v`: ein Setter neben dem Getter `a [ i ]`.
 
 a = [ 1 , 2 , 3 ]

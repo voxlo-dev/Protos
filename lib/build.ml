@@ -29,7 +29,8 @@ let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
    by the scalar and the `_collect` path, where the keyword gives the *element* sort. *)
 let bind_kws =
   [ ("_bind", (TNil, Plain)); ("_bindkey", (TKey, Plain)); ("_bindmacro", (TMacro, Plain));
-    ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body)) ]
+    ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body));
+    ("_bindraw", (TNil, Raw)) ]
 
 let bind_kw_typ w = List.assoc_opt w bind_kws
 
@@ -143,7 +144,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
         (match s.mode with
          | Defer -> raise (BuildError "a led rule's leading slot cannot be _binddefer")
          | Body -> raise (BuildError "a led rule's leading slot cannot be _bindbody")
-         | Plain -> ());
+         | Plain | Raw -> ());
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt-led pattern has nothing to key on *)
     | (PRep _ | POpt _) :: _ ->

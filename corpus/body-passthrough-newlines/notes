@@ -1,0 +1,2 @@
+§9: an explicit `_macro … _end` body passes through `{ }` whether or not it sits on the
+brace's line; both bodies run when executed (prints 7, then 8).

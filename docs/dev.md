@@ -66,13 +66,18 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (239 cases) and the corpus gate (71 cases).
+- Test: `dune test` — runs both the Alcotest unit suite (234 cases) and the corpus gate (78 cases). The unit
+  suite is one executable: `test/test_protos.ml` only calls `Alcotest.run`; each suite lives in
+  `test/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`, `quote`,
+  `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/helpers.ml`.
   With nothing rebuilt, dune replays nothing and prints nothing — a cached red test stays
   invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
   (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
-  ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. Paths resolve against
-  cwd, so run examples from the repo root: `dune exec bin/main.exe -- examples/helloworld.prs`.
+  ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. A relative path resolves
+  against the running file's directory (ADR 0099), so an example runs from any cwd; the REPL resolves
+  against the cwd, a corpus case against its own directory. A file a test or corpus
+  case reaches this way must be a `deps` of its dune stanza.
 
 ### REPL
 
@@ -110,7 +115,7 @@ Exit with Ctrl-D/Ctrl-Z.
     prelude's own scratch keys, so any edit to `examples/proscript.prs` drifts ~35 goldens on macro
     ids and residue keys with no behaviour change at all. `out.trace` is the gate; `out.dict` is
     mostly weather.
-- **Writing a core-only case** (no `+proscript`) means writing *core*, and core is not the
+- **Writing a core-only case** (one that loads no ProScript) means writing *core*, and core is not the
   surface language — but since ADR 0071 the difference is the missing *grammar*, not a second
   parser. A core op is a nud, so it nests freely (`_store N _add N 1` is fine) and stands
   wherever an expression may. What a core-only case still cannot use is anything a `_rule`
@@ -130,8 +135,9 @@ Exit with Ctrl-D/Ctrl-Z.
   need `;`.
 - A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
   `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
-  flags) and a `+proscript` marker to opt into the bootstrap (the runner reads
-  `examples/proscript.prs` — a wired path, T-013). Comparison is CRLF-agnostic (Windows
+  flags). The runner knows no prelude (ADR 0100): a case that speaks ProScript starts with
+  `_read PRS _word ../../examples/proscript.prs` · `_exec PRS` · `_del PRS` — the path resolves
+  against the case (ADR 0099), the `_del` keeps the source out of `out.dict`. Comparison is CRLF-agnostic (Windows
   checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-
   test surface only, not part of the corpus gate.
 - `corpus/word-selfload/out.dict` embeds `examples/proscript.prs` **verbatim** (the case `_read`s

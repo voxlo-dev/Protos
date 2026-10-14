@@ -198,14 +198,12 @@ and nud st =
        | Some (TNum _) -> let raw = st.toks.(st.pos).raw in advance st; NLit (seq_of_string raw)
        | Some TNL | None -> raise (ParseError "_word expects one token"))
   (* A `_bind*` element is a literal: sort from the keyword (ADR 0065), name from the very next
-     token — never an expression, which would let an installed nud rule shadow a slot name. *)
+     token — never an expression, which would let an installed nud rule shadow a slot name. The
+     one exception is `_get`, built in ahead of the grammar: `_bind _get X` names the slot at eval
+     time by the key X holds. *)
   | Some (TWord w) when Build.bind_kw_typ w <> None ->
       advance st;
-      let typ, mode = Option.get (Build.bind_kw_typ w) in
-      (match peek st with
-       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:false (typ, mode) name))
-       | Some (TNum _) | Some TNL | None ->
-           raise (ParseError (Printf.sprintf "%s expects one name" w)))
+      slot_literal st ~collect:false (Option.get (Build.bind_kw_typ w)) w
   (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
      `_collect` adds one more [TSeq] around the element sort. Still a literal — the whole slot is
      known once the keyword chain and the name are read. *)
@@ -220,10 +218,7 @@ and nud st =
         | Some (TNum _) | Some TNL | None ->
             raise (ParseError "_collect must be followed by a _bind* keyword")
       in
-      let sort = read_collect () in
-      (match peek st with
-       | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect:true sort name))
-       | Some (TNum _) | Some TNL | None -> raise (ParseError "_collect expects a name"))
+      slot_literal st ~collect:true (read_collect ()) "_collect"
   (* `_unit`, `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
      no installed rule can shadow how a rule is written. Each operand is one nud atom (ADR 0075). *)
   | Some (TWord "_unit") -> advance st; NCore (Unitmark, [ parse st Grammar.tightest ])
@@ -267,6 +262,15 @@ and capture_build st =
     | Some _ -> advance st
   done;
   NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), st.g, ref None)
+
+(* The name half of a `_bind*`/`_collect` literal: a plain word is the slot name, `_get X` leaves
+   it to eval ([Mkslot]); [kw] only names the keyword in the error. *)
+and slot_literal st ~collect sort kw =
+  match peek st with
+  | Some (TWord "_get") ->
+      NCore (Mkslot, [ NLit (NT (Build.mk_slot ~collect sort "")); parse st Grammar.tightest ])
+  | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect sort name))
+  | Some (TNum _) | Some TNL | None -> raise (ParseError (Printf.sprintf "%s expects one name" kw))
 
 (* `_pattern`/`_opt`/`_rep`/`_quote … _end` (ADR 0077): element operands up to `_end`, each one nud
    atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.
@@ -470,7 +474,7 @@ and step ?anchor st r el rest ~rep ~outer =
       (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
       let node = match slot.mode with
         | Defer -> defer_wrap st start node
-        | Plain | Body -> node
+        | Plain | Body | Raw -> node
       in
       guard slot node;
       [ (match rep with
@@ -670,10 +674,10 @@ and opt_slots pels =
    collect slot gathers its per-iteration nodes into one [BCollect]. Zero iterations bind empty
    sequences. LL(1), no backtracking. *)
 and walk_rep st r sub ~stop =
-  let body_pos =
+  let body_pos, lead =
     match sub with
-    | (PTerm _ | PQuote _) :: _ -> Separated
-    | (PSlot _ | POpt _ | PRep _) :: _ | [] -> Adjacent
+    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, Some t)
+    | (PSlot _ | POpt _ | PRep _) :: _ | [] -> (Adjacent, None)
   in
   let cslots = Array.of_list (opt_slots sub) in
   let bufs = Array.make (Array.length cslots) [] in
@@ -685,6 +689,11 @@ and walk_rep st r sub ~stop =
     match (match body_pos with Separated -> peek_nl st | Adjacent | Outside -> peek st) with
     | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) ->
         go := false
+    (* a terminal-led body gates positively, like [walk_opt]: anything but its lead ends the
+       repetition, so a `_rep` at the pattern's end does not swallow the next line *)
+    | Some (TWord w) when (match lead with Some t -> not (String.equal w t) | None -> false) ->
+        go := false
+    | Some (TNum _) when lead <> None -> go := false
     | None -> go := false
     | Some TNL -> go := false
     | Some (TWord _) | Some (TNum _) ->

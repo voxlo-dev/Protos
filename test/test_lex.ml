@@ -1,0 +1,220 @@
+(* Suite "lex". *)
+
+open Protos
+open Types
+open Helpers
+
+let toks_str (a : tok array) = Array.to_list a |> List.map tok_str
+
+let units_of s = units_with Grammar.empty s
+
+(* --- lex: tokenizer -------------------------------------------------------- *)
+
+let t_numbers () =
+  Alcotest.(check (list string)) "int/float/hex/word"
+    [ "42"; "3.14"; "255"; "foo" ]
+    (toks_str (Lex.tokenize "42 3.14 0xFF foo"))
+
+let t_newline_tokens () =
+  Alcotest.(check (list string)) "newline pseudo-token"
+    [ "a"; "\\n"; "b" ]
+    (toks_str (Lex.tokenize "a\nb"))
+
+(* T-008: `//` left the tokenizer. Comment text is now ordinary tokens, and `//` is an ordinary
+   word — a terminal a rule may claim, and therefore subject to the one law this layer still has:
+   a terminal is a whitespace-delimited chunk, so `//x` is one word and not a comment opener. *)
+
+let t_comment_is_not_lexical () =
+  Alcotest.(check (list string)) "the comment text survives tokenization"
+    [ "a"; "//"; "a"; "comment"; "here"; "\\n"; "b" ]
+    (toks_str (Lex.tokenize "a // a comment here\nb"));
+  Alcotest.(check (list string)) "and `//` must be its own chunk to be a terminal"
+    [ "//x" ] (toks_str (Lex.tokenize "//x"))
+
+(* T-012: a digit-initial chunk is a number only if it matches the number FORM; otherwise it is
+   a word. The tokenizer cannot fail any more — which is konzept §1.3's own claim that whitespace
+   chunking is the only hard layer. *)
+
+let t_number_form () =
+  Alcotest.(check (list string)) "the forms that are numbers"
+    [ "42"; "1.5"; "9e+10"; "255" ] (toks_str (Lex.tokenize "42 1.5 9e10 0xFF"));
+  Alcotest.(check (list string)) "and the digit-initial chunks that are words"
+    [ "3.4.5"; "0044)"; "1O"; "1,5"; "0x"; "1e" ]
+    (toks_str (Lex.tokenize "3.4.5 0044) 1O 1,5 0x 1e"))
+
+(* --- lex: source spans (ADR 0043) ------------------------------------------ *)
+
+(* one "sep|raw" string per token, so a whole stream's spans read in a single assertion *)
+
+let spans s = Array.to_list (Lex.tokenize s) |> List.map (fun t -> t.sep ^ "|" ^ t.raw)
+
+let reconstruct s = Array.to_list (Lex.tokenize s) |> List.map (fun t -> t.sep ^ t.raw)
+                    |> String.concat ""
+
+let t_span_simple () =
+  Alcotest.(check (list string)) "sep = the whitespace run before the token, raw = its text"
+    [ "|a"; "   |b"; " |\n"; "|c" ] (spans "a   b \nc");
+  Alcotest.(check string) "Σ (sep ^ raw) is the source again" "a   b \nc" (reconstruct "a   b \nc")
+
+let t_span_number_raw () =
+  Alcotest.(check (list string)) "raw keeps the literal's text"
+    [ "1.50"; "1.5" ] (Array.to_list (Lex.tokenize "1.50 1.5") |> List.map (fun t -> t.raw));
+  Alcotest.(check (list string)) "…while both classify to the same Flt"
+    [ "1.5"; "1.5" ] (toks_str (Lex.tokenize "1.50 1.5"))
+
+(* The [sep] invariant [Parse.quote_literal] rests on: a token's separator is whitespace and
+   nothing else. It used to need defending against the `//` branch; since T-008 nothing is
+   skipped at all, so it holds by construction — and the comment words carry their own spans. *)
+
+let t_span_is_whitespace_only () =
+  Alcotest.(check (list string)) "every sep is whitespace, comment text included"
+    [ "|a"; " |//"; " |c"; "|\n"; "  |b" ] (spans "a // c\n  b")
+
+let t_span_leading_ws () =
+  let t = (Lex.tokenize "\t  a").(0) in
+  Alcotest.(check string) "the first token carries the source's leading whitespace" "\t  " t.sep
+
+(* ADR 0054: a token knows the name of the stream it was lexed from. *)
+
+let t_tokenize_src () =
+  let t = (Lex.tokenize ~src:"x.prs" "a").(0) in
+  Alcotest.(check string) "tokenize ~src stamps every token" "x.prs" t.src;
+  let t' = (Lex.tokenize "a").(0) in
+  Alcotest.(check string) "no ~src ⇒ synthetic/no source" "" t'.src
+
+let t_tw_src () =
+  Alcotest.(check string) "a synthesised token carries no source" "" (tw "_end").src
+
+(* --- lex: segmentation ----------------------------------------------------- *)
+
+let t_core_arity () =
+  Alcotest.(check int) "one unit" 1 (List.length (units_of "_store VAR NIL_KEY"))
+
+let t_get_is_one_arg () =
+  Alcotest.(check int) "_get X counts as one arg, so still one unit" 1
+    (List.length (units_of "_store _get VAR VAL"))
+
+(* A `_macro` block operand keeps the whole unit together across lines: [capture_build] balances
+   `_end` over the raw slice, newlines and all — the one construct whose extent is still found
+   lexically, which is exactly what lets its grammar grow (ADR 0080). *)
+
+let t_macro_block_arg () =
+  Alcotest.(check int) "spans the whole multi-line _macro block" 1
+    (List.length (units_of "_store ASSIGN_M _macro
+_store _get VAR VAL
+VAL
+_end"))
+
+(* The EOL default's closing half (ADR 0079): a parse that is COMPLETE at end of line ends
+   there. Two core ops on two lines are two units — no lexical cut involved. *)
+
+let t_complete_parse_ends_at_eol () =
+  Alcotest.(check int) "two lines, two units" 2
+    (List.length (units_of "_add ACC OP\n_sub ACC OP"));
+  Alcotest.(check int) "blank lines are separators, not empty units" 2
+    (List.length (units_of "\n\n_add ACC OP\n\n\n_sub ACC OP\n\n"))
+
+(* And the opening half: a parse that is still OPEN runs on. A core op short of an operand takes
+   it from the next line, exactly as it would from the next token. *)
+
+let t_open_parse_crosses_eol () =
+  Alcotest.(check int) "an unfinished operand list continues on the next line" 1
+    (List.length (units_of "_store VAR\nVAL"));
+  Alcotest.(check int) "and across several" 1 (List.length (units_of "_setnth\nS\nI\nV"))
+
+let t_multiline_macro_keeps_tnl () =
+  Alcotest.(check int) "one unit spanning lines" 1
+    (List.length (units_of "_store M _macro\n_add ACC OP\n_end"))
+
+let t_expr_rule_one_unit () =
+  Alcotest.(check int) "_rule line is one unit" 1
+    (List.length (units_of "_rule 90 _pattern _word ( _bind ACC _word ) _end IDENT_M"))
+
+(* B4 (ADR 0071): a unit boundary knows nothing about arities. Two core ops on ONE line are one
+   attempted unit — and a ParseError, because the second one is a trailing token. Silently
+   splitting there is exactly what the unit-level rule refuses to do. *)
+
+let t_two_core_ops_one_line () =
+  expect_parse (fun () -> units_of "_add ACC OP _sub ACC OP")
+
+(* _whilenot0/_whileneg are arity-2 like the branches they replaced (decisions 0024-0027); their
+   second operand is usually an inline `_macro … _end`, which the parse must carry whole. *)
+
+let t_loop_core_arity () =
+  Alcotest.(check int) "spans the whole inline macro block" 1
+    (List.length (units_of "_whilenot0 K _macro _sub K 1 _end"))
+
+let t_loop_key_operand () =
+  Alcotest.(check int) "key-operand form (no inline block)" 1
+    (List.length (units_of "_whileneg K M"))
+
+(* ADR 0055: `_whilenot0` is the first core name carrying a digit. Classification reads the FIRST
+   character of a chunk (konzept §1.3) and that is `_`, so the digit never reaches the number
+   path — this test is the standing answer to "does that lex?". *)
+
+let t_digit_in_a_core_name () =
+  Alcotest.(check (list string)) "a digit inside a core name is part of the word"
+    [ "_whilenot0"; "K"; "M" ] (toks_str (Lex.tokenize "_whilenot0 K M"))
+
+(* The old names are gone, not aliased: nothing answers to them any more. *)
+
+let t_old_names_are_not_core_ops () =
+  List.iter
+    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_op w = None))
+    [ "_delete"; "_whilenz"; "_whilelz"; "_nt"; "_t" ]
+
+(* One table, two directions: every core keyword names the opcode the dumps print it as. *)
+
+let t_core_ops_round_trip () =
+  List.iter
+    (fun (w, op, _) -> Alcotest.(check string) (w ^ " round-trips") w (Oracle.opcode_str op))
+    Parse.core_ops
+
+(* A stray `_end` is reported at itself. The balance-counting segmenter used to do this; with
+   segmentation gone the diagnostic moved to [nud], where the token is still in hand. Without it
+   the `_end` would parse as a bare key and the error would surface somewhere later. *)
+
+let t_stray_end_is_located () =
+  match units_of "_store M _macro\n  _store A 1\n_end\n_end\n_store B 2\n" with
+  | exception ParseError m ->
+      Alcotest.(check bool) ("names the stray _end and its line: " ^ m) true
+        (contains_sub m "_end" && contains_sub m "line 4")
+  | _ -> Alcotest.fail "a stray _end should be a ParseError"
+
+(* OCaml reads hex as unsigned; a literal above [max_int] is overflow, so a word, not a negative int. *)
+
+let t_hex_overflow_is_a_word () =
+  Alcotest.(check (list string)) "max_int is a number, one past it is a word"
+    [ string_of_int max_int; "0x4000000000000000" ]
+    (toks_str (Lex.tokenize "0x3FFFFFFFFFFFFFFF 0x4000000000000000"));
+  match (Lex.tokenize "0x7FFFFFFFFFFFFFFF").(0).k with
+  | TWord _ -> ()
+  | TNum _ | TNL -> Alcotest.fail "a wrapping hex literal must not become a number"
+
+let suite =
+  [ Alcotest.test_case "numbers" `Quick t_numbers
+  ; Alcotest.test_case "hex overflow falls back to a word" `Quick t_hex_overflow_is_a_word
+  ; Alcotest.test_case "a stray _end is reported at itself" `Quick t_stray_end_is_located
+  ; Alcotest.test_case "a core name may contain a digit" `Quick t_digit_in_a_core_name
+  ; Alcotest.test_case "the old core names are gone" `Quick t_old_names_are_not_core_ops
+  ; Alcotest.test_case "newline token" `Quick t_newline_tokens
+  ; Alcotest.test_case "a comment is not lexical any more" `Quick t_comment_is_not_lexical
+  ; Alcotest.test_case "the number form decides, and cannot fail" `Quick t_number_form
+  ; Alcotest.test_case "span: sep and raw per token" `Quick t_span_simple
+  ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
+  ; Alcotest.test_case "span: sep is whitespace only" `Quick t_span_is_whitespace_only
+  ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
+  ; Alcotest.test_case "tokenize ~src stamps every token" `Quick t_tokenize_src
+  ; Alcotest.test_case "tw synthesises with no source" `Quick t_tw_src
+  ; Alcotest.test_case "core arity" `Quick t_core_arity
+  ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
+  ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg
+  ; Alcotest.test_case "a completed parse ends at EOL" `Quick t_complete_parse_ends_at_eol
+  ; Alcotest.test_case "an open parse crosses EOL" `Quick t_open_parse_crosses_eol
+  ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
+  ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
+  ; Alcotest.test_case "two core ops on one line are one unit" `Quick t_two_core_ops_one_line
+  ; Alcotest.test_case "_whilenot0/_whileneg core arity (inline macro block)" `Quick t_loop_core_arity
+  ; Alcotest.test_case "core keyword table round-trips through opcode_str" `Quick t_core_ops_round_trip
+  ; Alcotest.test_case "_whilenot0/_whileneg core arity (key operand)" `Quick t_loop_key_operand
+  ]

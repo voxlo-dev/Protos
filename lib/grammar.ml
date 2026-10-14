@@ -157,7 +157,7 @@ let conflicts (a : rule) (b : rule) : bool =
   let check_slot (s : slot) group =
     match s.mode with
     | Body -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
-    | Plain | Defer ->
+    | Plain | Defer | Raw ->
         let next_is_term, _ =
           try shared_anchor ~end_is_term:false ~outer:None (tails group)
           with BuildError _ -> (false, None)

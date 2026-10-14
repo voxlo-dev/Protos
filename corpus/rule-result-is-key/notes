@@ -1,0 +1,2 @@
+§9 (ADR 0070): a rule expression may yield a key, so it can stand on the left of `=` — a
+computed lvalue is a capability of the language. `NIL` ends up 7.

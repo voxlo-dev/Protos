@@ -1,2 +1,5 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 _store R ( 1 < 2 and 3 < 0 )
 _print R

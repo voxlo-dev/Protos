@@ -1,0 +1,33 @@
+_read EB _word ../../examples/ebnf.prs
+_exec EB
+
+_store PSUM ebnf ACC " plus " OP end
+_store PLOOP ebnf " loop " defer EVAL_M " do " macro WBODY_M end
+_store PLIST ebnf " <[ " [ collect LIST { " , " collect LIST } ] " ]> " end
+_store PBEEP ebnf " beep " { " ! " } end
+_store PNEST ebnf " g " ( " a " ( " b " X ) ) [ " c " ] end
+
+_rule 60 PSUM _macro _store SUM _add ACC OP _end
+3 plus 4
+_print SUM
+
+_rule 90 PLIST _macro LIST _end
+_store L0 <[ ]>
+_store L3 <[ 1 , 2 , 3 ]>
+_print _len L0
+_print _len L3
+
+_rule 90 PBEEP _macro _store BEEP 1 _end
+beep ! ! !
+_print BEEP
+
+_store PQUOTE ebnf quote " <s " S " s> " end
+_rule 95 PQUOTE _macro _store QS S _end
+<s hallo welt s>
+_print QS
+
+_store PDQ ebnf quote ' " ' DQ ' " ' end
+_store PCMT ebnf quote " ## " C eol end
+_rule 95 _unit PCMT _macro _end
+_store AFTER 1 ## ein Kommentar bis zum Zeilenende
+_print AFTER

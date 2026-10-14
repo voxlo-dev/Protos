@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // P1b (spec_follow-gate.md): a slot-led trailing `_opt`'s own FOLLOW is `None` (its pattern
 // tail is empty) whenever the rule sits inside another rule's slot — BLOCK_M's `{ … }` and
 // IDENT_M's `( … )` both have a real terminal after that slot, but SEQ_M's own pattern cannot

@@ -87,6 +87,9 @@ type opcode =
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pelem] and runs the shape checks. *)
   | Pattern | Opt | Rep | Quote
+  (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
+     node yielding its name as a key. *)
+  | Mkslot
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -117,8 +120,9 @@ and macro = {
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)
    units up to the terminal behind the slot, wrapped the same way. [Defer] and [Body] always have
-   typ = TMacro. See docs/architecture.md, "Parser". *)
-and bindmode = Plain | Defer | Body
+   typ = TMacro. [Raw] (`_bindraw`) reads like [Plain] but binds without the deref, so a bare word
+   arrives as its [Key]. See docs/architecture.md, "Parser". *)
+and bindmode = Plain | Defer | Body | Raw
 
 (* [collect]: a `_collect` slot, which binds a sequence *)
 and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }

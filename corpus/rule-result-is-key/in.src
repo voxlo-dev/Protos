@@ -1,0 +1,5 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+_store K _macro NIL_KEY _end
+run K = 7

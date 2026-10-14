@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // Ergebnis eines Makros in eine Variable heben (Bugfix: vorher unmoeglich).
 inc = _macro i ++ _end        // post-inc: gibt altes i zurueck, i += 1
 i = 0

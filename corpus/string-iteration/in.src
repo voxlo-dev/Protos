@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // Der Payoff von ADR 0039: ein String IST die char-Auspraegung einer Sequenz, also
 // laeuft DIESELBE `for`-Regel darueber — ohne eine einzige Zeile String-Sonderweg.
 

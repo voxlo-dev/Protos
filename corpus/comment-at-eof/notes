@@ -1,0 +1,2 @@
+§9 (ADR 0088): end of input counts as a line end, so a `//` comment needs no trailing
+newline — the REPL never sends one. in.src deliberately ends without a newline.

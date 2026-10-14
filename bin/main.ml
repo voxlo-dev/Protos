@@ -43,20 +43,14 @@ let parse_flags ~init args =
 (* --- a single run ---------------------------------------------------------- *)
 
 (* [`Ok (dict, trace, parse)] or [`Err (class, message)]; parse is "" unless --parse-dump.
-   [proscript] (corpus runner only) runs first as its own token stream, so reported lines stay
-   lines of the case (ADR 0048); dict and grammar persist into the case. A program loads
-   ProScript itself (`_read` + `_exec`). *)
-let proscript_name = "<proscript>"
-
-let run_source ?(proscript = "") ~name flags src =
+   [dir] is the directory the source's relative paths resolve against (ADR 0099). *)
+let run_source ?dir ~name flags src =
   Eval.reset ();
   Frame.max_depth := flags.max_depth;
   Eval.log_parses := flags.parse_dump;
   try
     Eval.preload_defaults ();
-    if proscript <> "" then
-      Eval.run_toplevel ~src:proscript_name (Lex.tokenize ~src:proscript_name proscript);
-    Eval.run_toplevel ~src:name (Lex.tokenize ~src:name src);
+    Eval.run_toplevel ?dir ~src:name (Lex.tokenize ~src:name src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
   with
@@ -77,7 +71,7 @@ let run_file flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
   (* a plain run shows only what the program printed, as it prints it; the dumps need the log *)
   if not (flags.trace || flags.parse_dump) then Eval.emit := stream_print;
-  match run_source ~name:path flags (read_file path) with
+  match run_source ~dir:(Filename.dirname path) ~name:path flags (read_file path) with
   | `Ok (d, t, p) ->
       if flags.trace then (section "out.dict" d; section "out.trace" t);
       if flags.parse_dump then section "out.parse" p
@@ -88,10 +82,9 @@ let run_file flags path =
 let error_class s = match String.split_on_char ':' (String.trim s) with c :: _ -> String.trim c | [] -> ""
 
 (* Run one case dir; return (pass?, one-line report). In --bless mode, (re)write expected files.
-   [proscript] runs first iff the case carries a [+proscript] marker. The run itself happens
-   [chdir]ed into [dir], so a case's fixture files resolve against it (ADR 0051); everything else
+   The run itself happens [chdir]ed into [dir], so a case's fixture files resolve against it (ADR 0051); everything else
    stays relative to the original cwd. *)
-let run_case ~bless ~global ~proscript dir =
+let run_case ~bless ~global dir =
   let path f = Filename.concat dir f in
   let case_args =
     if Sys.file_exists (path "args")
@@ -102,14 +95,13 @@ let run_case ~bless ~global ~proscript dir =
   let name = Filename.basename dir in
   let want_parse = flags.parse_dump || Sys.file_exists (path "out.parse") in
   let flags = { flags with parse_dump = want_parse } in
-  let proscript = if Sys.file_exists (path "+proscript") then proscript else "" in
   let src = read_file (path "in.src") in
   let abs_dir = if Filename.is_relative dir then Filename.concat (Sys.getcwd ()) dir else dir in
   let outcome =
     let cwd = Sys.getcwd () in
     Sys.chdir abs_dir;
     Fun.protect ~finally:(fun () -> Sys.chdir cwd) (fun () ->
-        run_source ~proscript ~name:(path "in.src") flags src)
+        run_source ~name:(path "in.src") flags src)
   in
   let result =
     match outcome with
@@ -146,19 +138,15 @@ let run_case ~bless ~global ~proscript dir =
   |> Array.iter (fun f -> if Filename.check_suffix f ".tmp" then Sys.remove (Filename.concat dir f));
   result
 
-(* TEMPORARY (T-013): the runner is test infrastructure, so it knows where ProScript lives
-   instead of taking a switch — until the corpus rework moves it. *)
-let proscript_path = "examples/proscript.prs"
 
 let run_corpus ~bless ~global root =
-  let proscript = read_file proscript_path in
   let cases =
     Sys.readdir root |> Array.to_list |> List.sort String.compare
     |> List.map (Filename.concat root)
     |> List.filter (fun d -> Sys.is_directory d && Sys.file_exists (Filename.concat d "in.src"))
   in
   if cases = [] then (Printf.eprintf "no corpus cases (dirs with in.src) under %s\n" root; exit 1);
-  let results = List.map (run_case ~bless ~global ~proscript) cases in
+  let results = List.map (run_case ~bless ~global) cases in
   List.iter (fun (_, msg) -> print_endline msg) results;
   let failed = List.filter (fun (ok, _) -> not ok) results in
   Printf.printf "\n%d/%d passed\n" (List.length results - List.length failed) (List.length results);

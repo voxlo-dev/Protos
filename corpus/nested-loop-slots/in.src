@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // Zwei Dinge, die `examples/bubblesort.prs` gebraucht hat und die vorher fehlten:
 // ein `if` im Rumpf eines `while`, und die Vorrangstufen des Listenzugriffs.
 

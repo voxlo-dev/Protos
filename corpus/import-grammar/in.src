@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // ADR 0053 acceptance: _exec on a string drives it live, unit-by-unit, like a nested top-level.
 // lib.prs installs the `#` rule and uses it on itself (LIBSUM); the rule then keeps applying to
 // THIS stream's later units too (R) — the rule outlives the _exec that installed it.

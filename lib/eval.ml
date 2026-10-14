@@ -17,6 +17,16 @@ let printed : value list ref = ref []
    instead (bin/main.ml), so output appears as it happens and survives a later error. *)
 let emit : (value -> unit) ref = ref (fun v -> printed := v :: !printed)
 
+(* The directory of the file whose stream is being driven (ADR 0099): a relative `_read`/`_write`
+   path resolves against it, so a library loads its neighbours wherever it is run from. [None]
+   (REPL, a string with no file behind it) leaves the path to the process cwd. *)
+let base_dir : string option ref = ref None
+
+let resolve_path p =
+  match !base_dir with
+  | Some d when Filename.is_relative p -> Filename.concat d p
+  | Some _ | None -> p
+
 (* out.parse log (§8): each top-level parse event (idx, gv-at-parse, result), newest-first.
    Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
    The gv column is the regression net for "unit i parses under the grammar unit i-1 installed". *)
@@ -73,6 +83,9 @@ let coerce ttag value =
       match ttag, v with
       | TChar, Val (Int i) when Uchar.is_valid i -> Val (Chr i)
       | _ -> if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
+
+(* A slot's bind coercion; a [Raw] slot (`_bindraw`) skips it, so a bare word binds as its key. *)
+let coerce_slot (s : slot) value = match s.mode with Raw -> value | Plain | Defer | Body -> coerce s.typ value
 
 (* Read/Write path & content operands are strings, checked via the same bind guard as any
    other slot type (§6.2) instead of a second, parallel type check. *)
@@ -153,7 +166,7 @@ let arith_name = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote -> "arithmetic"
+  | Pattern | Opt | Rep | Quote | Mkslot -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -175,7 +188,7 @@ let apply_arith op x y =
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote ->
+  | Pattern | Opt | Rep | Quote | Mkslot ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -247,7 +260,7 @@ let rec eval_node = function
       let scalars =
         List.filter_map
           (function
-            | `Val (s, v) -> Some (s.dst, coerce s.typ v)
+            | `Val (s, v) -> Some (s.dst, coerce_slot s v)
             | `Nil s -> Some (s.dst, Nil)
             | `Collect (s, vs) ->
                 let typ, acc =
@@ -257,7 +270,7 @@ let rec eval_node = function
                       collect_order := s.dst :: !collect_order;
                       (s.typ, [])
                 in
-                Hashtbl.replace collect_tbl s.dst (typ, acc @ List.map (coerce typ) vs);
+                Hashtbl.replace collect_tbl s.dst (typ, acc @ List.map (coerce_slot { s with typ }) vs);
                 None)
           resolved
       in
@@ -313,7 +326,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark), _ ->
+    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark | Mkslot), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -398,17 +411,20 @@ and write_file path s =
   with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
 
 (* One pattern element's VALUE decides its [pelem] (ADR 0077): a string is a terminal, an [NT] a
-   slot, and a [Pat] splices its elements in, so a named fragment composes. Anything else is a
-   value mismatch (RunError), not a pattern shape defect (BuildError). *)
+   slot, a [Key] the plain slot it names, a [Pat] splices its elements in so a named fragment
+   composes, and any other sequence splices each of its elements. Anything else is a value
+   mismatch (RunError), not a pattern shape defect (BuildError). *)
 and pelem_of_value = function
   | VSeq (TChar, s) -> [ PTerm (string_of_seq s) ]
+  | VSeq (_, s) -> List.concat_map (fun (_, v) -> pelem_of_value v) (IntMap.bindings s.elems)
   | NT slot -> [ PSlot slot ]
+  | Key k -> [ PSlot (Build.mk_slot ~collect:false (TNil, Plain) k) ]
   (* a spliced mark would mean nothing; refused rather than dropped (ADR 0082) *)
   | Pat { unitlevel = true; _ } ->
       raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
   | Pat { pels; unitlevel = false } -> pels
-  | Nil | Val _ | Key _ | Macro _ | RuleV _ | VSeq _ ->
-      raise (RunError "a pattern element must be a string, a bind, or a pattern")
+  | Nil | Val _ | Macro _ | RuleV _ ->
+      raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
 
 (* Element nodes to one flat [pelem list], STRICTLY left to right — an element may activate a
    rule macro with side effects, and [List.map]'s order is unspecified (docs/dev.md, OCaml
@@ -452,11 +468,10 @@ and eval_pattern op args =
                 raise (BuildError "_opt inside _rep may only contain terminals (no slots)")
           | PTerm _ | PSlot _ -> ())
         pels;
-      (* ≥1 collect slot ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress. Reaching
-         this line already means every direct [PSlot] is collect (the loop above rejected the
-         other case), so "any slot at all" and "any collect slot" coincide here. *)
-      if not (List.exists (function PSlot _ -> true | _ -> false) pels) then
-        raise (BuildError "_rep body must contain at least one _collect slot");
+      (* a slot or a terminal ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress; a
+         terminal-only body binds nothing *)
+      if not (List.exists (function PSlot _ | PTerm _ -> true | _ -> false) pels) then
+        raise (BuildError "_rep body must contain a _collect slot or a terminal");
       Pat { pels = [ PRep pels ]; unitlevel = false }
   | Quote -> (
       match args with
@@ -475,7 +490,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Unitmark ->
+  | Cast _ | Rule | Ruleright | Unrule | Unitmark | Mkslot ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
@@ -514,6 +529,15 @@ and eval_core op args =
   (* `_unit <pattern>` (ADR 0082): mark, nothing more. The operand is an ordinary value
      position, so `_unit MYPAT` marks a stored pattern just as `_unit _pattern … _end` marks a
      literal one. *)
+  (* `_bind* _get X`: the template carries sort, mode and collect, the operand the name *)
+  | Mkslot -> (
+      match args with
+      | [ NLit (NT tpl); k ] -> (
+          match eval_node k with
+          | Key name -> NT { tpl with dst = name }
+          | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+              raise (RunError "a slot name must be a key"))
+      | _ -> raise (RunError "_bind* _get expects a key"))
   | Unitmark -> (
       match args with
       | [ a ] -> (
@@ -541,7 +565,7 @@ and eval_core op args =
   | Read -> (
       match args with
       | [ t; p ] ->
-          let path = as_text (value_of p) in
+          let path = resolve_path (as_text (value_of p)) in
           let v = seq_of_string (read_file path) in
           let k = target_of t in
           store k v;
@@ -554,7 +578,7 @@ and eval_core op args =
       match args with
       | [ v; p ] ->
           let vv = value_of v in
-          let content = as_text vv and path = as_text (value_of p) in
+          let content = as_text vv and path = resolve_path (as_text (value_of p)) in
           write_file path content; vv
       | _ -> raise (RunError "_write needs a value and a path"))
   (* `_get X` yields the KEY held in X — one indirection; the second is [coerce]'s, in value
@@ -615,15 +639,16 @@ and eval_core op args =
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
    nested top level, not a macro body, so its unit i can install a rule its unit i+1 needs. *)
-and exec_text src v = drive_located ~src (Lex.tokenize ~src (as_text v))
+and exec_text ?dir src v = drive_located ?dir ~src (Lex.tokenize ~src (as_text v))
 
 (* Name the nested stream after the file the text was read from when that is known, so an error
-   inside an imported source says WHICH source (ADR 0061). Falls back to the key, which is all
-   `_exec` can see on its own — the text is just a string by then. *)
-and stream_name k =
+   inside an imported source says WHICH source (ADR 0061), and drive it from that file's
+   directory (ADR 0099). Falls back to the key, which is all `_exec` can see on its own — the text
+   is just a string by then. *)
+and exec_named k v =
   match Hashtbl.find_opt Build.origin k with
-  | Some path -> "<" ^ path ^ ">"
-  | None -> "<_exec " ^ k ^ ">"
+  | Some path -> exec_text ~dir:(Filename.dirname path) ("<" ^ path ^ ">") v
+  | None -> exec_text ("<_exec " ^ k ^ ">") v
 
 and exec args =
   match args with
@@ -644,7 +669,7 @@ and exec args =
       | Nil -> Nil
       | VSeq (TChar, _) as v -> (
           match named with
-          | Some k -> exec_text (stream_name k) v
+          | Some k -> exec_named k v
           | None -> exec_text "<_exec>" v)
       | Val _ | Key _ | Pat _ | NT _ | RuleV _ | VSeq _ ->
           raise
@@ -671,7 +696,12 @@ and toplevel_unit idx toks pos =
    Units are pulled one at a time (ADR 0033): unit i is evaluated before unit i+1's extent is
    parsed. Also the one place that decorates errors with the §10 context, at the innermost drive
    — see docs/architecture.md, "Evaluator". *)
-and drive_located ~src (toks : tok array) : value =
+and drive_located ?dir ~src (toks : tok array) : value =
+  let outer_dir = !base_dir in
+  (match dir with Some _ -> base_dir := dir | None -> ());
+  Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
+
+and drive_stream ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
   Frame.push f0;
   let n = Array.length toks in
@@ -724,10 +754,10 @@ and drive_located ~src (toks : tok array) : value =
 
 (* Public entry: unwrap [Located] back to the plain exception, so callers see only the four §10
    classes. *)
-let drive_frame0 ?(src = "") (toks : tok array) : value =
-  try drive_located ~src toks with Located e -> raise e
+let drive_frame0 ?dir ?(src = "") (toks : tok array) : value =
+  try drive_located ?dir ~src toks with Located e -> raise e
 
-let run_toplevel ?(src = "") toks = ignore (drive_frame0 ~src toks)
+let run_toplevel ?dir ?(src = "") toks = ignore (drive_frame0 ?dir ~src toks)
 
 (* --- run setup ------------------------------------------------------------- *)
 

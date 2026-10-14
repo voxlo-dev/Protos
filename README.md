@@ -58,11 +58,12 @@ A program that uses the surface syntax (arithmetic, comparisons, logic, control 
 **ProScript** — the bootstrap program — itself, in two lines; the interpreter has no switch for it:
 
 ```prs
-_read PRS _word examples/proscript.prs
+_read PRS _word proscript.prs
 _exec PRS
 ```
 
-Paths resolve against the working directory, so run examples from the repo root.
+A relative path resolves against the directory of the file that reads it, so this is how a program
+next to `proscript.prs` loads it, from any working directory.
 
 A plain run prints only what the program printed, as it prints it. Add `--trace` for the full dump — the final
 dictionary (`out.dict`) and the `_print` trace (`out.trace`) — or `--parse-dump` for the per-unit

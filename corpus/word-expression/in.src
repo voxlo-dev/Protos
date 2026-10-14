@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // `_word` has a nud, so a terminal reads the same in expression position.
 x = _word moin
 print x

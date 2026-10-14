@@ -1,10 +1,12 @@
-; Corpus acceptance suite (§9): run every case under corpus/ against ProScript and diff
+; Corpus acceptance suite (§9): run every case under corpus/ and diff
 ; each out.dict/out.trace/out.error. Part of `dune test`; regenerate expected files with
 ;   dune exec bin/main.exe -- --corpus corpus --bless
 (rule
  (alias runtest)
  (deps
   (source_tree corpus)
-  examples/proscript.prs)
+  examples/proscript.prs
+  examples/ebnf.prs
+  examples/brainfck.prs)
  (action
   (run %{exe:bin/main.exe} --corpus corpus)))

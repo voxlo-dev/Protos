@@ -1,0 +1,8 @@
+Acceptance for spec_ebnf-patterns.md: `examples/ebnf.prs` loaded core-only (no ProScript). The
+`ebnf … end` scope turns EBNF notation into patterns — bare word = `_bind` slot, quoted text =
+terminal, `( )` group, `[ ]` `_opt`, `{ }` `_rep` (terminal-only too), `defer`/`macro`/`collect`
+slot sorts, `quote OPEN SLOT CLOSE` with `' … '` terminals and `eol` — and the built patterns install
+as rules (SUM = 7, list lengths 0 and 3, BEEP = 1, QS = `hallo welt`, a `_unit` comment rule
+closed by `eol` after a statement, AFTER = 1).
+After each scope the EBNF rules are `_unrule`d again (`examples/ebnf-demo.prs` shows ProScript's
+brackets working after a scope).

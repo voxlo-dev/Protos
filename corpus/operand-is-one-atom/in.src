@@ -1,3 +1,6 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
 // ADR 0075: a juxtaposed operand parses at the `tightest` ceiling — exactly one nud atom,
 // because nothing separates it from the operand that follows and any fold would swallow that
 // one instead of stopping.

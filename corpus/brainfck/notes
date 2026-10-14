@@ -1,0 +1,4 @@
+§9: examples/brainfck.prs run whole, as the program it is. It loads ProScript itself through a
+path relative to its own file (ADR 0099), so this also covers a nested relative load. The only
+end-to-end user of an unseparated `_rep` of nud rules; three BF commands per line, each its own
+unit (ADR 0086). Expected tape output: 4 · 1 3 · 3 5 7.
