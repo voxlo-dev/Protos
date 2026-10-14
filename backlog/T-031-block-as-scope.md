@@ -18,7 +18,9 @@ lose their reason.
 
 - **Block rule:** `{ … }` wraps its body in `_scope`, so every block is a scope. A `local` in it
   dies with the block. An undeclared write goes outward (ADR 0102).
-- **`local` rule:** `local x = v` declares `x` in the innermost scope and yields `v`.
+- **`local` rule:** `local x = v` declares `x` in the innermost scope and yields `v`. Its own body
+  must be a raw `_macro … _end`, not `{ … }`: a block body is a scope of its own, and the
+  declaration would die in it.
 - **ProScript's own rules** keep their scratch keys in `local` (`ITID`/`ITREM`/`ITCUR`, `RES`,
   `IFRES`, `PL*`, …). `for` and `until` may build on `while`. `RUNIF`, `TEMP` and the
   core-ops-only restriction on `PLUS_M` go, or stay with a stated reason.

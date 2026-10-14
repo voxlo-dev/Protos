@@ -28,6 +28,18 @@ Python-style write-local breaks `=`. Full lexical closures cut a rule body off f
 namespace, so `=` could not write a function's local. Without (4), slot code sees a rule's
 internals and a `local` in a loop body lands in `for`'s scope.
 
+**Why `_local K v` is the one declaration.** A declaration cannot be avoided: recursion and
+nesting need *shadowing*, and write-through only finds a key, it never hides one. "A new key is
+created local" fails at the second recursive call, which finds the first call's `N_SAVE` and
+writes through it. `_global` (default local, mark the outer write) puts the mark on the common
+case. With every block a scope (0102), `n = n + 1` in a loop body would make a fresh local each
+round, and `for`'s loop variable would stay inside `for`. A bare `_declare K` is `_local K NIL`.
+The combined form evaluates `v` before it declares, so `_local X _add X 1` reads the outer `X`
+(the rule of ADR 0090), and it mirrors `_store` in arity, `_get` target and result. `_scope`
+stays explicit rather than "every macro activation except a rule body is a scope". That
+alternative saves the keyword but needs a rule-body exception, and it lets a `local` in an
+inline rule body leak into the caller.
+
 **Accepted limit.** A computed key (`_store _get VAR …`) resolves from the activation, so a user
 key spelled like the rule's own slot name hits that slot. This is the case today already;
 places (`T-014`) are the proper fix.
