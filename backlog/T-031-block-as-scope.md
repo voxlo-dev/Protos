@@ -14,9 +14,11 @@ Declaring it a scope would therefore be no delimiter work, but a **semantic** at
 existing rule — block delimiters stay grammar-driven (ADR 0080), so scope and delimiter are
 independent questions.
 
-That is exactly why this is its own decision and not part of `T-030`: a block scope does **not**
-fix the cases described there — nested `while` executes the same block text twice, and both
-activations would see the same block scope. Deciding the surface first fixes the wrong problem.
+A block scope alone does **not** fix the cases `T-030` measures: nested `while` runs the same
+block text twice, and both activations would see the same block scope. `T-030` therefore goes first.
+It also decides, at engine level, whether a `{ … }` that arrives through a slot runs in its own
+namespace or in the call site's. This ticket starts from that answer and decides the *surface*:
+what a program can write to shield a name, or to reach past a local to an outer one.
 
 ## What
 
@@ -28,7 +30,7 @@ Known options:
   Cheap, no new syntax, and enough for the observed failures — but nothing lets a program
   shield a name on purpose.
 - **The block is the boundary.** `{ … }` shields. Requires an answer to what that means for a
-  `{ }` passed as a `_binddefer` slot and run elsewhere, and to what an assignment to an outer
+  `{ }` passed as a `macro`/`defer`/`body` slot and run elsewhere, and to what an assignment to an outer
   name does (write through, or create a new one?).
 - **Explicit declaration.** A `_local`-like construct, or a rule over one. Explicit and
   independent of blocks, but new language surface in a core whose thesis is minimality

@@ -28,11 +28,14 @@ names in the body, result = value of the last unit that has one (ADR 0073/0087, 
 Open, and part of the work:
 
 - Whether parameter binding is a special case of slot binding or a mechanism of its own — a rule
-  already binds its slots "like parameters", only globally.
+  already binds its slots "like parameters", only globally. If `T-030` gives only *rule*
+  activations a namespace, a function may simply be a rule: its call syntax is its pattern, its
+  parameters are its slots.
 - Whether a function is a value like a macro (then passing and returning functions comes free)
   and what that means for `_typeof`.
 - Recursion as the acceptance criterion: a recursive function that terminates **without** shared
-  global state — the test `corpus/recursion` deliberately does not pose today.
+  global state, the test `corpus/recursion` deliberately does not pose today. The measured
+  baseline: a recursive factorial macro with a scratch key returns 16 for 5!.
 
 **Not in scope:** closures and lexical resolution, unless `T-030` decides for them.
 

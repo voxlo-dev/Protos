@@ -75,4 +75,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`ebnf-patterns` — `artefacts/ebnf-patterns/sprint.md`.
+`activation-scope` — `artefacts/activation-scope/sprint.md`.
