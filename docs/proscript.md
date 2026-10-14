@@ -2,8 +2,9 @@
 
 Protos startet als Dictionary und 22 Kern-Instruktionen. Alles, was man *Syntax* nennen würde — Zuweisung,
 Arithmetik, Vergleich, `if`, `while`, `for`, Listen-, String- und Char-Literale, sogar Kommentare — kommt aus
-`examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v5, rund 240 Zeilen). Dieses Dokument geht diese
-Datei der Reihe nach durch und erklärt, warum jede Schicht dort steht, wo sie steht.
+`examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v5, rund 320 Zeilen), das seine Patterns in einer
+EBNF-Notation schreibt, die `examples/ebnf.prs` installiert. Dieses Dokument geht beide Dateien der Reihe nach
+durch und erklärt, warum jede Schicht dort steht, wo sie steht.
 
 Am besten neben der Quelle lesen. Die Abschnittsüberschriften entsprechen den Banner-Kommentaren der Quelle.
 
@@ -27,8 +28,8 @@ Definitionsstelle). Ein Rumpf, der Oberflächensyntax benutzt, muss deshalb *nac
 diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung der Datei:
 
 ```
-_register → Kommentar-Regeln → String → Char → Block-Literal → Statement-Trenner `;` → run → print
-                → Assign → Import
+_register → Kommentar-Regeln → EBNF laden → rule … prec … run → Block-Literal → unit → Statement-Trenner `;`
+                → run → print → Assign → String → Char → Import
                 → _typeof-Id-Aliase → Arithmetik/Bitwise → unäres Minus/~/Klammern → Increment
                 → Bool-Primitive → While → if / if-else → _isneg → not → Vergleiche (danach _isneg weg)
                 → Logik (and/or) → Listen-Literal → Länge → Lesezugriff → Schreibzugriff → for → until
@@ -40,14 +41,21 @@ Jede Schicht darf nur benutzen, was schon über ihr steht. `<=` darf `_isneg` sc
 man einen Block nach oben, hört er auf zu funktionieren — nicht mit einem Syntaxfehler, sondern indem er
 still eine Grammatik einfriert, der die benötigte Regel fehlt.
 
-Seit `T-026`/`T-007` (ADR 0074, ADR 0077) gibt es dabei **keine zwei Baustufen mehr**. Die v4-Prelude baute
-für jede Regel zuerst ein benanntes Zwischenmakro (`ADD_M = _macro … _end`) und referenzierte es dann aus
-`_rule`; ein Pattern-Rumpf ist seit ADR 0074 selbst ein Ausdruck, `_rule` kann ihn also direkt als `{ … }`
-schreiben. Ein eigener Name bleibt nur dort stehen, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
-`if`/`else`, `_isneg`, `not`, `and`/`or`, `for`, `until`. Arithmetik, Vergleiche, `print`, `import`, die
-Listen-Regeln stehen inline. Der Name ist seit `_bindbody` (ADR 0085) das Einzige, was diese Gruppe noch
-braucht — ihre Rümpfe stehen als mehrzeiliges `{ … }` da, nicht mehr als `_macro … _end`; nur die
+Ein Pattern-Rumpf ist ein Ausdruck (ADR 0074), eine Regel schreibt ihn also direkt als `run { … }`. Ein
+eigener Name (`WHILE_M`, `FOR_M`, …) steht nur dort, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
+`if`/`else`, `_isneg`, `and`/`or`, `for`, `until`, `+` auf Sequenzen. Arithmetik, Vergleiche, `not`, `print`,
+`import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind mehrzeilige `{ … }`-Blöcke; nur die
 Blockregel selbst kann das nicht, sie *ist* die Regel, die `{ … }` installiert.
+
+Ab der Zeile `rule … prec … run` sieht jede Regel gleich aus:
+
+```
+rule ebnf <EBNF-Pattern> end
+prec <n> run <Rumpf>
+```
+
+Die Ausschnitte unten zeigen sie meist in einer Zeile; die Quelle bricht vor `prec` um, was geht, weil `prec`
+ein Terminal ist, das über den Zeilenumbruch gesehen wird (konzept.md §1.3a).
 
 ## Präzedenz-Karte
 
@@ -55,8 +63,8 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 
 | prec | Regeln |
 | --- | --- |
-| 100 | `if … then … else`, `while … do`, `for … in … do` |
-| 95 | `/* … */`, `" … "`, `' … '`, `run`, `import` |
+| 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do` |
+| 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `" … "`, `' … '`, `run`, `import` |
 | 92 | `a [ i ]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
 | 90 | `( … )`, `{ … }`, `[ … ]` |
@@ -82,7 +90,8 @@ Ausdrücke ist.
 
 ```
 _store PROSCRIPT_RULES EMPTY_LIST
-_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind REGRULE _end _macro
+_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind REGRULE _end
+_macro
     _store PROSCRIPT_RULES _append PROSCRIPT_RULES REGRULE
     REGRULE
 _end
@@ -90,26 +99,24 @@ _end
 
 Ein `_rule` liefert die installierte Regel als Wert (konzept.md §3.1, ADR 0089). `_register` ist ein
 Präfix, das diesen Wert an `PROSCRIPT_RULES` anhängt und ihn unverändert weiterreicht — `R = _register _rule …`
-hält also dieselbe Regel. Jede ProScript-Regel darunter steht hinter `_register`; die Ausschnitte in diesem
-Dokument lassen es der Lesbarkeit halber weg. `_register` registriert sich selbst als erste: es ist die
-einzige Regel, die in Kern-Schreibweise installiert wird, `_word` inklusive. Unter ProScript ist
-`_register` damit ein reserviertes Wort.
+hält also dieselbe Regel. `_register` registriert sich selbst als erste; danach stehen nur noch die zwei
+Kommentar-Regeln ausdrücklich dahinter. Jede spätere Regel registriert die `rule … prec … run`-Schicht für
+sie (siehe unten). Unter ProScript ist `_register` ein reserviertes Wort.
 
 Die Liste ist das, was `UNLOAD_PROSCRIPT` am Dateiende zurücknimmt.
 
 ## Kommentare kommen zuerst
 
 ```
-_rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
-_rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
+_register _rule 95 _unit _quote _word /* _bind CMT _word */ _end _macro _end
+_register _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
 ```
 
 **Beide** Kommentarformen sind seit `T-008` Regeln; im Interpreter steht keine mehr. `/*`, `*/` und `//`
 sind gewöhnliche Terminals, die diese zwei Zeilen mitbringen. Sie sind gewöhnliche Terminals, die diese Regel
 `_quote` (konzept.md §3.4a) reicht der Regel die rohe Spanne zwischen ihren Delimitern. Das Makro ist das
 leere `_macro _end` — es wirft den Slot weg und reduziert zu nil, was einen Kommentar zu einem Ausdruck
-macht, der zu nichts auswertet. Inline geschrieben, weil noch keine einzige Regel existiert, deren Rumpf
-sich für ein benanntes Zwischenmakro lohnte.
+macht, der zu nichts auswertet.
 
 Der Zeilenkommentar schliesst auf **`EOL`** — dem vorbelegten Schlüssel, der den Zeilenumbruch hält
 (konzept.md §1.3a, ADR 0081). Das Eingabeende zählt als Zeilenende (ADR 0088), ein Kommentar in der
@@ -117,17 +124,16 @@ letzten Zeile braucht also keinen Umbruch dahinter. Und weil ein Terminal ein Wh
 `//` das Leerzeichen dahinter: `//x` ist ein Wort.
 
 **`_unit`** (ADR 0082) markiert beide Regeln als Statement: sie beenden eine Unit und dürfen eine
-beginnen. Das ist der Grund, warum in dieser Datei elf `;` verschwunden sind — ein Kommentar darf jetzt
-direkt hinter einem fertigen Statement stehen. `X = 1 /* … */` ist zwei Units, kein Trailing-Token.
+beginnen. Darum darf ein Kommentar direkt hinter einem fertigen
+Statement stehen, ohne `;`. `X = 1 /* … */` ist zwei Units, kein Trailing-Token.
 
 Das Pattern ist ein **nackter** `_quote` — kein `_pattern … _end`-Wrapper. `_rule <prec>` akzeptiert ein
 `_opt`/`_rep`/`_quote` direkt als sein ganzes Pattern (konzept.md §3.2); ein `_quote` installiert, weil sein
 öffnendes Terminal der Head ist, ein `_opt`/`_rep` allein könnte es nicht (kein Kopf-Terminal, ADR 0094).
 
-Das Terminal ist noch `_word`-geschrieben (`_word /*` … `_word */`), nicht `" … "`: die Regel, die `"…"` zu
-einem gewöhnlichen String-Ausdruck macht, kommt erst in der **nächsten** Zeile. Dieselbe
-Henne-Ei-Einschränkung trifft die String-Regel selbst — sie ist die letzte Stelle im ganzen File, die noch
-`_word` für ein Terminal braucht.
+Die Kommentar-Regeln sind die einzigen ProScript-Regeln in Kern-Schreibweise, mit `_word`-Terminals
+(`_word /*` … `_word */`): sie stehen vor `ebnf.prs`, damit schon die Banner-Kommentare über dem EBNF-Import
+parsen.
 
 Die zwei Formen unterscheiden sich jetzt nur noch in ihrem Schluss-Delimiter, und beide sind **Ausdrücke**:
 erlaubt, wo ein Ausdruck stehen darf, und ihr Text *wird tokenisiert*. Letzteres ist keine Kuriosität mehr,
@@ -144,55 +150,95 @@ Zweitens: ein Kommentar liefert nichts, und ein Rumpf nimmt darum die letzte Uni
 Zweigwert, und `FOR_M`/`UNTIL_M` lieferten aus demselben Grund nil statt ihrer Sequenz. Ein nachgestellter
 Kommentar ist damit überall folgenlos, was er sein soll.
 
-## String-Literal
+## EBNF laden
 
 ```
-_rule 95 _quote _word " _bind STR _word " _end _macro STR _end
+_read EBNF _word ebnf.prs
+_exec EBNF
 ```
 
-`"` ist ein Terminal, das diese Regel mitbringt, genau wie `/*` und `//`. String-Literale müssen so früh installiert
-werden, dass jede spätere Zeile der Datei — und jedes ProScript-Programm — sie nutzen kann. Auch hier ist der
-Rumpf noch das nackte `_macro STR _end`: `{ STR }` gibt es erst ab der nächsten Regel.
+Bevor ProScript seine erste eigene Syntax-Regel schreibt, holt es sich eine Notation für Patterns:
+`examples/ebnf.prs`, ein eigenständiges Programm aus reinen Kern-Befehlen. Es lädt mit und ohne ProScript
+(`examples/ebnf-demo.prs` benutzt es ohne) und gehört nicht zum Interpreter (ADR 0098). Seine eigenen
+Kommentare (`; …`) sind eine Regel, die es am Anfang installiert und am Ende mit `_unrule` wieder zurücknimmt.
 
-**Ab hier ändert sich die Terminal-Schreibweise für den Rest der Datei.** Jede folgende Regel schreibt ihre
-Schlüsselwörter und Zeichen als `" while "`, `" + "`, `" [ "` — gewöhnliche String-*Ausdrücke*, die über
-*diese* Regel geparst werden, nicht mehr als `_word`-Operanden. Möglich macht das ADR 0077 (`T-007`): ein
-Pattern-Rumpf ist eine Folge von Operanden wie jeder andere auch, und ein Operand-*Wert* entscheidet über sein
-Pattern-Element — ein String wird zum Terminal (`PTerm`), eine Regel-Referenz zum Slot. `_word` bleibt nur an
-zwei Stellen nötig: hier und in den Kommentar-Regeln darüber, weil die String-Regel zum Zeitpunkt ihrer
-eigenen Installation noch nicht existiert — und beim `_read PRS _word …`-Bootstrap ganz oben, der mit leerer Grammatik
-läuft.
+### Die Notation
 
-## Char-Literal
+`ebnf <Elemente> end` ist ein Ausdruck, der einen **Pattern-Wert** liefert — dasselbe, was
+`_pattern … _end` liefert, nur in einer Schreibweise, die man lesen kann:
+
+| EBNF | Kern | Bedeutung |
+| --- | --- | --- |
+| `X` (nacktes Wort) | `_bind X` | Wert-Slot |
+| `" x "` oder `' x '` | `x` | Terminal |
+| `eol` | `EOL` | Zeilenende als Terminal |
+| `( … )` | — | Gruppe, spliced in die umgebende Folge |
+| `[ … ]` | `_opt … _end` | optional |
+| `{ … }` | `_rep … _end` | null- oder mehrmals |
+| `key X` | `_bindkey X` | Slot bindet den Bezeichner (lvalue) |
+| `macro X` | `_bindmacro X` | Slot verlangt einen Makro-Wert |
+| `char X` | `_bindchar X` | Slot verlangt einen char |
+| `defer X` | `_binddefer X` | geparst, aber unausgewertet (konzept.md §3.4b) |
+| `body X` | `_bindbody X` | Folge von Units bis zum nächsten Terminal (konzept.md §3.4c) |
+| `collect X` | `_collect _bind X` | sammelt jeden Treffer in eine Liste |
+| `quote O X C` | `_quote O _bind X C _end` | rohe Spanne zwischen den Terminals `O` und `C` |
+
+`' x '` gibt es, damit ein Terminal `"` schreibbar ist: `' " '`. Die Slot-Sorten-Wörter (`key`, `macro`,
+`quote`, …) und `eol` sind innerhalb von `ebnf … end` reserviert.
+
+### Der Scope
+
+`ebnf` ist eine `_quote`-Regel bis zum Wort `end`: sie schneidet den Quelltext roh heraus, ohne ihn zu
+parsen. `EBNF_M` legt dann vierzehn Regeln für die Elemente oben über die laufende Grammatik, parst den Text
+in `<<ebnf … ebnf>>` geklammert mit `_exec` und nimmt alle vierzehn mit `_unrule` wieder zurück. `( )`, `[ ]`,
+`{ }` und `" "` bedeuten EBNF also **nur innerhalb** von `ebnf … end`; als jüngere Regeln überschatten sie dort
+ProScripts gleichnamige Regeln (konzept.md §3), ausserhalb gilt wieder die umgebende Grammatik.
+
+Getragen wird das von drei Kern-Eigenschaften der Pattern-Elemente: eine Liste spliced und ein Key-Wert ist
+ein Slot (ADR 0095), `_bind* _get X` benennt einen Slot erst zur Auswertungszeit (ADR 0096), und `_bindraw`
+liest ein Wort, ohne es zu dereferenzieren. Jede Element-Regel baut so aus den rohen Wörtern genau das
+Kern-Element der Tabelle.
+
+## `rule … prec … run` — Regeln definieren
 
 ```
-_rule 95 _quote _word ' _bind CSTR _word ' _end _macro _char CSTR _end
+_register _rule 100 ebnf " rule " RPAT " prec " RPREC " run " macro RMACRO end
+_macro
+    _register _rule RPREC RPAT RMACRO
+_end
+_register _rule 100 ebnf " rule " RPAT " prec " RPREC " assoc " " right " " run " macro RMACRO end
+_macro
+    _register _ruleright RPREC RPAT RMACRO
+_end
 ```
 
-`' x '` ist ein einzelnes Zeichen: derselbe Quote wie beim String, dessen Inhalt `_char` zum char macht
-(konzept.md §2, ADR 0091). Ein Inhalt, der nicht genau ein Zeichen ist, ist ein RunError. Ein char ist
-kein int — `_typeof ' a '` ist 7 —, rechnet aber mit: `' a ' + 1` ergibt `b`, weil bei gemischter
-Arithmetik der linke Operand die Form bestimmt (konzept.md §1.4).
+Die erste Anwendung von `ebnf`, noch in Kern-Schreibweise installiert. `RPAT` ist ein gewöhnlicher Wert-Slot,
+der den Pattern-Wert eines `ebnf … end` nimmt; `RMACRO` verlangt einen Makro-Wert. Zwei Regeln auf dem Kopf
+`rule` bilden eine Gruppe (ADR 0093), die sich hinter der Präzedenz an `assoc` oder `run` scheidet:
+`assoc right` installiert über `_ruleright`. Beide Rümpfe stecken die neue Regel in `_register` — jede
+ProScript-Regel ab hier landet dadurch in `PROSCRIPT_RULES`, ohne dass sie es selbst schreiben muss.
+
+`run` ist hier ein Terminal der Definition und weiter unten zusätzlich ein Ausdrucks-Präfix
+(`run <Makro>`). Das kollidiert nicht: nach `prec 95` ist der Präzedenz-Slot fertig geparst, und `run` ist
+keine led-Regel, die ihn verlängern könnte — also greift das Terminal.
 
 ## Ausdrucks-Block `{ … }` (Makro-Literal)
 
 ```
-_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end _macro BLOCK_M _end
+rule ebnf " { " body BLOCK_M " } " end prec 90 run _macro BLOCK_M _end
 ```
 
-`{ … }` ist Zucker für `_macro … _end`: der `_bindbody`-Slot liest *Units* bis zu seinem `}` und bindet
-die Slice als Makro (konzept.md §3.4c), und das Makro reduziert zu genau diesem Makro — dieselbe Bewegung, die die Klammer-Regel
-weiter unten für `( … )` macht. Ein Block ist damit speicher- und übergabefähig: `x = { a + 1 }` legt ein
-Makro in `x`, `run x` führt es aus. Auch diese Regel selbst kann `{ … }` noch nicht für ihren eigenen Rumpf
+`{ … }` ist Zucker für `_macro … _end`: der `body`-Slot liest *Units* bis zu seinem `}` und bindet die Slice
+als Makro (konzept.md §3.4c), und das Makro reduziert zu genau diesem Makro — dieselbe Bewegung, die die
+Klammer-Regel weiter unten für `( … )` macht. Ein Block ist damit speicher- und übergabefähig: `x = { a + 1 }`
+legt ein Makro in `x`, `run x` führt es aus. Diese Regel selbst kann `{ … }` noch nicht für ihren eigenen Rumpf
 benutzen — sie *ist* die Regel, die es installiert — und bleibt beim nackten `_macro … _end`.
 
-Er sitzt so früh, weil fast jede Schicht darunter ihn benutzt: von `;` bis `until` ist `{ … }` die
-Standardform für einen einzeiligen Rumpf.
+Er sitzt so früh, weil jede Schicht darunter ihn benutzt: `run { … }` ist die Standardform eines Rumpfs.
 
-**Ein Block ist ein Rumpf, keine Klammer** (ADR 0085). Das ist der ganze Unterschied zwischen
-`_bindbody` und dem `_binddefer`, das hier bis P4 stand: in einem Rumpf hat der Zeilenumbruch nichts über
-sich, er beendet also die Unit — ein Statement pro Zeile, ohne `;`, und die Unit-Level-Policy greift darin
-genau wie auf Top-Level:
+**Ein Block ist ein Rumpf, keine Klammer** (ADR 0085). In einem Rumpf hat der Zeilenumbruch nichts über sich,
+er beendet also die Unit — ein Statement pro Zeile, ohne `;`, und die Unit-Level-Policy greift darin genau wie
+auf Top-Level:
 
 ```
 if C > 3 then {
@@ -204,111 +250,115 @@ if C > 3 then {
 }
 ```
 
-**Was nicht geht:** eine Regel *definieren*, deren Rumpf ein `{ … }` ist, und darin auf eine Grammatik
-bauen, die es zur Definitionszeit noch nicht gibt. Ein `{ … }`-Rumpf wird eifrig geparst, weil sein Ende
-nur durch Parsen zu finden ist — daraus folgt das Gesetz, das dieser Sprint ausspricht: *ein Rumpf, den man
-parsen muss, um sein Ende zu finden, hat eine eingefrorene Grammatik* (ADR 0080). `_macro … _end` ist davon
-ausgenommen, weil es rein lexikalisch gefangen wird. Deshalb steht ein benanntes `_macro … _end` weiterhin
-dort, wo ein Rumpf mehr braucht als einen Ausdruck: bei `while`, `if`/`else`, `_isneg`, `not`, `and`/`or`,
-`for`, `until`.
+**Was nicht geht:** ein `{ … }`-Rumpf auf eine Grammatik bauen, die es zur Definitionszeit noch nicht gibt.
+Ein `{ … }` wird eifrig geparst, weil sein Ende nur durch Parsen zu finden ist — *ein Rumpf, den man parsen
+muss, um sein Ende zu finden, hat eine eingefrorene Grammatik* (ADR 0080). `_macro … _end` ist davon
+ausgenommen, weil es rein lexikalisch gefangen wird.
+
+## Unit-Marke `unit`
+
+```
+rule ebnf " unit " UPAT end prec 95 run { _unit UPAT }
+```
+
+Ein Präfix auf einem Pattern-Wert: `rule unit ebnf … end prec … run …` markiert die neue Regel als Statement
+(ADR 0082) — sie beendet eine Unit und darf eine beginnen, wie die Kommentar-Regeln. ProScript selbst benutzt
+es nicht; es steht für Programme da, die eigene Statement-Regeln schreiben.
 
 ## Statement-Trenner `;`
 
 ```
-_ruleright 0 _pattern _bind STMT " ; " _opt _bind STMTREST _end _end { STMTREST }
+rule ebnf STMT " ; " [ STMTREST ] end prec 0 assoc right run { STMTREST }
 ```
 
 `a ; b ; c` verkettet Ausdrücke innerhalb *einer* Unit; das Ergebnis ist der letzte, wie Cs Komma-Operator.
 Rechtsassoziativ, `a ; b ; c` gruppiert also als `a ; (b ; c)`, und der rechte Slot parst beim `loosest` floor.
-Er ist der erste Nutzer der `{ … }`-Sugar von oben — folgerichtig direkt darunter platziert.
 
-Der rechte Operand steht in einem `_opt` (konzept.md §3.4), FOLLOW-gegatet auf das Unit-Ende: `a ; b ;` parst,
-statt ein ParseError zu sein. Fehlt `STMTREST`, bindet `_opt` `Nil`, und die Unit selbst wertet zu `Nil`
-aus — ein trailing `;` verwirft den Wert von `a ; b`.
+Der rechte Operand ist optional (`[ … ]`, konzept.md §3.4), FOLLOW-gegatet auf das Unit-Ende: `a ; b ;` parst,
+statt ein ParseError zu sein. Fehlt `STMTREST`, bindet er `Nil`, und die Unit selbst wertet zu `Nil` aus — ein
+trailing `;` verwirft den Wert von `a ; b`.
 
 **Wo es nicht funktioniert:** nach einer Core-Op. Eine Core-Op beendet ihre eigene Unit per Arität (konzept.md
 §1.4); `; …` dahinter ist eine frische Unit mit nichts zu ihrer Linken. Dieselbe Klasse trifft `_rule`/
 `_ruleright`, seit sie selbst Core-Ops sind.
 
-**Wofür `;` bleibt.** Elf Vorkommen sind mit `T-008` aus dieser Datei verschwunden — die, die nur einen
-Kommentar von seinem Statement trennten. Was bleibt, ist die eine Aufgabe, die kein Zeilenumbruch
-übernehmen kann: zwei Statements in *eine Zeile* schreiben. Und `( … )` ist ein gewöhnlicher Wert-Slot,
-kein Rumpf — dort trennt weiterhin nur `;`.
-
-Zwischenzeitlich (P2) stand hier eine zweite Trennerregel mit `EOL` als Terminal. Sie war der Behelf,
-solange „Rumpf" kein struktureller Zustand war, und ist mit `_bindbody` weggefallen. Dass `EOL` als
-Terminal schreibbar ist, bleibt (konzept.md §2, ADR 0081) — es braucht in dieser Datei nur niemand mehr.
+**Wofür `;` da ist:** zwei Statements in *eine Zeile* schreiben — die eine Aufgabe, die kein Zeilenumbruch
+übernehmen kann. Und `( … )` ist ein gewöhnlicher Wert-Slot, kein Rumpf — dort trennt nur `;`.
 
 ## Makro-als-Ausdruck (`run`)
 
 ```
-_rule 95 _pattern " run " _bindmacro RUNMACRO _end { _exec RUNMACRO }
+rule ebnf " run " macro RUNMACRO end prec 95 run { _exec RUNMACRO }
 ```
 
 `run` hebt das Ergebnis-Register eines Makros in Ausdrucksposition — so, wie `a + b` das Ergebnis von `_add`
-einfängt. Das macht ein Makro-Resultat komponierbar: `x = run inc`. Nötig, weil `_exec` eine Core-Op ist und
-Core-Op-Operanden flach sind und nicht komponieren — `x = _exec inc` ist keine gültige Syntax; Komposition ist
-bewusst Aufgabe der Grammatik-Schicht.
-
-`RUNMACRO` trägt `_bindmacro` statt des generischen `_bind`: `run` erwartet einen Makro-Wert, und diese
-Keyword sagt das an der Slot-Stelle selbst — Deref plus Tag-Check, statt einer separaten Deklaration
-(konzept.md §3.3, ADR 0065). Das Schlüsselwort heißt `run`, nicht mehr `exec` — reine Namenswahl, keine
-Semantikänderung.
+einfängt. Das macht ein Makro-Resultat komponierbar: `x = run inc`. `RUNMACRO` ist ein `macro`-Slot: `run`
+erwartet einen Makro-Wert, und das steht an der Slot-Stelle selbst — Deref plus Tag-Check (konzept.md §3.3,
+ADR 0065).
 
 ## `print` Expression
 
 ```
-_rule 40 _pattern " print " _bind PRINT _end { _print PRINT }
+rule ebnf " print " PRINT end prec 40 run { _print PRINT }
 ```
 
 Ein dünner Ausdrucks-Wrapper um die Core-Op `_print`, damit `print x` in einem Rumpf oder einer
-Statement-Kette stehen kann. Heißt `print`, nicht mehr `println` — `_print` selbst kannte nie einen
-automatischen Zeilenumbruch, der alte Name war irreführend. prec 40 sitzt über den Logik-Operatoren, aber
-unter Arithmetik und Vergleich, sodass `print a + b` und `print a == b` das Erwartete drucken.
+Statement-Kette stehen kann. `_print` kennt keinen automatischen Zeilenumbruch. prec 40 sitzt über den
+Logik-Operatoren, aber unter Arithmetik und Vergleich, sodass `print a + b` und `print a == b` das Erwartete
+drucken.
 
-Seit ADR 0072 liefert `_print` den gedruckten Wert statt `Nil` — der REPL unterdrückt das doppelte Echo
-selbst (siehe `bin/main.ml`, `show`); die Sprache kennt dafür keinen Sonderfall.
+`_print` liefert den gedruckten Wert (ADR 0072) — der REPL unterdrückt das doppelte Echo selbst (siehe
+`bin/main.ml`, `show`); die Sprache kennt dafür keinen Sonderfall.
 
 ## Assign Expr
 
 ```
-_ruleright 10 _pattern _bindkey VAR " = " _bind VAL _end { _store _get VAR VAL }
+rule ebnf key VAR " = " VAL end prec 10 assoc right run { _store _get VAR VAL }
 ```
 
-Mit `_store` geschrieben statt mit `=`, weil `=` noch nicht existiert — dies ist die Regel, die es installiert.
-`VAR` trägt `_bindkey`, bindet also den *Bezeichner* statt seines Werts (konzept.md §4.4, §3.3); `VAL` trägt
-`_bind`, der Default-Sort mit genau einem Deref. prec 10, nicht 0: prec 0 gehört dem Statement-Trenner, der
-loser binden muss als alles andere.
+Mit `_store` geschrieben statt mit `=`, weil dies die Regel ist, die `=` installiert. `VAR` ist ein `key`-Slot,
+bindet also den *Bezeichner* statt seines Werts (konzept.md §4.4, §3.3); `VAL` ist ein Wert-Slot mit genau
+einem Deref. prec 10, nicht 0: prec 0 gehört dem Statement-Trenner, der loser binden muss als alles andere.
 
-Der Rumpf ist ein einziger Ausdruck: `_store _get VAR VAL`. Vor ADR 0072/0073 brauchte die Zuweisung eine
-zweite Zeile — ein nacktes `VAL` — um überhaupt einen Wert zu liefern, weil `_store` `Nil` ergab. Seit
-`_store` selbst den gespeicherten Wert liefert (ADR 0072) und der Rumpf ohnehin zum Wert seiner letzten (hier:
-einzigen) Unit reduziert (ADR 0073), macht `a = b = 1` bereits diese eine Zeile — keine Ergebniszeile mehr
-nötig.
+Der Rumpf ist ein einziger Ausdruck: `_store` liefert den gespeicherten Wert (ADR 0072), und ein Rumpf
+reduziert zum Wert seiner letzten Unit (ADR 0073) — `a = b = 1` funktioniert also mit dieser einen Zeile.
+
+## String-Literal
+
+```
+rule ebnf quote ' " ' STR ' " ' end prec 95 run { STR }
+```
+
+Ein `quote`-Slot zwischen zwei `"`-Terminals: `" Hallo Welt "` reicht der Regel die rohe Spanne dazwischen als
+String. Das Terminal `"` ist als `' " '` geschrieben, weil es innerhalb von `" … "` nicht stehen kann.
+
+Die Regel steht erst **hinter** `=`: die Terminals in `ebnf … end` sind EBNF-Elemente, nicht ProScript-Strings,
+die Regeldefinitionen darüber brauchen sie also nicht. Gebraucht wird sie ab `import` und von jedem Programm.
+
+## Char-Literal
+
+```
+rule ebnf quote " ' " CSTR " ' " end prec 95 run { _char CSTR }
+```
+
+`' x '` ist ein einzelnes Zeichen: derselbe Quote wie beim String, dessen Inhalt `_char` zum char macht
+(konzept.md §2, ADR 0091). Ein Inhalt, der nicht genau ein Zeichen ist, ist ein RunError. Ein char ist
+kein int — `_typeof ' a '` ist 7 —, rechnet aber mit: `' a ' + 1` ergibt `b`, weil bei gemischter
+Arithmetik der linke Operand die Form bestimmt (konzept.md §1.4).
 
 ## Import
 
 ```
-_rule 95 _pattern " import " _bind STR _end { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
+rule ebnf " import " STR end prec 95 run { _read IMPSRC STR ; _exec IMPSRC ; _del IMPSRC }
 ```
 
 `import " lib.prs "` lädt und treibt eine andere Protos-Quelle. Es gibt keine Kern-Instruktion dafür und
 keinen `_load`-Opcode — es ist `_read` komponiert mit `_exec`, weshalb `import` in keiner Zeile OCaml
-erscheint.
+erscheint. `STR` ist ein gewöhnlicher Wert-Slot: zum Zeitpunkt dieser Regel ist `" … "` ein ganz normaler,
+wertliefernder Ausdruck, `import` bindet also, was auch immer als Ausdruck an seiner Stelle steht.
 
-**`STR` ist ein gewöhnlicher `_bind`-Slot, kein `_quote`.** Das ist der sichtbare Lohn von ADR 0074/0077: zum
-Zeitpunkt dieser Regel ist `"…"` längst eine ganz normale, wertliefernde Expression-Regel (siehe oben) — der
-Pfad wird also nicht mehr über einen eigenen `_quote`-Mechanismus aus dem Pattern herausgeschnitten, sondern
-einfach als Sub-Ausdruck geparst und gebunden, exakt wie jeder andere Operand. `import` selbst weiß nichts von
-Anführungszeichen; es bindet, was auch immer als Ausdruck an seiner Stelle steht.
-
-**`_exec`, nicht `run`.** `run`s Slot ist `_bindmacro` und verlangt einen Makro-Wert; `_read` liefert einen
-String. Die Core-Op `_exec` akzeptiert beides (konzept.md §6.5), `run` also nicht — deshalb steht hier die
-rohe Core-Op.
-
-**Der Pfad ist beim Aufruf ein String, kein Key.** Anders als der Bootstrap (`_read PRS _word …`), der mit
-leerer Grammatik läuft und deshalb den Pfad als rohes Token lesen muss, läuft `import` mit voller Grammatik
-und bindet den Pfad ganz normal als Wert.
+**`_exec`, nicht `run`.** `run`s Slot verlangt einen Makro-Wert; `_read` liefert einen String. Die Core-Op
+`_exec` akzeptiert beides (konzept.md §6.5).
 
 Drei Konsequenzen, die man kennen sollte:
 
@@ -320,10 +370,9 @@ Drei Konsequenzen, die man kennen sollte:
   nachgestellte `_del IMPSRC` ist Hygiene — sonst läge der volle Text jeder importierten Datei für immer im
   Dict.
 
-Fehler behalten ihre Position: ein Token trägt seinen Quellennamen, ein Fehler in einer importierten Datei
-benennt also diese Datei und ihre Zeile, nicht die des Importeurs (konzept.md §6.5). Das funktioniert nur,
-weil `_read` seinen Zielkey weiterhin trägt (siehe unten, ADR 0078) und `Build.origin` darüber den Dateinamen
-statt des Keys anzeigen kann.
+Ein relativer Pfad löst gegen das Verzeichnis der importierenden Datei auf (ADR 0099). Fehler behalten ihre
+Position: ein Token trägt seinen Quellennamen, ein Fehler in einer importierten Datei benennt also diese
+Datei und ihre Zeile, nicht die des Importeurs (konzept.md §6.5).
 
 ## `_typeof`-Id-Aliase
 
@@ -348,37 +397,32 @@ keine Sort-Wörter kennt. `T_CHAR` und `T_RULE` sind die Ids der Wertformen char
 Fall. Sie stehen so weit oben, weil sie nichts außer Zuweisung brauchen — die einzige Voraussetzung, die
 bereits über ihnen installiert ist — und weil jede spätere Schicht sie potenziell zum Debuggen braucht.
 
-`_typeof x` selbst nimmt seit ADR 0078/`T-027` nur noch **einen** Operanden (`_typeof <value>`, vorher
-`_typeof <target> <value>`): der Zielort war ein Rechner-Op, der nie etwas zurückschrieb, das Ausräumen des
-Ziels macht ihn also nur ehrlich.
+`_typeof x` nimmt genau einen Operanden (ADR 0078).
 
 ## Arithmetik-/Bitwise-Regeln
 
 ```
-_rule 60 _pattern _bind ACC " + " _bind OP _end { _add ACC OP }
-_rule 60 _pattern _bind ACC " - " _bind OP _end { _sub ACC OP }
-_rule 61 _pattern _bind ACC " * " _bind OP _end { _mul ACC OP }
-_rule 61 _pattern _bind ACC " / " _bind OP _end { _div ACC OP }
-_rule 61 _pattern _bind ACC " % " _bind OP _end { _mod ACC OP }
-_rule 70 _pattern _bind ACC " | " _bind OP _end { _or ACC OP }
-_rule 71 _pattern _bind ACC " ^ " _bind OP _end { _xor ACC OP }
-_rule 72 _pattern _bind ACC " & " _bind OP _end { _and ACC OP }
+rule ebnf ACC " + " OP end prec 60 run { _add ACC OP }
+rule ebnf ACC " - " OP end prec 60 run { _sub ACC OP }
+rule ebnf ACC " * " OP end prec 61 run { _mul ACC OP }
+rule ebnf ACC " / " OP end prec 61 run { _div ACC OP }
+rule ebnf ACC " % " OP end prec 61 run { _mod ACC OP }
+rule ebnf ACC " | " OP end prec 70 run { _or ACC OP }
+rule ebnf ACC " ^ " OP end prec 71 run { _xor ACC OP }
+rule ebnf ACC " & " OP end prec 72 run { _and ACC OP }
 ```
 
-Acht Regeln, jede ein einziger Ausdruck — kein `ADD_M` mehr davor. Die v4-Prelude brauchte den Umweg, weil ein
-Pattern-Rumpf keine Expression war (§9-Vorgänger); seit ADR 0074 ist er das, also entfällt die
-Zwischenstation, deren einzige Aufgabe „eine Core-Op in Ausdrucksform bringen" war.
+Acht Regeln, jede ein einziger Ausdruck über der passenden Core-Op.
 
-`ACC` und `OP` sind nicht vorbelegt — sie bekommen erst Sort und Wert, wenn eine dieser Regeln sie mit `_bind`
-bindet (konzept.md §3.3, ADR 0065). `_add ACC OP` **schreibt nirgendwo zurück** (ADR 0072): es berechnet und
-liefert, `ACC`/`OP` bleiben Scratch, wie sie es immer waren, nur ohne den Seiteneffekt, der früher denselben
-Wert zusätzlich in `ACC` ablegte.
+`ACC` und `OP` sind nicht vorbelegt — sie bekommen erst Sort und Wert, wenn eine dieser Regeln sie als
+Wert-Slot bindet (konzept.md §3.3, ADR 0065). `_add ACC OP` **schreibt nirgendwo zurück** (ADR 0072): es
+berechnet und liefert, `ACC`/`OP` bleiben Scratch.
 
 ```
 _store NEGONE _sub 0 1
-_rule 80 _pattern " - " _bind ACC _end { _mul ACC NEGONE }
-_rule 81 _pattern " ~ " _bind ACC _end { _xor ACC NEGONE }
-_rule 90 _pattern " ( " _bind ACC " ) " _end { ACC }
+rule ebnf " - " ACC end prec 80 run { _mul ACC NEGONE }
+rule ebnf " ~ " ACC end prec 81 run { _xor ACC NEGONE }
+rule ebnf " ( " ACC " ) " end prec 90 run { ACC }
 ```
 
 Ein negatives Literal lext nicht — ein Vorzeichen ist eine eigene Regel, kein Teil der Zahl (konzept.md
@@ -391,20 +435,18 @@ Klammer-Regel reduziert zu ihrem Inhalt, dieselbe Bewegung wie beim Block-Litera
 ## Increment/Decrement
 
 ```
-_rule 91 _pattern " ++ " _bindkey VAR _end { _store _get VAR ( _get VAR + 1 ) }
-_rule 91 _pattern " -- " _bindkey VAR _end { _store _get VAR ( _get VAR - 1 ) }
-_rule 91 _pattern _bindkey VAR " ++ " _end { _store TEMP _get VAR ; ++ _get VAR ; TEMP }
-_rule 91 _pattern _bindkey VAR " -- " _end { _store TEMP _get VAR ; -- _get VAR ; TEMP }
+rule ebnf " ++ " key VAR end prec 91 run { _store _get VAR ( _get VAR + 1 ) }
+rule ebnf " -- " key VAR end prec 91 run { _store _get VAR ( _get VAR - 1 ) }
+rule ebnf key VAR " ++ " end prec 91 run { _store TEMP _get VAR ; ++ _get VAR ; TEMP }
+rule ebnf key VAR " -- " end prec 91 run { _store TEMP _get VAR ; -- _get VAR ; TEMP }
 ```
 
-Der zweite Ort, an dem der Wegfall des Write-Backs eine explizite Zeile erzwingt, und der Kommentar in der
-Quelle sagt es direkt: *„calculators do not write back any more, so store explicitly"*. `++x` ist jetzt
-`_store` auf `_get VAR ( _get VAR + 1 )` — die Klammern sind **Pflicht**, nicht Stil: ein Operand ist genau
+Eine Rechen-Op schreibt nicht zurück (ADR 0072), also speichert `++x` ausdrücklich: `_store` auf `_get VAR ( _get VAR + 1 )` — die Klammern sind **Pflicht**, nicht Stil: ein Operand ist genau
 ein Nud-Atom (ADR 0075), `_store _get VAR _get VAR + 1` würde also nur `_get VAR` an den `+`-Operanden
 übergeben, nicht die ganze Summe.
 
 Postfix (`x++`) benutzt `_store TEMP …`, nicht `TEMP = …`: die `=`-Regel bindet in ihrem eigenen Pattern
-ebenfalls einen `_bindkey VAR`, und der Name `VAR` ist hier bereits durch das Increment selbst belegt — ein
+ebenfalls einen `key VAR`, und der Name `VAR` ist hier bereits durch das Increment selbst belegt — ein
 `=` an dieser Stelle würde also denselben Slot-Key doppelt binden und ihn sich selbst überschreiben. `_store`
 umgeht das, weil es keinen eigenen `VAR`-Slot mitbringt.
 
@@ -432,11 +474,11 @@ WHILE_M = {
         ACC = run EVAL_M
    }
 }
-_rule 100 _pattern " while " _binddefer EVAL_M " do " _bindmacro WBODY_M _end WHILE_M
+rule ebnf " while " defer EVAL_M " do " macro WBODY_M end prec 100 run WHILE_M
 ```
 
 Es gibt keine Verzweigungs-Instruktion; `while` ist eine strukturierte Zählschleife über der einzigen
-Kern-Primitive dafür, `_whilenot0` (konzept.md §6.1/§6.2). `EVAL_M` ist `_binddefer`: die Bedingung wird als
+Kern-Primitive dafür, `_whilenot0` (konzept.md §6.1/§6.2). `EVAL_M` ist ein `defer`-Slot: die Bedingung wird als
 Makro eingefroren und **pro Iteration** neu über `run` aktiviert, statt einmalig ausgewertet zu werden.
 `WBODY_M` ist ein eigener Rumpf-Slot, kein geteilter — würde `while` sich einen Slot mit `if` teilen, würde
 jede zweite Iteration den falschen Rumpf laden (siehe „Grenzen" unten).
@@ -471,14 +513,14 @@ IF_ELSE_M = {
     }
     IFRES
 }
-_rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M _end IF_M
-_rule 100 _pattern " if " _bind ACC " then " _bindmacro TRUE_M " else " _bindmacro FALSE_M _end IF_ELSE_M
+rule ebnf " if " ACC " then " macro TRUE_M end prec 100 run IF_M
+rule ebnf " if " ACC " then " macro TRUE_M " else " macro FALSE_M end prec 100 run IF_ELSE_M
 ```
 
 Zwei Regeln auf demselben Kopf `if`: sie bilden eine Gruppe (konzept.md §3, ADR 0093). Bis `then … ` sind
 ihre Patterns gleich und werden einmal geparst; dahinter entscheidet ein Token — steht `else`, gilt die
 zweite, sonst endet die erste. Der geteilte Rumpf-Slot `TRUE_M` ist dabei verankert wie vor einem
-terminal-geführten `_opt`. `else` darf auf der nächsten Zeile stehen, weil ein Terminal über den Umbruch
+terminal-geführten `[ … ]`. `else` darf auf der nächsten Zeile stehen, weil ein Terminal über den Umbruch
 gesehen werden darf (konzept.md §1.3a).
 
 Beide liefern den Wert des gewählten Zweigs in `IFRES`, als bewusste letzte Zeile — ohne sie reduzierte
@@ -501,7 +543,7 @@ ISNEG_M = {
     }
     RES
 }
-ISNEG_R = _rule 33 _pattern " _isneg " _bind ACC _end { run ISNEG_M }
+ISNEG_R = _rule 33 ebnf " _isneg " ACC end { run ISNEG_M }
 …
 _unrule ISNEG_R
 ```
@@ -512,7 +554,8 @@ nie" (`ACC >= 0`), der Rumpf — der `ACC` sofort auf einen nicht-triggernden We
 des `_whileneg` davor reduzieren.
 
 Die Regel ist **intern**: sie existiert nur, damit die Vergleiche `<`/`<=`/`>`/`>=` unten sie ohne
-Duplikation schreiben können. Sie steht deshalb nicht hinter `_register`, sondern ihr Wert in `ISNEG_R`, und
+Duplikation schreiben können. Sie ist deshalb mit der Core-Op `_rule` installiert statt mit `rule … run`, also
+nicht registriert; ihr Wert steht in `ISNEG_R`, und
 direkt nach den Vergleichen nimmt `_unrule ISNEG_R` sie zurück (konzept.md §3.1). Die Vergleichsrümpfe
 haben die Grammatik zu ihrer Definitionszeit eingefroren und behalten `_isneg`; ein ProScript-Programm sieht
 die Regel nicht.
@@ -520,7 +563,7 @@ die Regel nicht.
 ## `not`-Regel
 
 ```
-_rule 32 _pattern " not " _bind ACC _end { if ACC then { false } else { true } }
+rule ebnf " not " ACC end prec 32 run { if ACC then { false } else { true } }
 ```
 
 Ein einziger Ausdruck über `if`/`else`, das den Wert seines Zweigs liefert.
@@ -528,16 +571,16 @@ Ein einziger Ausdruck über `if`/`else`, das den Wert seines Zweigs liefert.
 ## Vergleichs-Regeln
 
 ```
-_rule 50 _pattern _bind ACC " == " _bind OP _end { not ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " != " _bind OP _end { not not ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " < "  _bind OP _end { _isneg ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " >= " _bind OP _end { not _isneg ( ACC - OP ) }
-_rule 50 _pattern _bind ACC " <= " _bind OP _end { not _isneg ( OP - ACC ) }
-_rule 50 _pattern _bind ACC " > "  _bind OP _end { _isneg ( OP - ACC ) }
+rule ebnf ACC " == " OP end prec 50 run { not ( ACC - OP ) }
+rule ebnf ACC " != " OP end prec 50 run { not not ( ACC - OP ) }
+rule ebnf ACC " < "  OP end prec 50 run { _isneg ( ACC - OP ) }
+rule ebnf ACC " >= " OP end prec 50 run { not _isneg ( ACC - OP ) }
+rule ebnf ACC " <= " OP end prec 50 run { not _isneg ( OP - ACC ) }
+rule ebnf ACC " > "  OP end prec 50 run { _isneg ( OP - ACC ) }
 ```
 
-Alle sechs sind jetzt ein einziger Ausdruck, komponiert aus `not`, `_isneg` und der bereits installierten
-Arithmetik — kein `EQ_M`/`GT_M`/`LE_M` mit eigenem Rumpf mehr. `==` ist „Differenz ist null", `!=` dessen
+Alle sechs sind ein einziger Ausdruck, komponiert aus `not`, `_isneg` und der bereits installierten
+Arithmetik. `==` ist „Differenz ist null", `!=` dessen
 doppelte Negation (kanonisiert nonzero auf `1`), `<` ist „Differenz ist negativ", `>=` dessen Negation.
 
 `<=`/`>` vertauschen die Operanden (`a <= b` ⇔ `b - a >= 0` ⇔ `not _isneg (b - a)`) statt mit einem `±1`-Trick
@@ -563,15 +606,15 @@ OR_M = {
     RES
 }
 
-_rule 31 _pattern _bind ACC " and " _binddefer OPD _end AND_M
-_rule 30 _pattern _bind ACC " or "  _binddefer OPD _end OR_M
+rule ebnf ACC " and " defer OPD end prec 31 run AND_M
+rule ebnf ACC " or "  defer OPD end prec 30 run OR_M
 ```
 
 `and`/`or` benutzen `if` **als Statement**: sein Wert wird nicht gelesen, `AND_M`/`OR_M` schreiben ihr
 Ergebnis selbst in `RES` und geben `RES` als eigene letzte Zeile zurück — das deckt auch den Fall ab, in dem
 der Zweig gar nicht läuft.
 
-Der rechte Operand kommt über `_binddefer` in `OPD` (konzept.md §3.4b) und läuft **nur**, wenn der linke die
+Der rechte Operand kommt über einen `defer`-Slot in `OPD` (konzept.md §3.4b) und läuft **nur**, wenn der linke die
 Antwort offenlässt — echtes Short-Circuit. `not not run OPD` kanonisiert einen beliebigen nonzero-Rückgabewert
 auf `0`/`1`, bevor er `RES` erreicht.
 
@@ -582,54 +625,52 @@ eigenen Ergebniskey benutzen und `if`s eigene Scratch-Keys (`RUNIF`/`RUNELSE`) d
 ## Listen-Literal
 
 ```
-_rule 90 _pattern " [ " _opt _collect _bind LIST _end _rep " , " _collect _bind LIST _end " ] " _end { LIST }
+rule ebnf " [ " [ collect LIST { " , " collect LIST } ] " ] " end prec 90 run { LIST }
 ```
 
-`_rep`/`_collect _bind` sammeln eine variable Anzahl Werte zu einer `listof nil` (konzept.md §3.4, ADR 0065).
-Das Komma ist Pflicht-Trenner (ADR 0068): ein optionaler führender Wert, gefolgt von `, Wert`-Paaren. `[ ]`,
+`collect`-Slots sammeln eine variable Anzahl Werte zu einer `listof nil` (konzept.md §3.4, ADR 0065).
+Das Komma ist Pflicht-Trenner (ADR 0068): optional ein erster Wert, dahinter beliebig viele `, Wert`-Paare.
+Die EBNF-Klammern `[ ]` und `{ }` stehen hier neben den Terminals `" [ "`/`" ] "` — im Scope sind das zwei
+verschiedene Dinge. `[ ]`,
 `[ a ]` und `[ a, b ]` sind gültig; `[ a b ]` und `[ a, b, ]` sind ParseErrors. Der Rumpf reduziert zu `LIST`
 selbst — ein Literal ist ein Ausdruck mit einem Wert, nicht nur eine Deponierung.
 
 ## Listen-Länge
 
 ```
-_rule 85 _pattern " lengthof " _bind LSEQ _end { _len LSEQ }
+rule ebnf " lengthof " LSEQ end prec 85 run { _len LSEQ }
 ```
 
-**Kein Scratch-Key mehr nötig, und aus einem anderen Grund als früher.** In der v4-Prelude überschrieb `_len`
-seinen ersten Operanden mit der Länge (Write-Back); harmlos war das nur, weil ein Slot eine *Kopie* des
-gebundenen Werts hält (konzept.md §2, Wertsemantik) — `LSEQ` verwüstete sich selbst, ließ aber das `a` des
-Aufrufers unberührt. Seit ADR 0072 ist die Frage gegenstandslos: `_len` ist ein Rechner, er berührt `LSEQ`
-überhaupt nicht mehr, egal ob Slot oder nicht.
+`_len` ist ein Rechner (ADR 0072) und berührt `LSEQ` nicht.
 
-`LSEQ` ist `_bind` (nil), nicht `_collect _bind` (listof nil): Präzision gehört dorthin, wo eine Sequenz
+`LSEQ` ist ein Wert-Slot (nil), kein `collect` (listof nil): Präzision gehört dorthin, wo eine Sequenz
 *gebaut* wird, nicht wo sie gelesen wird (konzept.md §1.4/§4.4, ADR 0063/0064). `lengthof " abc "` funktioniert
 deshalb genauso wie `lengthof [ 1 2 3 ]` — ein String ist der char-Fall der Sequenz.
 
 ## Listen-Lesezugriff
 
 ```
-_rule 92 _pattern _bind LSEQ " [ " _bind LIST_INDEX " ] " _end { _nth LSEQ LIST_INDEX }
+rule ebnf LSEQ " [ " LIST_INDEX " ] " end prec 92 run { _nth LSEQ LIST_INDEX }
 ```
 
-Dieselbe Begründung wie `lengthof`: `_nth` ist seit ADR 0072 ein Rechner, `LSEQ` bleibt unangetastet. Die
+`_nth` ist ebenfalls ein Rechner, `LSEQ` bleibt unangetastet. Die
 Präzedenz (92) muss stärker binden als jeder Operator, sonst faltete `a [ j ] > a [ j + 1 ]` falsch, weil `>`
 ebenfalls bei 50 steht und `OP` nur `a` bände.
 
 ## Listen-Schreibzugriff `a [ i ] = v`
 
 ```
-_rule 45 _pattern _bindkey LIST_VAR " [ " _bind LIST_INDEX " ] " " = " _bind LIST_VAL _end { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
+rule ebnf key LIST_VAR " [ " LIST_INDEX " ] " " = " LIST_VAL end prec 45 run { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
 ```
 
 `_setnth` ist der eine Rechner-artige Op, der seinen Write-Back **behält** (ADR 0078): es mutiert die
 *benannte* Liste, im Unterschied zu `_append`, das nur eine neue konstruiert (siehe „Iteration" unten). Genau
-deshalb braucht dieser Rumpf jetzt zwingend die zweite Zeile `; LIST_VAL`: `_setnth` selbst liefert seit
-ADR 0072/0078 nicht mehr den neuen Wert, sondern den **alten, verdrängten** — würde der Rumpf beim `_setnth`
+deshalb braucht dieser Rumpf die zweite Zeile `; LIST_VAL`: `_setnth` selbst liefert nicht den neuen Wert,
+sondern den **alten, verdrängten** (ADR 0072/0078) — würde der Rumpf beim `_setnth`
 enden, gäbe `a [ i ] = v` also den vorherigen Inhalt von `a[i]` zurück statt `v`. Das nackte `LIST_VAL` am
 Ende ist deshalb kein Stil, sondern die einzige Stelle, an der der neue Wert überhaupt noch verfügbar ist.
 
-`LIST_VAR` trägt `_bindkey`: der Setter braucht ein **lvalue**, weil `_setnth` in den Namen zurückschreibt.
+`LIST_VAR` ist ein `key`-Slot: der Setter braucht ein **lvalue**, weil `_setnth` in den Namen zurückschreibt.
 Getter und Setter sind zwei Überladungen der led-Regel auf `[` (konzept.md §3, ADR 0093): bis `]` gleich,
 dann entscheidet `=`. Die Gruppe faltet mit ihrer höchsten Präzedenz, der des Getters (92); wählt sie den
 Setter (45) in einem Kontext, der fester bindet, ist das ein ParseError. Weil `=` als Terminal über einen
@@ -650,7 +691,7 @@ FOR_M = {
     }
     ITSEQ
 }
-_rule 100 _pattern " for " _bindkey ITVAR " in " _bind ITSEQ " do " _bindmacro ITBODY _end FOR_M
+rule ebnf " for " key ITVAR " in " ITSEQ " do " macro ITBODY end prec 100 run FOR_M
 ```
 
 Kein neuer Opcode: eine Zählschleife aus `_whilenot0` plus den beiden Zugriffsregeln direkt darüber, dieselbe
@@ -677,7 +718,7 @@ UNTIL_M = {
     }
     USEQ
 }
-_rule 80 _pattern _bind FROM " until " _bind TO _end UNTIL_M
+rule ebnf FROM " until " TO end prec 80 run UNTIL_M
 ```
 
 Diese Schicht ist vollständig in *Oberflächen*-Protos geschrieben (`[ ]`, `while … do`, `<`, `++`,
@@ -685,11 +726,10 @@ Diese Schicht ist vollständig in *Oberflächen*-Protos geschrieben (`[ ]`, `whi
 
 **`USEQ = _append USEQ UCUR`, nicht `_append USEQ UCUR` allein** — die zweite konkrete Illustration der
 Rechner/Effekt-Op-Spaltung (ADR 0078): `_append` konstruiert eine *neue*, um eins längere Sequenz, schreibt sie
-aber nirgends zurück. Die v4-Prelude verließ sich auf den Write-Back, um `USEQ` in-place wachsen zu lassen;
-hier muss das Ergebnis explizit re-assigned werden, genau wie `NEGONE` weiter oben.
+aber nirgends zurück; das Ergebnis wird explizit zugewiesen, genau wie `NEGONE` weiter oben.
 
-`1 until 5` baut `[ 1 2 3 4 ]` — halboffen, wie Kotlins. `FROM`/`TO` bleiben `_bind` (nil); `USEQ` selbst
-trägt keine Bind-Keyword, reiner Rumpf-Scratch.
+`1 until 5` baut `[ 1 2 3 4 ]` — halboffen, wie Kotlins. `FROM`/`TO` sind Wert-Slots (nil); `USEQ` ist
+reiner Rumpf-Scratch.
 
 ## `+` auf Sequenzen
 
@@ -702,7 +742,7 @@ PLUS_M = {
     _whilenot0 PLSCAL { PLSCAL = 0 ; PLRES = _add PLA PLB }
     PLRES
 }
-_rule 60 _pattern _bind PLA " + " _bind PLB _end PLUS_M
+rule ebnf PLA " + " PLB end prec 60 run PLUS_M
 ```
 
 Ein zweites `+` mit derselben Form wie das arithmetische: gleiche Form ist Neudefinition, es überschattet
@@ -762,6 +802,11 @@ Slot-Key wiederverwendet.
 koexistieren, wenn ein Token sie trennt (`if`, `[`). Eine neue Regel, die das nicht tut, überschattet die
 alte still, bis `_unrule` sie zurücknimmt. Eine Sprache, die einen ProScript-Kopf anders belegen will,
 entlädt ProScript besser vorher (`UNLOAD_PROSCRIPT`).
+
+**`ebnf … end` ist eine Zeile und kennt kein `end` im Inneren.** Der Scope fängt roh bis zum ersten Wort
+`end`, ein Terminal `" end "` beendet ihn also. Eine Wahl zwischen Elementen gibt es nicht, nur zwischen ganzen
+Regeln (`T-044`), und ein `{ … }` darf nur Terminals tragen oder iteriert nur auf seinem führenden Terminal
+(ADR 0097). Scheitert das Parsen mitten im Scope, bleiben seine vierzehn Regeln installiert.
 
 **`//` braucht sein Leerzeichen.** Ein Terminal ist ein Whitespace-Chunk — `//x` ist ein Wort, kein
 Kommentar. Dieselbe Regel gilt für `" "` und `" + "`.

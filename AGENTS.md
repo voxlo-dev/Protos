@@ -62,7 +62,7 @@ Docs are split by **lifespan**, and every fact has exactly one home:
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
 | `docs/decisions.md` | durable | agent · developer | append-only index | one flat line per settled decision, newest on top, linking the sprint that settled it; carries the `Next decision` counter |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
-| `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` — every layer in source order, why it sits there, and the nesting limits |
+| `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` and the `examples/ebnf.prs` it loads — every layer in source order, why it sits there, and the nesting limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
