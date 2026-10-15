@@ -1,8 +1,0 @@
-COUNT_M : macro#1 cap=v0
-EMPTY_LIST : seq(nil) = [  ]
-EMPTY_STRING : string = 
-EOL : string = 
-
-N : value = 0
-NIL : nil
-NIL_KEY : key = NIL

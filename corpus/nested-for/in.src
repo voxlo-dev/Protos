@@ -1,0 +1,11 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// An inner for must not disturb the outer one's index or sequence.
+for X in [ 1 , 2 ] do {
+    for Y in [ 3 , 4 ] do {
+        print Y
+    }
+    print X
+}
+print 99

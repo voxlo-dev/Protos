@@ -133,7 +133,7 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; parse = None }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = ref None; site = None; scoped = false }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
@@ -1248,6 +1248,149 @@ _exec L");
   run_core "_store X 1";
   Alcotest.(check bool) "the base is gone once the stream ends" true (!Eval.base_dir = None)
 
+(* --- namespaces, locals, scopes, sites (ADR 0101–0105) -------------------- *)
+
+let in_dict k = Hashtbl.mem Build.mem k
+
+(* A rule's slots live in its activation: invisible afterwards. An undeclared write still reaches
+   the dict. *)
+let t_slot_gone_after_activation () =
+  run_core
+    (String.concat "\n"
+       [ "_store R_M _macro _store OUT X _end"
+       ; "_rule 5 _pattern _word foo _bind X _end R_M"
+       ; "foo 7"; "" ]);
+  Alcotest.(check string) "the body saw its slot and wrote through to the dict" "int:7" (val_str (memv "OUT"));
+  Alcotest.(check bool) "the slot is not in the dict after the rule ran" false (in_dict "X")
+
+(* `_local` shadows an outer key, reads its value before declaring (ADR 0090), and dies with the
+   scope. *)
+let t_local_shadows_and_expires () =
+  run_core
+    (String.concat "\n"
+       [ "_store X 1"
+       ; "_store M _scope _macro"
+       ; "    _local X _add X 1"
+       ; "    _print X"
+       ; "_end"
+       ; "_exec M"
+       ; "_print X"; "" ]);
+  Alcotest.(check (list int)) "inner X = outer + 1, outer untouched" [ 2; 1 ] (printed_ints ())
+
+(* With no scope open, `_local` is a plain dict write. *)
+let t_local_without_scope_is_dict () =
+  run_core "_local Y 5\n_print Y";
+  Alcotest.(check string) "Y landed in the dict" "int:5" (val_str (memv "Y"))
+
+(* A rule's `_local` skips its own Act namespace and declares in the caller's scope. A `_get`
+   target works as for `_store` (ADR 0096). *)
+let t_local_targets_callers_scope () =
+  run_core
+    (String.concat "\n"
+       [ "_store LOC_M _macro _local _get VAR VAL _end"
+       ; "_rule 5 _pattern _word loc _bindkey VAR _word = _bind VAL _end LOC_M"
+       ; "_store M _scope _macro"
+       ; "    loc V = 4"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "declared and readable in the block" [ 4 ] (printed_ints ());
+  Alcotest.(check bool) "neither in the dict nor left in the rule's slots" false (in_dict "V")
+
+(* A stored helper has no site: it runs in its caller's env and writes through to an outer local. *)
+let t_write_through_to_outer_local () =
+  run_core
+    (String.concat "\n"
+       [ "_store INNER_M _macro _store V 9 _end"
+       ; "_store M _scope _macro"
+       ; "    _local V 1"
+       ; "    _exec INNER_M"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "the helper wrote the caller's local" [ 9 ] (printed_ints ());
+  Alcotest.(check bool) "nothing leaked to the dict" false (in_dict "V")
+
+(* The intermediate rule's own slot V would catch the write if the block ran at the rule that
+   passed it on; it must run at the user's call site instead, and keep that site through a re-bind. *)
+let wrap_prelude =
+  [ "_store RUN_M _macro _exec B _end"
+  ; "_rule 5 _pattern _word run2 _bindmacro B _end RUN_M"
+  ; "_store WRAP_M _macro run2 C _end"
+  ; "_rule 5 _pattern _word wrap _bindmacro C _bind V _end WRAP_M" ]
+
+let t_site_kept_across_rebind () =
+  run_core
+    (String.concat "\n"
+       (wrap_prelude
+        @ [ "_store M _scope _macro"
+          ; "    _local V 1"
+          ; "    wrap _macro _store V 2 _end 0"
+          ; "    _print V"
+          ; "_end"
+          ; "_exec M"; "" ]));
+  Alcotest.(check (list int)) "the block wrote its call site's V, not wrap's slot" [ 2 ] (printed_ints ());
+  Alcotest.(check bool) "no V in the dict" false (in_dict "V")
+
+(* `_store` forgets the site: the stored block is a named helper and runs wherever it is called. *)
+let t_store_drops_site () =
+  run_core
+    (String.concat "\n"
+       [ "_store KEEP_M _macro _store KEPT C _end"
+       ; "_rule 5 _pattern _word keep _bindmacro C _end KEEP_M"
+       ; "_store M1 _scope _macro"
+       ; "    _local V 1"
+       ; "    keep _macro _store V 2 _end"
+       ; "_end"
+       ; "_exec M1"
+       ; "_store M2 _scope _macro"
+       ; "    _local V 10"
+       ; "    _exec KEPT"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M2"; "" ]);
+  Alcotest.(check (list int)) "KEPT wrote M2's V (dynamic), not M1's dead scope" [ 2 ] (printed_ints ())
+
+(* `_rule` forgets the site too: the installed macro is a rule body, which runs in its activation. *)
+let t_rule_drops_site () =
+  run_core
+    (String.concat "\n"
+       [ "_store INST_M _macro _store RV _rule 5 _pattern _word zap _end C _end"
+       ; "_rule 5 _pattern _word inst _bindmacro C _end INST_M"
+       ; "_store M _scope _macro"
+       ; "    _local V 1"
+       ; "    inst _macro _store V 2 _end"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  match memv "RV" with
+  | RuleV { macro = Macro m; _ } -> Alcotest.(check bool) "the rule's macro has no site" true (m.site = None)
+  | v -> Alcotest.failf "RV should hold a rule, got %s" (val_str v)
+
+(* Every run of a scoped macro opens a fresh scope: a `_local` does not survive into the next run. *)
+let t_scope_fresh_per_run () =
+  run_core
+    (String.concat "\n"
+       [ "_store V 0"
+       ; "_store M _scope _macro"
+       ; "    _local V _add V 1"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "both runs start from the dict's V" [ 1; 1 ] (printed_ints ());
+  Alcotest.(check string) "dict V untouched" "int:0" (val_str (memv "V"))
+
+(* A string run by `_exec` is a nested top level: it sees no namespace of the caller. *)
+let t_string_exec_sees_no_namespace () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string "_store V 2\n");
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          [ "_store M _scope _macro"; "    _local V 1"; "    _exec SRC"; "    _print V"; "_end"; "_exec M"; "" ]));
+  Alcotest.(check (list int)) "the caller's local is untouched" [ 1 ] (printed_ints ());
+  Alcotest.(check string) "the string wrote the dict" "int:2" (val_str (memv "V"))
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -1369,4 +1512,14 @@ let suite =
   ; Alcotest.test_case "_whileneg: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
   ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
   ; Alcotest.test_case "loop-body macro operand is build-once" `Quick t_loop_body_build_once
+  ; Alcotest.test_case "a rule's slots are gone after its activation" `Quick t_slot_gone_after_activation
+  ; Alcotest.test_case "_local shadows and expires with its scope" `Quick t_local_shadows_and_expires
+  ; Alcotest.test_case "_local without a scope writes the dict" `Quick t_local_without_scope_is_dict
+  ; Alcotest.test_case "a rule's _local declares in the caller's scope" `Quick t_local_targets_callers_scope
+  ; Alcotest.test_case "a helper writes through to an outer local" `Quick t_write_through_to_outer_local
+  ; Alcotest.test_case "a site is kept across a re-bind" `Quick t_site_kept_across_rebind
+  ; Alcotest.test_case "_store drops the site" `Quick t_store_drops_site
+  ; Alcotest.test_case "_rule drops the site" `Quick t_rule_drops_site
+  ; Alcotest.test_case "a scoped macro opens a fresh scope per run" `Quick t_scope_fresh_per_run
+  ; Alcotest.test_case "a string _exec sees no namespace" `Quick t_string_exec_sees_no_namespace
   ]

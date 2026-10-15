@@ -53,9 +53,18 @@ let t_dict_float () =
 let t_dict_macro () =
   Eval.reset ();
   let g = { Grammar.empty with v = 7 } in
-  Eval.store "ADD_M" (Macro { id = 3; toks = []; cap = g; parse = None });
+  Eval.store "ADD_M" (Macro { id = 3; toks = []; cap = g; cache = ref None; site = None; scoped = false });
   Alcotest.(check string) "macro identity form (§8)"
     "ADD_M : macro#3 cap=v7"
+    (Oracle.dump_dict ())
+
+(* A scoped copy of a macro dumps as the original does (the spec's shared-cache note). *)
+let t_dict_scoped_copy () =
+  Eval.reset ();
+  let g = { Grammar.empty with v = 7 } in
+  Eval.store "S_M" (Macro { id = 3; toks = []; cap = g; cache = ref None; site = Some []; scoped = true });
+  Alcotest.(check string) "site and scope flag stay out of the dump"
+    "S_M : macro#3 cap=v7"
     (Oracle.dump_dict ())
 
 let t_dict_list () =
@@ -107,6 +116,7 @@ let suite =
   ; Alcotest.test_case "pattern dump names slot keywords" `Quick t_pattern_dump_names_slot_keywords
   ; Alcotest.test_case "dict float marker" `Quick t_dict_float
   ; Alcotest.test_case "dict macro identity" `Quick t_dict_macro
+  ; Alcotest.test_case "dict dumps a scoped copy like the original" `Quick t_dict_scoped_copy
   ; Alcotest.test_case "dict list (VList)" `Quick t_dict_list
   ; Alcotest.test_case "trace emission order" `Quick t_trace_order
   ; Alcotest.test_case "node dump" `Quick t_node_str

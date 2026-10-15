@@ -1,0 +1,13 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// Factorial through a stored block; M is a local, so each level keeps its own factor.
+N = 5
+FAC_M = {
+    if N < 2 then { 1 } else {
+        local M = N
+        N = N - 1
+        M * run FAC_M
+    }
+}
+print run FAC_M

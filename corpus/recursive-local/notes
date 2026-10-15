@@ -1,0 +1,2 @@
+Recursive factorial with no global rescue key. N stays global (the countdown), M is a block
+`local`, so each level multiplies by its own factor: 5! = 120 (today 16). Needs the `local` rule.

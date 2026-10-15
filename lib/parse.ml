@@ -41,6 +41,7 @@ let core_ops =
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
     ("_get", Get, 1);
+    ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 1); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
 let core_op_tbl =

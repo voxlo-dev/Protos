@@ -1,0 +1,10 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// An undeclared write inside an if branch reaches the outer variable.
+y = 0
+c = 1
+if c then { y = 1 }
+print y
+if c - 1 then { y = 5 } else { y = 2 }
+print y

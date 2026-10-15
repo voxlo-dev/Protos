@@ -1,0 +1,2 @@
+`local x = v` declares in the innermost block and dies with it. Inside: x=2, z=5 then 6, prints 8;
+outside the outer x (1) and z (7) are unchanged. Needs the `local` rule.

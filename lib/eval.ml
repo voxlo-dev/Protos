@@ -166,7 +166,7 @@ let arith_name = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot -> "arithmetic"
+  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -188,7 +188,7 @@ let apply_arith op x y =
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot ->
+  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -199,7 +199,7 @@ let num_is_neg = function Int i | Chr i -> i < 0 | Flt f -> f < 0.0
 (* --- lazy macro-body parse (§5.2) ------------------------------------------ *)
 
 let ensure_body macro =
-  match macro.parse with
+  match !(macro.cache) with
   | Some body -> body
   | None ->
       (* A body is parsed on first activation, so its error's line points into the body while
@@ -219,8 +219,20 @@ let ensure_body macro =
         | BuildError m -> raise (BuildError (note m))
       in
       let body = { units } in
-      macro.parse <- Some body;
+      macro.cache := Some body;
       body
+
+(* --- namespaces (ADR 0101) -------------------------------------------------- *)
+
+(* How a macro is activated: as a rule body with its activation's [Act] namespace, or by
+   `_exec`/the loops, which take the site's env or the caller's. *)
+type run_mode = Rule_body of ns | Exec_run
+
+(* Declare a key in the innermost scope (the dict with none open); yields the value. *)
+let declare_local (_k : string) (_v : value) : value = raise (RunError "not implemented: declare_local")
+
+(* Forget a macro's call site: a stored macro is a named helper, a rule body runs in its activation. *)
+let unsite (_m : macro) : macro = raise (RunError "not implemented: unsite")
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
@@ -326,7 +338,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark | Mkslot), _ ->
+    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -349,12 +361,13 @@ and activate_value = function
    Deliberately no pop on the error path: an error aborts the whole run (nothing between here and
    [run_source] catches one), and the *intact* stack is exactly what [drive_frame0] formats into
    the §10 error context. [Frame.reset] at the start of the next run clears it (ADR 0032). *)
-and activate macro =
+and activate ?(mode = Exec_run) macro =
+  ignore mode; (* the frame env per mode is package 2's; frames carry [] until then *)
   let body = ensure_body macro in
   (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
      none and report 0, which the formatter then omits. *)
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
-  let f = { fid = macro.id; body; dline; src = ""; result = Nil } in
+  let f = { fid = macro.id; body; dline; src = ""; env = []; result = Nil } in
   Frame.push f;
   run f;
   Frame.pop ();
@@ -490,7 +503,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Unitmark | Mkslot ->
+  | Cast _ | Rule | Ruleright | Unrule | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
@@ -546,6 +559,8 @@ and eval_core op args =
           | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
               raise (RunError "_unit marks a pattern"))
       | _ -> raise (RunError "_unit takes one pattern"))
+  | Scope -> raise (RunError "not implemented: _scope")
+  | Local -> raise (RunError "not implemented: _local")
   | Whilenz -> do_while num_is_nonzero args
   | Whilelz -> do_while num_is_neg args
   | Exec -> exec args
@@ -702,7 +717,7 @@ and drive_located ?dir ~src (toks : tok array) : value =
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
 
 and drive_stream ~src (toks : tok array) : value =
-  let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
+  let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; env = []; result = Nil } in
   Frame.push f0;
   let n = Array.length toks in
   let pos = ref 0 in

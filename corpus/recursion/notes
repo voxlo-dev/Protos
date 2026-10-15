@@ -1,6 +1,11 @@
-§9: recursion via a one-shot `_whilenot0` wrapped around the recursive `_exec` (ADR 0027 —
-recursion stays expressible without a non-local exit). `N` is shared global state: each frame's
-`_whilenot0 N` checks once, decrements (explicit `_store N _sub N 1` — calculators no longer
-write back, ADR 0072), prints, then recurses; by the time a frame's loop re-checks its condition,
-the deepest call has already driven `N` to 0, so every frame's loop naturally runs exactly one
-iteration. Base case (N=0) skips the body entirely — 0 iterations. trace 3,2,1,0.
+§9: a rule that recurses through its own syntax, its counter `N` a slot. `down N` prints N on the
+way down and again on the way back up. Each activation owns its `N` (ADR 0101), so the second
+half climbs 0 1 2 3: a single shared `N` would print the deepest value every time. trace 3 2 1 0 0 1 2 3.
+
+The rule macro DOWN_M only `_exec`s BODY_M, which is defined after the rule is installed so that its
+captured grammar already holds `down` (a macro parses its body under the grammar it was written
+under, ADR 0031; the body itself parses lazily at the first activation). BODY_M is scoped, so
+`GO` is a per-activation local: the one-shot `_whilenot0` (ADR 0027) recurses while N is not 0
+and `_store GO 0` ends it without touching `N`.
+
+out.dict is not blessed yet: the package that implements the namespaces blesses and reviews it.
