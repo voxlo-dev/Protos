@@ -48,6 +48,8 @@ namespaces, `_scope`/`_local`, innermost-out resolution and call-site code.
 - [0101](sprint-decisions.md) A rule activation holds its slots in its own namespace; `_scope … _end` + `_local` declare; reads and writes resolve innermost-out to the dict; code bound through a slot runs at its call site
 - [0102](sprint-decisions.md) Every ProScript `{ … }` is a scope; `local x = v` declares, an undeclared write goes outward
 - [0103](sprint-decisions.md) A function is a rule: call syntax is its pattern, parameters are its slots; the definer parses the body after installing the rule
+- [0104](sprint-decisions.md) A slot-bound macro keeps its first site; `_store`/`_local`/`_rule` forget it
+- [0105](sprint-decisions.md) `_scope M` yields a scoped copy of a macro; each activation opens a fresh scope
 
 ---
 
@@ -55,6 +57,6 @@ namespaces, `_scope`/`_local`, innermost-out resolution and call-site code.
 
 ### Tickets
 
-- [`T-030`](../../backlog/T-030-activation-namespace.md) Activation namespaces in the core — Build ADR 0101 in the core — a rule activation holds its slots in its own namespace, `_scope … _end` + `_local` declare, reads and writes resolve innermost-out to the dict, and code bound through a slot runs at its call site · open
-- [`T-031`](../../backlog/T-031-block-as-scope.md) ProScript blocks are scopes, `local` declares — Build ADR 0102 in ProScript — `{ … }` runs its body in `_scope`, a `local x = v` rule declares, ProScript's own rules keep their scratch in `local` and drop the clobbering workarounds · open
+- [`T-030`](../../backlog/T-030-activation-namespace.md) Activation namespaces in the core — Build ADR 0101 in the core — a rule activation holds its slots in its own namespace, `_scope … _end` + `_local` declare, reads and writes resolve innermost-out to the dict, and code bound through a slot runs at its call site · [spec](spec_activation-namespaces.md) · active
+- [`T-031`](../../backlog/T-031-block-as-scope.md) ProScript blocks are scopes, `local` declares — Build ADR 0102 in ProScript — `{ … }` runs its body in `_scope`, a `local x = v` rule declares, ProScript's own rules keep their scratch in `local` and drop the clobbering workarounds · [spec](spec_activation-namespaces.md) · active
 - [`T-032`](../../backlog/T-032-functions.md) Functions as rules — Build ADR 0103 in ProScript — a function definition installs a rule whose pattern is the call syntax and whose slots are the parameters; the body is parsed after the rule exists, so a function can call itself · open

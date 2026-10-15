@@ -73,3 +73,39 @@ is installed, the way `ebnf.prs` parses its scope, so the body can call the func
 **Why over the alternatives.** A function as a macro value with parameter names needs a new value
 form and a call mechanism beside slot binding. That buys passing functions around, which no
 program asks for yet. A forward declaration would put the recursion problem on the user.
+
+## 0104 — A slot-bound macro keeps its first site; storing it forgets the site (T-030, refines 0101)
+
+**Forces.** ADR 0101 (4) has a macro that is bound through a `macro`/`defer`/`body` slot
+remember "the call site". ProScript passes code on: `while` binds `EVAL_M` as `defer`, and then
+`WHILE_M` runs it through `run`'s `macro` slot. The block rule `{` binds it once before that. If
+the site were taken at every bind, code passed on through `run` would run inside the helper rule
+and see its slots, which is the leak point (4) exists to prevent. If the first site were kept
+for good, `WHILE_M = { … }` would carry a top-level site, and `while` would run it there, where
+its own slots `EVAL_M`/`WBODY_M` are not visible.
+
+**Decided.** A macro bound through such a slot gets the current env as its site only if it has
+none yet. `_store`, `_local` and `_rule` remove the site: a stored macro is a named helper and
+runs dynamically, and a rule body runs in its activation.
+
+**Why over the alternatives.** A new site at every bind is simpler, but it lets slot code see
+the slots of the helper that passed it on. A site tied to the slot entry rather than the value
+loses the site as soon as the value is read and passed on.
+
+**Accepted limit.** A site that leaves its activation, in a rule result returned past it, still
+refers to that namespace. No program does this yet.
+
+## 0105 — `_scope M` makes a scoped macro value (T-030/T-031, amends 0101 point 2)
+
+**Forces.** ADR 0102 makes every ProScript `{ … }` a scope, `FOR_M` used as a rule body
+included. The `{` rule only has the block as a macro value (the parser's `body` wrapper), so a
+statement `_scope … _end` written around units cannot make that value a scope.
+
+**Decided.** `_scope M` yields a copy of macro `M` that is marked scoped and keeps `M`'s site.
+Each activation of the copy, as rule body, site code or plain `_exec`, first opens a fresh scope.
+The explicit statement form is `_exec _scope _macro … _end`. `_local K v` is unchanged, and with
+no scope open it writes into the dict.
+
+**Why over the alternatives.** The ADR's statement form leaves blocks without a way to become
+scopes. An implicit scope for every run of site code would leave `FOR_M` as a rule body
+unscoped, and it is the implicit rule 0101 rejected.
