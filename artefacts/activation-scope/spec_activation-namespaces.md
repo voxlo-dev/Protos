@@ -110,9 +110,11 @@ Against the sprint file's Behaviour context (konzept §1.1, §4.2, §5.4):
 - **`lib/oracle.ml`** — `opcode_str` gets the two keywords. The macro dump stays unchanged.
 - **`examples/proscript.prs`**
   - The block rule returns `_scope BLOCK_M`.
-  - New rule `local` (`" local " key VAR " = " VAL`, prec 10, right). Its body is a raw
-    `_macro _local _get VAR VAL _end`, not a block, because a block scope would swallow the
-    declaration.
+  - New rule `local`: a nud `" local " key VAR` (prec 95) whose raw `_macro` body declares
+    `VAR` as `NIL` and yields the key, so the ordinary `=` writes through into it. A block body
+    would swallow the declaration. The planned single rule `" local " key VAR " = " VAL` does
+    not parse (`T-048`), so `local X = X + 1` does not read the outer `X` (ADR 0102, accepted
+    limit).
   - Scratch keys become `local`: `ACC` in `WHILE_M`, `IFRES`/`RUNIF`/`RUNELSE`, `RES`, `TEMP`,
     `ITID`/`ITREM`/`ITCUR`, `USEQ`/`UCUR` and `PL*`.
   - Drop the comments that explain workarounds the scopes make unnecessary. The core-ops-only

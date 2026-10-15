@@ -27,9 +27,9 @@ _macro
     _register _ruleright RPREC RPAT RMACRO 
 _end
 
-/* --- Ausdrucks-Block `{ … }` (Makro-Literal) --- */
+/* --- Ausdrucks-Block `{ … }` (Makro-Literal, eigener Scope) --- */
 rule ebnf " { " body BLOCK_M " } " end 
-prec 90 run _macro BLOCK_M _end
+prec 90 run _macro _scope BLOCK_M _end
 
 /* --- Unit-Marke: `rule unit ebnf … end` darf hinter einem fertigen Statement stehen --- */
 rule ebnf " unit " UPAT end
@@ -51,6 +51,14 @@ prec 40 run { _print PRINT }
 // _store liefert seit ADR 0072 und ADR 0073 selbst den gespeicherten Wert; keine eigene Ergebniszeile noetig
 rule ebnf key VAR " = " VAL end
 prec 10 assoc right run { _store _get VAR VAL }
+
+/* --- Local-Deklaration `local x = v`: legt x im innersten Block an --- */
+// liefert den Key; das folgende `=` schreibt hindurch. Roher Rumpf, kein Block: ein Scope verschluckte die Deklaration
+rule ebnf " local " key VAR end
+prec 95 run _macro
+    _local _get VAR NIL
+    _get VAR
+_end
 
 /* --- String-Literal --- */
 rule ebnf quote ' " ' STR ' " ' end
@@ -123,12 +131,11 @@ prec 91 run { _store _get VAR ( _get VAR + 1 ) }
 rule ebnf " -- " key VAR end
 prec 91 run { _store _get VAR ( _get VAR - 1 ) }
 
-// _store not =: the assign rule's own pattern also binds the key VAR and would clobber ours
 rule ebnf key VAR " ++ " end
-prec 91 run { _store TEMP _get VAR ; ++ _get VAR ; TEMP }
+prec 91 run { local TEMP = _get VAR ; ++ _get VAR ; TEMP }
 
 rule ebnf key VAR " -- " end
-prec 91 run { _store TEMP _get VAR ; -- _get VAR ; TEMP }
+prec 91 run { local TEMP = _get VAR ; -- _get VAR ; TEMP }
 
 /* --- Bool-Primitive --- */
 true = 1
@@ -136,7 +143,7 @@ false = 0
 
 /* --- While Schleife (einziger whilenot0 user) --- */
 WHILE_M = {
-    ACC = run EVAL_M
+    local ACC = run EVAL_M
     _whilenot0 ACC {
         run WBODY_M
         ACC = run EVAL_M
@@ -146,21 +153,20 @@ rule ebnf " while " defer EVAL_M " do " macro WBODY_M end
 prec 100 run WHILE_M
 
 /* --- If / If - else (zwei Ueberladungen von `if`) --- */
-// nutzt _whilenot0 direkt: while laeuft ueber WHILE_M und teilt ACC/EVAL_M/WBODY_M global, verschachtelt bricht das
+// _whilenot0 als Einmal-Schalter: der Rumpf laeuft genau einmal, wenn die Bedingung != 0 ist
 IF_M = {
-    IFRES = NIL                 // Default; Bedingung falsch -> Nil
-    RUNIF = ACC                 // Bedingung festhalten, bevor der Rumpf ACC klobbert
-    _whilenot0 RUNIF {          // Trigger genau wenn Bedingung != 0 (wahr)
-        RUNIF = false           // break
+    local IFRES = NIL           // Default; Bedingung falsch -> Nil
+    _whilenot0 ACC {            // Trigger genau wenn Bedingung != 0 (wahr)
+        ACC = false             // break
         IFRES = _exec TRUE_M
     }
     IFRES
 }
 IF_ELSE_M = {
-    RUNELSE = true              // Default; if-Zweig laeuft nicht -> else noetig
-    RUNIF = ACC
-    _whilenot0 RUNIF {
-        RUNIF = false
+    local IFRES = NIL
+    local RUNELSE = true        // Default; if-Zweig laeuft nicht -> else noetig
+    _whilenot0 ACC {
+        ACC = false
         RUNELSE = false
         IFRES = _exec TRUE_M
     }
@@ -178,7 +184,7 @@ prec 100 run IF_ELSE_M
 
 /* --- _isneg helper (einziger _whileneg user)-- */ 
 ISNEG_M = {
-    RES = false                 // Default; ACC >= 0 (Schleife laeuft nicht an)
+    local RES = false           // Default; ACC >= 0 (Schleife laeuft nicht an)
     _whileneg ACC {             // Trigger genau wenn ACC < 0
         ACC = 0                 // break; null ist nicht < 0 , haelt _whileneg nicht mehr an
         RES = true
@@ -214,7 +220,7 @@ _unrule ISNEG_R
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {     
-    RES = false
+    local RES = false
     if ACC then {               // Default; links falsch -> Ergebnis false, OPD ungenutzt
         RES = not not run OPD   // kanonisieren
     }
@@ -222,7 +228,7 @@ AND_M = {
 }
 
 OR_M = {
-    RES = true
+    local RES = true
     if not ACC then {           // Default; links true -> Ergebnis true, OPD ungenutzt
         RES = not not run OPD   // kanonisieren
     }
@@ -254,10 +260,10 @@ prec 45 run { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
 
 /* --- Iteration `for … in … do` --- */
 FOR_M = {
-    ITID = 0
-    ITREM = lengthof ITSEQ
-    _whilenot0 ITREM {           // kein `while`: sonst waere jedes `while` im Rumpf verschachtelt
-        ITCUR = ITSEQ [ ITID ]
+    local ITID = 0
+    local ITREM = lengthof ITSEQ
+    _whilenot0 ITREM {           // _whilenot0 direkt: ITREM zaehlt rueckwaerts, kein Vergleich pro Runde
+        local ITCUR = ITSEQ [ ITID ]
         _store _get ITVAR ITCUR  // in den benannten Key schreiben, nicht in den Slot ITVAR
         run ITBODY
         ++ ITID
@@ -270,8 +276,8 @@ prec 100 run FOR_M
 
 /* --- until expression --- */
 UNTIL_M = {
-    USEQ = [ ]
-    UCUR = FROM
+    local USEQ = [ ]
+    local UCUR = FROM
     while UCUR < TO do {
         USEQ = _append USEQ UCUR
         ++ UCUR
@@ -282,17 +288,17 @@ rule ebnf FROM " until " TO end
 prec 80 run UNTIL_M
 
 /* --- `+` auf Sequenzen --- */
-// installed after for/until so their captured `+` stays the numeric one; core ops only, no shared-slot macros in the body
+// installed after for/until so their captured `+` stays the numeric one; core ops only, so a sum costs no further rule activation
 PLUS_M = {
-    PLBOTH = _mul _div _typeof PLA 16 _div _typeof PLB 16
-    PLSCAL = 1
-    PLRES = 0
+    local PLBOTH = _mul _div _typeof PLA 16 _div _typeof PLB 16
+    local PLSCAL = 1
+    local PLRES = 0
     _whilenot0 PLBOTH {
         PLBOTH = 0
         PLSCAL = 0
         PLRES = PLA
-        PLI = 0
-        PLN = _len PLB
+        local PLI = 0
+        local PLN = _len PLB
         _whilenot0 PLN {
             PLRES = _append PLRES _nth PLB PLI
             PLI = _add PLI 1
@@ -310,8 +316,8 @@ prec 60 run PLUS_M
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
 UNLOAD_PROSCRIPT = {
-    UNI = 0
-    UNN = _len PROSCRIPT_RULES
+    local UNI = 0
+    local UNN = _len PROSCRIPT_RULES
     _whilenot0 UNN {
         _unrule _nth PROSCRIPT_RULES UNI
         UNI = _add UNI 1

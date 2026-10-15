@@ -59,6 +59,11 @@ outer `y`, while a `local` dies with its block, like `let` in JS. ProScript's ow
 `FOR_M` needing an explicit `_scope`, and loop bodies without block locals. Making every block
 a scope is uniform and costs one scope per block run.
 
+**Accepted limit.** `local x = v` cannot be one rule: the `key` slot before the terminal `=`
+swallows `x = v` as an assignment (`T-048`). ProScript's `local x` declares `x` as `NIL` and the
+ordinary `=` writes through into it, so the declaration precedes the evaluation and
+`local X = X + 1` does not read the outer `X`. The core's `_local K v` keeps the value-first order.
+
 ## 0103 — A function is a rule (T-032)
 
 **Forces.** A rule activation already has what a function needs: a namespace (0101), parameters

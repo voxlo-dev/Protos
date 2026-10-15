@@ -1,4 +1,4 @@
-AND_M : macro#59 cap=v1080
+AND_M : macro#60 cap=v1109
 EBNF : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
@@ -129,20 +129,20 @@ EB_OPT_M : macro#10 cap=v4
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _word ] ]
 EB_QUO_M : macro#7 cap=v4
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
-EB_R1 : rule@v1313 nud """
-EB_R10 : rule@v1322 nud "body"
-EB_R11 : rule@v1323 nud "collect"
-EB_R12 : rule@v1324 nud "'"
-EB_R13 : rule@v1325 nud "eol"
-EB_R14 : rule@v1326 nud "quote"
-EB_R2 : rule@v1314 nud "<<ebnf"
-EB_R3 : rule@v1315 nud "("
-EB_R4 : rule@v1316 nud "["
-EB_R5 : rule@v1317 nud "{"
-EB_R6 : rule@v1318 nud "key"
-EB_R7 : rule@v1319 nud "macro"
-EB_R8 : rule@v1320 nud "char"
-EB_R9 : rule@v1321 nud "defer"
+EB_R1 : rule@v1342 nud """
+EB_R10 : rule@v1351 nud "body"
+EB_R11 : rule@v1352 nud "collect"
+EB_R12 : rule@v1353 nud "'"
+EB_R13 : rule@v1354 nud "eol"
+EB_R14 : rule@v1355 nud "quote"
+EB_R2 : rule@v1343 nud "<<ebnf"
+EB_R3 : rule@v1344 nud "("
+EB_R4 : rule@v1345 nud "["
+EB_R5 : rule@v1346 nud "{"
+EB_R6 : rule@v1347 nud "key"
+EB_R7 : rule@v1348 nud "macro"
+EB_R8 : rule@v1349 nud "char"
+EB_R9 : rule@v1350 nud "defer"
 EB_REP_M : macro#11 cap=v4
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _bind nil@PLA _word + _bind nil@PLB ]
@@ -155,24 +155,20 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-FOR_M : macro#65 cap=v1254
-IFRES : value = 0
-IF_ELSE_M : macro#49 cap=v789
-IF_M : macro#48 cap=v789
-ISNEG_M : macro#50 cap=v847
-ISNEG_R : rule@v876 nud "_isneg"
+FOR_M : macro#66 cap=v1283
+IF_ELSE_M : macro#50 cap=v818
+IF_M : macro#49 cap=v818
+ISNEG_M : macro#51 cap=v876
+ISNEG_R : rule@v905 nud "_isneg"
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#60 cap=v1080
-PLUS_M : macro#67 cap=v1312
-PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "unit" rule@v151 led ";" rule@v180 nud "run" rule@v209 nud "print" rule@v238 led "=" rule@v267 nud """ rule@v296 nud "'" rule@v325 nud "import" rule@v354 led "+" rule@v383 led "-" rule@v412 led "*" rule@v441 led "/" rule@v470 led "%" rule@v499 led "|" rule@v528 led "^" rule@v557 led "&" rule@v586 nud "-" rule@v615 nud "~" rule@v644 nud "(" rule@v673 nud "++" rule@v702 nud "--" rule@v731 led "++" rule@v760 led "--" rule@v789 nud "while" rule@v818 nud "if" rule@v847 nud "if" rule@v905 nud "not" rule@v934 led "==" rule@v963 led "!=" rule@v992 led "<" rule@v1021 led ">=" rule@v1050 led "<=" rule@v1079 led ">" rule@v1109 led "and" rule@v1138 led "or" rule@v1167 nud "[" rule@v1196 nud "lengthof" rule@v1225 led "[" rule@v1254 led "[" rule@v1283 nud "for" rule@v1312 led "until" rule@v1341 led "+" ]
+OR_M : macro#61 cap=v1109
+PLUS_M : macro#68 cap=v1341
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "unit" rule@v151 led ";" rule@v180 nud "run" rule@v209 nud "print" rule@v238 led "=" rule@v267 nud "local" rule@v296 nud """ rule@v325 nud "'" rule@v354 nud "import" rule@v383 led "+" rule@v412 led "-" rule@v441 led "*" rule@v470 led "/" rule@v499 led "%" rule@v528 led "|" rule@v557 led "^" rule@v586 led "&" rule@v615 nud "-" rule@v644 nud "~" rule@v673 nud "(" rule@v702 nud "++" rule@v731 nud "--" rule@v760 led "++" rule@v789 led "--" rule@v818 nud "while" rule@v847 nud "if" rule@v876 nud "if" rule@v934 nud "not" rule@v963 led "==" rule@v992 led "!=" rule@v1021 led "<" rule@v1050 led ">=" rule@v1079 led "<=" rule@v1108 led ">" rule@v1138 led "and" rule@v1167 led "or" rule@v1196 nud "[" rule@v1225 nud "lengthof" rule@v1254 led "[" rule@v1283 led "[" rule@v1312 nud "for" rule@v1341 led "until" rule@v1370 led "+" ]
 R1 : value = 1
 R2 : value = 1
 R3 : value = 0
-RES : value = 1
-RUNELSE : value = 0
-RUNIF : value = 0
 T_BINDING : value = 4
 T_CHAR : value = 7
 T_FLOAT : value = 6
@@ -184,9 +180,9 @@ T_PATTERN : value = 3
 T_RULE : value = 8
 T_SEQ : value = 16
 T_STRING : value = 23
-UNLOAD_PROSCRIPT : macro#68 cap=v1341
-UNTIL_M : macro#66 cap=v1283
-WHILE_M : macro#47 cap=v760
+UNLOAD_PROSCRIPT : macro#69 cap=v1370
+UNTIL_M : macro#67 cap=v1312
+WHILE_M : macro#48 cap=v789
 cmt : rule@v4 nud ";"
 false : value = 0
 true : value = 1
