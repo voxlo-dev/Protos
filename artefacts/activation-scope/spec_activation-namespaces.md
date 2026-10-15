@@ -1,6 +1,6 @@
 # Spec — Activation namespaces and block scopes
 
-Date: 2026-10-15 · Status: approved · Tickets: `T-030`, `T-031`
+Date: 2026-10-15 · Status: done · Tickets: `T-030`, `T-031`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`.
 
@@ -149,15 +149,15 @@ Against the sprint file's Behaviour context (konzept §1.1, §4.2, §5.4):
    `lib/types.ml`, `lib/frame.ml`, `lib/build.ml`, `lib/parse.ml`, `lib/eval.ml`,
    `lib/oracle.ml`, `test/test_frame.ml`, `test/test_eval.ml`, `test/test_build.ml`,
    `test/test_oracle.ml`, `corpus/*` (new dirs)
-   - [ ] `dune build` is clean. The suite is red only on the new unit tests and the new corpus
+   - [x] `dune build` is clean. The suite is red only on the new unit tests and the new corpus
      cases, and each failure comes from a stub or a missing ProScript rule. Every existing test
      and corpus case is still green.
-   - [ ] Core corpus cases, without ProScript:
+   - [x] Core corpus cases, without ProScript:
      - `scope-core`: one block per rule from the Behaviour delta.
      - `recursion`, rewritten: a rule recursing through its own syntax, with its counter `N` as
        a slot. It prints on the way down and on the way back up, which proves that each
        activation keeps its own `N`. Its `notes` say so.
-   - [ ] ProScript corpus cases, each loading ProScript per ADR 0100:
+   - [x] ProScript corpus cases, each loading ProScript per ADR 0100:
      - `nested-while` (prints `0 1 0 1`, then `99`)
      - `nested-for`
      - `for-rule-for` (a `for` in a rule body inside a `for`)
@@ -165,45 +165,45 @@ Against the sprint file's Behaviour context (konzept §1.1, §4.2, §5.4):
      - `plus-in-for` (`+` on strings in a `for`)
      - `block-local` (a `local` that does not leak past its block)
      - `if-writes-outer` (an `if` body writing an outer variable)
-   - [ ] The report lists every red test and its cause.
+   - [x] The report lists every red test and its cause.
 2. **Core namespaces** — Implements the Approach in `frame.ml`/`eval.ml`/`build.ml`: frame
    env, the `Act` namespace in the bind step, resolution for every dict access, `_local`,
    `_scope`, site stamping and stripping, and the env rule for string `_exec`. · ticket: `T-030`
    · files: `lib/frame.ml`, `lib/eval.ml`, `lib/build.ml`
-   - [ ] Every new unit test is green, and so are `scope-core` and `recursion`.
-   - [ ] For every existing corpus case, `out.trace` is unchanged. Any `out.dict` that moves is
+   - [x] Every new unit test is green, and so are `scope-core` and `recursion`.
+   - [x] For every existing corpus case, `out.trace` is unchanged. Any `out.dict` that moves is
      blessed only after a review of each diff (slot keys leaving the dict are expected). The
      report says which cases moved and why.
-   - [ ] The ProScript probe cases may still be red, but only because the `local` rule is missing
+   - [x] The ProScript probe cases may still be red, but only because the `local` rule is missing
      or `ACC` is shared, never because of a core error.
 3. **ProScript blocks & `local`** — Applies the `examples/proscript.prs` changes from
    **Components**. · ticket: `T-031` · files: `examples/proscript.prs`, `corpus/*`
-   - [ ] All ProScript probe cases are green.
-   - [ ] `examples/brainfck.prs` and every other `examples/*.prs` still run with the same output
+   - [x] All ProScript probe cases are green.
+   - [x] `examples/brainfck.prs` and every other `examples/*.prs` still run with the same output
      as before.
-   - [ ] For every existing corpus case, `out.trace` is unchanged. Moved `out.dict` files (the
+   - [x] For every existing corpus case, `out.trace` is unchanged. Moved `out.dict` files (the
      scratch keys `RUNIF`/`TEMP`/`ITID`/… leaving the dict, `word-selfload` embedding the
      prelude) are reviewed per diff before the bless. `dune test --force` is fully green.
 
 ## Acceptance criteria
 
-- [ ] A rule's slots are not in the dict after it ran (`scope-core`, unit test).
-- [ ] `_local` shadows an outer key, expires with its scope, and with no scope writes into the
+- [x] A rule's slots are not in the dict after it ran (`scope-core`, unit test).
+- [x] `_local` shadows an outer key, expires with its scope, and with no scope writes into the
   dict.
-- [ ] An undeclared write inside a scope or an activation reaches the outer local, or else the
+- [x] An undeclared write inside a scope or an activation reaches the outer local, or else the
   dict.
-- [ ] A slot-bound block writes its call site's local while another rule runs it, and keeps that
+- [x] A slot-bound block writes its call site's local while another rule runs it, and keeps that
   site when it is passed on through `run`.
-- [ ] A stored macro runs dynamically in the activation that calls it (`WHILE_M`).
-- [ ] The four probes are green: nested `while` (`0 1 0 1`), nested `for`, `for` in a rule body
+- [x] A stored macro runs dynamically in the activation that calls it (`WHILE_M`).
+- [x] The four probes are green: nested `while` (`0 1 0 1`), nested `for`, `for` in a rule body
   in a `for`, and recursive factorial without a global rescue key (`120`).
-- [ ] `corpus/recursion` shows a per-activation `N` (rewritten, not re-blessed).
-- [ ] T-031's cases are green: `+` on strings in `for`, a block `local` that does not leak, an
+- [x] `corpus/recursion` shows a per-activation `N` (rewritten, not re-blessed).
+- [x] T-031's cases are green: `+` on strings in `for`, a block `local` that does not leak, an
   `if` body writing an outer variable.
-- [ ] `brainfck.prs` and every example still run. No existing `out.trace` moved.
+- [x] `brainfck.prs` and every example still run. No existing `out.trace` moved.
   `dune test --force` is green.
 
-Docs follow in `dynamic-workflow` step 5, not in a package:
+Docs graduate at `close-sprint`:
 - konzept §1.1, §1.4 (`_scope`, `_local`), §4.2, §5.3, §5.4 and §6.5 (string `_exec` env)
 - `docs/architecture.md` "Frames & activation" and "Evaluator"
 - `docs/proscript.md`: drop the nesting table, describe `{ }` as a scope and `local`
