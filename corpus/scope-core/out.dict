@@ -1,0 +1,31 @@
+A : value = 1
+B : value = 5
+C : value = 0
+D : value = 0
+E : value = 7
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+F : value = 2
+FIRST_M : macro#11 cap=v4
+FRESH_M : macro#3 cap=v1
+G : value = 0
+HELP_M : macro#4 cap=v1
+KEEP_M : macro#10 cap=v3
+KEPT : macro#12 cap=v4
+LOCB_M : macro#16 cap=v5
+LOC_M : macro#15 cap=v4
+NIL : nil
+NIL_KEY : key = NIL
+OUT : value = 7
+RUN_M : macro#6 cap=v1
+R_M : macro#1 cap=v0
+SECOND_M : macro#13 cap=v4
+SHADOW_M : macro#2 cap=v1
+SITE_M : macro#8 cap=v3
+STR_M : macro#14 cap=v4
+THRU_M : macro#5 cap=v1
+V : value = 0
+WRAP_M : macro#7 cap=v2
+X : value = 100

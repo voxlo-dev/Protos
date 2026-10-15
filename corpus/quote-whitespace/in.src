@@ -1,29 +1,25 @@
-_store STR_M _macro _end
+_store STR_M _macro STR _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
-" a  b "
-_store A STR
+_store A " a  b "
 _print A
 _store AN A
 _store AN _len AN
 _print AN
 
-"  a  "
-_store B STR
+_store B "  a  "
 _print B
 _store BN B
 _store BN _len BN
 _print BN
 
-" "
-_store E STR
+_store E " "
 _print E
 _store EN E
 _store EN _len EN
 _print EN
 
-" 1.50 "
-_store F STR
+_store F " 1.50 "
 _print F
 _store FN F
 _store FN _len FN

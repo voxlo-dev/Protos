@@ -1,8 +1,5 @@
-ACC : value = 3
 AFTER : value = 1
 BEEP : value = 1
-C : string = ein Kommentar bis zum Zeilenende
-CMT : string = Scope: EBNF-Regeln drueberlegen, Quelltext live parsen, Regeln zuruecknehmen
 EB : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
@@ -121,23 +118,16 @@ EB_DEF_M : macro#12 cap=v1
 EB_DEF_P : pattern = [ _word defer _bindraw nil@EB_K ]
 EB_EOL_M : macro#3 cap=v1
 EB_EOL_P : pattern = [ _word eol ]
-EB_GRP : seq(nil) = [ a pattern = [ _word b _bind nil@X ] ]
 EB_GRP_M : macro#6 cap=v1
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _word ) ]
 EB_I : value = 6
-EB_K : key = LIST
 EB_KEY_M : macro#9 cap=v1
 EB_KEY_P : pattern = [ _word key _bindraw nil@EB_K ]
 EB_MAC_M : macro#10 cap=v1
 EB_MAC_P : pattern = [ _word macro _bindraw nil@EB_K ]
 EB_N : value = 0
-EB_OPT : seq(nil) = [ c ]
 EB_OPT_M : macro#7 cap=v1
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _word ] ]
-EB_QC : string = 
-
-EB_QK : key = C
-EB_QO : string = ##
 EB_QUO_M : macro#4 cap=v1
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
 EB_R1 : rule@v204 nud """
@@ -154,30 +144,23 @@ EB_R6 : rule@v209 nud "key"
 EB_R7 : rule@v210 nud "macro"
 EB_R8 : rule@v211 nud "char"
 EB_R9 : rule@v212 nud "defer"
-EB_REP : seq(nil) = [ ! ]
 EB_REP_M : macro#8 cap=v1
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _quote[ _word ## _bind string@C _word 
  ] ]
-EB_SEQ : seq(nil) = [ pattern = [ _quote[ _word ## _bind string@C _word 
- ] ] ]
 EB_SEQ_M : macro#5 cap=v1
 EB_SEQ_P : pattern = [ _word <<ebnf _rep[ _collect _bindraw nil@EB_SEQ ] _word ebnf>> ]
 EB_SQ_P : pattern = [ _quote[ _word ' _bind string@EB_T _word ' ] ]
-EB_SRC : string = quote " ## " C eol
 EB_STR_M : macro#2 cap=v1
 EB_STR_P : pattern = [ _quote[ _word " _bind string@EB_T _word " ] ]
-EB_T : string = ##
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 L0 : seq(nil) = [  ]
 L3 : seq(nil) = [ 1 2 3 ]
-LIST : seq(nil) = [ 1 2 3 ]
 NIL : nil
 NIL_KEY : key = NIL
-OP : value = 4
 PBEEP : pattern = [ _word beep _rep[ _word ! ] ]
 PCMT : pattern = [ _quote[ _word ## _bind string@C _word 
  ] ]
@@ -188,6 +171,5 @@ PNEST : pattern = [ _word g _word a _word b _bind nil@X _opt[ _word c ] ]
 PQUOTE : pattern = [ _quote[ _word <s _bind string@S _word s> ] ]
 PSUM : pattern = [ _bind nil@ACC _word plus _bind nil@OP ]
 QS : string = hallo welt
-S : string = hallo welt
 SUM : value = 7
 cmt : rule@v1 nud ";"

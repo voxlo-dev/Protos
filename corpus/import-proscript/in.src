@@ -9,6 +9,5 @@ import " lib.prs "
 _print LIBLOADED
 
 // … und Syntax gewachsen, die HIER gilt
-5 # 6
-_store R LACC
+R = 5 # 6
 print R

@@ -1,6 +1,4 @@
 AND_M : macro#59 cap=v1080
-BLOCK_M : macro#68 cap=v1341
-CMT : string = --- Entladen: nimmt jede ProScript-Regel zurueck ---
 EBNF : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
@@ -122,18 +120,13 @@ EB_EOL_P : pattern = [ _word eol ]
 EB_GRP_M : macro#9 cap=v4
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _word ) ]
 EB_I : value = 6
-EB_K : key = ITBODY
 EB_KEY_M : macro#12 cap=v4
 EB_KEY_P : pattern = [ _word key _bindraw nil@EB_K ]
 EB_MAC_M : macro#13 cap=v4
 EB_MAC_P : pattern = [ _word macro _bindraw nil@EB_K ]
 EB_N : value = 0
-EB_OPT : seq(nil) = [ nt = nil@LIST pattern = [ _rep[ _word , _collect _bind nil@LIST ] ] ]
 EB_OPT_M : macro#10 cap=v4
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _word ] ]
-EB_QC : string = '
-EB_QK : key = CSTR
-EB_QO : string = '
 EB_QUO_M : macro#7 cap=v4
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
 EB_R1 : rule@v1313 nud """
@@ -150,18 +143,14 @@ EB_R6 : rule@v1318 nud "key"
 EB_R7 : rule@v1319 nud "macro"
 EB_R8 : rule@v1320 nud "char"
 EB_R9 : rule@v1321 nud "defer"
-EB_REP : seq(nil) = [ , nt = nil@LIST ]
 EB_REP_M : macro#11 cap=v4
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _bind nil@PLA _word + _bind nil@PLB ]
-EB_SEQ : seq(nil) = [ PLA + PLB ]
 EB_SEQ_M : macro#8 cap=v4
 EB_SEQ_P : pattern = [ _word <<ebnf _rep[ _collect _bindraw nil@EB_SEQ ] _word ebnf>> ]
 EB_SQ_P : pattern = [ _quote[ _word ' _bind string@EB_T _word ' ] ]
-EB_SRC : string = PLA " + " PLB
 EB_STR_M : macro#5 cap=v4
 EB_STR_P : pattern = [ _quote[ _word " _bind string@EB_T _word " ] ]
-EB_T : string = +
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
@@ -171,17 +160,12 @@ IF_ELSE_M : macro#49 cap=v789
 IF_M : macro#48 cap=v789
 ISNEG_M : macro#50 cap=v847
 ISNEG_R : rule@v876 nud "_isneg"
-LCMT : string = a last line without newline
 NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
 OR_M : macro#60 cap=v1080
 PLUS_M : macro#67 cap=v1312
 PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "unit" rule@v151 led ";" rule@v180 nud "run" rule@v209 nud "print" rule@v238 led "=" rule@v267 nud """ rule@v296 nud "'" rule@v325 nud "import" rule@v354 led "+" rule@v383 led "-" rule@v412 led "*" rule@v441 led "/" rule@v470 led "%" rule@v499 led "|" rule@v528 led "^" rule@v557 led "&" rule@v586 nud "-" rule@v615 nud "~" rule@v644 nud "(" rule@v673 nud "++" rule@v702 nud "--" rule@v731 led "++" rule@v760 led "--" rule@v789 nud "while" rule@v818 nud "if" rule@v847 nud "if" rule@v905 nud "not" rule@v934 led "==" rule@v963 led "!=" rule@v992 led "<" rule@v1021 led ">=" rule@v1050 led "<=" rule@v1079 led ">" rule@v1109 led "and" rule@v1138 led "or" rule@v1167 nud "[" rule@v1196 nud "lengthof" rule@v1225 led "[" rule@v1254 led "[" rule@v1283 nud "for" rule@v1312 led "until" rule@v1341 led "+" ]
-REGRULE : rule@v1341 led "+"
-RMACRO : macro#67 cap=v1312
-RPAT : pattern = [ _bind nil@PLA _word + _bind nil@PLB ]
-RPREC : value = 60
 T_BINDING : value = 4
 T_CHAR : value = 7
 T_FLOAT : value = 6
@@ -195,8 +179,6 @@ T_SEQ : value = 16
 T_STRING : value = 23
 UNLOAD_PROSCRIPT : macro#68 cap=v1341
 UNTIL_M : macro#66 cap=v1283
-VAL : value = 2
-VAR : key = a
 WHILE_M : macro#47 cap=v760
 a : value = 2
 cmt : rule@v4 nud ";"

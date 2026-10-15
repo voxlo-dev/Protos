@@ -8,8 +8,8 @@ open Helpers
 
 let quote_prelude =
   String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end NOOP_M"
+    [ "_store STR_M _macro STR _end"
+    ; "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end STR_M"
     ; ""
     ]
 
@@ -21,7 +21,7 @@ let run_quote extra =
 (* the literal's text, straight out of the dump — [Types.string_of_seq] is the encode direction *)
 
 let quoted src =
-  run_quote src;
+  run_quote ("_store STR " ^ src);
   match memv "STR" with
   | VSeq (TChar, s) -> string_of_seq s
   | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
@@ -41,7 +41,7 @@ let t_quote_raw_number () =
 
 let t_quote_non_ascii () =
   Alcotest.(check string) "UTF-8 survives the codepoint round trip" "\xce\xbb" (quoted "\" \xce\xbb \"");
-  run_quote "\" \xce\xbb \"";
+  run_quote "_store STR \" \xce\xbb \"";
   match memv "STR" with
   | VSeq (TChar, s) ->
       Alcotest.(check int) "decoded per codepoint, not per byte" 1 s.len;
@@ -66,9 +66,9 @@ let t_bare_quote_rule_matches () =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 95 _quote _word \" _bind STR _word \" _end   NOOP_M"
-    ; "\" hi \""
+    [ "_store STR_M _macro STR _end"
+    ; "_rule 95 _quote _word \" _bind STR _word \" _end   STR_M"
+    ; "_store STR \" hi \""
     ; "" ]));
   match memv "STR" with
   | VSeq (TChar, s) -> Alcotest.(check string) "bare _quote rule captured the text" "hi" (string_of_seq s)

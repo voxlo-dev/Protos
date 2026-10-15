@@ -28,10 +28,11 @@ let pop () =
 let env () = match !stack with f :: _ -> f.env | [] -> []
 
 (* The innermost namespace of the env that holds the key, if any. *)
-let find_ns (_k : string) : ns option = raise (RunError "not implemented: Frame.find_ns")
+let find_ns (k : string) : ns option = List.find_opt (fun n -> Hashtbl.mem n.tbl k) (env ())
 
 (* The innermost [Scope] of the env, skipping [Act] namespaces. *)
-let innermost_scope () : ns option = raise (RunError "not implemented: Frame.innermost_scope")
+let innermost_scope () : ns option =
+  List.find_opt (fun n -> match n.kind with Scope -> true | Act -> false) (env ())
 
 (* --- error context (§10) --------------------------------------------------- *)
 

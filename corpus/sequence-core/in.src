@@ -4,8 +4,7 @@ _del PRS
 // Sequenz-Kern (ADR 0036-0038): lesen, schreiben, wachsen, messen.
 // `[ … ]` bindet die Sequenz an LIST. P2 (ADR 0072): nur `_setnth` schreibt noch zurueck --
 // `_nth`/`_len`/`_append` sind Rechner geworden und liefern nur, also explizites _store.
-[ 10 , 20 , 30 ]
-_store S LIST
+_store S [ 10 , 20 , 30 ]
 _print S
 
 // --- lesen
@@ -36,8 +35,7 @@ _store K _len K
 _print K
 
 // leere Sequenz kennt trotzdem ihren Elementtyp
-[ ]
-_store E LIST
+_store E [ ]
 _print E
 _store E _len E
 _print E

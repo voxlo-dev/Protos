@@ -5,8 +5,6 @@ EOL : string =
 NIL : nil
 NIL_KEY : key = NIL
 S : string = _end
-STR : string = zwei
-zeilen
 STR_M : macro#1 cap=v0
 Z : string = zwei
 zeilen
