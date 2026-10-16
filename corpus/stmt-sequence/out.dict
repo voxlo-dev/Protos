@@ -156,7 +156,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 FOR_M : macro#66 cap=v1283
-IF_ELSE_M : macro#50 cap=v818
+IF_ELSE_M : macro#50 cap=v847
 IF_M : macro#49 cap=v818
 ISNEG_M : macro#51 cap=v876
 ISNEG_R : rule@v905 nud "_isneg"
@@ -180,7 +180,7 @@ T_STRING : value = 23
 UNLOAD_PROSCRIPT : macro#69 cap=v1370
 UNTIL_M : macro#67 cap=v1312
 WHILE_M : macro#48 cap=v789
-blk : macro#71 cap=v1370
+blk : macro#79 cap=v1370
 cmt : rule@v4 nud ";"
 false : value = 0
 i : value = 4

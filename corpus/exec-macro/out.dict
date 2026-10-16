@@ -158,7 +158,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 FOR_M : macro#66 cap=v1283
-IF_ELSE_M : macro#50 cap=v818
+IF_ELSE_M : macro#50 cap=v847
 IF_M : macro#49 cap=v818
 ISNEG_M : macro#51 cap=v876
 ISNEG_R : rule@v905 nud "_isneg"

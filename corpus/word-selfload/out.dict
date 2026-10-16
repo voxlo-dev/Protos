@@ -156,7 +156,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 FOR_M : macro#66 cap=v1283
-IF_ELSE_M : macro#50 cap=v818
+IF_ELSE_M : macro#50 cap=v847
 IF_M : macro#49 cap=v818
 ISNEG_M : macro#51 cap=v876
 ISNEG_R : rule@v905 nud "_isneg"
@@ -220,7 +220,7 @@ prec 40 run { _print PRINT }
 rule ebnf key VAR " = " VAL end
 prec 10 assoc right run { _store _get VAR VAL }
 
-/* --- Local-Deklaration `local x = v`: legt x im innersten Block an --- */
+/* --- Local-Deklaration --- */
 // liefert den Key; das folgende `=` schreibt hindurch. Roher Rumpf, kein Block: ein Scope verschluckte die Deklaration
 rule ebnf " local " key VAR end
 prec 95 run _macro
@@ -321,32 +321,30 @@ rule ebnf " while " defer EVAL_M " do " macro WBODY_M end
 prec 100 run WHILE_M
 
 /* --- If / If - else (zwei Ueberladungen von `if`) --- */
-// _whilenot0 als Einmal-Schalter: der Rumpf laeuft genau einmal, wenn die Bedingung != 0 ist
+// while als Einmal-Schalter: der Rumpf laeuft genau einmal, wenn die Bedingung != 0 ist
 IF_M = {
     local IFRES = NIL           // Default; Bedingung falsch -> Nil
-    _whilenot0 ACC {            // Trigger genau wenn Bedingung != 0 (wahr)
+    while ACC do {              // Trigger genau wenn Bedingung != 0 (wahr)
         ACC = false             // break
         IFRES = _exec TRUE_M
-    }
-    IFRES
-}
-IF_ELSE_M = {
-    local IFRES = NIL
-    local RUNELSE = true        // Default; if-Zweig laeuft nicht -> else noetig
-    _whilenot0 ACC {
-        ACC = false
-        RUNELSE = false
-        IFRES = _exec TRUE_M
-    }
-    _whilenot0 RUNELSE {        // else-Zweig; nur falls if-Zweig nicht lief
-        RUNELSE = false
-        IFRES = _exec FALSE_M
     }
     IFRES
 }
 rule ebnf " if " ACC " then " macro TRUE_M end
 prec 100 run IF_M
 
+IF_ELSE_M = {
+    local IFRES = NIL
+    local RUNELSE = true        // Default; if-Zweig laeuft nicht -> else noetig
+    if ACC then {
+        RUNELSE = false
+        IFRES = _exec TRUE_M
+    }
+    if RUNELSE then {          // else-Zweig; nur falls if-Zweig nicht lief
+        IFRES = _exec FALSE_M
+    }
+    IFRES
+}
 rule ebnf " if " ACC " then " macro TRUE_M " else " macro FALSE_M end
 prec 100 run IF_ELSE_M
 
@@ -429,13 +427,12 @@ prec 45 run { _setnth _get LIST_VAR LIST_INDEX LIST_VAL ; LIST_VAL }
 /* --- Iteration `for … in … do` --- */
 FOR_M = {
     local ITID = 0
-    local ITREM = lengthof ITSEQ
-    _whilenot0 ITREM {           // _whilenot0 direkt: ITREM zaehlt rueckwaerts, kein Vergleich pro Runde
+    local ITLEN = lengthof ITSEQ
+    while ITID < ITLEN do {
         local ITCUR = ITSEQ [ ITID ]
         _store _get ITVAR ITCUR  // in den benannten Key schreiben, nicht in den Slot ITVAR
         run ITBODY
         ++ ITID
-        -- ITREM
     }
     ITSEQ       // deliberate result: for reduces to its own sequence
 }
@@ -445,10 +442,9 @@ prec 100 run FOR_M
 /* --- until expression --- */
 UNTIL_M = {
     local USEQ = [ ]
-    local UCUR = FROM
-    while UCUR < TO do {
-        USEQ = _append USEQ UCUR
-        ++ UCUR
+    while FROM < TO do {
+        USEQ = _append USEQ FROM
+        ++ FROM
     }
     USEQ        // already deliberate: the loop above is not the last unit
 }
@@ -456,26 +452,21 @@ rule ebnf FROM " until " TO end
 prec 80 run UNTIL_M
 
 /* --- `+` auf Sequenzen --- */
-// installed after for/until so their captured `+` stays the numeric one; core ops only, so a sum costs no further rule activation
+// installed last, so every `+` in the bodies above, PLUS_M's own included, stays the numeric one
 PLUS_M = {
-    local PLBOTH = _mul _div _typeof PLA 16 _div _typeof PLB 16
-    local PLSCAL = 1
+    local PLBOTH = ( _typeof PLA / 16 ) * ( _typeof PLB / 16 )
+    local PLSCAL = true
     local PLRES = 0
-    _whilenot0 PLBOTH {
-        PLBOTH = 0
-        PLSCAL = 0
+    if PLBOTH != 0 then {
+        PLSCAL = false
         PLRES = PLA
-        local PLI = 0
-        local PLN = _len PLB
-        _whilenot0 PLN {
-            PLRES = _append PLRES _nth PLB PLI
-            PLI = _add PLI 1
-            PLN = _sub PLN 1
+        local PLN = lengthof PLB
+        for PLI in 0 until PLN do {
+            PLRES = _append PLRES ( PLB [ PLI ] )
         }
     }
-    _whilenot0 PLSCAL {
-        PLSCAL = 0
-        PLRES = _add PLA PLB
+    if PLSCAL then {
+        PLRES = PLA + PLB
     }
     PLRES
 }
@@ -484,12 +475,9 @@ prec 60 run PLUS_M
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
 UNLOAD_PROSCRIPT = {
-    local UNI = 0
-    local UNN = _len PROSCRIPT_RULES
-    _whilenot0 UNN {
-        _unrule _nth PROSCRIPT_RULES UNI
-        UNI = _add UNI 1
-        UNN = _sub UNN 1
+    local UNI = NIL             // haelt die Laufvariable aus dem globalen Dict
+    for UNI in PROSCRIPT_RULES do {
+        _unrule UNI
     }
 }
 
