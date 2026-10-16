@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-049`**
+**Next ticket: `T-050`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -20,6 +20,7 @@ elsewhere" section.
 
 ## Backlog
 
+- [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — A program still drops to raw `_`-instructions for input, type conversion and some loop shapes; add `input`, `toint`/`tofloat`/`tochar`, `+=`, flexible `for` (`of`, bare count, `step`) and `switch` · feature · medium · L
 - [`T-048`](T-048-slot-before-led-terminal.md) A slot cannot end at a terminal that is also a led — A slot followed by a pattern terminal parses at `loosest`, so a terminal that is also a led (`=`) is swallowed; `local x = v` declares before it evaluates · bug · medium · M
 - [`T-044`](T-044-alt-pattern-element.md) An alternative inside a pattern — A pattern has no choice element; alternation exists only between whole rules, so `{ a | b }` cannot be written exactly — decide whether patterns get an `_alt … _end` · decision · medium · M
 - [`T-045`](T-045-grammar-scoped-slot.md) A slot parsed under another grammar — A sub-language can only be scoped by `_quote` + `_exec` + shadowing today — decide whether a slot can name the grammar its contents parse under (`_bindin G X`) · decision · medium · L
