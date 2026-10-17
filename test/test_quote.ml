@@ -74,6 +74,42 @@ let t_bare_quote_rule_matches () =
   | VSeq (TChar, s) -> Alcotest.(check string) "bare _quote rule captured the text" "hi" (string_of_seq s)
   | v -> Alcotest.failf "STR is not a string (%s)" (val_str v)
 
+(* --- nesting (ADR 0107): differing delimiters count inner openers ---------- *)
+
+let run_with rules extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n" (rules @ [ extra; "" ])))
+
+let brace_rule =
+  [ "_store B_M _macro B _end"; "_rule 95 _quote _word { _bind B _word } _end B_M" ]
+
+let text_of key =
+  match memv key with
+  | VSeq (TChar, s) -> string_of_seq s
+  | v -> Alcotest.failf "%s is not a string (%s)" key (val_str v)
+
+let t_quote_nests () =
+  run_with brace_rule "_store B { a { b } c }";
+  Alcotest.(check string) "inner pair stays in the text" "a { b } c" (text_of "B");
+  run_with brace_rule "_store B { x { y { z } } w { v } }";
+  Alcotest.(check string) "depth and siblings" "x { y { z } } w { v }" (text_of "B")
+
+let t_quote_nested_spans_lines () =
+  run_with brace_rule "_store B { a {\n  b\n} c }";
+  Alcotest.(check string) "newlines stay verbatim inside a nested quote" "a {\n  b\n} c" (text_of "B")
+
+let t_quote_nested_unterminated () =
+  expect_parse (fun () -> run_with brace_rule "_store B { a { b }")
+
+(* a line-end closer never nests: an inner opener must not carry the comment past its line *)
+let t_quote_line_end_no_nesting () =
+  run_with
+    [ "_store C_M _macro C _end"; "_rule 95 _quote _word // _bind C EOL _end C_M" ]
+    "_store C // a // b\n_store D 1";
+  Alcotest.(check string) "inner opener is plain text" "a // b" (text_of "C");
+  Alcotest.(check string) "next line still runs" "int:1" (val_str (memv "D"))
+
 let suite =
   [ Alcotest.test_case "content rule: at most one edge space" `Quick t_quote_whitespace
   ; Alcotest.test_case "raw text beats the parsed number" `Quick t_quote_raw_number
@@ -81,4 +117,8 @@ let suite =
   ; Alcotest.test_case "_quote inside _rep is a BuildError" `Quick t_quote_not_inside_rep
   ; Alcotest.test_case "missing closing delimiter is a ParseError" `Quick t_quote_unterminated
   ; Alcotest.test_case "bare _quote rule (P4) matches end to end" `Quick t_bare_quote_rule_matches
+  ; Alcotest.test_case "differing delimiters nest" `Quick t_quote_nests
+  ; Alcotest.test_case "nested quote spans lines" `Quick t_quote_nested_spans_lines
+  ; Alcotest.test_case "unbalanced nested quote is a ParseError" `Quick t_quote_nested_unterminated
+  ; Alcotest.test_case "line-end closer does not nest" `Quick t_quote_line_end_no_nesting
   ]

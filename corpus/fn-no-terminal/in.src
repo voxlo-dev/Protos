@@ -1,0 +1,5 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-032: a pattern of parameters only would shadow `run M`; define refuses it
+define A B = { A + B }

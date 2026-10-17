@@ -1,0 +1,9 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-032: two self-calls per level; an operand that is a call needs parentheses (ADR 0106)
+define fib N = {
+    if N < 2 then { N } else { ( run fib ( N - 1 ) ) + ( run fib ( N - 2 ) ) }
+}
+print run fib 10
+print run fib 1

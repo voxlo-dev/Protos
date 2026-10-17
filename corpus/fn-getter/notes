@@ -1,0 +1,1 @@
+T-032: `define answer = { 42 }` is called as `run answer`; the definition adds exactly one rule to PROSCRIPT_RULES, so UNLOAD_PROSCRIPT removes it. trace 42 43 1.

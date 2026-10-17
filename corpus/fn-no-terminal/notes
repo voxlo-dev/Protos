@@ -1,0 +1,1 @@
+T-032: `define A B` has no terminal; two slot-led rests after `run` would shadow `run M` (ADR 0093), so define fails instead of installing (class RunError).
