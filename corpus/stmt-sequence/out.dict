@@ -188,7 +188,7 @@ T_STRING : value = 23
 UNLOAD_PROSCRIPT : macro#74 cap=v1428
 UNTIL_M : macro#67 cap=v1312
 WHILE_M : macro#48 cap=v789
-blk : macro#84 cap=v1428
+blk : macro#85 cap=v1428
 cmt : rule@v4 nud ";"
 false : value = 0
 i : value = 4

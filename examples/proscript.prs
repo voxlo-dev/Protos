@@ -9,7 +9,7 @@ _register _rule 95 _unit _quote _word // _bind LCMT EOL _end _macro _end
 // ^^^ Kommentar-Regeln; _unit heisst: darf hinter einem fertigen Statement stehen.
 
 /* ============================================================ *
- * ProScript v5                                                 *
+ * ProScript v6                                                 *
  * Konventionen; interne Keys GROSS, Makros X_M                 *
  * ============================================================ */
 
@@ -286,19 +286,18 @@ prec 80 run UNTIL_M
 /* --- `+` auf Sequenzen --- */
 // installed after the rules above, so every `+` in their bodies, PLUS_M's own included, stays the numeric one
 PLUS_M = {
-    local PLBOTH = ( _typeof PLA / 16 ) * ( _typeof PLB / 16 )
-    local PLSCAL = true
-    local PLRES = 0
-    if PLBOTH != 0 then {
-        PLSCAL = false
+    local PLRES = NIL
+    if ( _typeof PLA ) >= T_SEQ then {         // seq + ...: jede Elementform, Strings eingeschlossen
         PLRES = PLA
-        local PLN = lengthof PLB
-        local PLI = NIL         // haelt die Laufvariable aus dem globalen Dict
-        for PLI in 0 until PLN do {
-            PLRES = _append PLRES ( PLB [ PLI ] )
+        if ( _typeof PLB ) >= T_SEQ then {     // seq + seq: Elemente anhaengen
+            local PLX = NIL         // haelt die Laufvariable aus dem globalen Dict
+            for PLX in PLB do {
+                PLRES = _append PLRES PLX
+            }
+        } else {                                // seq + val: ein Element anhaengen
+            PLRES = _append PLRES PLB
         }
-    }
-    if PLSCAL then {
+    } else {                                    // val + val: numerisch
         PLRES = PLA + PLB
     }
     PLRES
@@ -319,24 +318,22 @@ FN_WORDS_M = {
     for FC in FN_SRC do {
         if _int FC <= 32 then {
             if lengthof FW > 0 then {
-                FWS = _append FWS FW
+                FWS = FWS + [ FW ]
                 FW = EMPTY_STRING
             }
         } else {
-            FW = _append FW FC
+            FW = FW + FC
         }
     }
     if lengthof FW > 0 then {
-        FWS = _append FWS FW
+        FWS = FWS + [ FW ]
     }
     FWS
 }
 
 // FN_T -> ` " FN_T "`, ein EBNF-Terminal
 FN_TERM_M = {
-    local FT = _append ( _append EMPTY_STRING FN_SP ) FN_QT
-    FT = ( _append FT FN_SP ) + FN_T
-    _append ( _append FT FN_SP ) FN_QT
+    EMPTY_STRING + FN_SP + FN_QT + FN_SP + FN_T + FN_SP + FN_QT
 }
 
 // FN_SRC -> FN_KEY (Rumpf-Key) und FN_RULE (Quelltext der Regelzeile mit Trampolin)
@@ -350,7 +347,7 @@ FN_RULE_M = {
     for FW in FWS do {
         local F0 = _int ( FW [ 0 ] )
         if F0 >= 65 and F0 <= 90 then {
-            FEL = ( _append FEL FN_SP ) + FW
+            FEL = FEL + FN_SP + FW
         } else {
             FN_T = FW
             FEL = FEL + ( run FN_TERM_M )
@@ -362,10 +359,8 @@ FN_RULE_M = {
         _exec define_pattern_needs_a_terminal
     }
     FN_T = " run "
-    FN_RULE = " _register _rule 95 ebnf " + ( run FN_TERM_M ) + FEL
-    FN_RULE = ( _append FN_RULE FN_SP ) + " end _macro _exec "
-    FN_RULE = ( _append FN_RULE FN_SP ) + FN_KEY
-    FN_RULE = ( _append FN_RULE FN_SP ) + " _end " + EOL
+    FN_RULE = " _register _rule 95 ebnf " + ( run FN_TERM_M ) + FEL + FN_SP
+    FN_RULE = FN_RULE + " end _macro _exec " + FN_SP + FN_KEY + FN_SP + " _end " + EOL
 }
 
 DEFINE_M = {
@@ -373,7 +368,7 @@ DEFINE_M = {
     local FN_KEY = NIL
     local FN_RULE = NIL
     run FN_RULE_M
-    local FN_TEXT = ( _append FN_KEY FN_SP ) + " = { " + EOL + DBODY + EOL + " } " + EOL
+    local FN_TEXT = FN_KEY + FN_SP + " = { " + EOL + DBODY + EOL + " } " + EOL
     _exec FN_RULE           // Regel zuerst: der Rumpf parst danach mit ihr
     _exec FN_TEXT
 }

@@ -168,7 +168,7 @@ IF_ELSE_M : macro#50 cap=v847
 IF_M : macro#49 cap=v818
 ISNEG_M : macro#51 cap=v876
 ISNEG_R : rule@v905 nud "_isneg"
-M : macro#85 cap=v1429
+M : macro#86 cap=v1429
 N : value = 3
 NEGONE : value = -1
 NIL : nil
