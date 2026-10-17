@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0106`**
+**Next decision: `0107`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0106** ProScript stays keyword-led; a function is a mixfix `define <pattern> = <body>`, every call goes through `run` (T-032, refines 0103) · `accepted` 2026-10-17 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0105** `_scope M` yields a scoped copy of macro `M`: each activation opens a fresh scope (T-030/T-031, amends 0101) · `accepted` 2026-10-15 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0104** A slot-bound macro keeps its first site; `_store`/`_local`/`_rule` forget it (T-030, refines 0101) · `accepted` 2026-10-15 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0103** A function is a rule: call syntax is its pattern, parameters are its slots; the definer parses the body after installing the rule (T-032) · `accepted` 2026-10-14 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)

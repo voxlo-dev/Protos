@@ -114,3 +114,34 @@ no scope open it writes into the dict.
 **Why over the alternatives.** The ADR's statement form leaves blocks without a way to become
 scopes. An implicit scope for every run of site code would leave `FOR_M` as a rule body
 unscoped, and it is the implicit rule 0101 rejected.
+
+## 0106 — ProScript stays keyword-led; a function is a mixfix `define`, called through `run` (T-032, refines 0103)
+
+**Forces.** ProScript's long-term syntax had two directions. One is keyword-led prose (`if … then`,
+`while … do`). The other is ML-style: `f x y = …`, with no keyword, implicit evaluation of stored
+code, and lambdas called by juxtaposition. Protos parses a unit before it evaluates it, and the
+grammar is what tells the parser how many arguments a call takes. So the parser cannot read
+`f 1 2` when `f` is only a value. A definition without a keyword is a headless pattern (BuildError,
+ADR 0094) until `T-043` exists. Once `f` is a rule, a second `f x = …` parses its left side as a
+call. Reading a stored macro would run it, which breaks the way ProScript passes code around
+(`run WHILE_M`). A function pattern that starts with a slot is a led, so it would need its own
+precedence and could collide with the existing operators.
+
+**Decided.** ProScript stays keyword-led. `define <pattern> = <body>` installs a rule whose pattern
+is mixfix: terminals and parameters in any order (`define fac N`, `define A max B`). Every call
+goes through the head `run`: `run fac 5`, `run 3 max 7`. Each function is therefore a nud in
+`run`'s rule group (ADR 0093). It needs no precedence, collides with no led, and its terminals
+are words only after `run`, so a function name stays usable as a key. The existing `run M` for a
+macro value stays a member of the same group. A pattern without parameters is a getter. The spec
+decides how the definer tells parameters from terminals.
+
+**Why over the alternatives.** ML-style definitions without a keyword wait for `T-043` and leave
+redefinition unsolved. Implicit evaluation needs a core change to bind coercion and loses code as
+a value. Bare mixfix leds need a precedence for every function. Lambdas, meaning parameters after
+the `=` as a value, are a separate step (`T-050`): applying one needs an explicit form, because
+the parser cannot know a value's arity.
+
+**Consequences.** The last slot of a call parses at `loosest`: `run 3 max 7 + 10` is the max of 3
+and 17, and `( run 3 max 7 ) + 10` is the other reading. A slot-led call cannot take a call as its
+first argument without parentheses: `run fac 2 max 1` reads `fac` as the terminal, so it has to be
+written `run ( run fac 2 ) max 1`. Both were checked against the interpreter.
