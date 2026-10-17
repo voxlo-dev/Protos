@@ -1,8 +1,7 @@
 _read PRS _word proscript.prs
 _exec PRS
 
-// Fakultaet als Postfix-Funktion `run n !`, rekursiv
-// Importierbar in ProScript
+// Fakultaet als Postfix-Funktion `run n !`, rekursiv, importierbar in ProScript
 define N ! = {
     if N < 2 then { 1 } else { N * run ( N - 1 ) ! }
 }
