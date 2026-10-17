@@ -1,6 +1,8 @@
 AND_M : macro#60 cap=v1109
 ARR : seq(nil) = [ 0 7 ]
 CUR : value = 0
+DECLARE_M : macro#73 cap=v1399
+DEFINE_M : macro#72 cap=v1370
 EBNF : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
@@ -131,20 +133,20 @@ EB_OPT_M : macro#10 cap=v4
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _word ] ]
 EB_QUO_M : macro#7 cap=v4
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
-EB_R1 : rule@v1574 nud """
-EB_R10 : rule@v1583 nud "body"
-EB_R11 : rule@v1584 nud "collect"
-EB_R12 : rule@v1585 nud "'"
-EB_R13 : rule@v1586 nud "eol"
-EB_R14 : rule@v1587 nud "quote"
-EB_R2 : rule@v1575 nud "<<ebnf"
-EB_R3 : rule@v1576 nud "("
-EB_R4 : rule@v1577 nud "["
-EB_R5 : rule@v1578 nud "{"
-EB_R6 : rule@v1579 nud "key"
-EB_R7 : rule@v1580 nud "macro"
-EB_R8 : rule@v1581 nud "char"
-EB_R9 : rule@v1582 nud "defer"
+EB_R1 : rule@v1632 nud """
+EB_R10 : rule@v1641 nud "body"
+EB_R11 : rule@v1642 nud "collect"
+EB_R12 : rule@v1643 nud "'"
+EB_R13 : rule@v1644 nud "eol"
+EB_R14 : rule@v1645 nud "quote"
+EB_R2 : rule@v1633 nud "<<ebnf"
+EB_R3 : rule@v1634 nud "("
+EB_R4 : rule@v1635 nud "["
+EB_R5 : rule@v1636 nud "{"
+EB_R6 : rule@v1637 nud "key"
+EB_R7 : rule@v1638 nud "macro"
+EB_R8 : rule@v1639 nud "char"
+EB_R9 : rule@v1640 nud "defer"
 EB_REP_M : macro#11 cap=v4
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _quote[ _word ; _bind string@CMT _word 
@@ -158,6 +160,11 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+FN_QT : char = "
+FN_RULE_M : macro#71 cap=v1370
+FN_SP : char =  
+FN_TERM_M : macro#70 cap=v1370
+FN_WORDS_M : macro#69 cap=v1370
 FOR_M : macro#66 cap=v1283
 IF_ELSE_M : macro#50 cap=v847
 IF_M : macro#49 cap=v818
@@ -168,7 +175,7 @@ NIL : nil
 NIL_KEY : key = NIL
 OR_M : macro#61 cap=v1109
 PLUS_M : macro#68 cap=v1341
-PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "unit" rule@v151 led ";" rule@v180 nud "run" rule@v209 nud "print" rule@v238 led "=" rule@v267 nud "local" rule@v296 nud """ rule@v325 nud "'" rule@v354 nud "import" rule@v383 led "+" rule@v412 led "-" rule@v441 led "*" rule@v470 led "/" rule@v499 led "%" rule@v528 led "|" rule@v557 led "^" rule@v586 led "&" rule@v615 nud "-" rule@v644 nud "~" rule@v673 nud "(" rule@v702 nud "++" rule@v731 nud "--" rule@v760 led "++" rule@v789 led "--" rule@v818 nud "while" rule@v847 nud "if" rule@v876 nud "if" rule@v934 nud "not" rule@v963 led "==" rule@v992 led "!=" rule@v1021 led "<" rule@v1050 led ">=" rule@v1079 led "<=" rule@v1108 led ">" rule@v1138 led "and" rule@v1167 led "or" rule@v1196 nud "[" rule@v1225 nud "lengthof" rule@v1254 led "[" rule@v1283 led "[" rule@v1312 nud "for" rule@v1341 led "until" rule@v1370 led "+" rule@v1399 nud "+" rule@v1428 nud "-" rule@v1457 nud "<" rule@v1486 nud ">" rule@v1515 nud "." rule@v1544 nud "," rule@v1573 nud "[" rule@v1602 nud ";" ]
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "unit" rule@v151 led ";" rule@v180 nud "run" rule@v209 nud "print" rule@v238 led "=" rule@v267 nud "local" rule@v296 nud """ rule@v325 nud "'" rule@v354 nud "import" rule@v383 led "+" rule@v412 led "-" rule@v441 led "*" rule@v470 led "/" rule@v499 led "%" rule@v528 led "|" rule@v557 led "^" rule@v586 led "&" rule@v615 nud "-" rule@v644 nud "~" rule@v673 nud "(" rule@v702 nud "++" rule@v731 nud "--" rule@v760 led "++" rule@v789 led "--" rule@v818 nud "while" rule@v847 nud "if" rule@v876 nud "if" rule@v934 nud "not" rule@v963 led "==" rule@v992 led "!=" rule@v1021 led "<" rule@v1050 led ">=" rule@v1079 led "<=" rule@v1108 led ">" rule@v1138 led "and" rule@v1167 led "or" rule@v1196 nud "[" rule@v1225 nud "lengthof" rule@v1254 led "[" rule@v1283 led "[" rule@v1312 nud "for" rule@v1341 led "until" rule@v1370 led "+" rule@v1399 nud "define" rule@v1428 nud "declare" rule@v1457 nud "+" rule@v1486 nud "-" rule@v1515 nud "<" rule@v1544 nud ">" rule@v1573 nud "." rule@v1602 nud "," rule@v1631 nud "[" rule@v1660 nud ";" ]
 PRS : string = _store PROSCRIPT_RULES EMPTY_LIST
 _store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind REGRULE _end 
 _macro
@@ -455,7 +462,7 @@ rule ebnf FROM " until " TO end
 prec 80 run UNTIL_M
 
 /* --- `+` auf Sequenzen --- */
-// installed last, so every `+` in the bodies above, PLUS_M's own included, stays the numeric one
+// installed after the rules above, so every `+` in their bodies, PLUS_M's own included, stays the numeric one
 PLUS_M = {
     local PLBOTH = ( _typeof PLA / 16 ) * ( _typeof PLB / 16 )
     local PLSCAL = true
@@ -477,6 +484,91 @@ PLUS_M = {
 rule ebnf PLA " + " PLB end
 prec 60 run PLUS_M
 
+/* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
+// GROSS = Parameter, sonst Terminal. Erst die Regel, dann der Rumpf: so parst ein Selbstaufruf (ADR 0103)
+FN_SP = _char 32
+FN_QT = ' " '
+
+// FN_SRC (Pattern-Text) -> Liste seiner Woerter
+FN_WORDS_M = {
+    local FWS = [ ]
+    local FW = EMPTY_STRING
+    local FC = NIL
+    for FC in FN_SRC do {
+        if _int FC <= 32 then {
+            if lengthof FW > 0 then {
+                FWS = _append FWS FW
+                FW = EMPTY_STRING
+            }
+        } else {
+            FW = _append FW FC
+        }
+    }
+    if lengthof FW > 0 then {
+        FWS = _append FWS FW
+    }
+    FWS
+}
+
+// FN_T -> ` " FN_T "`, ein EBNF-Terminal
+FN_TERM_M = {
+    local FT = _append ( _append EMPTY_STRING FN_SP ) FN_QT
+    FT = ( _append FT FN_SP ) + FN_T
+    _append ( _append FT FN_SP ) FN_QT
+}
+
+// FN_SRC -> FN_KEY (Rumpf-Key) und FN_RULE (Quelltext der Regelzeile mit Trampolin)
+FN_RULE_M = {
+    local FWS = run FN_WORDS_M
+    local FEL = EMPTY_STRING
+    local FTERMS = 0
+    local FW = NIL
+    local FN_T = " run "
+    FN_KEY = " FN "
+    for FW in FWS do {
+        local F0 = _int ( FW [ 0 ] )
+        if F0 >= 65 and F0 <= 90 then {
+            FEL = ( _append FEL FN_SP ) + FW
+        } else {
+            FN_T = FW
+            FEL = FEL + ( run FN_TERM_M )
+            ++ FTERMS
+        }
+        FN_KEY = FN_KEY + " _ " + FW
+    }
+    if FTERMS == 0 then {
+        _exec define_pattern_needs_a_terminal
+    }
+    FN_T = " run "
+    FN_RULE = " _register _rule 95 ebnf " + ( run FN_TERM_M ) + FEL
+    FN_RULE = ( _append FN_RULE FN_SP ) + " end _macro _exec "
+    FN_RULE = ( _append FN_RULE FN_SP ) + FN_KEY
+    FN_RULE = ( _append FN_RULE FN_SP ) + " _end " + EOL
+}
+
+DEFINE_M = {
+    local FN_SRC = DPAT
+    local FN_KEY = NIL
+    local FN_RULE = NIL
+    run FN_RULE_M
+    local FN_TEXT = ( _append FN_KEY FN_SP ) + " = { " + EOL + DBODY + EOL + " } " + EOL
+    _exec FN_RULE           // Regel zuerst: der Rumpf parst danach mit ihr
+    _exec FN_TEXT
+}
+rule ebnf quote " define " DPAT " = " quote " { " DBODY " } " end
+prec 100 run DEFINE_M
+
+// nur die Aufrufsyntax: ein spaeteres define derselben Form setzt den Rumpf (gegenseitige Rekursion)
+DECLARE_M = {
+    local FN_SRC = DPAT
+    local FN_KEY = NIL
+    local FN_RULE = NIL
+    run FN_RULE_M
+    _exec FN_RULE
+}
+rule ebnf quote " declare " DPAT eol end
+prec 100 run DECLARE_M
+
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
 UNLOAD_PROSCRIPT = {
     local UNI = NIL             // haelt die Laufvariable aus dem globalen Dict
@@ -496,7 +588,7 @@ T_PATTERN : value = 3
 T_RULE : value = 8
 T_SEQ : value = 16
 T_STRING : value = 23
-UNLOAD_PROSCRIPT : macro#69 cap=v1370
+UNLOAD_PROSCRIPT : macro#74 cap=v1428
 UNTIL_M : macro#67 cap=v1312
 WHILE_M : macro#48 cap=v789
 cmt : rule@v4 nud ";"

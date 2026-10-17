@@ -1,18 +1,8 @@
 _read PRS _word proscript.prs
 _exec PRS
 
-// Fakultaet als Postfix-Regel `n !`
+// Fakultaet als Postfix-Funktion `run n !`, rekursiv
 // Importierbar in ProScript
-FAK_M = {
-    N = ACC                       // Zaehler
-    R = 1                         // Akkumulator; deckt zugleich 0 ! und 1 ! ab
-    while N > 1 do {
-        R = R * N --              // postfix: multipliziert mit dem alten N, dann runter
-    }
-    ACC = R                       // Ergebnis der Regel zurueck nach ACC
+define N ! = {
+    if N < 2 then { 1 } else { N * run ( N - 1 ) ! }
 }
-
-
-rule ebnf ACC " ! " end 
-prec 80 run FAK_M
-

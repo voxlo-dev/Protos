@@ -284,7 +284,7 @@ rule ebnf FROM " until " TO end
 prec 80 run UNTIL_M
 
 /* --- `+` auf Sequenzen --- */
-// installed last, so every `+` in the bodies above, PLUS_M's own included, stays the numeric one
+// installed after the rules above, so every `+` in their bodies, PLUS_M's own included, stays the numeric one
 PLUS_M = {
     local PLBOTH = ( _typeof PLA / 16 ) * ( _typeof PLB / 16 )
     local PLSCAL = true
@@ -305,6 +305,91 @@ PLUS_M = {
 }
 rule ebnf PLA " + " PLB end
 prec 60 run PLUS_M
+
+/* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
+// GROSS = Parameter, sonst Terminal. Erst die Regel, dann der Rumpf: so parst ein Selbstaufruf (ADR 0103)
+FN_SP = _char 32
+FN_QT = ' " '
+
+// FN_SRC (Pattern-Text) -> Liste seiner Woerter
+FN_WORDS_M = {
+    local FWS = [ ]
+    local FW = EMPTY_STRING
+    local FC = NIL
+    for FC in FN_SRC do {
+        if _int FC <= 32 then {
+            if lengthof FW > 0 then {
+                FWS = _append FWS FW
+                FW = EMPTY_STRING
+            }
+        } else {
+            FW = _append FW FC
+        }
+    }
+    if lengthof FW > 0 then {
+        FWS = _append FWS FW
+    }
+    FWS
+}
+
+// FN_T -> ` " FN_T "`, ein EBNF-Terminal
+FN_TERM_M = {
+    local FT = _append ( _append EMPTY_STRING FN_SP ) FN_QT
+    FT = ( _append FT FN_SP ) + FN_T
+    _append ( _append FT FN_SP ) FN_QT
+}
+
+// FN_SRC -> FN_KEY (Rumpf-Key) und FN_RULE (Quelltext der Regelzeile mit Trampolin)
+FN_RULE_M = {
+    local FWS = run FN_WORDS_M
+    local FEL = EMPTY_STRING
+    local FTERMS = 0
+    local FW = NIL
+    local FN_T = " run "
+    FN_KEY = " FN "
+    for FW in FWS do {
+        local F0 = _int ( FW [ 0 ] )
+        if F0 >= 65 and F0 <= 90 then {
+            FEL = ( _append FEL FN_SP ) + FW
+        } else {
+            FN_T = FW
+            FEL = FEL + ( run FN_TERM_M )
+            ++ FTERMS
+        }
+        FN_KEY = FN_KEY + " _ " + FW
+    }
+    if FTERMS == 0 then {
+        _exec define_pattern_needs_a_terminal
+    }
+    FN_T = " run "
+    FN_RULE = " _register _rule 95 ebnf " + ( run FN_TERM_M ) + FEL
+    FN_RULE = ( _append FN_RULE FN_SP ) + " end _macro _exec "
+    FN_RULE = ( _append FN_RULE FN_SP ) + FN_KEY
+    FN_RULE = ( _append FN_RULE FN_SP ) + " _end " + EOL
+}
+
+DEFINE_M = {
+    local FN_SRC = DPAT
+    local FN_KEY = NIL
+    local FN_RULE = NIL
+    run FN_RULE_M
+    local FN_TEXT = ( _append FN_KEY FN_SP ) + " = { " + EOL + DBODY + EOL + " } " + EOL
+    _exec FN_RULE           // Regel zuerst: der Rumpf parst danach mit ihr
+    _exec FN_TEXT
+}
+rule ebnf quote " define " DPAT " = " quote " { " DBODY " } " end
+prec 100 run DEFINE_M
+
+// nur die Aufrufsyntax: ein spaeteres define derselben Form setzt den Rumpf (gegenseitige Rekursion)
+DECLARE_M = {
+    local FN_SRC = DPAT
+    local FN_KEY = NIL
+    local FN_RULE = NIL
+    run FN_RULE_M
+    _exec FN_RULE
+}
+rule ebnf quote " declare " DPAT eol end
+prec 100 run DECLARE_M
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
 UNLOAD_PROSCRIPT = {
