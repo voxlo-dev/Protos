@@ -1,6 +1,6 @@
 # Spec — Functions as mixfix rules
 
-Date: 2026-10-17 · Status: approved · Tickets: `T-032`
+Date: 2026-10-17 · Status: done · Tickets: `T-032`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`.
 
@@ -91,6 +91,12 @@ Against the sprint's Behaviour context:
 - **The last slot of a call parses at `loosest`.** An operand that is a call therefore needs
   parentheses: `( run fib ( N - 1 ) ) + ( run fib ( N - 2 ) )`. A slot-led call cannot take a
   call as its first argument without parentheses (ADR 0106).
+- **A terminal that is also a led is swallowed by the slot before it** (`T-048`): `define clamp X
+  between LO and HI` reads `LO and HI` as one argument. A function pattern uses terminals that are
+  not operators (`from … to`).
+- **A body that fails to parse** is a ParseError located in the driven text (`<_exec FN_TEXT>`),
+  not at the `define` line. The call syntax is installed by then, so a later call is a RunError
+  on the missing `FN_…` key.
 - **Body scope is dynamic** (ADR 0101/0102). A body reads its caller's locals, and an undeclared
   write goes outward. A body keeps its own state in `local`.
 
@@ -136,33 +142,33 @@ Against the sprint's Behaviour context:
 
 1. **Contract & tests**: the tests above, no implementation · ticket: `T-032` · files:
    `test/test_quote.ml`, `corpus/fn-*/`, `corpus/quote-nested-comment/`
-   - [ ] New `test_quote.ml` cases compile and fail only on nesting (first-close scan). The
+   - [x] New `test_quote.ml` cases compile and fail only on nesting (first-close scan). The
      equal-delimiter and line-end cases pass already.
-   - [ ] Every new corpus case has `in.src`, a hand-written `out.trace` (or `out.error`), and a
+   - [x] Every new corpus case has `in.src`, a hand-written `out.trace` (or `out.error`), and a
      `notes` line. They fail on missing `define`/nesting, not on a typo. `out.dict` is left for
      the bless in package 3.
-   - [ ] The 86 existing corpus cases and the 248 unit tests are still green.
+   - [x] The 86 existing corpus cases and the 248 unit tests are still green.
 2. **Nesting `_quote`**: ADR 0107 in `quote_literal` · ticket: `T-032` · files: `lib/parse.ml`
-   - [ ] The new `test_quote.ml` cases are green. `quote-nested-comment` is green after a bless
+   - [x] The new `test_quote.ml` cases are green. `quote-nested-comment` is green after a bless
      of its `out.dict`.
-   - [ ] All 86 existing corpus cases are green without a bless, so the quote change moves no
+   - [x] All 86 existing corpus cases are green without a bless, so the quote change moves no
      existing output.
 3. **`define` / `declare`** in ProScript, `fakultaet.prs` on functions · ticket: `T-032` · files:
    `examples/proscript.prs`, `examples/fakultaet.prs`, `corpus/`
-   - [ ] Every `fn-*` case is green. The `out.dict` bless passes both checks in `docs/dev.md`
+   - [x] Every `fn-*` case is green. The `out.dict` bless passes both checks in `docs/dev.md`
      (no file changed class, `out.trace` moved only where the case is new).
-   - [ ] `examples/fakultaet.prs` prints the same results as before and uses `define`.
-   - [ ] `UNLOAD_PROSCRIPT` removes function rules (`proscript-unload` stays green).
-   - [ ] `brainfck.prs` and `bubblesort.prs` still run.
+   - [x] `examples/fakultaet.prs` prints the same results as before and uses `define`.
+   - [x] `UNLOAD_PROSCRIPT` removes function rules (`proscript-unload` stays green).
+   - [x] `brainfck.prs` and `bubblesort.prs` still run.
 
 ## Acceptance criteria
 
-- [ ] A recursive factorial and a recursive Fibonacci return the right values without a rescue
+- [x] A recursive factorial and a recursive Fibonacci return the right values without a rescue
   key. The `FN_…` key holds code, not state.
-- [ ] `( run f 2 ) + ( run f 3 )` does not interfere.
-- [ ] A slot-led function (`run 3 max 7`) works beside a prefix one, and `run M` keeps working.
-- [ ] Mutual recursion works through `declare`. Calling a function defined later without a
+- [x] `( run f 2 ) + ( run f 3 )` does not interfere.
+- [x] A slot-led function (`run 3 max 7`) works beside a prefix one, and `run M` keeps working.
+- [x] Mutual recursion works through `declare`. Calling a function defined later without a
   `declare` is a ParseError at `define` (the stated limit).
-- [ ] A getter works.
-- [ ] Nested block comments work, and every existing quote scans as before.
-- [ ] `dune test`: unit suite and corpus all green.
+- [x] A getter works.
+- [x] Nested block comments work, and every existing quote scans as before.
+- [x] `dune test`: unit suite and corpus all green.
