@@ -164,7 +164,6 @@ NEGONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
 OR_M : macro#61 cap=v1109
-PLI : value = 1
 PLUS_M : macro#68 cap=v1341
 PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "unit" rule@v151 led ";" rule@v180 nud "run" rule@v209 nud "print" rule@v238 led "=" rule@v267 nud "local" rule@v296 nud """ rule@v325 nud "'" rule@v354 nud "import" rule@v383 led "+" rule@v412 led "-" rule@v441 led "*" rule@v470 led "/" rule@v499 led "%" rule@v528 led "|" rule@v557 led "^" rule@v586 led "&" rule@v615 nud "-" rule@v644 nud "~" rule@v673 nud "(" rule@v702 nud "++" rule@v731 nud "--" rule@v760 led "++" rule@v789 led "--" rule@v818 nud "while" rule@v847 nud "if" rule@v876 nud "if" rule@v934 nud "not" rule@v963 led "==" rule@v992 led "!=" rule@v1021 led "<" rule@v1050 led ">=" rule@v1079 led "<=" rule@v1108 led ">" rule@v1138 led "and" rule@v1167 led "or" rule@v1196 nud "[" rule@v1225 nud "lengthof" rule@v1254 led "[" rule@v1283 led "[" rule@v1312 nud "for" rule@v1341 led "until" rule@v1370 led "+" ]
 T_BINDING : value = 4

@@ -293,6 +293,7 @@ PLUS_M = {
         PLSCAL = false
         PLRES = PLA
         local PLN = lengthof PLB
+        local PLI = NIL         // haelt die Laufvariable aus dem globalen Dict
         for PLI in 0 until PLN do {
             PLRES = _append PLRES ( PLB [ PLI ] )
         }
