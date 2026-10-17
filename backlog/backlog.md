@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-051`**
+**Next ticket: `T-052`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -26,6 +26,7 @@ elsewhere" section.
 - [`T-044`](T-044-alt-pattern-element.md) An alternative inside a pattern — A pattern has no choice element; alternation exists only between whole rules, so `{ a | b }` cannot be written exactly — decide whether patterns get an `_alt … _end` · decision · medium · M
 - [`T-045`](T-045-grammar-scoped-slot.md) A slot parsed under another grammar — A sub-language can only be scoped by `_quote` + `_exec` + shadowing today — decide whether a slot can name the grammar its contents parse under (`_bindin G X`) · decision · medium · L
 - [`T-004`](T-004-macro-bodies-parse-live.md) Macro bodies parse live — A macro body is parsed whole at first activation under a frozen `cap`; making it live means dropping both the freeze and the unconditional cache · feature · low · L
+- [`T-051`](T-051-quote-flat-again.md) Simplify `_quote` once bodies parse live — after `T-004`, `_quote` goes back to stopping at the first close (ADR 0107 reverted) and `define` takes its body through `_bindbody` · refactor · low · S · depends on `T-004`, `T-032`
 - [`T-005`](T-005-collapse-body-record.md) Collapse the `body` record — `type body = { units : node array }` is a one-field record; collapsing it to the bare array is trivial and must wait for `T-004` · chore · low · XS · depends on `T-004`
 - [`T-006`](T-006-unpack-unpackmacro.md) `_unpack` / `_unpackmacro` — `_unpackmacro <key>` turns a token sequence into a macro value (nearly free); `_unpack <key>` feeds one back into the parser at runtime (risky, own ADR) · feature · medium · S + L
 - [`T-014`](T-014-list-setter-syntax.md) What may be an lvalue? — Every writer binds a bare key, so a writer cannot compose with an accessor — `a [ i ] = v` exists only as its own overload, `a [ i ] ++` would need another, `m [ i ] [ j ] = v` cannot be written; decide whether a slot can bind a *place* (key plus path) · decision · medium · M · depends on `T-030`

@@ -145,3 +145,26 @@ the parser cannot know a value's arity.
 and 17, and `( run 3 max 7 ) + 10` is the other reading. A slot-led call cannot take a call as its
 first argument without parentheses: `run fac 2 max 1` reads `fac` as the terminal, so it has to be
 written `run ( run fac 2 ) max 1`. Both were checked against the interpreter.
+
+## 0107 — `_quote` nests when its delimiters differ (T-032, revisits konzept §3.4a)
+
+**Forces.** A function body has to be parsed after its rule is installed (ADR 0103), so `define`
+has to take it in as raw text. A body written as `{ … }` contains blocks of its own (`if`,
+`while`), and a `_quote` stops at the first closing delimiter, which is the first inner `}`.
+`_bindbody` finds its end by parsing, under the grammar in force at the `define` line, where a
+self-call does not parse yet. That was checked against the interpreter. Lazy body parsing would
+solve it (`T-004`), but it is too large for this sprint.
+
+**Decided.** A `_quote` whose opening and closing delimiters differ counts every inner opening
+delimiter and ends at the closing delimiter that brings the count back to zero. A quote whose
+delimiters are equal (`" … "`, `' … '`) or whose closing delimiter is the line end (`// …`,
+`; …`) scans as before, up to the first close. The scan stays linear and does not backtrack.
+
+**Why over the alternatives.** A separate `_quotenest` op would add a second quote form for a
+case that the delimiter pair already tells apart. Of the existing quotes only `/* … */` changes:
+block comments now nest, and a lone `/*` inside a comment needs its own `*/`. No file in the repo
+has one. A body closed by `end` or `{{ … }}` would need no core change, but functions would look
+different from every other ProScript block.
+
+**Follow-up.** Once `T-004` exists, `_quote` goes back to stopping at the first close, and
+`define` takes its body through `_bindbody` (`T-051`).
