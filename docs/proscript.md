@@ -296,13 +296,13 @@ trailing `;` verwirft den Wert von `a ; b`.
 ## Makro-als-Ausdruck (`run`)
 
 ```
-rule ebnf " run " macro MACRO end prec 95 run { _exec MACRO }
+rule ebnf " run " MACRO end prec 95 run { _exec MACRO }
 ```
 
 `run` hebt das Ergebnis-Register eines Makros in Ausdrucksposition — so, wie `a + b` das Ergebnis von `_add`
-einfängt. Das macht ein Makro-Resultat komponierbar: `x = run inc`. `MACRO` ist ein `macro`-Slot: `run`
-erwartet einen Makro-Wert, und das steht an der Slot-Stelle selbst — Deref plus Tag-Check (konzept.md §3.3,
-ADR 0065).
+einfängt. Das macht ein Makro-Resultat komponierbar: `x = run inc`. `MACRO` ist ein gewöhnlicher Wert-Slot,
+kein `macro`-Slot: `_exec` nimmt ein Makro wie einen String (konzept.md §6.5), also treibt `run SOURCE` auch
+gebauten Quelltext — `define` und `+=` nutzen das. Ein Fehler (weder Makro noch String) meldet `_exec`.
 
 ## `print` Expression
 
@@ -392,8 +392,9 @@ keinen `_load`-Opcode — es ist `_read` komponiert mit `_exec`, weshalb `import
 erscheint. `PATH` ist ein gewöhnlicher Wert-Slot: zum Zeitpunkt dieser Regel ist `" … "` ein ganz normaler,
 wertliefernder Ausdruck, `import` bindet also, was auch immer als Ausdruck an seiner Stelle steht.
 
-**`_exec`, nicht `run`.** `run`s Slot verlangt einen Makro-Wert; `_read` liefert einen String. Die Core-Op
-`_exec` akzeptiert beides (konzept.md §6.5).
+**`_exec IMPORT_TEXT`, nicht `run IMPORT_TEXT`.** `run` bekäme über seinen Wert-Slot nur den String; `_read`
+merkt sich die Herkunftsdatei aber am *Key*, und nur `_exec` auf den Key treibt den Text unter dem Namen seiner
+Datei — sonst lösen relative Pfade in der importierten Datei falsch auf.
 
 Drei Konsequenzen, die man kennen sollte:
 
