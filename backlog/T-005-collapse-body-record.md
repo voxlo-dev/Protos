@@ -1,6 +1,6 @@
 # T-005 — Collapse the `body` record (housekeeping)
 
-- **Summary:** `type body = { units : node array }` is a one-field record; collapsing it to the bare array is trivial and must wait for `T-004`
+- **Summary:** `type body = { units : node array }` is a one-field record; collapse it to the bare array, or close the ticket if `T-004` gives it real fields
 - **Category:** chore
 - **Importance:** low
 - **Effort:** XS

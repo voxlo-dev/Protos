@@ -2,12 +2,16 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0108`**
+**Next decision: `0112`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0111** A core primitive recaptures a macro onto the current grammar; `define` installs the rule, then recaptures the body (T-051, refines 0103) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0110** A `_bindbody` slot finds its end by a token balance of its delimiters, never by a parse (T-004, revisits 0085) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0109** Grammar changes stay global; a local function is removed explicitly with `_unrule`, with no grammar scope (T-052) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0108** A body parses unit by unit under its `cap` plus the grammar changes of its own activation (T-004, revisits 0031) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0107** `_quote` nests when its delimiters differ and its closer is not the line end (T-032, revisits konzept §3.4a) · `accepted` 2026-10-17 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0106** ProScript stays keyword-led; a function is a mixfix `define <pattern> = <body>`, every call goes through `run` (T-032, refines 0103) · `accepted` 2026-10-17 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0105** `_scope M` yields a scoped copy of macro `M`: each activation opens a fresh scope (T-030/T-031, amends 0101) · `accepted` 2026-10-15 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)

@@ -75,4 +75,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`activation-scope` — `artefacts/activation-scope/sprint.md`.
+`live-bodies` — `artefacts/live-bodies/sprint.md`.
