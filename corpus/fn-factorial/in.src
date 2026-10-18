@@ -1,0 +1,10 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-032: a recursive function; each call owns its N, no rescue key
+define fac N = {
+    if N < 2 then { 1 } else { N * run fac ( N - 1 ) }
+}
+print run fac 0
+print run fac 1
+print run fac 5

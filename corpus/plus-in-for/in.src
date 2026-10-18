@@ -1,0 +1,14 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// + on strings and on numbers inside a for body.
+s = " x "
+for w in [ " ab " , " cd " ] do {
+    s = s + w + " . "
+}
+print s
+t = 0
+for v in [ 1 , 2 , 3 ] do {
+    t = t + v
+}
+print t

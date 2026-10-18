@@ -2,19 +2,20 @@ _read PRS _word proscript.prs
 _exec PRS
 // ^^^ ProScript laden
 
-array = [ 7 , 3 , 9 , 5 , 6 , 1 , 8 , 2 , 4 ]
-
-// Schleifenrekursion geht noch nicht, darum einmal for, einmal while
-for i in 0 until lengthof array do {
-    j = 0
-    while j < lengthof array - i - 1 do {
-        if array [ j ] > array [ j + 1 ] then {
-            temp = array [ j ]
-            array [ j ] = array [ j + 1 ]
-            array [ j + 1 ] = temp
+define bubblesort A = {
+    local temp
+    for i in 0 until lengthof A do {
+        for j in 0 until ( lengthof A - i - 1 ) do {
+            if A [ j ] > A [ j + 1 ] then {
+                temp = A [ j ]
+                A [ j ] = A [ j + 1 ]
+                A [ j + 1 ] = temp
+            }
         }
-        ++ j
     }
+    A
 }
 
+array = [ 7 , 3 , 9 , 5 , 6 , 1 , 8 , 2 , 4 ]
+array = run bubblesort array
 print array

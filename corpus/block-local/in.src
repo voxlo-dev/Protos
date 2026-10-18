@@ -1,0 +1,14 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// A local lives in its block: the outer x and z are untouched afterwards.
+x = 1
+z = 7
+run {
+    local x = 2
+    local z = 5
+    z = z + 1
+    print x + z
+}
+print x
+print z

@@ -4,9 +4,8 @@ _del PRS
 // Zwei Dinge, die `examples/bubblesort.prs` gebraucht hat und die vorher fehlten:
 // ein `if` im Rumpf eines `while`, und die Vorrangstufen des Listenzugriffs.
 
-// --- 1. `if` im `while`. Teilten sich beide den Rumpf-Slot TRUE_M, dann ersetzte
-// das `if` ab Runde 2 den Schleifenrumpf durch seinen eigenen Zweig -- die Schleife
-// zaehlte nicht mehr hoch und lief ewig. `while` hat jetzt WBODY_M.
+// --- 1. `if` im `while`: der Zweig des `if` darf den Schleifenrumpf nicht ersetzen,
+// sonst zaehlte die Schleife nicht mehr hoch und liefe ewig.
 n = 0
 s = 0
 while n < 5 do _macro

@@ -1,0 +1,37 @@
+_read PRS _word proscript.prs
+_exec PRS
+// ^^^ ProScript laden
+
+define swap I with J = {
+    local temp = array [ J ]
+    array [ J ] = array [ I ]
+    array [ I ] = temp
+}
+
+define partition L to R = {
+    local i = L
+    local j = R - 1
+    local pivot = array [ R ]
+
+    while i < j do {
+        while i < j and array [ i ] <= pivot do { ++ i }
+        while j > i and array [ j ] >  pivot do { -- j }
+
+        if array [ i ] > array [ j ] then { run swap i with j }
+    }
+    if array [ i ] > pivot then { run swap i with R }
+    else { i = R }
+    i
+}
+
+define quicksort L to R = {
+    if L < R then {
+        local part = run partition L to R
+        run quicksort L to ( part - 1 )
+        run quicksort ( part + 1 ) to R
+    }
+}
+
+array = [ 7 , 3 , 9 , 5 , 6 , 1 , 8 , 2 , 4 ]
+run quicksort 0 to ( lengthof array - 1 )
+print array

@@ -22,6 +22,18 @@ let pop () =
   | _ :: rest -> stack := rest; decr depth
   | [] -> raise (RunError "internal: pop on empty frame stack")
 
+(* --- environment (ADR 0101) ------------------------------------------------- *)
+
+(* The namespaces in view of the running frame, innermost first; [] at frame 0 or with no frame. *)
+let env () = match !stack with f :: _ -> f.env | [] -> []
+
+(* The innermost namespace of the env that holds the key, if any. *)
+let find_ns (k : string) : ns option = List.find_opt (fun n -> Hashtbl.mem n.tbl k) (env ())
+
+(* The innermost [Scope] of the env, skipping [Act] namespaces. *)
+let innermost_scope () : ns option =
+  List.find_opt (fun n -> match n.kind with Scope -> true | Act -> false) (env ())
+
 (* --- error context (§10) --------------------------------------------------- *)
 
 (* The body_id chain, innermost first. A frame is not reachable from the language, so this is the

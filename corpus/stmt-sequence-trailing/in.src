@@ -2,7 +2,7 @@ _read PRS _word ../../examples/proscript.prs
 _exec PRS
 _del PRS
 // `;` ist Trenner UND jetzt optionaler Terminator (T-016, ADR 0066): ein abschliessendes
-// `;` parst, statt ein ParseError zu sein — SEQ_M's `_bind STMTREST` wird `_opt`.
+// `;` parst, statt ein ParseError zu sein — der Slot REST ist optional.
 // Beide Zuweisungen laufen trotzdem als Statements: x landet auf 2.
 x = 1 ; x = 2 ;
 _print x

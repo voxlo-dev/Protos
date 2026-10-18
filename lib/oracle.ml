@@ -122,6 +122,8 @@ let opcode_str = function
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
   | Mkslot -> "_bind*"
+  | Scope -> "_scope"
+  | Local -> "_local"
 
 (* A core op dumps as its head plus its operand nodes (ADR 0071). *)
 let rec node_str = function

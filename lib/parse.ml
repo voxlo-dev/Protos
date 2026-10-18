@@ -41,6 +41,7 @@ let core_ops =
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
     ("_get", Get, 1);
+    ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 1); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
 let core_op_tbl =
@@ -500,10 +501,19 @@ and quote_literal st ~opening ~closing =
        raise (ParseError (Printf.sprintf "expected quote opener %S" opening)));
   let n = Array.length st.toks in
   let start = st.pos in
-  (* stop at the FIRST closing delimiter — no escaping, no backtracking (LL(1)) *)
+  (* Differing delimiters nest (ADR 0107): an inner opener raises the depth, and only a closer at
+     depth 0 ends the quote. Equal delimiters and a line-end closer stop at the FIRST close. Either
+     way: no escaping, no backtracking (LL(1)). *)
   (* A quote may span lines: a [TNL]'s raw text is a newline, so the Σ (sep ^ raw) below keeps
      it — unless the newline IS the closing terminal, as in a line comment (T-008). *)
-  while st.pos < n && not (tok_is_term st.toks.(st.pos).k closing) do advance st done;
+  let nests = not (String.equal opening closing) && not (String.equal closing nl_head) in
+  let depth = ref 0 in
+  while st.pos < n && not (tok_is_term st.toks.(st.pos).k closing && !depth = 0) do
+    let k = st.toks.(st.pos).k in
+    if nests && tok_is_term k opening then incr depth
+    else if nests && tok_is_term k closing then decr depth;
+    advance st
+  done;
   (* end of input is a line end: a line comment on the last line needs no trailing newline *)
   let at_eof = st.pos >= n in
   if at_eof && not (String.equal closing nl_head) then

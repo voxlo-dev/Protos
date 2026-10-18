@@ -2,7 +2,6 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-ITEMS : seq(nil) = [  ]
 NIL : nil
 NIL_KEY : key = NIL
 OUT : seq(nil) = [  ]

@@ -7,7 +7,7 @@ Der Zielpfad endet auf `.tmp`: der Korpus-Runner raeumt jede `*.tmp`-Datei im Fa
 nach dem Lauf weg (bin/main.ml), damit `--bless` aus dem Repo-Root keine Artefakte eincheckt.
 
 Beide Operanden sind Keys, kein Literal (siehe Approach in der Spec) — der Pfad kommt aus
-`"file-roundtrip.tmp"` gebunden an STR, dann `_store PATH STR` wie jedes andere String-Literal.
+`"file-roundtrip.tmp"` als Literal direkt in `_store PATH "…"`, wie jedes andere String-Literal.
 
 `_write` liefert Nil (kein `_print` darauf); `_read` liefert den String selbst — die
 Ergebniswert-Asymmetrie aus Behaviour-Delta Punkt 1/2.

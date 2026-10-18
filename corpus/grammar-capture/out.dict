@@ -1,11 +1,9 @@
-ACC : value = 5
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 NIL : nil
 NIL_KEY : key = NIL
-OP : value = 6
 PLUS_M : macro#1 cap=v0
 RESULT : value = 30
 TIMES_M : macro#3 cap=v1

@@ -6,8 +6,18 @@
 open Types
 
 let mem = Build.mem
-let lookup k = Hashtbl.find_opt mem k
-let store k v = Build.set_mem k v
+
+(* Every dict access resolves innermost-out over the running frame's namespaces, then the dict
+   (ADR 0101). A write lands where the key lives, else in the dict. *)
+let lookup k =
+  match Frame.find_ns k with Some n -> Hashtbl.find_opt n.tbl k | None -> Hashtbl.find_opt mem k
+
+let store k v =
+  match Frame.find_ns k with Some n -> Hashtbl.replace n.tbl k v | None -> Build.set_mem k v
+
+let remove k =
+  match Frame.find_ns k with Some n -> Hashtbl.remove n.tbl k | None -> Build.del_mem k
+
 let is_nil = function Nil -> true | _ -> false
 
 (* _print outputs, collected in order for the trace (§8); oracle formats them. *)
@@ -166,7 +176,7 @@ let arith_name = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot -> "arithmetic"
+  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -188,7 +198,7 @@ let apply_arith op x y =
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot ->
+  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -199,7 +209,7 @@ let num_is_neg = function Int i | Chr i -> i < 0 | Flt f -> f < 0.0
 (* --- lazy macro-body parse (§5.2) ------------------------------------------ *)
 
 let ensure_body macro =
-  match macro.parse with
+  match !(macro.cache) with
   | Some body -> body
   | None ->
       (* A body is parsed on first activation, so its error's line points into the body while
@@ -219,8 +229,33 @@ let ensure_body macro =
         | BuildError m -> raise (BuildError (note m))
       in
       let body = { units } in
-      macro.parse <- Some body;
+      macro.cache := Some body;
       body
+
+(* --- namespaces (ADR 0101) -------------------------------------------------- *)
+
+(* How a macro is activated: as a rule body with its activation's [Act] namespace, or by
+   `_exec`/the loops, which take the site's env or the caller's. *)
+type run_mode = Rule_body of ns | Exec_run
+
+(* Declare a key in the innermost scope (the dict with none open); yields the value. *)
+let declare_local (k : string) (v : value) : value =
+  (match Frame.innermost_scope () with
+   | Some n -> Hashtbl.replace n.tbl k v
+   | None -> Build.set_mem k v);
+  v
+
+(* Forget a macro's call site: a stored macro is a named helper, a rule body runs in its activation. *)
+let unsite (m : macro) : macro = match m.site with None -> m | Some _ -> { m with site = None }
+
+let unsite_v = function Macro m -> Macro (unsite m) | v -> v
+
+(* A macro bound through a macro, defer or body slot runs where it was written: it takes the
+   binding step's caller env as its site unless it already has one (ADR 0101 point 4, 0104). *)
+let stamp_site mode typ v =
+  match mode, typ, v with
+  | (Plain | Defer | Body), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
+  | (Plain | Defer | Body | Raw), _, _ -> v
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
@@ -260,7 +295,7 @@ let rec eval_node = function
       let scalars =
         List.filter_map
           (function
-            | `Val (s, v) -> Some (s.dst, coerce_slot s v)
+            | `Val (s, v) -> Some (s.dst, stamp_site s.mode s.typ (coerce_slot s v))
             | `Nil s -> Some (s.dst, Nil)
             | `Collect (s, vs) ->
                 let typ, acc =
@@ -270,17 +305,21 @@ let rec eval_node = function
                       collect_order := s.dst :: !collect_order;
                       (s.typ, [])
                 in
-                Hashtbl.replace collect_tbl s.dst (typ, acc @ List.map (coerce_slot { s with typ }) vs);
+                Hashtbl.replace collect_tbl s.dst
+                  (typ, acc @ List.map (fun v -> stamp_site s.mode typ (coerce_slot { s with typ } v)) vs);
                 None)
           resolved
       in
-      List.iter (fun (dst, v) -> store dst v) scalars;
+      let act = { kind = Act; tbl = Hashtbl.create 8 } in
+      List.iter (fun (dst, v) -> Hashtbl.replace act.tbl dst v) scalars;
       List.iter
         (fun dst ->
           let typ, vs = Hashtbl.find collect_tbl dst in
-          store dst (seq_of_list typ vs))
+          Hashtbl.replace act.tbl dst (seq_of_list typ vs))
         (List.rev !collect_order);
-      activate_value r.macro
+      (match r.macro with
+       | Macro m -> activate ~mode:(Rule_body act) m
+       | _ -> raise (RunError "attempt to activate a non-macro rule value"))
 
 and value_of n = coerce TNil (eval_node n)
 
@@ -326,7 +365,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark | Mkslot), _ ->
+    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -341,20 +380,22 @@ and arith op args =
           raise (RunError (Printf.sprintf "%s: %s and %s" (arith_name op) (sort_name x) (sort_name y))))
   | _ -> raise (RunError "an arithmetic op takes exactly two operands")
 
-and activate_value = function
-  | Macro m -> activate m
-  | _ -> raise (RunError "attempt to activate a non-macro rule value")
-
 (* Activation (§5.3): push, run the body, pop, return the result register.
    Deliberately no pop on the error path: an error aborts the whole run (nothing between here and
    [run_source] catches one), and the *intact* stack is exactly what [drive_frame0] formats into
    the §10 error context. [Frame.reset] at the start of the next run clears it (ADR 0032). *)
-and activate macro =
+and activate ?(mode = Exec_run) macro =
+  let base =
+    match mode with
+    | Rule_body act -> act :: Frame.env ()
+    | Exec_run -> (match macro.site with Some e -> e | None -> Frame.env ())
+  in
+  let env = if macro.scoped then { kind = Scope; tbl = Hashtbl.create 8 } :: base else base in
   let body = ensure_body macro in
   (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
      none and report 0, which the formatter then omits. *)
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
-  let f = { fid = macro.id; body; dline; src = ""; result = Nil } in
+  let f = { fid = macro.id; body; dline; src = ""; env; result = Nil } in
   Frame.push f;
   run f;
   Frame.pop ();
@@ -490,7 +531,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Unitmark | Mkslot ->
+  | Cast _ | Rule | Ruleright | Unrule | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
@@ -506,19 +547,25 @@ and eval_rule ~right args =
         | _ -> raise (RunError "_rule/_ruleright: precedence must be a non-negative int")
       in
       let pattern_v = coerce TPattern (eval_node pattern_n) in
-      let macro_v = coerce TMacro (eval_node macro_n) in
+      let macro_v = unsite_v (coerce TMacro (eval_node macro_n)) in
       RuleV (Build.install_rule ~right ~prec pattern_v macro_v)
   | _ -> raise (RunError "_rule/_ruleright takes three operands")
 
 and eval_core op args =
   match op with
-  | Store -> (match args with [ t; v ] -> let vv = value_of v in store (target_of t) vv; vv | _ -> raise (RunError "_store needs a target and a value"))
+  | Store -> (
+      match args with
+      | [ t; v ] ->
+          let vv = unsite_v (value_of v) in
+          store (target_of t) vv;
+          vv
+      | _ -> raise (RunError "_store needs a target and a value"))
   | Delete -> (
       match args with
       | [ t ] ->
           let k = target_of t in
           let old = Option.value (lookup k) ~default:Nil in
-          Build.del_mem k; old
+          remove k; old
       | _ -> raise (RunError "_del needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith op args
   | Len | Nth | Setnth | Append -> seq_op op args
@@ -546,6 +593,20 @@ and eval_core op args =
           | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
               raise (RunError "_unit marks a pattern"))
       | _ -> raise (RunError "_unit takes one pattern"))
+  | Scope -> (
+      match args with
+      | [ a ] -> (
+          match value_of a with
+          | Macro m -> Macro { m with scoped = true }
+          | Nil | Val _ | Key _ | NT _ | Pat _ | RuleV _ | VSeq _ as v ->
+              raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v))))
+      | _ -> raise (RunError "_scope takes one macro"))
+  | Local -> (
+      match args with
+      | [ t; v ] ->
+          let vv = unsite_v (value_of v) in
+          declare_local (target_of t) vv
+      | _ -> raise (RunError "_local needs a target and a value"))
   | Whilenz -> do_while num_is_nonzero args
   | Whilelz -> do_while num_is_neg args
   | Exec -> exec args
@@ -571,7 +632,7 @@ and eval_core op args =
           store k v;
           (* remember where it came from, so `_exec k` can name the stream after the FILE rather
              than after the key holding its text (ADR 0061). [store] cleared any older entry. *)
-          Hashtbl.replace Build.origin k path;
+          if Frame.find_ns k = None then Hashtbl.replace Build.origin k path;
           v
       | _ -> raise (RunError "_read needs a target and a path"))
   | Write -> (
@@ -646,7 +707,7 @@ and exec_text ?dir src v = drive_located ?dir ~src (Lex.tokenize ~src (as_text v
    directory (ADR 0099). Falls back to the key, which is all `_exec` can see on its own — the text
    is just a string by then. *)
 and exec_named k v =
-  match Hashtbl.find_opt Build.origin k with
+  match (if Frame.find_ns k = None then Hashtbl.find_opt Build.origin k else None) with
   | Some path -> exec_text ~dir:(Filename.dirname path) ("<" ^ path ^ ">") v
   | None -> exec_text ("<_exec " ^ k ^ ">") v
 
@@ -702,7 +763,7 @@ and drive_located ?dir ~src (toks : tok array) : value =
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
 
 and drive_stream ~src (toks : tok array) : value =
-  let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; result = Nil } in
+  let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; env = []; result = Nil } in
   Frame.push f0;
   let n = Array.length toks in
   let pos = ref 0 in

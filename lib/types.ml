@@ -90,6 +90,9 @@ type opcode =
   (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
      node yielding its name as a key. *)
   | Mkslot
+  (* `_scope M` yields M as a scoped macro; `_local K v` declares K in the innermost scope
+     (ADR 0101/0105). *)
+  | Scope | Local
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -114,8 +117,16 @@ and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
   toks : tok list;                   (* raw, unevaluated body tokens *)
   cap : grammar;                     (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number *)
-  mutable parse : body option;       (* lazy body parse (§5), cache lives IN the value *)
+  cache : body option ref;           (* lazy body parse (§5), shared by every copy of the macro *)
+  site : ns list option;             (* call-site env the macro runs in (ADR 0101 point 4, 0104) *)
+  scoped : bool;                     (* every activation opens a fresh [Scope] (ADR 0105) *)
 }
+
+(* A namespace of bindings (ADR 0101): [Act] holds a rule activation's slots, [Scope] the locals
+   of a block. A frame's env lists them innermost first. *)
+and nskind = Act | Scope
+
+and ns = { kind : nskind; tbl : (string, value) Hashtbl.t }
 
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)
@@ -191,7 +202,11 @@ and body = { units : node array }
 (* [dline]: the line the activated body was written on (0 = synthesised or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
    carries "" — its tokens name their own source. *)
-and frame = { fid : body_id; body : body; dline : int; src : string; mutable result : value }
+and frame = {
+  fid : body_id; body : body; dline : int; src : string;
+  env : ns list;                     (* namespaces in view, innermost first *)
+  mutable result : value;
+}
 
 (* Build a sequence value from its elements in order. Here rather than in eval.ml because
    [Parse] builds string literals and cannot depend on the evaluator. *)

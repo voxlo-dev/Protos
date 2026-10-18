@@ -22,11 +22,11 @@ document is its home, not a frozen artefact.
 | `lib/grammar.ml` | Persistent grammar map (nud/led), rule install, slot precedence, and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
 | `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065) and installing a grammar rule from evaluated values (`install_rule`) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and the place its boundary is decided** (ADR 0079) | `parse_unit`, `parse_expr` |
-| `lib/frame.ml` | Frame stack, depth limit, `RunError` frame-chain context | — |
-| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
+| `lib/frame.ml` | Frame stack, each frame's namespace env (ADR 0101), depth limit, `RunError` frame-chain context | — |
+| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
-| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (both comment forms/string literals/`{ … }`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `corpus/` | §9 acceptance suite (78 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
+| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (both comment forms/string literals/`{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007). Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
+| `corpus/` | §9 acceptance suite (105 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
@@ -151,7 +151,8 @@ other write so the name can never go stale.
   elems)`): each element parses at `Grammar.tightest` like any other operand, and its *value*
   decides the pelem in `eval.ml` — a string becomes `PTerm`, an `NT` becomes `PSlot`, a `Pat`
   splices in (so a named pattern fragment composes into the enclosing one). `PQuote` is the one
-  pattern element the *match* turns into a value: it scans raw tokens to the closing delimiter,
+  pattern element the *match* turns into a value: it scans raw tokens to the closing delimiter
+  (`quote_literal` counts depth when the delimiters differ and the closer is not `EOL`, ADR 0107),
   reassembles the source from their spans, strips at most one whitespace character per end and
   decodes UTF-8 into an `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is
   a literal.
@@ -210,13 +211,21 @@ other write so the name can never go stale.
 ### Frames & activation
 
 - **Status:** implemented
-- **Purpose:** frame stack for control state (macro activation, top-level growth), the depth limit
-  (spec §5), and the `RunError` context column (spec §10). A frame is identity + body + result
-  register: no instruction pointer, no label table (ADR 0024–0027).
-- **Interface:** push/pop on `_exec`; a loop iteration is one such activation. `chain`/`context`
-  render the live `body_id` stack for an error message; activation deliberately does *not* pop on
-  the error path, so the chain is still intact where `eval.ml` formats it (ADR 0032).
+- **Purpose:** frame stack for macro activation and top-level growth, the namespaces each
+  activation sees, the depth limit (spec §5), and the `RunError` context column (spec §10). A frame
+  is identity + body + `env` + result register: no instruction pointer, no label table
+  (ADR 0024–0027).
+- **Interface:** push/pop around every activation; a loop iteration is one. `env ()` is the top
+  frame's namespace list, innermost first (`[]` at frame 0); `find_ns` returns the innermost one
+  holding a key, `innermost_scope` the innermost `Scope`, skipping `Act`. `chain`/`context` render
+  the live `body_id` stack for an error message; activation deliberately does *not* pop on the
+  error path, so the chain is still intact where `eval.ml` formats it (ADR 0032).
 - **Depends on:** `types.ml`.
+- **Notes:** a namespace is `{ kind : Act | Scope; tbl }` (ADR 0101). `Eval.activate` builds a
+  frame's `env`: a rule body gets a fresh `Act` table of its slots in front of the caller's env, a
+  macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
+  a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by
+  `_exec` is a nested frame 0 with `env = []`.
 
 ### Evaluator
 
@@ -230,10 +239,19 @@ other write so the name can never go stale.
   that *has* one — a nil unit leaves it alone, in a macro frame exactly as at frame 0
   (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY`, `EOL` (ADR 0081) and `EMPTY_STRING`/`EMPTY_LIST`
   (ADR 0092), the keys a program may name before any grammar exists.
+  **Key resolution** (ADR 0101): `lookup`/`store`/`del` — and through them `deref1` and every core
+  op with a target — ask `Frame.find_ns` first and fall back to the dict via `Build.set_mem`/
+  `del_mem`, so a write lands in the namespace already holding the key, else in the dict.
+  `declare_local` (`_local`) writes into `Frame.innermost_scope`, or the dict with none open. A
+  macro bound through a macro/defer/body slot gets `site = Frame.env ()` in the coerce phase unless
+  it has one already; `unsite` strips it on `_store`, `_local` and `_rule` (ADR 0104). A site or the
+  `scoped` flag copies the macro record, so the lazy body parse sits in a shared
+  `cache : body option ref` and a copy never re-parses.
   `eval_node` reads all bindings before writing any (evaluate, coerce, store — a bare key derefs
   before any sibling store, so the aliasing invariant holds for key operands too); in the coerce phase, several collect bindings sharing one `dst` concatenate in
   pattern order into a single sequence, coerced against the first-seen slot's element sort
-  (ADR 0068's strict list is one rule with two such slots). It builds an `NBuild` node once and
+  (ADR 0068's strict list is one rule with two such slots); the slots then go into the
+  activation's fresh `Act` table, never the dict. It builds an `NBuild` node once and
   memoises it — under the grammar the node was *parsed*
   with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015); on a
   **string** it tokenizes and drives the text as a nested top level (ADR 0053) — the same loop,
@@ -291,8 +309,9 @@ other write so the name can never go stale.
    nothing re-parses (ADR 0030).
 3. Meta units (`_macro`, `_rule`, …) mutate the grammar or dict as a side effect of eval
    (`build.ml`); this is visible to units parsed *after* them, never the current one.
-4. `_exec` activates a macro: push a frame (parsing its body lazily, cached in the macro
-   value itself), run its units, pop, propagate the frame's result register.
+4. `_exec` or a rule reduction activates a macro: push a frame with its namespace env (parsing
+   the body lazily, cached in the macro value itself), run its units, pop, propagate the frame's
+   result register.
 5. `_whilenot0`/`_whileneg` re-test their condition key and run one full activation per
    iteration — control flow never leaves the frame it started in (ADR 0024–0027).
 

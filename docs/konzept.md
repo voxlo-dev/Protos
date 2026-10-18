@@ -3,7 +3,7 @@
 Eine minimale Sprache, die ihre Oberflächensyntax zur Laufzeit definiert und neu parst. Ein kleiner
 dictionary-basierter Kern wird über eine Meta-Schicht (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) in
 eine benutzer-erweiterbare Syntax gebootstrappt. Es gibt keine feste Grammatik: Zuweisung, Arithmetik,
-Vergleich, `if`, `while`, `for`, Listen- und String-Literale, selbst Kommentare entstehen aus einem
+Vergleich, `if`, `while`, `for`, Funktionen, Listen- und String-Literale, selbst Kommentare entstehen aus einem
 gewöhnlichen Protos-Programm (ProScript, §9).
 
 Das Ausführungsmodell ist ein **inkrementeller Einzelpass-Interpreter** mit **First-class-Makros**: die
@@ -23,12 +23,13 @@ sind allgemeine statische Programmtransformationen unkorrekt (Wand 1998).
 
 ### 1.1 Zustandsmodell: Dict + Frame-Stack
 
-Ein globales Dictionary `mem: key → value` ist der **einzige Programmzustand**. Daneben steht ein
+Ein globales Dictionary `mem: key → value` hält den **dauerhaften Programmzustand**. Daneben steht ein
 **Callstack aus Aktivierungsrahmen** — ein *Frame* pro laufender Makro-Aktivierung bzw. für das Top-Level.
-Der Stack ist **Kontrollzustand des Interpreters**: nicht adressierbar, nicht im Dict sichtbar, hält nur
-Rumpf-Identität und Result-Register. Präzise: sämtlicher *Programm*zustand lebt im Dict, sämtlicher
-*Kontroll*zustand im Stack. Frames tragen bewusst **keine lokalen Variablen** — Kommunikation zwischen
-Rümpfen läuft ausschließlich über das Dict.
+Ein Frame hält Rumpf-Identität, Result-Register und seine **Umgebung**: eine Liste von Namensräumen, der
+innerste zuerst (ADR 0101). Eine Regel-Aktivierung legt ihre Slots in einen eigenen Namensraum, ein
+`_scope`-Makro öffnet pro Lauf einen für seine `_local`-Deklarationen; beide verfallen mit der Aktivierung.
+Jeder Zugriff auf einen Key löst von innen nach aussen auf und landet zuletzt im Dict (§5.4). Der Stack selbst
+ist nicht adressierbar: ein Programm sieht Namensräume nur über die Keys, die in ihnen stehen.
 
 ### 1.2 Ausführungsmodell in einem Satz
 
@@ -178,6 +179,10 @@ Dict
 _store  <key> <any>                 key = wert
 _del    <key>                       löscht key
 
+Namensraum (§5.4)
+_local  <key> <any>                 key im innersten Scope deklarieren, mit wert
+_scope  <makro>                     Kopie des Makros, die pro Lauf einen frischen Scope öffnet
+
 Arithmetik (reduzierend, ergeben <value>)
 _add _sub _mul _div _mod _and _or _xor
 
@@ -204,7 +209,8 @@ _read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <ke
 _write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
 ```
 
-**22 Opcodes.** Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
+**24 Opcodes.** Jeder Key-Zugriff — Lesen, `_store`, `_del` und jeder Op mit Zielkey — löst über die
+Namensräume des laufenden Frames auf, bevor er das Dict erreicht (§5.4). Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
 wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und
 eine Datei *ist* ein String, seit die Sequenz der Aggregattyp ist. Der Preis — keine großen Dateien, kein
 zeilenweises Streamen — ist für einen Interpreter, dessen Dict eine Hashtable im Prozess ist, keiner.
@@ -272,10 +278,10 @@ aus einem char seinen Codepoint. `_char` nimmt einen int oder (trunkierten) floa
 oder einen einelementigen String; alles andere ist ein RunError.
 
 **Zwei Op-Klassen, seit ADR 0072/0078.** *Rechner* — `_add` `_sub` `_mul` `_div` `_mod` `_and` `_or` `_xor`
-`_len` `_nth` `_typeof` `_input` `_append` — schreiben nirgendwo zurück: sie berechnen und liefern, jeder
+`_len` `_nth` `_typeof` `_input` `_append` `_scope` — schreiben nirgendwo zurück: sie berechnen und liefern, jeder
 Operand bleibt unangetastet (`_len s` lässt `s` eine Sequenz, zweimal `_len s` liefert zweimal dieselbe Zahl).
-*Effekt-Ops* — `_store` `_del` `_setnth` `_write` `_print` `_read` — behalten ihr benanntes Ziel und liefern
-zusätzlich einen Wert: `_store` den gespeicherten Wert, `_del`/`_setnth` den verdrängten **alten** Wert,
+*Effekt-Ops* — `_store` `_local` `_del` `_setnth` `_write` `_print` `_read` — behalten ihr benanntes Ziel und
+liefern zusätzlich einen Wert: `_store`/`_local` den gespeicherten Wert, `_del`/`_setnth` den verdrängten **alten** Wert,
 `_read`/`_input` den gelesenen Text, `_write` den geschriebenen Inhalt, `_print` den gedruckten Wert. Kein
 Effekt-Op liefert mehr `nil`.
 
@@ -518,8 +524,8 @@ STR_M = _macro STR _end
 _rule 95 _quote _word " _bind STR _word " _end   STR_M
 ```
 
-Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, keine Verschachtelung, nicht
-innerhalb `_opt`/`_rep`. Der Slot ist strukturell eine Zeichen-Sequenz (`listof char`, ADR 0065) — keine
+Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, kein weiteres Sub-Pattern
+darin, nicht innerhalb `_opt`/`_rep`. Der Slot ist strukturell eine Zeichen-Sequenz (`listof char`, ADR 0065) — keine
 vorherige Deklaration nötig, das war reine Zeremonie. Ein `_quote`
 als Kopf einer led-Regel gibt es nicht; das öffnende Terminal wird der Head.
 
@@ -538,11 +544,17 @@ Das Ergebnis ist ein **Literal** wie eine Zahl auch, kein ausgewerteter Ausdruck
 seiteneffektfrei (§4.1). Damit ist auch der **Kommentar** eine gewöhnliche Regel, deren Makro seinen Slot
 wegwirft.
 
-Zwei bewusste Grenzen. **Kein Escaping:** der Scan stoppt am ersten Schluss-Delimiter (LL(1), kein
-Backtracking), `" a " b "` endet also nach `a`. Wer ein `"` im Text braucht, definiert einen zweiten
-Delimiter-Satz (`""" … """`) — eine ProScript-Zeile; Escaping ist in dieser Sprache eine Grammatikfrage.
-Die zweite Grenze ist mit ADR 0079 **gefallen**: es gibt keinen Segmenter mehr, der die Unit vor dem Parser
-abschneidet, also darf ein Quote Zeilen überspannen und ein reserviertes Kernwort im Text kippt keine
+**Wo der Scan endet** (ADR 0107). Sind öffnender und schliessender Delimiter verschieden und schliesst der
+Quote nicht am Zeilenende, **schachtelt** er: jedes innere Öffnungs-Token erhöht eine Tiefe, ein
+Schluss-Token darüber senkt sie und bleibt im Text, und erst ein Schluss-Token auf Tiefe 0 beendet den Slot.
+`/* a /* b */ c */` ist damit *ein* Kommentar, und ein roher `{ … }`-Rumpf darf selbst Blöcke enthalten — darauf
+baut ProScripts `define` (§9). Der Preis: ein einzelnes `/*` im Kommentartext braucht ein eigenes `*/`, und ein
+unbalancierter Quote ist ein ParseError. Gleiche Delimiter (`" … "`) und ein `EOL`-Schluss scannen dagegen bis
+zum ersten Schluss-Token (LL(1), kein Backtracking); `" a " b "` endet nach `a`.
+
+**Kein Escaping.** Wer ein `"` im Text braucht, definiert einen zweiten Delimiter-Satz (`""" … """`) — eine
+ProScript-Zeile; Escaping ist in dieser Sprache eine Grammatikfrage. Ein Quote darf **Zeilen überspannen**
+(ADR 0079: kein Segmenter schneidet die Unit vor dem Parser ab) und ein reserviertes Kernwort im Text kippt keine
 Bilanz. Der Zeilenumbruch steht verbatim im Ergebnis — und `EOL` darf sogar das *schliessende* Terminal
 sein, was den Zeilenkommentar überhaupt erst ausdrückbar macht (§1.3). Einen so geschlossenen Quote
 **konsumiert** den Umbruch nicht (ADR 0084): ein Newline ist eine Grenze, kein Delimiter, den der Text
@@ -570,10 +582,10 @@ Gating (beide Fehler): der **führende** Slot einer led-Regel kann nicht aufgesc
 Pratt-Loop geparst, bevor die Regel überhaupt feststeht — seine Ausdehnung ist nicht rekonstruierbar), und
 `_binddefer` ist innerhalb `_rep` verboten (bräche den flachen Ein-Wert-pro-Iteration-Vertrag von §3.4).
 
-Preis: die §4.1-Aliasing-Reihenfolge wird bewusst aufgeweicht. Ein aufgeschobener Ausdruck läuft *nach* dem
-Binden aller Geschwister-Slots (und ggf. mehrfach), sieht sie also gebunden. Ein Regel-Makro muss einen
-`_binddefer`-Slot deshalb **genau einmal** lesen und darf sich nicht darauf verlassen, dass ein Dict-Key ein
-`_exec` darauf überlebt.
+Ein aufgeschobener Ausdruck läuft *nach* dem Binden aller Geschwister-Slots (und ggf. mehrfach), aber **an
+seiner Aufrufstelle** (ADR 0101/0104): der Bind gibt dem Makro die Umgebung des Aufrufers mit, und jede
+Aktivierung läuft dort. Er sieht also die Variablen, die neben ihm im Quelltext stehen, nicht die Slots der
+Regel, die ihn ausführt — eine Regel, deren Slot `X` heisst, verdeckt kein `X` ihres Aufrufers.
 
 Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Regel-Präzedenz (Slot-Präzedenz,
 oben). Bei einer Statement-Regel mit hoher Präzedenz lässt das nichts mehr zu — ein trailing Zweig braucht dann
@@ -607,8 +619,11 @@ Bauen ist ein Build-Zeit-Akt (`body_id`-Vergabe, Grammatik-Freeze); das reine, s
 `… _end`-Token-Slice (inkl. Wrapper) plus eine leere Memo-Zelle — Parsing bleibt rein. `eval` baut den Wert
 beim ersten Erreichen und **merkt sich ihn** (build-once): jede weitere Aktivierung desselben
 Parse-Baum-Knotens (z. B. über eine Rückwärts-Schleife) liefert **dieselbe** Makro-Identität, statt wie ein
-benannter `_macro` bei jeder Neuauswertung eine neue zu prägen. Die Grammatik-Erfassung friert dabei beim
-ersten `eval` ein.
+benannter `_macro` bei jeder Neuauswertung eine neue zu prägen. Die erfasste Grammatik ist die, unter der der
+umgebende Text **geparst** wurde — die Top-Level-Grammatik seiner Unit oder die Capture des Rumpfs, in dem er
+steht (§5.1). Eine Regel, die erst danach installiert wird, sieht das Literal nie, auch nicht, wenn es erst
+später gebaut oder aktiviert wird. Nur getriebener Quelltext (`_exec` auf einem String, §6.5) parst unter einer
+späteren Grammatik.
 
 Ermöglicht `a = _macro … _end` und `if c then _macro … _end` ohne Vorbindung an einen Key.
 
@@ -628,22 +643,22 @@ vollständigem Parse läuft `eval` über den Baum.
 eval(node):
   vals = [eval(child) für jeden gebundenen Slot]   ; Kinder ZUERST, vollständig
   vals = [coerce(slot, v) für (slot, v)]           ; Derefs (§4.4) — noch vor jedem Store
-  für (slotkey, v) in zip(slots, vals): mem[slotkey] = v
-  result = run_body(node.rule.macro)               ; Aktivierung, §5.3
+  act  = neuer Namensraum
+  für (slotkey, v) in zip(slots, vals): act[slotkey] = v
+  result = run_body(node.rule.macro, act)          ; Aktivierung, §5.3
   return result
 ```
 
-Weil jedes Kind vollständig evaluiert, **bevor** der Elternknoten seine Slot-Keys schreibt, sind die Slot-Keys
-reines Scratch — die Ergebnisse fließen als Werte über die Eval-Rekursion. Trace `3 * ( 28 / 7 )`: der
-DIV-Knoten evaluiert komplett zu 4 (die Scratch-Keys dabei beliebig verwüstet), *dann* schreibt MUL seine
-Operanden `3, 4` → 12. ✓
+Die Slots landen nicht im Dict, sondern im **eigenen Namensraum** der Aktivierung (§5.4), der mit ihr verfällt.
+Die Ergebnisse fließen als Werte über die Eval-Rekursion. Trace `3 * ( 28 / 7 )`: der DIV-Knoten evaluiert
+komplett zu 4 in seinem eigenen Namensraum, *dann* bindet MUL seine Operanden `3, 4` → 12. ✓
 
 **Die Invariante deckt auch nackte Key-Operanden** (ADR 0090). Ein nackter Bezeichner evaluiert zu `Key k`
 (§4.4); sein Deref passiert in der Lesephase, bevor irgendein Slot dieses Schritts geschrieben wird. `x + ACC`
 bindet also `ACC ← x` und `OP ←` den *alten* Wert von `ACC`; eine Regel mit Slots `A`/`B` vertauscht bei
-`B <+> A` korrekt. Ein Slot-Key darf deshalb frei als Operand der Expression stehen, die ihn bindet. Was die
-Invariante nicht abdeckt, sind zwei *Aktivierungen*, die dieselben Keys teilen: ein Makrorumpf, der während
-seines Laufs dieselben Slot-Keys neu bindet, überschreibt die seines Aufrufers.
+`B <+> A` korrekt. Ein Slot-Key darf deshalb frei als Operand der Expression stehen, die ihn bindet. Zwei
+*Aktivierungen* derselben Regel teilen nichts: jede bindet ihre Slots in einen eigenen Namensraum, ein
+rekursiver Aufruf überschreibt also die Slots seines Aufrufers nicht.
 
 ### 4.3 Ergebnis-Semantik: der Wert der letzten Unit mit Wert
 
@@ -739,10 +754,27 @@ invalidiert der Cache **nie**. Jede weitere Aktivierung läuft auf dem gecachten
 Aktivierung (durch `_exec <key>` oder als Regel-Reduktion in §4.2) heißt:
 
 ```
-push Frame { body-parse, result=nil }
+push Frame { body-parse, env, result=nil }
 führe die Units des Rumpfs der Reihe nach aus (rekursiv: kann parsen, definieren, aktivieren)
 pop; Rückgabewert = Result-Register
 ```
+
+Die Umgebung `env` hängt davon ab, **wie** das Makro läuft:
+
+| Aktivierung | `env` des neuen Frames |
+| --- | --- |
+| als Regel-Rumpf | der Slot-Namensraum der Aktivierung vor der Umgebung des Aufrufers |
+| `_exec`/Schleifen-Rumpf eines Makros mit Aufrufstelle | die Umgebung dieser Stelle |
+| dasselbe ohne Aufrufstelle | die Umgebung des Aufrufers (dynamisch) |
+| `_exec` auf einem String | leer — ein verschachteltes Top-Level (§6.5) |
+
+Ist das Makro `_scope`-markiert, kommt obendrauf ein frischer Scope für seine `_local`s.
+
+Eine **Aufrufstelle** bekommt ein Makro, wenn es über einen Makro-, Defer- oder Rumpf-Slot gebunden wird
+(§3.4b/c): die Umgebung des Aufrufers in diesem Moment. Ein Makro behält seine erste Stelle, auch wenn es
+weitergereicht wird; `_store`, `_local` und `_rule` vergessen sie (ADR 0104). Ein gespeichertes Makro ist
+damit ein benannter Helfer, der in der Aktivierung läuft, die ihn ruft, und ein Regel-Rumpf läuft in seiner
+eigenen.
 
 Der Frame trägt **keinen Instruction Pointer und keine Labeltabelle** — der Rumpf ist eine Sequenz, es gibt
 nichts anzuspringen. Was vom Frame-Stack bleibt, ist das Tiefenlimit und die Identitätskette, die eine
@@ -756,12 +788,24 @@ Laufzeit-Fehlermeldung als Kontext nennt (`in macro#1 (Zeile 197) <- macro#2 <- 
   divergiert nur ohne Abbruchbedingung.
 - Makro-ruft-Makro ist der Normalfall.
 
-### 5.4 Hygiene-Status
+### 5.4 Namensräume
 
-Slot-Keys sind global und Scratch per Post-Order-Disziplin (§4.2) — das ist Konvention plus Invariante, keine
-echte Hygiene. Rekursive Makros, die *über einen Aktivierungspunkt hinweg* Zustand in festen Keys halten
-wollen, müssen ihn selbst retten (Dict-basiert). Frame-lokale Slot-Keys existieren nicht; welche
-Verschachtelungen daraus zulässig sind, führt `docs/proscript.md` als Tabelle.
+Zwei Arten Namensraum (ADR 0101/0105): der **Slot-Namensraum** einer Regel-Aktivierung hält ihre Slots, ein
+**Scope** hält die `_local`s eines `_scope`-Makros. Beide verfallen mit ihrem Lauf; nach einer Regel steht
+keiner ihrer Slots im Dict.
+
+- **Lesen und Schreiben** lösen von innen nach aussen auf: der innerste Namensraum, der den Key hält, sonst das
+  Dict. Ein nicht deklarierter Write landet also im Dict — oder in einem äusseren Local gleichen Namens.
+- **`_local K v`** deklariert `K` im innersten *Scope* (Slot-Namensräume überspringt es) und liefert `v`. `v`
+  wird vorher gelesen (ADR 0090): `_local X _add X 1` liest das äussere `X`. Ohne offenen Scope schreibt
+  `_local` ins Dict. Ein Ziel per `_get` geht wie bei `_store`.
+- **`_scope M`** liefert eine Kopie von `M`, die bei jeder Aktivierung — als Regel-Rumpf, an ihrer Stelle oder
+  per `_exec` — einen frischen Scope öffnet. Die Kopie teilt Identität und Rumpf-Parse mit `M`.
+
+Die Auflösung ist **dynamisch**, nicht lexikalisch: ein gespeicherter Helfer sieht die Namensräume dessen, der
+ihn ruft. Hygiene über Slot-Namen gibt es damit, über berechnete Keys nicht: ein berechneter Key, der wie ein
+Slot einer laufenden Regel heisst, trifft diesen Slot (akzeptierte Grenze, ADR 0101). ProScript stellt Slots,
+die einen vom Aufrufer genannten Key schreiben, deshalb ein `_` voran (`docs/proscript.md`).
 
 ---
 
@@ -822,7 +866,8 @@ Re-Parse-Situation noch einen Unit-Cache.
 - **Makro** → Aktivierung: Frame pushen, Rumpf laufen lassen, Ergebnis-Register zurückgeben (§5.3). Der Rumpf
   ist unter der eingefrorenen Capture-Version geparst (§5.1).
 - **String** → **verschachtelter Top-Level**: der Text wird tokenisiert und wie §6.4 getrieben, Unit für Unit
-  parsen-dann-auswerten. Kein Frame-Rumpf, keine Capture.
+  parsen-dann-auswerten. Kein Frame-Rumpf, keine Capture, **keine Namensräume**: der Text sieht nur das Dict,
+  auch wenn er aus einer Regel heraus getrieben wird. Was er schreibt, landet deshalb im Dict.
 - **nil** → No-op, damit ein Regel-Makro einen optionalen Sub-Slot bedingungslos `_exec`en kann.
 
 Die Fallunterscheidung ist verteidigbar, weil Quelltext **keine** Capture hat: er wurde nie an einer Grammatik
@@ -887,7 +932,8 @@ Optimierbarkeit (§7.2) und die strikte Parse-/Laufzeit-Phasentrennung.
 ## 9. ProScript
 
 ProScript ist der Bootstrap: das erste Protos-Programm, das aus dem Kern die Oberflächensprache aufspannt —
-Zuweisung, Arithmetik, Vergleich, `if`/`while`/`for`, Listen- und String-Literale, Kommentare, `import`. Es
+Zuweisung, Arithmetik, Vergleich, `if`/`while`/`for`, Blöcke mit `local`, Funktionen, Listen- und
+String-Literale, Kommentare, `import`. Es
 liegt als `examples/proscript.prs` bei den Beispielprogrammen und ist **kein Interpreterbestandteil**: ein
 Programm lädt es selbst (`_read` + `_exec`, §1.4), der Interpreter kennt keinen Schalter dafür, und der REPL
 startet bar — nur Kern.
@@ -896,6 +942,13 @@ Jede „Syntax" ist eine `_rule`-Regel über den Kern-Mechanismen dieses Papiers
 Einmal-/echte Schleifen (§6.2), nicht Kern-Konstrukte; `struct`-Felder sind Regeln Name → Index; Iteration ist
 eine Zählschleife über den Sequenz-Ops — dieselbe Bewegung wie bei `if`. Der Kern liefert das komponierbare
 Primitiv, die Oberflächenschicht den Komfort.
+
+Ein `{ … }` ist ein `_scope`-Makro, `local x = v` deklariert darin (ADR 0102). Eine **Funktion** ist eine Regel
+(ADR 0103/0106): `define <Pattern> = { <Rumpf> }` installiert eine nud im Kopf `run`, deren Parameter (Wörter
+mit Grossbuchstabe vorn) ihre Slots sind und deren übrige Wörter Terminals; gerufen wird mit
+`run <Pattern-Instanz>`, etwa `run 3 max 7`. `define` baut Regel und Rumpf als Quelltext und treibt erst die
+Regel, dann den Rumpf (§6.5) — der Rumpf parst damit unter einer Grammatik, die die Funktion schon kennt, und
+darf sich selbst rufen. `declare <Pattern>` installiert nur die Aufrufsyntax, für gegenseitige Rekursion.
 
 Die vollständige, geführte Referenz — jede Schicht in Quellreihenfolge, mit der Begründung, die die Quelle
 selbst nicht tragen kann — steht in **`docs/proscript.md`**.
@@ -907,8 +960,8 @@ selbst nicht tragen kann — steht in **`docs/proscript.md`**.
 Tragende Strukturen der from-scratch-OCaml-Implementierung (Modul-Karte: `docs/architecture.md`):
 
 - **Grammatik**: persistente Map (OCaml `Map`), Versionen als Werte, Snapshot in Makro-Werten.
-- **Frames**: expliziter Stack `{body_id; body; result}` — ohne `ip` und ohne Labeltabelle; Top-Level ist
-  Frame 0 mit wachsender Unit-Folge.
+- **Frames**: expliziter Stack `{body_id; body; env; result}` — ohne `ip` und ohne Labeltabelle; `env` ist die
+  Liste der Namensräume (§5.4). Top-Level ist Frame 0 mit wachsender Unit-Folge und leerer Umgebung.
 - **Parse-Cache**: `(Makro-Wert-Identität) → Rumpf-Parse` (Version steckt im Wert). Einen Top-Level-Cache gibt
   es nicht — ohne Rückwärtssprünge wird keine Unit zweimal erreicht.
 - **Werte-ADT**: `Macro of tok list * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert).

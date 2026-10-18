@@ -3,7 +3,6 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-L : seq(nil) = [ [ [ 5 ] ] ]
 LIST_M : macro#1 cap=v0
 N : value = 3
 NIL : nil

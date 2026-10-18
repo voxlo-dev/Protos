@@ -1,8 +1,7 @@
-_store STR_M _macro _end
+_store STR_M _macro STR _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
-" Hallo "
-_store S STR
+_store S " Hallo "
 _print S
 
 _store N S
@@ -18,8 +17,7 @@ _store T _append T 33
 _print T
 _print S
 
-" λ "
-_store L STR
+_store L " λ "
 _print L
 _store LN L
 _store LN _len LN

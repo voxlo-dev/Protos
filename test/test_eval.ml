@@ -113,12 +113,13 @@ let t_nested_sequence () =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end NOOP_M"
-    ; "_rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end NOOP_M"
-    ; "in[ 1 2 ]"; "_store A IN"
-    ; "in[ 3 ]"; "_store B IN"
-    ; "out[ A B ]"; "_store N OUT"
+    [ "_store IN_M _macro IN _end"
+    ; "_store OUT_M _macro OUT _end"
+    ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end IN_M"
+    ; "_rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end OUT_M"
+    ; "_store A in[ 1 2 ]"
+    ; "_store B in[ 3 ]"
+    ; "_store N out[ A B ]"
     ; "" ]));
   Alcotest.(check string) "a sequence of sequences" "seq(seq(nil)) = [ [ 1 2 ] [ 3 ] ]"
     (Oracle.value_str (memv "N"));
@@ -133,7 +134,7 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; parse = None }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = ref None; site = None; scoped = false }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
@@ -142,16 +143,19 @@ let t_type_id_leaves () =
 let t_type_id_sequences () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word chars[ _rep _collect _bindchar CH _end _word ] _end NOOP_M"
-    ; "_rule 90 _pattern _word macs[ _rep _collect _binddefer D _end _word ] _end NOOP_M"
-    ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end NOOP_M"
-    ; "_rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end NOOP_M"
-    ; "chars[ ]"; "_store S CH"
-    ; "macs[ ]"; "_store LM D"
-    ; "in[ 1 2 ]"; "_store A IN"
-    ; "in[ 3 ]"; "_store B IN"
-    ; "out[ A B ]"; "_store N OUT"
+    [ "_store CH_M _macro CH _end"
+    ; "_store D_M _macro D _end"
+    ; "_store IN_M _macro IN _end"
+    ; "_store OUT_M _macro OUT _end"
+    ; "_rule 90 _pattern _word chars[ _rep _collect _bindchar CH _end _word ] _end CH_M"
+    ; "_rule 90 _pattern _word macs[ _rep _collect _binddefer D _end _word ] _end D_M"
+    ; "_rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end IN_M"
+    ; "_rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end OUT_M"
+    ; "_store S chars[ ]"
+    ; "_store LM macs[ ]"
+    ; "_store A in[ 1 2 ]"
+    ; "_store B in[ 3 ]"
+    ; "_store N out[ A B ]"
     ; "" ]));
   Alcotest.(check int) "string" 23 (Eval.type_id (memv "S"));
   Alcotest.(check int) "listof macro" 18 (Eval.type_id (memv "LM"));
@@ -167,10 +171,9 @@ let t_typeof_leaves_src_untouched () =
 let t_typeof_on_bound_key_answers_key () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word askey _bindkey K _end NOOP_M"
+    [ "_store ASKEY_M _macro _store T _typeof K _end"
+    ; "_rule 90 _pattern _word askey _bindkey K _end ASKEY_M"
     ; "askey Z"
-    ; "_store T _typeof K"
     ; "" ]));
   Alcotest.(check string) "one deref does not flatten a key into its value" "value = 1"
     (Oracle.value_str (memv "T"))
@@ -191,15 +194,15 @@ let t_input_old_one_operand_form_is_error () =
 
 let defer_rep_prelude =
   String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word [ _rep _collect _binddefer D _opt _word , _end _end _word ] _end NOOP_M"
+    [ "_store LIST_M _macro D _end"
+    ; "_rule 90 _pattern _word [ _rep _collect _binddefer D _opt _word , _end _end _word ] _end LIST_M"
     ; ""
     ]
 
 let t_collect_binddefer_distinct_per_iteration () =
   Eval.reset ();
   Eval.preload_defaults ();
-  Eval.run_toplevel (Lex.tokenize (defer_rep_prelude ^ "[ 1 , 2 , 3 ]\n_store BODIES D\n"));
+  Eval.run_toplevel (Lex.tokenize (defer_rep_prelude ^ "_store BODIES [ 1 , 2 , 3 ]\n"));
   match memv "BODIES" with
   | VSeq (TMacro, s) ->
       Alcotest.(check int) "one deferred macro per iteration" 3 s.len;
@@ -238,14 +241,14 @@ let run_str extra =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word cs[ _rep _collect _bindchar CS _end _word ] _end NOOP_M"
+    [ "_store CS_M _macro CS _end"
+    ; "_rule 90 _pattern _word cs[ _rep _collect _bindchar CS _end _word ] _end CS_M"
     ; extra ]))
 
 (* Nothing about it is a special case — only the OUTPUT differs. *)
 
 let t_string_is_a_sequence () =
-  run_str "cs[ 72 105 ]\n_store S CS\n_store N S\n_store N _len N\n_store C S\n_store C _nth C 0\n\
+  run_str "_store S cs[ 72 105 ]\n_store N S\n_store N _len N\n_store C S\n_store C _nth C 0\n\
            _store T S\n_store T _append T 33\n";
   Alcotest.(check string) "_print/dump decodes to text" "string = Hi" (Oracle.value_str (memv "S"));
   Alcotest.(check string) "_len counts characters" "int:2" (val_str (memv "N"));
@@ -257,13 +260,13 @@ let t_string_element_type_is_checked () =
   (* the collect slot coerces per element against TChar, so a float is not a codepoint *)
   expect_run (fun () -> run_str "cs[ 1.5 ]\n");
   (* and a char sequence is not interchangeable with a value sequence *)
-  run_str "cs[ 65 ]\n_store S CS\n";
+  run_str "_store S cs[ 65 ]\n";
   Alcotest.(check bool) "TSeq TNil does not accept a string" false
     (Eval.tag_ok (TSeq TNil) (memv "S"));
   Alcotest.(check bool) "TSeq TChar does" true (Eval.tag_ok (TSeq TChar) (memv "S"))
 
 let t_string_non_ascii () =
-  run_str "cs[ 955 ]\n_store S CS\n";
+  run_str "_store S cs[ 955 ]\n";
   Alcotest.(check string) "codepoints are encoded as UTF-8, not truncated to bytes"
     "string = \xce\xbb" (Oracle.value_str (memv "S"))
 
@@ -308,8 +311,7 @@ let t_char_arith_out_of_range () =
     (chr_s (Val (Eval.apply_arith Add (Int 0x10FFFF) (Chr 1))))
 
 let t_char_nth_typeof () =
-  run_str "cs[ 72 105 ]
-_store S CS
+  run_str "_store S cs[ 72 105 ]
 _store C _nth S 0
 _store T _typeof C
 ";
@@ -389,16 +391,16 @@ let t_cast_int_truncates_toward_zero () =
    rather than forced on every _input line. *)
 
 let t_cast_int_from_string () =
-  run_str "cs[ 32 52 50 32 ]\n_store S CS\n_store R _int S\n";
+  run_str "_store S cs[ 32 52 50 32 ]\n_store R _int S\n";
   Alcotest.(check string) "\" 42 \" trims and parses to Int 42" "int:42" (val_str (memv "R"))
 
 let t_cast_float_from_string () =
-  run_str "cs[ 49 46 53 ]\n_store S CS\n_store R _float S\n";
+  run_str "_store S cs[ 49 46 53 ]\n_store R _float S\n";
   Alcotest.(check string) "\"1.5\" parses to Flt 1.5" "flt:1.5" (val_str (memv "R"))
 
 let t_cast_int_from_bad_string_names_the_text () =
   let msg =
-    try run_str "cs[ 97 98 99 ]\n_store S CS\n_store R _int S\n"; "no error was raised"
+    try run_str "_store S cs[ 97 98 99 ]\n_store R _int S\n"; "no error was raised"
     with RunError m -> m
   in
   Alcotest.(check bool) "the error names the unconvertible text" true (contains_sub msg "abc")
@@ -592,13 +594,16 @@ let t_drive_persistence () =
   Alcotest.(check string) "drive_frame0 returns the result register" "int:15" (val_str r)
 
 (* A one-rule nud with an `_opt [ plus _bind B ]` tail, both slots observable in the dict:
-   present ⇒ B binds the value, absent ⇒ B binds Nil (AD-2). NOOP_M is a no-op body — the
-   binding happens before activation. *)
+   present ⇒ B binds the value, absent ⇒ B binds Nil (AD-2). MARK_M copies the slots out
+   into the dict before the activation ends. *)
 
 let opt_prelude =
   String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M"
+    [ "_store MARK_M _macro
+_store GOT_A A
+_store GOT_B B
+_end"
+    ; "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end MARK_M"
     ; ""
     ]
 
@@ -609,21 +614,21 @@ let run_opt extra =
 
 let t_opt_present () =
   run_opt "mark 5 plus 7";
-  Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "A"));
-  Alcotest.(check string) "opt present ⇒ B bound" "int:7" (val_str (memv "B"))
+  Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "GOT_A"));
+  Alcotest.(check string) "opt present ⇒ B bound" "int:7" (val_str (memv "GOT_B"))
 
 let t_opt_absent () =
   run_opt "mark 5";
-  Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "A"));
-  Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "B"))
+  Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "GOT_A"));
+  Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "GOT_B"))
 
 (* A `[ … ]` list literal via `_rep _collect _bind E _end`: the collect slot E binds a VList of the
    space-separated element values (empty for `[ ]`). *)
 
 let rep_prelude =
   String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end NOOP_M"
+    [ "_store LIST_M _macro E _end"
+    ; "_rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end LIST_M"
     ; ""
     ]
 
@@ -633,15 +638,15 @@ let run_rep extra =
   Eval.run_toplevel (Lex.tokenize (rep_prelude ^ extra))
 
 let t_rep_many () =
-  run_rep "[ 1 2 3 ]";
+  run_rep "_store E [ 1 2 3 ]";
   Alcotest.(check string) "3 elements ⇒ sequence of length 3" "seq(nil) = [ 1 2 3 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_one () =
-  run_rep "[ 5 ]";
+  run_rep "_store E [ 5 ]";
   Alcotest.(check string) "1 element" "seq(nil) = [ 5 ]" (Oracle.value_str (memv "E"))
 
 let t_rep_empty () =
-  run_rep "[ ]";
+  run_rep "_store E [ ]";
   Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(nil) = [  ]" (Oracle.value_str (memv "E"))
 
 (* ADR 0068: the strict list grammar. A leading slot-led `_opt` collects the first element (if
@@ -651,9 +656,9 @@ let t_rep_empty () =
 
 let comma_prelude =
   String.concat "\n"
-    [ "_store NOOP_M _macro _end"
+    [ "_store LIST_M _macro E _end"
     ; "_rule 90 _pattern _word [ _opt _collect _bind E _end _rep _word , _collect _bind E _end \
-       _word ] _end NOOP_M"
+       _word ] _end LIST_M"
     ; ""
     ]
 
@@ -663,9 +668,9 @@ let run_comma extra =
   Eval.run_toplevel (Lex.tokenize (comma_prelude ^ extra))
 
 let t_rep_comma () =
-  run_comma "[ 1 , 2 , 3 ]";
+  run_comma "_store E [ 1 , 2 , 3 ]";
   Alcotest.(check string) "comma-separated ⇒ sequence of length 3" "seq(nil) = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
-  expect_parse (fun () -> run_comma "[ 7 , 8 , ]")
+  expect_parse (fun () -> run_comma "_store E [ 7 , 8 , ]")
 
 (* P2 (spec_follow-gate.md delta 5): `_collect _bind X` in scalar position — outside any `_rep` —
    binds a one-element sequence when present. Absent (inside an `_opt`) binds the empty sequence,
@@ -673,9 +678,10 @@ let t_rep_comma () =
 
 let scalar_collect_prelude =
   String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word tag _collect _bind X _end NOOP_M"
-    ; "_rule 90 _pattern _word opttag _opt _collect _bind Y _end _end NOOP_M"
+    [ "_store TAG_M _macro X _end"
+    ; "_store OPTTAG_M _macro Y _end"
+    ; "_rule 90 _pattern _word tag _collect _bind X _end TAG_M"
+    ; "_rule 90 _pattern _word opttag _opt _collect _bind Y _end _end OPTTAG_M"
     ; ""
     ]
 
@@ -685,12 +691,12 @@ let run_scalar_collect extra =
   Eval.run_toplevel (Lex.tokenize (scalar_collect_prelude ^ extra))
 
 let t_scalar_collect_present () =
-  run_scalar_collect "tag 9";
+  run_scalar_collect "_store X tag 9";
   Alcotest.(check string) "present scalar-position collect ⇒ one-element sequence"
     "seq(nil) = [ 9 ]" (Oracle.value_str (memv "X"))
 
 let t_scalar_collect_absent () =
-  run_scalar_collect "opttag";
+  run_scalar_collect "_store Y opttag";
   Alcotest.(check string) "absent (inside _opt) ⇒ empty sequence"
     "seq(nil) = [  ]" (Oracle.value_str (memv "Y"))
 
@@ -700,15 +706,15 @@ let t_scalar_collect_absent () =
 
 let concat_dst_prelude =
   String.concat "\n"
-    [ "_store NOOP_M _macro _end"
-    ; "_rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end NOOP_M"
+    [ "_store TAG_M _macro X _end"
+    ; "_rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end TAG_M"
     ; ""
     ]
 
 let t_collect_concat_by_dst () =
   Eval.reset ();
   Eval.preload_defaults ();
-  Eval.run_toplevel (Lex.tokenize (concat_dst_prelude ^ "tag 1 mid 2"));
+  Eval.run_toplevel (Lex.tokenize (concat_dst_prelude ^ "_store X tag 1 mid 2"));
   Alcotest.(check string) "two collect slots sharing dst concatenate in pattern order"
     "seq(nil) = [ 1 2 ]" (Oracle.value_str (memv "X"))
 
@@ -721,7 +727,7 @@ let t_collect_concat_by_dst () =
 
 let follow_gate_prelude =
   String.concat "\n"
-    [ "_store SEQ_M _macro _end"
+    [ "_store SEQ_M _macro _store GOT_REST REST _end"
     ; "_store BLOCK_M _macro _end"
     ; "_ruleright 0 _pattern _bind STMT _word ; _opt _bind REST _end _end SEQ_M"
     ; "_rule 90 _pattern _word { _bind INNER _word } _end BLOCK_M"
@@ -739,14 +745,14 @@ let run_follow_gate extra =
 
 let t_follow_gate_enclosed_absent () =
   run_follow_gate "{ 1 ; 2 ; }";
-  Alcotest.(check string) "innermost REST absent ⇒ Nil" "nil" (val_str (memv "REST"))
+  Alcotest.(check string) "innermost REST absent ⇒ Nil" "nil" (val_str (memv "GOT_REST"))
 
 (* The same pattern at true top level: [pending] is empty (nothing pushed — there is no enclosing
    slot), so the gate falls back exactly to P1's "enter iff a token is left". *)
 
 let t_follow_gate_top_level_absent () =
   run_follow_gate "1 ; 2 ;";
-  Alcotest.(check string) "top-level REST absent at end of unit ⇒ Nil" "nil" (val_str (memv "REST"))
+  Alcotest.(check string) "top-level REST absent at end of unit ⇒ Nil" "nil" (val_str (memv "GOT_REST"))
 
 (* Enclosed, with a real value before the closing `}`: the gate must still enter when the next
    token is neither the unit's end nor the pending `}`. A single level (no nested SEQ_M
@@ -755,13 +761,13 @@ let t_follow_gate_top_level_absent () =
 
 let t_follow_gate_enclosed_present () =
   run_follow_gate "{ 1 ; 3 }";
-  Alcotest.(check string) "REST present ⇒ bound, not swallowed as absent" "int:3" (val_str (memv "REST"))
+  Alcotest.(check string) "REST present ⇒ bound, not swallowed as absent" "int:3" (val_str (memv "GOT_REST"))
 
 (* --- sequence core: _len/_nth/_setnth/_append (ADR 0036-0038) -------------- *)
 
 (* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
 
-let run_seq extra = run_rep ("[ 10 20 30 ]\n_store S E\n" ^ extra)
+let run_seq extra = run_rep ("_store S [ 10 20 30 ]\n" ^ extra)
 
 (* _len/_nth are calculators now (ADR 0072): they yield, they don't write back — explicit _store. *)
 
@@ -809,7 +815,8 @@ let t_seq_bounds () =
 let defer_prelude =
   String.concat "\n"
     [ "_store NOOP_M _macro _end"
-    ; "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M"
+    ; "_store LAZY_M _macro _store GOT_D D _end"
+    ; "_rule 30 _pattern _word lazily _binddefer D _end LAZY_M"
     ; "_rule 30 _pattern _word eagerly _bind V _end NOOP_M"
     ; ""
     ]
@@ -823,7 +830,7 @@ let t_defer_binds_macro () =
   run_defer "lazily UNDEFINED_KEY";
   (* bound without ever dereferencing the operand: a plain _bind slot would have raised here *)
   Alcotest.(check string) "deferred slot holds a macro" "macro"
-    (match memv "D" with Macro _ -> "macro" | v -> val_str v)
+    (match memv "GOT_D" with Macro _ -> "macro" | v -> val_str v)
 
 (* The trailing " in top-level" is the §10 frame-chain context (ADR 0032). It is *only* the top
    level here: slot binding resolves before the rule macro is activated (§6.3), so no macro frame
@@ -842,7 +849,7 @@ let t_defer_not_evaluated () =
 
 let t_defer_explicit_macro_passthrough () =
   run_defer "lazily _macro 42 _end";
-  match memv "D" with
+  match memv "GOT_D" with
   | Macro m -> Alcotest.(check string) "no extra _macro wrapper" "num" (
       match m.toks with [ { k = TNum _; _ } ] -> "num" | _ -> "wrapped")
   | v -> Alcotest.fail ("expected a macro, got " ^ val_str v)
@@ -900,7 +907,8 @@ let t_inline_cap_is_parse_time () =
   let src =
     String.concat "\n"
       [ "_store NOOP_M _macro _end"
-      ; "_rule 95 _pattern _word hold _bindmacro SLOT _end NOOP_M"
+      ; "_store HOLD_M _macro _store GOT_SLOT SLOT _end"
+      ; "_rule 95 _pattern _word hold _bindmacro SLOT _end HOLD_M"
       ; "_store OUTER _macro"
       ; "_rule 30 _pattern _word zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
       ; "hold _macro _end" (* inline macro, built only when execution reaches it *)
@@ -914,7 +922,7 @@ let t_inline_cap_is_parse_time () =
   Alcotest.(check bool) "the body's own unit moved the grammar after OUTER was defined" true
     ((!Grammar.current).v > capv "OUTER");
   Alcotest.(check int) "inline macro captured the enclosing body's parse grammar"
-    (capv "OUTER") (capv "SLOT")
+    (capv "OUTER") (capv "GOT_SLOT")
 
 (* ADR 0032: a RunError names the frame chain it was raised in. Two nested activations ⇒ both
    body_ids appear, innermost first, with the top level last. The ids themselves are allocation
@@ -1057,15 +1065,15 @@ let exec_str src =
   Eval.run_toplevel (Lex.tokenize "_exec SRC\n")
 
 let hash_rule =
-  (* _add no longer writes back (ADR 0072): store explicitly so LACC still holds the running sum *)
-  [ "_store HASH_M _macro _store LACC _add LACC LOP _end"
+  (* the sum goes into a dict key: the rule's slots die with its activation *)
+  [ "_store HASH_M _macro _store LIBSUM _add LACC LOP _end"
   ; "_rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M" ]
 
 (* The core of ADR 0053: a rule installed by an earlier unit of the driven string is already live
    for a LATER unit of that same string — exactly the half a macro-body _exec could never give. *)
 
 let t_exec_string_installs_grammar_live () =
-  exec_str (String.concat "\n" (hash_rule @ [ "3 # 4"; "_store LIBSUM LACC"; "" ]));
+  exec_str (String.concat "\n" (hash_rule @ [ "3 # 4"; "" ]));
   Alcotest.(check string) "the later unit already parses under the rule its own earlier unit installed"
     "int:7" (val_str (memv "LIBSUM"))
 
@@ -1075,9 +1083,9 @@ let t_exec_string_installs_grammar_live () =
 let t_exec_string_grammar_persists_to_caller () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.store "SRC" (seq_of_string (String.concat "\n" (hash_rule @ [ "" ])));
-  Eval.run_toplevel (Lex.tokenize (String.concat "\n" [ "_exec SRC"; "5 # 6"; "_store R LACC"; "" ]));
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n" [ "_exec SRC"; "5 # 6"; "" ]));
   Alcotest.(check string) "the caller's own later unit uses the rule the exec'd string installed"
-    "int:11" (val_str (memv "R"))
+    "int:11" (val_str (memv "LIBSUM"))
 
 (* Regression against double decoration — the reason the driver was split into [drive_located] /
    [Located] / [drive_frame0] in the first place. A RunError raised while driving the string names
@@ -1248,6 +1256,149 @@ _exec L");
   run_core "_store X 1";
   Alcotest.(check bool) "the base is gone once the stream ends" true (!Eval.base_dir = None)
 
+(* --- namespaces, locals, scopes, sites (ADR 0101–0105) -------------------- *)
+
+let in_dict k = Hashtbl.mem Build.mem k
+
+(* A rule's slots live in its activation: invisible afterwards. An undeclared write still reaches
+   the dict. *)
+let t_slot_gone_after_activation () =
+  run_core
+    (String.concat "\n"
+       [ "_store R_M _macro _store OUT X _end"
+       ; "_rule 5 _pattern _word foo _bind X _end R_M"
+       ; "foo 7"; "" ]);
+  Alcotest.(check string) "the body saw its slot and wrote through to the dict" "int:7" (val_str (memv "OUT"));
+  Alcotest.(check bool) "the slot is not in the dict after the rule ran" false (in_dict "X")
+
+(* `_local` shadows an outer key, reads its value before declaring (ADR 0090), and dies with the
+   scope. *)
+let t_local_shadows_and_expires () =
+  run_core
+    (String.concat "\n"
+       [ "_store X 1"
+       ; "_store M _scope _macro"
+       ; "    _local X _add X 1"
+       ; "    _print X"
+       ; "_end"
+       ; "_exec M"
+       ; "_print X"; "" ]);
+  Alcotest.(check (list int)) "inner X = outer + 1, outer untouched" [ 2; 1 ] (printed_ints ())
+
+(* With no scope open, `_local` is a plain dict write. *)
+let t_local_without_scope_is_dict () =
+  run_core "_local Y 5\n_print Y";
+  Alcotest.(check string) "Y landed in the dict" "int:5" (val_str (memv "Y"))
+
+(* A rule's `_local` skips its own Act namespace and declares in the caller's scope. A `_get`
+   target works as for `_store` (ADR 0096). *)
+let t_local_targets_callers_scope () =
+  run_core
+    (String.concat "\n"
+       [ "_store LOC_M _macro _local _get VAR VAL _end"
+       ; "_rule 5 _pattern _word loc _bindkey VAR _word = _bind VAL _end LOC_M"
+       ; "_store M _scope _macro"
+       ; "    loc V = 4"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "declared and readable in the block" [ 4 ] (printed_ints ());
+  Alcotest.(check bool) "neither in the dict nor left in the rule's slots" false (in_dict "V")
+
+(* A stored helper has no site: it runs in its caller's env and writes through to an outer local. *)
+let t_write_through_to_outer_local () =
+  run_core
+    (String.concat "\n"
+       [ "_store INNER_M _macro _store V 9 _end"
+       ; "_store M _scope _macro"
+       ; "    _local V 1"
+       ; "    _exec INNER_M"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "the helper wrote the caller's local" [ 9 ] (printed_ints ());
+  Alcotest.(check bool) "nothing leaked to the dict" false (in_dict "V")
+
+(* The intermediate rule's own slot V would catch the write if the block ran at the rule that
+   passed it on; it must run at the user's call site instead, and keep that site through a re-bind. *)
+let wrap_prelude =
+  [ "_store RUN_M _macro _exec B _end"
+  ; "_rule 5 _pattern _word run2 _bindmacro B _end RUN_M"
+  ; "_store WRAP_M _macro run2 C _end"
+  ; "_rule 5 _pattern _word wrap _bindmacro C _bind V _end WRAP_M" ]
+
+let t_site_kept_across_rebind () =
+  run_core
+    (String.concat "\n"
+       (wrap_prelude
+        @ [ "_store M _scope _macro"
+          ; "    _local V 1"
+          ; "    wrap _macro _store V 2 _end 0"
+          ; "    _print V"
+          ; "_end"
+          ; "_exec M"; "" ]));
+  Alcotest.(check (list int)) "the block wrote its call site's V, not wrap's slot" [ 2 ] (printed_ints ());
+  Alcotest.(check bool) "no V in the dict" false (in_dict "V")
+
+(* `_store` forgets the site: the stored block is a named helper and runs wherever it is called. *)
+let t_store_drops_site () =
+  run_core
+    (String.concat "\n"
+       [ "_store KEEP_M _macro _store KEPT C _end"
+       ; "_rule 5 _pattern _word keep _bindmacro C _end KEEP_M"
+       ; "_store M1 _scope _macro"
+       ; "    _local V 1"
+       ; "    keep _macro _store V 2 _end"
+       ; "_end"
+       ; "_exec M1"
+       ; "_store M2 _scope _macro"
+       ; "    _local V 10"
+       ; "    _exec KEPT"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M2"; "" ]);
+  Alcotest.(check (list int)) "KEPT wrote M2's V (dynamic), not M1's dead scope" [ 2 ] (printed_ints ())
+
+(* `_rule` forgets the site too: the installed macro is a rule body, which runs in its activation. *)
+let t_rule_drops_site () =
+  run_core
+    (String.concat "\n"
+       [ "_store INST_M _macro _store RV _rule 5 _pattern _word zap _end C _end"
+       ; "_rule 5 _pattern _word inst _bindmacro C _end INST_M"
+       ; "_store M _scope _macro"
+       ; "    _local V 1"
+       ; "    inst _macro _store V 2 _end"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  match memv "RV" with
+  | RuleV { macro = Macro m; _ } -> Alcotest.(check bool) "the rule's macro has no site" true (m.site = None)
+  | v -> Alcotest.failf "RV should hold a rule, got %s" (val_str v)
+
+(* Every run of a scoped macro opens a fresh scope: a `_local` does not survive into the next run. *)
+let t_scope_fresh_per_run () =
+  run_core
+    (String.concat "\n"
+       [ "_store V 0"
+       ; "_store M _scope _macro"
+       ; "    _local V _add V 1"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "both runs start from the dict's V" [ 1; 1 ] (printed_ints ());
+  Alcotest.(check string) "dict V untouched" "int:0" (val_str (memv "V"))
+
+(* A string run by `_exec` is a nested top level: it sees no namespace of the caller. *)
+let t_string_exec_sees_no_namespace () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string "_store V 2\n");
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          [ "_store M _scope _macro"; "    _local V 1"; "    _exec SRC"; "    _print V"; "_end"; "_exec M"; "" ]));
+  Alcotest.(check (list int)) "the caller's local is untouched" [ 1 ] (printed_ints ());
+  Alcotest.(check string) "the string wrote the dict" "int:2" (val_str (memv "V"))
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -1369,4 +1520,14 @@ let suite =
   ; Alcotest.test_case "_whileneg: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
   ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
   ; Alcotest.test_case "loop-body macro operand is build-once" `Quick t_loop_body_build_once
+  ; Alcotest.test_case "a rule's slots are gone after its activation" `Quick t_slot_gone_after_activation
+  ; Alcotest.test_case "_local shadows and expires with its scope" `Quick t_local_shadows_and_expires
+  ; Alcotest.test_case "_local without a scope writes the dict" `Quick t_local_without_scope_is_dict
+  ; Alcotest.test_case "a rule's _local declares in the caller's scope" `Quick t_local_targets_callers_scope
+  ; Alcotest.test_case "a helper writes through to an outer local" `Quick t_write_through_to_outer_local
+  ; Alcotest.test_case "a site is kept across a re-bind" `Quick t_site_kept_across_rebind
+  ; Alcotest.test_case "_store drops the site" `Quick t_store_drops_site
+  ; Alcotest.test_case "_rule drops the site" `Quick t_rule_drops_site
+  ; Alcotest.test_case "a scoped macro opens a fresh scope per run" `Quick t_scope_fresh_per_run
+  ; Alcotest.test_case "a string _exec sees no namespace" `Quick t_string_exec_sees_no_namespace
   ]

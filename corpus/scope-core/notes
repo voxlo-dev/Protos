@@ -1,0 +1,22 @@
+Activation namespaces and block scopes in the core, no ProScript (ADR 0101-0105). One block per
+rule of the behaviour delta; each prints what it proves.
+
+1. A rule's slot lives in its activation: `foo 7` binds X, the body copies it to OUT, and the dict's
+   own X (100) is untouched afterwards. trace 7, 100.
+2. `_local` shadows and expires with its scope; its value is read before the declaration, so
+   `_local A _add A 1` sees the outer A. trace 2, 1.
+3. With no scope open, `_local` writes the dict. trace 5.
+4. Every run of a scoped macro opens a fresh scope, so a second run starts from the dict's C again.
+   trace 1, 1, 0.
+5. Resolution goes innermost-out, an undeclared write lands in the dict: HELP_M (a stored helper,
+   no site, runs in its caller's env) writes THRU_M's local D and the dict's E. trace 9, 0, 7.
+6. A block bound through a macro slot runs at the site of its first such bind and keeps it when
+   passed on (`wrap` hands it to `run2`): it writes SITE_M's V, not wrap's own slot V. trace 2, 0.
+   `_store` forgets the site: KEPT, stored by `keep` from FIRST_M, runs in SECOND_M and writes
+   SECOND_M's V. trace 3, 0.
+7. A string run by `_exec` is a nested top level with no namespace in view: str.src writes the
+   dict's F, not STR_M's local. trace 1, 2.
+8. A rule's `_local` skips its own slots and declares in the caller's scope (`loc G = 4` inside
+   LOCB_M). trace 4, 0.
+
+out.dict is not blessed yet: the package that implements the namespaces blesses and reviews it.

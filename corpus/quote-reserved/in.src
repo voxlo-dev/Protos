@@ -1,13 +1,11 @@
-_store STR_M _macro _end
+_store STR_M _macro STR _end
 _rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
 
-" _end "
-_store S STR
+_store S " _end "
 _print S
 
-" zwei
+_store Z " zwei
 zeilen "
-_store Z STR
 _print Z
 _store ZN Z
 _store ZN _len ZN

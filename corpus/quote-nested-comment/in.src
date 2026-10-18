@@ -1,0 +1,9 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+/* outer /* inner */ still comment */
+print 1
+/* a
+   /* b */
+*/
+print 2

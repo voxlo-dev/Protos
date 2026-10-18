@@ -1,0 +1,4 @@
+`==`/`!=` overloaded for sequences: strings and lists compare element by element, nested lists
+recursively; different lengths and sequence vs scalar are unequal. Scalars stay numeric
+(`3 == 3.0`, a char against its codepoint), and char against char no longer hits the
+"char result outside the scalar range" error the plain `_sub` gave.

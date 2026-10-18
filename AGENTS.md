@@ -19,7 +19,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 234 unit tests (one module per suite in `test/`) + a 78-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 252 unit tests (one module per suite in `test/`) + a 105-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -62,7 +62,7 @@ Docs are split by **lifespan**, and every fact has exactly one home:
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
 | `docs/decisions.md` | durable | agent · developer | append-only index | one flat line per settled decision, newest on top, linking the sprint that settled it; carries the `Next decision` counter |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
-| `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` and the `examples/ebnf.prs` it loads — every layer in source order, why it sits there, and the nesting limits |
+| `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` and the `examples/ebnf.prs` it loads — every layer in source order, why it sits there, and its limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
@@ -75,4 +75,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`ebnf-patterns` — `artefacts/ebnf-patterns/sprint.md`.
+`activation-scope` — `artefacts/activation-scope/sprint.md`.

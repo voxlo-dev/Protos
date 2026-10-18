@@ -1,0 +1,1 @@
+T-032 / ADR 0106: slot-led (`max`, `min`), prefix (`fac`) and mixfix (`clamp … from … to …`) functions beside `run M`; a function name stays usable as a key. trace 7 7 3 9 4 6 42 7.

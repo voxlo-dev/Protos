@@ -1,0 +1,2 @@
+Nested `for`: the inner loop must leave the outer one's ITID/ITREM/ITSEQ alone (today an index
+RunError). Trace 3 4 1 3 4 2 99.

@@ -1,9 +1,12 @@
-_store N 4
-_store COUNT_M _macro
-    _whilenot0 N _macro
-        _store N _sub N 1
-        _print N
-        _exec COUNT_M
+_store DOWN_M _macro _exec BODY_M _end
+_rule 5 _pattern _word down _bind N _end DOWN_M
+_store BODY_M _scope _macro
+    _local GO N
+    _print N
+    _whilenot0 GO _macro
+        _store GO 0
+        down _sub N 1
     _end
+    _print N
 _end
-_exec COUNT_M
+down 3
