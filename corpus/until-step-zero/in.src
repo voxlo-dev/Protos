@@ -1,0 +1,5 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// Schritt 0 liefe endlos: Fehler statt Haenger
+print 0 until 3 step 0

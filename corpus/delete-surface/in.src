@@ -1,0 +1,11 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// delete: entfernt den Key, liefert den alten Wert
+x = 7
+print delete x
+f = {
+    local y = 3
+    print delete y
+}
+run f

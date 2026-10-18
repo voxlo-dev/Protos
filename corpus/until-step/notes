@@ -1,0 +1,3 @@
+T-049: `FROM until TO step S` beside plain `until`. Positive steps count up while
+FROM < TO, negative ones down while FROM > TO; a step against the direction yields an empty
+list; float steps work. Plain `until` is unchanged (the overload shares its prefix).

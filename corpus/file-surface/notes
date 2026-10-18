@@ -1,0 +1,3 @@
+T-049: `writefile TEXT to PATH` and `readfile PATH` wrap `_write`/`_read`. Both yield the
+text; readfile leaves no scratch key behind (no RFTMP in out.dict). `input` has no case: the
+corpus runner feeds no stdin.

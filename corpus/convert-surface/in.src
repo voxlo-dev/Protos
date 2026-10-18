@@ -1,0 +1,15 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// toint/tofloat/tochar/typeof: Oberflaeche ueber _int/_float/_char/_typeof
+print toint " 42 " + 1
+print tofloat 3 / 2
+print toint 3.9
+print toint ' A '
+print tochar 66
+print tochar " c "
+print typeof 1
+print typeof 1.5
+print typeof " ab " == T_STRING
+print typeof tochar 65 == T_CHAR
+print typeof [ 1 , 2 ] >= T_SEQ

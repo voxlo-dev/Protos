@@ -64,17 +64,17 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | prec | Regeln |
 | --- | --- |
 | 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do` |
-| 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `" … "`, `' … '`, `run`, `import` |
+| 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `" … "`, `' … '`, `run`, `import`, `input`, `delete` |
 | 92 | `a [ i ]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
 | 90 | `( … )`, `{ … }`, `[ … ]` |
-| 85 | `lengthof` |
-| 81 / 80 | `~`, unäres `-`, `until` |
+| 85 | `lengthof`, `typeof`, `toint`, `tofloat`, `tochar`, `readfile` |
+| 81 / 80 | `~`, unäres `-`, `until`, `until … step` |
 | 72 / 71 / 70 | `&`, `^`, `\|` |
 | 61 / 60 | `*` `/` `%`, `+` `-` |
 | 50 | `==` `!=` `<` `>` `<=` `>=` |
 | 45 | `a [ i ] = v` |
-| 40 | `print` |
+| 40 | `print`, `writefile … to` |
 | 33 | `_isneg` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
 | 10 | `=` |
@@ -310,6 +310,23 @@ drucken.
 `_print` liefert den gedruckten Wert (ADR 0072) — der REPL unterdrückt das doppelte Echo selbst (siehe
 `bin/main.ml`, `show`); die Sprache kennt dafür keinen Sonderfall.
 
+### `input`, `readfile`, `writefile`
+
+```
+rule ebnf " input " end prec 95 run { _input }
+rule ebnf " readfile " RFPATH end prec 85 run { _read RFTMP RFPATH ; _del RFTMP }
+rule ebnf " writefile " WFTEXT " to " WFPATH end prec 40 run { _write WFTEXT WFPATH }
+```
+
+Die übrigen IO-Ops als Ausdrücke; alle drei liefern den Text. `input` ist ein Terminal ohne Slot und liest
+eine Zeile als String — eine Zahl daraus macht `toint`/`tofloat`. `_read` braucht einen Zielkey, also liest
+`readfile` in den Scratch-Key `RFTMP` und räumt ihn mit `_del` wieder weg: `_del` liefert den verdrängten
+Wert, also genau den gelesenen Text. Damit geht die Herkunft verloren, die `_read` unter dem Key notiert
+(§6.5) — ein per `readfile` gelesener und dann ge-`_exec`-ter Text löst relative Pfade gegen das Verzeichnis
+des laufenden Stroms auf, nicht gegen seine eigene Datei. Wer das braucht, nimmt `_read` direkt.
+`writefile` hält die Reihenfolge des Kerns (Text vor Pfad); prec 40 wie `print`, sodass `writefile s + t to p`
+den ganzen Ausdruck schreibt. Pfade lösen wie bei `_read`/`_write` gegen die Datei des Stroms auf.
+
 ## Assign Expr
 
 ```
@@ -322,6 +339,16 @@ einem Deref. prec 10, nicht 0: prec 0 gehört dem Statement-Trenner, der loser b
 
 Der Rumpf ist ein einziger Ausdruck: `_store` liefert den gespeicherten Wert (ADR 0072), und ein Rumpf
 reduziert zum Wert seiner letzten Unit (ADR 0073) — `a = b = 1` funktioniert also mit dieser einen Zeile.
+
+### `delete`
+
+```
+rule ebnf " delete " key DELVAR end prec 95 run { _del _get DELVAR }
+```
+
+Das Gegenstück zur Zuweisung: `key`-Slot wie bei `=`, `_get` reicht den Bezeichner an `_del` durch. `_del`
+liefert den verdrängten alten Wert, also ist `delete x` zugleich ein letzter Lesezugriff. Ein `local` löscht
+es genauso — eine spätere Zuweisung an denselben Namen schreibt dann wieder in den äußeren Scope.
 
 ## String-Literal
 
@@ -398,6 +425,21 @@ Fall. Sie stehen so weit oben, weil sie nichts außer Zuweisung brauchen — die
 bereits über ihnen installiert ist — und weil jede spätere Schicht sie potenziell zum Debuggen braucht.
 
 `_typeof x` nimmt genau einen Operanden (ADR 0078).
+
+### `typeof`, `toint`, `tofloat`, `tochar`
+
+```
+rule ebnf " typeof " TYV end prec 85 run { _typeof TYV }
+rule ebnf " toint " CVV end prec 85 run { _int CVV }
+rule ebnf " tofloat " CVV end prec 85 run { _float CVV }
+rule ebnf " tochar " CVV end prec 85 run { _char CVV }
+```
+
+Präfix-Wrapper um die Kern-Ops, prec 85 wie `lengthof`: sie binden fester als jede Arithmetik, also wandelt
+`toint " 42 " + 1` vor dem Addieren und `tofloat a / b` erzwingt eine Float-Division. Die Semantik ist die
+des Kerns (konzept.md §1.4): `toint` trunkiert Richtung Null, macht aus einem char seinen Codepoint und
+parst einen String; `tochar` nimmt einen Codepoint oder einen einelementigen String. `typeof` vergleicht man
+gegen die Aliase oben (`typeof s == T_STRING`); eine Liste ist `T_SEQ`, unabhängig von ihren Elementen.
 
 ## Arithmetik-/Bitwise-Regeln
 
@@ -730,6 +772,19 @@ aber nirgends zurück; das Ergebnis wird explizit zugewiesen, genau wie `NEGONE`
 
 `1 until 5` baut `[ 1 2 3 4 ]` — halboffen, wie Kotlins. `FROM`/`TO` sind Wert-Slots (nil); `USEQ` ist
 reiner Rumpf-Scratch.
+
+### `until … step`
+
+```
+rule ebnf FROM " until " TO " step " STEP end prec 80 run UNTIL_STEP_M
+```
+
+Eine zweite Überladung mit gemeinsamem Präfix, wie `if … then` / `if … then … else`. Ein positiver Schritt
+zählt aufwärts, solange `FROM < TO`, ein negativer abwärts, solange `FROM > TO` — `10 until 0 step - 3`
+baut `[ 10 7 4 1 ]`, die Grenze bleibt in beide Richtungen ausgeschlossen. Ein Schritt gegen die Richtung
+liefert die leere Liste, Float-Schritte gehen. Schritt `0` liefe endlos und ist deshalb ein RunError: der
+Rumpf `_exec`t den undefinierten Key `until_step_must_not_be_zero`, derselbe Trick wie bei `define` ohne
+Terminal. `for i in 0 until n step 2 do` ist damit die gezählte Schleife mit Schrittweite.
 
 ## `+` auf Sequenzen
 
