@@ -354,6 +354,35 @@ PLUS_M = {
 rule ebnf PLA " + " PLB end
 prec 60 run PLUS_M
 
+/* --- `==` / `!=` auf Sequenzen: elementweise --- */
+// erst die Regeln, dann der Rumpf: so vergleicht EQ_M verschachtelte Elemente rekursiv mit dem neuen `==`
+rule ebnf EQA " == " EQB end
+prec 50 run { run EQ_M }
+
+rule ebnf EQA " != " EQB end
+prec 50 run { not run EQ_M }
+
+EQ_M = {
+    local EQRES = false                     // Default; Sequenz gegen Skalar ist ungleich
+    local EQSA = typeof EQA >= T_SEQ
+    local EQSB = typeof EQB >= T_SEQ
+    if EQSA and EQSB then {
+        if lengthof EQA == lengthof EQB then {
+            EQRES = true
+            local EQI = 0
+            while EQRES and EQI < lengthof EQA do {
+                EQRES = EQA [ EQI ] == EQB [ EQI ]
+                ++ EQI
+            }
+        }
+    } else {
+        if not ( EQSA or EQSB ) then {      // Skalar gegen Skalar: numerisch wie bisher
+            EQRES = not ( tofloat EQA - EQB )   // float: char - char liefe sonst unter 0
+        }
+    }
+    EQRES
+}
+
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
 // GROSS = Parameter, sonst Terminal. Erst die Regel, dann der Rumpf: so parst ein Selbstaufruf (ADR 0103)
 FN_SP = _char 32

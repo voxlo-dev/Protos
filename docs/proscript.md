@@ -72,7 +72,7 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | 81 / 80 | `~`, unäres `-`, `until`, `until … step` |
 | 72 / 71 / 70 | `&`, `^`, `\|` |
 | 61 / 60 | `*` `/` `%`, `+` `-` |
-| 50 | `==` `!=` `<` `>` `<=` `>=` |
+| 50 | `==` `!=` `<` `>` `<=` `>=` (`==`/`!=` elementweise auf Sequenzen) |
 | 45 | `a [ i ] = v` |
 | 40 | `print`, `writefile … to` |
 | 33 | `_isneg` |
@@ -808,6 +808,24 @@ hängt es die Elemente von `b` an `a` an, jedes in `a`s Element-Tag koerziert: `
 Die Regel steht **nach** `for` und `until`, damit deren eingefangene Grammatik das numerische `+` behält,
 und ihr Rumpf benutzt nur Kern-Ops: keine Regel mit eigenen Slot-Keys, die eine äussere Aktivierung
 klobbern könnte.
+
+## `==` / `!=` auf Sequenzen
+
+```
+rule ebnf EQA " == " EQB end prec 50 run { run EQ_M }
+rule ebnf EQA " != " EQB end prec 50 run { not run EQ_M }
+```
+
+Überschattet die Vergleiche von oben, wie `+`. Zwei Sequenzen sind gleich, wenn sie gleich lang sind und
+Element für Element gleich — `" abc " == " abc "` ist wahr, `[ 1 , [ 2 ] ] == [ 1 , [ 2 ] ]` auch. Sequenz
+gegen Skalar ist ungleich, kein Fehler. Zwei Skalare vergleicht es numerisch über `tofloat a - b`: so ist
+`3 == 3.0` wahr, ein char gleich seinem Codepoint, und char gegen char läuft nicht in den
+char-Bereichsfehler, den ein reines `_sub` bei einem negativen Ergebnis wirft.
+
+Die Regeln stehen **vor** `EQ_M`, und ihr Rumpf ist `{ run EQ_M }` statt `run EQ_M`: der Key wird erst zur
+Laufzeit aufgelöst, und `EQ_M` parst danach mit dem neuen `==`. Dadurch vergleicht es verschachtelte
+Elemente rekursiv. Alles, was über dieser Stelle steht, behält das numerische `==`; was darunter steht und
+jede Benutzerzeile bekommen das neue — es kostet pro Vergleich eine Makro-Aktivierung.
 
 ## Entladen: `UNLOAD_PROSCRIPT`
 
