@@ -8,3 +8,18 @@ matrix = [ [ 7 , - 3 , 9 , 5 ] ,
            [ 1 , - 5 , 0 , - 7 ] ]
 
 vector = [ 2 , 4 , 0 , - 8 ]
+
+define M mul V = {
+    local result = [ ]
+    local rows = lengthof M
+    local cols = lengthof V
+    for r in 0 until rows do {
+        local sum = 0.0
+        for c in 0 until cols do {
+            sum = sum + M [ r ] [ c ] * V [ c ]
+        }
+        result = result + sum
+    }
+    result
+}
+print run matrix mul vector
