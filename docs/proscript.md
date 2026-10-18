@@ -1,8 +1,8 @@
 # ProScript — von oben nach unten gelesen
 
-Protos startet als Dictionary und 22 Kern-Instruktionen. Alles, was man *Syntax* nennen würde — Zuweisung,
-Arithmetik, Vergleich, `if`, `while`, `for`, Listen-, String- und Char-Literale, sogar Kommentare — kommt aus
-`examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v5, rund 320 Zeilen), das seine Patterns in einer
+Protos startet als Dictionary und 24 Kern-Instruktionen. Alles, was man *Syntax* nennen würde — Zuweisung,
+Arithmetik, Vergleich, `if`, `while`, `for`, Blöcke mit `local`, Funktionen, Listen-, String- und Char-Literale,
+sogar Kommentare — kommt aus `examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v6, rund 490 Zeilen), das seine Patterns in einer
 EBNF-Notation schreibt, die `examples/ebnf.prs` installiert. Dieses Dokument geht beide Dateien der Reihe nach
 durch und erklärt, warum jede Schicht dort steht, wo sie steht.
 
@@ -28,12 +28,13 @@ Definitionsstelle). Ein Rumpf, der Oberflächensyntax benutzt, muss deshalb *nac
 diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung der Datei:
 
 ```
-_register → Kommentar-Regeln → EBNF laden → rule … prec … run → Block-Literal → unit → Statement-Trenner `;`
-                → run → print → Assign → String → Char → Import
-                → _typeof-Id-Aliase → Arithmetik/Bitwise → unäres Minus/~/Klammern → Increment
-                → Bool-Primitive → While → if / if-else → _isneg → not → Vergleiche (danach _isneg weg)
-                → Logik (and/or) → Listen-Literal → Länge → Lesezugriff → Schreibzugriff → for → until
-                → `+` auf Sequenzen → UNLOAD_PROSCRIPT
+_register → Kommentar-Regeln → EBNF laden → rule … prec … run → Block `{ … }` → run → delete
+                → String → Char → Statement-Trenner `;` → unit → print/input/readfile/writefile
+                → Assign → local → Import → _typeof-Id-Aliase → typeof/toint/tofloat/tochar
+                → Arithmetik/Bitwise → unäres Minus/~/Klammern → Increment → Bool-Primitive → While
+                → if / if-else → _isneg → not → Vergleiche (danach _isneg weg) → Logik (and/or)
+                → Listen-Literal → Länge → Lesezugriff → Schreibzugriff → for → `+` auf Sequenzen
+                → `==`/`!=` auf Sequenzen → Verbundzuweisung → until → Funktionen → UNLOAD_PROSCRIPT
 ```
 
 Jede Schicht darf nur benutzen, was schon über ihr steht. `<=` darf `_isneg` schreiben, weil die
@@ -43,9 +44,10 @@ still eine Grammatik einfriert, der die benötigte Regel fehlt.
 
 Ein Pattern-Rumpf ist ein Ausdruck (ADR 0074), eine Regel schreibt ihn also direkt als `run { … }`. Ein
 eigener Name (`WHILE_M`, `FOR_M`, …) steht nur dort, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
-`if`/`else`, `_isneg`, `and`/`or`, `for`, `until`, `+` auf Sequenzen. Arithmetik, Vergleiche, `not`, `print`,
-`import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind mehrzeilige `{ … }`-Blöcke; nur die
-Blockregel selbst kann das nicht, sie *ist* die Regel, die `{ … }` installiert.
+`if`/`else`, `_isneg`, `and`/`or`, `for`, `+` und `==` auf Sequenzen, `+=`, `until`, `define`/`declare`.
+Arithmetik, Vergleiche, `not`, `print`, `import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind
+mehrzeilige `{ … }`-Blöcke; nur zwei Regeln bleiben beim nackten `_macro … _end`: die Blockregel selbst, die
+`{ … }` erst installiert, und `local`, dessen Deklaration ein Block verschlucken würde.
 
 **Namen.** Interne Keys sind GROSS (`A`/`B`, `COND`, `RES`), Makros heißen `X_M`, `_` ist ein
 einzelnes Leerzeichen als String. Eine Regel-Aktivierung hat ihre Slots für sich, ein `{ … }` und `local` seine Keys
@@ -71,8 +73,8 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 
 | prec | Regeln |
 | --- | --- |
-| 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do` |
-| 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `" … "`, `' … '`, `run`, `import`, `input`, `delete` |
+| 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do`, `define`, `declare` |
+| 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `" … "`, `' … '`, `run` (und jede Funktion), `local`, `import`, `input`, `delete` |
 | 92 | `a [ i ]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
 | 90 | `( … )`, `{ … }`, `[ … ]` |
@@ -230,19 +232,26 @@ ProScript-Regel ab hier landet dadurch in `PROSCRIPT_RULES`, ohne dass sie es se
 (`run <Makro>`). Das kollidiert nicht: nach `prec 95` ist der Präzedenz-Slot fertig geparst, und `run` ist
 keine led-Regel, die ihn verlängern könnte — also greift das Terminal.
 
-## Ausdrucks-Block `{ … }` (Makro-Literal)
+## Ausdrucks-Block `{ … }` (Makro-Literal, eigener Scope)
 
 ```
-rule ebnf " { " body BODY " } " end prec 90 run _macro BODY _end
+rule ebnf " { " body BODY " } " end prec 90 run _macro _scope BODY _end
 ```
 
-`{ … }` ist Zucker für `_macro … _end`: der `body`-Slot liest *Units* bis zu seinem `}` und bindet die Slice
-als Makro (konzept.md §3.4c), und das Makro reduziert zu genau diesem Makro — dieselbe Bewegung, die die
-Klammer-Regel weiter unten für `( … )` macht. Ein Block ist damit speicher- und übergabefähig: `x = { a + 1 }`
-legt ein Makro in `x`, `run x` führt es aus. Diese Regel selbst kann `{ … }` noch nicht für ihren eigenen Rumpf
+`{ … }` ist Zucker für ein `_scope`-Makro: der `body`-Slot liest *Units* bis zu seinem `}` und bindet die Slice
+als Makro (konzept.md §3.4c), `_scope` macht daraus die Kopie, die bei jedem Lauf einen frischen Scope öffnet
+(konzept.md §5.4, ADR 0102/0105). Ein Block ist damit speicher- und übergabefähig: `x = { a + 1 }` legt ein
+Makro in `x`, `run x` führt es aus. Diese Regel selbst kann `{ … }` noch nicht für ihren eigenen Rumpf
 benutzen — sie *ist* die Regel, die es installiert — und bleibt beim nackten `_macro … _end`.
 
 Er sitzt so früh, weil jede Schicht darunter ihn benutzt: `run { … }` ist die Standardform eines Rumpfs.
+
+**Jeder Block ist ein Scope.** `local x = v` deklariert `x` im innersten Block, und `x` verfällt mit ihm. Ein
+nicht deklarierter Write geht nach aussen: in ein äusseres `local` gleichen Namens, sonst ins Dict. Ein Block,
+der über einen Slot an eine Regel geht (`if … then { … }`), läuft **an seiner Aufrufstelle** (ADR 0104): er
+sieht die Variablen um ihn herum, nicht die Slots von `if`. Ein gespeicherter Block wie `WHILE_M` läuft dagegen
+in der Aktivierung, die ihn ruft — als Regel-Rumpf also mit den Slots seiner Regel. Weil jede Aktivierung ihre
+Slots für sich hat, schachteln alle Konstrukte dieser Datei frei, in sich selbst und ineinander.
 
 **Ein Block ist ein Rumpf, keine Klammer** (ADR 0085). In einem Rumpf hat der Zeilenumbruch nichts über sich,
 er beendet also die Unit — ein Statement pro Zeile, ohne `;`, und die Unit-Level-Policy greift darin genau wie
@@ -260,38 +269,8 @@ if C > 3 then {
 
 **Was nicht geht:** ein `{ … }`-Rumpf auf eine Grammatik bauen, die es zur Definitionszeit noch nicht gibt.
 Ein `{ … }` wird eifrig geparst, weil sein Ende nur durch Parsen zu finden ist — *ein Rumpf, den man parsen
-muss, um sein Ende zu finden, hat eine eingefrorene Grammatik* (ADR 0080). `_macro … _end` ist davon
-ausgenommen, weil es rein lexikalisch gefangen wird.
-
-## Unit-Marke `unit`
-
-```
-rule ebnf " unit " PATTERN end prec 95 run { _unit PATTERN }
-```
-
-Ein Präfix auf einem Pattern-Wert: `rule unit ebnf … end prec … run …` markiert die neue Regel als Statement
-(ADR 0082) — sie beendet eine Unit und darf eine beginnen, wie die Kommentar-Regeln. ProScript selbst benutzt
-es nicht; es steht für Programme da, die eigene Statement-Regeln schreiben.
-
-## Statement-Trenner `;`
-
-```
-rule ebnf FIRST " ; " [ REST ] end prec 0 assoc right run { REST }
-```
-
-`a ; b ; c` verkettet Ausdrücke innerhalb *einer* Unit; das Ergebnis ist der letzte, wie Cs Komma-Operator.
-Rechtsassoziativ, `a ; b ; c` gruppiert also als `a ; (b ; c)`, und der rechte Slot parst beim `loosest` floor.
-
-Der rechte Operand ist optional (`[ … ]`, konzept.md §3.4), FOLLOW-gegatet auf das Unit-Ende: `a ; b ;` parst,
-statt ein ParseError zu sein. Fehlt `REST`, bindet er `Nil`, und die Unit selbst wertet zu `Nil` aus — ein
-trailing `;` verwirft den Wert von `a ; b`.
-
-**Wo es nicht funktioniert:** nach einer Core-Op. Eine Core-Op beendet ihre eigene Unit per Arität (konzept.md
-§1.4); `; …` dahinter ist eine frische Unit mit nichts zu ihrer Linken. Dieselbe Klasse trifft `_rule`/
-`_ruleright`, seit sie selbst Core-Ops sind.
-
-**Wofür `;` da ist:** zwei Statements in *eine Zeile* schreiben — die eine Aufgabe, die kein Zeilenumbruch
-übernehmen kann. Und `( … )` ist ein gewöhnlicher Wert-Slot, kein Rumpf — dort trennt nur `;`.
+muss, um sein Ende zu finden, hat eine eingefrorene Grammatik* (ADR 0080). Wer Code unter einer späteren
+Grammatik braucht, baut Quelltext und treibt ihn mit `run` (so `define` und `+=`).
 
 ## Makro-als-Ausdruck (`run`)
 
@@ -304,51 +283,7 @@ einfängt. Das macht ein Makro-Resultat komponierbar: `x = run inc`. `MACRO` ist
 kein `macro`-Slot: `_exec` nimmt ein Makro wie einen String (konzept.md §6.5), also treibt `run SOURCE` auch
 gebauten Quelltext — `define` und `+=` nutzen das. Ein Fehler (weder Makro noch String) meldet `_exec`.
 
-## `print` Expression
-
-```
-rule ebnf " print " VALUE end prec 40 run { _print VALUE }
-```
-
-Ein dünner Ausdrucks-Wrapper um die Core-Op `_print`, damit `print x` in einem Rumpf oder einer
-Statement-Kette stehen kann. `_print` kennt keinen automatischen Zeilenumbruch. prec 40 sitzt über den
-Logik-Operatoren, aber unter Arithmetik und Vergleich, sodass `print a + b` und `print a == b` das Erwartete
-drucken.
-
-`_print` liefert den gedruckten Wert (ADR 0072) — der REPL unterdrückt das doppelte Echo selbst (siehe
-`bin/main.ml`, `show`); die Sprache kennt dafür keinen Sonderfall.
-
-### `input`, `readfile`, `writefile`
-
-```
-rule ebnf " input " end prec 95 run { _input }
-rule ebnf " readfile " PATH end prec 85 run { _read TEXT PATH ; _del TEXT }
-rule ebnf " writefile " TEXT " to " PATH end prec 40 run { _write TEXT PATH }
-```
-
-Die übrigen IO-Ops als Ausdrücke; alle drei liefern den Text. `input` ist ein Terminal ohne Slot und liest
-eine Zeile als String — eine Zahl daraus macht `toint`/`tofloat`. `_read` braucht einen Zielkey, also liest
-`readfile` in den Scratch-Key `TEXT` und räumt ihn mit `_del` wieder weg: `_del` liefert den verdrängten
-Wert, also genau den gelesenen Text. Damit geht die Herkunft verloren, die `_read` unter dem Key notiert
-(§6.5) — ein per `readfile` gelesener und dann ge-`_exec`-ter Text löst relative Pfade gegen das Verzeichnis
-des laufenden Stroms auf, nicht gegen seine eigene Datei. Wer das braucht, nimmt `_read` direkt.
-`writefile` hält die Reihenfolge des Kerns (Text vor Pfad); prec 40 wie `print`, sodass `writefile s + t to p`
-den ganzen Ausdruck schreibt. Pfade lösen wie bei `_read`/`_write` gegen die Datei des Stroms auf.
-
-## Assign Expr
-
-```
-rule ebnf key _TARGET " = " _VALUE end prec 10 assoc right run { _store _get _TARGET _VALUE }
-```
-
-Mit `_store` geschrieben statt mit `=`, weil dies die Regel ist, die `=` installiert. `_TARGET` ist ein `key`-Slot,
-bindet also den *Bezeichner* statt seines Werts (konzept.md §4.4, §3.3); `_VALUE` ist ein Wert-Slot mit genau
-einem Deref. prec 10, nicht 0: prec 0 gehört dem Statement-Trenner, der loser binden muss als alles andere.
-
-Der Rumpf ist ein einziger Ausdruck: `_store` liefert den gespeicherten Wert (ADR 0072), und ein Rumpf
-reduziert zum Wert seiner letzten Unit (ADR 0073) — `a = b = 1` funktioniert also mit dieser einen Zeile.
-
-### `delete`
+## `delete`
 
 ```
 rule ebnf " delete " key _NAME end prec 95 run { _del _get _NAME }
@@ -381,10 +316,102 @@ rule ebnf quote " ' " TEXT " ' " end prec 95 run { _char TEXT }
 kein int — `_typeof ' a '` ist 7 —, rechnet aber mit: `' a ' + 1` ergibt `b`, weil bei gemischter
 Arithmetik der linke Operand die Form bestimmt (konzept.md §1.4).
 
+## Statement-Trenner `;`
+
+```
+rule ebnf FIRST " ; " [ REST ] end prec 0 assoc right run { REST }
+```
+
+`a ; b ; c` verkettet Ausdrücke innerhalb *einer* Unit; das Ergebnis ist der letzte, wie Cs Komma-Operator.
+Rechtsassoziativ, `a ; b ; c` gruppiert also als `a ; (b ; c)`, und der rechte Slot parst beim `loosest` floor.
+
+Der rechte Operand ist optional (`[ … ]`, konzept.md §3.4), FOLLOW-gegatet auf das Unit-Ende: `a ; b ;` parst,
+statt ein ParseError zu sein. Fehlt `REST`, bindet er `Nil`, und die Unit selbst wertet zu `Nil` aus — ein
+trailing `;` verwirft den Wert von `a ; b`.
+
+**Wo es nicht funktioniert:** nach einer Core-Op. Eine Core-Op beendet ihre eigene Unit per Arität (konzept.md
+§1.4); `; …` dahinter ist eine frische Unit mit nichts zu ihrer Linken. Dieselbe Klasse trifft `_rule`/
+`_ruleright`, seit sie selbst Core-Ops sind.
+
+**Wofür `;` da ist:** zwei Statements in *eine Zeile* schreiben — die eine Aufgabe, die kein Zeilenumbruch
+übernehmen kann. Und `( … )` ist ein gewöhnlicher Wert-Slot, kein Rumpf — dort trennt nur `;`.
+
+## Unit-Marke `unit`
+
+```
+rule ebnf " unit " PATTERN end prec 95 run { _unit PATTERN }
+```
+
+Ein Präfix auf einem Pattern-Wert: `rule unit ebnf … end prec … run …` markiert die neue Regel als Statement
+(ADR 0082) — sie beendet eine Unit und darf eine beginnen, wie die Kommentar-Regeln. ProScript selbst benutzt
+es nicht; es steht für Programme da, die eigene Statement-Regeln schreiben.
+
+## `print` Expression
+
+```
+rule ebnf " print " VALUE end prec 40 run { _print VALUE }
+```
+
+Ein dünner Ausdrucks-Wrapper um die Core-Op `_print`, damit `print x` in einem Rumpf oder einer
+Statement-Kette stehen kann. `_print` kennt keinen automatischen Zeilenumbruch. prec 40 sitzt über den
+Logik-Operatoren, aber unter Arithmetik und Vergleich, sodass `print a + b` und `print a == b` das Erwartete
+drucken.
+
+`_print` liefert den gedruckten Wert (ADR 0072) — der REPL unterdrückt das doppelte Echo selbst (siehe
+`bin/main.ml`, `show`); die Sprache kennt dafür keinen Sonderfall.
+
+### `input`, `readfile`, `writefile`
+
+```
+rule ebnf " input " end prec 95 run { _input }
+rule ebnf " readfile " PATH end prec 85 run { _local TEXT NIL ; _read TEXT PATH }
+rule ebnf " writefile " TEXT " to " PATH end prec 40 run { _write TEXT PATH }
+```
+
+Die übrigen IO-Ops als Ausdrücke; alle drei liefern den Text. `input` ist ein Terminal ohne Slot und liest
+eine Zeile als String — eine Zahl daraus macht `toint`/`tofloat`. `_read` braucht einen Zielkey, also
+deklariert `readfile` einen `TEXT` im Scope seines Rumpfs und liest hinein; der Key verfällt mit dem Rumpf.
+Die Herkunft, die `_read` nur für einen Dict-Key notiert (konzept.md §6.5), geht dabei verloren — ein per
+`readfile` gelesener und dann getriebener Text löst relative Pfade gegen das Verzeichnis des laufenden Stroms
+auf, nicht gegen seine eigene Datei. Wer das braucht, nimmt `_read` direkt (wie `import`).
+`writefile` hält die Reihenfolge des Kerns (Text vor Pfad); prec 40 wie `print`, sodass `writefile s + t to p`
+den ganzen Ausdruck schreibt. Pfade lösen wie bei `_read`/`_write` gegen die Datei des Stroms auf.
+
+## Assign Expr
+
+```
+rule ebnf key _TARGET " = " _VALUE end prec 10 assoc right run { _store _get _TARGET _VALUE }
+```
+
+Mit `_store` geschrieben statt mit `=`, weil dies die Regel ist, die `=` installiert. `_TARGET` ist ein `key`-Slot,
+bindet also den *Bezeichner* statt seines Werts (konzept.md §4.4, §3.3); `_VALUE` ist ein Wert-Slot mit genau
+einem Deref. prec 10, nicht 0: prec 0 gehört dem Statement-Trenner, der loser binden muss als alles andere.
+
+Der Rumpf ist ein einziger Ausdruck: `_store` liefert den gespeicherten Wert (ADR 0072), und ein Rumpf
+reduziert zum Wert seiner letzten Unit (ADR 0073) — `a = b = 1` funktioniert also mit dieser einen Zeile.
+
+## `local` — Deklaration
+
+```
+rule ebnf " local " key _NAME end prec 95 run _macro
+    _local _get _NAME NIL
+    _get _NAME
+_end
+```
+
+`local x` deklariert `x` als `NIL` im innersten Block und liefert den Key; das folgende `=` ist die gewöhnliche
+Zuweisung, die in den eben deklarierten Key schreibt. `local x = v` sind also zwei Regeln. Der Rumpf ist ein
+rohes `_macro … _end`, kein Block: ein `{ … }` öffnete einen eigenen Scope, und die Deklaration verfiele mit
+ihm. Ausserhalb jedes Blocks schreibt `local` ins Dict.
+
+Weil die Deklaration vor der Auswertung von `v` geschieht, liest `local x = x + 1` das frische `NIL`, nicht das
+äussere `x` (ADR 0102, akzeptierte Grenze). Eine Regel `" local " key X " = " V`, die erst auswertet, parst
+nicht: ein Slot vor einem Terminal, das zugleich led ist, verschluckt das `=` (`T-048`).
+
 ## Import
 
 ```
-rule ebnf " import " PATH end prec 95 run { _read IMPORT_TEXT PATH ; _exec IMPORT_TEXT ; _del IMPORT_TEXT }
+rule ebnf " import " PATH end prec 95 run { _read IMPORT_TEXT PATH ; _exec IMPORT_TEXT ; delete IMPORT_TEXT }
 ```
 
 `import " lib.prs "` lädt und treibt eine andere Protos-Quelle. Es gibt keine Kern-Instruktion dafür und
@@ -394,17 +421,17 @@ wertliefernder Ausdruck, `import` bindet also, was auch immer als Ausdruck an se
 
 **`_exec IMPORT_TEXT`, nicht `run IMPORT_TEXT`.** `run` bekäme über seinen Wert-Slot nur den String; `_read`
 merkt sich die Herkunftsdatei aber am *Key*, und nur `_exec` auf den Key treibt den Text unter dem Namen seiner
-Datei — sonst lösen relative Pfade in der importierten Datei falsch auf.
+Datei — sonst lösen relative Pfade in der importierten Datei falsch auf. Aus demselben Grund ist `IMPORT_TEXT`
+ein Dict-Key und kein `local`: die Herkunft notiert `_read` nur dort.
 
 Drei Konsequenzen, die man kennen sollte:
 
 - Die Grammatik, die eine importierte Datei installiert, bleibt installiert. Dict, Grammatik und
-  Body-Id-Zähler sind geteilt, nicht gestapelt.
+  Body-Id-Zähler sind geteilt, nicht gestapelt; getriebener Text sieht keine Namensräume (konzept.md §6.5).
 - **Keine Idempotenz.** Zweimal importiert ist zweimal ausgeführt.
-- `IMPORT_TEXT` ist ein gewöhnlicher globaler Key, ein verschachtelter Import überschreibt ihn. Harmlos: `_read`
-  ist fertig, bevor `_exec` läuft, und `_exec` dereferenziert den Wert einmal, bevor es treibt. Das
-  nachgestellte `_del IMPORT_TEXT` ist Hygiene — sonst läge der volle Text jeder importierten Datei für immer im
-  Dict.
+- Ein verschachtelter Import überschreibt `IMPORT_TEXT`. Harmlos: `_read` ist fertig, bevor `_exec` läuft, und
+  `_exec` dereferenziert den Wert einmal, bevor es treibt. Das nachgestellte `delete IMPORT_TEXT` ist Hygiene —
+  sonst läge der volle Text jeder importierten Datei für immer im Dict.
 
 Ein relativer Pfad löst gegen das Verzeichnis der importierenden Datei auf (ADR 0099). Fehler behalten ihre
 Position: ein Token trägt seinen Quellennamen, ein Fehler in einer importierten Datei benennt also diese
@@ -467,7 +494,7 @@ Acht Regeln, jede ein einziger Ausdruck über der passenden Core-Op.
 
 `A` und `B` sind nicht vorbelegt — sie bekommen erst Sort und Wert, wenn eine dieser Regeln sie als
 Wert-Slot bindet (konzept.md §3.3, ADR 0065). `_add A B` **schreibt nirgendwo zurück** (ADR 0072): es
-berechnet und liefert, `A`/`B` bleiben Scratch.
+berechnet und liefert. `A`/`B` leben im Slot-Namensraum der Aktivierung und verfallen mit ihr.
 
 ```
 _store MINUS_ONE _sub 0 1
@@ -517,54 +544,54 @@ braucht.
 
 ```
 WHILE_M = {
-    COND = run COND
-    _whilenot0 COND {
+    local GO_ON = run COND
+    _whilenot0 GO_ON {
         run BODY
-        COND = run COND
-   }
+        GO_ON = run COND
+    }
 }
 rule ebnf " while " defer COND " do " macro BODY end prec 100 run WHILE_M
 ```
 
-Es gibt keine Verzweigungs-Instruktion; `while` ist eine strukturierte Zählschleife über der einzigen
+Es gibt keine Verzweigungs-Instruktion; `while` ist eine strukturierte Schleife über der einzigen
 Kern-Primitive dafür, `_whilenot0` (konzept.md §6.1/§6.2). `COND` ist ein `defer`-Slot: die Bedingung wird als
 Makro eingefroren und **pro Iteration** neu über `run` aktiviert, statt einmalig ausgewertet zu werden.
-`BODY` ist ein eigener Rumpf-Slot, kein geteilter — würde `while` sich einen Slot mit `if` teilen, würde
-jede zweite Iteration den falschen Rumpf laden (siehe „Grenzen" unten).
+`_whilenot0` braucht einen Key, keinen Ausdruck, also hält der `local GO_ON` das Ergebnis.
 
-Der Klammer-Kommentar im Bannernamen der Quelle (*„einziger whilenot0 user"*) markiert, dass jede spätere
-Schleife (`for`) bewusst **nicht** über `while` geschrieben ist, sondern direkt über `_whilenot0` — sonst
-teilten sich verschachtelte Konstrukte dieselben globalen Slots.
+Bedingung und Rumpf laufen an ihrer Aufrufstelle (ADR 0104): `while i < n do { … }` liest das `i` des
+Aufrufers und schreibt dorthin, nicht in `WHILE_M`. Jede spätere Schleife der Datei — `if`, `for`, `until`,
+`EQUAL_M` — baut auf `while` auf.
 
 ## If / If-else — zwei Überladungen von `if`
 
 ```
 IF_M = {
-    RES = NIL
-    RUNIF = COND
-    _whilenot0 RUNIF {
-        RUNIF = false
-        RES = _exec THEN_BODY
+    local RES = NIL
+    while COND do {
+        COND = false
+        RES = run THEN_BODY
     }
     RES
 }
 IF_ELSE_M = {
-    RUN_ELSE = true
-    RUNIF = COND
-    _whilenot0 RUNIF {
-        RUNIF = false
+    local RES = NIL
+    local RUN_ELSE = true
+    if COND then {
         RUN_ELSE = false
-        RES = _exec THEN_BODY
+        RES = run THEN_BODY
     }
-    _whilenot0 RUN_ELSE {
-        RUN_ELSE = false
-        RES = _exec ELSE_BODY
+    if RUN_ELSE then {
+        RES = run ELSE_BODY
     }
     RES
 }
 rule ebnf " if " COND " then " macro THEN_BODY end prec 100 run IF_M
 rule ebnf " if " COND " then " macro THEN_BODY " else " macro ELSE_BODY end prec 100 run IF_ELSE_M
 ```
+
+`if` ist `while` als **Einmal-Schalter** (konzept.md §6.2): der Rumpf setzt `IF_M`s eigenen Slot `COND` auf
+`false` und läuft damit genau einmal, wenn die Bedingung wahr war. `IF_ELSE_M` steht schon auf `if` und
+merkt sich in `RUN_ELSE`, ob der erste Zweig lief.
 
 Zwei Regeln auf demselben Kopf `if`: sie bilden eine Gruppe (konzept.md §3, ADR 0093). Bis `then … ` sind
 ihre Patterns gleich und werden einmal geparst; dahinter entscheidet ein Token — steht `else`, gilt die
@@ -575,17 +602,11 @@ gesehen werden darf (konzept.md §1.3a).
 Beide liefern den Wert des gewählten Zweigs in `RES`, als bewusste letzte Zeile — ohne sie reduzierte
 das Makro zum `nil` der Schleife davor. Ein `if` ohne `else`, dessen Bedingung falsch ist, liefert `nil`.
 
-Die Makros benutzen `_whilenot0` **direkt**, nicht `while … do`: `while` läuft selbst über `WHILE_M`, das
-`COND`/`COND`/`BODY` global teilt — ein `if` im Rumpf eines `while` würde dieselben Slots klobbern, wenn
-es dieselbe Maschinerie benutzte. `RUNIF`/`RUN_ELSE` sind eigene Schleifen-Keys, gerade weil die Makros Code
-aktivieren (`THEN_BODY`/`ELSE_BODY`), den sie nicht kontrollieren — jede Arithmetik darin darf `COND` verwüsten,
-ohne die eigene Schleifenbedingung zu berühren.
-
 ## `_isneg`-Helfer (einziger `_whileneg`-Nutzer)
 
 ```
 ISNEG_M = {
-    RES = false
+    local RES = false
     _whileneg VALUE {
         VALUE = 0
         RES = true
@@ -640,7 +661,7 @@ Keys; das ist sicher, weil ein Bind-Schritt alle Operanden liest, bevor er einen
 
 ```
 AND_M = {
-    RES = false
+    local RES = false
     if A then {
         RES = not not run B
     }
@@ -648,7 +669,7 @@ AND_M = {
 }
 
 OR_M = {
-    RES = true
+    local RES = true
     if not A then {
         RES = not not run B
     }
@@ -666,10 +687,6 @@ der Zweig gar nicht läuft.
 Der rechte Operand kommt über einen `defer`-Slot in `B` (konzept.md §3.4b) und läuft **nur**, wenn der linke die
 Antwort offenlässt — echtes Short-Circuit. `not not run B` kanonisiert einen beliebigen nonzero-Rückgabewert
 auf `0`/`1`, bevor er `RES` erreicht.
-
-`and`/`or` sind die einzige Stelle in der Datei, an der `if` innerhalb eines anderen mehrzeiligen Makros
-aktiviert wird, statt nur an der Oberfläche zu stehen — möglich, weil `AND_M`/`OR_M` `RES` und nicht `A` als
-eigenen Ergebniskey benutzen und `if`s eigene Scratch-Keys (`RUNIF`/`RUN_ELSE`) davon unberührt bleiben.
 
 ## Listen-Literal
 
@@ -709,7 +726,7 @@ ebenfalls bei 50 steht und `B` nur `a` bände.
 ## Listen-Schreibzugriff `a [ i ] = v`
 
 ```
-rule ebnf key _NAME " [ " INDEX " ] " " = " _VALUE end prec 45 run { _setnth _get _NAME INDEX _VALUE ; _VALUE }
+rule ebnf key _NAME " [ " _INDEX " ] " " = " _VALUE end prec 45 run { _setnth _get _NAME _INDEX _VALUE ; _VALUE }
 ```
 
 `_setnth` ist der eine Rechner-artige Op, der seinen Write-Back **behält** (ADR 0078): es mutiert die
@@ -729,92 +746,64 @@ Umbruch gesehen wird, setzt eine Zeile, die mit `=` beginnt, ein vorangehendes `
 
 ```
 FOR_M = {
-    _INDEX = 0
-    ITREM = lengthof _SEQ
-    _whilenot0 ITREM {
-        _ELEM = _SEQ [ _INDEX ]
+    local _INDEX = 0
+    local _LENGTH = lengthof _SEQ
+    while _INDEX < _LENGTH do {
+        local _ELEM = _SEQ [ _INDEX ]
         _store _get _NAME _ELEM
         run _BODY
         ++ _INDEX
-        -- ITREM
     }
     _SEQ
 }
 rule ebnf " for " key _NAME " in " _SEQ " do " macro _BODY end prec 100 run FOR_M
 ```
 
-Kein neuer Opcode: eine Zählschleife aus `_whilenot0` plus den beiden Zugriffsregeln direkt darüber, dieselbe
-Bewegung wie bei `if`. `ITREM` zählt die Restlänge herunter *und* ist der Schleifen-Key. `_store _get _NAME
-_ELEM`, nicht `_NAME = …`: `_NAME` ist key-typisiert und hält den *Namen* der Laufvariable, eine Zuweisung
-bände `_NAME` selbst statt in den benannten Key zu schreiben.
+Kein neuer Opcode: eine Zählschleife aus `while` plus den beiden Zugriffsregeln direkt darüber. `_store _get
+_NAME _ELEM`, nicht `_NAME = …`: `_NAME` ist key-typisiert und hält den *Namen* der Laufvariable, eine
+Zuweisung bände `_NAME` selbst statt in den benannten Key zu schreiben.
 
-**Deliberate letzte Zeile: `_SEQ`.** Der Quell-Kommentar sagt es direkt — ohne sie würde `for` unter ADR 0073
-zum `Nil` der `_whilenot0`-Schleife reduzieren; die bewusste letzte Zeile lässt `for` stattdessen zu seiner
-eigenen Sequenz reduzieren, komponierbar wie jedes andere Listen-Literal.
+Die Laufvariable schreibt `_store` wie jeden nicht deklarierten Key **von innen nach aussen**: hat der Aufrufer
+sie vorher mit `local` deklariert, landet sie dort, sonst im Dict — `for i in …` hinterlässt `i` (siehe
+„Grenzen"). Slots und Locals tragen das `_`-Präfix, damit eine Laufvariable namens `INDEX` nicht `FOR_M`s
+eigenen Zähler trifft.
 
-`_whilenot0`, nicht `while … do`: `while` teilt sich `COND`/`COND`/`BODY` global über `WHILE_M`, ein
-`while` im `for`-Rumpf wäre sonst mit `for`s eigener Schleife verschränkt.
-
-## `until`-Ausdruck
-
-```
-UNTIL_M = {
-    RANGE = [ ]
-    UCUR = START
-    while UCUR < LIMIT do {
-        RANGE = _append RANGE UCUR
-        ++ UCUR
-    }
-    RANGE
-}
-rule ebnf START " until " LIMIT end prec 80 run UNTIL_M
-```
-
-Diese Schicht ist vollständig in *Oberflächen*-Protos geschrieben (`[ ]`, `while … do`, `<`, `++`,
-`_append`), jedes Stück davon installiert von einer Zeile weiter oben, und muss deshalb so spät stehen.
-
-**`RANGE = _append RANGE UCUR`, nicht `_append RANGE UCUR` allein** — die zweite konkrete Illustration der
-Rechner/Effekt-Op-Spaltung (ADR 0078): `_append` konstruiert eine *neue*, um eins längere Sequenz, schreibt sie
-aber nirgends zurück; das Ergebnis wird explizit zugewiesen, genau wie `MINUS_ONE` weiter oben.
-
-`1 until 5` baut `[ 1 2 3 4 ]` — halboffen, wie Kotlins. `START`/`LIMIT` sind Wert-Slots (nil); `RANGE` ist
-reiner Rumpf-Scratch.
-
-### `until … step`
-
-```
-rule ebnf START " until " LIMIT " step " STEP end prec 80 run UNTIL_STEP_M
-```
-
-Eine zweite Überladung mit gemeinsamem Präfix, wie `if … then` / `if … then … else`. Ein positiver Schritt
-zählt aufwärts, solange `START < LIMIT`, ein negativer abwärts, solange `START > LIMIT` — `10 until 0 step - 3`
-baut `[ 10 7 4 1 ]`, die Grenze bleibt in beide Richtungen ausgeschlossen. Ein Schritt gegen die Richtung
-liefert die leere Liste, Float-Schritte gehen. Schritt `0` liefe endlos und ist deshalb ein RunError: der
-Rumpf `_exec`t den undefinierten Key `until_step_must_not_be_zero`, derselbe Trick wie bei `define` ohne
-Terminal. `for i in 0 until n step 2 do` ist damit die gezählte Schleife mit Schrittweite.
+**Bewusste letzte Zeile: `_SEQ`.** Ohne sie reduzierte `for` zum `nil` der Schleife; so reduziert es zu seiner
+eigenen Sequenz, komponierbar wie jedes andere Listen-Literal.
 
 ## `+` auf Sequenzen
 
 ```
 PLUS_M = {
-    PLBOTH = _mul _div _typeof A 16 _div _typeof B 16
-    PLSCAL = 1
-    RES = 0
-    _whilenot0 PLBOTH { … RES = A, dann jedes Element von B per _append … }
-    _whilenot0 PLSCAL { PLSCAL = 0 ; RES = _add A B }
+    local RES = NIL
+    if typeof A >= T_SEQ then {
+        RES = A
+        if typeof B >= T_SEQ then {
+            local ITEM = NIL
+            for ITEM in B do { RES = _append RES ITEM }
+        } else {
+            RES = _append RES B
+        }
+    } else {
+        RES = A + B
+    }
     RES
 }
 rule ebnf A " + " B end prec 60 run PLUS_M
 ```
 
 Ein zweites `+` mit derselben Form wie das arithmetische: gleiche Form ist Neudefinition, es überschattet
-das alte (konzept.md §3). Sind beide Operanden Sequenzen — `_typeof` ab 16, geteilt durch 16 also ≥ 1 —,
-hängt es die Elemente von `b` an `a` an, jedes in `a`s Element-Tag koerziert: `" ab " + " cd "` ist `abcd`,
-`" ab " + [ 33 ]` ist `ab!`. Sonst rechnet es mit `_add`. Sequenz plus Skalar ist ein RunError.
+das alte (konzept.md §3). Was es tut, entscheidet der **linke** Operand:
 
-Die Regel steht **nach** `for` und `until`, damit deren eingefangene Grammatik das numerische `+` behält,
-und ihr Rumpf benutzt nur Kern-Ops: keine Regel mit eigenen Slot-Keys, die eine äussere Aktivierung
-klobbern könnte.
+| links | rechts | Ergebnis |
+| --- | --- | --- |
+| Sequenz | Sequenz | `b`s Elemente einzeln angehängt: `" ab " + " cd "` ist `abcd`, `" ab " + [ 33 ]` ist `ab!` |
+| Sequenz | Wert | ein Element angehängt: `[ 1 ] + 2` ist `[ 1 2 ]`, `" ab " + ' c '` ist `abc` |
+| Wert | beliebig | numerisch über das alte `+`: `1 + " a "` ist ein RunError |
+
+Ein angehängtes Element wird in `a`s Element-Tag koerziert, darum wird `33` zu `!`. Die Regel steht **nach**
+`for`, damit dessen eingefangene Grammatik das numerische `+` behält; `PLUS_M` selbst ist vor der Regel
+definiert, sein `A + B` ist also ebenfalls das numerische. `local ITEM` hält die Laufvariable aus dem Dict.
 
 ## `==` / `!=` auf Sequenzen
 
@@ -860,52 +849,132 @@ mit 3), das Ergebnis ist der gespeicherte Wert, `b = a += 10` kettet. Die Regeln
 beim `_exec`, also mit dem Sequenz-`+` von oben — `s += " x "` hängt an einen String an, `l += 5` an eine
 Liste. Wie `++` braucht das Ziel einen Key; `a [ i ] += v` geht nicht (T-014).
 
+## `until`-Ausdruck
+
+```
+UNTIL_M = {
+    local RANGE = [ ]
+    while START < LIMIT do {
+        RANGE += START ++
+    }
+    RANGE
+}
+rule ebnf START " until " LIMIT end prec 80 run UNTIL_M
+```
+
+`1 until 5` baut `[ 1 2 3 4 ]` — halboffen, wie Kotlins. Die Schicht ist vollständig in *Oberflächen*-Protos
+geschrieben (`[ ]`, `while … do`, `<`, `++`, `+=` mit dem Sequenz-`+`), jedes Stück davon installiert von
+einer Zeile weiter oben, und muss deshalb so spät stehen. `START ++` zählt den eigenen Slot hoch; `RANGE += x`
+hängt `x` als ein Element an.
+
+### `until … step`
+
+```
+rule ebnf START " until " LIMIT " step " STEP end prec 80 run UNTIL_STEP_M
+```
+
+Eine zweite Überladung mit gemeinsamem Präfix, wie `if … then` / `if … then … else`. Ein positiver Schritt
+zählt aufwärts, solange `START < LIMIT`, ein negativer abwärts, solange `START > LIMIT` — `10 until 0 step - 3`
+baut `[ 10 7 4 1 ]`, die Grenze bleibt in beide Richtungen ausgeschlossen. Ein Schritt gegen die Richtung
+liefert die leere Liste, Float-Schritte gehen. Schritt `0` liefe endlos und ist deshalb ein RunError: der
+Rumpf `_exec`t den undefinierten Key `until_step_must_not_be_zero`, derselbe Trick wie bei `define` ohne
+Terminal. `for i in 0 until n step 2 do` ist damit die gezählte Schleife mit Schrittweite.
+
+## Funktionen: `define`, `declare`, `run`
+
+```
+define fac N = { if N <= 1 then { 1 } else { N * ( run fac ( N - 1 ) ) } }
+define A max B = { if A > B then { A } else { B } }
+print run fac 5        // 120
+print run 3 max 7      // 7
+```
+
+Eine Funktion ist eine Regel (ADR 0103/0106). `define <Pattern> = { <Rumpf> }` liest Pattern und Rumpf roh,
+über zwei `quote`-Slots; der Rumpf-Quote schachtelt (ADR 0107), darf also selbst Blöcke enthalten. Wörter mit
+Grossbuchstabe vorn (`A`–`Z`) sind **Parameter**, alle anderen **Terminals**. `DEFINE_M` baut daraus zwei
+Stücke Quelltext und treibt sie mit `run`:
+
+```
+_register _rule 95 ebnf " run " " fac " N end _macro _exec FN_fac_N _end
+FN_fac_N = {
+<Rumpf>
+}
+```
+
+Das erste installiert eine nud im Kopf `run`, deren Slots die Parameter sind und deren Rumpf ein Trampolin auf
+den Key `FN_fac_N` ist; das zweite legt den Rumpf dort ab. **Erst die Regel, dann der Rumpf:** der Rumpf parst
+unter einer Grammatik, die den eigenen Aufruf schon kennt, und darf sich deshalb selbst rufen. Ein Makro-Literal
+könnte das nicht — seine Grammatik steht fest, sobald es geparst ist (konzept.md §3.5); nur getriebener
+Quelltext parst unter einer späteren. Getriebener Text läuft als verschachteltes Top-Level, `FN_…` landet also
+immer im Dict, wo auch immer `define` steht. `WORDS_M` zerlegt das Pattern in Wörter, `CALL_RULE_M` baut die
+Regelzeile; `DEFINE_M` und `DECLARE_M` teilen beide.
+
+**Aufruf.** `run fac 5`, `run 3 max 7`, `run clamp 12 from 0 to 9`. Jede Funktion ist eine nud in der Gruppe von
+`run` (prec 95), neben `run M` (ADR 0093). Ein Funktionsname ist nur hinter `run` ein Terminal und bleibt sonst
+als Key frei. Ein Pattern ohne Parameter ist ein Getter: `define answer = { 42 }`, `run answer`.
+
+**Rumpf.** Das Trampolin `_exec FN_…` läuft dynamisch in der Aktivierung der Regel (ADR 0104), sieht also
+deren Slots — die Parameter. Jede Aktivierung hat ihre Slots für sich, eine Rekursion braucht deshalb keinen
+Rettungskey; `FN_…` hält Code, keinen Zustand. Der Rumpf ist ein Block, eigener Zustand gehört in ein
+`local`. Der Scope ist dynamisch: ein Rumpf liest die Locals seines Aufrufers, ein nicht deklarierter Write
+geht nach aussen.
+
+**`declare <Pattern>`** treibt nur die Regelzeile und schliesst am Zeilenende. Ein späteres `define` derselben
+Form installiert eine Regel gleicher Gestalt, die die deklarierte überschattet, und setzt denselben `FN_…`-Key.
+Ein Rumpf, der gegen die deklarierte Regel geparst wurde, ruft über diesen Key also den echten Rumpf — das
+gibt gegenseitige Rekursion. Ein Aufruf vor dem `define` ist ein RunError (undefinierter `FN_…`-Key).
+
+**Fehler.** Ein Pattern ohne Terminal (`define A B = …`) installiert nichts: `CALL_RULE_M` `_exec`t den
+undefinierten Key `define_pattern_needs_a_terminal`, ein RunError — zwei slot-geführte Reste überschatteten
+sonst `run M`. Ruft ein Rumpf eine Funktion, die weder definiert noch deklariert ist, scheitert er als
+ParseError im getriebenen Text (`<_exec FN_TEXT>`), nicht an der `define`-Zeile; die Aufrufsyntax steht dann
+schon, ein späterer Aufruf ist ein RunError auf dem fehlenden `FN_…`-Key.
+
+Die Schicht steht am Ende, weil `DEFINE_M` `+` auf Strings, `for`, Vergleiche und `TERMINAL_M` braucht. Ihre
+Regeln laufen über `_register`, `UNLOAD_PROSCRIPT` nimmt also auch jede definierte Funktion zurück.
+
 ## Entladen: `UNLOAD_PROSCRIPT`
 
 ```
 UNLOAD_PROSCRIPT = {
-    RULE = 0
-    UNN = _len PROSCRIPT_RULES
-    _whilenot0 UNN {
-        _unrule _nth PROSCRIPT_RULES RULE
-        RULE = _add RULE 1
-        UNN = _sub UNN 1
+    local RULE = NIL
+    for RULE in PROSCRIPT_RULES do {
+        _unrule RULE
     }
 }
 ```
 
-`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel zurück; danach gilt wieder nur der
-Kern, Kommentare eingeschlossen. Gedacht für ein Programm, das eine eigene Sprache auf einem Kopf
-installieren will, den ProScript belegt — etwa ein Brainfuck-Interpreter, dessen Regeln sonst mit `+`,
-`[` oder `<` kollidieren und überschattet würden.
+`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel zurück, die Funktionen eingeschlossen;
+danach gilt wieder nur der Kern, Kommentare eingeschlossen. Gedacht für ein Programm, das eine eigene Sprache
+auf einem Kopf installieren will, den ProScript belegt — etwa ein Brainfuck-Interpreter, dessen Regeln sonst
+mit `+`, `[` oder `<` kollidieren und überschattet würden. Sein Rumpf parst unter der eingefangenen Grammatik,
+sein `for` überlebt also das Zurücknehmen der `for`-Regel.
 
 ## Grenzen, ehrlich benannt
 
-**Verschachtelung.** Eine Regel, deren Makro einen Slot-Key über die Aktivierung fremden Codes hinweg braucht,
-verschachtelt nicht. Die Keys sind global, die innere Aktivierung überschreibt sie:
+**Die Laufvariable von `for` landet im Dict.** `for i in xs do …` schreibt `i` nach aussen wie jeden nicht
+deklarierten Key; nach der Schleife steht `i` im Dict, oder es trifft ein äusseres `i`. Wer das nicht will,
+deklariert sie vorher: `local i = NIL` (so halten es `PLUS_M` und `UNLOAD_PROSCRIPT`).
 
-| Konstrukt | verschachtelt? | warum |
-| --- | --- | --- |
-| `if` in `if` | ✅ | braucht nichts nach `_exec THEN_BODY`; `RUNIF`/`RUN_ELSE` sind nach jedem `if` beweisbar 0 |
-| `if` in `while` | ✅ | `while` hat sein eigenes `BODY` |
-| `for` in `while` | ✅ | `for` fasst `_BODY` an, nicht `COND`/`BODY` des `while` |
-| `while` in `for` | ✅ | Spiegelbild des obigen |
-| `while` in `while` | ❌ | das innere überschreibt `COND`/`BODY`, die das äußere je Iteration noch braucht |
-| `for` in `for` | ❌ | `_INDEX`/`ITREM`/`_ELEM`/`_SEQ` sind globales Scratch |
+**Ein berechneter Key trifft einen Slot gleichen Namens.** Die Auflösung ist dynamisch (konzept.md §5.4): eine
+Regel, die einen vom Aufrufer genannten Key schreibt, sähe einen eigenen Slot dieses Namens zuerst. Darum das
+`_`-Präfix dieser Regeln (oben, „Namen").
 
-Die allgemeine Auflösung wären frame-lokale Slot-Keys (Makro-Hygiene, konzept.md §5.4); bis dahin gilt die
-Faustregel: ein Schleifen-Konstrukt pro Verschachtelungsebene, `for` und `while` dürfen frei gemischt werden.
+**`local x = x + 1` liest nicht das äussere `x`** — die Deklaration kommt zuerst (`T-048`, siehe `local`).
 
 **Skalare haben Länge 1.** `for x in 5 do …` läuft genau eine Iteration und scheitert dann an `_nth`.
 Dokumentiert, nicht abgefangen.
 
-**`while` braucht seinen eigenen Rumpf-Slot.** Teilte es sich `THEN_BODY` mit `if`, führte die Schleife ab der
-zweiten Runde den if-Zweig statt ihres eigenen Rumpfes aus und terminierte nicht — der Rumpf-Slot heißt
-deshalb `BODY`, nicht `THEN_BODY`. Dieselbe Falle trifft jedes neue Konstrukt, das einen existierenden
-Slot-Key wiederverwendet.
+**Ein Funktionsaufruf als Operand braucht Klammern.** Der letzte Slot eines Aufrufs parst bei `loosest`:
+`( run fib ( N - 1 ) ) + ( run fib ( N - 2 ) )`. Ein slot-geführter Aufruf nimmt ohne Klammern keinen Aufruf
+als erstes Argument (ADR 0106).
+
+**Ein Terminal, das zugleich led ist, wird verschluckt** (`T-048`): in `define clamp X between LO and HI` liest
+der Slot `LO and HI` als ein Argument. Ein Funktions-Pattern benutzt Terminals, die keine Operatoren sind
+(`from … to`), und `=` kann kein Terminal sein — es beendet das Pattern.
 
 **Ein Kopf, viele Regeln — solange der Parser sie unterscheiden kann.** Regeln auf demselben Token
-koexistieren, wenn ein Token sie trennt (`if`, `[`). Eine neue Regel, die das nicht tut, überschattet die
+koexistieren, wenn ein Token sie trennt (`if`, `[`, `run`). Eine neue Regel, die das nicht tut, überschattet die
 alte still, bis `_unrule` sie zurücknimmt. Eine Sprache, die einen ProScript-Kopf anders belegen will,
 entlädt ProScript besser vorher (`UNLOAD_PROSCRIPT`).
 
@@ -915,4 +984,5 @@ Regeln (`T-044`), und ein `{ … }` darf nur Terminals tragen oder iteriert nur 
 (ADR 0097). Scheitert das Parsen mitten im Scope, bleiben seine vierzehn Regeln installiert.
 
 **`//` braucht sein Leerzeichen.** Ein Terminal ist ein Whitespace-Chunk — `//x` ist ein Wort, kein
-Kommentar. Dieselbe Regel gilt für `" "` und `" + "`.
+Kommentar. Dieselbe Regel gilt für `" "` und `" + "`. Ein `/*` im Kommentartext braucht sein eigenes `*/`,
+weil Block-Kommentare schachteln (ADR 0107).
