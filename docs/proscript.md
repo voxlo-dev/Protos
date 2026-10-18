@@ -47,8 +47,8 @@ eigener Name (`WHILE_M`, `FOR_M`, …) steht nur dort, wo der Rumpf **mehr als e
 `import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind mehrzeilige `{ … }`-Blöcke; nur die
 Blockregel selbst kann das nicht, sie *ist* die Regel, die `{ … }` installiert.
 
-**Namen.** Interne Keys sind GROSS und ausgeschrieben (`LEFT`, `CONDITION`, `RESULT`), Makros heißen `X_M`, `_`
-hält ein Leerzeichen. Eine Regel-Aktivierung hat ihre Slots für sich, ein `{ … }` und `local` seine Keys
+**Namen.** Interne Keys sind GROSS (`A`/`B`, `COND`, `RES`), Makros heißen `X_M`, `_` ist ein
+einzelnes Leerzeichen als String. Eine Regel-Aktivierung hat ihre Slots für sich, ein `{ … }` und `local` seine Keys
 (ADR 0101/0102) — zwei Regeln dürfen also dieselben Namen benutzen, und jede tut das auch. Eine Ausnahme:
 eine Regel, die einen **vom Aufrufer genannten** Key schreibt (`=`, `+=` …, `local`, `delete`, `++`/`--`,
 `a [ i ] = v`, `for`), löst diesen Key von ihrer eigenen Aktivierung aus auf. Hieße ihr Slot wie die Variable
@@ -452,27 +452,27 @@ gegen die Aliase oben (`typeof s == T_STRING`); eine Liste ist `T_SEQ`, unabhän
 ## Arithmetik-/Bitwise-Regeln
 
 ```
-rule ebnf LEFT " + " RIGHT end prec 60 run { _add LEFT RIGHT }
-rule ebnf LEFT " - " RIGHT end prec 60 run { _sub LEFT RIGHT }
-rule ebnf LEFT " * " RIGHT end prec 61 run { _mul LEFT RIGHT }
-rule ebnf LEFT " / " RIGHT end prec 61 run { _div LEFT RIGHT }
-rule ebnf LEFT " % " RIGHT end prec 61 run { _mod LEFT RIGHT }
-rule ebnf LEFT " | " RIGHT end prec 70 run { _or LEFT RIGHT }
-rule ebnf LEFT " ^ " RIGHT end prec 71 run { _xor LEFT RIGHT }
-rule ebnf LEFT " & " RIGHT end prec 72 run { _and LEFT RIGHT }
+rule ebnf A " + " B end prec 60 run { _add A B }
+rule ebnf A " - " B end prec 60 run { _sub A B }
+rule ebnf A " * " B end prec 61 run { _mul A B }
+rule ebnf A " / " B end prec 61 run { _div A B }
+rule ebnf A " % " B end prec 61 run { _mod A B }
+rule ebnf A " | " B end prec 70 run { _or A B }
+rule ebnf A " ^ " B end prec 71 run { _xor A B }
+rule ebnf A " & " B end prec 72 run { _and A B }
 ```
 
 Acht Regeln, jede ein einziger Ausdruck über der passenden Core-Op.
 
-`LEFT` und `RIGHT` sind nicht vorbelegt — sie bekommen erst Sort und Wert, wenn eine dieser Regeln sie als
-Wert-Slot bindet (konzept.md §3.3, ADR 0065). `_add LEFT RIGHT` **schreibt nirgendwo zurück** (ADR 0072): es
-berechnet und liefert, `LEFT`/`RIGHT` bleiben Scratch.
+`A` und `B` sind nicht vorbelegt — sie bekommen erst Sort und Wert, wenn eine dieser Regeln sie als
+Wert-Slot bindet (konzept.md §3.3, ADR 0065). `_add A B` **schreibt nirgendwo zurück** (ADR 0072): es
+berechnet und liefert, `A`/`B` bleiben Scratch.
 
 ```
 _store MINUS_ONE _sub 0 1
-rule ebnf " - " VALUE end prec 80 run { _mul VALUE MINUS_ONE }
-rule ebnf " ~ " VALUE end prec 81 run { _xor VALUE MINUS_ONE }
-rule ebnf " ( " VALUE " ) " end prec 90 run { VALUE }
+rule ebnf " - " X end prec 80 run { _mul X MINUS_ONE }
+rule ebnf " ~ " X end prec 81 run { _xor X MINUS_ONE }
+rule ebnf " ( " X " ) " end prec 90 run { X }
 ```
 
 Ein negatives Literal lext nicht — ein Vorzeichen ist eine eigene Regel, kein Teil der Zahl (konzept.md
@@ -516,17 +516,17 @@ braucht.
 
 ```
 WHILE_M = {
-    CONDITION = run CONDITION
-    _whilenot0 CONDITION {
+    COND = run COND
+    _whilenot0 COND {
         run BODY
-        CONDITION = run CONDITION
+        COND = run COND
    }
 }
-rule ebnf " while " defer CONDITION " do " macro BODY end prec 100 run WHILE_M
+rule ebnf " while " defer COND " do " macro BODY end prec 100 run WHILE_M
 ```
 
 Es gibt keine Verzweigungs-Instruktion; `while` ist eine strukturierte Zählschleife über der einzigen
-Kern-Primitive dafür, `_whilenot0` (konzept.md §6.1/§6.2). `CONDITION` ist ein `defer`-Slot: die Bedingung wird als
+Kern-Primitive dafür, `_whilenot0` (konzept.md §6.1/§6.2). `COND` ist ein `defer`-Slot: die Bedingung wird als
 Makro eingefroren und **pro Iteration** neu über `run` aktiviert, statt einmalig ausgewertet zu werden.
 `BODY` ist ein eigener Rumpf-Slot, kein geteilter — würde `while` sich einen Slot mit `if` teilen, würde
 jede zweite Iteration den falschen Rumpf laden (siehe „Grenzen" unten).
@@ -539,30 +539,30 @@ teilten sich verschachtelte Konstrukte dieselben globalen Slots.
 
 ```
 IF_M = {
-    RESULT = NIL
-    RUNIF = CONDITION
+    RES = NIL
+    RUNIF = COND
     _whilenot0 RUNIF {
         RUNIF = false
-        RESULT = _exec THEN_BODY
+        RES = _exec THEN_BODY
     }
-    RESULT
+    RES
 }
 IF_ELSE_M = {
     RUN_ELSE = true
-    RUNIF = CONDITION
+    RUNIF = COND
     _whilenot0 RUNIF {
         RUNIF = false
         RUN_ELSE = false
-        RESULT = _exec THEN_BODY
+        RES = _exec THEN_BODY
     }
     _whilenot0 RUN_ELSE {
         RUN_ELSE = false
-        RESULT = _exec ELSE_BODY
+        RES = _exec ELSE_BODY
     }
-    RESULT
+    RES
 }
-rule ebnf " if " CONDITION " then " macro THEN_BODY end prec 100 run IF_M
-rule ebnf " if " CONDITION " then " macro THEN_BODY " else " macro ELSE_BODY end prec 100 run IF_ELSE_M
+rule ebnf " if " COND " then " macro THEN_BODY end prec 100 run IF_M
+rule ebnf " if " COND " then " macro THEN_BODY " else " macro ELSE_BODY end prec 100 run IF_ELSE_M
 ```
 
 Zwei Regeln auf demselben Kopf `if`: sie bilden eine Gruppe (konzept.md §3, ADR 0093). Bis `then … ` sind
@@ -571,34 +571,34 @@ zweite, sonst endet die erste. Der geteilte Rumpf-Slot `THEN_BODY` ist dabei ver
 terminal-geführten `[ … ]`. `else` darf auf der nächsten Zeile stehen, weil ein Terminal über den Umbruch
 gesehen werden darf (konzept.md §1.3a).
 
-Beide liefern den Wert des gewählten Zweigs in `RESULT`, als bewusste letzte Zeile — ohne sie reduzierte
+Beide liefern den Wert des gewählten Zweigs in `RES`, als bewusste letzte Zeile — ohne sie reduzierte
 das Makro zum `nil` der Schleife davor. Ein `if` ohne `else`, dessen Bedingung falsch ist, liefert `nil`.
 
 Die Makros benutzen `_whilenot0` **direkt**, nicht `while … do`: `while` läuft selbst über `WHILE_M`, das
-`CONDITION`/`CONDITION`/`BODY` global teilt — ein `if` im Rumpf eines `while` würde dieselben Slots klobbern, wenn
+`COND`/`COND`/`BODY` global teilt — ein `if` im Rumpf eines `while` würde dieselben Slots klobbern, wenn
 es dieselbe Maschinerie benutzte. `RUNIF`/`RUN_ELSE` sind eigene Schleifen-Keys, gerade weil die Makros Code
-aktivieren (`THEN_BODY`/`ELSE_BODY`), den sie nicht kontrollieren — jede Arithmetik darin darf `CONDITION` verwüsten,
+aktivieren (`THEN_BODY`/`ELSE_BODY`), den sie nicht kontrollieren — jede Arithmetik darin darf `COND` verwüsten,
 ohne die eigene Schleifenbedingung zu berühren.
 
 ## `_isneg`-Helfer (einziger `_whileneg`-Nutzer)
 
 ```
 ISNEG_M = {
-    RESULT = false
+    RES = false
     _whileneg VALUE {
         VALUE = 0
-        RESULT = true
+        RES = true
     }
-    RESULT
+    RES
 }
 ISNEG_RULE = _rule 33 ebnf " _isneg " VALUE end { run ISNEG_M }
 …
 _unrule ISNEG_RULE
 ```
 
-Die Einmal-Schleife als Kontrollstruktur (konzept.md §6.2): der Default `RESULT = false` deckt „Schleife startet
+Die Einmal-Schleife als Kontrollstruktur (konzept.md §6.2): der Default `RES = false` deckt „Schleife startet
 nie" (`VALUE >= 0`), der Rumpf — der `VALUE` sofort auf einen nicht-triggernden Wert setzt, also `break`t — deckt
-„Schleife startet einmal" ab. Die **letzte Zeile ist `RESULT`**, bewusst: ohne sie würde `ISNEG_M` zum `nil`
+„Schleife startet einmal" ab. Die **letzte Zeile ist `RES`**, bewusst: ohne sie würde `ISNEG_M` zum `nil`
 des `_whileneg` davor reduzieren.
 
 Die Regel ist **intern**: sie existiert nur, damit die Vergleiche `<`/`<=`/`>`/`>=` unten sie ohne
@@ -619,12 +619,12 @@ Ein einziger Ausdruck über `if`/`else`, das den Wert seines Zweigs liefert.
 ## Vergleichs-Regeln
 
 ```
-rule ebnf LEFT " == " RIGHT end prec 50 run { not ( LEFT - RIGHT ) }
-rule ebnf LEFT " != " RIGHT end prec 50 run { not not ( LEFT - RIGHT ) }
-rule ebnf LEFT " < "  RIGHT end prec 50 run { _isneg ( LEFT - RIGHT ) }
-rule ebnf LEFT " >= " RIGHT end prec 50 run { not _isneg ( LEFT - RIGHT ) }
-rule ebnf LEFT " <= " RIGHT end prec 50 run { not _isneg ( RIGHT - LEFT ) }
-rule ebnf LEFT " > "  RIGHT end prec 50 run { _isneg ( RIGHT - LEFT ) }
+rule ebnf A " == " B end prec 50 run { not ( A - B ) }
+rule ebnf A " != " B end prec 50 run { not not ( A - B ) }
+rule ebnf A " < "  B end prec 50 run { _isneg ( A - B ) }
+rule ebnf A " >= " B end prec 50 run { not _isneg ( A - B ) }
+rule ebnf A " <= " B end prec 50 run { not _isneg ( B - A ) }
+rule ebnf A " > "  B end prec 50 run { _isneg ( B - A ) }
 ```
 
 Alle sechs sind ein einziger Ausdruck, komponiert aus `not`, `_isneg` und der bereits installierten
@@ -632,42 +632,42 @@ Arithmetik. `==` ist „Differenz ist null", `!=` dessen
 doppelte Negation (kanonisiert nonzero auf `1`), `<` ist „Differenz ist negativ", `>=` dessen Negation.
 
 `<=`/`>` vertauschen die Operanden (`a <= b` ⇔ `b - a >= 0` ⇔ `not _isneg (b - a)`) statt mit einem `±1`-Trick
-zu arbeiten — float-sicher. `RIGHT - LEFT` bindet die Slots `LEFT`/`RIGHT` der Subtraktion über Kreuz aus genau diesen
+zu arbeiten — float-sicher. `B - A` bindet die Slots `A`/`B` der Subtraktion über Kreuz aus genau diesen
 Keys; das ist sicher, weil ein Bind-Schritt alle Operanden liest, bevor er einen Slot schreibt (konzept.md §4.2).
 
 ## Logik, kurzschließend
 
 ```
 AND_M = {
-    RESULT = false
-    if LEFT then {
-        RESULT = not not run RIGHT
+    RES = false
+    if A then {
+        RES = not not run B
     }
-    RESULT
+    RES
 }
 
 OR_M = {
-    RESULT = true
-    if not LEFT then {
-        RESULT = not not run RIGHT
+    RES = true
+    if not A then {
+        RES = not not run B
     }
-    RESULT
+    RES
 }
 
-rule ebnf LEFT " and " defer RIGHT end prec 31 run AND_M
-rule ebnf LEFT " or "  defer RIGHT end prec 30 run OR_M
+rule ebnf A " and " defer B end prec 31 run AND_M
+rule ebnf A " or "  defer B end prec 30 run OR_M
 ```
 
 `and`/`or` benutzen `if` **als Statement**: sein Wert wird nicht gelesen, `AND_M`/`OR_M` schreiben ihr
-Ergebnis selbst in `RESULT` und geben `RESULT` als eigene letzte Zeile zurück — das deckt auch den Fall ab, in dem
+Ergebnis selbst in `RES` und geben `RES` als eigene letzte Zeile zurück — das deckt auch den Fall ab, in dem
 der Zweig gar nicht läuft.
 
-Der rechte Operand kommt über einen `defer`-Slot in `RIGHT` (konzept.md §3.4b) und läuft **nur**, wenn der linke die
-Antwort offenlässt — echtes Short-Circuit. `not not run RIGHT` kanonisiert einen beliebigen nonzero-Rückgabewert
-auf `0`/`1`, bevor er `RESULT` erreicht.
+Der rechte Operand kommt über einen `defer`-Slot in `B` (konzept.md §3.4b) und läuft **nur**, wenn der linke die
+Antwort offenlässt — echtes Short-Circuit. `not not run B` kanonisiert einen beliebigen nonzero-Rückgabewert
+auf `0`/`1`, bevor er `RES` erreicht.
 
 `and`/`or` sind die einzige Stelle in der Datei, an der `if` innerhalb eines anderen mehrzeiligen Makros
-aktiviert wird, statt nur an der Oberfläche zu stehen — möglich, weil `AND_M`/`OR_M` `RESULT` und nicht `LEFT` als
+aktiviert wird, statt nur an der Oberfläche zu stehen — möglich, weil `AND_M`/`OR_M` `RES` und nicht `A` als
 eigenen Ergebniskey benutzen und `if`s eigene Scratch-Keys (`RUNIF`/`RUN_ELSE`) davon unberührt bleiben.
 
 ## Listen-Literal
@@ -686,24 +686,24 @@ selbst — ein Literal ist ein Ausdruck mit einem Wert, nicht nur eine Deponieru
 ## Listen-Länge
 
 ```
-rule ebnf " lengthof " SEQUENCE end prec 85 run { _len SEQUENCE }
+rule ebnf " lengthof " SEQ end prec 85 run { _len SEQ }
 ```
 
-`_len` ist ein Rechner (ADR 0072) und berührt `SEQUENCE` nicht.
+`_len` ist ein Rechner (ADR 0072) und berührt `SEQ` nicht.
 
-`SEQUENCE` ist ein Wert-Slot (nil), kein `collect` (listof nil): Präzision gehört dorthin, wo eine Sequenz
+`SEQ` ist ein Wert-Slot (nil), kein `collect` (listof nil): Präzision gehört dorthin, wo eine Sequenz
 *gebaut* wird, nicht wo sie gelesen wird (konzept.md §1.4/§4.4, ADR 0063/0064). `lengthof " abc "` funktioniert
 deshalb genauso wie `lengthof [ 1 2 3 ]` — ein String ist der char-Fall der Sequenz.
 
 ## Listen-Lesezugriff
 
 ```
-rule ebnf SEQUENCE " [ " INDEX " ] " end prec 92 run { _nth SEQUENCE INDEX }
+rule ebnf SEQ " [ " INDEX " ] " end prec 92 run { _nth SEQ INDEX }
 ```
 
-`_nth` ist ebenfalls ein Rechner, `SEQUENCE` bleibt unangetastet. Die
+`_nth` ist ebenfalls ein Rechner, `SEQ` bleibt unangetastet. Die
 Präzedenz (92) muss stärker binden als jeder Operator, sonst faltete `a [ j ] > a [ j + 1 ]` falsch, weil `>`
-ebenfalls bei 50 steht und `RIGHT` nur `a` bände.
+ebenfalls bei 50 steht und `B` nur `a` bände.
 
 ## Listen-Schreibzugriff `a [ i ] = v`
 
@@ -729,29 +729,29 @@ Umbruch gesehen wird, setzt eine Zeile, die mit `=` beginnt, ein vorangehendes `
 ```
 FOR_M = {
     _INDEX = 0
-    ITREM = lengthof _SEQUENCE
+    ITREM = lengthof _SEQ
     _whilenot0 ITREM {
-        _ELEMENT = _SEQUENCE [ _INDEX ]
-        _store _get _NAME _ELEMENT
+        _ELEM = _SEQ [ _INDEX ]
+        _store _get _NAME _ELEM
         run _BODY
         ++ _INDEX
         -- ITREM
     }
-    _SEQUENCE
+    _SEQ
 }
-rule ebnf " for " key _NAME " in " _SEQUENCE " do " macro _BODY end prec 100 run FOR_M
+rule ebnf " for " key _NAME " in " _SEQ " do " macro _BODY end prec 100 run FOR_M
 ```
 
 Kein neuer Opcode: eine Zählschleife aus `_whilenot0` plus den beiden Zugriffsregeln direkt darüber, dieselbe
 Bewegung wie bei `if`. `ITREM` zählt die Restlänge herunter *und* ist der Schleifen-Key. `_store _get _NAME
-_ELEMENT`, nicht `_NAME = …`: `_NAME` ist key-typisiert und hält den *Namen* der Laufvariable, eine Zuweisung
+_ELEM`, nicht `_NAME = …`: `_NAME` ist key-typisiert und hält den *Namen* der Laufvariable, eine Zuweisung
 bände `_NAME` selbst statt in den benannten Key zu schreiben.
 
-**Deliberate letzte Zeile: `_SEQUENCE`.** Der Quell-Kommentar sagt es direkt — ohne sie würde `for` unter ADR 0073
+**Deliberate letzte Zeile: `_SEQ`.** Der Quell-Kommentar sagt es direkt — ohne sie würde `for` unter ADR 0073
 zum `Nil` der `_whilenot0`-Schleife reduzieren; die bewusste letzte Zeile lässt `for` stattdessen zu seiner
 eigenen Sequenz reduzieren, komponierbar wie jedes andere Listen-Literal.
 
-`_whilenot0`, nicht `while … do`: `while` teilt sich `CONDITION`/`CONDITION`/`BODY` global über `WHILE_M`, ein
+`_whilenot0`, nicht `while … do`: `while` teilt sich `COND`/`COND`/`BODY` global über `WHILE_M`, ein
 `while` im `for`-Rumpf wäre sonst mit `for`s eigener Schleife verschränkt.
 
 ## `until`-Ausdruck
@@ -796,14 +796,14 @@ Terminal. `for i in 0 until n step 2 do` ist damit die gezählte Schleife mit Sc
 
 ```
 PLUS_M = {
-    PLBOTH = _mul _div _typeof LEFT 16 _div _typeof RIGHT 16
+    PLBOTH = _mul _div _typeof A 16 _div _typeof B 16
     PLSCAL = 1
-    RESULT = 0
-    _whilenot0 PLBOTH { … RESULT = LEFT, dann jedes Element von RIGHT per _append … }
-    _whilenot0 PLSCAL { PLSCAL = 0 ; RESULT = _add LEFT RIGHT }
-    RESULT
+    RES = 0
+    _whilenot0 PLBOTH { … RES = A, dann jedes Element von B per _append … }
+    _whilenot0 PLSCAL { PLSCAL = 0 ; RES = _add A B }
+    RES
 }
-rule ebnf LEFT " + " RIGHT end prec 60 run PLUS_M
+rule ebnf A " + " B end prec 60 run PLUS_M
 ```
 
 Ein zweites `+` mit derselben Form wie das arithmetische: gleiche Form ist Neudefinition, es überschattet
@@ -818,8 +818,8 @@ klobbern könnte.
 ## `==` / `!=` auf Sequenzen
 
 ```
-rule ebnf LEFT " == " RIGHT end prec 50 run { run EQUAL_M }
-rule ebnf LEFT " != " RIGHT end prec 50 run { not run EQUAL_M }
+rule ebnf A " == " B end prec 50 run { run EQUAL_M }
+rule ebnf A " != " B end prec 50 run { not run EQUAL_M }
 ```
 
 Überschattet die Vergleiche von oben, wie `+`. Zwei Sequenzen sind gleich, wenn sie gleich lang sind und
@@ -887,10 +887,10 @@ verschachtelt nicht. Die Keys sind global, die innere Aktivierung überschreibt 
 | --- | --- | --- |
 | `if` in `if` | ✅ | braucht nichts nach `_exec THEN_BODY`; `RUNIF`/`RUN_ELSE` sind nach jedem `if` beweisbar 0 |
 | `if` in `while` | ✅ | `while` hat sein eigenes `BODY` |
-| `for` in `while` | ✅ | `for` fasst `_BODY` an, nicht `CONDITION`/`BODY` des `while` |
+| `for` in `while` | ✅ | `for` fasst `_BODY` an, nicht `COND`/`BODY` des `while` |
 | `while` in `for` | ✅ | Spiegelbild des obigen |
-| `while` in `while` | ❌ | das innere überschreibt `CONDITION`/`BODY`, die das äußere je Iteration noch braucht |
-| `for` in `for` | ❌ | `_INDEX`/`ITREM`/`_ELEMENT`/`_SEQUENCE` sind globales Scratch |
+| `while` in `while` | ❌ | das innere überschreibt `COND`/`BODY`, die das äußere je Iteration noch braucht |
+| `for` in `for` | ❌ | `_INDEX`/`ITREM`/`_ELEM`/`_SEQ` sind globales Scratch |
 
 Die allgemeine Auflösung wären frame-lokale Slot-Keys (Makro-Hygiene, konzept.md §5.4); bis dahin gilt die
 Faustregel: ein Schleifen-Konstrukt pro Verschachtelungsebene, `for` und `while` dürfen frei gemischt werden.

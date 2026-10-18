@@ -33,17 +33,29 @@ _end
 rule ebnf " { " body BODY " } " end
 prec 90 run _macro _scope BODY _end
 
-/* --- Unit-Marke: `rule unit ebnf … end` darf hinter einem fertigen Statement stehen --- */
-rule ebnf " unit " PATTERN end
-prec 95 run { _unit PATTERN }
+/* --- Makro-als-Ausdruck (run) --- */
+rule ebnf " run " macro MACRO end
+prec 95 run { _exec MACRO }
+
+/* --- Loeschen: entfernt den Key, liefert seinen alten Wert --- */
+rule ebnf " delete " key _NAME end
+prec 95 run { _del _get _NAME }
+
+/* --- String-Literal --- */
+rule ebnf quote ' " ' TEXT ' " ' end
+prec 95 run { TEXT }
+
+/* --- Char-Literal --- */
+rule ebnf quote " ' " TEXT " ' " end
+prec 95 run { _char TEXT }
 
 /* --- Statement-Trenner `;` --- */
 rule ebnf FIRST " ; " [ REST ] end
 prec 0 assoc right run { REST }
 
-/* --- Makro-als-Ausdruck (run) --- */
-rule ebnf " run " macro MACRO end
-prec 95 run { _exec MACRO }
+/* --- Unit-Marke: `rule unit ebnf … end` darf hinter einem fertigen Statement stehen --- */
+rule ebnf " unit " PATTERN end
+prec 95 run { _unit PATTERN }
 
 /* --- IO --- */
 rule ebnf " print " VALUE end
@@ -71,23 +83,11 @@ prec 95 run _macro
     _get _NAME
 _end
 
-/* --- Loeschen: entfernt den Key, liefert seinen alten Wert --- */
-rule ebnf " delete " key _NAME end
-prec 95 run { _del _get _NAME }
-
-/* --- String-Literal --- */
-rule ebnf quote ' " ' TEXT ' " ' end
-prec 95 run { TEXT }
-
-/* --- Char-Literal --- */
-rule ebnf quote " ' " TEXT " ' " end
-prec 95 run { _char TEXT }
-
 /* --- Import --- */
 // _exec not run: run's _bindmacro needs a Macro, but _read yields a string; _exec accepts either.
 // Globaler Key statt local: nur dort merkt sich _read die Herkunftsdatei fuer relative Pfade
 rule ebnf " import " PATH end
-prec 95 run { _read IMPORT_TEXT PATH ; _exec IMPORT_TEXT ; _del IMPORT_TEXT }
+prec 95 run { _read IMPORT_TEXT PATH ; _exec IMPORT_TEXT ; delete IMPORT_TEXT }
 
 /* --- _typeof id-Aliase --- */
 T_NIL     = 0
@@ -117,40 +117,40 @@ prec 85 run { _char VALUE }
 
 /* --- Arithmetik-/Bitwise-Regeln --- */
 // a negative literal does not lex; build minus one from core ops before any unary minus rule exists
-_store MINUS_ONE _sub 0 1 // Todo zuweisung (dict differs)?
+MINUS_ONE = _sub 0 1
 
-rule ebnf LEFT " + " RIGHT end
-prec 60 run { _add LEFT RIGHT }
+rule ebnf A " + " B end
+prec 60 run { _add A B }
 
-rule ebnf LEFT " - " RIGHT end
-prec 60 run { _sub LEFT RIGHT }
+rule ebnf A " - " B end
+prec 60 run { _sub A B }
 
-rule ebnf LEFT " * " RIGHT end
-prec 61 run { _mul LEFT RIGHT }
+rule ebnf A " * " B end
+prec 61 run { _mul A B }
 
-rule ebnf LEFT " / " RIGHT end
-prec 61 run { _div LEFT RIGHT }
+rule ebnf A " / " B end
+prec 61 run { _div A B }
 
-rule ebnf LEFT " % " RIGHT end
-prec 61 run { _mod LEFT RIGHT }
+rule ebnf A " % " B end
+prec 61 run { _mod A B }
 
-rule ebnf LEFT " | " RIGHT end
-prec 70 run { _or LEFT RIGHT }
+rule ebnf A " | " B end
+prec 70 run { _or A B }
 
-rule ebnf LEFT " ^ " RIGHT end
-prec 71 run { _xor LEFT RIGHT }
+rule ebnf A " ^ " B end
+prec 71 run { _xor A B }
 
-rule ebnf LEFT " & " RIGHT end
-prec 72 run { _and LEFT RIGHT }
+rule ebnf A " & " B end
+prec 72 run { _and A B }
 
-rule ebnf " - " VALUE end
-prec 80 run { _mul VALUE MINUS_ONE }
+rule ebnf " - " X end
+prec 80 run { _mul X MINUS_ONE }
 
-rule ebnf " ~ " VALUE end
-prec 81 run { _xor VALUE MINUS_ONE }
+rule ebnf " ~ " X end
+prec 81 run { _xor X MINUS_ONE }
 
-rule ebnf " ( " VALUE " ) " end
-prec 90 run { VALUE }
+rule ebnf " ( " X " ) " end
+prec 90 run { X }
 
 /* --- Increment/Decrement --- */
 // calculators do not write back any more, so store explicitly; parens needed, an operand is one nud atom
@@ -170,52 +170,52 @@ prec 91 run { local _OLD = _get _NAME ; -- _get _NAME ; _OLD }
 true = 1
 false = 0
 
-/* --- While Schleife (einziger whilenot0 user) --- */
+/* --- While Schleife --- */
 WHILE_M = {
-    local GO_ON = run CONDITION
+    local GO_ON = run COND
     _whilenot0 GO_ON {
         run BODY
-        GO_ON = run CONDITION
+        GO_ON = run COND
    }
 }
-rule ebnf " while " defer CONDITION " do " macro BODY end
+rule ebnf " while " defer COND " do " macro BODY end
 prec 100 run WHILE_M
 
 /* --- If / If - else (zwei Ueberladungen von `if`) --- */
 // while als Einmal-Schalter: der Rumpf laeuft genau einmal, wenn die Bedingung != 0 ist
 IF_M = {
-    local RESULT = NIL          // Default; Bedingung falsch -> Nil
-    while CONDITION do {        // Trigger genau wenn Bedingung != 0 (wahr)
-        CONDITION = false       // break
-        RESULT = _exec THEN_BODY
+    local RES = NIL        // Default; Bedingung falsch -> Nil
+    while COND do {        // Trigger genau wenn Bedingung != 0 (wahr)
+        COND = false       // break
+        RES = _exec THEN_BODY
     }
-    RESULT
+    RES
 }
-rule ebnf " if " CONDITION " then " macro THEN_BODY end
+rule ebnf " if " COND " then " macro THEN_BODY end
 prec 100 run IF_M
 IF_ELSE_M = {
-    local RESULT = NIL
+    local RES = NIL
     local RUN_ELSE = true       // Default; if-Zweig laeuft nicht -> else noetig
-    if CONDITION then {
+    if COND then {
         RUN_ELSE = false
-        RESULT = _exec THEN_BODY
+        RES = _exec THEN_BODY
     }
     if RUN_ELSE then {          // else-Zweig; nur falls if-Zweig nicht lief
-        RESULT = _exec ELSE_BODY
+        RES = _exec ELSE_BODY
     }
-    RESULT
+    RES
 }
-rule ebnf " if " CONDITION " then " macro THEN_BODY " else " macro ELSE_BODY end
+rule ebnf " if " COND " then " macro THEN_BODY " else " macro ELSE_BODY end
 prec 100 run IF_ELSE_M
 
 /* --- _isneg helper (einziger _whileneg user)-- */
 ISNEG_M = {
-    local RESULT = false        // Default; VALUE >= 0 (Schleife laeuft nicht an)
+    local RES = false        // Default; VALUE >= 0 (Schleife laeuft nicht an)
     _whileneg VALUE {           // Trigger genau wenn VALUE < 0
         VALUE = 0               // break; null ist nicht < 0 , haelt _whileneg nicht mehr an
-        RESULT = true
+        RES = true
     }
-    RESULT
+    RES
 }
 // intern: nur fuer die Vergleiche, danach wieder entfernt
 ISNEG_RULE = _rule 33 ebnf " _isneg " VALUE end { run ISNEG_M }
@@ -224,48 +224,48 @@ rule ebnf " not " VALUE end
 prec 32 run { if VALUE then { false } else { true } }
 
 /* --- Vergleichs-Regeln --- */
-rule ebnf LEFT " == " RIGHT end
-prec 50 run { not ( LEFT - RIGHT ) }
+rule ebnf A " == " B end
+prec 50 run { not ( A - B ) }
 
-rule ebnf LEFT " != " RIGHT end
-prec 50 run { not not ( LEFT - RIGHT ) } // kanonisieren
+rule ebnf A " != " B end
+prec 50 run { not not ( A - B ) } // kanonisieren
 
-rule ebnf LEFT " < " RIGHT end
-prec 50 run { _isneg ( LEFT - RIGHT ) }
+rule ebnf A " < " B end
+prec 50 run { _isneg ( A - B ) }
 
-rule ebnf LEFT " >= " RIGHT end
-prec 50 run { not _isneg ( LEFT - RIGHT ) }
+rule ebnf A " >= " B end
+prec 50 run { not _isneg ( A - B ) }
 
-rule ebnf LEFT " <= " RIGHT end
-prec 50 run { not _isneg ( RIGHT - LEFT ) }
+rule ebnf A " <= " B end
+prec 50 run { not _isneg ( B - A ) }
 
-rule ebnf LEFT " > " RIGHT end
-prec 50 run { _isneg ( RIGHT - LEFT ) }
+rule ebnf A " > " B end
+prec 50 run { _isneg ( B - A ) }
 
 _unrule ISNEG_RULE
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {
-    local RESULT = false
-    if LEFT then {                  // Default; links falsch -> Ergebnis false, RIGHT ungenutzt
-        RESULT = not not run RIGHT  // kanonisieren
+    local RES = false
+    if A then {                  // Default; links falsch -> Ergebnis false, B ungenutzt
+        RES = not not run B  // kanonisieren
     }
-    RESULT
+    RES
 }
 
 OR_M = {
-    local RESULT = true
-    if not LEFT then {              // Default; links true -> Ergebnis true, RIGHT ungenutzt
-        RESULT = not not run RIGHT  // kanonisieren
+    local RES = true
+    if not A then {              // Default; links true -> Ergebnis true, B ungenutzt
+        RES = not not run B  // kanonisieren
     }
-    RESULT
+    RES
 }
 
 /* --- Logik-Regeln --- */
-rule ebnf LEFT " and " defer RIGHT end
+rule ebnf A " and " defer B end
 prec 31 run AND_M
 
-rule ebnf LEFT " or " defer RIGHT end
+rule ebnf A " or " defer B end
 prec 30 run OR_M
 
 /* --- Listen-Literal --- */
@@ -273,12 +273,12 @@ rule ebnf " [ " [ collect ITEMS { " , " collect ITEMS } ] " ] " end
 prec 90 run { ITEMS }
 
 /* --- Listen-Länge --- */
-rule ebnf " lengthof " SEQUENCE end
-prec 85 run { _len SEQUENCE }
+rule ebnf " lengthof " SEQ end
+prec 85 run { _len SEQ }
 
 /* --- Listen-Lesezugriff --- */
-rule ebnf SEQUENCE " [ " INDEX " ] " end
-prec 92 run { _nth SEQUENCE INDEX } // Zugriff bindet fester als jeder Operator
+rule ebnf SEQ " [ " INDEX " ] " end
+prec 92 run { _nth SEQ INDEX } // Zugriff bindet fester als jeder Operator
 
 /* --- Listen-Schreibzugriff `a [ i ] = v` --- */
 rule ebnf key _NAME " [ " _INDEX " ] " " = " _VALUE end
@@ -287,24 +287,94 @@ prec 45 run { _setnth _get _NAME _INDEX _VALUE ; _VALUE }
 /* --- Iteration `for … in … do` --- */
 FOR_M = {
     local _INDEX = 0
-    local _LENGTH = lengthof _SEQUENCE
+    local _LENGTH = lengthof _SEQ
     while _INDEX < _LENGTH do {
-        local _ELEMENT = _SEQUENCE [ _INDEX ]
-        _store _get _NAME _ELEMENT  // in den benannten Key schreiben, nicht in den Slot _NAME
+        local _ELEM = _SEQ [ _INDEX ]
+        _store _get _NAME _ELEM  // in den benannten Key schreiben, nicht in den Slot _NAME
         run _BODY
         ++ _INDEX
     }
-    _SEQUENCE       // deliberate result: for reduces to its own sequence
+    _SEQ       // deliberate res: for reduces to its own seq
 }
-rule ebnf " for " key _NAME " in " _SEQUENCE " do " macro _BODY end
+rule ebnf " for " key _NAME " in " _SEQ " do " macro _BODY end
 prec 100 run FOR_M
+
+/* --- `+` auf Sequenzen --- */
+// installed after the rules above, so every `+` in their bodies, PLUS_M's own included, stays the numeric one
+PLUS_M = {
+    local RES = NIL
+    if typeof A >= T_SEQ then {         // seq + ...: jede Elementform, Strings eingeschlossen
+        RES = A
+        if typeof B >= T_SEQ then {    // seq + seq: Elemente anhaengen
+            local ITEM = NIL        // haelt die Laufvariable aus dem globalen Dict
+            for ITEM in B do {
+                RES = _append RES ITEM
+            }
+        } else {                                // seq + val: ein Element anhaengen
+            RES = _append RES B
+        }
+    } else {                                    // val + val: numerisch
+        RES = A + B
+    }
+    RES
+}
+rule ebnf A " + " B end
+prec 60 run PLUS_M
+
+/* --- `==` / `!=` auf Sequenzen: elementweise --- */
+// erst die Regeln, dann der Rumpf: so vergleicht EQUAL_M verschachtelte Elemente rekursiv mit dem neuen `==`
+rule ebnf A " == " B end
+prec 50 run { run EQUAL_M }
+
+rule ebnf A " != " B end
+prec 50 run { not run EQUAL_M }
+
+EQUAL_M = {
+    local RES = false                    // Default; Sequenz gegen Skalar ist ungleich
+    local A_IS_SEQ = typeof A >= T_SEQ
+    local B_IS_SEQ = typeof B >= T_SEQ
+    if A_IS_SEQ and B_IS_SEQ then {
+        if lengthof A == lengthof B then {
+            RES = true
+            local INDEX = 0
+            while RES and INDEX < lengthof A do {
+                RES = A [ INDEX ] == B [ INDEX ]
+                ++ INDEX
+            }
+        }
+    } else {
+        if not ( A_IS_SEQ or B_IS_SEQ ) then {   // Skalar gegen Skalar: numerisch wie bisher
+            RES = not ( tofloat A - B )       // float: char - char liefe sonst unter 0
+        }
+    }
+    RES
+}
+
+// TERMINAL -> ` " TERMINAL "`, ein EBNF-Terminal
+_ = EMPTY_STRING + _char 32 // Leerzeichen als String: `_ + x` haengt immer an
+TERMINAL_M = {
+    _ + ' " ' + _ + TERMINAL + _ + ' " ' 
+}
+
+/* --- Verbundzuweisung `a += b`, ebenso -= *= /= %= &= |= ^= --- */
+// je Operator eine Regel, als Quelltext gebaut wie bei define; `+=` ist ein Token, der Lexer trennt nur an Leerraum
+COMPOUND_M = {
+    local TERMINAL = OPERATOR + " = "
+    local SOURCE = " rule ebnf key _TARGET " + ( run TERMINAL_M ) + _ + " _VALUE end " + EOL
+    SOURCE = SOURCE + " prec 10 assoc right run { _store _get _TARGET ( _get _TARGET " + _ + OPERATOR
+    SOURCE = SOURCE + _ + " _VALUE ) } " + EOL
+    _exec SOURCE
+}
+for OPERATOR in [ " + " , " - " , " * " , " / " , " % " , " & " , " | " , " ^ " ] do {
+    run COMPOUND_M
+}
+delete OPERATOR
 
 /* --- until expression --- */
 UNTIL_M = {
     local RANGE = [ ]
     while START < LIMIT do {
-        RANGE = _append RANGE START
-        ++ START
+        RANGE += START ++
     }
     RANGE       // already deliberate: the loop above is not the last unit
 }
@@ -319,13 +389,13 @@ UNTIL_STEP_M = {
     }
     if STEP > 0 then {
         while START < LIMIT do {
-            RANGE = _append RANGE START
-            START = START + STEP
+            RANGE += START
+            START += STEP
         }
     } else {
         while START > LIMIT do {
-            RANGE = _append RANGE START
-            START = START + STEP
+            RANGE += START
+            START += STEP
         }
     }
     RANGE
@@ -333,106 +403,47 @@ UNTIL_STEP_M = {
 rule ebnf START " until " LIMIT " step " STEP end
 prec 80 run UNTIL_STEP_M
 
-/* --- `+` auf Sequenzen --- */
-// installed after the rules above, so every `+` in their bodies, PLUS_M's own included, stays the numeric one
-PLUS_M = {
-    local RESULT = NIL
-    if ( _typeof LEFT ) >= T_SEQ then {         // seq + ...: jede Elementform, Strings eingeschlossen
-        RESULT = LEFT
-        if ( _typeof RIGHT ) >= T_SEQ then {    // seq + seq: Elemente anhaengen
-            local ITEM = NIL        // haelt die Laufvariable aus dem globalen Dict
-            for ITEM in RIGHT do {
-                RESULT = _append RESULT ITEM
-            }
-        } else {                                // seq + val: ein Element anhaengen
-            RESULT = _append RESULT RIGHT
-        }
-    } else {                                    // val + val: numerisch
-        RESULT = LEFT + RIGHT
-    }
-    RESULT
-}
-rule ebnf LEFT " + " RIGHT end
-prec 60 run PLUS_M
-
-/* --- `==` / `!=` auf Sequenzen: elementweise --- */
-// erst die Regeln, dann der Rumpf: so vergleicht EQUAL_M verschachtelte Elemente rekursiv mit dem neuen `==`
-rule ebnf LEFT " == " RIGHT end
-prec 50 run { run EQUAL_M }
-
-rule ebnf LEFT " != " RIGHT end
-prec 50 run { not run EQUAL_M }
-
-EQUAL_M = {
-    local RESULT = false                    // Default; Sequenz gegen Skalar ist ungleich
-    local LEFT_IS_SEQ = typeof LEFT >= T_SEQ
-    local RIGHT_IS_SEQ = typeof RIGHT >= T_SEQ
-    if LEFT_IS_SEQ and RIGHT_IS_SEQ then {
-        if lengthof LEFT == lengthof RIGHT then {
-            RESULT = true
-            local INDEX = 0
-            while RESULT and INDEX < lengthof LEFT do {
-                RESULT = LEFT [ INDEX ] == RIGHT [ INDEX ]
-                ++ INDEX
-            }
-        }
-    } else {
-        if not ( LEFT_IS_SEQ or RIGHT_IS_SEQ ) then {   // Skalar gegen Skalar: numerisch wie bisher
-            RESULT = not ( tofloat LEFT - RIGHT )       // float: char - char liefe sonst unter 0
-        }
-    }
-    RESULT
-}
-
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
 // GROSS = Parameter, sonst Terminal. Erst die Regel, dann der Rumpf: so parst ein Selbstaufruf (ADR 0103)
-_ = _char 32
-QUOTE_CHAR = ' " '
-
 // SOURCE (Pattern-Text) -> Liste seiner Woerter
 WORDS_M = {
     local WORDS = [ ]
-    local WORD = EMPTY_STRING
+    local WORD = " "
     local CHAR = NIL
     for CHAR in SOURCE do {
         if _int CHAR <= 32 then {
             if lengthof WORD > 0 then {
-                WORDS = WORDS + [ WORD ]
-                WORD = EMPTY_STRING
+                WORDS += [ WORD ]
+                WORD = " "
             }
         } else {
-            WORD = WORD + CHAR
+            WORD += CHAR
         }
     }
     if lengthof WORD > 0 then {
-        WORDS = WORDS + [ WORD ]
+        WORDS += [ WORD ]
     }
     WORDS
-}
-
-// TERMINAL -> ` " TERMINAL "`, ein EBNF-Terminal
-TERMINAL_M = {
-    EMPTY_STRING + _ + QUOTE_CHAR + _ + TERMINAL + _ + QUOTE_CHAR
 }
 
 // SOURCE -> BODY_KEY (Rumpf-Key) und RULE_SOURCE (Quelltext der Regelzeile mit Trampolin)
 CALL_RULE_M = {
     local WORDS = run WORDS_M
-    local ELEMENTS = EMPTY_STRING
+    local ELEMENTS = " "
     local TERMINALS = 0
     local WORD = NIL
     local TERMINAL = " run "
     BODY_KEY = " FN "
     for WORD in WORDS do {
-        local FIRST = _int ( WORD [ 0 ] )
+        local FIRST = toint ( WORD [ 0 ] )
         if FIRST >= 65 and FIRST <= 90 then {
-            ELEMENTS = ELEMENTS + _ + WORD
+            ELEMENTS += _ + WORD
         } else {
             TERMINAL = WORD
-            ELEMENTS = ELEMENTS + ( run TERMINAL_M )
+            ELEMENTS += run TERMINAL_M
             ++ TERMINALS
         }
-        BODY_KEY = BODY_KEY + " _ " + WORD
+        BODY_KEY += " _ " + WORD
     }
     if TERMINALS == 0 then {
         _exec define_pattern_needs_a_terminal
@@ -464,20 +475,6 @@ DECLARE_M = {
 }
 rule ebnf quote " declare " PATTERN eol end
 prec 100 run DECLARE_M
-
-/* --- Verbundzuweisung `a += b`, ebenso -= *= /= %= &= |= ^= --- */
-// je Operator eine Regel, als Quelltext gebaut wie bei define; `+=` ist ein Token, der Lexer trennt nur an Leerraum
-COMPOUND_M = {
-    local TERMINAL = OPERATOR + " = "
-    local SOURCE = " rule ebnf key _TARGET " + ( run TERMINAL_M ) + _ + " _VALUE end " + EOL
-    SOURCE = SOURCE + " prec 10 assoc right run { _store _get _TARGET ( _get _TARGET " + _ + OPERATOR
-    SOURCE = SOURCE + _ + " _VALUE ) } " + EOL
-    _exec SOURCE
-}
-for OPERATOR in [ " + " , " - " , " * " , " / " , " % " , " & " , " | " , " ^ " ] do {
-    run COMPOUND_M
-}
-delete OPERATOR
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
 UNLOAD_PROSCRIPT = {

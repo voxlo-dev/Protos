@@ -3,7 +3,7 @@ _exec PRS
 // ^^^ ProScript laden (bringt die EBNF-Notation mit)
 
 rule ebnf LEFT " plus " RIGHT end prec 60 run { _add LEFT RIGHT }
-rule ebnf " loop " defer CONDITION " do " macro BODY end prec 100 run WHILE_M
+rule ebnf " loop " defer COND " do " macro BODY end prec 100 run WHILE_M
 rule ebnf " <[ " [ collect ITEMS { " , " collect ITEMS } ] " ]> " end prec 90 run { ITEMS }
 
 SUM = 3 plus 4

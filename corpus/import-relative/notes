@@ -1,0 +1,3 @@
+`import` must keep the origin of the text it drives (ADR 0099): sub/lib.prs imports
+" sibling.prs ", which only resolves against sub/, not against this case dir. Reading into a
+local or through `readfile` would lose the origin, since `_read` records it on a dict key only.
