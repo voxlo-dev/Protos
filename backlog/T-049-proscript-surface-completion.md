@@ -1,6 +1,6 @@
 # T-049 — ProScript covers every core instruction
 
-- **Summary:** A ProScript program still has to drop to raw `_`-instructions for input, type conversion and some loop shapes; still missing: `+=`-style compound assignment, more flexible `for` forms and `switch`
+- **Summary:** A ProScript program still has to drop to raw `_`-instructions for input, type conversion and some loop shapes; still missing: more flexible `for` forms and `switch`
 - **Category:** feature
 - **Importance:** medium
 - **Effort:** L
@@ -16,12 +16,10 @@ order" goes back to `while` with a hand-kept counter.
 
 ## What
 
-`input`, `readfile`/`writefile … to`, `delete`, `toint`/`tofloat`/`tochar`, `typeof` and
+`input`, `readfile`/`writefile … to`, `delete`, `+=` and its siblings, `toint`/`tofloat`/`tochar`, `typeof` and
 `until … step` are in `examples/proscript.prs` and documented in `docs/proscript.md`. What is left,
 again as ProScript rules with no core changes:
 
-- **Compound assignment** — `+=`, and the same form for the other arithmetic operators where it
-  is cheap (`-=`, `*=`, `/=`, `%=`).
 - **More flexible `for`:**
   - `for … of …` as a second iteration form beside `for … in …`. The spec settles what it
     means compared to `in` (index vs. element).

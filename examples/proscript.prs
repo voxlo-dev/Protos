@@ -464,6 +464,20 @@ DECLARE_M = {
 rule ebnf quote " declare " DPAT eol end
 prec 100 run DECLARE_M
 
+/* --- Verbundzuweisung `a += b`, ebenso -= *= /= %= &= |= ^= --- */
+// je Operator eine Regel, als Quelltext gebaut wie bei define; `+=` ist ein Token, der Lexer trennt nur an Leerraum
+CA_M = {
+    local FN_T = CAOP + " = "
+    local CASRC = " rule ebnf key CAVAR " + ( run FN_TERM_M ) + FN_SP + " CAVAL end " + EOL
+    CASRC = CASRC + " prec 10 assoc right run { _store _get CAVAR ( _get CAVAR " + FN_SP + CAOP
+    CASRC = CASRC + FN_SP + " CAVAL ) } " + EOL
+    _exec CASRC
+}
+for CAOP in [ " + " , " - " , " * " , " / " , " % " , " & " , " | " , " ^ " ] do {
+    run CA_M
+}
+delete CAOP
+
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
 UNLOAD_PROSCRIPT = {
     local UNI = NIL             // haelt die Laufvariable aus dem globalen Dict

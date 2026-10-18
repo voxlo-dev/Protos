@@ -77,7 +77,7 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | 40 | `print`, `writefile … to` |
 | 33 | `_isneg` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
-| 10 | `=` |
+| 10 | `=`, `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` |
 | 5 | `_register` |
 | 0 | `;` |
 
@@ -826,6 +826,32 @@ Die Regeln stehen **vor** `EQ_M`, und ihr Rumpf ist `{ run EQ_M }` statt `run EQ
 Laufzeit aufgelöst, und `EQ_M` parst danach mit dem neuen `==`. Dadurch vergleicht es verschachtelte
 Elemente rekursiv. Alles, was über dieser Stelle steht, behält das numerische `==`; was darunter steht und
 jede Benutzerzeile bekommen das neue — es kostet pro Vergleich eine Makro-Aktivierung.
+
+## Verbundzuweisung `a += b`
+
+```
+CA_M = { … baut aus CAOP den Quelltext einer Regel und _exec't ihn … }
+for CAOP in [ " + " , " - " , " * " , " / " , " % " , " & " , " | " , " ^ " ] do {
+    run CA_M
+}
+```
+
+Je Operator entsteht beim Laden eine Regel der Form
+
+```
+rule ebnf key CAVAR " += " CAVAL end
+prec 10 assoc right run { _store _get CAVAR ( _get CAVAR + CAVAL ) }
+```
+
+als Quelltext gebaut und ge-`_exec`t, wie bei `define` (gleiche Helfer `FN_TERM_M`, `FN_SP`). `+=` ist ein
+einziges Token, weil der Lexer nur an Leerraum trennt — `a += b` braucht also keinen Trick mit einem
+Operator-Slot. Gebaut wird zur Ladezeit, nicht pro Aufruf: jede Regel ist danach so schnell wie eine
+handgeschriebene.
+
+prec 10 und rechtsassoziativ wie `=`: die rechte Seite ist ein ganzer Ausdruck (`a *= 2 + 1` multipliziert
+mit 3), das Ergebnis ist der gespeicherte Wert, `b = a += 10` kettet. Die Regeln parsen ihren Rumpf erst
+beim `_exec`, also mit dem Sequenz-`+` von oben — `s += " x "` hängt an einen String an, `l += 5` an eine
+Liste. Wie `++` braucht das Ziel einen Key; `a [ i ] += v` geht nicht (T-014).
 
 ## Entladen: `UNLOAD_PROSCRIPT`
 
