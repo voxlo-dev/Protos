@@ -18,7 +18,7 @@ for c in s do _macro
 _end
 print sum
 
-// --- ein Literal geht direkt in den Slot (ITSEQ ist `nil`, ein Deref)
+// --- ein Literal geht direkt in den Slot (_SEQUENCE ist `nil`, ein Deref)
 n = 0
 for c in " abc " do _macro
     n = n + 1

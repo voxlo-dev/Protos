@@ -5,7 +5,7 @@ _del PRS
 // Zaehlschleife aus `_whilenot0` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
 // fuer `if`). Der Kern bleibt bei 21 Instruktionen.
 
-// `[ … ]` IST ein Ausdruck mit einem Wert (LIST_M reduziert zu LIST, wie IDENT_M zu ACC),
+// `[ … ]` IST ein Ausdruck mit einem Wert (es reduziert zu seinem ITEMS-Slot),
 // also direkt bindbar — kein `[ … ]` gefolgt von `_store … LIST` mehr noetig.
 L = [ 10 , 20 , 30 , 40 ]
 print L
@@ -18,7 +18,7 @@ _end
 print sum
 
 // die Schleifenvariable ist ein gewoehnlicher Key und haelt nach der Schleife
-// das letzte Element (ITVAR ist key-typisiert, schreibt also in `x` selbst)
+// das letzte Element (_NAME ist key-typisiert, schreibt also in `x` selbst)
 print x
 
 // --- die Sequenz bleibt unangetastet (Wertsemantik, ADR 0037)

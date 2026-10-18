@@ -1,5 +1,6 @@
 AND_M : macro#68 cap=v1341
-CA_M : macro#86 cap=v1747
+CALL_RULE_M : macro#83 cap=v1689
+COMPOUND_M : macro#86 cap=v1747
 DECLARE_M : macro#85 cap=v1718
 DEFINE_M : macro#84 cap=v1689
 EBNF : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
@@ -107,7 +108,7 @@ _rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M
 _unrule cmt
 
 EBNF_M : macro#19 cap=v4
-EB_A : string = <<ebnf key CAVAR " ^= " CAVAL ebnf>>
+EB_A : string = <<ebnf key _TARGET " ^= " _VALUE ebnf>>
 EB_B : string = ebnf>>
 EB_BDY_M : macro#16 cap=v4
 EB_BDY_P : pattern = [ _word body _bindraw nil@EB_K ]
@@ -148,7 +149,7 @@ EB_R8 : rule@v1958 nud "char"
 EB_R9 : rule@v1959 nud "defer"
 EB_REP_M : macro#11 cap=v4
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
-EB_RES : pattern = [ _bindkey key@CAVAR _word ^= _bind nil@CAVAL ]
+EB_RES : pattern = [ _bindkey key@_TARGET _word ^= _bind nil@_VALUE ]
 EB_SEQ_M : macro#8 cap=v4
 EB_SEQ_P : pattern = [ _word <<ebnf _rep[ _collect _bindraw nil@EB_SEQ ] _word ebnf>> ]
 EB_SQ_P : pattern = [ _quote[ _word ' _bind string@EB_T _word ' ] ]
@@ -158,23 +159,20 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-EQ_M : macro#80 cap=v1689
-FN_QT : char = "
-FN_RULE_M : macro#83 cap=v1689
-FN_SP : char =  
-FN_TERM_M : macro#82 cap=v1689
-FN_WORDS_M : macro#81 cap=v1689
+EQUAL_M : macro#80 cap=v1689
 FOR_M : macro#74 cap=v1515
 IF_ELSE_M : macro#58 cap=v1079
 IF_M : macro#57 cap=v1050
 ISNEG_M : macro#59 cap=v1108
-ISNEG_R : rule@v1137 nud "_isneg"
-NEGONE : value = -1
+ISNEG_RULE : rule@v1137 nud "_isneg"
+MINUS_ONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
 OR_M : macro#69 cap=v1341
 PLUS_M : macro#77 cap=v1602
 PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "unit" rule@v151 led ";" rule@v180 nud "run" rule@v209 nud "print" rule@v238 nud "input" rule@v267 nud "readfile" rule@v296 nud "writefile" rule@v325 led "=" rule@v354 nud "local" rule@v383 nud "delete" rule@v412 nud """ rule@v441 nud "'" rule@v470 nud "import" rule@v499 nud "typeof" rule@v528 nud "toint" rule@v557 nud "tofloat" rule@v586 nud "tochar" rule@v615 led "+" rule@v644 led "-" rule@v673 led "*" rule@v702 led "/" rule@v731 led "%" rule@v760 led "|" rule@v789 led "^" rule@v818 led "&" rule@v847 nud "-" rule@v876 nud "~" rule@v905 nud "(" rule@v934 nud "++" rule@v963 nud "--" rule@v992 led "++" rule@v1021 led "--" rule@v1050 nud "while" rule@v1079 nud "if" rule@v1108 nud "if" rule@v1166 nud "not" rule@v1195 led "==" rule@v1224 led "!=" rule@v1253 led "<" rule@v1282 led ">=" rule@v1311 led "<=" rule@v1340 led ">" rule@v1370 led "and" rule@v1399 led "or" rule@v1428 nud "[" rule@v1457 nud "lengthof" rule@v1486 led "[" rule@v1515 led "[" rule@v1544 nud "for" rule@v1573 led "until" rule@v1602 led "until" rule@v1631 led "+" rule@v1660 led "==" rule@v1689 led "!=" rule@v1718 nud "define" rule@v1747 nud "declare" rule@v1776 led "+=" rule@v1805 led "-=" rule@v1834 led "*=" rule@v1863 led "/=" rule@v1892 led "%=" rule@v1921 led "&=" rule@v1950 led "|=" rule@v1979 led "^=" ]
+QUOTE_CHAR : char = "
+TERMINAL_M : macro#82 cap=v1689
 T_BINDING : value = 4
 T_CHAR : value = 7
 T_FLOAT : value = 6
@@ -190,6 +188,8 @@ UNLOAD_PROSCRIPT : macro#111 cap=v1979
 UNTIL_M : macro#75 cap=v1544
 UNTIL_STEP_M : macro#76 cap=v1573
 WHILE_M : macro#56 cap=v1021
+WORDS_M : macro#81 cap=v1689
+_ : char =  
 cmt : rule@v4 nud ";"
 false : value = 0
 true : value = 1
