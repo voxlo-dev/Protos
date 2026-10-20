@@ -1,0 +1,10 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// A rule installed on a block's previous line is usable on its next line.
+run {
+    _rule 90 _pattern " foo " _end { print 5 }
+    foo
+    foo
+}
+foo

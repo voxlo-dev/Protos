@@ -146,13 +146,15 @@ and binding_str = function
   | BNil _ -> "(opt-absent)"
   | BCollect (_, ns) -> Printf.sprintf "(collect %s)" (String.concat " " (List.map node_str ns))
 
-(* One out.parse line: "(unit <idx> gv=<gv> <node>)" (§8). *)
-let parse_line ~idx ~gv node =
-  Printf.sprintf "(unit %d gv=%d %s)" idx gv (node_str node)
+(* One out.parse line: "(unit <idx> gv=<gv> <node>)" at the top level (body id 0), and
+   "(body#<id> unit <idx> gv=<gv> <node>)" for a macro body's unit (§8). *)
+let parse_line ~body ~idx ~gv node =
+  ignore (body, idx, gv, node); failwith "not implemented"
 
-(* out.parse: every logged top-level parse event, in run order (Eval.parse_log is newest-first). *)
+(* out.parse: every logged parse event, in run order (Eval.parse_log is newest-first). *)
 let dump_parse () =
   !Eval.parse_log
   |> List.rev
-  |> List.map (fun (idx, gv, node) -> parse_line ~idx ~gv node)
-  |> String.concat "\n"
+  |> List.map (fun (body, idx, gv, node) -> parse_line ~body ~idx ~gv node)
+  |> String.concat "
+"

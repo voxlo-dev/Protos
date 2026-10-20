@@ -1,0 +1,1 @@
+T-004 (ADR 0108, 0110): a ProScript block is read by token balance and parsed unit by unit when run, so `foo` on the line after the `_rule` that defines it parses under the rule. The nested `{ print 5 }` raises the balance depth. The change is global: the top-level `foo` after the block works too (3 prints).

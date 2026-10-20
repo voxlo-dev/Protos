@@ -60,7 +60,7 @@ let make_macro ~(cap : grammar) (toks : tok list) : value =
       let arr = Array.of_list toks in
       let body = Array.sub arr 1 (Array.length arr - 2) (* drop the `_macro` head, the `_end` tail *) in
       Macro { id = fresh_body_id (); toks = Array.to_list body; cap;
-               cache = ref None; site = None; scoped = false }
+               cache = Hashtbl.create 8; site = None; scoped = false }
   | _ -> raise (BuildError "inline meta value must begin with _macro")
 
 (* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable

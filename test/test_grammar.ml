@@ -72,8 +72,57 @@ let t_follow_of_undecidable () =
   Alcotest.(check bool) "an _opt tail is undecidable" true
     (raises (fun () -> Grammar.follow_of ~outer:None [ POpt [ PTerm "x" ] ]))
 
+(* --- grammar: add_at / remove_at (ADR 0112) ----------------------------------- *)
+
+(* [add_at] inserts a rule as stamped: it keeps its [rv], and the grammar takes the given [v]. *)
+
+let t_add_at_keeps_rv_sets_v () =
+  let r = { (mk_rule ~role:Led ~head:"+" ()) with rv = 42 } in
+  let g = Grammar.add_at Grammar.empty r ~v:7 in
+  Alcotest.(check int) "the grammar takes the given v" 7 g.v;
+  match Grammar.find_led g "+" with
+  | [ found ] -> Alcotest.(check int) "the rule keeps its rv" 42 found.rv
+  | _ -> Alcotest.fail "expected exactly the added rule"
+
+let t_remove_at_sets_v () =
+  let r = { (mk_rule ~role:Led ~head:"+" ()) with rv = 42 } in
+  let g = Grammar.add_at Grammar.empty r ~v:7 in
+  match Grammar.remove_at g r ~v:9 with
+  | Some g' ->
+      Alcotest.(check int) "the grammar takes the given v" 9 g'.v;
+      Alcotest.(check int) "the rule is gone" 0 (List.length (Grammar.find_led g' "+"))
+  | None -> Alcotest.fail "the rule is held, so remove_at must succeed"
+
+let t_remove_at_matches_rv () =
+  let r = { (mk_rule ~role:Led ~head:"+" ()) with rv = 42 } in
+  let other = { r with rv = 43 } in
+  let g = Grammar.add_at Grammar.empty r ~v:7 in
+  Alcotest.(check bool) "a rule with another rv is not held" true
+    (Grammar.remove_at g other ~v:9 = None)
+
+(* [install] and [remove] stay the stamping, +1 forms of the two. *)
+
+let t_install_remove_unchanged () =
+  let g1 = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
+  let g2 = Grammar.install g1 (mk_rule ~role:Led ~head:"+" ~prec:99 ()) in
+  match Grammar.find_led g2 "+" with
+  | [ young ] -> (
+      Alcotest.(check int) "install stamps v+1" 2 young.rv;
+      match Grammar.remove g2 young with
+      | Some g3 ->
+          Alcotest.(check int) "remove yields v+1" 3 g3.v;
+          (match Grammar.find_led g3 "+" with
+           | [ back ] -> Alcotest.(check int) "the older, shadowed rule is back" 1 back.rv
+           | _ -> Alcotest.fail "expected the older rule alone")
+      | None -> Alcotest.fail "the rule is installed")
+  | _ -> Alcotest.fail "expected the younger rule alone (it shadows the older)"
+
 let suite =
-  [ Alcotest.test_case "install bumps version" `Quick t_install_bumps_version
+  [ Alcotest.test_case "add_at keeps rv, sets v" `Quick t_add_at_keeps_rv_sets_v
+  ; Alcotest.test_case "remove_at sets v" `Quick t_remove_at_sets_v
+  ; Alcotest.test_case "remove_at matches by rv" `Quick t_remove_at_matches_rv
+  ; Alcotest.test_case "install/remove unchanged" `Quick t_install_remove_unchanged
+  ; Alcotest.test_case "install bumps version" `Quick t_install_bumps_version
   ; Alcotest.test_case "redefine prepends" `Quick t_redefine_prepends
   ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
   ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate

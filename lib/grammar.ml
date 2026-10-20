@@ -216,9 +216,18 @@ let active (rules : rule list) : rule list =
 (* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
 let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
 
-(* Install a rule, yielding version v+1. The per-head list keeps every rule ever installed,
-   youngest first, so removing a younger rule can bring older ones back; the active group of the
-   head is recomputed here, not on lookup. *)
+(* Insert an already-stamped rule (it keeps its [rv]) and set the grammar's version to [v]. The
+   per-head list keeps every rule ever installed, youngest first, so removing a younger rule can
+   bring older ones back; the active group of the head is recomputed here, not on lookup. *)
+let add_at (_g : grammar) (_r : rule) ~(v : gv) : grammar =
+  ignore v; failwith "not implemented"
+
+(* Remove the rule stamped [r.rv] from the history of its head and role, setting the version to
+   [v], and recompute that head's active group; [None] when no such rule is held. *)
+let remove_at (_g : grammar) (_r : rule) ~(v : gv) : grammar option =
+  ignore v; failwith "not implemented"
+
+(* Install a rule, yielding version v+1. *)
 let install (g : grammar) (r : rule) : grammar =
   let r = stamp g r in
   let add all act =
@@ -230,8 +239,8 @@ let install (g : grammar) (r : rule) : grammar =
   | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v = g.v + 1; nud; nud_act }
   | Led -> let led, led_act = add g.led g.led_act in { g with v = g.v + 1; led; led_act }
 
-(* Remove the rule stamped [r.rv] from the history of its head and role, as version v+1, and
-   recompute that head's active group; [None] when no such rule is installed. *)
+(* Remove the rule stamped [r.rv] from the history of its head and role, as version v+1;
+   [None] when no such rule is installed. *)
 let remove (g : grammar) (r : rule) : grammar option =
   let drop all act =
     match StrMap.find_opt r.head all with

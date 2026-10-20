@@ -34,6 +34,13 @@ let find_ns (k : string) : ns option = List.find_opt (fun n -> Hashtbl.mem n.tbl
 let innermost_scope () : ns option =
   List.find_opt (fun n -> match n.kind with Scope -> true | Act -> false) (env ())
 
+(* --- grammar propagation (ADR 0112) ----------------------------------------- *)
+
+(* Apply a grammar change to every [Own] frame on the stack, at global version [v], and update its
+   delta; a [Live] frame is skipped. *)
+let propagate (_c : gchange) ~(v : gv) : unit =
+  ignore v; failwith "not implemented"
+
 (* --- error context (§10) --------------------------------------------------- *)
 
 (* The body_id chain, innermost first. A frame is not reachable from the language, so this is the

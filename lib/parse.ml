@@ -431,7 +431,11 @@ and step ?anchor st r el rest ~rep ~outer =
      guarantees there is one). *)
   | PSlot ({ mode = Body; _ } as slot) ->
       let stop = match rest with PTerm t :: _ -> Some t | _ -> None in
-      let node = read_body st ~stop in
+      (* [rest] is a suffix of [r.pattern] (a body slot never sits inside `_opt`/`_rep`), so the
+         element before the slot sits at the index just ahead of it *)
+      let at = List.length r.pattern - List.length rest - 1 in
+      let opener = match List.nth_opt r.pattern (at - 1) with Some (PTerm t) when at > 0 -> Some t | _ -> None in
+      let node = read_body st ~opener ~stop in
       guard slot node;
       [ BVal (slot, node) ]
   | PSlot slot ->
@@ -542,11 +546,13 @@ and trim_one s =
   let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
   String.sub s i (j - i)
 
-(* Read a `_bindbody` slot: units until [stop], wrapped as an inline `_macro … _end` like a
+(* Read a `_bindbody` slot: units until [stop] ([opener]: the terminal before the slot, for the
+   token-balance scan of ADR 0110, not used yet), wrapped as an inline `_macro … _end` like a
    deferred slot (ADR 0085). Each unit is a [body_unit], so a newline inside closes it exactly as
    at top level. The scan parses without evaluating, so a body cannot grow the grammar it is read
    under (ADR 0080). *)
-and read_body st ~stop =
+and read_body st ~opener ~stop =
+  ignore opener;
   let start = st.pos in
   (* The stop goes on [pending] so a nested trailing `_opt` inherits it (spec_follow-gate.md P1b)
      — a body is a slot like any other in that respect. [body_floor] below is what stops it from
