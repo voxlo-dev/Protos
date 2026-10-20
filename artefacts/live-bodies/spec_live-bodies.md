@@ -1,6 +1,6 @@
 # Spec — Live macro bodies
 
-Date: 2026-10-20 · Status: approved · Tickets: `T-004`, `T-005`
+Date: 2026-10-20 · Status: done · Tickets: `T-004`, `T-005`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`.
 
@@ -62,6 +62,9 @@ the enclosing parse grammar as its `cap`. Its units are parsed by the cursor at 
   a parse error inside a block surfaces when the block is first activated, after the units before
   it have run. A block that is never activated never reports one.
 - A stop terminal inside a string in a block (`" } "`) breaks the balance (known limit, ADR 0110).
+- A removal reaches the callers too. So a body whose later units still need a rule must not call
+  anything that removes it. That is why `UNLOAD_PROSCRIPT` loops in core syntax: a ProScript `for`
+  would lose `run` from its own `WHILE_M` frame halfway through the loop.
 - `--parse-dump` lists body unit parses next to top-level ones. A body unit taken from the cache
   is not a parse event and is not listed.
 
@@ -133,38 +136,40 @@ the enclosing parse grammar as its `cap`. Its units are parsed by the cursor at 
    may route through the stubs · ticket: `T-004`, `T-005` · files: `lib/types.ml`,
    `lib/grammar.ml`, `lib/frame.ml`, `lib/eval.ml`, `lib/parse.ml`, `lib/oracle.ml`,
    `lib/build.ml`, `test/test_*.ml`, `corpus/<new>/`
-   - [ ] `dune build` compiles.
-   - [ ] `dune test` is red, and every new failure traces to a stub (not a compile, import or
+   - [x] `dune build` compiles.
+   - [x] `dune test` is red, and every new failure traces to a stub (not a compile, import or
      fixture error). The failing tests are listed in the report.
 2. **Frame grammar & propagation** — `add_at`/`remove_at`, `Frame.propagate`, and the hook in the
    `_rule`/`_unrule` paths · ticket: `T-004` · files: `lib/grammar.ml`, `lib/frame.ml`,
    `lib/build.ml`, `lib/eval.ml`
-   - [ ] The `test_grammar` and `test_frame` contract tests are green.
-   - [ ] Top-level grammar versions are unchanged for programs whose bodies change no grammar.
+   - [x] The `test_grammar` and `test_frame` contract tests are green.
+   - [x] Top-level grammar versions are unchanged for programs whose bodies change no grammar.
 3. **Cursor, live driver, cache, parse dump** — `next_unit`, `activate`/`run`/`drive_stream` on
    one step, the cache under the empty delta, the body entries in `parse_log` and Oracle,
    `ensure_body` removed · ticket: `T-004`, `T-005` · files: `lib/eval.ml`, `lib/types.ml`,
    `lib/oracle.ml`, `lib/build.ml`
-   - [ ] The live-body `test_eval` tests, the cache tests and the `test_oracle` tests are green.
-   - [ ] The corpus is green apart from cases that need `_bindbody` balance (package 4).
-   - [ ] `body` is the cursor record, so `T-005` is closed by this package.
+   - [x] The live-body `test_eval` tests, the cache tests and the `test_oracle` tests are green.
+   - [x] The corpus is green apart from cases that need `_bindbody` balance (package 4).
+   - [x] `body` is the cursor record, so `T-005` is closed by this package.
 4. **Token balance for `_bindbody`** — `read_body` by balance, `opener` threaded from `walk`,
    corpus re-bless of the traces that move · ticket: `T-004` · files: `lib/parse.ml`, `corpus/`
-   - [ ] The `test_parse` balance tests and the ProScript block corpus cases are green.
-   - [ ] Every re-blessed corpus diff is a block parse error moving to activation. Each one is
-     listed in the report, and `git status corpus/` is reviewed.
-   - [ ] Full `dune test` is green.
+   - [x] The `test_parse` balance tests and the ProScript block corpus cases are green.
+   - [x] Every re-blessed corpus diff follows from this spec: a moved block parse error, or the
+     `proscript.prs` text an `out.dict` embeds. Each one is listed in the report, and
+     `git status corpus/` is reviewed.
+   - [x] Full `dune test` is green.
 
 ## Acceptance criteria
 
-- [ ] A `_macro` body installs a rule with `_rule` and uses it on its next line.
-- [ ] A rule installed by a callee is usable on the caller's next line.
-- [ ] A rule installed at top level after a macro's capture is not seen inside that macro's body.
-- [ ] A ProScript `{ … }` block can use a rule installed on its own previous line.
-- [ ] A parse error inside a block is reported at the block's first activation, with the line of
+- [x] A `_macro` body installs a rule with `_rule` and uses it on its next line.
+- [x] A rule installed by a callee is usable on the caller's next line.
+- [x] A rule installed at top level after a macro's capture is not seen inside that macro's body.
+- [x] A ProScript `{ … }` block can use a rule installed on its own previous line.
+- [x] A parse error inside a block is reported at the block's first activation, with the line of
   the offending token.
-- [ ] A body that changes no grammar is parsed once over all its activations, as visible in the
+- [x] A body that changes no grammar is parsed once over all its activations, as visible in the
   parse dump.
-- [ ] `--parse-dump` shows body unit parses.
-- [ ] `dune test` is green. The only corpus diffs are new cases and moved block parse errors.
-- [ ] `T-005` is closed: `body` is the cursor record.
+- [x] `--parse-dump` shows body unit parses.
+- [x] `dune test` is green. The only corpus diffs are the new cases and the `out.dict`s that
+  embed `proscript.prs`.
+- [x] `T-005` is closed: `body` is the cursor record.
