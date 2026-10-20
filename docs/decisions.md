@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0112`**
+**Next decision: `0113`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0112** Frame grammars by propagation of each global change to every frame on the stack; the body cache holds only units parsed under an empty delta (T-004) · `accepted` 2026-10-20 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0111** A core primitive recaptures a macro onto the current grammar; `define` installs the rule, then recaptures the body (T-051, refines 0103) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0110** A `_bindbody` slot finds its end by a token balance of its delimiters, never by a parse (T-004, revisits 0085) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0109** Grammar changes stay global; a local function is removed explicitly with `_unrule`, with no grammar scope (T-052) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)

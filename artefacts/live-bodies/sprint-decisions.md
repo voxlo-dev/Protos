@@ -74,3 +74,27 @@ same way `_scope M` yields a scoped copy. `define` installs the rule, then recap
 snapshot is still taken at definition time, and the definition is the moment `define` runs, as
 konzept §5.1 already says for executed definitions. The alternative was to re-snapshot on every
 `_store`. It was rejected because it would silently change the semantics of every stored macro.
+
+## 0112 — Frame grammars by propagation; the body cache holds only change-free units (T-004)
+
+- **Ticket:** `T-004`, settled in `spec_live-bodies.md`
+
+**Forces.** ADR 0108 says what a body unit sees, not how to compute it. Under ADR 0109 the
+grammar change itself stays global, so a body's grammar is `cap` plus the changes made while it
+runs. The ticket also wants the cache kept, and asks that it not re-parse needlessly when the
+changes are the same. A local helper gets a new rule, and so a new `rv`, on every activation.
+A cache keyed by the changes would therefore never hit for exactly the case that motivates the
+sprint, and it would grow with every activation.
+
+**Decided.** Every macro frame owns a grammar, starting at `cap`. A `_rule`/`_unrule` updates
+`Grammar.current`, and the same change is then applied to every frame on the stack that owns a
+grammar. The rule keeps its `rv`, and the frame grammar takes the global version as its `v`.
+Frame 0 keeps reading `Grammar.current`. A frame tracks its net delta against `cap`. Only units
+parsed under an empty delta go into the macro's cache. Units after a change are parsed fresh
+every time.
+
+**Consequences.** A body that changes no grammar caches exactly as today, and its version numbers
+do not move. A body that defines a helper re-parses the units after the definition on every
+activation. That costs no more than today's driven-text `define`. Once `_unrule` cancels the
+change, the delta is empty again and the cache serves the following units. `body` becomes the
+cursor record, which closes `T-005`.
