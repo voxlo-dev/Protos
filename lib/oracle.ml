@@ -149,7 +149,8 @@ and binding_str = function
 (* One out.parse line: "(unit <idx> gv=<gv> <node>)" at the top level (body id 0), and
    "(body#<id> unit <idx> gv=<gv> <node>)" for a macro body's unit (§8). *)
 let parse_line ~body ~idx ~gv node =
-  ignore (body, idx, gv, node); failwith "not implemented"
+  if body = 0 then Printf.sprintf "(unit %d gv=%d %s)" idx gv (node_str node)
+  else Printf.sprintf "(body#%d unit %d gv=%d %s)" body idx gv (node_str node)
 
 (* out.parse: every logged parse event, in run order (Eval.parse_log is newest-first). *)
 let dump_parse () =
