@@ -895,10 +895,9 @@ let t_inline_build_once () =
     (idof (Eval.eval_node other) <> id1)
 
 (* ADR 0031: an inline macro freezes the grammar it was PARSED under, not the one current when it
-   happens to be built. The two differ only inside a macro body, where the whole body is parsed at
-   first activation but a given site is built when execution reaches it — so a rule installed by an
-   earlier body unit sits between the two moments. Under the old build-time freeze the inline macro
-   captured that *later* grammar, pinning its meaning to whichever activation reached the site first. *)
+   happens to be built. Inside a macro body a unit is parsed under the frame grammar at that unit
+   (live bodies, ADR 0108): the rule installed by the earlier body unit is in it, so the inline
+   macro's cap is one version newer than the outer macro's. *)
 
 let t_inline_cap_is_parse_time () =
   Eval.reset ();
@@ -921,8 +920,8 @@ let t_inline_cap_is_parse_time () =
   let capv k = match memv k with Macro m -> m.cap.v | v -> Alcotest.failf "%s: not a macro (%s)" k (val_str v) in
   Alcotest.(check bool) "the body's own unit moved the grammar after OUTER was defined" true
     ((!Grammar.current).v > capv "OUTER");
-  Alcotest.(check int) "inline macro captured the enclosing body's parse grammar"
-    (capv "OUTER") (capv "GOT_SLOT")
+  Alcotest.(check int) "inline macro captured the frame grammar at its own unit"
+    (capv "OUTER" + 1) (capv "GOT_SLOT")
 
 (* ADR 0032: a RunError names the frame chain it was raised in. Two nested activations ⇒ both
    body_ids appear, innermost first, with the top level last. The ids themselves are allocation

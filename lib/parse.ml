@@ -546,32 +546,36 @@ and trim_one s =
   let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
   String.sub s i (j - i)
 
-(* Read a `_bindbody` slot: units until [stop] ([opener]: the terminal before the slot, for the
-   token-balance scan of ADR 0110, not used yet), wrapped as an inline `_macro … _end` like a
-   deferred slot (ADR 0085). Each unit is a [body_unit], so a newline inside closes it exactly as
-   at top level. The scan parses without evaluating, so a body cannot grow the grammar it is read
-   under (ADR 0080). *)
+(* Read a `_bindbody` slot, wrapped as an inline `_macro … _end` like a deferred slot (ADR 0085).
+   Its extent is a token balance, with no parse (ADR 0110): [opener] (the terminal before the slot)
+   raises the depth, [stop] lowers it, and [stop] at depth 0 ends the slot, left for the pattern's
+   own terminal. A stop of "
+" is a [TNL]. The content is parsed unit by unit when the body is
+   activated, under the grammar of that moment. *)
 and read_body st ~opener ~stop =
-  ignore opener;
   let start = st.pos in
-  (* The stop goes on [pending] so a nested trailing `_opt` inherits it (spec_follow-gate.md P1b)
-     — a body is a slot like any other in that respect. [body_floor] below is what stops it from
-     also counting as "something is open" for the newline. *)
-  (match stop with Some t -> st.pending <- t :: st.pending | None -> ());
-  let pop () = match stop with Some _ -> st.pending <- List.tl st.pending | None -> () in
-  let fin = ref false in
-  (try
-     while not !fin do
-       skip_nl st;
-       match peek st with
-       | None -> fin := true
-       | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) ->
-           fin := true
-       | Some (TWord _ | TNum _) -> ignore (body_unit st ~stop)
-       | Some TNL -> fin := true (* unreachable: [skip_nl] above *)
-     done
-   with e -> pop (); raise e);
-  pop ();
+  let is_stop k =
+    match stop, k with
+    | Some t, TNL -> String.equal t nl_head
+    | Some t, TWord w -> String.equal t w
+    | Some _, TNum _ | None, (TWord _ | TNum _ | TNL) -> false
+  in
+  let is_opener k =
+    match opener, k with
+    | Some t, TWord w -> String.equal t w
+    | Some _, (TNum _ | TNL) | None, (TWord _ | TNum _ | TNL) -> false
+  in
+  let depth = ref 0 and fin = ref false in
+  while not !fin do
+    match peek st with
+    | None ->
+        (match stop with
+         | Some t when not (String.equal t nl_head) ->
+             raise (ParseError (Printf.sprintf "expected terminal %S" t))
+         | Some _ | None -> fin := true)
+    | Some k when is_stop k -> if !depth = 0 then fin := true else (decr depth; advance st)
+    | Some k -> if is_opener k then incr depth; advance st
+  done;
   (* the newlines around the body are layout, so they must not decide whether it passes through *)
   let is_nl i = match st.toks.(i).k with TNL -> true | TWord _ | TNum _ -> false in
   let first = ref start and last = ref st.pos in

@@ -478,9 +478,13 @@ rule ebnf quote " declare " PATTERN eol end
 prec 100 run DECLARE_M
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
+// In Kernsyntax: die Schleife entfernt die Syntax, auf der sie laufen wuerde
 UNLOAD_PROSCRIPT = {
-    local RULE = NIL            // haelt die Laufvariable aus dem globalen Dict
-    for RULE in PROSCRIPT_RULES do {
-        _unrule RULE
-    }
+    _local IDX 0
+    _local CNT _len PROSCRIPT_RULES
+    _whilenot0 CNT _macro
+        _unrule _nth PROSCRIPT_RULES IDX
+        _store IDX _add IDX 1
+        _store CNT _sub CNT 1
+    _end
 }
