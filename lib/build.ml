@@ -157,4 +157,6 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = macro_val } in
   let g = !Grammar.current in
   Grammar.current := Grammar.install g r;
-  Grammar.stamp g r
+  let stamped = Grammar.stamp g r in
+  Frame.propagate (GAdd stamped) ~v:!Grammar.current.v;
+  stamped

@@ -645,7 +645,10 @@ and eval_core op args =
           match value_of n with
           | RuleV r -> (
               match Grammar.remove !Grammar.current r with
-              | Some g -> Grammar.current := g; Nil
+              | Some g ->
+                  Grammar.current := g;
+                  Frame.propagate (GRemove r) ~v:g.v;
+                  Nil
               | None ->
                   raise (RunError (Printf.sprintf "_unrule: rule@v%d is not in the current grammar" r.rv)))
           | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
