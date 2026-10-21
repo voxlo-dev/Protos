@@ -1,0 +1,1 @@
+ADR 0109/0113: each level of `depth` defines its own `tag` and removes only that rule; after the inner level returns, the outer level's call still parses (10 + 11 + 12). trace 33.

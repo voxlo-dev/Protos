@@ -1,0 +1,1 @@
+T-052: after `_unrule H`, `run double X` no longer parses as the helper call; `run double` is the plain `run`, and `X` is a trailing token. ParseError at activation.

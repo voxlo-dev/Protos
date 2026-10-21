@@ -1,0 +1,1 @@
+ADR 0114: `define` does not `_register`, so a helper removed with `_unrule` leaves no stale entry and UNLOAD_PROSCRIPT is no RunError; `twice` stays installed and runs on its cap. trace 2 42.
