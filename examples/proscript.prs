@@ -405,7 +405,7 @@ rule ebnf START " until " LIMIT " step " STEP end
 prec 80 run UNTIL_STEP_M
 
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
-// GROSS = Parameter, sonst Terminal. Erst die Regel, dann der Rumpf: so parst ein Selbstaufruf (ADR 0103)
+// GROSS = Parameter, sonst Terminal. Der Rumpf sieht seine eigene Regel (ADR 0113), define liefert sie
 // SOURCE (Pattern-Text) -> Liste seiner Woerter
 WORDS_M = {
     local WORDS = [ ]
@@ -427,55 +427,34 @@ WORDS_M = {
     WORDS
 }
 
-// SOURCE -> BODY_KEY (Rumpf-Key) und RULE_SOURCE (Quelltext der Regelzeile mit Trampolin)
-CALL_RULE_M = {
+// SOURCE -> Elementliste der Aufrufregel, angefuehrt von `run`
+CALL_PATTERN_M = {
     local WORDS = run WORDS_M
-    local ELEMENTS = " "
+    local ELEMENTS = [ " run " ]
     local TERMINALS = 0
     local WORD = NIL
-    local TERMINAL = " run "
-    BODY_KEY = " FN "
     for WORD in WORDS do {
         local FIRST = toint ( WORD [ 0 ] )
         if FIRST >= 65 and FIRST <= 90 then {
-            ELEMENTS += _ + WORD
+            ELEMENTS += [ _bind _get WORD ]
         } else {
-            TERMINAL = WORD
-            ELEMENTS += run TERMINAL_M
+            ELEMENTS += [ WORD ]
             ++ TERMINALS
         }
-        BODY_KEY += " _ " + WORD
     }
     if TERMINALS == 0 then {
         _exec define_pattern_needs_a_terminal
     }
-    TERMINAL = " run "
-    RULE_SOURCE = " _register _rule 95 ebnf " + ( run TERMINAL_M ) + ELEMENTS + _
-    RULE_SOURCE = RULE_SOURCE + " end _macro _exec " + _ + BODY_KEY + _ + " _end " + EOL
+    ELEMENTS
 }
 
 DEFINE_M = {
     local SOURCE = PATTERN
-    local BODY_KEY = NIL
-    local RULE_SOURCE = NIL
-    run CALL_RULE_M
-    local BODY_SOURCE = BODY_KEY + _ + " = { " + EOL + BODY + EOL + " } " + EOL
-    run RULE_SOURCE         // Regel zuerst: der Rumpf parst danach mit ihr
-    run BODY_SOURCE
+    local ELEMENTS = run CALL_PATTERN_M
+    _rule 95 _pattern ELEMENTS _end _scope BODY
 }
-rule ebnf quote " define " PATTERN " = " quote " { " BODY " } " end
+rule ebnf quote " define " PATTERN " = " " { " body BODY " } " end
 prec 100 run DEFINE_M
-
-// nur die Aufrufsyntax: ein spaeteres define derselben Form setzt den Rumpf (gegenseitige Rekursion)
-DECLARE_M = {
-    local SOURCE = PATTERN
-    local BODY_KEY = NIL
-    local RULE_SOURCE = NIL
-    run CALL_RULE_M
-    run RULE_SOURCE
-}
-rule ebnf quote " declare " PATTERN eol end
-prec 100 run DECLARE_M
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
 // In Kernsyntax: die Schleife entfernt die Syntax, auf der sie laufen wuerde
