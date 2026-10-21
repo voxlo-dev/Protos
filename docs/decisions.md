@@ -2,14 +2,17 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0113`**
+**Next decision: `0116`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0115** `declare` is removed; mutual recursion goes through stored blocks and `run KEY` (T-051, revisits T-032) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0114** `define` installs with `_rule`, not `_register`: `PROSCRIPT_RULES` holds only ProScript's own syntax, and unloading leaves user functions installed (T-052) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0113** Every rule's body sees the rule itself: it runs a private copy whose grammar is the macro's `cap` plus that rule; `_get` takes a string (T-051, supersedes 0111) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0112** Frame grammars by propagation of each global change to every frame on the stack; the body cache holds only units parsed under an empty delta (T-004) · `accepted` 2026-10-20 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
-- **0111** A core primitive recaptures a macro onto the current grammar; `define` installs the rule, then recaptures the body (T-051, refines 0103) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0111** A core primitive recaptures a macro onto the current grammar; `define` installs the rule, then recaptures the body (T-051, refines 0103) · `superseded by 0113` 2026-10-20 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0110** A `_bindbody` slot finds its end by a token balance of its delimiters, never by a parse (T-004, revisits 0085) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0109** Grammar changes stay global; a local function is removed explicitly with `_unrule`, with no grammar scope (T-052) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0108** A body parses unit by unit under its `cap` plus the grammar changes of its own activation (T-004, revisits 0031) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)

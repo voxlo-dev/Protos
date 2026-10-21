@@ -59,6 +59,9 @@ What shall change (ADR 0108–0111):
 - [0110](sprint-decisions.md) A `_bindbody` slot finds its end by a token balance of its delimiters, never by a parse
 - [0111](sprint-decisions.md) A core primitive recaptures a macro onto the current grammar; `define` installs the rule, then recaptures the body
 - [0112](sprint-decisions.md) Frame grammars by propagation to every frame on the stack; the body cache holds only units parsed under an empty delta
+- [0113](sprint-decisions.md) Every rule's body sees the rule itself; `define` builds no source text (supersedes 0111)
+- [0114](sprint-decisions.md) `define` installs with `_rule`; `PROSCRIPT_RULES` holds only ProScript's own syntax
+- [0115](sprint-decisions.md) `declare` is removed; mutual recursion goes through stored blocks
 
 ---
 
@@ -68,5 +71,5 @@ What shall change (ADR 0108–0111):
 
 - [`T-004`](../../backlog/T-004-macro-bodies-parse-live.md) Macro bodies parse live — A body parses unit by unit under its `cap` plus the grammar changes of its own activation; `_bindbody` finds its end by token balance; the body-parse cache and `--parse-dump` follow · [spec](spec_live-bodies.md) · to test
 - [`T-005`](../../backlog/T-005-collapse-body-record.md) Collapse the `body` record — `type body = { units : node array }` is a one-field record; collapse it to the bare array, or close the ticket if `T-004` gives it real fields · [spec](spec_live-bodies.md) · to test
-- [`T-051`](../../backlog/T-051-quote-flat-again.md) Simplify `_quote` once bodies parse live — `_quote` goes back to stopping at the first close (ADR 0107 reverted), and `define` takes its body through `_bindbody` and recaptures it after installing the rule · open
-- [`T-052`](../../backlog/T-052-local-functions.md) Local functions — A function body may `define` a helper, call it on the following lines and remove it with `_unrule`; `define` yields its rule, and ProScript's rule bookkeeping stays consistent · open
+- [`T-051`](../../backlog/T-051-quote-flat-again.md) Simplify `_quote` once bodies parse live — `_quote` goes back to stopping at the first close (ADR 0107 reverted), and `define` takes its body through `_bindbody` and recaptures it after installing the rule · [spec](spec_define-on-blocks.md) · active
+- [`T-052`](../../backlog/T-052-local-functions.md) Local functions — A function body may `define` a helper, call it on the following lines and remove it with `_unrule`; `define` yields its rule, and ProScript's rule bookkeeping stays consistent · [spec](spec_define-on-blocks.md) · active

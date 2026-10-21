@@ -20,13 +20,13 @@ to exist.
 
 - `_quote` stops at the first closing delimiter again, for every delimiter pair. Block comments
   stop nesting.
-- A core primitive yields a copy of a macro whose `cap` is the current grammar (ADR 0111).
-- `define` binds its body through `_bindbody`, installs the rule, then recaptures the body,
-  without building source text. Recursion and `declare`'s forward declarations keep working. The
-  `FN_…` trampoline goes wherever `declare` does not need it.
+- Every rule's body sees the rule itself (ADR 0113, superseding the recapture primitive of 0111).
+- `define` binds its body through `_bindbody` and installs the call rule on it directly, without
+  building source text or keys. `declare` and the `FN_…` trampoline go (ADR 0115); mutual
+  recursion goes through stored blocks.
 - konzept §3.4a and §9, `docs/proscript.md` and the decision index reflect the reverted rule
   (ADR 0107 `superseded by` 0110).
 
 ## Links
 
-ADR 0103, 0106, 0107, 0110, 0111. `T-004`, `T-052`.
+ADR 0103, 0106, 0107, 0110, 0111, 0113, 0115. `T-004`, `T-052`.

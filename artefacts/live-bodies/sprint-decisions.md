@@ -98,3 +98,69 @@ do not move. A body that defines a helper re-parses the units after the definiti
 activation. That costs no more than today's driven-text `define`. Once `_unrule` cancels the
 change, the delta is empty again and the cache serves the following units. `body` becomes the
 cursor record, which closes `T-005`.
+
+## 0113 — Every rule's body sees the rule itself (T-051, supersedes 0111)
+
+- **Ticket:** `T-051`, settled in `spec_define-on-blocks.md`
+
+**Forces.** A rule holds its macro as a value snapshot (§3.2). For a self-call to parse, the
+body's `cap` must contain the rule, and the rule must hold that body. ADR 0111's recapture copy
+does not break this cycle: the rule still holds the old body, so the second level of a recursion
+does not parse. The only indirection left would be the `FN_…` trampoline. Its keys outlive local
+helpers, and every recursion level shares them.
+
+**Decided.** `_rule`/`_ruleright` give every rule a private copy of its macro, with a fresh id
+and cache, whose `cap` is the macro's `cap` plus the rule itself. It is not `Grammar.current`, so
+rules installed elsewhere after the snapshot stay invisible (ADR 0108). The cycle is tied inside
+the install, and no language operation can change it afterwards. ADR 0103's "rule first, then
+the body" becomes core semantics instead of a ProScript trick. To build a call pattern without
+source text, `_get` also takes a string and yields the key of that name.
+
+The alternatives:
+
+- A `_self M` mark that opts in per rule. It was rejected as a niche feature: one more opcode
+  for what nearly every rule tolerates.
+- A recapture of a rule's body in place. It makes a rule's grammar mutable.
+- Keeping the trampoline. It leaves keys and shared state per recursion level.
+
+**Consequences.**
+
+- A rule body can no longer reach an older rule of its own head through surface syntax. It
+  needs a core op, or a macro defined before the install. Measured with self-sight on for every
+  rule: 2 of 109 corpus cases failed, both through ProScript's `+` overload (`PLUS_M`'s numeric
+  `A + B`), which becomes `_add`.
+- A body that uses its own head by accident recurses into the stack depth limit instead of
+  failing to parse.
+- A macro installed in several rules parses once per rule, because each rule has its own cache.
+
+## 0114 — User functions are not ProScript's rules (T-052)
+
+- **Ticket:** `T-052`, settled in `spec_define-on-blocks.md`
+
+**Forces.** `_register` appends every rule to `PROSCRIPT_RULES`, which `UNLOAD_PROSCRIPT`
+`_unrule`s one by one. A local helper removed with `_unrule` would stay in the list, and unloading
+would then fail with a RunError.
+
+**Decided.** `define` installs with `_rule`. `PROSCRIPT_RULES` holds only ProScript's own syntax.
+Unloading leaves user functions installed, and their bodies keep running on their `cap`.
+
+The alternatives:
+
+- A tolerant `_unrule`. It would loosen core semantics.
+- An `undefine` surface that keeps the list in step. Cleanup would then not go through
+  `_unrule`.
+
+## 0115 — `declare` goes; mutual recursion uses stored blocks (T-051, revisits T-032)
+
+- **Ticket:** `T-051`, settled in `spec_define-on-blocks.md`
+
+**Forces.** With self-sight (0113), plain recursion needs no forward declaration. `declare` was
+left with only mutual recursion, and only through a trampoline that `_exec`s a `FN_…` key. That
+means one more code path in `define`, the last source text ProScript builds, and a rule that is
+hard to explain.
+
+**Decided.** `declare` is removed. Two functions that call each other cyclically are written as
+stored blocks (`ISEVEN_M = { … run ISODD_M … }`), because `run KEY` reads the key at call time.
+`define` stays a single path with no keys. The alternative was keeping `declare` as the one
+trampoline. It was rejected because it would keep the keys and a second `define` path alive for
+a rare case that has a plain idiom.
