@@ -109,8 +109,8 @@ does not break this cycle: the rule still holds the old body, so the second leve
 does not parse. The only indirection left would be the `FN_…` trampoline. Its keys outlive local
 helpers, and every recursion level shares them.
 
-**Decided.** `_rule`/`_ruleright` give every rule a private copy of its macro, with a fresh id
-and cache, whose `cap` is the macro's `cap` plus the rule itself. It is not `Grammar.current`, so
+**Decided.** `_rule`/`_ruleright` give every rule a private copy of its macro, with the source's id and a fresh
+cache, whose `cap` is the macro's `cap` plus the rule itself. It is not `Grammar.current`, so
 rules installed elsewhere after the snapshot stay invisible (ADR 0108). The cycle is tied inside
 the install, and no language operation can change it afterwards. ADR 0103's "rule first, then
 the body" becomes core semantics instead of a ProScript trick. To build a call pattern without

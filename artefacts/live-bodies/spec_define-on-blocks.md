@@ -1,6 +1,6 @@
 # Spec — `define` on blocks, local functions
 
-Date: 2026-10-21 · Status: approved · Tickets: `T-051`, `T-052`
+Date: 2026-10-21 · Status: done · Tickets: `T-051`, `T-052`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`.
 
@@ -37,7 +37,7 @@ goes (ADR 0115), `_quote` is flat again, and local helper functions work (`T-052
 ## Approach
 
 **Self-sight at install (ADR 0113).** `_rule`/`_ruleright` give every installed rule a private
-copy of its macro: fresh `id`, fresh `cache` table, and `cap` = the macro's `cap` plus the rule
+copy of its macro: the source's `id` (as a `_scope` copy keeps it), a fresh `cache` table, and `cap` = the macro's `cap` plus the rule
 itself, added at the rule's `rv`. It is **not** `Grammar.current`: rules installed elsewhere after
 the macro's snapshot stay invisible, as ADR 0108 says. The rule and its body grammar reference
 each other. Internally the copy's `cap` is set once, after the rule record exists, through a
@@ -116,8 +116,8 @@ stale entry in that list.
 
 - **`lib/types.ml`**: `macro.cap` becomes `mutable`. Its comment states that only
   `Build.install_rule` writes it, once, to tie the self-sight cycle.
-- **`lib/build.ml`**: `install_rule` makes the private copy (`fresh_body_id`,
-  `Hashtbl.create`) before building the rule record, and sets
+- **`lib/build.ml`**: `install_rule` makes the private copy (same id, fresh
+  `Hashtbl.create` cache) before building the rule record, and sets
   `cap <- Grammar.add_at m.cap stamped ~v:stamped.rv` after stamping. The grammar receives the
   same record as the rule's macro. Prototype: about 6 lines, measured green on all 276 unit tests.
 - **`lib/eval.ml`**: `Get` accepts a char sequence and yields `Key` of its text. `Mkslot`
@@ -133,7 +133,7 @@ stale entry in that list.
   - `test/test_eval.ml`:
     - a rule body parses a call to its own rule;
     - a rule installed after the macro's snapshot stays invisible inside it;
-    - the private copy does not share the source macro's cache;
+    - the private copy keeps the source's id but not its cache;
     - installing one macro in two rules gives each rule its own self-sight;
     - `_get` on a string, and `_bind _get S` with a string name.
   - `test/test_quote.ml`: flat quote with differing delimiters; nested `/* */` ends at the first
@@ -148,6 +148,9 @@ stale entry in that list.
     sees its own after the inner one is removed.
   - New `fn-unload-keeps-functions`: define, unload, then call in core syntax.
   - `fn-declare` becomes `fn-mutual-blocks`: the even/odd pair through stored blocks.
+  - New `fn-local-helper-gone`: the call after `_unrule` is a ParseError (split out of
+    `fn-local-helper`, because an error case records no trace).
+  - `quote-nested-comment` becomes `quote-flat-comment`.
   - Re-blessed and reviewed with `git diff corpus/`: the `fn-*` cases, `quote-nested-comment`,
     `writer-hygiene`, `arith-precedence`, `proscript-*`, and every `out.dict` that listed
     `DECLARE_M`.
@@ -167,36 +170,36 @@ stale entry in that list.
    `lib/types.ml`, `lib/build.ml`, `lib/eval.ml`, `lib/parse.ml`, `test/test_eval.ml`,
    `test/test_quote.ml`, plus `examples/proscript.prs` for the one-line `PLUS_M` fix, so the
    corpus does not overflow the stack
-   - [ ] `_rule 10 _pattern _word f _bind N _end _macro … f … _end` installs a rule whose body
+   - [x] `_rule 10 _pattern _word f _bind N _end _macro … f … _end` installs a rule whose body
      parses and runs a call to `f`
-   - [ ] a rule installed after the macro's snapshot is invisible inside its body
-   - [ ] `_get` on a string yields the key; `_bind _get S` with a string name builds the slot
-   - [ ] `_quote` with differing delimiters stops at the first close; the nesting tests are
+   - [x] a rule installed after the macro's snapshot is invisible inside its body
+   - [x] `_get` on a string yields the key; `_bind _get S` with a string name builds the slot
+   - [x] `_quote` with differing delimiters stops at the first close; the nesting tests are
      rewritten, not silently deleted
-   - [ ] new unit tests green; `dune build` without warnings; the corpus moves only where flat
+   - [x] new unit tests green; `dune build` without warnings; the corpus moves only where flat
      comments and self-sight are expected to show
 2. **ProScript `define` without source text, `declare` removed** · ticket: `T-051` · files:
    `examples/proscript.prs`, `corpus/`
-   - [ ] `define` builds no source text and creates no key; `declare` and `CALL_RULE_M` are gone
-   - [ ] `fn-factorial`, `fn-fibonacci`, `fn-mixfix`, `fn-no-terminal`, `fn-two-calls`,
+   - [x] `define` builds no source text and creates no key; `declare` and `CALL_RULE_M` are gone
+   - [x] `fn-factorial`, `fn-fibonacci`, `fn-mixfix`, `fn-no-terminal`, `fn-two-calls`,
      `fn-getter` and `fn-local` keep their printed output. The dict and trace diffs are only the
      expected ones.
-   - [ ] `fn-declare` is replaced by `fn-mutual-blocks` with the same printed results
-   - [ ] `define` no longer `_register`s
-   - [ ] the corpus is re-blessed and reviewed, with `git status corpus/` checked after the bless
+   - [x] `fn-declare` is replaced by `fn-mutual-blocks` with the same printed results
+   - [x] `define` no longer `_register`s
+   - [x] the corpus is re-blessed and reviewed, with `git status corpus/` checked after the bless
 3. **Local functions** · ticket: `T-052` · files: `corpus/`, `examples/proscript.prs` only if
    needed
-   - [ ] the four new corpus cases exist with hand-approved outputs
-   - [ ] a helper is callable on the next unit, recurses, and is gone after `_unrule`
-   - [ ] a recursive outer function's levels each remove only their own helper
-   - [ ] `UNLOAD_PROSCRIPT` after defining functions and local helpers is no RunError
+   - [x] the four new corpus cases exist with hand-approved outputs
+   - [x] a helper is callable on the next unit, recurses, and is gone after `_unrule`
+   - [x] a recursive outer function's levels each remove only their own helper
+   - [x] `UNLOAD_PROSCRIPT` after defining functions and local helpers is no RunError
 
 ## Acceptance criteria
 
-- [ ] a function body defines a helper, calls it on the next line and removes it with `_unrule`;
+- [x] a function body defines a helper, calls it on the next line and removes it with `_unrule`;
   the helper recurses; all of it is in green corpus cases
-- [ ] every rule sees itself from its own body; foreign later rules stay invisible
-- [ ] `define` builds no source text, `declare` is gone, and no dict key outlives a function
-- [ ] `_quote` stops at the first close
-- [ ] `examples/brainfck.prs` and the other examples that ran before still run
-- [ ] `dune test` green
+- [x] every rule sees itself from its own body; foreign later rules stay invisible
+- [x] `define` builds no source text, `declare` is gone, and no dict key outlives a function
+- [x] `_quote` stops at the first close
+- [x] `examples/brainfck.prs` and the other examples that ran before still run
+- [x] `dune test` green
