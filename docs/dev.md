@@ -117,7 +117,8 @@ Exit with Ctrl-D/Ctrl-Z.
     mostly weather.
 - **Blessing one case:** `--bless` takes a whole corpus directory, so copy the case into a sibling
   directory of `corpus/` (its `../../examples` paths must still resolve), run
-  `--corpus <dir> --bless` there, then copy the files back.
+  `--corpus <dir> --bless` there, then copy the files back. Copy `examples/` fresh beside it each
+  time when the sibling is not under the repo root: a stale copy silently runs the old ProScript.
 - **Writing a core-only case** (one that loads no ProScript) means writing *core*, and core is not the
   surface language — but since ADR 0071 the difference is the missing *grammar*, not a second
   parser. A core op is a nud, so it nests freely (`_store N _add N 1` is fine) and stands
