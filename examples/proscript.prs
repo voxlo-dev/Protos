@@ -301,7 +301,7 @@ rule ebnf " for " key _NAME " in " _SEQ " do " macro _BODY end
 prec 100 run FOR_M
 
 /* --- `+` auf Sequenzen --- */
-// installed after the rules above, so every `+` in their bodies, PLUS_M's own included, stays the numeric one
+// installed after the rules above, so every `+` in their bodies stays the numeric one; PLUS_M's own sees itself (ADR 0113), hence `_add`
 PLUS_M = {
     local RES = NIL
     if typeof A >= T_SEQ then {         // seq + ...: jede Elementform, Strings eingeschlossen
@@ -315,7 +315,7 @@ PLUS_M = {
             RES = _append RES B
         }
     } else {                                    // val + val: numerisch
-        RES = A + B
+        RES = _add A B
     }
     RES
 }

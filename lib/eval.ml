@@ -232,6 +232,14 @@ let stamp_site mode typ v =
   | (Plain | Defer | Body), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
   | (Plain | Defer | Body | Raw), _, _ -> v
 
+(* The key `_get` names: the key a value holds, or the key a string spells (ADR 0113), so a
+   pattern or a store target can be built from words without source text. *)
+let get_key = function
+  | Key k -> k
+  | VSeq (TChar, s) -> string_of_seq s
+  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+      raise (RunError "_get: expected a key or a string")
+
 (* --- the evaluation cluster ------------------------------------------------ *)
 
 (* Marks an exception [drive_located] has already decorated, so an enclosing drive passes it
@@ -302,10 +310,7 @@ and value_of n = coerce TNil (eval_node n)
    key held in X, and a cast is transparent (`_div _float A 2` writes into A, ADR 0042). *)
 and target_of = function
   | NKey k -> k
-  | NCore (Get, [ n ]) -> (
-      match value_of n with
-      | Key k -> k
-      | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+  | NCore (Get, [ n ]) -> get_key (value_of n)
   | NCore (Cast _, [ n ]) -> target_of n
   | NCore _ -> raise (RunError "a store target cannot be a core-op result")
   | NLit _ -> raise (RunError "a store target cannot be a literal")
@@ -666,10 +671,7 @@ and eval_core op args =
      position only (ADR 0071) *)
   | Get -> (
       match args with
-      | [ n ] -> (
-          match value_of n with
-          | Key _ as k -> k
-          | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+      | [ n ] -> Key (get_key (value_of n))
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args

@@ -1,1 +1,0 @@
-ADR 0107: `/* … */` has differing delimiters, so it nests; code after a nested comment runs. trace 1 2.

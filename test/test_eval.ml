@@ -1483,6 +1483,57 @@ let t_unrule_restores_the_cache () =
         "unit 1 runs under a non-empty delta and re-parses; unit 2, after the _unrule, is cached"
         [ 0; 1; 2; 1 ] (body_parses (macro_id "M")))
 
+(* --- self-sight (ADR 0113): a rule's body sees the rule itself ------------------- *)
+
+let t_rule_body_calls_itself () =
+  run_core (String.concat "
+"
+    [ "_store CNT_M _macro"; "_store HITS _add HITS 1"; "_store K N"
+    ; "_whilenot0 K _macro"; "_store K 0"; "cnt _sub N 1"; "_end"; "_end"
+    ; "_store HITS 0"; "_rule 10 _pattern _word cnt _bind N _end CNT_M"; "cnt 3"; "" ]);
+  Alcotest.(check string) "the body recursed down to 0" "int:4" (val_str (memv "HITS"))
+
+let t_rule_body_misses_a_later_rule () =
+  expect_parse (fun () ->
+      run_core (String.concat "
+"
+        [ hash_m; "_store M _macro"; "3 # 4"; "_end"; hash_rule_line
+        ; "_rule 10 _pattern _word f _end M"; "f"; "" ]))
+
+let t_each_rule_owns_its_copy () =
+  run_core (String.concat "
+"
+    [ "_store M _macro _store A 1 _end"
+    ; "_store R1 _rule 10 _pattern _word r1 _end M"
+    ; "_store R2 _rule 10 _pattern _word r2 _end M"; "" ]);
+  let src = match memv "M" with Macro m -> m | _ -> Alcotest.fail "M is not a macro" in
+  let own k =
+    match memv k with
+    | RuleV ({ macro = Macro m; _ } as r) -> (r, m)
+    | _ -> Alcotest.failf "%s is not a rule with a macro" k
+  in
+  let r1, m1 = own "R1" and r2, m2 = own "R2" in
+  let holds (m : macro) (r : rule) =
+    match StrMap.find_opt r.head m.cap.nud with
+    | Some rs -> List.exists (fun (x : rule) -> x.rv = r.rv) rs
+    | None -> false
+  in
+  Alcotest.(check bool) "r1's body sees r1" true (holds m1 r1);
+  Alcotest.(check bool) "r1's body does not see r2" false (holds m1 r2);
+  Alcotest.(check bool) "r2's body sees r2" true (holds m2 r2);
+  Alcotest.(check bool) "the source macro sees neither" false (holds src r1 || holds src r2);
+  Alcotest.(check bool) "each copy keeps the source's id" true (m1.id = src.id && m2.id = src.id);
+  Alcotest.(check bool) "but has its own cache" true (m1.cache != src.cache && m1.cache != m2.cache)
+
+let t_get_on_a_string () =
+  run_core (String.concat "
+"
+    [ "_store S _word foo"; "_store _get S 7"
+    ; "_store P _pattern _word twice _bind _get _word N _end"
+    ; "_rule 10 P _macro _store OUT _add N N _end"; "twice 4"; "" ]);
+  Alcotest.(check string) "a string names the store target" "int:7" (val_str (memv "foo"));
+  Alcotest.(check string) "a string names the slot" "int:8" (val_str (memv "OUT"))
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -1628,4 +1679,9 @@ let suite =
       t_units_after_a_change_reparse
   ; Alcotest.test_case "body cache: _unrule brings the cache back" `Quick
       t_unrule_restores_the_cache
+  ; Alcotest.test_case "self-sight: a rule body calls itself" `Quick t_rule_body_calls_itself
+  ; Alcotest.test_case "self-sight: a later rule stays invisible" `Quick
+      t_rule_body_misses_a_later_rule
+  ; Alcotest.test_case "self-sight: each rule owns its copy" `Quick t_each_rule_owns_its_copy
+  ; Alcotest.test_case "_get on a string names a key" `Quick t_get_on_a_string
   ]

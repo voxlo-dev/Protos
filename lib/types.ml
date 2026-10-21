@@ -116,7 +116,10 @@ and seq = { len : int; elems : value IntMap.t }
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
   toks : tok list;                   (* raw, unevaluated body tokens *)
-  cap : grammar;                     (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number *)
+  mutable cap : grammar;
+      (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
+         so [Build.install_rule] can tie a rule's private copy to a grammar holding that rule
+         (ADR 0113); nothing else writes it *)
   cache : (int, node * int) Hashtbl.t;
       (* position -> the unit parsed there under [cap] and its end position; shared by every copy
          of the macro, filled only while a cursor's delta is empty (ADR 0112) *)
