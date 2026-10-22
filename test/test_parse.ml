@@ -9,7 +9,7 @@ let pe s = node_str (Parse.parse_expr g_test (Lex.tokenize s))
 let t_atoms () =
   Alcotest.(check string) "number literal" "42" (pe "42");
   Alcotest.(check string) "bare identifier ⇒ key atom" "ACC" (pe "ACC");
-  Alcotest.(check string) "float literal" "1.5" (pe "1.5")
+  Alcotest.(check string) "a digit-led word without a literal rule is a key" "1.5" (pe "1.5")
 
 let t_precedence () =
   Alcotest.(check string) "flat" "(+ 3 4)" (pe "3 + 4");
@@ -130,7 +130,7 @@ let t_inline_guard () =
 let t_core_op_shapes () =
   Alcotest.(check string) "store simple" "(_store ACC 0)" (pe "_store ACC 0");
   Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (pe "_store _get VAR VAL");
-  Alcotest.(check string) "operand cast" "(_div (_float A) 2)" (pe "_div _float A 2");
+  Alcotest.(check string) "operand cast" "(_div (_float A 0) 2)" (pe "_div _float A 0 2");
   Alcotest.(check string) "loop, key operand" "(_whilenot0 ACC LOOP_M)" (pe "_whilenot0 ACC LOOP_M");
   Alcotest.(check string) "loop, inline macro operand" "(_whileneg ACC <_macro>)"
     (pe "_whileneg ACC _macro _sub ACC 1 _end");

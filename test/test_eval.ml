@@ -258,7 +258,7 @@ let t_string_is_a_sequence () =
 
 let t_string_element_type_is_checked () =
   (* the collect slot coerces per element against TChar, so a float is not a codepoint *)
-  expect_run (fun () -> run_str "cs[ 1.5 ]\n");
+  expect_run (fun () -> run_str "cs[ _float 3 0 ]\n");
   (* and a char sequence is not interchangeable with a value sequence *)
   run_str "_store S cs[ 65 ]\n";
   Alcotest.(check bool) "TSeq TNil does not accept a string" false
@@ -353,14 +353,14 @@ let t_char_cast () =
   Eval.store "C" (Val (Chr 33));
   let ch src = chr_s (eb src) in
   Alcotest.(check string) "int" "chr:33" (ch "_char 33");
-  Alcotest.(check string) "float truncates" "chr:33" (ch "_char 33.9");
+  Alcotest.(check string) "float truncates" "chr:33" (ch "_char _float 339 _sub 0 1");
   Alcotest.(check string) "char" "chr:33" (ch "_char C");
   Alcotest.(check string) "one-char string" "chr:33" (ch "_char S1");
   Alcotest.(check string) "last scalar" "chr:1114111" (ch "_char 1114111");
   List.iter (fun src -> expect_run (fun () -> eb src))
     [ "_char S2"; "_char S0"; "_char 55296"; "_char 1114112"; "_char _sub 0 1"; "_char NIL" ];
   Alcotest.(check string) "_int of a char" "int:33" (ch "_int C");
-  Alcotest.(check string) "_float of a char" "flt:33" (ch "_float C");
+  Alcotest.(check string) "_float of a char" "flt:33" (ch "_float C 0");
   Alcotest.(check string) "round trip" "int:33" (ch "_int _char 33")
 
 let t_empty_preset_keys () =
@@ -386,36 +386,24 @@ let t_sort_naming_error () =
    calculators no longer write back (ADR 0072), the result needs an explicit _store. *)
 
 let t_cast_float () =
-  run_src (String.concat "\n" [ "_store A 7"; "_store A _div _float A 2"; "" ]);
+  run_src (String.concat "\n" [ "_store A 7"; "_store A _div _float A 0 2"; "" ]);
   Alcotest.(check string) "_float forces float division" "flt:3.5" (val_str (memv "A"));
   run_src (String.concat "\n" [ "_store B 7"; "_store B _div B 2"; "" ]);
   Alcotest.(check string) "without it, int division is unchanged" "int:3" (val_str (memv "B"))
 
 let t_cast_int_truncates_toward_zero () =
   run_src (String.concat "\n"
-    [ "_store P 0"; "_store P _add P 35"; "_store P _div _float P 10"; "_store PI _int P"
-    ; "_store N 0"; "_store N _sub N 35"; "_store N _div _float N 10"; "_store NI _int N"; "" ]);
+    [ "_store P 0"; "_store P _add P 35"; "_store P _div _float P 0 10"; "_store PI _int P"
+    ; "_store N 0"; "_store N _sub N 35"; "_store N _div _float N 0 10"; "_store NI _int N"; "" ]);
   Alcotest.(check string) "3.5 ⇒ 3" "int:3" (val_str (memv "PI"));
   Alcotest.(check string) "-3.5 ⇒ -3, not -4" "int:-3" (val_str (memv "NI"));
   Alcotest.(check string) "the cast does not write the operand back" "flt:-3.5" (val_str (memv "N"))
 
-(* _int/_float on a string operand (ADR 0052): conversion moves into the coercion, optional
-   rather than forced on every _input line. *)
+(* The type builders read no text (ADR 0125): text → number is `numbers.prs`. *)
 
-let t_cast_int_from_string () =
-  run_str "_store S cs[ 32 52 50 32 ]\n_store R _int S\n";
-  Alcotest.(check string) "\" 42 \" trims and parses to Int 42" "int:42" (val_str (memv "R"))
-
-let t_cast_float_from_string () =
-  run_str "_store S cs[ 49 46 53 ]\n_store R _float S\n";
-  Alcotest.(check string) "\"1.5\" parses to Flt 1.5" "flt:1.5" (val_str (memv "R"))
-
-let t_cast_int_from_bad_string_names_the_text () =
-  let msg =
-    try run_str "_store S cs[ 97 98 99 ]\n_store R _int S\n"; "no error was raised"
-    with RunError m -> m
-  in
-  Alcotest.(check bool) "the error names the unconvertible text" true (contains_sub msg "abc")
+let t_builders_read_no_text () =
+  expect_run (fun () -> run_str "_store S cs[ 52 50 ]\n_store R _int S\n");
+  expect_run (fun () -> run_str "_store S cs[ 52 50 ]\n_store R _float S 0\n")
 
 let t_f_opcodes_are_gone () =
   List.iter
@@ -1129,14 +1117,14 @@ let t_word_as_core_operand () =
       Alcotest.(check string) "the token's own text" "proscript.prs" (Types.string_of_seq s)
   | v -> Alcotest.failf "_word should bind a string, got %s" (val_str v)
 
-(* A number operand keeps its RAW text: `_word 1.50` is "1.50", not the float's shortest form. *)
+(* A number operand keeps its RAW text: `_word 007` is "007", not the int's shortest form. *)
 
 let t_word_keeps_raw_text () =
   Eval.reset ();
   Eval.preload_defaults ();
-  Eval.run_toplevel (Lex.tokenize "_store S _word 1.50\n");
+  Eval.run_toplevel (Lex.tokenize "_store S _word 007\n");
   match memv "S" with
-  | VSeq (TChar, s) -> Alcotest.(check string) "raw, not reformatted" "1.50" (Types.string_of_seq s)
+  | VSeq (TChar, s) -> Alcotest.(check string) "raw, not reformatted" "007" (Types.string_of_seq s)
   | v -> Alcotest.failf "expected a string, got %s" (val_str v)
 
 (* …but it names no cell, so it is never an lvalue. *)
@@ -1159,18 +1147,22 @@ let t_word_needs_a_token () =
 let t_negative_precedence_rejected () =
   expect_run (fun () -> run_core "_rule _sub 0 5 _pattern _bind A _word ++ _bind B _end _macro _end")
 
-(* `_int`/`_float` read text with the lexer's number grammar (plus a sign), not OCaml's. *)
+(* `_float M E` is the float nearest M·10^E (ADR 0125); E = 0 is the plain conversion. *)
 
-let t_casts_use_the_number_grammar () =
-  run_core "_store A _int _word -42
-_store B _float _word 2.5e1
-_store C _float _word 0xFF";
-  Alcotest.(check string) "signed int" "int:-42" (val_str (memv "A"));
-  Alcotest.(check string) "exponent float" "flt:25" (val_str (memv "B"));
-  Alcotest.(check string) "hex to float" "flt:255" (val_str (memv "C"));
+let t_float_scaled () =
+  run_core "_store A _float 314 _sub 0 2
+_store B _float 7 0
+_store C _float 1 400
+_store D _float _float 35 _sub 0 1 2
+_store E _float 1 _sub 0 400";
+  Alcotest.(check string) "M·10^-2" "flt:3.14" (val_str (memv "A"));
+  Alcotest.(check string) "E = 0 converts" "flt:7" (val_str (memv "B"));
+  Alcotest.(check string) "overflow is inf" "flt:inf" (val_str (memv "C"));
+  Alcotest.(check string) "a float mantissa scales too" "flt:350" (val_str (memv "D"));
+  Alcotest.(check string) "underflow is zero" "flt:0" (val_str (memv "E"));
   List.iter
     (fun src -> expect_run (fun () -> run_core src))
-    [ "_int _word 1_000"; "_float _word 0x1p3"; "_float _word nan"; "_int _word 2.5" ]
+    [ "_float 1 _float 1 0"; "_float EMPTY_STRING 0" ]
 
 (* An end-of-line terminal also matches end of input — no trailing newline needed. *)
 
@@ -1624,7 +1616,7 @@ let suite =
   ; Alcotest.test_case "a relative path resolves against the running file" `Quick
       t_read_resolves_against_the_running_file
   ; Alcotest.test_case "a negative rule precedence is rejected" `Quick t_negative_precedence_rejected
-  ; Alcotest.test_case "_int/_float use the number grammar" `Quick t_casts_use_the_number_grammar
+  ; Alcotest.test_case "_float M E scales by a power of ten" `Quick t_float_scaled
   ; Alcotest.test_case "an EOL terminal matches end of input" `Quick t_eol_terminal_at_eof
   ; Alcotest.test_case "_del drops the read origin" `Quick t_del_clears_origin
   ; Alcotest.test_case "_word is a core operand" `Quick t_word_as_core_operand
@@ -1711,10 +1703,7 @@ let suite =
   ; Alcotest.test_case "arithmetic names both sorts" `Quick t_sort_naming_error
   ; Alcotest.test_case "_float in operand position" `Quick t_cast_float
   ; Alcotest.test_case "_int truncates toward zero" `Quick t_cast_int_truncates_toward_zero
-  ; Alcotest.test_case "_int on a string" `Quick t_cast_int_from_string
-  ; Alcotest.test_case "_float on a string" `Quick t_cast_float_from_string
-  ; Alcotest.test_case "_int on an unconvertible string names the text" `Quick
-      t_cast_int_from_bad_string_names_the_text
+  ; Alcotest.test_case "the builders read no text" `Quick t_builders_read_no_text
   ; Alcotest.test_case "the f-opcodes are gone" `Quick t_f_opcodes_are_gone
   ; Alcotest.test_case "_write/_read file round-trip (incl. multibyte)" `Quick t_file_roundtrip
   ; Alcotest.test_case "_read on a missing path names it in the error" `Quick

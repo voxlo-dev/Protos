@@ -147,17 +147,14 @@ let char_of_code i =
 
 let to_float = function Int i | Chr i -> float_of_int i | Flt f -> f
 
-(* Text to number for `_int`/`_float`: the lexer's own number grammar, plus one optional sign —
-   the source has no negative literals, but text read at runtime does. *)
-let num_of_text text =
-  let t = String.trim text in
-  let n = String.length t in
-  if n > 1 && (t.[0] = '-' || t.[0] = '+') then
-    match Lex.num_of_chunk (String.sub t 1 (n - 1)) with
-    | Some (Int i) when t.[0] = '-' -> Some (Int (-i))
-    | Some (Flt f) when t.[0] = '-' -> Some (Flt (-.f))
-    | r -> r
-  else Lex.num_of_chunk t
+(* `_float M E`: the float nearest M·10^E (ADR 0125). Rounding goes through the decimal text, so
+   it is correct where M·10^E in floats would not be; E = 0 is the plain conversion. *)
+let float_scaled m e =
+  match m with
+  | Int i | Chr i -> if e = 0 then float_of_int i else float_of_string (Printf.sprintf "%de%d" i e)
+  | Flt f ->
+      if e = 0 || not (Float.is_finite f) then f
+      else float_of_string (Printf.sprintf "%.17ge%d" f e)
 (* Result form of an integer-valued operation: the left operand decides between int and char
    (float never reaches here — it is contagious and handled by the callers). *)
 let int_result left r =
@@ -316,11 +313,12 @@ let rec eval_node = function
 and value_of n = coerce TNil (eval_node n)
 
 (* Store target, read off the NODE before any evaluation: a bare key names itself, `_get X` the
-   key held in X, and a cast is transparent (`_div _float A 2` writes into A, ADR 0042). *)
+   key held in X, and a cast is transparent on its first operand (`_div _float A 0 2` writes into
+   A, ADR 0042/0125). *)
 and target_of = function
   | NKey k -> k
   | NCore (Get, [ n ]) -> get_key (value_of n)
-  | NCore (Cast _, [ n ]) -> target_of n
+  | NCore (Cast _, n :: _) -> target_of n
   | NCore _ -> raise (RunError "a store target cannot be a core-op result")
   | NLit _ -> raise (RunError "a store target cannot be a literal")
   | NRule _ -> raise (RunError "a store target cannot be a rule expression")
@@ -732,25 +730,22 @@ and eval_core op args =
       | _ -> raise (RunError "_unrule takes one rule"))
   | Pattern | Opt | Rep | Quote -> eval_pattern op args
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
+  | Cast ToFloat -> (
+      match args with
+      | [ m; e ] -> (
+          match value_of m, value_of e with
+          | Val m, Val (Int e) -> Val (Flt (float_scaled m e))
+          | Val _, v -> raise (RunError (Printf.sprintf "_float: the exponent must be an int, got %s" (sort_name v)))
+          | v, _ -> raise (RunError (Printf.sprintf "_float: expected a number, got %s" (sort_name v))))
+      | _ -> raise (RunError "_float takes two operands"))
+  (* `_int`/`_char` build their type from a number or a char; neither reads text (ADR 0125) *)
   | Cast cast -> (
       match args with
       | [ n ] -> (
           match cast, value_of n with
-          | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
-          | ToFloat, (Val (Flt _) as v) -> v
-          | ToFloat, Val (Chr c) -> Val (Flt (float_of_int c))
           | ToInt, (Val (Int _) as v) -> v
           | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
           | ToInt, Val (Chr c) -> Val (Int c)
-          | ToInt, VSeq (TChar, sq) -> (
-              match num_of_text (string_of_seq sq) with
-              | Some (Int i) -> Val (Int i)
-              | Some (Flt _ | Chr _) | None ->
-                  raise (RunError (Printf.sprintf "_int: %S is not an integer" (string_of_seq sq))))
-          | ToFloat, VSeq (TChar, sq) -> (
-              match num_of_text (string_of_seq sq) with
-              | Some n -> Val (Flt (to_float n))
-              | None -> raise (RunError (Printf.sprintf "_float: %S is not a number" (string_of_seq sq))))
           | ToChar, (Val (Chr _) as v) -> v
           | ToChar, Val (Int i) -> char_of_code i
           | ToChar, Val (Flt f) -> char_of_code (int_of_float (Float.trunc f))
@@ -759,8 +754,9 @@ and eval_core op args =
               raise (RunError (Printf.sprintf "_char: expected a one-character string, got %s of length %d"
                                  (sort_name v) (match v with VSeq (_, sq) -> sq.len | _ -> 0)))
           | ToChar, v -> raise (RunError (Printf.sprintf "_char: cannot convert %s" (sort_name v)))
-          | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
-      | _ -> raise (RunError "_float/_int/_char takes one operand"))
+          | ToInt, v -> raise (RunError (Printf.sprintf "_int: expected a number or a char, got %s" (sort_name v)))
+          | ToFloat, _ -> raise (RunError "internal: _float has its own arm"))
+      | _ -> raise (RunError "_int/_char takes one operand"))
 
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a

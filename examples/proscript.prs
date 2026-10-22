@@ -116,7 +116,7 @@ rule ebnf "toint" VALUE end
 prec 85 run { _int VALUE }
 
 rule ebnf "tofloat" VALUE end
-prec 85 run { _float VALUE }
+prec 85 run { _float VALUE 0 }
 
 rule ebnf "tochar" VALUE end
 prec 85 run { _char VALUE }

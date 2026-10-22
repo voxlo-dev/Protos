@@ -43,7 +43,7 @@ let core_ops =
     ("_tokengroup", Tokengroup, 1); ("_tokensingle", Tokensingle, 1);
     ("_get", Get, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
-    ("_float", Cast ToFloat, 1); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
+    ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
 let core_op_tbl =
   let t = Hashtbl.create 32 in

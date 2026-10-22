@@ -1,5 +1,5 @@
 _store A 7
-_store A _div _float A 2
+_store A _div _float A 0 2
 _print A
 
 _store B 7
@@ -8,13 +8,13 @@ _print B
 
 _store F 0
 _store F _sub F 7
-_store F _div _float F 2
+_store F _div _float F 0 2
 _print F
 _store G _int F
 _print G
 
 _store H 0
 _store H _add H 35
-_store H _div _float H 10
+_store H _div _float H 0 10
 _store I _int H
 _print I
