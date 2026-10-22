@@ -70,7 +70,10 @@ let rec value_str = function
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | RuleV (Syntax r) ->
       Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
-  | RuleV (Group _) -> failwith "T-056: not implemented"
+  | RuleV (Group t) ->
+      let b = Buffer.create 16 in
+      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) t.chars;
+      Printf.sprintf "group@v%d %s \"%s\"" t.gv (if t.single then "single" else "join") (Buffer.contents b)
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
   | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))

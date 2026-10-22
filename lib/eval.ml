@@ -47,11 +47,9 @@ let parse_log : (body_id * int * gv * node) list ref = ref []
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
 
-(* Text tokenized under the groups in force now; with none declared, the plain tokenizer. *)
-let tokenize_live ?src text =
-  let g = !Grammar.current in
-  if g.groups = [] then Lex.tokenize ?src text
-  else Lex.tokenize ?src ~classes:(Grammar.char_class g) text
+(* Text tokenized under the groups in force now. *)
+let tokenize_live ?src ?line text =
+  Lex.tokenize ?src ?line ~classes:(Grammar.char_class !Grammar.current) text
 
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
@@ -585,8 +583,26 @@ and eval_rule ~right args =
 
 (* `_tokengroup`/`_tokensingle <string>`: validate the operand, install the group on
    [Grammar.current] (no propagation: groups steer no parse) and yield it. *)
-and eval_tokgroup ~single:(_ : bool) (_args : node list) : value =
-  failwith "T-056: not implemented"
+and eval_tokgroup ~single (args : node list) : value =
+  let op = if single then "_tokensingle" else "_tokengroup" in
+  match args with
+  | [ n ] -> (
+      match value_of n with
+      | VSeq (TChar, sq) ->
+          let chars =
+            List.map (function Val (Chr c) -> c | _ -> raise (RunError (op ^ ": expected characters")))
+              (seq_list sq)
+          in
+          if chars = [] then raise (RunError (op ^ ": the character string is empty"));
+          if List.exists (fun c -> c < 128 && Lex.is_space (Char.chr c)) chars then
+            raise (RunError (op ^ ": whitespace cannot be grouped"));
+          let t = { chars = List.sort_uniq compare chars; single; gv = 0 } in
+          let g = Grammar.add_group !Grammar.current t in
+          Grammar.current := g;
+          RuleV (Group (List.hd g.groups))
+      | (Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v ->
+          raise (RunError (Printf.sprintf "%s: expected a string, got a %s" op (sort_name v))))
+  | _ -> raise (RunError (op ^ " takes one string"))
 
 and eval_core op args =
   match op with
@@ -796,8 +812,21 @@ and drive_located ?dir ~src (toks : tok array) : value =
   (match dir with Some _ -> base_dir := dir | None -> ());
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
 
-(* Re-chunk the unread rest of frame 0's stream under the live groups (T-056). *)
-and rechunk_rest (_f0 : frame) : unit = failwith "T-056: not implemented"
+(* Re-chunk the unread rest of frame 0's stream under the live groups (T-056): the tokens from
+   [pos] on are rebuilt from Σ (sep ^ raw), keeping the first one's line and source. *)
+and rechunk_rest (f0 : frame) : unit =
+  let b = f0.body in
+  let n = Array.length b.btoks in
+  if b.pos < n then begin
+    let first = b.btoks.(b.pos) in
+    let buf = Buffer.create 256 in
+    for i = b.pos to n - 1 do
+      Buffer.add_string buf b.btoks.(i).sep;
+      Buffer.add_string buf b.btoks.(i).raw
+    done;
+    let rest = tokenize_live ~src:first.src ~line:first.line (Buffer.contents buf) in
+    b.btoks <- Array.append (Array.sub b.btoks 0 b.pos) rest
+  end
 
 and drive_stream ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; src; env = []; result = Nil } in
