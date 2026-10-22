@@ -94,12 +94,13 @@ let peek_nl st =
   go st.pos
 
 (* Runs a literal rule on a word's text (ADR 0124): set by [Eval], which owns activation. The parser
-   stays side-effect-free by contract — a literal rule must be pure. [Nil] declines. *)
+   stays side-effect-free by contract — a literal rule must be pure. *)
 let literal_hook : (rule -> string -> value) ref =
   ref (fun _ _ -> raise (ParseError "internal: no literal hook installed"))
 
 (* A word with no nud rule of its own: the literal rule for its first character folds it into a
-   value, or it stays a bare identifier atom. *)
+   value, or it stays a bare identifier atom. The rule declines by handing its text back unchanged
+   (or [Nil]) — a multi-unit body cannot yield [Nil] (ADR 0073), so the text is the signal. *)
 let literal_or_key (g : grammar) (w : string) : node =
   let c = Uchar.to_int (Uchar.utf_decode_uchar (String.get_utf_8_uchar w 0)) in
   match Grammar.find_literal g c with
@@ -107,6 +108,7 @@ let literal_or_key (g : grammar) (w : string) : node =
   | Some r -> (
       match !literal_hook r w with
       | Nil -> NKey w
+      | VSeq (TChar, s) when String.equal (string_of_seq s) w -> NKey w
       | (Val _ | Key _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
 
 (* The precedence a led group folds by: its highest (an empty group never folds). *)

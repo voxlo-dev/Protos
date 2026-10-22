@@ -1,0 +1,1 @@
+T-039: toint on text that is no integer is a RunError (the core casts read no text, numbers.prs does).

@@ -1,0 +1,205 @@
+/* ============================================================ *
+ * numbers.prs - Zahlenliterale als Grammatik (ADR 0123-0125)   *
+ * Der Kern liest nur Ziffernfolgen; Floats, Exponenten, 0x/0b, *
+ * Trenner `_` und Text -> Zahl baut NUMBER_PARSE_M.            *
+ * Importiert von proscript.prs, nach if/while/Vergleich/[ ].   *
+ * ============================================================ */
+
+NUM_MAX = ~(1 << 62)
+
+//Ziffernwert von C zur Basis BASE, -1 wenn keine Ziffer
+NUM_DIGIT_M = {
+    local D = - 1
+    if C >= 48 and C <= 57 then {
+        D = C - 48
+    } else {
+        if C | 32 >= 97 and C | 32 <= 102 then {
+            D = (C | 32) - 87
+        }
+    }
+    if D >= BASE then {
+        D = - 1
+    }
+    D
+}
+
+//Zahl oder TEXT (= keine Zahl; ein Rumpf aus mehreren Units liefert nie NIL, ADR 0073)
+//TEXT[I..N) zur Basis BASE = 1 << SHIFT; `_` zwischen Ziffern und direkt nach dem Praefix
+NUM_RADIX_M = {
+    local VAL = 0
+    local DIGITS = 0
+    local SEP = false
+    local OK = true
+    while OK and I < N do {
+        local C = _int (TEXT[I])
+        if C == 95 then {
+            OK = not SEP
+            SEP = true
+        } else {
+            local D = run NUM_DIGIT_M
+            if D < 0 or VAL > NUM_MAX >> SHIFT then {
+                OK = false
+            } else {
+                VAL = VAL << SHIFT | D
+                ++DIGITS
+                SEP = false
+            }
+        }
+        ++I
+    }
+    local RES = TEXT
+    if OK and DIGITS > 0 and not SEP then {
+        RES = VAL
+    }
+    RES
+}
+
+//TEXT[I..N) dezimal: Ganzteil, `.` Bruchteil, `e` Exponent; Mantisse exakt bis NUM_MAX, danach abgeschnitten
+NUM_DECIMAL_M = {
+    local M = 0
+    local EXP = 0
+    local LOST = false
+    local FLOAT = false
+    local PART = 0
+    local DIGITS = 0
+    local SEP = false
+    local E = 0
+    local ENEG = false
+    local OK = true
+    while OK and I < N do {
+        local C = _int (TEXT[I])
+        if C >= 48 and C <= 57 then {
+            local D = C - 48
+            if PART == 2 then {
+                if E < 100000 then {
+                    E = E * 10 + D
+                }
+            } else {
+                if M > (NUM_MAX - D) / 10 then {
+                    if PART == 0 then {
+                        ++EXP
+                        LOST = true
+                    }
+                } else {
+                    M = M * 10 + D
+                    if PART == 1 then {
+                        EXP = EXP - 1
+                    }
+                }
+            }
+            ++DIGITS
+            SEP = false
+        } else {
+            OK = DIGITS > 0 and not SEP
+            if C == 95 then {
+                SEP = true
+            } else {
+                if C == 46 and PART == 0 then {
+                    PART = 1
+                    FLOAT = true
+                    DIGITS = 0
+                } else {
+                    if C | 32 == 101 and PART < 2 then {
+                        PART = 2
+                        FLOAT = true
+                        DIGITS = 0
+                        if I + 1 < N and (_int (TEXT[I + 1]) == 45 or _int (TEXT[I + 1]) == 43) then {
+                            ++I
+                            ENEG = _int (TEXT[I]) == 45
+                        }
+                    } else {
+                        OK = false
+                    }
+                }
+            }
+        }
+        ++I
+    }
+    local RES = TEXT
+    if OK and DIGITS > 0 and not SEP then {
+        if FLOAT then {
+            if ENEG then {
+                E = - E
+            }
+            RES = _float M (EXP + E)
+        } else {
+            if not LOST then {
+                RES = M
+            }
+        }
+    }
+    RES
+}
+
+//TEXT -> Zahl, sonst TEXT selbst; Leerraum am Rand und ein Vorzeichen erlaubt
+NUMBER_PARSE_M = {
+    local N = lengthof TEXT
+    local I = 0
+    while I < N and _int (TEXT[I]) <= 32 do {
+        ++I
+    }
+    while N > I and _int (TEXT[N - 1]) <= 32 do {
+        N = N - 1
+    }
+    local NEG = false
+    if I < N and (_int (TEXT[I]) == 45 or _int (TEXT[I]) == 43) then {
+        NEG = _int (TEXT[I]) == 45
+        ++I
+    }
+    local RES = TEXT
+    if I < N then {
+        local C = _int (TEXT[I])
+        if C >= 48 and C <= 57 then {
+            local P = 0
+            if I + 2 < N then {
+                P = _int (TEXT[I + 1]) | 32
+            }
+            if C == 48 and (P == 120 or P == 98) then {
+                local SHIFT = 1
+                local BASE = 2
+                if P == 120 then {
+                    SHIFT = 4
+                    BASE = 16
+                }
+                I = I + 2
+                RES = run NUM_RADIX_M
+            } else {
+                RES = run NUM_DECIMAL_M
+            }
+        }
+    }
+    if NEG and typeof RES != T_STRING then {
+        RES = - RES
+    }
+    RES
+}
+
+//Literalregel: ein Wort, das mit einer Ziffer beginnt; kommt TEXT zurueck, bleibt es ein Wort
+_register _rule 100 _pattern _lead _word 0123456789 _bind TEXT _end { run NUMBER_PARSE_M }
+
+/* --- Typumwandlung; Text liest NUMBER_PARSE_M, nicht der Kern --- */
+rule ebnf "toint" VALUE end
+prec 85 run {
+    local RES = VALUE
+    if typeof VALUE == T_STRING then {
+        local TEXT = VALUE
+        RES = run NUMBER_PARSE_M
+        if typeof RES != T_INT then {
+            _exec toint_needs_an_integer_text
+        }
+    }
+    _int RES
+}
+
+rule ebnf "tofloat" VALUE end
+prec 85 run {
+    local RES = VALUE
+    if typeof VALUE == T_STRING then {
+        local TEXT = VALUE
+        RES = run NUMBER_PARSE_M
+        if typeof RES == T_STRING then {
+            _exec tofloat_needs_a_number_text
+        }
+    }
+    _float RES 0
+}

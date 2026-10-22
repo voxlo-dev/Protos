@@ -1,0 +1,4 @@
+T-039 (ADR 0123-0125): every literal beyond digit+ is built by numbers.prs through a `_lead` rule.
+Covers decimal floats, exponents, hex, binary, `_` separators, digit+ with leading zeros, max_int,
+a digit-led word that is no number (`2nd`) and an overflowing integer
+(max_int + 1) staying keys, and toint/tofloat reading text with a sign and padding.

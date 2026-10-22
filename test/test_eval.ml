@@ -1598,7 +1598,12 @@ let t_literal_rule_declines () =
   run_core (String.concat "\n"
     [ "_rule 100 _pattern _lead _word $ _bind T _end _macro NIL _end"; "_store $x 5"; "_store Y $x" ]);
   Alcotest.(check string) "Nil leaves the word a key" "int:5" (val_str (memv "$x"));
-  Alcotest.(check string) "…read as one too" "int:5" (val_str (memv "Y"))
+  Alcotest.(check string) "…read as one too" "int:5" (val_str (memv "Y"));
+  run_core (String.concat "\n"
+    [ "_rule 100 _pattern _lead _word $ _bind T _end _macro"; "_store R 1"; "T"; "_end"
+    ; "_store $y 6"; "_store Z $y" ]);
+  Alcotest.(check string) "so does handing the text back from a multi-unit body" "int:6"
+    (val_str (memv "Z"))
 
 let t_literal_rule_runs_once () =
   run_core (String.concat "\n"
