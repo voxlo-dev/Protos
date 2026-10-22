@@ -88,7 +88,7 @@ Fehlerfall. `LexError` bleibt in der Taxonomie (§10) stehen, ohne dass etwas es
 Zeile und eine Quellenbezeichnung. Ohne den Rohtext wäre `_quote` unmöglich — der Tokenizer vernichtet
 Whitespace, bevor irgendeine Grammatik existiert, `" a  b "` und `" a b "` wären für immer ununterscheidbar.
 Bewusst am Token statt als Offset in eine Quellentabelle: der REPL tokenisiert pro Eingabe und Makro-Rümpfe
-werden erst bei erster Aktivierung geparst (§5.2) — ein Offset zeigte dann in einen weggeworfenen String. Am
+werden erst beim Laufen geparst (§5.2) — ein Offset zeigte dann in einen weggeworfenen String. Am
 Token übersteht die Information jedes Herausschneiden eines Rumpfs; Fehlerpositionen überleben die
 Tokenisierung.
 
@@ -161,16 +161,12 @@ ist es ein Trailing-Token.
 orthogonal, und als Wrapper komponiert es mit `_pattern` genau wie mit `_quote`.
 
 **Body-Ebene ist strukturell** (ADR 0085). „Über dieser Unit ist nichts offen" ist keine Näherung mehr:
-ein `_bindbody`-Slot (§3.4c) liest *Units* bis zu dem Terminal, das im Pattern hinter ihm steht, und in
-einer solchen Unit hat der Umbruch nichts über sich — er schliesst also, genau wie auf Top-Level. Die
-Frage „welches Terminal erwartet eine umschliessende Regel" (das `_opt`-Gate) und die Frage „ist etwas
-offen" (der EOL-Default) laufen dafür über zwei getrennte Grössen; ein Body-Stop beantwortet die erste und
-nicht die zweite. `Parse.parse_unit` ist derselbe Leser mit dem Stromende als Stop, Frame 0 und ein
-Blockrumpf segmentieren also buchstäblich nach einer Regel.
-
-Was das **nicht** ändert: die Grammatik kann innerhalb eines Rumpfes weiterhin nicht wachsen. Der
-Extent-Scan parst, evaluiert aber nicht — ein `_rule` im Rumpf hat also noch nicht gewirkt, wenn der Rumpf
-gelesen wird. ADR 0080s Gesetz steht (§3.4b).
+ein Rumpf parst Unit für Unit mit `Parse.parse_unit`, demselben Leser wie Frame 0 (§5.2), und in einer
+solchen Unit hat der Umbruch nichts über sich — er schliesst also, genau wie auf Top-Level. Die Frage
+„welches Terminal erwartet eine umschliessende Regel" (das `_opt`-Gate) und die Frage „ist etwas offen"
+(der EOL-Default) laufen dafür über zwei getrennte Grössen. Frame 0 und ein Blockrumpf segmentieren also
+buchstäblich nach einer Regel; wo der Block *endet*, entscheidet dagegen keine Unit, sondern die
+Token-Bilanz seines Slots (§3.4c).
 
 ### 1.4 Kern-Instruktionen
 
@@ -300,7 +296,8 @@ sein, kein berechnetes Ergebnis — `_store _add 1 2 v` ist weiterhin ein RunErr
 Zelle benennt.
 
 **`_get <key>`** — unärer Op, in jeder Operandenposition verwendbar. Er liefert **einen** Deref: den Key
-`mem[X]`. Der zweite Deref in Wertposition ist keine Eigenschaft von `_get`, sondern die der Bind-Koerzierung
+`mem[X]`; auf einem String liefert er den Key dieses Namens (ADR 0113), so dass sich ein Key ohne
+Quelltext bauen lässt. Der zweite Deref in Wertposition ist keine Eigenschaft von `_get`, sondern die der Bind-Koerzierung
 (§6.2): `nil` derefiert einen Key einmal, `key` nimmt ihn wie er ist. Damit fallen Wert- und Targetposition
 aus derselben Regel, die auch jeden Slot bindet — der Grund, warum es keine zweite Operanden-Auflösung mehr
 gibt (ADR 0071). Realisiert den `key`-Pointer-Typ (§2).
@@ -422,8 +419,14 @@ Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache
 hält sie also fest; der Dump zeigt sie als `rule@v<n> <nud|led> "<kopf>"`. `_unrule R` erzeugt Version
 *v+1* ohne genau diese Regel und liefert `nil` — eine Grammatik-Op, kein Dict-Effekt; `_del` bleibt eine
 reine Dict-Operation. Eine Regel, die nicht in der aktuellen Grammatik steht, oder ein Wert, der keine Regel
-ist, ist ein RunError. Auch aus der eigenen Aktivierung der Regel heraus wirkt die Entfernung erst ab der
-nächsten Unit, und ein Makro, dessen Capture (§5.1) älter ist, behält die Regel.
+ist, ist ein RunError.
+
+**Eine Änderung ist global** (ADR 0109, 0112). `_rule`/`_unrule` schreiben die eine Grammatik, und
+dieselbe Änderung erreicht jeden Rumpf, der gerade auf dem Stack läuft — den ändernden selbst und alle seine
+Aufrufer —, jeweils ab seiner nächsten Unit (§5.2). Eine Entfernung trifft damit auch Aufrufer, die die
+Regel in späteren Units noch brauchen. Ein Makro, das nicht läuft, behält seine Capture (§5.1): jede spätere
+Aktivierung beginnt wieder bei ihr. Einen Grammatik-Scope gibt es nicht; wer eine Regel nur für eine Weile
+will, nimmt sie mit `_unrule` selbst zurück.
 
 ### 3.2 Regel-Installation captured den Makro-*Wert*
 
@@ -432,6 +435,14 @@ Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden de
 Regeln nicht; wer die Regel ändern will, installiert neu. Hielte die Regel nur den Namen, würde jede
 Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version
 deterministisch (§7.1) und das Caching (§8) bräche.
+
+**Jeder Regel-Rumpf sieht seine eigene Regel** (ADR 0113). Die Regel hält eine private Kopie des Makros,
+deren Capture die des Makros **plus die Regel selbst** ist — nicht die aktuelle Grammatik, eine anderswo
+später installierte Regel bleibt also unsichtbar. Der Rumpf parst damit Aufrufe der eigenen Regel in jeder
+Tiefe, und Rekursion braucht keine Vorabdeklaration. Die Kehrseite: eine ältere Regel desselben Kopfes
+erreicht der Rumpf über Oberflächensyntax nicht mehr — dafür nimmt er ein Kern-Op oder ein vor der
+Installation definiertes Makro. Ein Rumpf, der den eigenen Kopf versehentlich benutzt, rekursiert bis ans
+Tiefenlimit.
 
 `<pattern>` ist entweder `_pattern … _end`, oder — Zucker — direkt ein nackter `_opt`/`_rep`/`_quote`, wenn das
 ganze Pattern aus genau diesem einen Element besteht. Ein nackter `_quote` installiert, weil sein öffnendes
@@ -544,13 +555,8 @@ Das Ergebnis ist ein **Literal** wie eine Zahl auch, kein ausgewerteter Ausdruck
 seiteneffektfrei (§4.1). Damit ist auch der **Kommentar** eine gewöhnliche Regel, deren Makro seinen Slot
 wegwirft.
 
-**Wo der Scan endet** (ADR 0107). Sind öffnender und schliessender Delimiter verschieden und schliesst der
-Quote nicht am Zeilenende, **schachtelt** er: jedes innere Öffnungs-Token erhöht eine Tiefe, ein
-Schluss-Token darüber senkt sie und bleibt im Text, und erst ein Schluss-Token auf Tiefe 0 beendet den Slot.
-`/* a /* b */ c */` ist damit *ein* Kommentar, und ein roher `{ … }`-Rumpf darf selbst Blöcke enthalten — darauf
-baut ProScripts `define` (§9). Der Preis: ein einzelnes `/*` im Kommentartext braucht ein eigenes `*/`, und ein
-unbalancierter Quote ist ein ParseError. Gleiche Delimiter (`" … "`) und ein `EOL`-Schluss scannen dagegen bis
-zum ersten Schluss-Token (LL(1), kein Backtracking); `" a " b "` endet nach `a`.
+**Wo der Scan endet:** am **ersten** Schluss-Token, für jedes Delimiter-Paar (LL(1), kein Backtracking).
+`" a " b "` endet nach `a`, `/* a /* b */ c */` nach `b`. Fehlt der Schluss, ist das ein ParseError.
 
 **Kein Escaping.** Wer ein `"` im Text braucht, definiert einen zweiten Delimiter-Satz (`""" … """`) — eine
 ProScript-Zeile; Escaping ist in dieser Sprache eine Grammatikfrage. Ein Quote darf **Zeilen überspannen**
@@ -595,10 +601,16 @@ floor und nimmt auch Zuweisungen auf.
 ### 3.4c Rumpf-Slots (`_bindbody`)
 
 `_bindbody <key>` bindet einen Slot als **Folge von Units** statt als einen Ausdruck. Seine Ausdehnung ist
-keine Präzedenzfrage: er liest, bis das Terminal kommt, das im Pattern hinter ihm steht — das muss es
-deshalb geben, und in `_opt`/`_rep` steht es nicht fest, dort ist der Modus verboten. Der verbrauchte
-Slice wird wie bei `_binddefer` als `_macro … _end` gebunden, die Regel entscheidet also weiter, *ob* und
-*wie oft* er läuft.
+weder eine Präzedenz- noch eine Parse-Frage, sondern eine **Token-Bilanz** (ADR 0110): das Terminal, das im
+Pattern vor ihm steht, erhöht die Tiefe, das Terminal hinter ihm senkt sie, und dieses auf Tiefe 0 beendet
+den Slot. Das Stop-Terminal muss es deshalb geben, und in `_opt`/`_rep` steht es nicht fest, dort ist der
+Modus verboten. Der verbrauchte Slice wird wie bei `_binddefer` als `_macro … _end` gebunden, die Regel
+entscheidet also weiter, *ob* und *wie oft* er läuft.
+
+Beim Lesen wird der Inhalt **nicht** geparst — er parst Unit für Unit, wenn der Block läuft (§5.2), und
+darf deshalb Syntax benutzen, die erst weiter oben im selben Rumpf entsteht. Ein Parse-Fehler im Block
+meldet sich bei seiner ersten Aktivierung, nachdem die Units davor gelaufen sind; ein nie aktivierter Block
+meldet keinen. Grenze: ein Stop-Terminal in einem String im Block (`" } "`) kippt die Bilanz.
 
 ```
 _rule 90 _pattern " { " _bindbody BLOCK_M " } " _end   _macro BLOCK_M _end
@@ -620,8 +632,7 @@ Bauen ist ein Build-Zeit-Akt (`body_id`-Vergabe, Grammatik-Freeze); das reine, s
 beim ersten Erreichen und **merkt sich ihn** (build-once): jede weitere Aktivierung desselben
 Parse-Baum-Knotens (z. B. über eine Rückwärts-Schleife) liefert **dieselbe** Makro-Identität, statt wie ein
 benannter `_macro` bei jeder Neuauswertung eine neue zu prägen. Die erfasste Grammatik ist die, unter der der
-umgebende Text **geparst** wurde — die Top-Level-Grammatik seiner Unit oder die Capture des Rumpfs, in dem er
-steht (§5.1). Eine Regel, die erst danach installiert wird, sieht das Literal nie, auch nicht, wenn es erst
+umgebende Text **geparst** wurde — die Grammatik seiner Unit, auf Top-Level wie im Rumpf (§5.2). Eine Regel, die erst danach installiert wird, sieht das Literal nie, auch nicht, wenn es erst
 später gebaut oder aktiviert wird. Nur getriebener Quelltext (`_exec` auf einem String, §6.5) parst unter einer
 späteren Grammatik.
 
@@ -731,10 +742,10 @@ Definitionsstelle* — Closure-Semantik, das Analogon zu lexikalischem Scoping, 
 Variablen. Rümpfe sind voll grammatikbewusst: `=`, Arithmetik, Makro-Aufrufe, alles was die Capture-Version
 kennt.
 
-| | Top-Level-Units | Makro-Rümpfe |
-|---|---|---|
-| Grammatik | **aktuelle** Version (live, inkrementell) | **Capture**-Version (eingefroren) |
-| Konsequenz | Selbstentfaltung Zeile für Zeile | deterministischer Re-Parse, Cache invalidiert nie |
+Top-Level und Rumpf parsen nach **einer** Regel (ADR 0108): Unit für Unit, jede unter der Grammatik dieses
+Moments. Sie unterscheiden sich nur im Startpunkt — Top-Level ist die aktuelle Grammatik, ein Rumpf beginnt
+bei seiner Capture und sieht danach nur die Änderungen seiner eigenen Aktivierung (§5.2). Beide entfalten sich
+damit Zeile für Zeile.
 
 Genauer captured: ein **Literal** — ein inline `_macro … _end` als Operand — friert die Grammatik ein, unter
 der sein Quelltext *geparst* wurde (es entsteht genau einmal, memoisiert, seine Stelle läuft aber beliebig
@@ -742,12 +753,19 @@ oft). Eine **ausgeführte Definition** (`M = _macro … _end`) friert die Gramma
 läuft* — jede Ausführung erzeugt einen neuen Wert. Kurz: ein inline Makro-Literal friert lexikalisch, eine
 ausgeführte Makro-Definition dynamisch.
 
-### 5.2 Rumpf-Parse: lazy, gecacht
+### 5.2 Rumpf-Parse: Unit für Unit, gecacht
 
-Der Rumpf wird bei der **ersten Aktivierung** mit der Capture-Version geparst (Unit-Segmentierung im Rumpf wie
-Top-Level: `_end`-Bilanz und Zeilen — seit ADR 0071 sonst nichts). Cache-Key ist die **Wert-Identität des Makros** (nicht
-der Name — Namen sind umbindbar) zusammen mit der Capture-Version; da die Version im Wert eingefroren ist,
-invalidiert der Cache **nie**. Jede weitere Aktivierung läuft auf dem gecachten Parse.
+Ein Rumpf parst **während er läuft**, eine Unit nach der anderen (ADR 0108; Unit-Grenze wie Top-Level, §1.3a).
+Unit *n* sieht die Capture plus jede Grammatik-Änderung, die seit Beginn *dieser* Aktivierung vor Unit *n*
+geschah — durch den Rumpf selbst oder durch alles, was er gerufen hat. Eine Regel, die anderswo nach der
+Capture installiert wurde, bleibt für die ganze Aktivierung unsichtbar. Ein `define` im Rumpf ist also ab der
+nächsten Zeile rufbar, und ein Parse-Fehler in Unit *n* meldet sich, nachdem die Units davor gelaufen sind.
+
+Gecacht wird pro Makro-Wert und Position (ADR 0112) — die **Wert-Identität**, nicht der Name, denn Namen sind
+umbindbar. In den Cache kommt nur, was ohne eigene Änderung geparst wurde: ein Rumpf, der die Grammatik nie
+ändert, parst einmal und läuft danach auf dem Cache. Units nach einer Änderung parsen bei jeder Aktivierung
+neu; nimmt `_unrule` die Änderung zurück, bedient der Cache die folgenden Units wieder. Weil die Capture im Wert
+eingefroren ist, invalidiert der Cache **nie**.
 
 ### 5.3 Aktivierung
 
@@ -783,9 +801,9 @@ Laufzeit-Fehlermeldung als Kontext nennt (`in macro#1 (Zeile 197) <- macro#2 <- 
 - `_exec` ist damit **Call, kein Splice**.
 - Slot-Binding macht die Regel-Reduktion (§4.2) *vor* dem Push; `_exec` bindet nichts (Aufrufer setzt Slots
   selbst).
-- **Rekursion** funktioniert wie bei jeder interpretierten Funktion: ein Makro, dessen Regel zur Capture-Zeit
-  installiert war (oder das sich per `_exec` über seinen eigenen Key ruft), darf sich selbst aktivieren;
-  divergiert nur ohne Abbruchbedingung.
+- **Rekursion** funktioniert wie bei jeder interpretierten Funktion: ein Regel-Rumpf sieht seine Regel
+  (§3.2), ein gespeichertes Makro ruft sich per `_exec` über seinen Key; divergiert nur ohne
+  Abbruchbedingung.
 - Makro-ruft-Makro ist der Normalfall.
 
 ### 5.4 Namensräume
@@ -864,7 +882,7 @@ Re-Parse-Situation noch einen Unit-Cache.
 `_exec` unterscheidet nach dem Typ seines Operanden:
 
 - **Makro** → Aktivierung: Frame pushen, Rumpf laufen lassen, Ergebnis-Register zurückgeben (§5.3). Der Rumpf
-  ist unter der eingefrorenen Capture-Version geparst (§5.1).
+  parst ab seiner Capture (§5.2).
 - **String** → **verschachtelter Top-Level**: der Text wird tokenisiert und wie §6.4 getrieben, Unit für Unit
   parsen-dann-auswerten. Kein Frame-Rumpf, keine Capture, **keine Namensräume**: der Text sieht nur das Dict,
   auch wenn er aus einer Regel heraus getrieben wird. Was er schreibt, landet deshalb im Dict.
@@ -873,9 +891,8 @@ Re-Parse-Situation noch einen Unit-Cache.
 Die Fallunterscheidung ist verteidigbar, weil Quelltext **keine** Capture hat: er wurde nie an einer Grammatik
 gebaut.
 
-Der String-Fall ist die Grundlage von `import` (§9): ein Makro-Rumpf wird bei der ersten Aktivierung
-*vollständig* segmentiert und unter *einer* eingefrorenen Grammatik geparst (§5.2), eine importierte Datei, die
-eine Regel installiert, sähe sie für ihre eigenen späteren Units also nicht. Nur der Live-Trieb löst das. Dict,
+Der String-Fall ist die Grundlage von `import` (§9): eine Datei hat keine Capture, ihr Text parst unter der
+Grammatik, die beim Treiben gilt, und sieht ihre eigenen Regeln ab der nächsten Unit. Dict,
 Grammatik und Body-Id-Zähler sind dabei **geteilt, nicht gestapelt**: was die getriebene Quelle installiert,
 gilt auch für die folgenden Units des aufrufenden Stroms — und heißt zugleich, dass es **keine Idempotenz**
 gibt: zweimal getrieben ist zweimal ausgeführt.
@@ -918,7 +935,7 @@ Interpreter setzt Korrektheit vor Geschwindigkeit und transformiert Code nie sta
 |---|---|---|
 | Tokenisierung | O(n), einmalig | — |
 | Parse pro Unit (Pratt, head-indiziert) | O(k) | Top-Level: O(1) bei stabiler Grammatik-Version |
-| Makro-Aktivierung | O(m) Re-Parse | O(1) amortisiert (Cache invalidiert nie, §5.2) |
+| Makro-Aktivierung | O(m) Re-Parse | O(1) amortisiert (Cache invalidiert nie, §5.2); Units nach einer eigenen Grammatik-Änderung O(k) je Aktivierung |
 | Regel-Lookup / Grammatik-Snapshot | O(log r) / O(1) | — |
 | Frame-Push/Pop | O(1) | — |
 
@@ -946,9 +963,16 @@ Primitiv, die Oberflächenschicht den Komfort.
 Ein `{ … }` ist ein `_scope`-Makro, `local x = v` deklariert darin (ADR 0102). Eine **Funktion** ist eine Regel
 (ADR 0103/0106): `define <Pattern> = { <Rumpf> }` installiert eine nud im Kopf `run`, deren Parameter (Wörter
 mit Grossbuchstabe vorn) ihre Slots sind und deren übrige Wörter Terminals; gerufen wird mit
-`run <Pattern-Instanz>`, etwa `run 3 max 7`. `define` baut Regel und Rumpf als Quelltext und treibt erst die
-Regel, dann den Rumpf (§6.5) — der Rumpf parst damit unter einer Grammatik, die die Funktion schon kennt, und
-darf sich selbst rufen. `declare <Pattern>` installiert nur die Aufrufsyntax, für gegenseitige Rekursion.
+`run <Pattern-Instanz>`, etwa `run 3 max 7`. `define` installiert die Regel direkt auf dem Rumpf-Block und
+liefert sie; einen Dict-Key legt es nicht an. Der Rumpf sieht die Grammatik der `define`-Zeile plus die eigene
+Regel (§3.2) und darf sich damit selbst rufen. Gegenseitige Rekursion läuft über gespeicherte Blöcke
+(`A_M = { … run B_M … }`), denn `run KEY` liest den Key erst beim Aufruf.
+
+Ein `define` im Rumpf einer Funktion installiert eine **lokale Hilfsfunktion**: die folgenden Units rufen sie
+(§5.2), sie darf rekursieren, und `_unrule` auf der gelieferten Regel nimmt sie zurück. Das Aufräumen ist
+Handarbeit (§3.1) — ein RunError davor lässt die Regel stehen. Rekursiert die äussere Funktion, überschattet
+jede Ebene ihren Helfer, und jedes `_unrule` entfernt nur die Regel der eigenen Ebene. `UNLOAD_PROSCRIPT`
+entfernt nur ProScripts eigene Regeln; mit `define` installierte Funktionen bleiben.
 
 Die vollständige, geführte Referenz — jede Schicht in Quellreihenfolge, mit der Begründung, die die Quelle
 selbst nicht tragen kann — steht in **`docs/proscript.md`**.
@@ -961,9 +985,10 @@ Tragende Strukturen der from-scratch-OCaml-Implementierung (Modul-Karte: `docs/a
 
 - **Grammatik**: persistente Map (OCaml `Map`), Versionen als Werte, Snapshot in Makro-Werten.
 - **Frames**: expliziter Stack `{body_id; body; env; result}` — ohne `ip` und ohne Labeltabelle; `env` ist die
-  Liste der Namensräume (§5.4). Top-Level ist Frame 0 mit wachsender Unit-Folge und leerer Umgebung.
-- **Parse-Cache**: `(Makro-Wert-Identität) → Rumpf-Parse` (Version steckt im Wert). Einen Top-Level-Cache gibt
-  es nicht — ohne Rückwärtssprünge wird keine Unit zweimal erreicht.
+  Liste der Namensräume (§5.4), `body` ein Unit-Cursor mit eigener Grammatik (§5.2). Top-Level ist Frame 0,
+  dessen Cursor die aktuelle Grammatik liest, mit leerer Umgebung.
+- **Parse-Cache**: `(Makro-Wert-Identität, Position) → Unit` (Version steckt im Wert), nur für Units ohne
+  eigene Änderung. Einen Top-Level-Cache gibt es nicht — ohne Rückwärtssprünge wird keine Unit zweimal erreicht.
 - **Werte-ADT**: `Macro of tok list * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert).
 
 Erschöpfendes ADT-Matching ist das tragende Argument für OCaml: die Element×Rolle×Typ-Kombinatorik durch Frames

@@ -71,9 +71,9 @@ other write so the name can never go stale.
 - **Purpose:** decide where one unit ends and the next begins — in the parser, from the grammar,
   with no set of delimiter tokens anywhere (ADR 0079).
 - **Interface:** `Parse.parse_unit g toks pos` returns the node and the position after it; it is the
-  single entry for both drivers (`Eval.drive_frame0` and `ensure_body`). `body_unit` is the same
-  reader with a stop terminal, which is what `read_body` loops over for a `_bindbody` slot — frame 0
-  and a block body are literally one code path (ADR 0085).
+  single entry for every frame, called through `Eval.next_unit` on the frame's cursor — frame 0 and a
+  block body are literally one code path (ADR 0085/0108). Where a block *ends* is not a unit
+  question: `read_body` finds it by token balance (see **Parser**).
 - **Depends on:** `grammar.ml` (precedence is what actually decides the boundary).
 - **Notes:** a unit is a **maximal Pratt parse**. It ends where `led_loop` can fold no further, not
   at a token. A newline is skipped wherever something is still open and stops where nothing is; when
@@ -134,8 +134,9 @@ other write so the name can never go stale.
   that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic inline
   `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change.
   A `_bindbody` slot is the third of the same family and the one that is *not* a precedence
-  question: `read_body` reads whole units until the terminal standing behind the slot in the
-  pattern, then wraps the same way (ADR 0085). `slot.mode : bindmode` (`Plain | Defer | Body`) is
+  question: `read_body` scans a token balance — the terminal before the slot raises the depth, the
+  one behind it lowers it, that one at depth 0 ends the slot — without parsing, then wraps the same
+  way (ADR 0110). Its units parse later, when the block runs. `slot.mode : bindmode` (`Plain | Defer | Body`) is
   one field because the three are mutually exclusive. A core operand may itself be an inline
   `_macro … _end` — the loop ops' body form — an ordinary `NBuild` like any other (ADR 0071). `_word <token>` is a built-in nud
   producing a string `NLit`, so a terminal reads the same in every position (ADR 0056/0059); built
@@ -151,9 +152,8 @@ other write so the name can never go stale.
   elems)`): each element parses at `Grammar.tightest` like any other operand, and its *value*
   decides the pelem in `eval.ml` — a string becomes `PTerm`, an `NT` becomes `PSlot`, a `Pat`
   splices in (so a named pattern fragment composes into the enclosing one). `PQuote` is the one
-  pattern element the *match* turns into a value: it scans raw tokens to the closing delimiter
-  (`quote_literal` counts depth when the delimiters differ and the closer is not `EOL`, ADR 0107),
-  reassembles the source from their spans, strips at most one whitespace character per end and
+  pattern element the *match* turns into a value: `quote_literal` scans raw tokens to the first
+  closing delimiter, reassembles the source from their spans, strips at most one whitespace character per end and
   decodes UTF-8 into an `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is
   a literal.
 - **Depends on:** `lex.ml`, `grammar.ml`.
@@ -190,7 +190,9 @@ other write so the name can never go stale.
 - **Interface:** `make_macro` strips the `_macro … _end` wrapper `Parse.capture_build` already
   captured. `install_rule ~right ~prec pattern_val
   macro_val` derives a rule's `(role, head)` from the pattern's first elements — a head terminal is required
-  (ADR 0094) — installs it and returns the stored rule; its two operands
+  (ADR 0094) — installs it and returns the stored rule. The rule holds a private copy of the macro
+  (same id, own cache) whose `cap` is extended by the rule itself, so the body sees its own rule
+  (ADR 0113) — the one place a macro's `cap` is written after construction. Its two operands
   arrive already evaluated and `coerce`d by `Eval.eval_core`'s Rule/Ruleright arm, so a sort
   mismatch is a `RunError` raised there, not here. `bind_kw_typ` maps a binding keyword to its
   slot sort **and its bind mode** (`Plain | Defer | Body`) and `mk_slot` builds the slot; `_collect`
@@ -226,6 +228,11 @@ other write so the name can never go stale.
   macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
   a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by
   `_exec` is a nested frame 0 with `env = []`.
+  A frame's `body` is a **unit cursor** (`btoks`, `pos`) plus where its grammar comes from (`gsrc`,
+  ADR 0112): frame 0 is `Live` and reads `Grammar.current`; a macro frame is `Own`, starting at the
+  macro's `cap` and tracking its net delta (`added`/`removed` rvs). `propagate` applies every
+  `_rule`/`_unrule` to each `Own` frame on the stack, which is what lets a body see its own changes
+  and its callees' — and why a removal also reaches the callers.
 
 ### Evaluator
 
@@ -245,8 +252,10 @@ other write so the name can never go stale.
   `declare_local` (`_local`) writes into `Frame.innermost_scope`, or the dict with none open. A
   macro bound through a macro/defer/body slot gets `site = Frame.env ()` in the coerce phase unless
   it has one already; `unsite` strips it on `_store`, `_local` and `_rule` (ADR 0104). A site or the
-  `scoped` flag copies the macro record, so the lazy body parse sits in a shared
-  `cache : body option ref` and a copy never re-parses.
+  `scoped` flag copies the macro record and shares its `cache` (position → unit), so such a copy
+  never re-parses; only a rule's self-seeing copy gets its own. `run` pulls units through
+  `next_unit`, which parses under the cursor's grammar and uses the cache only while the frame's
+  delta is empty (ADR 0112) — units after a grammar change parse fresh on every activation.
   `eval_node` reads all bindings before writing any (evaluate, coerce, store — a bare key derefs
   before any sibling store, so the aliasing invariant holds for key operands too); in the coerce phase, several collect bindings sharing one `dst` concatenate in
   pattern order into a single sequence, coerced against the first-seen slot's element sort
@@ -309,8 +318,9 @@ other write so the name can never go stale.
    nothing re-parses (ADR 0030).
 3. Meta units (`_macro`, `_rule`, …) mutate the grammar or dict as a side effect of eval
    (`build.ml`); this is visible to units parsed *after* them, never the current one.
-4. `_exec` or a rule reduction activates a macro: push a frame with its namespace env (parsing
-   the body lazily, cached in the macro value itself), run its units, pop, propagate the frame's
+4. `_exec` or a rule reduction activates a macro: push a frame with its namespace env and a cursor
+   starting at the macro's `cap`, parse and run its units one at a time exactly like frame 0
+   (cached per position while the frame has made no grammar change), pop, propagate the frame's
    result register.
 5. `_whilenot0`/`_whileneg` re-test their condition key and run one full activation per
    iteration — control flow never leaves the frame it started in (ADR 0024–0027).

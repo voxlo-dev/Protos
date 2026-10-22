@@ -44,7 +44,7 @@ still eine Grammatik einfriert, der die benötigte Regel fehlt.
 
 Ein Pattern-Rumpf ist ein Ausdruck (ADR 0074), eine Regel schreibt ihn also direkt als `run { … }`. Ein
 eigener Name (`WHILE_M`, `FOR_M`, …) steht nur dort, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
-`if`/`else`, `_isneg`, `and`/`or`, `for`, `+` und `==` auf Sequenzen, `+=`, `until`, `define`/`declare`.
+`if`/`else`, `_isneg`, `and`/`or`, `for`, `+` und `==` auf Sequenzen, `+=`, `until`, `define`.
 Arithmetik, Vergleiche, `not`, `print`, `import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind
 mehrzeilige `{ … }`-Blöcke; nur zwei Regeln bleiben beim nackten `_macro … _end`: die Blockregel selbst, die
 `{ … }` erst installiert, und `local`, dessen Deklaration ein Block verschlucken würde.
@@ -73,7 +73,7 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 
 | prec | Regeln |
 | --- | --- |
-| 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do`, `define`, `declare` |
+| 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do`, `define` |
 | 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `" … "`, `' … '`, `run` (und jede Funktion), `local`, `import`, `input`, `delete` |
 | 92 | `a [ i ]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
@@ -238,7 +238,7 @@ keine led-Regel, die ihn verlängern könnte — also greift das Terminal.
 rule ebnf " { " body BODY " } " end prec 90 run _macro _scope BODY _end
 ```
 
-`{ … }` ist Zucker für ein `_scope`-Makro: der `body`-Slot liest *Units* bis zu seinem `}` und bindet die Slice
+`{ … }` ist Zucker für ein `_scope`-Makro: der `body`-Slot findet sein `}` per Token-Bilanz und bindet die Slice
 als Makro (konzept.md §3.4c), `_scope` macht daraus die Kopie, die bei jedem Lauf einen frischen Scope öffnet
 (konzept.md §5.4, ADR 0102/0105). Ein Block ist damit speicher- und übergabefähig: `x = { a + 1 }` legt ein
 Makro in `x`, `run x` führt es aus. Diese Regel selbst kann `{ … }` noch nicht für ihren eigenen Rumpf
@@ -267,10 +267,11 @@ if C > 3 then {
 }
 ```
 
-**Was nicht geht:** ein `{ … }`-Rumpf auf eine Grammatik bauen, die es zur Definitionszeit noch nicht gibt.
-Ein `{ … }` wird eifrig geparst, weil sein Ende nur durch Parsen zu finden ist — *ein Rumpf, den man parsen
-muss, um sein Ende zu finden, hat eine eingefrorene Grammatik* (ADR 0080). Wer Code unter einer späteren
-Grammatik braucht, baut Quelltext und treibt ihn mit `run` (so `define` und `+=`).
+**Ein Block parst, während er läuft** (konzept.md §5.2, ADR 0108/0110). Beim Lesen zählt der `body`-Slot nur
+`{` und `}`; die Units darin parsen erst bei der Aktivierung, jede unter der Grammatik des Blocks plus dem, was
+seine eigenen Zeilen davor installiert haben. Eine Funktion, die ein `define` weiter oben im selben Block anlegt,
+ist darum ab der nächsten Zeile rufbar. Ein Syntaxfehler im Block meldet sich bei seinem ersten Lauf, nicht an
+der Zeile, die ihn liest.
 
 ## Makro-als-Ausdruck (`run`)
 
@@ -281,7 +282,7 @@ rule ebnf " run " MACRO end prec 95 run { _exec MACRO }
 `run` hebt das Ergebnis-Register eines Makros in Ausdrucksposition — so, wie `a + b` das Ergebnis von `_add`
 einfängt. Das macht ein Makro-Resultat komponierbar: `x = run inc`. `MACRO` ist ein gewöhnlicher Wert-Slot,
 kein `macro`-Slot: `_exec` nimmt ein Makro wie einen String (konzept.md §6.5), also treibt `run SOURCE` auch
-gebauten Quelltext — `define` und `+=` nutzen das. Ein Fehler (weder Makro noch String) meldet `_exec`.
+gebauten Quelltext — `+=` nutzt das. Ein Fehler (weder Makro noch String) meldet `_exec`.
 
 ## `delete`
 
@@ -785,7 +786,7 @@ PLUS_M = {
             RES = _append RES B
         }
     } else {
-        RES = A + B
+        RES = _add A B
     }
     RES
 }
@@ -802,8 +803,9 @@ das alte (konzept.md §3). Was es tut, entscheidet der **linke** Operand:
 | Wert | beliebig | numerisch über das alte `+`: `1 + " a "` ist ein RunError |
 
 Ein angehängtes Element wird in `a`s Element-Tag koerziert, darum wird `33` zu `!`. Die Regel steht **nach**
-`for`, damit dessen eingefangene Grammatik das numerische `+` behält; `PLUS_M` selbst ist vor der Regel
-definiert, sein `A + B` ist also ebenfalls das numerische. `local ITEM` hält die Laufvariable aus dem Dict.
+`for`, damit dessen eingefangene Grammatik das numerische `+` behält. `PLUS_M` selbst sähe in einem `A + B`
+seine eigene Regel (jeder Regel-Rumpf sieht sich selbst, konzept.md §3.2, ADR 0113) und rekursierte; der
+numerische Fall schreibt darum `_add A B`. `local ITEM` hält die Laufvariable aus dem Dict.
 
 ## `==` / `!=` auf Sequenzen
 
@@ -839,7 +841,7 @@ rule ebnf key _TARGET " += " _VALUE end
 prec 10 assoc right run { _store _get _TARGET ( _get _TARGET + _VALUE ) }
 ```
 
-als Quelltext gebaut und ge-`_exec`t, wie bei `define` (gleiche Helfer `TERMINAL_M`, `_`). `+=` ist ein
+als Quelltext gebaut und ge-`_exec`t (Helfer `TERMINAL_M`, `_`). `+=` ist ein
 einziges Token, weil der Lexer nur an Leerraum trennt — `a += b` braucht also keinen Trick mit einem
 Operator-Slot. Gebaut wird zur Ladezeit, nicht pro Aufruf: jede Regel ist danach so schnell wie eine
 handgeschriebene.
@@ -880,7 +882,7 @@ liefert die leere Liste, Float-Schritte gehen. Schritt `0` liefe endlos und ist 
 Rumpf `_exec`t den undefinierten Key `until_step_must_not_be_zero`, derselbe Trick wie bei `define` ohne
 Terminal. `for i in 0 until n step 2 do` ist damit die gezählte Schleife mit Schrittweite.
 
-## Funktionen: `define`, `declare`, `run`
+## Funktionen: `define`, `run`
 
 ```
 define fac N = { if N <= 1 then { 1 } else { N * ( run fac ( N - 1 ) ) } }
@@ -889,72 +891,99 @@ print run fac 5        // 120
 print run 3 max 7      // 7
 ```
 
-Eine Funktion ist eine Regel (ADR 0103/0106). `define <Pattern> = { <Rumpf> }` liest Pattern und Rumpf roh,
-über zwei `quote`-Slots; der Rumpf-Quote schachtelt (ADR 0107), darf also selbst Blöcke enthalten. Wörter mit
-Grossbuchstabe vorn (`A`–`Z`) sind **Parameter**, alle anderen **Terminals**. `DEFINE_M` baut daraus zwei
-Stücke Quelltext und treibt sie mit `run`:
+Eine Funktion ist eine Regel (ADR 0103/0106). `define <Pattern> = { <Rumpf> }` liest das Pattern roh über
+einen `quote`-Slot und den Rumpf als gewöhnlichen Block über einen `body`-Slot. Wörter mit Grossbuchstabe vorn
+(`A`–`Z`) sind **Parameter**, alle anderen **Terminals**. `WORDS_M` zerlegt das Pattern in Wörter,
+`CALL_PATTERN_M` baut daraus die Elementliste der Aufrufregel — Parameter als `_bind _get WORD`, denn `_get`
+auf einem String liefert den Key dieses Namens. `DEFINE_M` installiert die Regel direkt auf dem Block:
 
 ```
-_register _rule 95 ebnf " run " " fac " N end _macro _exec FN_fac_N _end
-FN_fac_N = {
-<Rumpf>
+DEFINE_M = {
+    local SOURCE = PATTERN
+    local ELEMENTS = run CALL_PATTERN_M
+    _rule 95 _pattern ELEMENTS _end _scope BODY
 }
 ```
 
-Das erste installiert eine nud im Kopf `run`, deren Slots die Parameter sind und deren Rumpf ein Trampolin auf
-den Key `FN_fac_N` ist; das zweite legt den Rumpf dort ab. **Erst die Regel, dann der Rumpf:** der Rumpf parst
-unter einer Grammatik, die den eigenen Aufruf schon kennt, und darf sich deshalb selbst rufen. Ein Makro-Literal
-könnte das nicht — seine Grammatik steht fest, sobald es geparst ist (konzept.md §3.5); nur getriebener
-Quelltext parst unter einer späteren. Getriebener Text läuft als verschachteltes Top-Level, `FN_…` landet also
-immer im Dict, wo auch immer `define` steht. `WORDS_M` zerlegt das Pattern in Wörter, `CALL_RULE_M` baut die
-Regelzeile; `DEFINE_M` und `DECLARE_M` teilen beide.
+Es entsteht kein Quelltext und kein Dict-Key, und `define` liefert die installierte Regel. **Rekursion** braucht
+nichts weiter: jeder Regel-Rumpf sieht seine eigene Regel (konzept.md §3.2, ADR 0113), `fac` parst also den
+Aufruf `run fac …` in seinem Rumpf. Sonst sieht der Rumpf die Grammatik der `define`-Zeile — eine später
+installierte Regel nicht.
 
 **Aufruf.** `run fac 5`, `run 3 max 7`, `run clamp 12 from 0 to 9`. Jede Funktion ist eine nud in der Gruppe von
 `run` (prec 95), neben `run M` (ADR 0093). Ein Funktionsname ist nur hinter `run` ein Terminal und bleibt sonst
 als Key frei. Ein Pattern ohne Parameter ist ein Getter: `define answer = { 42 }`, `run answer`.
 
-**Rumpf.** Das Trampolin `_exec FN_…` läuft dynamisch in der Aktivierung der Regel (ADR 0104), sieht also
-deren Slots — die Parameter. Jede Aktivierung hat ihre Slots für sich, eine Rekursion braucht deshalb keinen
-Rettungskey; `FN_…` hält Code, keinen Zustand. Der Rumpf ist ein Block, eigener Zustand gehört in ein
-`local`. Der Scope ist dynamisch: ein Rumpf liest die Locals seines Aufrufers, ein nicht deklarierter Write
-geht nach aussen.
+**Rumpf.** Der Block läuft als Regel-Rumpf in der Aktivierung der Regel, sieht also deren Slots — die
+Parameter. Jede Aktivierung hat ihre Slots für sich, eine Rekursion braucht deshalb keinen Rettungskey. Eigener
+Zustand gehört in ein `local`. Der Scope ist dynamisch: ein Rumpf liest die Locals seines Aufrufers, ein nicht
+deklarierter Write geht nach aussen.
 
-**`declare <Pattern>`** treibt nur die Regelzeile und schliesst am Zeilenende. Ein späteres `define` derselben
-Form installiert eine Regel gleicher Gestalt, die die deklarierte überschattet, und setzt denselben `FN_…`-Key.
-Ein Rumpf, der gegen die deklarierte Regel geparst wurde, ruft über diesen Key also den echten Rumpf — das
-gibt gegenseitige Rekursion. Ein Aufruf vor dem `define` ist ein RunError (undefinierter `FN_…`-Key).
+**Lokale Hilfsfunktionen.** Weil ein Block während seines Laufs parst (oben, „Ausdrucks-Block"), darf ein Rumpf
+eine Funktion definieren und ab der nächsten Zeile rufen:
 
-**Fehler.** Ein Pattern ohne Terminal (`define A B = …`) installiert nichts: `CALL_RULE_M` `_exec`t den
+```
+define sumto N = {
+    local H = define tri K = { if K == 0 then { 0 } else { K + run tri ( K - 1 ) } }
+    local R = run tri N
+    _unrule H
+    R
+}
+```
+
+Die Grammatik ist global (konzept.md §3.1, ADR 0109): ohne `_unrule` bliebe `tri` nach dem Lauf installiert. Das
+Aufräumen ist Handarbeit — ein RunError vor dem `_unrule` lässt die Regel stehen. Nach dem `_unrule` parsen die
+folgenden Zeilen keinen Aufruf von `tri` mehr. Rekursiert die äussere Funktion, definiert jede Ebene ihren Helfer
+neu und überschattet den der Ebene darüber; jedes `_unrule` entfernt nur die eigene Regel, die Ebene darüber
+sieht danach wieder ihre. Die Zeilen nach einem `define` parsen bei jedem Lauf neu, ein Block ohne
+Grammatik-Änderung nur einmal (konzept.md §5.2).
+
+**Gegenseitige Rekursion** läuft über gespeicherte Blöcke statt über `define` (ADR 0115): `run KEY` liest den
+Key erst beim Aufruf, zwei Blöcke dürfen sich also gegenseitig rufen, auch wenn der zweite beim Lesen des
+ersten noch nicht existiert.
+
+```
+ISODD_M = { if N == 0 then { false } else { N = N - 1 ; run ISEVEN_M } }
+ISEVEN_M = { if N == 0 then { true } else { N = N - 1 ; run ISODD_M } }
+```
+
+**Fehler.** Ein Pattern ohne Terminal (`define A B = …`) installiert nichts: `CALL_PATTERN_M` `_exec`t den
 undefinierten Key `define_pattern_needs_a_terminal`, ein RunError — zwei slot-geführte Reste überschatteten
-sonst `run M`. Ruft ein Rumpf eine Funktion, die weder definiert noch deklariert ist, scheitert er als
-ParseError im getriebenen Text (`<_exec FN_TEXT>`), nicht an der `define`-Zeile; die Aufrufsyntax steht dann
-schon, ein späterer Aufruf ist ein RunError auf dem fehlenden `FN_…`-Key.
+sonst `run M`. Ruft ein Rumpf eine Funktion, die es nicht gibt, ist das ein ParseError beim ersten Aufruf,
+nicht an der `define`-Zeile.
 
-Die Schicht steht am Ende, weil `DEFINE_M` `+` auf Strings, `for`, Vergleiche und `TERMINAL_M` braucht. Ihre
-Regeln laufen über `_register`, `UNLOAD_PROSCRIPT` nimmt also auch jede definierte Funktion zurück.
+Die Schicht steht am Ende, weil `WORDS_M` und `CALL_PATTERN_M` `+=`, `for` und Vergleiche brauchen. `DEFINE_M`
+installiert mit `_rule`, nicht `_register` (ADR 0114): `PROSCRIPT_RULES` hält nur ProScripts eigene Syntax.
 
 ## Entladen: `UNLOAD_PROSCRIPT`
 
 ```
 UNLOAD_PROSCRIPT = {
-    local RULE = NIL
-    for RULE in PROSCRIPT_RULES do {
-        _unrule RULE
-    }
+    _local IDX 0
+    _local CNT _len PROSCRIPT_RULES
+    _whilenot0 CNT _macro
+        _unrule _nth PROSCRIPT_RULES IDX
+        _store IDX _add IDX 1
+        _store CNT _sub CNT 1
+    _end
 }
 ```
 
-`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel zurück, die Funktionen eingeschlossen;
-danach gilt wieder nur der Kern, Kommentare eingeschlossen. Gedacht für ein Programm, das eine eigene Sprache
-auf einem Kopf installieren will, den ProScript belegt — etwa ein Brainfuck-Interpreter, dessen Regeln sonst
-mit `+`, `[` oder `<` kollidieren und überschattet würden. Sein Rumpf parst unter der eingefangenen Grammatik,
-sein `for` überlebt also das Zurücknehmen der `for`-Regel.
+`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel zurück; danach gilt wieder nur der Kern,
+Kommentare eingeschlossen. Mit `define` installierte Funktionen bleiben und laufen weiter auf ihrer
+eingefangenen Grammatik. Gedacht für ein Programm, das eine eigene Sprache auf einem Kopf installieren will, den
+ProScript belegt — etwa ein Brainfuck-Interpreter, dessen Regeln sonst mit `+`, `[` oder `<` kollidieren und
+überschattet würden.
+
+Die Schleife steht in **Kernsyntax**. Eine Entfernung erreicht jeden laufenden Rumpf (konzept.md §3.1) — ein
+ProScript-`for` verlöre mitten in der Schleife das `run` aus seinem eigenen `WHILE_M`-Frame. Kern-Ops hängen an
+keiner Regel.
 
 ## Grenzen, ehrlich benannt
 
 **Die Laufvariable von `for` landet im Dict.** `for i in xs do …` schreibt `i` nach aussen wie jeden nicht
 deklarierten Key; nach der Schleife steht `i` im Dict, oder es trifft ein äusseres `i`. Wer das nicht will,
-deklariert sie vorher: `local i = NIL` (so halten es `PLUS_M` und `UNLOAD_PROSCRIPT`).
+deklariert sie vorher: `local i = NIL` (so hält es `PLUS_M`; `T-054`).
 
 **Ein berechneter Key trifft einen Slot gleichen Namens.** Die Auflösung ist dynamisch (konzept.md §5.4): eine
 Regel, die einen vom Aufrufer genannten Key schreibt, sähe einen eigenen Slot dieses Namens zuerst. Darum das
@@ -984,5 +1013,9 @@ Regeln (`T-044`), und ein `{ … }` darf nur Terminals tragen oder iteriert nur 
 (ADR 0097). Scheitert das Parsen mitten im Scope, bleiben seine vierzehn Regeln installiert.
 
 **`//` braucht sein Leerzeichen.** Ein Terminal ist ein Whitespace-Chunk — `//x` ist ein Wort, kein
-Kommentar. Dieselbe Regel gilt für `" "` und `" + "`. Ein `/*` im Kommentartext braucht sein eigenes `*/`,
-weil Block-Kommentare schachteln (ADR 0107).
+Kommentar. Dieselbe Regel gilt für `" "` und `" + "`. Ein `*/` im Kommentartext beendet den Kommentar —
+Quotes schachteln nicht.
+
+**Ein `}` in einem String kippt den Block.** Der `body`-Slot zählt Tokens, ohne zu parsen (ADR 0110): ein
+`" } "` in einem `{ … }` schliesst den Block zu früh. Ein solcher String steht ausserhalb des Blocks in einem
+Key.
