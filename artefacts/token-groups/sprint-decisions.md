@@ -130,3 +130,56 @@ live groups at parse time.
 Rejected: recording on each token which groups it was chunked under. That is exact for a body
 parsed later under other groups, but it costs a field on the hottest type for a case no program
 has.
+
+## 0123 — Numbers split: the kernel reads only `digit+`
+
+- **Ticket:** `T-039`, settled in the spec · supersedes 0117
+
+`T-039` reopens as "split". The tokenizer recognises `digit+` as a number and nothing else, and
+`numbers.prs` builds every other form. Integers stay a token kind because `_rule 95 …` needs
+numbers before any rule exists, and every core-only test and case writes them. Moving them out
+too ("move") would cost a bootstrap trick, a corpus-wide migration and a handler run per integer,
+and the kernel would still have to know the literal extent.
+
+The extent stays lexical. Under ProScript's groups `3.14` and `1e-5` would fall apart, so a
+digit-led chunk keeps `.digit` and `e±digit` while it is decimal so far. `0x1e-5` and `3-1`
+still split. This is the one piece of number knowledge left in the kernel.
+
+## 0124 — Literal rules: `_lead`, folded at parse time
+
+- **Ticket:** `T-039`, settled in the spec
+
+`_lead S X` is a pattern element that matches a word whose first character is in `S` and binds
+its text. A pattern holding it is a literal rule: tried for a word with no nud rule of its own,
+evaluated by the parser through a hook `eval.ml` sets, memoised per `(rv, text)`. `Nil` declines,
+and the word stays a word. The rule must be pure, so the parser stays side-effect-free by
+contract rather than by construction.
+
+Evaluating at parse time rather than on first reach is what lets a declined literal stay a key.
+With the parse cache it also makes a literal in a loop cost one conversion.
+
+Rejected: `_glued`, an adjacency element, with numbers written as led rules over `3` `.` `14`.
+Leading zeros of the fraction are lost in `TNum`, `0xFF` cannot split (`xFF` is one word),
+`1e-5` needs a led rule on `e`, a malformed `2nd` becomes a trailing token, and every evaluation
+rebuilds the number. `_glued` stays useful for `a.b` or `f(x)` and is `T-057`.
+
+## 0125 — Type builders, `_float M E`
+
+- **Ticket:** `T-039`, settled in the spec
+
+`_int`/`_float` read text with the lexer's number grammar today. All three become type builders
+over numbers and chars, and text → number (sign included) is `NUMBER_PARSE_M` in `numbers.prs`,
+which `toint`/`tofloat` call for strings. `_float` takes a second operand: `_float M E` is the
+float nearest M·10^E, so the plain cast is `_float X 0`. Correct rounding of M·10^E needs big-int
+arithmetic beyond the 10^±22 fast path, and a 63-bit int cannot hold a double's bits, so this one
+piece stays in the kernel.
+
+Core ops have a fixed arity (ADR 0075), so every cast site writes the `0`: `_div _float A 0 2`.
+That costs readability in core code, where `_float` appears at a handful of sites. The surface
+`tofloat` hides it, and the kernel keeps one op fewer than a separate builder would cost. Cast
+transparency (ADR 0042/0071) stays on M.
+
+Rejected:
+- A separate `_decfloat M E` beside a one-operand cast. That is two ops for one concept.
+- Building a float from its integer part plus its fraction. That loses the fraction's leading
+  zeros and does not cover exponents.

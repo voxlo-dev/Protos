@@ -9,7 +9,8 @@ Date: 2026-10-22 · template: `~/.agents/skills/shape/templates/SPRINT_TEMPLATE.
 and `" rule "` is how the string `rule` is written. The sprint lets a program declare character
 groups (`T-056`). A group boundary splits tokens, and each group is a rule value that `_unrule`
 withdraws. ProScript declares its groups, and every string in ProScript, `ebnf.prs` and the corpus
-migrates to the verbatim quote rule. `T-039` is settled along the way, as keep. A warm-up fix
+migrates to the verbatim quote rule. `T-039` follows as "split": the kernel keeps only `digit+`, and
+`numbers.prs` builds every other literal through a literal rule (`_lead`). A warm-up fix
 comes first (`T-054`), and `T-055` is an optional tail.
 
 **Acceptance signal:**
@@ -20,11 +21,13 @@ comes first (`T-054`), and `T-055` is an optional tail.
 - `3.14`, `1e-5` and `1..10` chunk as before; a program without declarations chunks exactly as
   today.
 - The whole corpus and every example are green after the migration.
+- With ProScript loaded, `3.14`, `1e-5`, `0xFF`, `1_000` and `0b1010` read as numbers, built by
+  `numbers.prs`. The kernel reads only `digit+`.
 
 ## Non-goals
 
-- **Numbers as grammar.** `T-039` is settled as keep. There is no adjacency pattern element
-  (`_glued`).
+- **An adjacency pattern element** (`_glued`, `T-057`). Literals go through `_lead` instead
+  (ADR 0124).
 - **Longest-match against the terminal set.** Groups are declared, so the tokenizer stays
   independent of the grammar.
 - **The base layer** (`T-053`) and the minimal kernel (`T-036`). Whether groups belong to a layer
@@ -55,16 +58,23 @@ What shall change:
 - §3.1: a rule is a syntax rule or a char group.
 - §3.4a: only a separator that chunking needed is trimmed.
 - §1.4 / §9: core `_lshift`/`_rshift` (int only, `_rshift` arithmetic, count 0..62); ProScript `<<` `>>` at prec 73, one above `&` (`docs/proscript.md` still lacks them).
+- §1.3 / §1.4 / §3 / §9: the tokenizer reads only `digit+` as a number. A digit-led chunk keeps
+  its literal extent, `_lead` literal rules fold such words at parse time, `_float M E` builds
+  M·10^E (`_float X 0` is the old cast), and `_int`/`_float`/`_char` read no text. ProScript imports `numbers.prs` (`T-039`,
+  `spec_numbers.md`).
 - §9: ProScript declares its groups at the top, and its strings and terminals are written without
   padding.
 
 ## Decisions
 
 - [0116](sprint-decisions.md) Token groups are grammar: `_tokengroup` (runs join) and `_tokensingle` (one char per token) return rule values, global and withdrawn by `_unrule`; undeclared characters form the word group
-- [0117](sprint-decisions.md) Numbers stay lexical: the chunker munches the number form before groups apply (`T-039`)
+- [0117](sprint-decisions.md) Numbers stay lexical: the chunker munches the number form before groups apply (`T-039`) · superseded by 0123
 - [0118](sprint-decisions.md) Only unread text re-chunks; tokens already read, captured bodies included, keep their chunking
 - [0119](sprint-decisions.md) `_quote` trims a whitespace character only where chunking needed it as a separator (revises the §3.4a content rule)
 - [0120](sprint-decisions.md) `for` declares its loop variable in the caller's innermost scope; a true loop scope would need a kernel extension (`T-054`)
+- [0123](sprint-decisions.md) Numbers split: the kernel lexes only `digit+`, a digit-led chunk keeps its literal extent (`T-039`)
+- [0124](sprint-decisions.md) Literal rules: `_lead` matches a word by its first character, folded at parse time and memoised, `Nil` declines (`T-039`)
+- [0125](sprint-decisions.md) `_int`/`_float`/`_char` are type builders without text; `_float M E` builds M·10^E; text → number is `numbers.prs` (`T-039`)
 
 ---
 
@@ -73,6 +83,6 @@ What shall change:
 ### Tickets
 
 - [`T-054`](../../backlog/T-054-for-leaks-loop-variable.md) `for` leaks its loop variable — `for X in … do` writes `X` into whatever frame holds it, the global dict when nothing declared it, so the loop variable outlives the loop unless the caller declares it `local` first · to test
-- [`T-039`](../../backlog/T-039-numbers-as-grammar.md) Numbers as grammar — The tokenizer still decides what a number is; it could emit only words, with a nud rule in `core.prs` recognising numbers — then even the number grammar is written in Protos · done
-- [`T-056`](../../backlog/T-056-token-groups.md) Token groups: chunking becomes grammar — `_tokengroup`/`_tokensingle` declare character groups whose boundaries split tokens, as rule values withdrawn by `_unrule`; settles `T-039` as keep · to test · [spec](spec_token-groups.md)
+- [`T-039`](../../backlog/T-039-numbers-as-grammar.md) Numbers as grammar — The tokenizer still decides what a number is; it could emit only words, with a nud rule in `core.prs` recognising numbers — then even the number grammar is written in Protos · active · [spec](spec_numbers.md)
+- [`T-056`](../../backlog/T-056-token-groups.md) Token groups: chunking becomes grammar — `_tokengroup`/`_tokensingle` declare character groups whose boundaries split tokens, as rule values withdrawn by `_unrule` · to test · [spec](spec_token-groups.md)
 - [`T-055`](../../backlog/T-055-until-as-function.md) `until` as a function — `a until b` (and `… step s`) is a hand-written ProScript rule (`UNTIL_M`, `UNTIL_STEP_M`); now that `define` builds functions on blocks, it could become an ordinary function · open

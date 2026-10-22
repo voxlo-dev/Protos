@@ -38,7 +38,8 @@ Decide whether number recognition leaves the tokenizer:
 
 ## Links
 
-`T-056` settles this as **keep**: with token groups the chunker recognises the number form
-before groups apply.
+Settled as **split** (ADR 0123–0125, superseding 0117's keep): the kernel reads `digit+`, and
+`numbers.prs` builds the rest through `_lead` literal rules. Spec:
+`artefacts/token-groups/spec_numbers.md`.
 
 `T-036`, `T-037`/`T-038`. `lib/lex.ml` (`num_of_chunk`), konzept §1.3, T-012's number grammar.

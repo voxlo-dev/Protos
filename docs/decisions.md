@@ -2,18 +2,21 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0123`**
+**Next decision: `0126`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0125** `_int`/`_float`/`_char` are type builders that read no text; `_float M E` builds M·10^E (a cast is `_float X 0`); text → number is `numbers.prs` (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
+- **0124** Literal rules: `_lead S X` matches a word by its first character, folded at parse time and memoised; `Nil` declines to a word (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
+- **0123** Numbers split: the kernel lexes only `digit+` as a number, a digit-led chunk keeps its literal extent (T-039, supersedes 0117) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0122** Token-group changes reach only the live grammar, never body grammars; frame-0 streams re-chunk lazily, `_quote` trims against the live groups (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0121** ProScript declares its token groups after loading `ebnf.prs` (`+-*/=%&|<>!^~` joining, `"'.()[]{},;:` single); brainfck shadows them with a younger single group instead of unloading (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0120** `for` declares its loop variable a local of the caller's innermost scope, not a loop scope; on top level it lands in the dict (T-054) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0119** `_quote` trims a whitespace character only where chunking needed it as a separator (T-056, revises the §3.4a content rule) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0118** Only unread text re-chunks after a group change; tokens already read, captured bodies included, keep their chunking (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
-- **0117** Numbers stay lexical: the chunker munches the number form before groups apply (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
+- **0117** Numbers stay lexical: the chunker munches the number form before groups apply (T-039) · `superseded by 0123` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0116** Token groups are grammar: `_tokengroup` / `_tokensingle` return rule values, global and withdrawn by `_unrule`; undeclared characters form the word group (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0115** `declare` is removed; mutual recursion goes through stored blocks and `run KEY` (T-051, revisits T-032) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0114** `define` installs with `_rule`, not `_register`: `PROSCRIPT_RULES` holds only ProScript's own syntax, and unloading leaves user functions installed (T-052) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
