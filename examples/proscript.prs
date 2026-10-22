@@ -286,7 +286,7 @@ rule ebnf key _NAME " [ " _INDEX " ] " " = " _VALUE end
 prec 45 run { _setnth _get _NAME _INDEX _VALUE ; _VALUE }
 
 /* --- Iteration `for … in … do` --- */
-FOR_M = {
+FOR_LOOP_M = {
     local _INDEX = 0
     local _LENGTH = lengthof _SEQ
     while _INDEX < _LENGTH do {
@@ -297,6 +297,11 @@ FOR_M = {
     }
     _SEQ       // deliberate res: for reduces to its own seq
 }
+// roher Rumpf wie bei local: die Laufvariable wird im Scope des Aufrufers deklariert, den der Schleifenrumpf sieht
+FOR_M = _macro
+    _local _get _NAME NIL
+    run FOR_LOOP_M
+_end
 rule ebnf " for " key _NAME " in " _SEQ " do " macro _BODY end
 prec 100 run FOR_M
 
@@ -307,7 +312,6 @@ PLUS_M = {
     if typeof A >= T_SEQ then {         // seq + ...: jede Elementform, Strings eingeschlossen
         RES = A
         if typeof B >= T_SEQ then {    // seq + seq: Elemente anhaengen
-            local ITEM = NIL        // haelt die Laufvariable aus dem globalen Dict
             for ITEM in B do {
                 RES = _append RES ITEM
             }

@@ -78,3 +78,21 @@ while a word-like delimiter (`begin … end`) still trims.
 Consequence: every padded string and EBNF terminal in ProScript, `ebnf.prs` and the corpus migrates.
 The failure is loud, because a terminal `" + "` then matches nothing, so a run inventories the blast
 radius.
+
+## 0120 — `for` declares its loop variable in the caller's scope
+
+- **Ticket:** `T-054`
+
+`for` wrote its loop variable through to the nearest binding, the global dict when nothing declared
+it, so callers declared it `local` by hand (`PLUS_M`). A local inside `FOR_M` cannot fix that: the
+loop body is bound through a macro slot and runs at its call site (ADR 0104), so it never sees
+`FOR_M`'s scope.
+
+`FOR_M` is a raw body, like the `local` rule, whose `_local` declares the variable in the caller's
+innermost scope; the loop itself is the block `FOR_LOOP_M`. Inside a function or block the variable
+stays local there and an outer key of the same name is untouched; on top level, where no scope
+exists, it lands in the dict like any top-level assignment. Rejected: a true loop scope, which
+needs a kernel way to run a call-site body under an extra scope.
+
+Consequence: the variable outlives the loop until its scope ends, and an empty loop still declares
+it (`nil`).

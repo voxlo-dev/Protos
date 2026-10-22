@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0120`**
+**Next decision: `0121`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0120** `for` declares its loop variable a local of the caller's innermost scope, not a loop scope; on top level it lands in the dict (T-054) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0119** `_quote` trims a whitespace character only where chunking needed it as a separator (T-056, revises the §3.4a content rule) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0118** Only unread text re-chunks after a group change; tokens already read, captured bodies included, keep their chunking (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0117** Numbers stay lexical: the chunker munches the number form before groups apply (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)

@@ -746,7 +746,7 @@ Umbruch gesehen wird, setzt eine Zeile, die mit `=` beginnt, ein vorangehendes `
 ## Iteration `for … in … do`
 
 ```
-FOR_M = {
+FOR_LOOP_M = {
     local _INDEX = 0
     local _LENGTH = lengthof _SEQ
     while _INDEX < _LENGTH do {
@@ -757,6 +757,10 @@ FOR_M = {
     }
     _SEQ
 }
+FOR_M = _macro
+    _local _get _NAME NIL
+    run FOR_LOOP_M
+_end
 rule ebnf " for " key _NAME " in " _SEQ " do " macro _BODY end prec 100 run FOR_M
 ```
 
@@ -764,10 +768,14 @@ Kein neuer Opcode: eine Zählschleife aus `while` plus den beiden Zugriffsregeln
 _NAME _ELEM`, nicht `_NAME = …`: `_NAME` ist key-typisiert und hält den *Namen* der Laufvariable, eine
 Zuweisung bände `_NAME` selbst statt in den benannten Key zu schreiben.
 
-Die Laufvariable schreibt `_store` wie jeden nicht deklarierten Key **von innen nach aussen**: hat der Aufrufer
-sie vorher mit `local` deklariert, landet sie dort, sonst im Dict — `for i in …` hinterlässt `i` (siehe
-„Grenzen"). Slots und Locals tragen das `_`-Präfix, damit eine Laufvariable namens `INDEX` nicht `FOR_M`s
-eigenen Zähler trifft.
+**Die Laufvariable ist ein Local des umgebenden Scopes.** `FOR_M` ist wie `local` ein roher Rumpf: sein
+`_local` deklariert sie im innersten Scope des Aufrufers. Ein Local in einem Block wäre falsch, denn den sähe
+der Schleifenrumpf nicht: er ist über einen Makro-Slot gebunden und läuft an seiner Aufrufstelle (konzept.md
+§5.3, ADR 0104). In einer Funktion oder einem Block bleibt `i` also dort, hält nach der Schleife das letzte
+Element und lässt ein äusseres `i` unberührt; auf Top-Level gibt es keinen Scope, dort landet es im Dict wie
+jede Top-Level-Zuweisung. Die Schleife selbst ist der Block `FOR_LOOP_M`, dessen `_store` die Variable in
+diesem Local trifft. Slots und Locals tragen das `_`-Präfix, damit eine Laufvariable namens `INDEX` nicht
+den eigenen Zähler trifft.
 
 **Bewusste letzte Zeile: `_SEQ`.** Ohne sie reduzierte `for` zum `nil` der Schleife; so reduziert es zu seiner
 eigenen Sequenz, komponierbar wie jedes andere Listen-Literal.
@@ -780,7 +788,6 @@ PLUS_M = {
     if typeof A >= T_SEQ then {
         RES = A
         if typeof B >= T_SEQ then {
-            local ITEM = NIL
             for ITEM in B do { RES = _append RES ITEM }
         } else {
             RES = _append RES B
@@ -805,7 +812,7 @@ das alte (konzept.md §3). Was es tut, entscheidet der **linke** Operand:
 Ein angehängtes Element wird in `a`s Element-Tag koerziert, darum wird `33` zu `!`. Die Regel steht **nach**
 `for`, damit dessen eingefangene Grammatik das numerische `+` behält. `PLUS_M` selbst sähe in einem `A + B`
 seine eigene Regel (jeder Regel-Rumpf sieht sich selbst, konzept.md §3.2, ADR 0113) und rekursierte; der
-numerische Fall schreibt darum `_add A B`. `local ITEM` hält die Laufvariable aus dem Dict.
+numerische Fall schreibt darum `_add A B`.
 
 ## `==` / `!=` auf Sequenzen
 
@@ -981,9 +988,9 @@ keiner Regel.
 
 ## Grenzen, ehrlich benannt
 
-**Die Laufvariable von `for` landet im Dict.** `for i in xs do …` schreibt `i` nach aussen wie jeden nicht
-deklarierten Key; nach der Schleife steht `i` im Dict, oder es trifft ein äusseres `i`. Wer das nicht will,
-deklariert sie vorher: `local i = NIL` (so hält es `PLUS_M`; `T-054`).
+**Die Laufvariable von `for` überlebt die Schleife bis zum Ende ihres Scopes**, und auf Top-Level steht sie im
+Dict. Ein echter Schleifen-Scope bräuchte einen Kern-Weg, einen Rumpf mit Aufrufstelle unter einem
+zusätzlichen Scope laufen zu lassen. Auch eine leere Schleife deklariert die Variable (mit `nil`).
 
 **Ein berechneter Key trifft einen Slot gleichen Namens.** Die Auflösung ist dynamisch (konzept.md §5.4): eine
 Regel, die einen vom Aufrufer genannten Key schreibt, sähe einen eigenen Slot dieses Namens zuerst. Darum das
