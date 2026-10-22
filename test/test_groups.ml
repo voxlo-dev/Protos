@@ -304,13 +304,13 @@ let t_rule_yields_rule () =
   groups_fresh ();
   ignore (eb "_store R _rule 10 _pattern _word zz _end M");
   (match memv "R" with
-   | RuleV r ->
-       Alcotest.(check string) "dump line" (Printf.sprintf "rule@v%d nud \"zz\"" r.rv) (Oracle.value_str (RuleV r))
+   | RuleV (Syntax r) ->
+       Alcotest.(check string) "dump line" (Printf.sprintf "rule@v%d nud \"zz\"" r.rv) (Oracle.value_str (RuleV (Syntax r)))
    | v -> Alcotest.failf "expected a rule, got %s" (val_str v));
   Alcotest.(check string) "_typeof answers 8" "int:8" (val_str (eb "_typeof R"));
   ignore (eb "_store R2 _ruleright 5 _pattern _bind A _word zz2 _bind B _end M");
   match memv "R2" with
-  | RuleV r -> Alcotest.(check string) "led dump" (Printf.sprintf "rule@v%d led \"zz2\"" r.rv) (Oracle.value_str (RuleV r))
+  | RuleV (Syntax r) -> Alcotest.(check string) "led dump" (Printf.sprintf "rule@v%d led \"zz2\"" r.rv) (Oracle.value_str (RuleV (Syntax r)))
   | v -> Alcotest.failf "expected a rule, got %s" (val_str v)
 
 let t_unrule_removes () =

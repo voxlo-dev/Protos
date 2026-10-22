@@ -40,6 +40,7 @@ let core_ops =
     ("_read", Read, 2); ("_write", Write, 2);
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
+    ("_tokengroup", Tokengroup, 1); ("_tokensingle", Tokensingle, 1);
     ("_get", Get, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 1); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
@@ -527,17 +528,29 @@ and quote_literal st ~opening ~closing =
      delimiter the text owns. Eating it would take the unit boundary with it, and a line comment
      (`_quote _word // _bind C EOL _end`) would swallow the first token of the next line. *)
   if not (String.equal closing nl_head) then advance st;
-  seq_of_string (trim_one (Buffer.contents b))
+  let text = Buffer.contents b in
+  (* without groups every character is a word and the old trim holds exactly *)
+  let g = !Grammar.current in
+  seq_of_string
+    (if g.groups = [] then trim_plain text
+     else trim_one ~classes:(Grammar.char_class g) ~opening ~closing text)
 
 (* Drop AT MOST one whitespace character at each end — that whitespace is the separator which
    makes the delimiters their own tokens. "At most", not "exactly": in `" "` a single space
    serves both ends, which is what makes that literal the empty string. *)
-and trim_one s =
+and trim_plain s =
   let is_ws c = c = ' ' || c = '\t' || c = '\r' || c = '\n' in
   let n = String.length s in
   let i = if n > 0 && is_ws s.[0] then 1 else 0 in
   let j = if n > i && is_ws s.[n - 1] then n - 1 else n in
   String.sub s i (j - i)
+
+(* The class-aware trim (T-056): the whitespace at an end goes only if the characters on both
+   sides of it, the delimiter's edge and the content's edge, would join. *)
+and trim_one ~(classes : int -> cclass) ~(opening : string) ~(closing : string) (_s : string) :
+    string =
+  ignore (classes, opening, closing);
+  failwith "T-056: not implemented"
 
 (* Read a `_bindbody` slot, wrapped as an inline `_macro … _end` like a deferred slot (ADR 0085).
    Its extent is a token balance, with no parse (ADR 0110): [opener] (the terminal before the slot)

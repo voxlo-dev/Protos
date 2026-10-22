@@ -67,6 +67,7 @@ let op_str = function
   | Typeof -> "_typeof"
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
+  | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
@@ -119,7 +120,8 @@ let val_str = function
   | Key k -> "key:" ^ k
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
-  | RuleV r -> Printf.sprintf "rule@v%d" r.rv
+  | RuleV (Syntax r) -> Printf.sprintf "rule@v%d" r.rv
+  | RuleV (Group t) -> Printf.sprintf "group@v%d" t.gv
   | Macro m -> Printf.sprintf "macro#%d" m.id
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 

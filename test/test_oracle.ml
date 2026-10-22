@@ -134,6 +134,14 @@ let t_dump_parse_lists_body_units () =
             (starts_with c "(body#1 unit 0 gv=0 ")
       | l -> Alcotest.failf "expected 3 parse lines, got %d" (List.length l))
 
+(* --- oracle: token groups (T-056) ------------------------------------------- *)
+
+let t_group_dump () =
+  let g chars single gv = RuleV (Group { chars; single; gv }) in
+  Alcotest.(check string) "join" "group@v3 join \"+-\"" (Oracle.value_str (g [ 43; 45 ] false 3));
+  Alcotest.(check string) "single, UTF-8 chars" "group@v4 single \"(\xce\xbb\""
+    (Oracle.value_str (g [ 40; 955 ] true 4))
+
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
   ; Alcotest.test_case "float dump is exact" `Quick t_float_dump_is_exact
@@ -146,6 +154,7 @@ let suite =
   ; Alcotest.test_case "node dump" `Quick t_node_str
   ; Alcotest.test_case "bind reads before writes" `Quick t_bind_reads_before_writes
   ; Alcotest.test_case "print streams before error" `Quick t_print_streams_before_error
+  ; Alcotest.test_case "token group dump line" `Quick t_group_dump
   ; Alcotest.test_case "parse_line: top level and body formats" `Quick t_parse_line_formats
   ; Alcotest.test_case "dump_parse lists body unit parses" `Quick t_dump_parse_lists_body_units
   ]

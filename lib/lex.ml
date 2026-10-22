@@ -65,7 +65,9 @@ let num_of_chunk (s : string) : num option =
 let classify_chunk chunk : tkind =
   match num_of_chunk chunk with Some n -> TNum n | None -> TWord chunk
 
-let tokenize ?(src = "") (text : string) : tok array =
+let tokenize ?(src = "") ?(line = 1) ?classes (text : string) : tok array =
+  (* the class-aware chunker is not in yet: only the plain path exists *)
+  if Option.is_some classes || line <> 1 then failwith "T-056: not implemented";
   let n = String.length text in
   let out = ref [] in
   let buf = Buffer.create 32 in

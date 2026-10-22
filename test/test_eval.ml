@@ -1370,7 +1370,7 @@ let t_rule_drops_site () =
        ; "_end"
        ; "_exec M"; "" ]);
   match memv "RV" with
-  | RuleV { macro = Macro m; _ } -> Alcotest.(check bool) "the rule's macro has no site" true (m.site = None)
+  | RuleV (Syntax { macro = Macro m; _ }) -> Alcotest.(check bool) "the rule's macro has no site" true (m.site = None)
   | v -> Alcotest.failf "RV should hold a rule, got %s" (val_str v)
 
 (* Every run of a scoped macro opens a fresh scope: a `_local` does not survive into the next run. *)
@@ -1509,7 +1509,7 @@ let t_each_rule_owns_its_copy () =
   let src = match memv "M" with Macro m -> m | _ -> Alcotest.fail "M is not a macro" in
   let own k =
     match memv k with
-    | RuleV ({ macro = Macro m; _ } as r) -> (r, m)
+    | RuleV (Syntax ({ macro = Macro m; _ } as r)) -> (r, m)
     | _ -> Alcotest.failf "%s is not a rule with a macro" k
   in
   let r1, m1 = own "R1" and r2, m2 = own "R2" in
@@ -1533,6 +1533,74 @@ let t_get_on_a_string () =
     ; "_rule 10 P _macro _store OUT _add N N _end"; "twice 4"; "" ]);
   Alcotest.(check string) "a string names the store target" "int:7" (val_str (memv "foo"));
   Alcotest.(check string) "a string names the slot" "int:8" (val_str (memv "OUT"))
+
+(* --- token groups: ops, _unrule, re-chunking (T-056) ------------------------- *)
+
+(* [mini_prelude] plus two string rules, `{ … }` and `' … '`; the program is read under the groups
+   in force, as `bin/main.ml` does. *)
+
+let tg_prelude =
+  mini_prelude
+  ^ String.concat "\n"
+      [ "_store STR_M _macro STR _end"
+      ; "_rule 95 _quote _word { _bind STR _word } _end STR_M"
+      ; "_rule 95 _quote _word ' _bind STR _word ' _end STR_M"
+      ; "" ]
+
+let run_live extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Eval.tokenize_live (tg_prelude ^ extra))
+
+let t_tokengroup_ops () =
+  run_live "G = _tokengroup ' +- '\nS = _tokensingle ' () '";
+  (match find "G" with
+   | RuleV (Group t) ->
+       Alcotest.(check (list int)) "chars are scalar values" [ 43; 45 ] t.chars;
+       Alcotest.(check bool) "join" false t.single;
+       Alcotest.(check int) "gv is the version it created" (List.hd (List.tl !Grammar.current.groups)).gv t.gv
+   | v -> Alcotest.failf "G is not a group (%s)" (val_str v));
+  (match find "S" with
+   | RuleV (Group t) -> Alcotest.(check bool) "single" true t.single
+   | v -> Alcotest.failf "S is not a group (%s)" (val_str v));
+  Alcotest.(check int) "both are installed on the live grammar" 2
+    (List.length !Grammar.current.groups)
+
+let t_tokengroup_bad_operand () =
+  expect_run (fun () -> run_live "_tokengroup EMPTY_STRING");
+  expect_run (fun () -> run_live "_tokensingle ' a b '");
+  expect_run (fun () -> run_live "_tokengroup 5")
+
+let t_unrule_group () =
+  run_live "G = _tokengroup ' + '";
+  let v0 = !Grammar.current.v in
+  ignore (Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize "_unrule G")));
+  Alcotest.(check int) "the group is withdrawn" 0 (List.length !Grammar.current.groups);
+  Alcotest.(check int) "and that is a new version" (v0 + 1) !Grammar.current.v;
+  expect_run (fun () ->
+      Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize "_unrule G")))
+
+(* an outer unit `_exec`s a string that declares `+`; the outer stream's unread `1+2` is then
+   chunked under it *)
+let t_rechunk_outer_stream () =
+  run_live "DECL = { _tokengroup ' + ' }\n_exec DECL\nR = 1+2";
+  Alcotest.(check string) "R = 1 + 2" "int:3" (val_str (memv "R"))
+
+(* a body captured before the declaration keeps the chunking it was read under *)
+let t_captured_body_keeps_chunking () =
+  run_live
+    "M = _macro\n    W = _word a+b\n_end\n_tokengroup ' + '\n_exec M";
+  match memv "W" with
+  | VSeq (TChar, s) -> Alcotest.(check string) "still one word" "a+b" (string_of_seq s)
+  | v -> Alcotest.failf "W is not a string (%s)" (val_str v)
+
+(* text read after the declaration chunks under it: a second `_exec` string, and a REPL input *)
+let t_text_after_declaration () =
+  run_live
+    "TWO = { R = 1+2 }\nDECL = { _tokengroup ' + ' }\n_exec DECL\n_exec TWO";
+  Alcotest.(check string) "the second string was read under the group" "int:3" (val_str (memv "R"));
+  Alcotest.(check (list string)) "and so is the next input"
+    [ "x"; "+"; "y" ] (Array.to_list (Eval.tokenize_live "x+y") |> List.map tok_str)
 
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
@@ -1684,4 +1752,11 @@ let suite =
       t_rule_body_misses_a_later_rule
   ; Alcotest.test_case "self-sight: each rule owns its copy" `Quick t_each_rule_owns_its_copy
   ; Alcotest.test_case "_get on a string names a key" `Quick t_get_on_a_string
+  ; Alcotest.test_case "token groups: the two ops build and install a group" `Quick t_tokengroup_ops
+  ; Alcotest.test_case "token groups: a bad operand is a RunError" `Quick t_tokengroup_bad_operand
+  ; Alcotest.test_case "token groups: _unrule withdraws, twice is a RunError" `Quick t_unrule_group
+  ; Alcotest.test_case "token groups: an outer stream is re-chunked" `Quick t_rechunk_outer_stream
+  ; Alcotest.test_case "token groups: a captured body keeps its chunking" `Quick
+      t_captured_body_keeps_chunking
+  ; Alcotest.test_case "token groups: text read after a declaration" `Quick t_text_after_declaration
   ]

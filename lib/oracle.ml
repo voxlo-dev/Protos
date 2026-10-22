@@ -68,7 +68,9 @@ let rec value_str = function
   | Pat p ->
       Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pat_str p.pels)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
-  | RuleV r -> Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
+  | RuleV (Syntax r) ->
+      Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
+  | RuleV (Group _) -> failwith "T-056: not implemented"
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
   | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
@@ -119,6 +121,7 @@ let opcode_str = function
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
+  | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
   | Mkslot -> "_bind*"

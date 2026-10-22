@@ -117,6 +117,49 @@ let t_install_remove_unchanged () =
       | None -> Alcotest.fail "the rule is installed")
   | _ -> Alcotest.fail "expected the younger rule alone (it shadows the older)"
 
+(* --- grammar: token groups (T-056) ------------------------------------------ *)
+
+let grp ?(single = false) s : tokgroup =
+  { chars = List.map Char.code (List.init (String.length s) (String.get s)); single; gv = 0 }
+
+let t_add_group_stamps_and_bumps () =
+  let g1 = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
+  let g2 = Grammar.add_group g1 (grp "+-") in
+  Alcotest.(check int) "add_group ⇒ v+1" 2 g2.v;
+  (match g2.groups with
+   | [ t ] -> Alcotest.(check int) "gv is the version it created" 2 t.gv
+   | _ -> Alcotest.fail "expected one group");
+  let g3 = Grammar.add_group g2 (grp ~single:true "()") in
+  Alcotest.(check (list int)) "youngest first" [ 3; 2 ] (List.map (fun t -> t.gv) g3.groups)
+
+let t_remove_group () =
+  let g1 = Grammar.add_group Grammar.empty (grp "+") in
+  let t = List.hd g1.groups in
+  (match Grammar.remove_group g1 t with
+   | Some g2 ->
+       Alcotest.(check int) "remove_group ⇒ v+1" 2 g2.v;
+       Alcotest.(check int) "the group is gone" 0 (List.length g2.groups)
+   | None -> Alcotest.fail "the group is installed");
+  Alcotest.(check bool) "an absent group ⇒ None" true
+    (Grammar.remove_group Grammar.empty t = None)
+
+let t_char_class () =
+  let plus = Char.code '+' and minus = Char.code '-' in
+  Alcotest.(check bool) "undeclared ⇒ CWord" true (Grammar.char_class Grammar.empty plus = CWord);
+  let g1 = Grammar.add_group Grammar.empty (grp "+-") in
+  let older = List.hd g1.groups in
+  Alcotest.(check bool) "a join group ⇒ CJoin of its gv" true
+    (Grammar.char_class g1 plus = CJoin older.gv);
+  let g2 = Grammar.add_group g1 (grp ~single:true "-") in
+  Alcotest.(check bool) "the youngest group wins" true (Grammar.char_class g2 minus = CSingle);
+  Alcotest.(check bool) "the other char keeps the older" true
+    (Grammar.char_class g2 plus = CJoin older.gv);
+  match Grammar.remove_group g2 (List.hd g2.groups) with
+  | Some g3 ->
+      Alcotest.(check bool) "withdrawing the younger uncovers the older" true
+        (Grammar.char_class g3 minus = CJoin older.gv)
+  | None -> Alcotest.fail "the younger group is installed"
+
 let suite =
   [ Alcotest.test_case "add_at keeps rv, sets v" `Quick t_add_at_keeps_rv_sets_v
   ; Alcotest.test_case "remove_at sets v" `Quick t_remove_at_sets_v
@@ -127,6 +170,9 @@ let suite =
   ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
   ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
   ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
+  ; Alcotest.test_case "add_group stamps gv and bumps version" `Quick t_add_group_stamps_and_bumps
+  ; Alcotest.test_case "remove_group bumps version, absent ⇒ None" `Quick t_remove_group
+  ; Alcotest.test_case "char_class: youngest wins, removal uncovers" `Quick t_char_class
   ; Alcotest.test_case "follow_of: every decidable shape" `Quick t_follow_of_decidable
   ; Alcotest.test_case "follow_of: slot tail and _opt tail are BuildError" `Quick
       t_follow_of_undecidable

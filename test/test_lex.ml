@@ -191,6 +191,110 @@ let t_hex_overflow_is_a_word () =
   | TWord _ -> ()
   | TNum _ | TNL -> Alcotest.fail "a wrapping hex literal must not become a number"
 
+(* --- lex: token groups (T-056) ---------------------------------------------- *)
+
+(* A classifier from a youngest-first list of (chars, single): a join group's [gv] is its list
+   index + 1, so two join groups never share a class. *)
+
+let scalars s =
+  let rec go i acc =
+    if i >= String.length s then List.rev acc
+    else
+      let d = String.get_utf_8_uchar s i in
+      go (i + Uchar.utf_decode_length d) (Uchar.to_int (Uchar.utf_decode_uchar d) :: acc)
+  in
+  go 0 []
+
+let cls groups c =
+  let rec go i = function
+    | [] -> CWord
+    | (chars, single) :: rest ->
+        if List.mem c (scalars chars) then (if single then CSingle else CJoin i) else go (i + 1) rest
+  in
+  go 1 groups
+
+(* kind-exact token strings: a number shows with its type, a word as itself *)
+let ks (a : tok array) =
+  Array.to_list a
+  |> List.map (fun t ->
+         match t.k with
+         | TNum (Int i) -> Printf.sprintf "i:%d" i
+         | TNum (Flt f) -> Printf.sprintf "f:%g" f
+         | TNum (Chr c) -> Printf.sprintf "c:%d" c
+         | TWord w -> w
+         | TNL -> "\n")
+
+let chunk groups s = ks (Lex.tokenize ~classes:(cls groups) s)
+
+let t_group_join () =
+  Alcotest.(check (list string)) "a join group's run is one token, its edges split"
+    [ "a"; "<="; "b"; "+++"; "c" ] (chunk [ ("<=+", false) ] "a<=b+++c");
+  Alcotest.(check (list string)) "whitespace still splits a run" [ "+"; "+" ]
+    (chunk [ ("+", false) ] "+ +")
+
+let t_group_single () =
+  Alcotest.(check (list string)) "a single is a token of its own, even repeated"
+    [ "f"; "("; "("; "x"; ")"; ")" ] (chunk [ ("()", true) ] "f((x))")
+
+let t_group_two_joins_split () =
+  Alcotest.(check (list string)) "adjacent chars of different groups do not join"
+    [ "+"; "-" ] (chunk [ ("-", false); ("+", false) ] "+-");
+  Alcotest.(check (list string)) "the same two chars in one group do"
+    [ "+-" ] (chunk [ ("+-", false) ] "+-")
+
+let t_group_youngest_wins () =
+  Alcotest.(check (list string)) "a younger single shadows an older join for its char"
+    [ "a"; "+"; "-"; "b" ] (chunk [ ("-", true); ("+-", false) ] "a+-b");
+  Alcotest.(check (list string)) "the older group alone joins both"
+    [ "a"; "+-"; "b" ] (chunk [ ("+-", false) ] "a+-b")
+
+let t_group_newline_and_lines () =
+  Alcotest.(check (list string)) "a newline ends a run"
+    [ "+"; "\n"; "+" ] (chunk [ ("+", false) ] "+\n+");
+  let ts = Lex.tokenize ~classes:(cls [ ("(", true) ]) "a(b\nc(" in
+  Alcotest.(check (list int)) "lines follow the newlines" [ 1; 1; 1; 1; 2; 2 ]
+    (Array.to_list ts |> List.map (fun t -> t.line))
+
+let t_group_number_munch () =
+  let g = [ ("-", false); (".", false) ] in
+  Alcotest.(check (list string)) "forms that stay numbers"
+    [ "f:3.14"; "f:1e-05"; "i:31"; "i:42" ] (chunk g "3.14 1e-5 0x1F 42");
+  Alcotest.(check (list string)) "3-1 and 1..10 split"
+    [ "i:3"; "-"; "i:1" ] (chunk g "3-1");
+  Alcotest.(check (list string)) "1..10 splits around the join run"
+    [ "i:1"; ".."; "i:10" ] (chunk g "1..10")
+
+let t_group_number_fallback () =
+  let g = [ ("-", false) ] in
+  Alcotest.(check (list string)) "a number prefix followed by a word char is a word"
+    [ "2nd"; "1e"; "1O" ] (chunk g "2nd 1e 1O");
+  Alcotest.(check (list string)) "the fallback chunks by class"
+    [ "1e"; "-"; "x" ] (chunk g "1e-x")
+
+let t_no_classifier_identity () =
+  let allword = fun _ -> CWord in
+  List.iter
+    (fun s ->
+      Alcotest.(check bool) (Printf.sprintf "%S chunks as before" s) true
+        (Lex.tokenize s = Lex.tokenize ~classes:allword s))
+    [ "a   b \nc"; "42 3.14 0xFF foo 1O 1,5 3.4.5"; "f(x) //x a<=b\n\n  \"t\" \xce\xbb\xce\xbb\tz" ]
+
+let t_group_round_trip () =
+  let s = "f(x) +\t-a\n  \xce\xbb<=\xce\xbb 3.14-1\n" in
+  let ts = Lex.tokenize ~classes:(cls [ ("()", true); ("<=+-", false); ("\xce\xbb", true) ]) s in
+  Alcotest.(check string) "Σ (sep ^ raw) is the source" s
+    (Array.to_list ts |> List.map (fun t -> t.sep ^ t.raw) |> String.concat "")
+
+let t_group_utf8 () =
+  let ts = Lex.tokenize ~classes:(cls [ ("\xce\xbb", true) ]) "a\xce\xbbb \xce\xbc\xce\xbc" in
+  Alcotest.(check (list string)) "classified by scalar value, raw byte-exact"
+    [ "a"; "\xce\xbb"; "b"; "\xce\xbc\xce\xbc" ] (Array.to_list ts |> List.map (fun t -> t.raw))
+
+let t_line_start () =
+  let ts = Lex.tokenize ~line:5 "a\nb" in
+  Alcotest.(check (list int)) "the first line number is ?line" [ 5; 5; 6 ]
+    (Array.to_list ts |> List.map (fun t -> t.line))
+
 let suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
   ; Alcotest.test_case "hex overflow falls back to a word" `Quick t_hex_overflow_is_a_word
@@ -200,6 +304,17 @@ let suite =
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
   ; Alcotest.test_case "a comment is not lexical any more" `Quick t_comment_is_not_lexical
   ; Alcotest.test_case "the number form decides, and cannot fail" `Quick t_number_form
+  ; Alcotest.test_case "groups: a join run is one token" `Quick t_group_join
+  ; Alcotest.test_case "groups: a single is its own token" `Quick t_group_single
+  ; Alcotest.test_case "groups: different joins do not fuse" `Quick t_group_two_joins_split
+  ; Alcotest.test_case "groups: the youngest class wins" `Quick t_group_youngest_wins
+  ; Alcotest.test_case "groups: newline and line numbers" `Quick t_group_newline_and_lines
+  ; Alcotest.test_case "groups: number munch" `Quick t_group_number_munch
+  ; Alcotest.test_case "groups: number prefix falls back to a word" `Quick t_group_number_fallback
+  ; Alcotest.test_case "groups: all-CWord classifier = no classifier" `Quick t_no_classifier_identity
+  ; Alcotest.test_case "groups: Σ sep ^ raw round-trips" `Quick t_group_round_trip
+  ; Alcotest.test_case "groups: UTF-8 by scalar value" `Quick t_group_utf8
+  ; Alcotest.test_case "?line sets the first line" `Quick t_line_start
   ; Alcotest.test_case "span: sep and raw per token" `Quick t_span_simple
   ; Alcotest.test_case "span: number raw keeps trailing zeros" `Quick t_span_number_raw
   ; Alcotest.test_case "span: sep is whitespace only" `Quick t_span_is_whitespace_only

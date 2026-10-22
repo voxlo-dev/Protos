@@ -6,7 +6,8 @@
 open Types
 
 let empty : grammar =
-  { v = 0; nud = StrMap.empty; led = StrMap.empty; nud_act = StrMap.empty; led_act = StrMap.empty }
+  { v = 0; nud = StrMap.empty; led = StrMap.empty; nud_act = StrMap.empty; led_act = StrMap.empty;
+    groups = [] }
 
 (* The interpreter's current grammar (§2). `_rule`/`_ruleright` bump it via [install]; macro
    values capture a snapshot of it at definition time; top-level units parse against it live. *)
@@ -254,3 +255,15 @@ let find_nud (g : grammar) (head : string) : rule list =
 
 let find_led (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.led_act with Some l -> l | None -> []
+
+(* --- token groups (T-056) ---------------------------------------------------- *)
+
+(* Declare a group, stamping its [gv] with the version it creates, like [install]. *)
+let add_group (_g : grammar) (_t : tokgroup) : grammar = failwith "T-056: not implemented"
+
+(* Withdraw the group stamped [t.gv], yielding version v+1; [None] when it is not installed. *)
+let remove_group (_g : grammar) (_t : tokgroup) : grammar option =
+  failwith "T-056: not implemented"
+
+(* A character's class: the youngest group holding it, [CWord] when none does. *)
+let char_class (_g : grammar) (_c : int) : cclass = failwith "T-056: not implemented"

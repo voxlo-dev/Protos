@@ -50,7 +50,7 @@ let run_source ?dir ~name flags src =
   Eval.log_parses := flags.parse_dump;
   try
     Eval.preload_defaults ();
-    Eval.run_toplevel ?dir ~src:name (Lex.tokenize ~src:name src);
+    Eval.run_toplevel ?dir ~src:name (Eval.tokenize_live ~src:name src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
   with
@@ -157,7 +157,7 @@ let run_corpus ~bless ~global root =
 (* An input is incomplete while an `_end`-closed block is still open, so the REPL keeps reading
    continuation lines until the block closes. *)
 let block_balance src =
-  Lex.tokenize src
+  Eval.tokenize_live src
   |> Array.fold_left
        (fun bal t ->
          match t.k with
@@ -173,7 +173,7 @@ let repl_name = "<repl>"
 
 let eval_input ?(name = repl_name) src =
   Frame.reset ();
-  Eval.drive_frame0 ~src:name (Lex.tokenize ~src:name src)
+  Eval.drive_frame0 ~src:name (Eval.tokenize_live ~src:name src)
 
 (* The REPL starts bare — core only, no grammar; ProScript loads like in any program
    (`_read P _word examples/proscript.prs` then `_exec P`). *)

@@ -47,6 +47,12 @@ let parse_log : (body_id * int * gv * node) list ref = ref []
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
 
+(* Text tokenized under the groups in force now; with none declared, the plain tokenizer. *)
+let tokenize_live ?src text =
+  let g = !Grammar.current in
+  if g.groups = [] then Lex.tokenize ?src text
+  else Lex.tokenize ?src ~classes:(Grammar.char_class g) text
+
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
 (* The element type rides on the value (ADR 0036), so a sequence check is a tag comparison —
@@ -176,7 +182,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
   | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -198,7 +204,7 @@ let apply_arith op x y =
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
   | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -345,7 +351,8 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark | Mkslot | Scope | Local), _ ->
+    | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Quote | Unitmark
+    | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -556,7 +563,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Unitmark | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
@@ -573,8 +580,13 @@ and eval_rule ~right args =
       in
       let pattern_v = coerce TPattern (eval_node pattern_n) in
       let macro_v = unsite_v (coerce TMacro (eval_node macro_n)) in
-      RuleV (Build.install_rule ~right ~prec pattern_v macro_v)
+      RuleV (Syntax (Build.install_rule ~right ~prec pattern_v macro_v))
   | _ -> raise (RunError "_rule/_ruleright takes three operands")
+
+(* `_tokengroup`/`_tokensingle <string>`: validate the operand, install the group on
+   [Grammar.current] (no propagation: groups steer no parse) and yield it. *)
+and eval_tokgroup ~single:(_ : bool) (_args : node list) : value =
+  failwith "T-056: not implemented"
 
 and eval_core op args =
   match op with
@@ -675,11 +687,13 @@ and eval_core op args =
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
+  | Tokengroup -> eval_tokgroup ~single:false args
+  | Tokensingle -> eval_tokgroup ~single:true args
   | Unrule -> (
       match args with
       | [ n ] -> (
           match value_of n with
-          | RuleV r -> (
+          | RuleV (Syntax r) -> (
               match Grammar.remove !Grammar.current r with
               | Some g ->
                   Grammar.current := g;
@@ -687,6 +701,11 @@ and eval_core op args =
                   Nil
               | None ->
                   raise (RunError (Printf.sprintf "_unrule: rule@v%d is not in the current grammar" r.rv)))
+          | RuleV (Group t) -> (
+              match Grammar.remove_group !Grammar.current t with
+              | Some g -> Grammar.current := g; Nil
+              | None ->
+                  raise (RunError (Printf.sprintf "_unrule: group@v%d is not in the current grammar" t.gv)))
           | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
@@ -725,7 +744,7 @@ and eval_core op args =
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
    nested top level, not a macro body, so its unit i can install a rule its unit i+1 needs. *)
-and exec_text ?dir src v = drive_located ?dir ~src (Lex.tokenize ~src (as_text v))
+and exec_text ?dir src v = drive_located ?dir ~src (tokenize_live ~src (as_text v))
 
 (* Name the nested stream after the file the text was read from when that is known, so an error
    inside an imported source says WHICH source (ADR 0061), and drive it from that file's
@@ -777,11 +796,15 @@ and drive_located ?dir ~src (toks : tok array) : value =
   (match dir with Some _ -> base_dir := dir | None -> ());
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
 
+(* Re-chunk the unread rest of frame 0's stream under the live groups (T-056). *)
+and rechunk_rest (_f0 : frame) : unit = failwith "T-056: not implemented"
+
 and drive_stream ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; src; env = []; result = Nil } in
   Frame.push f0;
-  let n = Array.length toks in
   let idx = ref 0 in
+  (* the groups the unread tokens were chunked under; a change means they are stale *)
+  let chunked_under = ref !Grammar.current.groups in
   (* The line of the unit being evaluated, for the handlers below. An error inside a macro body
      reports the activating unit's line unless its message names a finer one. *)
   let cur_line = ref 0 in
@@ -801,6 +824,8 @@ and drive_stream ~src (toks : tok array) : value =
   in
   (try
      let rec go () =
+       let toks = f0.body.btoks in
+       let n = Array.length toks in
        (* the line this unit starts on, for [at] above — read before the parse, so a ParseError
           inside it is still located. [parse_unit] skips these separators itself as well. *)
        while f0.body.pos < n && (match toks.(f0.body.pos).k with TNL -> true | TWord _ | TNum _ -> false) do
@@ -814,6 +839,10 @@ and drive_stream ~src (toks : tok array) : value =
              let v = eval_unit node in
              if not (is_nil v) then f0.result <- v;
              incr idx;
+             if !Grammar.current.groups != !chunked_under then begin
+               rechunk_rest f0;
+               chunked_under := !Grammar.current.groups
+             end;
              go ()
        end
      in
