@@ -54,6 +54,10 @@ let rec pelem_str = function
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
+  | PLead (cs, s) ->
+      let b = Buffer.create 16 in
+      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) cs;
+      Printf.sprintf "_lead[ %S _bind %s ]" (Buffer.contents b) (slot_str s)
 and pat_str ps = String.concat " " (List.map pelem_str ps)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
@@ -127,6 +131,7 @@ let opcode_str = function
   | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
+  | Lead -> "_lead"
   | Mkslot -> "_bind*"
   | Scope -> "_scope"
   | Local -> "_local"

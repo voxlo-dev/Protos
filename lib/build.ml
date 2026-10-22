@@ -45,7 +45,7 @@ let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
 let rec pattern_has_slot = function
   | [] -> false
-  | PSlot _ :: _ | PQuote _ :: _ -> true
+  | PSlot _ :: _ | PQuote _ :: _ | PLead _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
   | PTerm _ :: rest -> pattern_has_slot rest
 
@@ -75,13 +75,13 @@ let rec check_follow ~outer = function
       let sub_outer = Grammar.follow_of ~outer rest in
       check_follow ~outer:sub_outer sub;
       check_follow ~outer rest
-  | (PTerm _ | PSlot _ | PQuote _) :: rest -> check_follow ~outer rest
+  | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: rest -> check_follow ~outer rest
 
 (* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
 and all_slots = function
   | [] -> []
   | PSlot s :: rest -> s :: all_slots rest
-  | PQuote (_, s, _) :: rest -> s :: all_slots rest
+  | PQuote (_, s, _) :: rest | PLead (_, s) :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
   | PTerm _ :: rest -> all_slots rest
 
@@ -113,14 +113,14 @@ let rec check_body_slots ~top pels =
       if s.collect then raise (BuildError "_collect _bindbody is out of scope");
       (match rest with
        | PTerm _ :: _ -> ()
-       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | [] ->
+       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PLead _ :: _ | [] ->
            raise
              (BuildError
                 "a _bindbody slot must be followed by a terminal — that terminal is what ends \
                  the body"));
       check_body_slots ~top rest
   | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
-  | (PSlot _ | PTerm _ | PQuote _) :: rest -> check_body_slots ~top rest
+  | (PSlot _ | PTerm _ | PQuote _ | PLead _) :: rest -> check_body_slots ~top rest
 
 (* Install a grammar rule (§7) from operand values [Eval.eval_rule] has already evaluated and
    coerced: derive nud/led and the head from the pattern's first elements, and return the rule
@@ -134,6 +134,14 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   in
   let role, head =
     match pattern with
+    (* a literal rule (ADR 0124): keyed by first character, so its head only names it in dumps *)
+    | [ PLead (chars, _) ] ->
+        if unitlevel then raise (BuildError "a literal rule (_lead) cannot be _unit");
+        (Nud, String.concat "" (List.map (fun c -> let b = Buffer.create 4 in
+                                               Buffer.add_utf_8_uchar b (Uchar.of_int c);
+                                               Buffer.contents b) chars))
+    | _ when List.exists (function PLead _ -> true | _ -> false) pattern ->
+        raise (BuildError "_lead must be a pattern's only element")
     | PTerm t :: _ -> (Nud, t)
     (* a quote is terminal-led by construction, so its opening delimiter is the head *)
     | PQuote (opening, _, _) :: _ -> (Nud, opening)

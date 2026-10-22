@@ -1584,6 +1584,55 @@ let t_unrule_group () =
   expect_run (fun () ->
       Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize "_unrule G")))
 
+(* --- literal rules: `_lead`, parse-time fold (ADR 0124) ------------------------ *)
+
+let hash_len = "_rule 100 _pattern _lead _word # _bind T _end _macro _len T _end"
+
+let t_literal_rule_folds () =
+  run_core (String.concat "\n"
+    [ hash_len; "_store A #abc"; "_rule 100 _pattern _word #k _end _macro 99 _end"; "_store B #k" ]);
+  Alcotest.(check string) "the rule's result replaces the word" "int:4" (val_str (memv "A"));
+  Alcotest.(check string) "a word with its own nud rule is not tried" "int:99" (val_str (memv "B"))
+
+let t_literal_rule_declines () =
+  run_core (String.concat "\n"
+    [ "_rule 100 _pattern _lead _word $ _bind T _end _macro NIL _end"; "_store $x 5"; "_store Y $x" ]);
+  Alcotest.(check string) "Nil leaves the word a key" "int:5" (val_str (memv "$x"));
+  Alcotest.(check string) "…read as one too" "int:5" (val_str (memv "Y"))
+
+let t_literal_rule_runs_once () =
+  run_core (String.concat "\n"
+    [ "_rule 100 _pattern _lead _word # _bind T _end _macro"
+    ; "_print 1"
+    ; "_len T"
+    ; "_end"
+    ; "_store N 3"
+    ; "_whilenot0 N _macro"
+    ; "_store N _sub N 1"
+    ; "_store L #ab"
+    ; "_end"
+    ; "_store A #ab"
+    ; "_store B #ab" ]);
+  Alcotest.(check (list int)) "one conversion for the loop body and both later literals" [ 1 ]
+    (printed_ints ());
+  Alcotest.(check string) "and the value is the rule's" "int:3" (val_str (memv "B"))
+
+let t_literal_rule_unrule () =
+  run_core (String.concat "\n"
+    [ "_store R1 _rule 100 _pattern _lead _word # _bind T _end _macro 1 _end"
+    ; "_store R2 _rule 100 _pattern _lead _word #! _bind T _end _macro 2 _end"
+    ; "_store A #a"; "_unrule R2"; "_store B #a"; "_unrule R1"; "_store #a 7" ]);
+  Alcotest.(check string) "the youngest literal rule holding the char wins" "int:2" (val_str (memv "A"));
+  Alcotest.(check string) "_unrule gives the char back to the older one" "int:1" (val_str (memv "B"));
+  Alcotest.(check string) "and then to plain words" "int:7" (val_str (memv "#a"))
+
+let t_literal_rule_shape_errors () =
+  List.iter
+    (fun src -> expect_build (fun () -> run_core src))
+    [ "_rule 100 _pattern _lead _word # _bind T _word x _end _macro 1 _end"
+    ; "_rule 100 _pattern _word x _opt _lead _word # _bind T _end _end _macro 1 _end"
+    ; "_rule 100 _unit _pattern _lead _word # _bind T _end _macro 1 _end" ]
+
 (* an outer unit `_exec`s a string that declares `+`; the outer stream's unread `1+2` is then
    chunked under it *)
 let t_rechunk_outer_stream () =
@@ -1757,6 +1806,11 @@ let suite =
   ; Alcotest.test_case "token groups: the two ops build and install a group" `Quick t_tokengroup_ops
   ; Alcotest.test_case "token groups: a bad operand is a RunError" `Quick t_tokengroup_bad_operand
   ; Alcotest.test_case "token groups: _unrule withdraws, twice is a RunError" `Quick t_unrule_group
+  ; Alcotest.test_case "literal rule: folds a word by its first char" `Quick t_literal_rule_folds
+  ; Alcotest.test_case "literal rule: Nil declines to a key" `Quick t_literal_rule_declines
+  ; Alcotest.test_case "literal rule: one conversion per text" `Quick t_literal_rule_runs_once
+  ; Alcotest.test_case "literal rule: youngest wins, _unrule gives back" `Quick t_literal_rule_unrule
+  ; Alcotest.test_case "literal rule: shape errors" `Quick t_literal_rule_shape_errors
   ; Alcotest.test_case "token groups: an outer stream is re-chunked" `Quick t_rechunk_outer_stream
   ; Alcotest.test_case "token groups: a captured body keeps its chunking" `Quick
       t_captured_body_keeps_chunking

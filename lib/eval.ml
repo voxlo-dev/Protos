@@ -181,7 +181,7 @@ let arith_name = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local -> "arithmetic"
+  | Pattern | Opt | Rep | Quote | Lead | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -205,7 +205,7 @@ let apply_arith op x y =
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local ->
+  | Pattern | Opt | Rep | Quote | Lead | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -352,8 +352,8 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Quote | Unitmark
-    | Mkslot | Scope | Local), _ ->
+    | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Quote | Lead
+    | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -525,6 +525,7 @@ and eval_pattern op args =
       List.iter
         (function
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
           | PTerm _ | PSlot _ | POpt _ | PRep _ -> ())
         pels;
       Pat { pels = [ POpt pels ]; unitlevel = false }
@@ -536,6 +537,7 @@ and eval_pattern op args =
               let kw = Build.bind_kw_of (s.typ, s.mode) in
               raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
           | PRep _ -> raise (BuildError "nested _rep is out of scope")
           | POpt sub ->
               if Build.pattern_has_slot sub then
@@ -562,6 +564,25 @@ and eval_pattern op args =
             { pels = [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ];
               unitlevel = false }
       | _ -> raise (BuildError "_quote expects exactly three elements"))
+  (* `_lead S X` (ADR 0124): the slot binds the word's text, so it is structurally a string *)
+  | Lead -> (
+      match args with
+      | [ a; b ] ->
+          let chars =
+            match value_of a with
+            | VSeq (TChar, sq) ->
+                List.map (function Val (Chr c) -> c | _ -> raise (RunError "_lead: expected characters"))
+                  (seq_list sq)
+            | v -> raise (RunError (Printf.sprintf "_lead: expected a string, got a %s" (sort_name v)))
+          in
+          if chars = [] then raise (RunError "_lead: the character string is empty");
+          let slot =
+            match value_of b with
+            | NT s -> s
+            | v -> raise (BuildError (Printf.sprintf "_lead: expected a _bind slot, got a %s" (sort_name v)))
+          in
+          Pat { pels = [ PLead (List.sort_uniq compare chars, { slot with typ = TSeq TChar }) ]; unitlevel = false }
+      | _ -> raise (BuildError "_lead takes a string and a slot"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
   | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark | Mkslot | Scope | Local ->
@@ -728,7 +749,7 @@ and eval_core op args =
           | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
-  | Pattern | Opt | Rep | Quote -> eval_pattern op args
+  | Pattern | Opt | Rep | Quote | Lead -> eval_pattern op args
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast ToFloat -> (
       match args with
@@ -905,7 +926,23 @@ let preload_defaults () =
   store "EMPTY_STRING" (VSeq (TChar, empty_seq));
   store "EMPTY_LIST" (VSeq (TNil, empty_seq))
 
+(* Literal rules run at parse time (ADR 0124), once per (rule, text): with the per-macro parse cache
+   that makes a literal in a loop body convert once. A rule's [rv] is its identity. *)
+let literal_memo : (gv * string, value) Hashtbl.t = Hashtbl.create 64
+
+let () =
+  Parse.literal_hook :=
+    fun r text ->
+      match Hashtbl.find_opt literal_memo (r.rv, text) with
+      | Some v -> v
+      | None ->
+          let slot = match r.pattern with [ PLead (_, s) ] -> s | _ -> raise (RunError "internal: not a literal rule") in
+          let v = eval_node (NRule (r, [ BVal (slot, NLit (seq_of_string text)) ])) in
+          Hashtbl.replace literal_memo (r.rv, text) v;
+          v
+
 let reset () =
+  Hashtbl.reset literal_memo;
   Build.reset ();
   Grammar.current := Grammar.empty;
   Frame.reset ();

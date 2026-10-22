@@ -41,7 +41,7 @@ let core_ops =
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
     ("_tokengroup", Tokengroup, 1); ("_tokensingle", Tokensingle, 1);
-    ("_get", Get, 1);
+    ("_get", Get, 1); ("_lead", Lead, 2);
     ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
@@ -93,6 +93,22 @@ let peek_nl st =
   in
   go st.pos
 
+(* Runs a literal rule on a word's text (ADR 0124): set by [Eval], which owns activation. The parser
+   stays side-effect-free by contract — a literal rule must be pure. [Nil] declines. *)
+let literal_hook : (rule -> string -> value) ref =
+  ref (fun _ _ -> raise (ParseError "internal: no literal hook installed"))
+
+(* A word with no nud rule of its own: the literal rule for its first character folds it into a
+   value, or it stays a bare identifier atom. *)
+let literal_or_key (g : grammar) (w : string) : node =
+  let c = Uchar.to_int (Uchar.utf_decode_uchar (String.get_utf_8_uchar w 0)) in
+  match Grammar.find_literal g c with
+  | None -> NKey w
+  | Some r -> (
+      match !literal_hook r w with
+      | Nil -> NKey w
+      | (Val _ | Key _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
+
 (* The precedence a led group folds by: its highest (an empty group never folds). *)
 let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
 
@@ -102,6 +118,7 @@ let rec erase_typ = function
   | PTerm _ as t -> t
   | PSlot s -> PSlot { s with typ = TNil }
   | PQuote (o, s, c) -> PQuote (o, { s with typ = TNil }, c)
+  | PLead (cs, s) -> PLead (cs, { s with typ = TNil })
   | POpt sub -> POpt (List.map erase_typ sub)
   | PRep sub -> PRep (List.map erase_typ sub)
 
@@ -109,7 +126,7 @@ let rec erase_typ = function
 let operator_name (r : rule) =
   let terms =
     List.filter_map
-      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ -> None)
+      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ | PLead _ -> None)
       r.pattern
   in
   match (terms, List.rev terms) with
@@ -162,7 +179,8 @@ and led_loop st min_prec left =
   | Some (TNum _) | None -> left
 
 (* nud position: a number is a value literal; a word with a nud rule applies it; any other word
-   is a bare identifier atom (NKey), coerced only at bind time. *)
+   goes to the literal rule for its first character, else is a bare identifier atom (NKey),
+   coerced only at bind time. *)
 and nud st =
   (* Reaching [nud] at all means an operand is still missing, so the EOL default skips a
      newline here — unless a nud rule claims the newline head, which gets first refusal
@@ -245,7 +263,7 @@ and nud st =
           let n = apply_nud st group in
           st.unit_head <- r.is_unit;
           n
-      | [] -> advance st; NKey w)
+      | [] -> advance st; literal_or_key st.g w)
   | None -> raise (ParseError "unexpected end of expression unit")
 
 (* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice *including* the wrapper,
@@ -344,7 +362,7 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
               let anchor =
                 match el with
                 | PSlot _ -> Some (Grammar.shared_anchor ~end_is_term:false ~outer:None tails)
-                | PTerm _ | PQuote _ | POpt _ | PRep _ -> None
+                | PTerm _ | PQuote _ | POpt _ | PRep _ | PLead _ -> None
               in
               let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:None in
               lockstep st ~veto tails (List.rev_append bs prefix))
@@ -494,6 +512,8 @@ and step ?anchor st r el rest ~rep ~outer =
          construction ([eval_core]'s [Quote] arm) regardless of which `_bind*` keyword the
          pattern used for the middle element *)
       [ BVal (slot, node) ]
+  (* a literal rule is folded by [literal_or_key], never matched element by element *)
+  | PLead _ -> raise (ParseError "internal: a _lead element is never walked")
 
 (* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
    match stays side-effect-free (§4.1) — an immutable literal value is constructed, exactly as
@@ -677,6 +697,7 @@ and walk_opt st r sub ~follow =
   | PSlot _ :: _ -> if slot_gate st ~follow then enter_sub () else absent_bindings sub
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
+  | PLead _ :: _ -> raise (ParseError "internal: a _lead element is never walked")
   | [] -> absent_bindings sub
 
 (* Does a slot-led alternative start here? Only a negative test is possible, since a value's
@@ -704,7 +725,7 @@ and absent_bindings pels =
 and opt_slots pels =
   List.concat_map
     (function
-      | PSlot s | PQuote (_, s, _) -> [ s ]
+      | PSlot s | PQuote (_, s, _) | PLead (_, s) -> [ s ]
       | POpt sub | PRep sub -> opt_slots sub
       | PTerm _ -> [])
     pels
@@ -717,7 +738,7 @@ and walk_rep st r sub ~stop =
   let body_pos, lead =
     match sub with
     | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, Some t)
-    | (PSlot _ | POpt _ | PRep _) :: _ | [] -> (Adjacent, None)
+    | (PSlot _ | POpt _ | PRep _ | PLead _) :: _ | [] -> (Adjacent, None)
   in
   let cslots = Array.of_list (opt_slots sub) in
   let bufs = Array.make (Array.length cslots) [] in

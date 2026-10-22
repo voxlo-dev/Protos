@@ -90,6 +90,8 @@ type opcode =
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
      a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
   | Unitmark
+  (* `_lead <string> <slot>`: a literal-rule pattern element (ADR 0124) *)
+  | Lead
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pelem] and runs the shape checks. *)
   | Pattern | Opt | Rep | Quote
@@ -162,6 +164,9 @@ and pelem =
       (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
          rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
          terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
+  | PLead of int list * slot
+      (* literal-rule element (`_lead`, ADR 0124): one word whose first scalar is in the list,
+         bound as its text. Only ever a pattern's sole element. *)
 
 (* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the
    active group of each head (Grammar.active), recomputed whenever the grammar changes. *)
@@ -172,6 +177,7 @@ and grammar = {
   nud_act : rule list StrMap.t;
   led_act : rule list StrMap.t;
   groups : tokgroup list;            (* declared token groups, youngest first *)
+  literal : rule list;               (* literal rules (`_lead`), every one installed, youngest first *)
 }
 
 (* What `_rule`/`_tokengroup` yield and `_unrule` withdraws. *)

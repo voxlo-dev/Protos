@@ -69,7 +69,7 @@ let op_str = function
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
-  | Unitmark -> "_unit" | Mkslot -> "_bind*"
+  | Unitmark -> "_unit" | Lead -> "_lead" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 
 let rec node_str = function
