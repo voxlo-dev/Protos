@@ -1,13 +1,13 @@
 _read PRS _word proscript.prs
 _exec PRS
 
-// Fakultaet als Funktion `run fac n`, rekursiv, importierbar in ProScript
+//Fakultaet als Funktion `run fac n`, rekursiv, importierbar in ProScript
 define fac N = {
-    if N < 2 then { 1 } else { N * run fac ( N - 1 ) }
+    if N < 2 then { 1 } else { N * run fac (N - 1) }
 }
 
-// Fakultaet als Expression
-rule ebnf ACC " ! " end 
+//Fakultaet als Expression
+rule ebnf ACC "!" end 
 prec 80 run { run fac ACC }
 
 print run fac 4

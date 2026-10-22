@@ -4,7 +4,7 @@ _del PRS
 // Der Payoff von ADR 0039: ein String IST die char-Auspraegung einer Sequenz, also
 // laeuft DIESELBE `for`-Regel darueber — ohne eine einzige Zeile String-Sonderweg.
 
-s = " Hallo "
+s = "Hallo"
 
 // --- pro Codepoint: drucken
 for c in s do _macro
@@ -20,7 +20,7 @@ print sum
 
 // --- ein Literal geht direkt in den Slot (_SEQUENCE ist `nil`, ein Deref)
 n = 0
-for c in " abc " do _macro
+for c in "abc" do _macro
     n = n + 1
 _end
 print n

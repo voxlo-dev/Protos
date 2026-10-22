@@ -1,2 +1,2 @@
-print " lib "
-import " sibling.prs "
+print "lib"
+import "sibling.prs"

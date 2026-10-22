@@ -11,5 +11,5 @@ blk = { i = i - 1 ; _print i ; _print _add i 10 }
 run blk
 
 // as an operand of a surface rule
-_store S " abcde "
+_store S "abcde"
 print _len S

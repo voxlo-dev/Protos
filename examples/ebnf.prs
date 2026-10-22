@@ -18,7 +18,7 @@ _store EB_QUO_P _pattern _word quote _bindraw EB_QO _bindraw EB_QK _bindraw EB_Q
 _store EB_QUO_M _macro _quote EB_QO _bind _get EB_QK EB_QC _end _end
 
 ; Elementfolge des ganzen Scopes, intern geklammert
-_store EB_SEQ_P _pattern _word <<ebnf _rep _collect _bindraw EB_SEQ _end _word ebnf>> _end
+_store EB_SEQ_P _pattern _word ebnf_seq _rep _collect _bindraw EB_SEQ _end _word ebnf_seq_end _end
 _store EB_SEQ_M _macro _pattern EB_SEQ _end _end
 
 ; Gruppierung
@@ -75,11 +75,11 @@ _store EBNF_M _macro
     _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
     _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
     _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
-    _store EB_A _append _word <<ebnf _char 32
+    _store EB_A _append _word ebnf_seq _char 32
     _store EB_B EB_SRC
     _exec EB_CAT_M
     _store EB_A _append EB_A _char 32
-    _store EB_B _word ebnf>>
+    _store EB_B _word ebnf_seq_end
     _exec EB_CAT_M
     _store EB_RES _exec EB_A
     _unrule EB_R1

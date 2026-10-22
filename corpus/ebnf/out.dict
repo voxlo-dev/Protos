@@ -20,7 +20,7 @@ _store EB_QUO_P _pattern _word quote _bindraw EB_QO _bindraw EB_QK _bindraw EB_Q
 _store EB_QUO_M _macro _quote EB_QO _bind _get EB_QK EB_QC _end _end
 
 ; Elementfolge des ganzen Scopes, intern geklammert
-_store EB_SEQ_P _pattern _word <<ebnf _rep _collect _bindraw EB_SEQ _end _word ebnf>> _end
+_store EB_SEQ_P _pattern _word ebnf_seq _rep _collect _bindraw EB_SEQ _end _word ebnf_seq_end _end
 _store EB_SEQ_M _macro _pattern EB_SEQ _end _end
 
 ; Gruppierung
@@ -77,11 +77,11 @@ _store EBNF_M _macro
     _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
     _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
     _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
-    _store EB_A _append _word <<ebnf _char 32
+    _store EB_A _append _word ebnf_seq _char 32
     _store EB_B EB_SRC
     _exec EB_CAT_M
     _store EB_A _append EB_A _char 32
-    _store EB_B _word ebnf>>
+    _store EB_B _word ebnf_seq_end
     _exec EB_CAT_M
     _store EB_RES _exec EB_A
     _unrule EB_R1
@@ -105,8 +105,8 @@ _rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M
 _unrule cmt
 
 EBNF_M : macro#16 cap=v1
-EB_A : string = <<ebnf quote " ## " C eol ebnf>>
-EB_B : string = ebnf>>
+EB_A : string = ebnf_seq quote " ## " C eol ebnf_seq_end
+EB_B : string = ebnf_seq_end
 EB_BDY_M : macro#13 cap=v1
 EB_BDY_P : pattern = [ _word body _bindraw nil@EB_K ]
 EB_CAT_M : macro#15 cap=v1
@@ -120,7 +120,7 @@ EB_EOL_M : macro#3 cap=v1
 EB_EOL_P : pattern = [ _word eol ]
 EB_GRP_M : macro#6 cap=v1
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _word ) ]
-EB_I : value = 6
+EB_I : value = 12
 EB_KEY_M : macro#9 cap=v1
 EB_KEY_P : pattern = [ _word key _bindraw nil@EB_K ]
 EB_MAC_M : macro#10 cap=v1
@@ -136,7 +136,7 @@ EB_R11 : rule@v214 nud "collect"
 EB_R12 : rule@v215 nud "'"
 EB_R13 : rule@v216 nud "eol"
 EB_R14 : rule@v217 nud "quote"
-EB_R2 : rule@v205 nud "<<ebnf"
+EB_R2 : rule@v205 nud "ebnf_seq"
 EB_R3 : rule@v206 nud "("
 EB_R4 : rule@v207 nud "["
 EB_R5 : rule@v208 nud "{"
@@ -149,7 +149,7 @@ EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _quote[ _word ## _bind string@C _word 
  ] ]
 EB_SEQ_M : macro#5 cap=v1
-EB_SEQ_P : pattern = [ _word <<ebnf _rep[ _collect _bindraw nil@EB_SEQ ] _word ebnf>> ]
+EB_SEQ_P : pattern = [ _word ebnf_seq _rep[ _collect _bindraw nil@EB_SEQ ] _word ebnf_seq_end ]
 EB_SQ_P : pattern = [ _quote[ _word ' _bind string@EB_T _word ' ] ]
 EB_STR_M : macro#2 cap=v1
 EB_STR_P : pattern = [ _quote[ _word " _bind string@EB_T _word " ] ]

@@ -7,7 +7,7 @@ _del PRS
 
 // --- 1. Strings. Ein String IST die char-Auspraegung einer Sequenz (ADR 0039),
 // also hat Lesen keinen Grund, eine Werteliste zu verlangen.
-s = " abc "
+s = "abc"
 print lengthof s
 print s [ 1 ]
 

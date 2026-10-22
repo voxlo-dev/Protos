@@ -22,8 +22,8 @@ print a
 b = a += 10
 print b
 print a
-s = " ab "
-s += " cd "
+s = "ab"
+s += "cd"
 print s
 l = [ 1 ]
 l += 2

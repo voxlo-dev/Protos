@@ -5,19 +5,17 @@ _del PRS
 // eine Regel Name -> Index ueber einer Sequenz. Eine _rule-Zeile pro Feld und Richtung,
 // kein Kern-Support, kein neuer Wertkonstruktor, kein neuer Opcode.
 //
-// Der Feldname steht IM Head-Terminal (`.x`, nicht `. x`). Grund: eine Regel wird nach
-// ihrem Head indiziert und ohne Backtracking angewandt (grammar.ml install/find_led) —
-// mit `.` als geteiltem Head wuerde die juengste Feldregel alle aelteren schatten.
-// Dass `.x` ein einziges Token ist, kostet nichts: der Tokenizer trennt nur an Whitespace.
+// Alle Feldregeln teilen den Head `.` (ProScript chunkt ihn einzeln, `p.x` ist `p` `.` `x`);
+// sie unterscheiden sich am Terminal dahinter, also bleiben alle aktiv (ADR 0093).
 
-// --- Lesen: p .x -----------------------------------------------------------
+// --- Lesen: p.x ------------------------------------------------------------
 PT_X_M = _macro _nth PVAR 0 _end    // _nth liefert das Element als Makro-Ergebnis
 PT_Y_M = _macro _nth PVAR 1 _end
-_rule 95 _pattern _bind PVAR _word .x _end   PT_X_M
-_rule 95 _pattern _bind PVAR _word .y _end   PT_Y_M
+_rule 95 _pattern _bind PVAR _word . _word x _end   PT_X_M
+_rule 95 _pattern _bind PVAR _word . _word y _end   PT_Y_M
 
 // --- Schreiben: setx p to 5 ------------------------------------------------
-// Eigener Head pro Feld UND pro Richtung. `set p .x to 5` ginge nicht: der Slot vor
+// Eigener Head pro Feld UND pro Richtung. `set p.x to 5` ginge nicht: der Slot vor
 // einem Terminal parst beim loosest floor (ADR 0020), also wuerde die Leseregel `.x`
 // in ihn hineinfalten und das Muster danach das `.x` vermissen.
 SETX_M = _macro _setnth _get SVAR 0 SVAL _end   // schreibt in den Key, den SVAR haelt
@@ -27,11 +25,11 @@ _rule 20 _pattern _word sety _bindkey SVAR _word to _bind SVAL _end   SETY_M
 
 // --- ein Punkt ist eine Sequenz, sonst nichts ------------------------------
 p = [ 3 , 4 ]
-print p .x
-print p .y
+print p.x
+print p.y
 
 // Felder sind gewoehnliche Ausdruecke und komponieren mit dem Rest der Grammatik
-print p .x * p .x + p .y * p .y
+print p.x * p.x + p.y * p.y
 
 // --- Schreiben geht durch den Key zurueck ----------------------------------
 // _setnth liefert eine NEUE Sequenz (Wertsemantik, ADR 0037)// weil sie in den Key
@@ -39,7 +37,7 @@ print p .x * p .x + p .y * p .y
 setx p to 10
 sety p to 2 + 3                     // prec 20: der Wert-Slot nimmt einen ganzen Ausdruck
 print p
-print p .x
+print p.x
 
 // --- eine Kopie bleibt eine Kopie ------------------------------------------
 q = p
