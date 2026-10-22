@@ -145,6 +145,9 @@ Exit with Ctrl-D/Ctrl-Z.
   against the case (ADR 0099), the `_del` keeps the source out of `out.dict`. Comparison is CRLF-agnostic (Windows
   checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-
   test surface only, not part of the corpus gate.
+- `dune test` runs the corpus in the build sandbox, which holds only the files the root `dune`
+  rule lists as `deps`. A new `examples/*.prs` that ProScript loads (like `numbers.prs`) goes into
+  that list, or every ProScript case fails there while `dune exec … --corpus corpus` passes.
 - `corpus/word-selfload/out.dict` embeds `examples/proscript.prs` **verbatim** (the case `_read`s
   it and dumps the string). Any prelude edit reflects straight into this expected file — bless it
   alongside, don't hand-patch it.
