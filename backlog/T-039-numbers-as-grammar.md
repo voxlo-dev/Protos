@@ -38,4 +38,7 @@ Decide whether number recognition leaves the tokenizer:
 
 ## Links
 
+`T-056` settles this as **keep**: with token groups the chunker recognises the number form
+before groups apply.
+
 `T-036`, `T-037`/`T-038`. `lib/lex.ml` (`num_of_chunk`), konzept §1.3, T-012's number grammar.
