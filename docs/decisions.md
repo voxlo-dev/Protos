@@ -9,7 +9,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
      reasoning is in the linked sprint file. -->
 
 - **0125** `_int`/`_float`/`_char` are type builders that read no text; `_float M E` builds M·10^E (a cast is `_float X 0`); text → number is `numbers.prs` (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
-- **0124** Literal rules: `_lead S X` matches a word by its first character, folded at parse time and memoised; `Nil` declines to a word (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
+- **0124** Literal rules: `_lead S X` matches a word by its first character, folded at parse time and memoised; handing the text back (or `Nil`) declines to a word (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0123** Numbers split: the kernel lexes only `digit+` as a number, a digit-led chunk keeps its literal extent (T-039, supersedes 0117) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0122** Token-group changes reach only the live grammar, never body grammars; frame-0 streams re-chunk lazily, `_quote` trims against the live groups (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0121** ProScript declares its token groups after loading `ebnf.prs` (`+-*/=%&|<>!^~` joining, `"'.()[]{},;:` single); brainfck shadows them with a younger single group instead of unloading (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)

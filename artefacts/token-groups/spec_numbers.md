@@ -1,6 +1,6 @@
 # Spec — Numbers as grammar (split)
 
-Date: 2026-10-22 · Status: approved · Tickets: `T-039`
+Date: 2026-10-22 · Status: done · Tickets: `T-039`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -52,8 +52,10 @@ matches one word whose first character is in `chars` and binds its text as a str
 - When the parser meets a word in nud position that has no nud group of its own, it asks the
   literal rule for the word's first character. It hands rule and text to `Parse.literal_hook`,
   which `eval.ml` sets.
-- The hook runs the rule's macro with the slot bound and returns its result. `Nil` means the
-  rule declines, and the word parses as it does today (`NKey`). Any other value becomes an
+- The hook runs the rule's macro with the slot bound and returns its result. Its own text back
+  (or `Nil`) means the rule declines, and the word parses as it does today (`NKey`). A
+  multi-unit body never yields `Nil` (ADR 0073), so the text is the signal. Any other value
+  becomes an
   `NLit`.
 - Results are memoised per `(rule.rv, text)`. Together with the per-macro parse cache
   (ADR 0112), a literal in a loop body converts once, and 100 × `prec 61` converts once too.
@@ -71,7 +73,7 @@ This is the one float helper that needs the kernel. Correct rounding beyond the 
 needs big-int arithmetic, and a 63-bit int cannot hold a double's bit pattern.
 
 **`numbers.prs`.**
-- It defines `NUMBER_PARSE_M`, text → number or `Nil`. It reads characters with
+- It defines `NUMBER_PARSE_M`, text → number, or the text itself when it is none. It reads characters with
   `_nth`/`_int`, builds decimal with `_mul 10`/`_add` and hex/binary with `_lshift`/`_or`,
   floats via `_float M E`, and allows a leading sign for text.
 - One literal rule: `_register _rule 100 _pattern _lead _word 0123456789 _bind TEXT _end`, whose
@@ -87,14 +89,16 @@ needs big-int arithmetic, and a 63-bit int cannot hold a double's bit pattern.
   extent (rules above) and is otherwise a word.
 - §3.x (new): `_lead S X` is a pattern element, and a pattern holding it is a literal rule. It is
   tried for a word with no nud rule of its own whose first character is in `S`. It runs **at
-  parse time**, once per distinct text, must be pure, and declines with `Nil`, which leaves the
+  parse time**, once per distinct text, must be pure, and declines by returning its text (or
+  `Nil`), which leaves the
   word a word.
 - §1.4: `_float` takes two operands, `_float M E` → the float nearest M·10^E, so a plain cast is
   `_float X 0`. `_int`/`_float`/`_char` are type builders over numbers and chars, and a string
   operand to `_int`/`_float` is a `RunError`.
 - §9: ProScript imports `numbers.prs`. With it, `3.14`, `1e-5`, `10e6`, `0xFF`, `0b1010` and
   `1_000` read as numbers. A digit-led word that is no valid number stays a word (`2nd`, `1O`).
-  Overflowing literals decline. Mantissas beyond 18 significant digits are truncated, not
+  Overflowing integers decline. A float mantissa is exact up to `max_int`; further digits are
+  truncated, not
   rounded. `toint "-42"` and `tofloat " 1.5 "` work as before.
 
 ## Components
@@ -151,44 +155,44 @@ needs big-int arithmetic, and a 63-bit int cannot hold a double's bit pattern.
    `T-039` · files: `lib/lex.ml`, `lib/types.ml`, `lib/eval.ml`, `lib/parse.ml`, `lib/oracle.ml`,
    `test/helpers.ml`, `test/test_lex.ml`, `test/test_eval.ml`,
    `corpus/sequence-core-by-hand/in.src`
-   - [ ] `Lex.tokenize` with ProScript's groups chunks `3.14 1e-5 0x_FF 1_000.5 2nd` as five
+   - [x] `Lex.tokenize` with ProScript's groups chunks `3.14 1e-5 0x_FF 1_000.5 2nd` as five
      words and `1..10 3-1 0x1e-5` as before (`1` `.` `.` `10` …). `42` and `007` are `TNum`.
-   - [ ] `_float 314 _sub 0 2` is `flt:3.14`, `_float 7 0` is `flt:7`, `_float 1 400` is `inf`, and
+   - [x] `_float 314 _sub 0 2` is `flt:3.14`, `_float 7 0` is `flt:7`, `_float 1 400` is `inf`, and
      a float E is a `RunError`. `_store A 7` then `_store A _div _float A 0 2` gives `flt:3.5`.
-   - [ ] `_int`/`_float` on a string is a `RunError`. `Lex.num_of_chunk` is no longer called
+   - [x] `_int`/`_float` on a string is a `RunError`. `Lex.num_of_chunk` is no longer called
      from `eval.ml`.
-   - [ ] Unit tests and core-only corpus cases build their floats via `_float M E` and stay green.
+   - [x] Unit tests and core-only corpus cases build their floats via `_float M E` and stay green.
      ProScript cases may be red until package 3.
 2. **Literal rules** — `PLead`, `_lead`, literal-rule install and lookup, the parse hook with
    memo and decline · ticket: `T-039` · files: `lib/types.ml`, `lib/grammar.ml`,
    `lib/build.ml`, `lib/parse.ml`, `lib/eval.ml`, `lib/oracle.ml`, `test/test_grammar.ml`,
    `test/test_parse.ml`, `test/test_eval.ml`
-   - [ ] A core-only literal rule over `#` turns `#ab` into its macro's result. A word with its
+   - [x] A core-only literal rule over `#` turns `#ab` into its macro's result. A word with its
      own nud rule is not tried.
-   - [ ] A rule returning `Nil` leaves the word an `NKey`.
-   - [ ] A handler that `_print`s runs once for a literal inside a loop body that runs 3 times,
+   - [x] A rule returning `Nil`, or its own text from a multi-unit body, leaves the word an `NKey`.
+   - [x] A handler that `_print`s runs once for a literal inside a loop body that runs 3 times,
      and once for two equal literals.
-   - [ ] `_unrule` on a literal rule gives the character back to the older literal rule, or to
+   - [x] `_unrule` on a literal rule gives the character back to the older literal rule, or to
      plain words.
-   - [ ] `PLead` beside another element, inside `_opt`/`_rep`, or under `_unit` is a
+   - [x] `PLead` beside another element, inside `_opt`/`_rep`, or under `_unit` is a
      `BuildError`.
 3. **numbers.prs** — the parser macro, the literal rule, `toint`/`tofloat` over text, the
    ProScript import and the corpus case · ticket: `T-039` · files: `examples/numbers.prs`,
    `examples/proscript.prs`, `corpus/number-literals/`, every corpus `out.dict` (bless)
-   - [ ] `corpus/number-literals` prints the right value and type for `3.14`, `0.5`, `1e-5`,
+   - [x] `corpus/number-literals` prints the right value and type for `3.14`, `0.5`, `1e-5`,
      `10e6`, `2.5E+3`, `0xFF`, `0X_ff_ff`, `0b1010`, `1_000` and `007`. `2nd` reads as a key, and
-     `9223372036854775808` declines.
-   - [ ] `toint "-42"` is `-42`, `tofloat " 1.5 "` is `1.5`, `toint "x"` is a `RunError`;
+     `4611686018427387904` (max_int + 1) declines.
+   - [x] `toint "-42"` is `-42`, `tofloat " 1.5 "` is `1.5`, `toint "x"` is a `RunError`;
      `convert-surface` stays green unchanged.
-   - [ ] Full corpus and unit suite green. After the bless, no `out.trace` changed except the
+   - [x] Full corpus and unit suite green. After the bless, no `out.trace` changed except the
      new case's, and `git status corpus/` shows no class change.
 
 ## Acceptance criteria
 
-- [ ] The kernel holds no number grammar beyond `digit+` and the literal extent: no hex, `.` or
+- [x] The kernel holds no number grammar beyond `digit+` and the literal extent: no hex, `.` or
   exponent reading in `lex.ml` or `eval.ml`.
-- [ ] Every literal form that read as a number before reads as the same number with ProScript
+- [x] Every literal form that read as a number before reads as the same number with ProScript
   loaded. `1_000` and `0b1010` are new.
-- [ ] A literal converts once per distinct text per literal rule, whatever the loop count.
-- [ ] Without `numbers.prs` (core-only, or after `UNLOAD_PROSCRIPT`), `3.14` is a word.
-- [ ] `dune test`: unit suite and corpus green.
+- [x] A literal converts once per distinct text per literal rule, whatever the loop count.
+- [x] Without `numbers.prs` (core-only, or after `UNLOAD_PROSCRIPT`), `3.14` is a word.
+- [x] `dune test`: unit suite and corpus green.

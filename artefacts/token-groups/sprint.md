@@ -73,7 +73,7 @@ What shall change:
 - [0119](sprint-decisions.md) `_quote` trims a whitespace character only where chunking needed it as a separator (revises the §3.4a content rule)
 - [0120](sprint-decisions.md) `for` declares its loop variable in the caller's innermost scope; a true loop scope would need a kernel extension (`T-054`)
 - [0123](sprint-decisions.md) Numbers split: the kernel lexes only `digit+`, a digit-led chunk keeps its literal extent (`T-039`)
-- [0124](sprint-decisions.md) Literal rules: `_lead` matches a word by its first character, folded at parse time and memoised, `Nil` declines (`T-039`)
+- [0124](sprint-decisions.md) Literal rules: `_lead` matches a word by its first character, folded at parse time and memoised, handing the text back declines (`T-039`)
 - [0125](sprint-decisions.md) `_int`/`_float`/`_char` are type builders without text; `_float M E` builds M·10^E; text → number is `numbers.prs` (`T-039`)
 
 ---

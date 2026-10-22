@@ -151,9 +151,14 @@ still split. This is the one piece of number knowledge left in the kernel.
 
 `_lead S X` is a pattern element that matches a word whose first character is in `S` and binds
 its text. A pattern holding it is a literal rule: tried for a word with no nud rule of its own,
-evaluated by the parser through a hook `eval.ml` sets, memoised per `(rv, text)`. `Nil` declines,
-and the word stays a word. The rule must be pure, so the parser stays side-effect-free by
-contract rather than by construction.
+evaluated by the parser through a hook `eval.ml` sets, memoised per `(rv, text)`. The rule
+declines by handing its text back unchanged (or `Nil`), and the word stays a word. The rule must
+be pure, so the parser stays side-effect-free by contract rather than by construction.
+
+The text is the decline signal because `Nil` alone cannot carry it. A macro yields its last unit
+that has a value (ADR 0073), so a ProScript body of more than one unit never yields `Nil`, and a
+key value derefs on the way out. Handing the text back means "nothing to convert", and a rule
+that produces a different string stays possible.
 
 Evaluating at parse time rather than on first reach is what lets a declined literal stay a key.
 With the parse cache it also makes a literal in a loop cost one conversion.
