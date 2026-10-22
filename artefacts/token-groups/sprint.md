@@ -54,6 +54,7 @@ What shall change:
   stack. Tokens already read, captured bodies among them, keep their chunking.
 - §3.1: a rule is a syntax rule or a char group.
 - §3.4a: only a separator that chunking needed is trimmed.
+- §1.4 / §9: core `_lshift`/`_rshift` (int only, `_rshift` arithmetic, count 0..62); ProScript `<<` `>>` at prec 73, one above `&` (`docs/proscript.md` still lacks them).
 - §9: ProScript declares its groups at the top, and its strings and terminals are written without
   padding.
 

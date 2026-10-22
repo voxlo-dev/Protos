@@ -298,10 +298,22 @@ let t_char_arith_table () =
     (fun (name, op, expect) ->
       Alcotest.(check string) name expect (chr_s (Val (Eval.apply_arith op c i))))
     [ ("sub", Sub, "chr:70"); ("mul", Mul, "chr:144"); ("div", Div, "chr:36"); ("mod", Mod, "chr:0")
-    ; ("and", And, "chr:0"); ("or", Or, "chr:74"); ("xor", Xor, "chr:74") ];
+    ; ("and", And, "chr:0"); ("or", Or, "chr:74"); ("xor", Xor, "chr:74")
+    ; ("lshift", Shl, "chr:288"); ("rshift", Shr, "chr:18") ];
   Alcotest.(check string) "int - char stays int" "int:-70" (chr_s (Val (Eval.apply_arith Sub i c)));
   expect_run (fun () -> Eval.apply_arith And c f);
   expect_run (fun () -> Eval.apply_arith Div c (Chr 0))
+
+(* Shift right keeps the sign; a count outside 0..int_size-1 is an error, not OCaml's
+   unspecified result. *)
+let t_shift () =
+  let sh op x n = chr_s (Val (Eval.apply_arith op (Int x) (Int n))) in
+  Alcotest.(check string) "1 << 10" "int:1024" (sh Shl 1 10);
+  Alcotest.(check string) "1024 >> 3" "int:128" (sh Shr 1024 3);
+  Alcotest.(check string) "-8 >> 1" "int:-4" (sh Shr (-8) 1);
+  expect_run (fun () -> Eval.apply_arith Shl (Int 1) (Int (-1)));
+  expect_run (fun () -> Eval.apply_arith Shr (Int 1) (Int Sys.int_size));
+  expect_run (fun () -> Eval.apply_arith Shl (Flt 1.0) (Int 1))
 
 let t_char_arith_out_of_range () =
   expect_run (fun () -> Eval.apply_arith Add (Chr 0x10FFFF) (Int 1));
@@ -1690,6 +1702,7 @@ let suite =
   ; Alcotest.test_case "string encodes non-ASCII as UTF-8" `Quick t_string_non_ascii
   ; Alcotest.test_case "char arithmetic result forms" `Quick t_char_arith_table
   ; Alcotest.test_case "char arithmetic range" `Quick t_char_arith_out_of_range
+  ; Alcotest.test_case "bit shifts" `Quick t_shift
   ; Alcotest.test_case "char nth/typeof/dump" `Quick t_char_nth_typeof
   ; Alcotest.test_case "char as index" `Quick t_char_index
   ; Alcotest.test_case "char oracle" `Quick t_char_oracle

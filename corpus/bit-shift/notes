@@ -1,0 +1,1 @@
+Covers `<<`/`>>` (prec 73, tighter than `|`): two bytes compose to a word and split back; `>>` is arithmetic, -8 >> 1 = -4.

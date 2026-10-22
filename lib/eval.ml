@@ -175,10 +175,13 @@ let int_binop iop x y =
   match x, y with
   | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
   | Flt _, _ | _, Flt _ -> raise (RunError "bitwise op requires integers")
+(* OCaml leaves a shift by >= int_size unspecified, so the count is range-checked. *)
+let shift op a n =
+  if n < 0 || n >= Sys.int_size then raise (RunError "shift count out of range") else op a n
 
 let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
   | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local -> "arithmetic"
@@ -201,6 +204,8 @@ let apply_arith op x y =
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
+  | Shl -> int_binop (shift ( lsl )) x y
+  | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
   | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local ->
@@ -347,7 +352,7 @@ and seq_op op args =
       let et, s = as_seq (value_of a) in
       VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
-  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Quote | Unitmark
     | Mkslot | Scope | Local), _ ->
@@ -559,7 +564,7 @@ and eval_pattern op args =
             { pels = [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ];
               unitlevel = false }
       | _ -> raise (BuildError "_quote expects exactly three elements"))
-  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
   | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
@@ -620,7 +625,7 @@ and eval_core op args =
           let old = Option.value (lookup k) ~default:Nil in
           remove k; old
       | _ -> raise (RunError "_del needs a target"))
-  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith op args
+  | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr -> arith op args
   | Len | Nth | Setnth | Append -> seq_op op args
   | Typeof -> (
       match args with

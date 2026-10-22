@@ -115,7 +115,7 @@ let dump_trace () =
 let opcode_str = function
   | Store -> "_store" | Delete -> "_del"
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg"
   | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"

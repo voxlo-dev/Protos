@@ -149,6 +149,12 @@ prec 71 run { _xor A B }
 rule ebnf A "&" B end
 prec 72 run { _and A B }
 
+rule ebnf A "<<" B end
+prec 73 run { _lshift A B }
+
+rule ebnf A ">>" B end
+prec 73 run { _rshift A B }
+
 rule ebnf "-" X end
 prec 80 run { _mul X MINUS_ONE }
 

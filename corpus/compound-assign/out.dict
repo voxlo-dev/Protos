@@ -1,7 +1,7 @@
-AND_M : macro#68 cap=v1343
-CALL_PATTERN_M : macro#108 cap=v1923
-COMPOUND_M : macro#80 cap=v1633
-DEFINE_M : macro#109 cap=v1923
+AND_M : macro#70 cap=v1401
+CALL_PATTERN_M : macro#110 cap=v1981
+COMPOUND_M : macro#82 cap=v1691
+DEFINE_M : macro#111 cap=v1981
 EBNF : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
@@ -132,20 +132,20 @@ EB_OPT_M : macro#10 cap=v4
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _word ] ]
 EB_QUO_M : macro#7 cap=v4
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
-EB_R1 : rule@v1924 nud """
-EB_R10 : rule@v1933 nud "body"
-EB_R11 : rule@v1934 nud "collect"
-EB_R12 : rule@v1935 nud "'"
-EB_R13 : rule@v1936 nud "eol"
-EB_R14 : rule@v1937 nud "quote"
-EB_R2 : rule@v1925 nud "ebnf_seq"
-EB_R3 : rule@v1926 nud "("
-EB_R4 : rule@v1927 nud "["
-EB_R5 : rule@v1928 nud "{"
-EB_R6 : rule@v1929 nud "key"
-EB_R7 : rule@v1930 nud "macro"
-EB_R8 : rule@v1931 nud "char"
-EB_R9 : rule@v1932 nud "defer"
+EB_R1 : rule@v1982 nud """
+EB_R10 : rule@v1991 nud "body"
+EB_R11 : rule@v1992 nud "collect"
+EB_R12 : rule@v1993 nud "'"
+EB_R13 : rule@v1994 nud "eol"
+EB_R14 : rule@v1995 nud "quote"
+EB_R2 : rule@v1983 nud "ebnf_seq"
+EB_R3 : rule@v1984 nud "("
+EB_R4 : rule@v1985 nud "["
+EB_R5 : rule@v1986 nud "{"
+EB_R6 : rule@v1987 nud "key"
+EB_R7 : rule@v1988 nud "macro"
+EB_R8 : rule@v1989 nud "char"
+EB_R9 : rule@v1990 nud "defer"
 EB_REP_M : macro#11 cap=v4
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _quote[ _word define _bind string@PATTERN _word = ] _word { _bindbody macro@BODY _word } ]
@@ -158,19 +158,19 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-EQUAL_M : macro#79 cap=v1633
-FOR_LOOP_M : macro#74 cap=v1517
-FOR_M : macro#75 cap=v1517
-IF_ELSE_M : macro#58 cap=v1081
-IF_M : macro#57 cap=v1052
-ISNEG_M : macro#59 cap=v1110
-ISNEG_RULE : rule@v1139 nud "_isneg"
+EQUAL_M : macro#81 cap=v1691
+FOR_LOOP_M : macro#76 cap=v1575
+FOR_M : macro#77 cap=v1575
+IF_ELSE_M : macro#60 cap=v1139
+IF_M : macro#59 cap=v1110
+ISNEG_M : macro#61 cap=v1168
+ISNEG_RULE : rule@v1197 nud "_isneg"
 MINUS_ONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#69 cap=v1343
-PLUS_M : macro#76 cap=v1546
-PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" group@v7 join "!%&*+-/<=>^|~" group@v8 single ""'(),.:;[]{}" rule@v37 nud "rule" rule@v66 nud "rule" rule@v95 nud "{" rule@v124 nud "run" rule@v153 nud "delete" rule@v182 nud """ rule@v211 nud "'" rule@v240 led ";" rule@v269 nud "unit" rule@v298 nud "print" rule@v327 nud "input" rule@v356 nud "readfile" rule@v385 nud "writefile" rule@v414 led "=" rule@v443 nud "local" rule@v472 nud "import" rule@v501 nud "typeof" rule@v530 nud "toint" rule@v559 nud "tofloat" rule@v588 nud "tochar" rule@v617 led "+" rule@v646 led "-" rule@v675 led "*" rule@v704 led "/" rule@v733 led "%" rule@v762 led "|" rule@v791 led "^" rule@v820 led "&" rule@v849 nud "-" rule@v878 nud "~" rule@v907 nud "(" rule@v936 nud "++" rule@v965 nud "--" rule@v994 led "++" rule@v1023 led "--" rule@v1052 nud "while" rule@v1081 nud "if" rule@v1110 nud "if" rule@v1168 nud "not" rule@v1197 led "==" rule@v1226 led "!=" rule@v1255 led "<" rule@v1284 led ">=" rule@v1313 led "<=" rule@v1342 led ">" rule@v1372 led "and" rule@v1401 led "or" rule@v1430 nud "[" rule@v1459 nud "lengthof" rule@v1488 led "[" rule@v1517 led "[" rule@v1546 nud "for" rule@v1575 led "+" rule@v1604 led "==" rule@v1633 led "!=" rule@v1662 led "+=" rule@v1691 led "-=" rule@v1720 led "*=" rule@v1749 led "/=" rule@v1778 led "%=" rule@v1807 led "&=" rule@v1836 led "|=" rule@v1865 led "^=" rule@v1894 led "until" rule@v1923 led "until" rule@v1952 nud "define" ]
+OR_M : macro#71 cap=v1401
+PLUS_M : macro#78 cap=v1604
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" group@v7 join "!%&*+-/<=>^|~" group@v8 single ""'(),.:;[]{}" rule@v37 nud "rule" rule@v66 nud "rule" rule@v95 nud "{" rule@v124 nud "run" rule@v153 nud "delete" rule@v182 nud """ rule@v211 nud "'" rule@v240 led ";" rule@v269 nud "unit" rule@v298 nud "print" rule@v327 nud "input" rule@v356 nud "readfile" rule@v385 nud "writefile" rule@v414 led "=" rule@v443 nud "local" rule@v472 nud "import" rule@v501 nud "typeof" rule@v530 nud "toint" rule@v559 nud "tofloat" rule@v588 nud "tochar" rule@v617 led "+" rule@v646 led "-" rule@v675 led "*" rule@v704 led "/" rule@v733 led "%" rule@v762 led "|" rule@v791 led "^" rule@v820 led "&" rule@v849 led "<<" rule@v878 led ">>" rule@v907 nud "-" rule@v936 nud "~" rule@v965 nud "(" rule@v994 nud "++" rule@v1023 nud "--" rule@v1052 led "++" rule@v1081 led "--" rule@v1110 nud "while" rule@v1139 nud "if" rule@v1168 nud "if" rule@v1226 nud "not" rule@v1255 led "==" rule@v1284 led "!=" rule@v1313 led "<" rule@v1342 led ">=" rule@v1371 led "<=" rule@v1400 led ">" rule@v1430 led "and" rule@v1459 led "or" rule@v1488 nud "[" rule@v1517 nud "lengthof" rule@v1546 led "[" rule@v1575 led "[" rule@v1604 nud "for" rule@v1633 led "+" rule@v1662 led "==" rule@v1691 led "!=" rule@v1720 led "+=" rule@v1749 led "-=" rule@v1778 led "*=" rule@v1807 led "/=" rule@v1836 led "%=" rule@v1865 led "&=" rule@v1894 led "|=" rule@v1923 led "^=" rule@v1952 led "until" rule@v1981 led "until" rule@v2010 nud "define" ]
 T_BINDING : value = 4
 T_CHAR : value = 7
 T_FLOAT : value = 6
@@ -182,15 +182,15 @@ T_PATTERN : value = 3
 T_RULE : value = 8
 T_SEQ : value = 16
 T_STRING : value = 23
-UNLOAD_PROSCRIPT : macro#110 cap=v1952
-UNTIL_M : macro#105 cap=v1865
-UNTIL_STEP_M : macro#106 cap=v1894
-WHILE_M : macro#56 cap=v1023
-WORDS_M : macro#107 cap=v1923
+UNLOAD_PROSCRIPT : macro#112 cap=v2010
+UNTIL_M : macro#107 cap=v1923
+UNTIL_STEP_M : macro#108 cap=v1952
+WHILE_M : macro#58 cap=v1081
+WORDS_M : macro#109 cap=v1981
 a : value = 18
 b : value = 18
 cmt : rule@v4 nud ";"
-f : macro#111 cap=v1952
+f : macro#113 cap=v2010
 false : value = 0
 l : seq(nil) = [ 1 2 3 4 ]
 s : string = abcd

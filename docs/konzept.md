@@ -180,7 +180,7 @@ _local  <key> <any>                 key im innersten Scope deklarieren, mit wert
 _scope  <makro>                     Kopie des Makros, die pro Lauf einen frischen Scope öffnet
 
 Arithmetik (reduzierend, ergeben <value>)
-_add _sub _mul _div _mod _and _or _xor
+_add _sub _mul _div _mod _and _or _xor _lshift _rshift   (_rshift arithmetisch; Shift-Weite 0..62, sonst RunError)
 
 Sequenz (§2, wertliefernd wie Arithmetik)
 _len    <seq>                       Länge; auf einem Skalar 1
@@ -273,7 +273,7 @@ Rechner (siehe unten) gar nicht, ein Effekt-Op in sein eigenes Ziel. `_int` trun
 aus einem char seinen Codepoint. `_char` nimmt einen int oder (trunkierten) float im Skalarbereich, einen char
 oder einen einelementigen String; alles andere ist ein RunError.
 
-**Zwei Op-Klassen, seit ADR 0072/0078.** *Rechner* — `_add` `_sub` `_mul` `_div` `_mod` `_and` `_or` `_xor`
+**Zwei Op-Klassen, seit ADR 0072/0078.** *Rechner* — `_add` `_sub` `_mul` `_div` `_mod` `_and` `_or` `_xor` `_lshift` `_rshift`
 `_len` `_nth` `_typeof` `_input` `_append` `_scope` — schreiben nirgendwo zurück: sie berechnen und liefern, jeder
 Operand bleibt unangetastet (`_len s` lässt `s` eine Sequenz, zweimal `_len s` liefert zweimal dieselbe Zahl).
 *Effekt-Ops* — `_store` `_local` `_del` `_setnth` `_write` `_print` `_read` — behalten ihr benanntes Ziel und
