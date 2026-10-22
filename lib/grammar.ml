@@ -259,11 +259,35 @@ let find_led (g : grammar) (head : string) : rule list =
 (* --- token groups (T-056) ---------------------------------------------------- *)
 
 (* Declare a group, stamping its [gv] with the version it creates, like [install]. *)
-let add_group (_g : grammar) (_t : tokgroup) : grammar = failwith "T-056: not implemented"
+let add_group (g : grammar) (t : tokgroup) : grammar =
+  let v = g.v + 1 in
+  { g with v; groups = { t with gv = v } :: g.groups }
 
 (* Withdraw the group stamped [t.gv], yielding version v+1; [None] when it is not installed. *)
-let remove_group (_g : grammar) (_t : tokgroup) : grammar option =
-  failwith "T-056: not implemented"
+let remove_group (g : grammar) (t : tokgroup) : grammar option =
+  if List.exists (fun x -> x.gv = t.gv) g.groups then
+    Some { g with v = g.v + 1; groups = List.filter (fun x -> x.gv <> t.gv) g.groups }
+  else None
+
+(* char -> class table, built once per [groups] list (youngest wins) and cached on that list *)
+let class_cache : (tokgroup list * (int, cclass) Hashtbl.t) option ref = ref None
+
+let class_table (groups : tokgroup list) : (int, cclass) Hashtbl.t =
+  match !class_cache with
+  | Some (l, tbl) when l == groups -> tbl
+  | Some _ | None ->
+    let tbl = Hashtbl.create 64 in
+    List.iter
+      (fun t ->
+         let cl = if t.single then CSingle else CJoin t.gv in
+         List.iter (fun c -> Hashtbl.replace tbl c cl) t.chars)
+      (List.rev groups);
+    class_cache := Some (groups, tbl);
+    tbl
 
 (* A character's class: the youngest group holding it, [CWord] when none does. *)
-let char_class (_g : grammar) (_c : int) : cclass = failwith "T-056: not implemented"
+let char_class (g : grammar) (c : int) : cclass =
+  match g.groups with
+  | [] -> CWord
+  | groups ->
+    (match Hashtbl.find_opt (class_table groups) c with Some cl -> cl | None -> CWord)

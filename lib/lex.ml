@@ -15,13 +15,13 @@ let is_end_opener = function
 
 (* --- tokenizer ------------------------------------------------------------- *)
 
-(* The tokenizer knows whitespace and chunks, nothing else — comments are grammar rules (T-008).
+(* The tokenizer knows whitespace, character classes and numbers — comments are grammar rules (T-008).
    INVARIANT (relied on by [Parse.quote_literal]): a token's [sep] is whitespace only. *)
 
 let is_digit c = c >= '0' && c <= '9'
 let is_hexdigit c = is_digit c || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 
-(* The Protos number form, spelled out and matched over the WHOLE chunk (T-012, konzept §1.3):
+(* The Protos number form, spelled out and matched over a whole chunk or a number prefix (T-012, konzept §1.3):
 
      number := '0' ('x' | 'X') hexdigit+
              | digit+ ( '.' digit+ )? ( ('e' | 'E') ('+' | '-')? digit+ )?
@@ -65,38 +65,83 @@ let num_of_chunk (s : string) : num option =
 let classify_chunk chunk : tkind =
   match num_of_chunk chunk with Some n -> TNum n | None -> TWord chunk
 
-let tokenize ?(src = "") ?(line = 1) ?classes (text : string) : tok array =
-  (* the class-aware chunker is not in yet: only the plain path exists *)
-  if Option.is_some classes || line <> 1 then failwith "T-056: not implemented";
+let is_space c = c = ' ' || c = '\t' || c = '\r' || c = '\n'
+
+(* End of the longest number-form prefix of [text] starting at [i] (a digit), or [i] when none. *)
+let number_prefix_end (text : string) (i : int) : int =
+  let n = String.length text in
+  let digits j = let k = ref j in
+    while !k < n && is_digit text.[!k] do incr k done; !k in
+  if i + 2 < n && text.[i] = '0' && (text.[i + 1] = 'x' || text.[i + 1] = 'X')
+     && is_hexdigit text.[i + 2] then begin
+    let k = ref (i + 2) in
+    while !k < n && is_hexdigit text.[!k] do incr k done;
+    !k
+  end else begin
+    let e = digits i in
+    if e = i then i
+    else begin
+      let e = if e < n && text.[e] = '.' && digits (e + 1) > e + 1 then digits (e + 1) else e in
+      if e < n && (text.[e] = 'e' || text.[e] = 'E') then begin
+        let s = if e + 1 < n && (text.[e + 1] = '+' || text.[e + 1] = '-') then e + 2 else e + 1 in
+        let d = digits s in
+        if d > s then d else e
+      end else e
+    end
+  end
+
+(* Chunking (konzept §1.3): whitespace and newlines split; every other character has a class
+   from [classes], and a token is a maximal run of [CWord]s, or of [CJoin]s of one group; a
+   [CSingle] is a token of its own. A digit at a token's start first takes the longest number
+   prefix, which stands as a [TNum] unless a [CWord] follows it (`2nd`, `1e` stay words).
+   Without [classes] every character is a [CWord]: chunks are whitespace-separated runs. *)
+let tokenize ?(src = "") ?(line = 1) ?(classes = fun _ -> CWord) (text : string) : tok array =
   let n = String.length text in
   let out = ref [] in
-  let buf = Buffer.create 32 in
   let ws = Buffer.create 8 in (* whitespace seen since the last emitted token → its [sep] *)
-  let line = ref 1 in
-  let chunk_line = ref 1 in
+  let line = ref line in
   let take_sep () = let s = Buffer.contents ws in Buffer.clear ws; s in
-  let flush () =
-    if Buffer.length buf > 0 then begin
-      let raw = Buffer.contents buf in
-      out :=
-        { k = classify_chunk raw; sep = take_sep (); raw;
-          line = !chunk_line; src } :: !out;
-      Buffer.clear buf
-    end
+  let emit k raw l = out := { k; sep = take_sep (); raw; line = l; src } :: !out in
+  (* class and byte length of the character at [j] *)
+  let cls_at j =
+    let d = String.get_utf_8_uchar text j in
+    (classes (Uchar.to_int (Uchar.utf_decode_uchar d)), Uchar.utf_decode_length d)
   in
   let i = ref 0 in
   while !i < n do
     let c = text.[!i] in
-    (match c with
-     | '\n' ->
-       flush ();
-       out := { k = TNL; sep = take_sep (); raw = "\n"; line = !line; src } :: !out;
-       incr line
-     | ' ' | '\t' | '\r' -> flush (); Buffer.add_char ws c
-     | _ ->
-       if Buffer.length buf = 0 then chunk_line := !line;
-       Buffer.add_char buf c);
-    incr i
+    if c = '\n' then begin
+      emit TNL "
+" !line; incr line; incr i
+    end else if is_space c then begin
+      Buffer.add_char ws c; incr i
+    end else begin
+      let start = !i in
+      let munched =
+        if is_digit c then begin
+          let p = number_prefix_end text start in
+          let raw = String.sub text start (p - start) in
+          match num_of_chunk raw with
+          | Some num when p >= n || is_space text.[p] || fst (cls_at p) <> CWord ->
+            emit (TNum num) raw !line; i := p; true
+          | Some _ | None -> false
+        end else false
+      in
+      if not munched then begin
+        let cl0, l0 = cls_at start in
+        let j = ref (start + l0) in
+        (match cl0 with
+         | CSingle -> ()
+         | CWord | CJoin _ ->
+           let continue = ref true in
+           while !continue && !j < n && not (is_space text.[!j]) do
+             let cl, l = cls_at !j in
+             if cl = cl0 then j := !j + l else continue := false
+           done);
+        let raw = String.sub text start (!j - start) in
+        emit (classify_chunk raw) raw !line;
+        i := !j
+      end
+    end
   done;
-  flush ();
   Array.of_list (List.rev !out)
