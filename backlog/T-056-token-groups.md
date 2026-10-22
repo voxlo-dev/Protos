@@ -3,7 +3,7 @@
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
 - **Summary:** Chunking splits only at whitespace, so `f(x)`, `ARR[CUR]` or `+++[>+<-]` need spaces; `_tokengroup`/`_tokensingle` let a program declare character groups whose boundaries are token boundaries too
-- **Category:** decision
+- **Category:** feature
 - **Importance:** medium
 - **Effort:** L
 - **Depends on:** none
@@ -17,7 +17,7 @@ grammar it installs, but where a token ends is fixed at whitespace. Conventional
 
 ## What
 
-Settled in discussion (2026-10-22); the spec designs the details.
+Settled in the sprint planning (ADR 0116–0119); the spec designs the details.
 
 - **Two declarations.** `_tokengroup <chars>` — a run of the group's characters is one token;
   `_tokensingle <chars>` — each character is its own token (brackets, quotes, `.`: `((`, `""`,

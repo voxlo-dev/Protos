@@ -2,12 +2,16 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0116`**
+**Next decision: `0120`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0119** `_quote` trims a whitespace character only where chunking needed it as a separator (T-056, revises the §3.4a content rule) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
+- **0118** Only unread text re-chunks after a group change; tokens already read, captured bodies included, keep their chunking (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
+- **0117** Numbers stay lexical: the chunker munches the number form before groups apply (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
+- **0116** Token groups are grammar: `_tokengroup` / `_tokensingle` return rule values, global and withdrawn by `_unrule`; undeclared characters form the word group (T-056) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0115** `declare` is removed; mutual recursion goes through stored blocks and `run KEY` (T-051, revisits T-032) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0114** `define` installs with `_rule`, not `_register`: `PROSCRIPT_RULES` holds only ProScript's own syntax, and unloading leaves user functions installed (T-052) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0113** Every rule's body sees the rule itself: it runs a private copy whose grammar is the macro's `cap` plus that rule; `_get` takes a string (T-051, supersedes 0111) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
