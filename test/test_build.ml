@@ -16,7 +16,7 @@ let t_build_macro () =
   | Macro m ->
       Alcotest.(check (list string)) "raw body tokens"
         [ "_add"; "ACC"; "OP" ] (List.map tok_str m.toks);
-      Alcotest.(check bool) "body parse deferred" true (!(m.cache) = None);
+      Alcotest.(check bool) "body parse deferred" true (Hashtbl.length m.cache = 0);
       Alcotest.(check bool) "no site, not scoped" true (m.site = None && not m.scoped)
   | _ -> Alcotest.fail "ADD_M should be a macro"
 
@@ -500,7 +500,8 @@ let t_nil_unit_does_not_clobber_the_result () =
   ignore (eb "_store N _macro _exec NIL _end");
   Alcotest.(check string) "a body with no value at all is nil" "nil" (val_str (eb "_exec N"))
 
-(* The unit-level policy applies inside a body too, both halves. *)
+(* The unit-level policy applies inside a body too, both halves. A block is parsed when it runs
+   (ADR 0110), so both halves are checked on activation. *)
 
 let t_bindbody_unit_level_policy () =
   fresh ();
@@ -510,10 +511,10 @@ let t_bindbody_unit_level_policy () =
   ignore (eb "_store RUN_M _macro _exec B _end");
   ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M");
   (* a marked rule may open behind a finished statement, inside the body *)
-  ignore (Parse.parse_expr !Grammar.current (Lex.tokenize "blk\n_store e 1 #\nendblk"));
+  ignore (eb "blk\n_store e 1 #\nendblk");
+  Alcotest.(check string) "the statement before the marked rule ran" "int:1" (val_str (find "e"));
   (* an unmarked one may not — it is a trailing token, not a second unit *)
-  expect_parse (fun () ->
-      Parse.parse_expr !Grammar.current (Lex.tokenize "blk\n_store e 1 _store f 2\nendblk"))
+  expect_parse (fun () -> eb "blk\n_store e 1 _store f 2\nendblk")
 
 let suite =
   [ Alcotest.test_case "store" `Quick t_build_store

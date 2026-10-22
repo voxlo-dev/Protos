@@ -134,7 +134,7 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = ref None; site = None; scoped = false }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
@@ -895,10 +895,9 @@ let t_inline_build_once () =
     (idof (Eval.eval_node other) <> id1)
 
 (* ADR 0031: an inline macro freezes the grammar it was PARSED under, not the one current when it
-   happens to be built. The two differ only inside a macro body, where the whole body is parsed at
-   first activation but a given site is built when execution reaches it — so a rule installed by an
-   earlier body unit sits between the two moments. Under the old build-time freeze the inline macro
-   captured that *later* grammar, pinning its meaning to whichever activation reached the site first. *)
+   happens to be built. Inside a macro body a unit is parsed under the frame grammar at that unit
+   (live bodies, ADR 0108): the rule installed by the earlier body unit is in it, so the inline
+   macro's cap is one version newer than the outer macro's. *)
 
 let t_inline_cap_is_parse_time () =
   Eval.reset ();
@@ -921,8 +920,8 @@ let t_inline_cap_is_parse_time () =
   let capv k = match memv k with Macro m -> m.cap.v | v -> Alcotest.failf "%s: not a macro (%s)" k (val_str v) in
   Alcotest.(check bool) "the body's own unit moved the grammar after OUTER was defined" true
     ((!Grammar.current).v > capv "OUTER");
-  Alcotest.(check int) "inline macro captured the enclosing body's parse grammar"
-    (capv "OUTER") (capv "GOT_SLOT")
+  Alcotest.(check int) "inline macro captured the frame grammar at its own unit"
+    (capv "OUTER" + 1) (capv "GOT_SLOT")
 
 (* ADR 0032: a RunError names the frame chain it was raised in. Two nested activations ⇒ both
    body_ids appear, innermost first, with the top level last. The ids themselves are allocation
@@ -1399,6 +1398,142 @@ let t_string_exec_sees_no_namespace () =
   Alcotest.(check (list int)) "the caller's local is untouched" [ 1 ] (printed_ints ());
   Alcotest.(check string) "the string wrote the dict" "int:2" (val_str (memv "V"))
 
+(* --- live bodies (ADR 0108, 0112) ------------------------------------------------ *)
+
+(* the `#` rule over HASH_M, as core lines; HASH_M stores the sum in SUM *)
+let hash_m = "_store HASH_M _macro _store SUM _add LACC LOP _end"
+let hash_rule_line = "_rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M"
+
+let t_body_rule_usable_next_line () =
+  run_core (String.concat "\n"
+    [ hash_m; "_store M _macro"; hash_rule_line; "3 # 4"; "_end"; "_exec M"; "" ]);
+  Alcotest.(check string) "the line after the _rule parses under it" "int:7" (val_str (memv "SUM"))
+
+let t_callee_rule_visible_to_caller () =
+  run_core (String.concat "\n"
+    [ hash_m
+    ; "_store DEF_M _macro"; hash_rule_line; "_end"
+    ; "_store CALLER_M _macro"; "_exec DEF_M"; "3 # 4"; "_end"
+    ; "_exec CALLER_M"; "" ]);
+  Alcotest.(check string) "the caller's next line sees the callee's rule" "int:7"
+    (val_str (memv "SUM"))
+
+let t_rule_after_capture_is_invisible () =
+  expect_parse (fun () ->
+      run_core (String.concat "\n"
+        [ hash_m; "_store M _macro"; "3 # 4"; "_end"; hash_rule_line; "_exec M"; "" ]))
+
+let t_body_change_is_global () =
+  run_core (String.concat "\n"
+    [ hash_m; "_store M _macro"; hash_rule_line; "_end"; "_exec M"; "5 # 6"; "" ]);
+  Alcotest.(check string) "the top level uses the rule the body installed" "int:11"
+    (val_str (memv "SUM"))
+
+(* a body unit's parse error surfaces when the unit is reached: the units before it have run, and
+   the message keeps the macro-body note and the line of the offending token *)
+let t_body_parse_error_at_activation () =
+  let seen = ref [] in
+  let saved = !Eval.emit in
+  Eval.emit := (fun v -> seen := v :: !seen);
+  Fun.protect ~finally:(fun () -> Eval.emit := saved) (fun () ->
+      match run_core "_store M _macro\n_print 1\n_print 2 3\n_end\n_exec M\n" with
+      | () -> Alcotest.fail "expected a ParseError"
+      | exception ParseError m ->
+          Alcotest.(check (list int)) "the unit before the bad one already ran" [ 1 ]
+            (List.rev_map (function Val (Int i) -> i | _ -> -999) !seen);
+          Alcotest.(check bool) "names the line of the offending token" true
+            (contains_sub m "(line 3)");
+          Alcotest.(check bool) "keeps the macro-body note" true
+            (contains_sub m "in a macro body"))
+
+(* the unit indices of one frame's real parses, oldest first *)
+let body_parses id =
+  List.rev
+    (List.filter_map (fun (b, idx, _, _) -> if b = id then Some idx else None) !Eval.parse_log)
+
+let with_parse_log f =
+  let saved = !Eval.log_parses in
+  Fun.protect ~finally:(fun () -> Eval.log_parses := saved) (fun () ->
+      Eval.log_parses := true;
+      f ())
+
+let macro_id k = match memv k with Macro m -> m.id | _ -> -1
+
+let t_cache_change_free_body () =
+  with_parse_log (fun () ->
+      run_core "_store M _macro\n_store A 1\n_store B 2\n_end\n_exec M\n_exec M\n";
+      Alcotest.(check (list int)) "each unit is parsed once over two activations" [ 0; 1 ]
+        (body_parses (macro_id "M")))
+
+let t_units_after_a_change_reparse () =
+  with_parse_log (fun () ->
+      run_core (String.concat "\n"
+        [ hash_m; "_store M _macro"; "_store A 1"; hash_rule_line; "3 # 4"; "_end"
+        ; "_exec M"; "_exec M"; "" ]);
+      Alcotest.(check (list int))
+        "units 0 and 1 (before the change took effect) are cached, unit 2 parses per activation"
+        [ 0; 1; 2; 2 ] (body_parses (macro_id "M")))
+
+let t_unrule_restores_the_cache () =
+  with_parse_log (fun () ->
+      run_core (String.concat "\n"
+        [ hash_m; "_store M _macro"; "_store R " ^ hash_rule_line; "_unrule R"; "_store A 1"; "_end"
+        ; "_exec M"; "_exec M"; "" ]);
+      Alcotest.(check (list int))
+        "unit 1 runs under a non-empty delta and re-parses; unit 2, after the _unrule, is cached"
+        [ 0; 1; 2; 1 ] (body_parses (macro_id "M")))
+
+(* --- self-sight (ADR 0113): a rule's body sees the rule itself ------------------- *)
+
+let t_rule_body_calls_itself () =
+  run_core (String.concat "
+"
+    [ "_store CNT_M _macro"; "_store HITS _add HITS 1"; "_store K N"
+    ; "_whilenot0 K _macro"; "_store K 0"; "cnt _sub N 1"; "_end"; "_end"
+    ; "_store HITS 0"; "_rule 10 _pattern _word cnt _bind N _end CNT_M"; "cnt 3"; "" ]);
+  Alcotest.(check string) "the body recursed down to 0" "int:4" (val_str (memv "HITS"))
+
+let t_rule_body_misses_a_later_rule () =
+  expect_parse (fun () ->
+      run_core (String.concat "
+"
+        [ hash_m; "_store M _macro"; "3 # 4"; "_end"; hash_rule_line
+        ; "_rule 10 _pattern _word f _end M"; "f"; "" ]))
+
+let t_each_rule_owns_its_copy () =
+  run_core (String.concat "
+"
+    [ "_store M _macro _store A 1 _end"
+    ; "_store R1 _rule 10 _pattern _word r1 _end M"
+    ; "_store R2 _rule 10 _pattern _word r2 _end M"; "" ]);
+  let src = match memv "M" with Macro m -> m | _ -> Alcotest.fail "M is not a macro" in
+  let own k =
+    match memv k with
+    | RuleV ({ macro = Macro m; _ } as r) -> (r, m)
+    | _ -> Alcotest.failf "%s is not a rule with a macro" k
+  in
+  let r1, m1 = own "R1" and r2, m2 = own "R2" in
+  let holds (m : macro) (r : rule) =
+    match StrMap.find_opt r.head m.cap.nud with
+    | Some rs -> List.exists (fun (x : rule) -> x.rv = r.rv) rs
+    | None -> false
+  in
+  Alcotest.(check bool) "r1's body sees r1" true (holds m1 r1);
+  Alcotest.(check bool) "r1's body does not see r2" false (holds m1 r2);
+  Alcotest.(check bool) "r2's body sees r2" true (holds m2 r2);
+  Alcotest.(check bool) "the source macro sees neither" false (holds src r1 || holds src r2);
+  Alcotest.(check bool) "each copy keeps the source's id" true (m1.id = src.id && m2.id = src.id);
+  Alcotest.(check bool) "but has its own cache" true (m1.cache != src.cache && m1.cache != m2.cache)
+
+let t_get_on_a_string () =
+  run_core (String.concat "
+"
+    [ "_store S _word foo"; "_store _get S 7"
+    ; "_store P _pattern _word twice _bind _get _word N _end"
+    ; "_rule 10 P _macro _store OUT _add N N _end"; "twice 4"; "" ]);
+  Alcotest.(check string) "a string names the store target" "int:7" (val_str (memv "foo"));
+  Alcotest.(check string) "a string names the slot" "int:8" (val_str (memv "OUT"))
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -1530,4 +1665,23 @@ let suite =
   ; Alcotest.test_case "_rule drops the site" `Quick t_rule_drops_site
   ; Alcotest.test_case "a scoped macro opens a fresh scope per run" `Quick t_scope_fresh_per_run
   ; Alcotest.test_case "a string _exec sees no namespace" `Quick t_string_exec_sees_no_namespace
+  ; Alcotest.test_case "live body: a rule is usable on the next line" `Quick
+      t_body_rule_usable_next_line
+  ; Alcotest.test_case "live body: a callee's rule is visible to the caller" `Quick
+      t_callee_rule_visible_to_caller
+  ; Alcotest.test_case "live body: a rule installed after capture is invisible" `Quick
+      t_rule_after_capture_is_invisible
+  ; Alcotest.test_case "live body: the change is global afterwards" `Quick t_body_change_is_global
+  ; Alcotest.test_case "live body: a parse error surfaces at activation" `Quick
+      t_body_parse_error_at_activation
+  ; Alcotest.test_case "body cache: a change-free body parses once" `Quick t_cache_change_free_body
+  ; Alcotest.test_case "body cache: units after a change re-parse" `Quick
+      t_units_after_a_change_reparse
+  ; Alcotest.test_case "body cache: _unrule brings the cache back" `Quick
+      t_unrule_restores_the_cache
+  ; Alcotest.test_case "self-sight: a rule body calls itself" `Quick t_rule_body_calls_itself
+  ; Alcotest.test_case "self-sight: a later rule stays invisible" `Quick
+      t_rule_body_misses_a_later_rule
+  ; Alcotest.test_case "self-sight: each rule owns its copy" `Quick t_each_rule_owns_its_copy
+  ; Alcotest.test_case "_get on a string names a key" `Quick t_get_on_a_string
   ]

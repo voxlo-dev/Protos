@@ -2,12 +2,20 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0108`**
+**Next decision: `0116`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0115** `declare` is removed; mutual recursion goes through stored blocks and `run KEY` (T-051, revisits T-032) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0114** `define` installs with `_rule`, not `_register`: `PROSCRIPT_RULES` holds only ProScript's own syntax, and unloading leaves user functions installed (T-052) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0113** Every rule's body sees the rule itself: it runs a private copy whose grammar is the macro's `cap` plus that rule; `_get` takes a string (T-051, supersedes 0111) · `accepted` 2026-10-21 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0112** Frame grammars by propagation of each global change to every frame on the stack; the body cache holds only units parsed under an empty delta (T-004) · `accepted` 2026-10-20 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0111** A core primitive recaptures a macro onto the current grammar; `define` installs the rule, then recaptures the body (T-051, refines 0103) · `superseded by 0113` 2026-10-20 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0110** A `_bindbody` slot finds its end by a token balance of its delimiters, never by a parse (T-004, revisits 0085) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0109** Grammar changes stay global; a local function is removed explicitly with `_unrule`, with no grammar scope (T-052) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0108** A body parses unit by unit under its `cap` plus the grammar changes of its own activation (T-004, revisits 0031) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0107** `_quote` nests when its delimiters differ and its closer is not the line end (T-032, revisits konzept §3.4a) · `accepted` 2026-10-17 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0106** ProScript stays keyword-led; a function is a mixfix `define <pattern> = <body>`, every call goes through `run` (T-032, refines 0103) · `accepted` 2026-10-17 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0105** `_scope M` yields a scoped copy of macro `M`: each activation opens a fresh scope (T-030/T-031, amends 0101) · `accepted` 2026-10-15 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
@@ -30,7 +38,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
 - **0088** End of input counts as a line end: an `EOL` terminal and an `EOL`-closed quote match there without consuming (refines 0081/0084) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0087** Eine wertlose Unit überschreibt das Ergebnisregister eines Rumpfes nicht; wie Frame 0 gewinnt die letzte Unit MIT Wert (re-motivates 0073) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0086** `_unit` heisst Statement: eine markierte Nud-Regel betritt `led_loop` nicht, ein Statement ist kein Operand (completes 0082) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
-- **0085** `_bindbody`: ein Slot, dessen Ausdehnung Units sind statt Präzedenz; `body_floor` trennt FOLLOW-Vererbung von „etwas ist offen" (T-001, completes 0080) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0085** `_bindbody`: ein Slot, dessen Ausdehnung Units sind statt Präzedenz; `body_floor` trennt FOLLOW-Vererbung von „etwas ist offen" (T-001, completes 0080) · `accepted` 2026-08-22 · extent superseded by 0110 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0084** Ein Quote konsumiert einen schliessenden Zeilenumbruch nicht (T-008) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0083** Am Zeilenumbruch entscheiden drei Anwärter in fester Reihenfolge: Fortsetzung, erwartetes Terminal, EOL-Regel (T-002, refines 0079) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0082** `_unit` markiert eine Regel als Statement: Wrapper um den Pattern-Wert, nicht Kopf-Variante (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)

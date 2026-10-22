@@ -116,8 +116,13 @@ and seq = { len : int; elems : value IntMap.t }
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
   toks : tok list;                   (* raw, unevaluated body tokens *)
-  cap : grammar;                     (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number *)
-  cache : body option ref;           (* lazy body parse (§5), shared by every copy of the macro *)
+  mutable cap : grammar;
+      (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
+         so [Build.install_rule] can tie a rule's private copy to a grammar holding that rule
+         (ADR 0113); nothing else writes it *)
+  cache : (int, node * int) Hashtbl.t;
+      (* position -> the unit parsed there under [cap] and its end position; shared by every copy
+         of the macro, filled only while a cursor's delta is empty (ADR 0112) *)
   site : ns list option;             (* call-site env the macro runs in (ADR 0101 point 4, 0104) *)
   scoped : bool;                     (* every activation opens a fresh [Scope] (ADR 0105) *)
 }
@@ -196,8 +201,19 @@ and binding =
   | BNil of slot
   | BCollect of slot * node list
 
-(* A parsed body, top level and macro body alike: one node per unit. *)
-and body = { units : node array }
+(* Where a cursor's grammar comes from (ADR 0112): frame 0 reads [Grammar.current] ([Live]); a
+   macro frame owns one, starting at its macro's [cap]. [added]/[removed] are the net delta
+   against [cap]: the rvs added, and the rvs of [cap] removed. *)
+and gsrc =
+  | Live
+  | Own of { mutable g : grammar; mutable added : gv list; mutable removed : gv list }
+
+(* The unit cursor over a frame's tokens, top level and macro body alike. [owner] is the macro
+   whose cache serves it; [None] at frame 0. *)
+and body = { btoks : tok array; mutable pos : int; gram : gsrc; owner : macro option }
+
+(* A grammar change as [Frame.propagate] applies it to the frames' grammars. *)
+and gchange = GAdd of rule | GRemove of rule
 
 (* [dline]: the line the activated body was written on (0 = synthesised or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame

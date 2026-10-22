@@ -1,0 +1,1 @@
+ADR 0113: a helper defined in a body sees its own rule, so it recurses: tri 4 = 10. trace 10.

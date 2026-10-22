@@ -60,7 +60,7 @@ let make_macro ~(cap : grammar) (toks : tok list) : value =
       let arr = Array.of_list toks in
       let body = Array.sub arr 1 (Array.length arr - 2) (* drop the `_macro` head, the `_end` tail *) in
       Macro { id = fresh_body_id (); toks = Array.to_list body; cap;
-               cache = ref None; site = None; scoped = false }
+               cache = Hashtbl.create 8; site = None; scoped = false }
   | _ -> raise (BuildError "inline meta value must begin with _macro")
 
 (* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable
@@ -132,7 +132,6 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
     | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a pattern")
   in
-  (match macro_val with Macro _ -> () | _ -> raise (BuildError "_rule argument is not a macro"));
   let role, head =
     match pattern with
     | PTerm t :: _ -> (Nud, t)
@@ -154,7 +153,19 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
              "a rule needs a head terminal: give each token its own _unit rule, or put a head terminal before a _bindbody")
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
-  let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = macro_val } in
+  (* Self-sight (ADR 0113): the rule runs a private copy whose grammar is its cap plus the rule
+     itself, so the body parses calls to its own rule. Like a `_scope` copy it keeps the source's
+     id; its cache is its own because its cap differs. *)
+  let own =
+    match macro_val with
+    | Macro m -> { m with cache = Hashtbl.create 8 }
+    | Nil | Val _ | Key _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+        raise (BuildError "_rule argument is not a macro")
+  in
+  let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = Macro own } in
   let g = !Grammar.current in
   Grammar.current := Grammar.install g r;
-  Grammar.stamp g r
+  let stamped = Grammar.stamp g r in
+  own.cap <- Grammar.add_at own.cap stamped ~v:stamped.rv;
+  Frame.propagate (GAdd stamped) ~v:!Grammar.current.v;
+  stamped

@@ -1,1 +1,0 @@
-T-032: mutual recursion; `isodd`'s body parses against the declared `iseven` rule, whose trampoline reaches the body `define iseven` stores later. trace 1 1 0.

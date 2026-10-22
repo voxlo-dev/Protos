@@ -216,23 +216,22 @@ let active (rules : rule list) : rule list =
 (* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
 let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
 
-(* Install a rule, yielding version v+1. The per-head list keeps every rule ever installed,
-   youngest first, so removing a younger rule can bring older ones back; the active group of the
-   head is recomputed here, not on lookup. *)
-let install (g : grammar) (r : rule) : grammar =
-  let r = stamp g r in
+(* Insert an already-stamped rule (it keeps its [rv]) and set the grammar's version to [v]. The
+   per-head list keeps every rule ever installed, youngest first, so removing a younger rule can
+   bring older ones back; the active group of the head is recomputed here, not on lookup. *)
+let add_at (g : grammar) (r : rule) ~(v : gv) : grammar =
   let add all act =
     let existing = match StrMap.find_opt r.head all with Some l -> l | None -> [] in
     let full = r :: existing in
     (StrMap.add r.head full all, StrMap.add r.head (active full) act)
   in
   match r.role with
-  | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v = g.v + 1; nud; nud_act }
-  | Led -> let led, led_act = add g.led g.led_act in { g with v = g.v + 1; led; led_act }
+  | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
+  | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
 
-(* Remove the rule stamped [r.rv] from the history of its head and role, as version v+1, and
-   recompute that head's active group; [None] when no such rule is installed. *)
-let remove (g : grammar) (r : rule) : grammar option =
+(* Remove the rule stamped [r.rv] from the history of its head and role, setting the version to
+   [v], and recompute that head's active group; [None] when no such rule is held. *)
+let remove_at (g : grammar) (r : rule) ~(v : gv) : grammar option =
   let drop all act =
     match StrMap.find_opt r.head all with
     | Some l when List.exists (fun x -> x.rv = r.rv) l ->
@@ -241,8 +240,14 @@ let remove (g : grammar) (r : rule) : grammar option =
     | Some _ | None -> None
   in
   match r.role with
-  | Nud -> Option.map (fun (nud, nud_act) -> { g with v = g.v + 1; nud; nud_act }) (drop g.nud g.nud_act)
-  | Led -> Option.map (fun (led, led_act) -> { g with v = g.v + 1; led; led_act }) (drop g.led g.led_act)
+  | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
+  | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
+
+(* Install a rule, yielding version v+1. *)
+let install (g : grammar) (r : rule) : grammar = add_at g (stamp g r) ~v:(g.v + 1)
+
+(* Remove the rule stamped [r.rv], yielding version v+1; [None] when no such rule is installed. *)
+let remove (g : grammar) (r : rule) : grammar option = remove_at g r ~v:(g.v + 1)
 
 let find_nud (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.nud_act with Some l -> l | None -> []

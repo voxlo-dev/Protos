@@ -1,7 +1,7 @@
 _read PRS _word ../../examples/proscript.prs
 _exec PRS
 _del PRS
-// T-032: a pattern without parameters is a getter; the rule is registered
+// T-032: a pattern without parameters is a getter; the rule is not registered (ADR 0114)
 R0 = lengthof PROSCRIPT_RULES
 define answer = { 42 }
 print run answer

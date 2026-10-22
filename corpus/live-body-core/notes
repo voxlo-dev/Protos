@@ -1,0 +1,1 @@
+T-004 (ADR 0108): a macro body parses one unit at a time under its own grammar. M installs `#` on its first line and uses it on its second (7); the change is global, so the top level uses it afterwards (11). Core only: no ProScript.

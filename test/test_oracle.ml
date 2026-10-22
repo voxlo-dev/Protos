@@ -53,7 +53,7 @@ let t_dict_float () =
 let t_dict_macro () =
   Eval.reset ();
   let g = { Grammar.empty with v = 7 } in
-  Eval.store "ADD_M" (Macro { id = 3; toks = []; cap = g; cache = ref None; site = None; scoped = false });
+  Eval.store "ADD_M" (Macro { id = 3; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false });
   Alcotest.(check string) "macro identity form (§8)"
     "ADD_M : macro#3 cap=v7"
     (Oracle.dump_dict ())
@@ -62,7 +62,7 @@ let t_dict_macro () =
 let t_dict_scoped_copy () =
   Eval.reset ();
   let g = { Grammar.empty with v = 7 } in
-  Eval.store "S_M" (Macro { id = 3; toks = []; cap = g; cache = ref None; site = Some []; scoped = true });
+  Eval.store "S_M" (Macro { id = 3; toks = []; cap = g; cache = Hashtbl.create 1; site = Some []; scoped = true });
   Alcotest.(check string) "site and scope flag stay out of the dump"
     "S_M : macro#3 cap=v7"
     (Oracle.dump_dict ())
@@ -110,6 +110,30 @@ let t_pattern_dump_names_slot_keywords () =
     "pattern = [ _word a _binddefer macro@X _bindbody macro@Y _word b _collect _bind nil@Z ]"
     (Oracle.value_str (memv "P"))
 
+(* --- out.parse lines for body units (ADR 0108) --------------------------------- *)
+
+let t_parse_line_formats () =
+  let n = NLit (Val (Int 3)) in
+  Alcotest.(check string) "a top-level entry"
+    "(unit 2 gv=5 (lit 3))" (Oracle.parse_line ~body:0 ~idx:2 ~gv:5 n);
+  Alcotest.(check string) "a body entry names its frame"
+    "(body#7 unit 2 gv=5 (lit 3))" (Oracle.parse_line ~body:7 ~idx:2 ~gv:5 n)
+
+let starts_with s p = String.length s >= String.length p && String.sub s 0 (String.length p) = p
+
+let t_dump_parse_lists_body_units () =
+  let saved = !Eval.log_parses in
+  Fun.protect ~finally:(fun () -> Eval.log_parses := saved) (fun () ->
+      Eval.log_parses := true;
+      run_core "_store M _macro _print 1 _end\n_exec M";
+      match String.split_on_char '\n' (Oracle.dump_parse ()) with
+      | [ a; b; c ] ->
+          Alcotest.(check bool) "unit 0 of the top level" true (starts_with a "(unit 0 gv=0 ");
+          Alcotest.(check bool) "unit 1 of the top level" true (starts_with b "(unit 1 gv=0 ");
+          Alcotest.(check bool) "then the body's unit, once it runs" true
+            (starts_with c "(body#1 unit 0 gv=0 ")
+      | l -> Alcotest.failf "expected 3 parse lines, got %d" (List.length l))
+
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
   ; Alcotest.test_case "float dump is exact" `Quick t_float_dump_is_exact
@@ -122,4 +146,6 @@ let suite =
   ; Alcotest.test_case "node dump" `Quick t_node_str
   ; Alcotest.test_case "bind reads before writes" `Quick t_bind_reads_before_writes
   ; Alcotest.test_case "print streams before error" `Quick t_print_streams_before_error
+  ; Alcotest.test_case "parse_line: top level and body formats" `Quick t_parse_line_formats
+  ; Alcotest.test_case "dump_parse lists body unit parses" `Quick t_dump_parse_lists_body_units
   ]

@@ -95,7 +95,8 @@ Exit with Ctrl-D/Ctrl-Z.
 - `--trace` — single-file mode: print the sectioned `=== out.dict === / === out.trace ===` dump
   (the corpus oracle's view). Without it a run prints only what the program itself printed, each `_print` as it happens — output
   before an error stays on screen.
-- `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8).
+- `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8). Body units
+  are listed beside top-level ones; a body unit served from the cache is not a parse and is not listed.
 - `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
 
 ### Corpus runner (spec §9)
@@ -117,7 +118,8 @@ Exit with Ctrl-D/Ctrl-Z.
     mostly weather.
 - **Blessing one case:** `--bless` takes a whole corpus directory, so copy the case into a sibling
   directory of `corpus/` (its `../../examples` paths must still resolve), run
-  `--corpus <dir> --bless` there, then copy the files back.
+  `--corpus <dir> --bless` there, then copy the files back. Copy `examples/` fresh beside it each
+  time when the sibling is not under the repo root: a stale copy silently runs the old ProScript.
 - **Writing a core-only case** (one that loads no ProScript) means writing *core*, and core is not the
   surface language — but since ADR 0071 the difference is the missing *grammar*, not a second
   parser. A core op is a nud, so it nests freely (`_store N _add N 1` is fine) and stands

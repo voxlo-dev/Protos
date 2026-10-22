@@ -37,11 +37,12 @@ let resolve_path p =
   | Some d when Filename.is_relative p -> Filename.concat d p
   | Some _ | None -> p
 
-(* out.parse log (§8): each top-level parse event (idx, gv-at-parse, result), newest-first.
+(* out.parse log (§8): each parse event (frame id, unit idx, gv-at-parse, result), newest-first;
+   frame id 0 is the top level.
    Only recorded when [log_parses] is set (the --parse-dump flag), so a normal run pays nothing.
    The gv column is the regression net for "unit i parses under the grammar unit i-1 installed". *)
 let log_parses = ref false
-let parse_log : (int * gv * node) list ref = ref []
+let parse_log : (body_id * int * gv * node) list ref = ref []
 
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
@@ -206,32 +207,6 @@ let apply_arith op x y =
 let num_is_nonzero = function Int 0 | Chr 0 -> false | Int _ | Chr _ -> true | Flt f -> f <> 0.0
 let num_is_neg = function Int i | Chr i -> i < 0 | Flt f -> f < 0.0
 
-(* --- lazy macro-body parse (§5.2) ------------------------------------------ *)
-
-let ensure_body macro =
-  match !(macro.cache) with
-  | Some body -> body
-  | None ->
-      (* A body is parsed on first activation, so its error's line points into the body while
-         the reported unit is the activation site — the note reconciles the two (ADR 0048). *)
-      let note m = m ^ " — in a macro body, parsed here on first activation" in
-      (* same reader as the top level (ADR 0079) *)
-      let toks = Array.of_list macro.toks in
-      let units =
-        let acc = ref [] and pos = ref 0 in
-        let rec go () =
-          match Parse.parse_unit macro.cap toks !pos with
-          | None -> ()
-          | Some (node, endp) -> acc := node :: !acc; pos := endp; go ()
-        in
-        try go (); Array.of_list (List.rev !acc) with
-        | ParseError m -> raise (ParseError (note m))
-        | BuildError m -> raise (BuildError (note m))
-      in
-      let body = { units } in
-      macro.cache := Some body;
-      body
-
 (* --- namespaces (ADR 0101) -------------------------------------------------- *)
 
 (* How a macro is activated: as a rule body with its activation's [Act] namespace, or by
@@ -256,6 +231,14 @@ let stamp_site mode typ v =
   match mode, typ, v with
   | (Plain | Defer | Body), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
   | (Plain | Defer | Body | Raw), _, _ -> v
+
+(* The key `_get` names: the key a value holds, or the key a string spells (ADR 0113), so a
+   pattern or a store target can be built from words without source text. *)
+let get_key = function
+  | Key k -> k
+  | VSeq (TChar, s) -> string_of_seq s
+  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+      raise (RunError "_get: expected a key or a string")
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
@@ -327,10 +310,7 @@ and value_of n = coerce TNil (eval_node n)
    key held in X, and a cast is transparent (`_div _float A 2` writes into A, ADR 0042). *)
 and target_of = function
   | NKey k -> k
-  | NCore (Get, [ n ]) -> (
-      match value_of n with
-      | Key k -> k
-      | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+  | NCore (Get, [ n ]) -> get_key (value_of n)
   | NCore (Cast _, [ n ]) -> target_of n
   | NCore _ -> raise (RunError "a store target cannot be a core-op result")
   | NLit _ -> raise (RunError "a store target cannot be a literal")
@@ -391,7 +371,10 @@ and activate ?(mode = Exec_run) macro =
     | Exec_run -> (match macro.site with Some e -> e | None -> Frame.env ())
   in
   let env = if macro.scoped then { kind = Scope; tbl = Hashtbl.create 8 } :: base else base in
-  let body = ensure_body macro in
+  let body =
+    { btoks = Array.of_list macro.toks; pos = 0;
+      gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
+  in
   (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
      none and report 0, which the formatter then omits. *)
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
@@ -405,11 +388,53 @@ and activate ?(mode = Exec_run) macro =
    value wins (ADR 0073/0087), so a value-less unit such as a trailing comment cannot answer
    "what does this macro yield?". *)
 and run f =
-  Array.iter
-    (fun u ->
-      let v = eval_unit u in
-      if not (is_nil v) then f.result <- v)
-    f.body.units
+  (* A body is parsed on first activation, so its error's line points into the body while the
+     reported unit is the activation site — the note reconciles the two (ADR 0048). *)
+  let note m = m ^ " — in a macro body, parsed here on first activation" in
+  let rec go idx =
+    match
+      try next_unit f idx with
+      | ParseError m -> raise (ParseError (note m))
+      | BuildError m -> raise (BuildError (note m))
+    with
+    | None -> ()
+    | Some u ->
+        let v = eval_unit u in
+        if not (is_nil v) then f.result <- v;
+        go (idx + 1)
+  in
+  go 0
+
+(* The next unit of the frame's cursor, parsed under the cursor's grammar and logged as unit [idx]
+   when it is a real parse; [None] at the end (ADR 0108). Under an empty delta a macro's unit is
+   served from and stored to its shared cache; under a non-empty one it is parsed fresh and not
+   stored (ADR 0112). *)
+and next_unit (f : frame) (idx : int) : node option =
+  let b = f.body in
+  let parse g =
+    match Parse.parse_unit g b.btoks b.pos with
+    | None -> None
+    | Some (node, endp) ->
+        if !log_parses then parse_log := (f.fid, idx, g.v, node) :: !parse_log;
+        Some (node, endp)
+  in
+  let step =
+    match b.gram, b.owner with
+    | Live, _ -> parse !Grammar.current
+    | Own { g; added = []; removed = [] }, Some owner -> (
+        match Hashtbl.find_opt owner.cache b.pos with
+        | Some hit -> Some hit
+        | None ->
+            let r = parse g in
+            (match r with Some hit -> Hashtbl.replace owner.cache b.pos hit | None -> ());
+            r)
+    | Own { g; _ }, _ -> parse g
+  in
+  match step with
+  | None -> None
+  | Some (node, endp) ->
+      b.pos <- endp;
+      Some node
 
 (* A unit that is nothing but a key derefs as an rvalue (§6.1); every other node evaluates.
    Spelled out per constructor so a new [node] case is a compile error here. *)
@@ -646,10 +671,7 @@ and eval_core op args =
      position only (ADR 0071) *)
   | Get -> (
       match args with
-      | [ n ] -> (
-          match value_of n with
-          | Key _ as k -> k
-          | _ -> raise (RunError "_get: expected a key, got a non-key value"))
+      | [ n ] -> Key (get_key (value_of n))
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
@@ -659,7 +681,10 @@ and eval_core op args =
           match value_of n with
           | RuleV r -> (
               match Grammar.remove !Grammar.current r with
-              | Some g -> Grammar.current := g; Nil
+              | Some g ->
+                  Grammar.current := g;
+                  Frame.propagate (GRemove r) ~v:g.v;
+                  Nil
               | None ->
                   raise (RunError (Printf.sprintf "_unrule: rule@v%d is not in the current grammar" r.rv)))
           | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
@@ -742,16 +767,6 @@ and exec args =
 
 (* --- top-level driver: frame 0, parse-then-eval per unit (§6.3, §6.6) ------- *)
 
-(* Parse the next unit with the grammar current *at that point* (§5.1), logging it for the parse
-   dump. Part of the [let rec] chain because a nested `_exec` on a string reaches it. *)
-and toplevel_unit idx toks pos =
-  let g = !Grammar.current in
-  match Parse.parse_unit g toks pos with
-  | None -> None
-  | Some (node, endp) ->
-      if !log_parses then parse_log := (idx, g.v, node) :: !parse_log;
-      Some (node, endp)
-
 (* Run a token stream under a fresh frame 0 against the *current* global state, returning its
    result register; the REPL and a nested `_exec` on a string drive it on persisting state.
    Units are pulled one at a time (ADR 0033): unit i is evaluated before unit i+1's extent is
@@ -763,10 +778,9 @@ and drive_located ?dir ~src (toks : tok array) : value =
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
 
 and drive_stream ~src (toks : tok array) : value =
-  let f0 = { fid = 0; body = { units = [||] }; dline = 0; src; env = []; result = Nil } in
+  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; src; env = []; result = Nil } in
   Frame.push f0;
   let n = Array.length toks in
-  let pos = ref 0 in
   let idx = ref 0 in
   (* The line of the unit being evaluated, for the handlers below. An error inside a macro body
      reports the activating unit's line unless its message names a finer one. *)
@@ -789,15 +803,14 @@ and drive_stream ~src (toks : tok array) : value =
      let rec go () =
        (* the line this unit starts on, for [at] above — read before the parse, so a ParseError
           inside it is still located. [parse_unit] skips these separators itself as well. *)
-       while !pos < n && (match toks.(!pos).k with TNL -> true | TWord _ | TNum _ -> false) do
-         incr pos
+       while f0.body.pos < n && (match toks.(f0.body.pos).k with TNL -> true | TWord _ | TNum _ -> false) do
+         f0.body.pos <- f0.body.pos + 1
        done;
-       if !pos < n then begin
-         cur_line := toks.(!pos).line;
-         match toplevel_unit !idx toks !pos with
+       if f0.body.pos < n then begin
+         cur_line := toks.(f0.body.pos).line;
+         match next_unit f0 !idx with
          | None -> ()
-         | Some (node, endp) ->
-             pos := endp;
+         | Some node ->
              let v = eval_unit node in
              if not (is_nil v) then f0.result <- v;
              incr idx;

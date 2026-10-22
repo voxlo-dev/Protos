@@ -1,0 +1,1 @@
+T-004 (ADR 0110): a block is read by token balance, its units are parsed at activation. `print 2 3` is a trailing-token ParseError, but f is never run, so only print 9 shows.

@@ -7,7 +7,7 @@ open Helpers
 (* --- frame: stack, depth limit ---------------------------------------------- *)
 
 let mk_frame ?(dline = 0) ?(env = []) fid : frame =
-  { fid; body = { units = [||] }; dline; src = ""; env; result = Nil }
+  { fid; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline; src = ""; env; result = Nil }
 
 let t_push_pop () =
   Frame.reset ();
@@ -35,7 +35,7 @@ let t_depth_limit () =
 
 let t_context_names_src () =
   Frame.reset ();
-  Frame.push { fid = 0; body = { units = [||] }; dline = 0; src = "x.prs"; env = []; result = Nil };
+  Frame.push { fid = 0; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline = 0; src = "x.prs"; env = []; result = Nil };
   Alcotest.(check string) "top-level (src)" " in top-level (x.prs)" (Frame.context ());
   Frame.reset ();
   Frame.push (mk_frame 0);
@@ -79,6 +79,85 @@ let t_innermost_scope_skips_act () =
   Frame.push (mk_frame ~env:[ act ] 1);
   Alcotest.(check bool) "only Act namespaces ⇒ none" true (Frame.innermost_scope () = None)
 
+(* --- propagation of grammar changes (ADR 0112) ---------------------------------- *)
+
+let own_frame ?(g = Grammar.empty) fid : frame =
+  { (mk_frame fid) with
+    body = { btoks = [||]; pos = 0; gram = Own { g; added = []; removed = [] }; owner = None } }
+
+let live_frame fid : frame = mk_frame fid
+
+(* the observable state of an [Own] frame: its grammar and its delta *)
+let own_state (f : frame) =
+  match f.body.gram with
+  | Own o -> (o.g, o.added, o.removed)
+  | Live -> Alcotest.fail "expected an Own frame"
+
+let stamped rv = { (mk ~prec:50 ~right:false ~role:Nud ~head:"zz" ~pattern:[ PTerm "zz" ]) with rv }
+
+let t_propagate_own_frames () =
+  Frame.reset ();
+  let a = own_frame 1 and b = own_frame 2 in
+  Frame.push a;
+  Frame.push b;
+  Frame.propagate (GAdd (stamped 5)) ~v:5;
+  List.iter
+    (fun f ->
+      let g, added, removed = own_state f in
+      Alcotest.(check int) "grammar v is the given v" 5 g.v;
+      Alcotest.(check (list int)) "the rule is in, with its own rv" [ 5 ]
+        (List.map (fun (r : rule) -> r.rv) (Grammar.find_nud g "zz"));
+      Alcotest.(check (list int)) "delta: added" [ 5 ] added;
+      Alcotest.(check (list int)) "delta: removed" [] removed)
+    [ a; b ]
+
+let t_propagate_skips_live () =
+  Frame.reset ();
+  let top = live_frame 0 and m = own_frame 1 in
+  Frame.push top;
+  Frame.push m;
+  Frame.propagate (GAdd (stamped 5)) ~v:5;
+  Alcotest.(check bool) "frame 0 keeps reading Grammar.current" true
+    (match top.body.gram with Live -> true | Own _ -> false);
+  let _, added, _ = own_state m in
+  Alcotest.(check (list int)) "the Own frame above it is updated" [ 5 ] added
+
+let t_propagate_remove_of_foreign_rule () =
+  Frame.reset ();
+  let m = own_frame 1 in
+  Frame.push m;
+  Frame.propagate (GRemove (stamped 9)) ~v:9;
+  let g, added, removed = own_state m in
+  Alcotest.(check int) "grammar untouched" 0 g.v;
+  Alcotest.(check (list int)) "no delta: added" [] added;
+  Alcotest.(check (list int)) "no delta: removed" [] removed
+
+let t_propagate_remove_of_cap_rule () =
+  Frame.reset ();
+  let cap = Grammar.install Grammar.empty (mk ~prec:50 ~right:false ~role:Nud ~head:"zz" ~pattern:[ PTerm "zz" ]) in
+  let m = own_frame ~g:cap 1 in
+  Frame.push m;
+  let r = List.hd (Grammar.find_nud cap "zz") in
+  Frame.propagate (GRemove r) ~v:2;
+  let g, added, removed = own_state m in
+  Alcotest.(check int) "grammar v is the given v" 2 g.v;
+  Alcotest.(check int) "the rule is gone" 0 (List.length (Grammar.find_nud g "zz"));
+  Alcotest.(check (list int)) "delta: added" [] added;
+  Alcotest.(check (list int)) "delta: the cap rule's rv is removed" [ r.rv ] removed
+
+let t_propagate_add_then_remove_nets_empty () =
+  Frame.reset ();
+  let m = own_frame 1 in
+  Frame.push m;
+  let r = stamped 5 in
+  Frame.propagate (GAdd r) ~v:5;
+  Frame.propagate (GRemove r) ~v:6;
+  let g, added, removed = own_state m in
+  Alcotest.(check int) "grammar v follows the last change" 6 g.v;
+  Alcotest.(check int) "the rule is gone" 0 (List.length (Grammar.find_nud g "zz"));
+  Alcotest.(check (list int)) "delta: added" [] added;
+  Alcotest.(check (list int)) "delta: removed" [] removed
+
 let suite =
   [ Alcotest.test_case "push/pop" `Quick t_push_pop
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
@@ -86,4 +165,12 @@ let suite =
   ; Alcotest.test_case "env is the top frame's" `Quick t_env_is_the_top_frames
   ; Alcotest.test_case "find_ns resolves innermost-out" `Quick t_find_ns_innermost_first
   ; Alcotest.test_case "innermost_scope skips Act namespaces" `Quick t_innermost_scope_skips_act
+  ; Alcotest.test_case "propagate updates every Own frame" `Quick t_propagate_own_frames
+  ; Alcotest.test_case "propagate skips a Live frame" `Quick t_propagate_skips_live
+  ; Alcotest.test_case "propagate: removing a rule the frame lacks is a no-op" `Quick
+      t_propagate_remove_of_foreign_rule
+  ; Alcotest.test_case "propagate: removing a cap rule records it in the delta" `Quick
+      t_propagate_remove_of_cap_rule
+  ; Alcotest.test_case "propagate: add then remove nets an empty delta" `Quick
+      t_propagate_add_then_remove_nets_empty
   ]

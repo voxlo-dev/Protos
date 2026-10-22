@@ -1,1 +1,1 @@
-T-032: `define answer = { 42 }` is called as `run answer`; the definition adds exactly one rule to PROSCRIPT_RULES, so UNLOAD_PROSCRIPT removes it. trace 42 43 1.
+T-032: `define answer = { 42 }` is called as `run answer`; the definition adds no rule to PROSCRIPT_RULES (ADR 0114), so a user function survives UNLOAD_PROSCRIPT. trace 42 43 0.

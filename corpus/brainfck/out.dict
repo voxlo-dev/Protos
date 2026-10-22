@@ -1,9 +1,8 @@
 AND_M : macro#68 cap=v1341
 ARR : seq(nil) = [ 0 7 ]
-CALL_RULE_M : macro#108 cap=v1921
+CALL_PATTERN_M : macro#108 cap=v1921
 COMPOUND_M : macro#92 cap=v1631
 CUR : value = 0
-DECLARE_M : macro#110 cap=v1950
 DEFINE_M : macro#109 cap=v1921
 EBNF : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
@@ -135,20 +134,20 @@ EB_OPT_M : macro#10 cap=v4
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _word ] ]
 EB_QUO_M : macro#7 cap=v4
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
-EB_R1 : rule@v2183 nud """
-EB_R10 : rule@v2192 nud "body"
-EB_R11 : rule@v2193 nud "collect"
-EB_R12 : rule@v2194 nud "'"
-EB_R13 : rule@v2195 nud "eol"
-EB_R14 : rule@v2196 nud "quote"
-EB_R2 : rule@v2184 nud "<<ebnf"
-EB_R3 : rule@v2185 nud "("
-EB_R4 : rule@v2186 nud "["
-EB_R5 : rule@v2187 nud "{"
-EB_R6 : rule@v2188 nud "key"
-EB_R7 : rule@v2189 nud "macro"
-EB_R8 : rule@v2190 nud "char"
-EB_R9 : rule@v2191 nud "defer"
+EB_R1 : rule@v2154 nud """
+EB_R10 : rule@v2163 nud "body"
+EB_R11 : rule@v2164 nud "collect"
+EB_R12 : rule@v2165 nud "'"
+EB_R13 : rule@v2166 nud "eol"
+EB_R14 : rule@v2167 nud "quote"
+EB_R2 : rule@v2155 nud "<<ebnf"
+EB_R3 : rule@v2156 nud "("
+EB_R4 : rule@v2157 nud "["
+EB_R5 : rule@v2158 nud "{"
+EB_R6 : rule@v2159 nud "key"
+EB_R7 : rule@v2160 nud "macro"
+EB_R8 : rule@v2161 nud "char"
+EB_R9 : rule@v2162 nud "defer"
 EB_REP_M : macro#11 cap=v4
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _quote[ _word ; _bind string@CMT _word 
@@ -173,7 +172,7 @@ NIL : nil
 NIL_KEY : key = NIL
 OR_M : macro#69 cap=v1341
 PLUS_M : macro#75 cap=v1544
-PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "run" rule@v151 nud "delete" rule@v180 nud """ rule@v209 nud "'" rule@v238 led ";" rule@v267 nud "unit" rule@v296 nud "print" rule@v325 nud "input" rule@v354 nud "readfile" rule@v383 nud "writefile" rule@v412 led "=" rule@v441 nud "local" rule@v470 nud "import" rule@v499 nud "typeof" rule@v528 nud "toint" rule@v557 nud "tofloat" rule@v586 nud "tochar" rule@v615 led "+" rule@v644 led "-" rule@v673 led "*" rule@v702 led "/" rule@v731 led "%" rule@v760 led "|" rule@v789 led "^" rule@v818 led "&" rule@v847 nud "-" rule@v876 nud "~" rule@v905 nud "(" rule@v934 nud "++" rule@v963 nud "--" rule@v992 led "++" rule@v1021 led "--" rule@v1050 nud "while" rule@v1079 nud "if" rule@v1108 nud "if" rule@v1166 nud "not" rule@v1195 led "==" rule@v1224 led "!=" rule@v1253 led "<" rule@v1282 led ">=" rule@v1311 led "<=" rule@v1340 led ">" rule@v1370 led "and" rule@v1399 led "or" rule@v1428 nud "[" rule@v1457 nud "lengthof" rule@v1486 led "[" rule@v1515 led "[" rule@v1544 nud "for" rule@v1573 led "+" rule@v1602 led "==" rule@v1631 led "!=" rule@v1660 led "+=" rule@v1689 led "-=" rule@v1718 led "*=" rule@v1747 led "/=" rule@v1776 led "%=" rule@v1805 led "&=" rule@v1834 led "|=" rule@v1863 led "^=" rule@v1892 led "until" rule@v1921 led "until" rule@v1950 nud "define" rule@v1979 nud "declare" rule@v2008 nud "+" rule@v2037 nud "-" rule@v2066 nud "<" rule@v2095 nud ">" rule@v2124 nud "." rule@v2153 nud "," rule@v2182 nud "[" rule@v2211 nud ";" ]
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "run" rule@v151 nud "delete" rule@v180 nud """ rule@v209 nud "'" rule@v238 led ";" rule@v267 nud "unit" rule@v296 nud "print" rule@v325 nud "input" rule@v354 nud "readfile" rule@v383 nud "writefile" rule@v412 led "=" rule@v441 nud "local" rule@v470 nud "import" rule@v499 nud "typeof" rule@v528 nud "toint" rule@v557 nud "tofloat" rule@v586 nud "tochar" rule@v615 led "+" rule@v644 led "-" rule@v673 led "*" rule@v702 led "/" rule@v731 led "%" rule@v760 led "|" rule@v789 led "^" rule@v818 led "&" rule@v847 nud "-" rule@v876 nud "~" rule@v905 nud "(" rule@v934 nud "++" rule@v963 nud "--" rule@v992 led "++" rule@v1021 led "--" rule@v1050 nud "while" rule@v1079 nud "if" rule@v1108 nud "if" rule@v1166 nud "not" rule@v1195 led "==" rule@v1224 led "!=" rule@v1253 led "<" rule@v1282 led ">=" rule@v1311 led "<=" rule@v1340 led ">" rule@v1370 led "and" rule@v1399 led "or" rule@v1428 nud "[" rule@v1457 nud "lengthof" rule@v1486 led "[" rule@v1515 led "[" rule@v1544 nud "for" rule@v1573 led "+" rule@v1602 led "==" rule@v1631 led "!=" rule@v1660 led "+=" rule@v1689 led "-=" rule@v1718 led "*=" rule@v1747 led "/=" rule@v1776 led "%=" rule@v1805 led "&=" rule@v1834 led "|=" rule@v1863 led "^=" rule@v1892 led "until" rule@v1921 led "until" rule@v1950 nud "define" rule@v1979 nud "+" rule@v2008 nud "-" rule@v2037 nud "<" rule@v2066 nud ">" rule@v2095 nud "." rule@v2124 nud "," rule@v2153 nud "[" rule@v2182 nud ";" ]
 PRS : string = _store PROSCRIPT_RULES EMPTY_LIST
 _store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind RULE _end
 _macro
@@ -477,7 +476,7 @@ rule ebnf " for " key _NAME " in " _SEQ " do " macro _BODY end
 prec 100 run FOR_M
 
 /* --- `+` auf Sequenzen --- */
-// installed after the rules above, so every `+` in their bodies, PLUS_M's own included, stays the numeric one
+// installed after the rules above, so every `+` in their bodies stays the numeric one; PLUS_M's own sees itself (ADR 0113), hence `_add`
 PLUS_M = {
     local RES = NIL
     if typeof A >= T_SEQ then {         // seq + ...: jede Elementform, Strings eingeschlossen
@@ -491,7 +490,7 @@ PLUS_M = {
             RES = _append RES B
         }
     } else {                                    // val + val: numerisch
-        RES = A + B
+        RES = _add A B
     }
     RES
 }
@@ -528,7 +527,7 @@ EQUAL_M = {
 }
 
 // TERMINAL -> ` " TERMINAL "`, ein EBNF-Terminal
-_ = EMPTY_STRING + _char 32 // Leerzeichen als String: `_ + x` haengt immer an
+_ = " " + _char 32
 TERMINAL_M = {
     _ + ' " ' + _ + TERMINAL + _ + ' " ' 
 }
@@ -538,8 +537,7 @@ TERMINAL_M = {
 COMPOUND_M = {
     local TERMINAL = OPERATOR + " = "
     local SOURCE = " rule ebnf key _TARGET " + ( run TERMINAL_M ) + _ + " _VALUE end " + EOL
-    SOURCE = SOURCE + " prec 10 assoc right run { _store _get _TARGET ( _get _TARGET " + _ + OPERATOR
-    SOURCE = SOURCE + _ + " _VALUE ) } " + EOL
+    SOURCE = SOURCE + " prec 10 assoc right run { _store _get _TARGET ( _get _TARGET " + _ + OPERATOR + _ + " _VALUE ) } " + EOL
     run SOURCE
 }
 for OPERATOR in [ " + " , " - " , " * " , " / " , " % " , " & " , " | " , " ^ " ] do {
@@ -581,7 +579,7 @@ rule ebnf START " until " LIMIT " step " STEP end
 prec 80 run UNTIL_STEP_M
 
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
-// GROSS = Parameter, sonst Terminal. Erst die Regel, dann der Rumpf: so parst ein Selbstaufruf (ADR 0103)
+// GROSS = Parameter, sonst Terminal. Der Rumpf sieht seine eigene Regel (ADR 0113), define liefert sie
 // SOURCE (Pattern-Text) -> Liste seiner Woerter
 WORDS_M = {
     local WORDS = [ ]
@@ -603,62 +601,45 @@ WORDS_M = {
     WORDS
 }
 
-// SOURCE -> BODY_KEY (Rumpf-Key) und RULE_SOURCE (Quelltext der Regelzeile mit Trampolin)
-CALL_RULE_M = {
+// SOURCE -> Elementliste der Aufrufregel, angefuehrt von `run`
+CALL_PATTERN_M = {
     local WORDS = run WORDS_M
-    local ELEMENTS = " "
+    local ELEMENTS = [ " run " ]
     local TERMINALS = 0
     local WORD = NIL
-    local TERMINAL = " run "
-    BODY_KEY = " FN "
     for WORD in WORDS do {
         local FIRST = toint ( WORD [ 0 ] )
         if FIRST >= 65 and FIRST <= 90 then {
-            ELEMENTS += _ + WORD
+            ELEMENTS += [ _bind _get WORD ]
         } else {
-            TERMINAL = WORD
-            ELEMENTS += run TERMINAL_M
+            ELEMENTS += [ WORD ]
             ++ TERMINALS
         }
-        BODY_KEY += " _ " + WORD
     }
     if TERMINALS == 0 then {
         _exec define_pattern_needs_a_terminal
     }
-    TERMINAL = " run "
-    RULE_SOURCE = " _register _rule 95 ebnf " + ( run TERMINAL_M ) + ELEMENTS + _
-    RULE_SOURCE = RULE_SOURCE + " end _macro _exec " + _ + BODY_KEY + _ + " _end " + EOL
+    ELEMENTS
 }
 
 DEFINE_M = {
     local SOURCE = PATTERN
-    local BODY_KEY = NIL
-    local RULE_SOURCE = NIL
-    run CALL_RULE_M
-    local BODY_SOURCE = BODY_KEY + _ + " = { " + EOL + BODY + EOL + " } " + EOL
-    run RULE_SOURCE         // Regel zuerst: der Rumpf parst danach mit ihr
-    run BODY_SOURCE
+    local ELEMENTS = run CALL_PATTERN_M
+    _rule 95 _pattern ELEMENTS _end _scope BODY
 }
-rule ebnf quote " define " PATTERN " = " quote " { " BODY " } " end
+rule ebnf quote " define " PATTERN " = " " { " body BODY " } " end
 prec 100 run DEFINE_M
 
-// nur die Aufrufsyntax: ein spaeteres define derselben Form setzt den Rumpf (gegenseitige Rekursion)
-DECLARE_M = {
-    local SOURCE = PATTERN
-    local BODY_KEY = NIL
-    local RULE_SOURCE = NIL
-    run CALL_RULE_M
-    run RULE_SOURCE
-}
-rule ebnf quote " declare " PATTERN eol end
-prec 100 run DECLARE_M
-
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
+// In Kernsyntax: die Schleife entfernt die Syntax, auf der sie laufen wuerde
 UNLOAD_PROSCRIPT = {
-    local RULE = NIL            // haelt die Laufvariable aus dem globalen Dict
-    for RULE in PROSCRIPT_RULES do {
-        _unrule RULE
-    }
+    _local IDX 0
+    _local CNT _len PROSCRIPT_RULES
+    _whilenot0 CNT _macro
+        _unrule _nth PROSCRIPT_RULES IDX
+        _store IDX _add IDX 1
+        _store CNT _sub CNT 1
+    _end
 }
 
 TERMINAL_M : macro#91 cap=v1631
@@ -673,7 +654,7 @@ T_PATTERN : value = 3
 T_RULE : value = 8
 T_SEQ : value = 16
 T_STRING : value = 23
-UNLOAD_PROSCRIPT : macro#111 cap=v1979
+UNLOAD_PROSCRIPT : macro#110 cap=v1950
 UNTIL_M : macro#105 cap=v1863
 UNTIL_STEP_M : macro#106 cap=v1892
 WHILE_M : macro#56 cap=v1021

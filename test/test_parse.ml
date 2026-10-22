@@ -157,6 +157,51 @@ let t_bootstrap_assignment_is_gone () =
   expect_parse (fun () ->
       Parse.parse_expr Grammar.empty (Lex.tokenize "M = _macro _add ACC OP _end"))
 
+(* --- `_bindbody` extent by token balance (ADR 0110) ------------------------------ *)
+
+(* `{ _bindbody B }` and `do _bindbody B EOL`, on top of the test grammar *)
+let body_slot = PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body }
+
+let g_blk =
+  Grammar.install
+    (Grammar.install g_test
+       (mk ~prec:90 ~right:false ~role:Nud ~head:"{" ~pattern:[ PTerm "{"; body_slot; PTerm "}" ]))
+    (mk ~prec:90 ~right:false ~role:Nud ~head:"do" ~pattern:[ PTerm "do"; body_slot; PTerm "\n" ])
+
+(* the tokens of the body one rule bound, and where the parser stopped *)
+let read_blk src =
+  let toks = Lex.tokenize src in
+  let st = { Parse.toks; pos = 0; g = g_blk; pending = []; body_floor = 0; unit_head = false } in
+  match Parse.parse st Grammar.loosest with
+  | NRule (_, [ BVal (_, NBuild (body, _, _)) ]) -> (List.map tok_str body, st.Parse.pos)
+  | _ -> Alcotest.fail "expected a rule with one body binding"
+
+let t_body_nested_opener () =
+  let body, pos = read_blk "{\n a\n { b }\n c\n}" in
+  Alcotest.(check (list string)) "the inner block does not end the outer one"
+    [ "_macro"; "a"; "\\n"; "{"; "b"; "}"; "\\n"; "c"; "_end" ] body;
+  Alcotest.(check int) "the outer stop is consumed" 11 pos
+
+let t_body_unterminated () =
+  match read_blk "{ a" with
+  | _ -> Alcotest.fail "expected ParseError"
+  | exception ParseError m ->
+      Alcotest.(check bool) "names the stop it expected" true (contains_sub m "}")
+
+let t_body_newline_stop () =
+  let body, pos = read_blk "do a\nnext" in
+  Alcotest.(check (list string)) "the body is the line" [ "_macro"; "a"; "_end" ] body;
+  Alcotest.(check int) "the newline stop is the rule's own terminal" 3 pos
+
+let t_body_unknown_syntax_is_not_read () =
+  let body, _ = read_blk "{ foo bar baz }" in
+  Alcotest.(check (list string)) "no parse at read time"
+    [ "_macro"; "foo"; "bar"; "baz"; "_end" ] body
+
+let t_body_whole_macro_passes_through () =
+  let body, _ = read_blk "{ _macro a _end }" in
+  Alcotest.(check (list string)) "not wrapped a second time" [ "_macro"; "a"; "_end" ] body
+
 let suite =
   [ Alcotest.test_case "atoms" `Quick t_atoms
   ; Alcotest.test_case "precedence" `Quick t_precedence
@@ -176,4 +221,11 @@ let suite =
   ; Alcotest.test_case "_rule/_macro node shapes" `Quick t_rule_shape
   ; Alcotest.test_case "bootstrap assignment is gone (ADR 0076)" `Quick
       t_bootstrap_assignment_is_gone
+  ; Alcotest.test_case "_bindbody: nested opener balances" `Quick t_body_nested_opener
+  ; Alcotest.test_case "_bindbody: unterminated block names its stop" `Quick t_body_unterminated
+  ; Alcotest.test_case "_bindbody: a newline stop ends at TNL" `Quick t_body_newline_stop
+  ; Alcotest.test_case "_bindbody: syntax the grammar lacks is read unparsed" `Quick
+      t_body_unknown_syntax_is_not_read
+  ; Alcotest.test_case "_bindbody: a whole _macro passes through" `Quick
+      t_body_whole_macro_passes_through
   ]

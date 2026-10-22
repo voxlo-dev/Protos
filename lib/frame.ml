@@ -34,6 +34,31 @@ let find_ns (k : string) : ns option = List.find_opt (fun n -> Hashtbl.mem n.tbl
 let innermost_scope () : ns option =
   List.find_opt (fun n -> match n.kind with Scope -> true | Act -> false) (env ())
 
+(* --- grammar propagation (ADR 0112) ----------------------------------------- *)
+
+(* Apply a grammar change to every [Own] frame on the stack, at global version [v], and update its
+   delta; a [Live] frame is skipped. *)
+let propagate (c : gchange) ~(v : gv) : unit =
+  let without x = List.filter (fun y -> y <> x) in
+  let apply (o : gsrc) =
+    match o with
+    | Live -> ()
+    | Own o -> (
+        match c with
+        | GAdd r ->
+            o.g <- Grammar.add_at o.g r ~v;
+            if List.mem r.rv o.removed then o.removed <- without r.rv o.removed
+            else o.added <- r.rv :: o.added
+        | GRemove r -> (
+            match Grammar.remove_at o.g r ~v with
+            | None -> ()
+            | Some g' ->
+                o.g <- g';
+                if List.mem r.rv o.added then o.added <- without r.rv o.added
+                else o.removed <- r.rv :: o.removed))
+  in
+  List.iter (fun f -> apply f.body.gram) !stack
+
 (* --- error context (§10) --------------------------------------------------- *)
 
 (* The body_id chain, innermost first. A frame is not reachable from the language, so this is the
