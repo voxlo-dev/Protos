@@ -352,7 +352,7 @@ EQUAL_M = {
 }
 
 // TERMINAL -> ` " TERMINAL "`, ein EBNF-Terminal
-_ = EMPTY_STRING + _char 32 // Leerzeichen als String: `_ + x` haengt immer an
+_ = " " + _char 32
 TERMINAL_M = {
     _ + ' " ' + _ + TERMINAL + _ + ' " ' 
 }
@@ -362,8 +362,7 @@ TERMINAL_M = {
 COMPOUND_M = {
     local TERMINAL = OPERATOR + " = "
     local SOURCE = " rule ebnf key _TARGET " + ( run TERMINAL_M ) + _ + " _VALUE end " + EOL
-    SOURCE = SOURCE + " prec 10 assoc right run { _store _get _TARGET ( _get _TARGET " + _ + OPERATOR
-    SOURCE = SOURCE + _ + " _VALUE ) } " + EOL
+    SOURCE = SOURCE + " prec 10 assoc right run { _store _get _TARGET ( _get _TARGET " + _ + OPERATOR + _ + " _VALUE ) } " + EOL
     run SOURCE
 }
 for OPERATOR in [ " + " , " - " , " * " , " / " , " % " , " & " , " | " , " ^ " ] do {
