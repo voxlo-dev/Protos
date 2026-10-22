@@ -96,3 +96,37 @@ needs a kernel way to run a call-site body under an extra scope.
 
 Consequence: the variable outlives the loop until its scope ends, and an empty loop still declares
 it (`nil`).
+
+## 0121 — ProScript declares its groups after loading EBNF, brainfck shadows them
+
+- **Ticket:** `T-056`, settled in the implementation
+
+A declaration's argument and everything after it are chunked under the groups in force. Under
+ProScript's single group `.`, `_word ebnf.prs` reads `ebnf`, and core code has no other way to
+spell a file name before the string rule exists. So ProScript loads `ebnf.prs` first and then
+declares its groups: the joining group `+-*/=%&|<>!^~` and the single group `"'.()[]{},;:`. `^` and
+`~` are added to the planned set, because `^=` would otherwise split. Under ProScript, a path is
+written as a string (`import "x.prs"`).
+
+Brainfck cannot run `UNLOAD_PROSCRIPT`: `rule` registers brainfck's own rules into
+`PROSCRIPT_RULES`, so the unload would remove them too. Brainfck declares
+`_tokensingle "+-<>.,[]"` instead, and the younger group wins for those characters. The argument is
+a string, because under ProScript `_word +-<>.,[]` would deliver only `+-<>`.
+
+Rejected: a core way to spell a path without `.`. That would cost a new literal form just for the
+bootstrap.
+
+## 0122 — Group changes stay out of body grammars
+
+- **Ticket:** `T-056`, settled in the spec
+
+A group steers chunking, never a parse. `_tokengroup`/`_tokensingle`/`_unrule` on a group change
+`Grammar.current` only, and `Frame.propagate` skips them. The body caches of running frames,
+which depend on an empty delta (ADR 0112), therefore stay valid. A frame-0 stream re-chunks lazily:
+after each unit it compares its chunking `groups` list physically against the live one, so every
+stream on the stack is covered without walking the stack. `_quote` classifies its trim against the
+live groups at parse time.
+
+Rejected: recording on each token which groups it was chunked under. That is exact for a body
+parsed later under other groups, but it costs a field on the hottest type for a case no program
+has.

@@ -1,6 +1,6 @@
 # Spec — Token groups
 
-Date: 2026-10-22 · Status: approved · Tickets: `T-056` (settles `T-039` as keep)
+Date: 2026-10-22 · Status: done · Tickets: `T-056` (settles `T-039` as keep)
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -139,42 +139,42 @@ parsed (`Grammar.current`).
 
 1. **Contract & tests** · ticket: `T-056` · files: `lib/types.ml`, `lib/lex.ml`,
    `lib/grammar.ml`, `lib/parse.ml`, `lib/eval.ml`, `lib/oracle.ml`, `bin/main.ml`, `test/*.ml`
-   - [ ] The type changes from Components land, and every existing match site is adapted to
+   - [x] The type changes from Components land, and every existing match site is adapted to
      compile. A syntax rule behaves exactly as before.
-   - [ ] New functions and ops are stubs that `failwith "T-056: not implemented"`:
+   - [x] New functions and ops are stubs that `failwith "T-056: not implemented"`:
      `Grammar.add_group`/`remove_group`/`char_class`, the two ops, `_unrule` on `Group`, the
      `?classes` path of `tokenize`, re-chunking, and the class-aware trim.
-   - [ ] Tests for the Test scope exist in the named files, and the suite builds.
-   - [ ] The suite is red only from the stubs. The pre-existing tests stay green, except
+   - [x] Tests for the Test scope exist in the named files, and the suite builds.
+   - [x] The suite is red only from the stubs. The pre-existing tests stay green, except
      `test_quote` cases asserting the old trim, which are rewritten to the new rule. The failing
      test list is recorded in the report.
 2. **Lexer + grammar groups** · ticket: `T-056` · files: `lib/lex.ml`, `lib/grammar.ml`
-   - [ ] The package-1 tests for lexing and grammar groups are green.
-   - [ ] With no classifier, every corpus case is unchanged (`dune test` corpus green).
+   - [x] The package-1 tests for lexing and grammar groups are green.
+   - [x] With no classifier, every corpus case is unchanged (`dune test` corpus green).
 3. **Ops, re-chunking, quote, CLI** · ticket: `T-056` · files: `lib/eval.ml`, `lib/parse.ml`,
    `lib/oracle.ml`, `bin/main.ml`
-   - [ ] Every remaining package-1 test is green.
-   - [ ] Without declarations the corpus is unchanged.
+   - [x] Every remaining package-1 test is green.
+   - [x] Without declarations the corpus is unchanged.
 4. **Migration** (inline) · tickets: `T-056`, `T-039` · files: `examples/*.prs`, `corpus/*`,
    `docs/proscript.md` only where code is quoted
-   - [ ] ProScript declares its groups at the top, in the documented order. Every padded string
+   - [x] ProScript declares its groups at the top, in the documented order. Every padded string
      and terminal in ProScript, `ebnf.prs`, the examples and the corpus is unpadded, and the ebnf
      delimiters are renamed.
-   - [ ] `brainfck.prs` declares `_tokensingle _word +-<>.,[];` after `UNLOAD_PROSCRIPT` and runs
-     `+++[>+<-]`-style code.
-   - [ ] New corpus cases: `f(x)` / `ARR[CUR] = 1` / `"Hallo Welt"` / `//comment`; numbers
+   - [x] `brainfck.prs` declares `_tokensingle "+-<>.,[]"` and runs `+++[>+<-]`-style code; it shadows
+     ProScript's groups instead of unloading them (ADR 0121).
+   - [x] New corpus cases: `f(x)` / `ARR[CUR] = 1` / `"Hallo Welt"` / `//comment`; numbers
      `3.14`, `1e-5`, `1..10`, `3-1`; a group withdrawn with `_unrule` gives its characters back;
      a captured body keeps its chunking.
-   - [ ] The corpus is blessed per step, with `git status corpus/` checked after each bless.
-   - [ ] Every example runs.
+   - [x] The corpus is blessed per step, with `git status corpus/` checked after each bless.
+   - [x] Every example runs.
 
 ## Acceptance criteria
 
-- [ ] A program without declarations chunks exactly as today (the full corpus is unchanged
+- [x] A program without declarations chunks exactly as today (the full corpus is unchanged
   before migration).
-- [ ] ProScript code reads without spaces at group boundaries: `f(x)`, `ARR[CUR] = 1`,
+- [x] ProScript code reads without spaces at group boundaries: `f(x)`, `ARR[CUR] = 1`,
   `"Hallo Welt"` verbatim, `//comment`.
-- [ ] `3.14`, `1e-5` and `0x1F` are numbers, `2nd` is a word, and `1..10` / `3-1` split.
-- [ ] `_unrule` of a group restores the older classification for the text read after it.
-- [ ] A body captured under one set of groups runs unchanged under another (brainfck).
-- [ ] `dune test` is green: unit suites and the whole migrated corpus.
+- [x] `3.14`, `1e-5` and `0x1F` are numbers, `2nd` is a word, and `1..10` / `3-1` split.
+- [x] `_unrule` of a group restores the older classification for the text read after it.
+- [x] A body captured under one set of groups runs unchanged under another (brainfck).
+- [x] `dune test` is green: unit suites and the whole migrated corpus.
