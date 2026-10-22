@@ -11,7 +11,7 @@ elsewhere" section.
 
 ## Draft
 
-- [`T-053`](T-053-base-prs-fails.md) `examples/base.prs` no longer loads — fails with `trailing token "="` on line 23; repair it or retire the example · bug · low · S
+- [`T-053`](T-053-base-layer.md) A base layer below ProScript — Control helpers, Set/Map, named rulesets, modules and a comment builder, loaded before any language and surviving its unload · feature · low · L · depends on `T-036`
 - [`T-054`](T-054-for-leaks-loop-variable.md) `for` leaks its loop variable — Without a prior `local X`, the loop variable is written to the global dict and outlives the loop · bug · medium · S
 - [`T-055`](T-055-until-as-function.md) `until` as a function — `a until b` is a hand-written rule; rewrite it with `define` now that functions are ordinary blocks · feature · low · S
 - [`T-017`](T-017-non-local-exit.md) Non-local exit has no replacement — `return`/`break` across frame boundaries went away with the labels; the one-shot-loop idiom covers it at the cost of readability · decision · low
