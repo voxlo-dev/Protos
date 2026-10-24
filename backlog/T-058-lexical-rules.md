@@ -38,6 +38,8 @@ Decide whether Protos gets lexical rules, and their shape:
   stays for hex/binary digit values).
 - What they replace: `literal_end` leaves the kernel; `_tokengroup` / `_tokensingle` and `_lead`
   either become special cases or stay as sugar over them.
+- Decided together with `T-057`: whether `_lead` stays at all, and whether lexical rules make
+  `_glued` unnecessary for the adjacency cases (`a.b`, `x++`).
 - Open: how they interact with `T-056`'s re-chunking of unread text, the youngest-wins rule for
   overlapping character sets, and parse-time folding/memo (ADR 0124).
 

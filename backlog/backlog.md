@@ -2,16 +2,36 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-061`**
+**Next ticket: `T-062`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
 1:1 by construction and stays that way. `T-016`/`T-017` come from the old "Also open, tracked
 elsewhere" section.
 
+## Roadmap to v1.0
+
+The tickets on this board are the v1.0 scope: no new feature tickets until it ships (bugs and
+refinements still welcome). Rule of the order: what shapes the kernel comes before `T-036`, so the
+minimal kernel is cut for the finished feature set; what builds on its layer model or calling
+convention comes after.
+
+| # | Sprint | Tickets | Why together |
+| --- | --- | --- | --- |
+| 1 | `pattern-elements` | `T-044`, `T-014`, `T-048` | what a pattern and a slot can express — `_alt`, places, where a slot ends; one bug surface (`build.ml`, lockstep, ADR 0093) |
+| 2 | `lexical-rules` | `T-058`, `T-057`, `T-059`, `T-060` | the level below the token; `T-058` also decides whether `_lead` and the token groups stay, and `T-057` with it; `T-060` is the same chunking question in `define` |
+| 3 | `grammar-values` | `T-045`, `T-043` | reading a section under another language — grammar as a value, `_parse`, the unit role; whether grammars are values is a kernel question |
+| 4 | `minimal-kernel` | `T-036`, `T-017` | the kernel decision; errors as values / `_try` and non-local exit are one question; picks `T-037` or `T-038`, the other closes |
+| 5 | `kernel-*` | `T-037` *or* `T-038` | the build, likely several sprints, cut by `T-036` |
+| 6 | `base-layer` | `T-053`, `T-042` | language-neutral layer on the new kernel; the warning channel lands with its error layer |
+| 7 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types — both hang on the calling convention |
+| 8 | `libraries` | `T-055` | ProScript libraries on top of base layer and lambdas |
+| 9 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
+
 ## Draft
 
-- [`T-055`](T-055-until-as-function.md) `until` as a function — `a until b` (and `… step s`) is a hand-written ProScript rule (`UNTIL_M`, `UNTIL_STEP_M`); now that `define` builds functions on blocks, it could become an ordinary function · feature · low · S
+- [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, deliberately apart from the base layer · feature · low · M · depends on `T-053`, `T-050`
+- [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
 - [`T-058`](T-058-lexical-rules.md) Lexical rules: a regular grammar level below the token — Sequences, options and runs over character classes, longest match, defining a token's extent and structure as grammar; unifies token groups, the literal extent and `_lead`, and replaces `numbers.prs`'s hand-written scanner · decision · medium · L
 - [`T-059`](T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — A core-only library giving lexical rules regex notation, as `ebnf.prs` does for patterns; `numbers.prs` rewritten on it · feature · low · M · depends on `T-058`
 - [`T-053`](T-053-base-layer.md) A base layer below ProScript — Control helpers, Set/Map, named rulesets, modules and a comment builder, loaded before any language and surviving its unload · feature · low · L · depends on `T-036`
