@@ -26,7 +26,7 @@ token slice plus the grammar it was parsed under (`NBuild`), and `_binddefer`/`_
 capture token slices. Making that intermediate a value — a **raw** from `_raw … _end` — lets
 string, slot and pattern builders be primitives over it, lets the rule that captured a region
 decide what it means, and leaves `_end` closing only one form. Code becomes data a program can
-compute, which closes the self-extension thesis (`T-006`'s `_unpackmacro` falls out of it).
+compute as a value of its own, not only as source text driven through `_exec` (ADR 0053).
 
 **Irreducible** is what the parser needs while reading: the Pratt loop, the pattern matcher with
 its shape checks, and the three ways a slot's extent is found — by precedence (`_binddefer`),
@@ -87,5 +87,5 @@ casts) as dict primitives.
 ## Links
 
 ADR 0031, ADR 0032, ADR 0053, ADR 0071, ADR 0074, ADR 0077, ADR 0081. Variants: `T-037`,
-`T-038`. Related: `T-006`, `T-015`, `T-023`, `T-030`, `T-033` (a text-only `_print` streams by
+`T-038`. Related: `T-015`, `T-023`, `T-030`, `T-033` (a text-only `_print` streams by
 construction), `T-034`, `T-039`, `T-058`.

@@ -33,4 +33,4 @@ REPL working as a layer-3/4 program.
 
 ## Links
 
-`T-036` (decision, shared scope and constraints), `T-038` (the alternative), `T-006`.
+`T-036` (decision, shared scope and constraints), `T-038` (the alternative).

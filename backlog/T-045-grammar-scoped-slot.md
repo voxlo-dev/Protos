@@ -29,7 +29,7 @@ Decide whether a slot can carry the grammar its contents are parsed under — pa
 the inner grammar is exactly the sub-language (no host rules, no conflicts), nesting comes free.
 Open: how a program gets hold of a grammar value (snapshot the current one, build one from rule
 values), whether the inner grammar may extend the host's or replaces it, and how this relates to
-`T-004` (live macro bodies) and `T-006` (`_unpack`).
+`T-004` (live macro bodies) and `_exec` on a string, which parses under the current grammar (ADR 0053).
 
 A runtime sibling of the same idea: `_parse <grammar> <string>` parses a text explicitly under a
 named ruleset. It would replace `ebnf.prs`'s `_quote` + `_exec` + `_unrule` drive, and inside a
@@ -38,5 +38,5 @@ that belong to the ruleset rather than being global.
 
 ## Links
 
-`examples/ebnf.prs`, konzept §3.1, §5.1, §6.5. Related: `T-004`, `T-006`, `T-044`, `T-058`
+`examples/ebnf.prs`, konzept §3.1, §5.1, §6.5. Related: `T-004`, `T-044`, `T-058`
 (why `_parse` is not the tool for number literals).
