@@ -7,11 +7,11 @@ _del PRS
 // gewoehnliche Terminals zweier `_quote`-Regeln.
 
 // --- String-Literal: binden, drucken, messen
-s = " Hallo Welt "
+s = "Hallo Welt"
 print s
 
 // `print` ist die Prelude-Regel, nicht der Kernbefehl — ein Literal geht direkt hinein
-print " direkt "
+print "direkt"
 
 // es ist eine ganz normale Sequenz: dieselben Kern-Ops wie auf `[ … ]`
 _store N s

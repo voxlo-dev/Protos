@@ -5,7 +5,7 @@ _del PRS
       Die Regel teilt ihren Kopf mit einem Infix-Operator -- die Form aus
       examples/brainfck.prs, hier ohne zweite Sprache nachgebaut. */
 N = 0
-_rule 3 _unit _pattern " + " _end { N = N + 1 }
+_rule 3 _unit _pattern "+" _end { N = N + 1 }
 + + +
 print N
 

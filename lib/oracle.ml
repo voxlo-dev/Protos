@@ -54,6 +54,10 @@ let rec pelem_str = function
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
+  | PLead (cs, s) ->
+      let b = Buffer.create 16 in
+      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) cs;
+      Printf.sprintf "_lead[ %S _bind %s ]" (Buffer.contents b) (slot_str s)
 and pat_str ps = String.concat " " (List.map pelem_str ps)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
@@ -68,7 +72,12 @@ let rec value_str = function
   | Pat p ->
       Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pat_str p.pels)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
-  | RuleV r -> Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
+  | RuleV (Syntax r) ->
+      Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
+  | RuleV (Group t) ->
+      let b = Buffer.create 16 in
+      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) t.chars;
+      Printf.sprintf "group@v%d %s \"%s\"" t.gv (if t.single then "single" else "join") (Buffer.contents b)
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
   | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
@@ -110,7 +119,7 @@ let dump_trace () =
 let opcode_str = function
   | Store -> "_store" | Delete -> "_del"
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg"
   | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
@@ -119,8 +128,10 @@ let opcode_str = function
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
+  | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
   | Unitmark -> "_unit"
+  | Lead -> "_lead"
   | Mkslot -> "_bind*"
   | Scope -> "_scope"
   | Local -> "_local"

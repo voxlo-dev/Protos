@@ -112,6 +112,42 @@ _store D 1";
   Alcotest.(check string) "inner opener is plain text" "a // b" (text_of "C");
   Alcotest.(check string) "next line still runs" "int:1" (val_str (memv "D"))
 
+(* --- _quote: the class-aware trim (T-056) ------------------------------------ *)
+
+(* The groups (oldest first, as declared) are installed before the program is read, so the program
+   chunks under them. *)
+
+let quoted_under groups src =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  List.iter
+    (fun (chars, single) ->
+      let t = { chars = List.init (String.length chars) (fun i -> Char.code chars.[i]); single; gv = 0 } in
+      Grammar.current := Grammar.add_group !Grammar.current t)
+    groups;
+  Eval.run_toplevel (Eval.tokenize_live (quote_prelude ^ "_store STR " ^ src));
+  text_of "STR"
+
+let t_trim_single_delimiter () =
+  let g = [ ("\"", true) ] in
+  Alcotest.(check string) "inner text verbatim" "Hallo Welt" (quoted_under g "\"Hallo Welt\"");
+  Alcotest.(check string) "a lone space stays: it joins nothing" " " (quoted_under g "\" \"");
+  Alcotest.(check string) "edge spaces stay" " x " (quoted_under g "\" x \"")
+
+let t_trim_joining_edges () =
+  let g = [ ("(", true) ] in
+  Alcotest.(check string) "words on both sides ⇒ the spaces go" "x" (quoted_under g "\" x \"");
+  Alcotest.(check string) "whitespace only ⇒ the one space serves both ends" ""
+    (quoted_under g "\" \"");
+  Alcotest.(check string) "a single at the content edge keeps the space" " (x) "
+    (quoted_under [ ("()", true) ] "\" (x) \"")
+
+let t_trim_join_groups () =
+  Alcotest.(check string) "same join group on both sides ⇒ trimmed" "+x+"
+    (quoted_under [ ("\"+", false) ] "\" +x+ \"");
+  Alcotest.(check string) "different join groups ⇒ kept" " +x+ "
+    (quoted_under [ ("\"", false); ("+", false) ] "\" +x+ \"")
+
 let suite =
   [ Alcotest.test_case "content rule: at most one edge space" `Quick t_quote_whitespace
   ; Alcotest.test_case "raw text beats the parsed number" `Quick t_quote_raw_number
@@ -123,4 +159,7 @@ let suite =
   ; Alcotest.test_case "a quote spans lines" `Quick t_quote_spans_lines
   ; Alcotest.test_case "a second closer is left over" `Quick t_quote_second_close_is_left
   ; Alcotest.test_case "line-end closer ends at the line" `Quick t_quote_line_end
+  ; Alcotest.test_case "trim: a single delimiter keeps its spaces" `Quick t_trim_single_delimiter
+  ; Alcotest.test_case "trim: joining edges lose one space" `Quick t_trim_joining_edges
+  ; Alcotest.test_case "trim: join groups" `Quick t_trim_join_groups
   ]

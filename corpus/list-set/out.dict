@@ -1,7 +1,7 @@
-AND_M : macro#68 cap=v1341
-CALL_PATTERN_M : macro#108 cap=v1921
-COMPOUND_M : macro#92 cap=v1631
-DEFINE_M : macro#109 cap=v1921
+AND_M : macro#68 cap=v1343
+CALL_PATTERN_M : macro#115 cap=v1982
+COMPOUND_M : macro#87 cap=v1692
+DEFINE_M : macro#116 cap=v1982
 EBNF : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
@@ -22,7 +22,7 @@ _store EB_QUO_P _pattern _word quote _bindraw EB_QO _bindraw EB_QK _bindraw EB_Q
 _store EB_QUO_M _macro _quote EB_QO _bind _get EB_QK EB_QC _end _end
 
 ; Elementfolge des ganzen Scopes, intern geklammert
-_store EB_SEQ_P _pattern _word <<ebnf _rep _collect _bindraw EB_SEQ _end _word ebnf>> _end
+_store EB_SEQ_P _pattern _word ebnf_seq _rep _collect _bindraw EB_SEQ _end _word ebnf_seq_end _end
 _store EB_SEQ_M _macro _pattern EB_SEQ _end _end
 
 ; Gruppierung
@@ -79,11 +79,11 @@ _store EBNF_M _macro
     _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
     _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
     _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
-    _store EB_A _append _word <<ebnf _char 32
+    _store EB_A _append _word ebnf_seq _char 32
     _store EB_B EB_SRC
     _exec EB_CAT_M
     _store EB_A _append EB_A _char 32
-    _store EB_B _word ebnf>>
+    _store EB_B _word ebnf_seq_end
     _exec EB_CAT_M
     _store EB_RES _exec EB_A
     _unrule EB_R1
@@ -107,8 +107,8 @@ _rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M
 _unrule cmt
 
 EBNF_M : macro#19 cap=v4
-EB_A : string = <<ebnf quote " define " PATTERN " = " " { " body BODY " } " ebnf>>
-EB_B : string = ebnf>>
+EB_A : string = ebnf_seq quote "define" PATTERN "=" "{" body BODY "}"  ebnf_seq_end
+EB_B : string = ebnf_seq_end
 EB_BDY_M : macro#16 cap=v4
 EB_BDY_P : pattern = [ _word body _bindraw nil@EB_K ]
 EB_CAT_M : macro#18 cap=v4
@@ -122,7 +122,7 @@ EB_EOL_M : macro#6 cap=v4
 EB_EOL_P : pattern = [ _word eol ]
 EB_GRP_M : macro#9 cap=v4
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _word ) ]
-EB_I : value = 6
+EB_I : value = 12
 EB_KEY_M : macro#12 cap=v4
 EB_KEY_P : pattern = [ _word key _bindraw nil@EB_K ]
 EB_MAC_M : macro#13 cap=v4
@@ -132,25 +132,25 @@ EB_OPT_M : macro#10 cap=v4
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _word ] ]
 EB_QUO_M : macro#7 cap=v4
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
-EB_R1 : rule@v1922 nud """
-EB_R10 : rule@v1931 nud "body"
-EB_R11 : rule@v1932 nud "collect"
-EB_R12 : rule@v1933 nud "'"
-EB_R13 : rule@v1934 nud "eol"
-EB_R14 : rule@v1935 nud "quote"
-EB_R2 : rule@v1923 nud "<<ebnf"
-EB_R3 : rule@v1924 nud "("
-EB_R4 : rule@v1925 nud "["
-EB_R5 : rule@v1926 nud "{"
-EB_R6 : rule@v1927 nud "key"
-EB_R7 : rule@v1928 nud "macro"
-EB_R8 : rule@v1929 nud "char"
-EB_R9 : rule@v1930 nud "defer"
+EB_R1 : rule@v1983 nud """
+EB_R10 : rule@v1992 nud "body"
+EB_R11 : rule@v1993 nud "collect"
+EB_R12 : rule@v1994 nud "'"
+EB_R13 : rule@v1995 nud "eol"
+EB_R14 : rule@v1996 nud "quote"
+EB_R2 : rule@v1984 nud "ebnf_seq"
+EB_R3 : rule@v1985 nud "("
+EB_R4 : rule@v1986 nud "["
+EB_R5 : rule@v1987 nud "{"
+EB_R6 : rule@v1988 nud "key"
+EB_R7 : rule@v1989 nud "macro"
+EB_R8 : rule@v1990 nud "char"
+EB_R9 : rule@v1991 nud "defer"
 EB_REP_M : macro#11 cap=v4
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _word } ]
 EB_RES : pattern = [ _quote[ _word define _bind string@PATTERN _word = ] _word { _bindbody macro@BODY _word } ]
 EB_SEQ_M : macro#8 cap=v4
-EB_SEQ_P : pattern = [ _word <<ebnf _rep[ _collect _bindraw nil@EB_SEQ ] _word ebnf>> ]
+EB_SEQ_P : pattern = [ _word ebnf_seq _rep[ _collect _bindraw nil@EB_SEQ ] _word ebnf_seq_end ]
 EB_SQ_P : pattern = [ _quote[ _word ' _bind string@EB_T _word ' ] ]
 EB_STR_M : macro#5 cap=v4
 EB_STR_P : pattern = [ _quote[ _word " _bind string@EB_T _word " ] ]
@@ -158,19 +158,24 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-EQUAL_M : macro#78 cap=v1631
-FOR_M : macro#74 cap=v1515
-IF_ELSE_M : macro#58 cap=v1079
-IF_M : macro#57 cap=v1050
-ISNEG_M : macro#59 cap=v1108
-ISNEG_RULE : rule@v1137 nud "_isneg"
+EQUAL_M : macro#86 cap=v1692
+FOR_LOOP_M : macro#81 cap=v1576
+FOR_M : macro#82 cap=v1576
+IF_ELSE_M : macro#58 cap=v1081
+IF_M : macro#57 cap=v1052
+ISNEG_M : macro#59 cap=v1110
+ISNEG_RULE : rule@v1139 nud "_isneg"
 MINUS_ONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL
-OR_M : macro#69 cap=v1341
-PLUS_M : macro#75 cap=v1544
-PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" rule@v35 nud "rule" rule@v64 nud "rule" rule@v93 nud "{" rule@v122 nud "run" rule@v151 nud "delete" rule@v180 nud """ rule@v209 nud "'" rule@v238 led ";" rule@v267 nud "unit" rule@v296 nud "print" rule@v325 nud "input" rule@v354 nud "readfile" rule@v383 nud "writefile" rule@v412 led "=" rule@v441 nud "local" rule@v470 nud "import" rule@v499 nud "typeof" rule@v528 nud "toint" rule@v557 nud "tofloat" rule@v586 nud "tochar" rule@v615 led "+" rule@v644 led "-" rule@v673 led "*" rule@v702 led "/" rule@v731 led "%" rule@v760 led "|" rule@v789 led "^" rule@v818 led "&" rule@v847 nud "-" rule@v876 nud "~" rule@v905 nud "(" rule@v934 nud "++" rule@v963 nud "--" rule@v992 led "++" rule@v1021 led "--" rule@v1050 nud "while" rule@v1079 nud "if" rule@v1108 nud "if" rule@v1166 nud "not" rule@v1195 led "==" rule@v1224 led "!=" rule@v1253 led "<" rule@v1282 led ">=" rule@v1311 led "<=" rule@v1340 led ">" rule@v1370 led "and" rule@v1399 led "or" rule@v1428 nud "[" rule@v1457 nud "lengthof" rule@v1486 led "[" rule@v1515 led "[" rule@v1544 nud "for" rule@v1573 led "+" rule@v1602 led "==" rule@v1631 led "!=" rule@v1660 led "+=" rule@v1689 led "-=" rule@v1718 led "*=" rule@v1747 led "/=" rule@v1776 led "%=" rule@v1805 led "&=" rule@v1834 led "|=" rule@v1863 led "^=" rule@v1892 led "until" rule@v1921 led "until" rule@v1950 nud "define" ]
-TERMINAL_M : macro#91 cap=v1631
+NUMBER_PARSE_M : macro#77 cap=v1517
+NUM_DECIMAL_M : macro#76 cap=v1517
+NUM_DIGIT_M : macro#74 cap=v1517
+NUM_MAX : value = 4611686018427387903
+NUM_RADIX_M : macro#75 cap=v1517
+OR_M : macro#69 cap=v1343
+PLUS_M : macro#83 cap=v1605
+PROSCRIPT_RULES : seq(nil) = [ rule@v1 nud "_register" rule@v2 nud "/*" rule@v3 nud "//" group@v7 join "!%&*+-/<=>^|~" group@v8 single ""'(),.:;[]{}" rule@v37 nud "rule" rule@v66 nud "rule" rule@v95 nud "{" rule@v124 nud "run" rule@v153 nud "delete" rule@v182 nud """ rule@v211 nud "'" rule@v240 led ";" rule@v269 nud "unit" rule@v298 nud "print" rule@v327 nud "input" rule@v356 nud "readfile" rule@v385 nud "writefile" rule@v414 led "=" rule@v443 nud "local" rule@v472 nud "import" rule@v501 nud "typeof" rule@v530 nud "tochar" rule@v559 led "+" rule@v588 led "-" rule@v617 led "*" rule@v646 led "/" rule@v675 led "%" rule@v704 led "|" rule@v733 led "^" rule@v762 led "&" rule@v791 led "<<" rule@v820 led ">>" rule@v849 nud "-" rule@v878 nud "~" rule@v907 nud "(" rule@v936 nud "++" rule@v965 nud "--" rule@v994 led "++" rule@v1023 led "--" rule@v1052 nud "while" rule@v1081 nud "if" rule@v1110 nud "if" rule@v1168 nud "not" rule@v1197 led "==" rule@v1226 led "!=" rule@v1255 led "<" rule@v1284 led ">=" rule@v1313 led "<=" rule@v1342 led ">" rule@v1372 led "and" rule@v1401 led "or" rule@v1430 nud "[" rule@v1459 nud "lengthof" rule@v1488 led "[" rule@v1517 led "[" rule@v1518 nud "0123456789" rule@v1547 nud "toint" rule@v1576 nud "tofloat" rule@v1605 nud "for" rule@v1634 led "+" rule@v1663 led "==" rule@v1692 led "!=" rule@v1721 led "+=" rule@v1750 led "-=" rule@v1779 led "*=" rule@v1808 led "/=" rule@v1837 led "%=" rule@v1866 led "&=" rule@v1895 led "|=" rule@v1924 led "^=" rule@v1953 led "until" rule@v1982 led "until" rule@v2011 nud "define" ]
 T_BINDING : value = 4
 T_CHAR : value = 7
 T_FLOAT : value = 6
@@ -182,12 +187,11 @@ T_PATTERN : value = 3
 T_RULE : value = 8
 T_SEQ : value = 16
 T_STRING : value = 23
-UNLOAD_PROSCRIPT : macro#110 cap=v1950
-UNTIL_M : macro#105 cap=v1863
-UNTIL_STEP_M : macro#106 cap=v1892
-WHILE_M : macro#56 cap=v1021
-WORDS_M : macro#107 cap=v1921
-_ : string =  
+UNLOAD_PROSCRIPT : macro#117 cap=v2011
+UNTIL_M : macro#112 cap=v1924
+UNTIL_STEP_M : macro#113 cap=v1953
+WHILE_M : macro#56 cap=v1023
+WORDS_M : macro#114 cap=v1982
 a : seq(nil) = [ 1 99 3 ]
 b : seq(nil) = [ 7 2 3 ]
 c : seq(nil) = [ 1 2 3 ]

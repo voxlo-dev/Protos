@@ -47,6 +47,10 @@ let parse_log : (body_id * int * gv * node) list ref = ref []
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
 
+(* Text tokenized under the groups in force now. *)
+let tokenize_live ?src ?line text =
+  Lex.tokenize ?src ?line ~classes:(Grammar.char_class !Grammar.current) text
+
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
 (* The element type rides on the value (ADR 0036), so a sequence check is a tag comparison —
@@ -143,17 +147,14 @@ let char_of_code i =
 
 let to_float = function Int i | Chr i -> float_of_int i | Flt f -> f
 
-(* Text to number for `_int`/`_float`: the lexer's own number grammar, plus one optional sign —
-   the source has no negative literals, but text read at runtime does. *)
-let num_of_text text =
-  let t = String.trim text in
-  let n = String.length t in
-  if n > 1 && (t.[0] = '-' || t.[0] = '+') then
-    match Lex.num_of_chunk (String.sub t 1 (n - 1)) with
-    | Some (Int i) when t.[0] = '-' -> Some (Int (-i))
-    | Some (Flt f) when t.[0] = '-' -> Some (Flt (-.f))
-    | r -> r
-  else Lex.num_of_chunk t
+(* `_float M E`: the float nearest M·10^E (ADR 0125). Rounding goes through the decimal text, so
+   it is correct where M·10^E in floats would not be; E = 0 is the plain conversion. *)
+let float_scaled m e =
+  match m with
+  | Int i | Chr i -> if e = 0 then float_of_int i else float_of_string (Printf.sprintf "%de%d" i e)
+  | Flt f ->
+      if e = 0 || not (Float.is_finite f) then f
+      else float_of_string (Printf.sprintf "%.17ge%d" f e)
 (* Result form of an integer-valued operation: the left operand decides between int and char
    (float never reaches here — it is contagious and handled by the callers). *)
 let int_result left r =
@@ -171,13 +172,16 @@ let int_binop iop x y =
   match x, y with
   | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
   | Flt _, _ | _, Flt _ -> raise (RunError "bitwise op requires integers")
+(* OCaml leaves a shift by >= int_size unspecified, so the count is range-checked. *)
+let shift op a n =
+  if n < 0 || n >= Sys.int_size then raise (RunError "shift count out of range") else op a n
 
 let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local -> "arithmetic"
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
+  | Pattern | Opt | Rep | Quote | Lead | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -197,9 +201,11 @@ let apply_arith op x y =
   | And -> int_binop ( land ) x y
   | Or -> int_binop ( lor ) x y
   | Xor -> int_binop ( lxor ) x y
+  | Shl -> int_binop (shift ( lsl )) x y
+  | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Unitmark
-  | Pattern | Opt | Rep | Quote | Mkslot | Scope | Local ->
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
+  | Pattern | Opt | Rep | Quote | Lead | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -307,11 +313,12 @@ let rec eval_node = function
 and value_of n = coerce TNil (eval_node n)
 
 (* Store target, read off the NODE before any evaluation: a bare key names itself, `_get X` the
-   key held in X, and a cast is transparent (`_div _float A 2` writes into A, ADR 0042). *)
+   key held in X, and a cast is transparent on its first operand (`_div _float A 0 2` writes into
+   A, ADR 0042/0125). *)
 and target_of = function
   | NKey k -> k
   | NCore (Get, [ n ]) -> get_key (value_of n)
-  | NCore (Cast _, [ n ]) -> target_of n
+  | NCore (Cast _, n :: _) -> target_of n
   | NCore _ -> raise (RunError "a store target cannot be a core-op result")
   | NLit _ -> raise (RunError "a store target cannot be a literal")
   | NRule _ -> raise (RunError "a store target cannot be a rule expression")
@@ -343,9 +350,10 @@ and seq_op op args =
       let et, s = as_seq (value_of a) in
       VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
-  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Pattern | Opt | Rep | Quote | Unitmark | Mkslot | Scope | Local), _ ->
+    | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Quote | Lead
+    | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -517,6 +525,7 @@ and eval_pattern op args =
       List.iter
         (function
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
           | PTerm _ | PSlot _ | POpt _ | PRep _ -> ())
         pels;
       Pat { pels = [ POpt pels ]; unitlevel = false }
@@ -528,6 +537,7 @@ and eval_pattern op args =
               let kw = Build.bind_kw_of (s.typ, s.mode) in
               raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
           | PRep _ -> raise (BuildError "nested _rep is out of scope")
           | POpt sub ->
               if Build.pattern_has_slot sub then
@@ -554,9 +564,28 @@ and eval_pattern op args =
             { pels = [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ];
               unitlevel = false }
       | _ -> raise (BuildError "_quote expects exactly three elements"))
-  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Whilenz | Whilelz
+  (* `_lead S X` (ADR 0124): the slot binds the word's text, so it is structurally a string *)
+  | Lead -> (
+      match args with
+      | [ a; b ] ->
+          let chars =
+            match value_of a with
+            | VSeq (TChar, sq) ->
+                List.map (function Val (Chr c) -> c | _ -> raise (RunError "_lead: expected characters"))
+                  (seq_list sq)
+            | v -> raise (RunError (Printf.sprintf "_lead: expected a string, got a %s" (sort_name v)))
+          in
+          if chars = [] then raise (RunError "_lead: the character string is empty");
+          let slot =
+            match value_of b with
+            | NT s -> s
+            | v -> raise (BuildError (Printf.sprintf "_lead: expected a _bind slot, got a %s" (sort_name v)))
+          in
+          Pat { pels = [ PLead (List.sort_uniq compare chars, { slot with typ = TSeq TChar }) ]; unitlevel = false }
+      | _ -> raise (BuildError "_lead takes a string and a slot"))
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Unitmark | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
@@ -573,8 +602,31 @@ and eval_rule ~right args =
       in
       let pattern_v = coerce TPattern (eval_node pattern_n) in
       let macro_v = unsite_v (coerce TMacro (eval_node macro_n)) in
-      RuleV (Build.install_rule ~right ~prec pattern_v macro_v)
+      RuleV (Syntax (Build.install_rule ~right ~prec pattern_v macro_v))
   | _ -> raise (RunError "_rule/_ruleright takes three operands")
+
+(* `_tokengroup`/`_tokensingle <string>`: validate the operand, install the group on
+   [Grammar.current] (no propagation: groups steer no parse) and yield it. *)
+and eval_tokgroup ~single (args : node list) : value =
+  let op = if single then "_tokensingle" else "_tokengroup" in
+  match args with
+  | [ n ] -> (
+      match value_of n with
+      | VSeq (TChar, sq) ->
+          let chars =
+            List.map (function Val (Chr c) -> c | _ -> raise (RunError (op ^ ": expected characters")))
+              (seq_list sq)
+          in
+          if chars = [] then raise (RunError (op ^ ": the character string is empty"));
+          if List.exists (fun c -> c < 128 && Lex.is_space (Char.chr c)) chars then
+            raise (RunError (op ^ ": whitespace cannot be grouped"));
+          let t = { chars = List.sort_uniq compare chars; single; gv = 0 } in
+          let g = Grammar.add_group !Grammar.current t in
+          Grammar.current := g;
+          RuleV (Group (List.hd g.groups))
+      | (Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v ->
+          raise (RunError (Printf.sprintf "%s: expected a string, got a %s" op (sort_name v))))
+  | _ -> raise (RunError (op ^ " takes one string"))
 
 and eval_core op args =
   match op with
@@ -592,7 +644,7 @@ and eval_core op args =
           let old = Option.value (lookup k) ~default:Nil in
           remove k; old
       | _ -> raise (RunError "_del needs a target"))
-  | Add | Sub | Mul | Div | Mod | And | Or | Xor -> arith op args
+  | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr -> arith op args
   | Len | Nth | Setnth | Append -> seq_op op args
   | Typeof -> (
       match args with
@@ -675,11 +727,13 @@ and eval_core op args =
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
+  | Tokengroup -> eval_tokgroup ~single:false args
+  | Tokensingle -> eval_tokgroup ~single:true args
   | Unrule -> (
       match args with
       | [ n ] -> (
           match value_of n with
-          | RuleV r -> (
+          | RuleV (Syntax r) -> (
               match Grammar.remove !Grammar.current r with
               | Some g ->
                   Grammar.current := g;
@@ -687,30 +741,32 @@ and eval_core op args =
                   Nil
               | None ->
                   raise (RunError (Printf.sprintf "_unrule: rule@v%d is not in the current grammar" r.rv)))
+          | RuleV (Group t) -> (
+              match Grammar.remove_group !Grammar.current t with
+              | Some g -> Grammar.current := g; Nil
+              | None ->
+                  raise (RunError (Printf.sprintf "_unrule: group@v%d is not in the current grammar" t.gv)))
           | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
-  | Pattern | Opt | Rep | Quote -> eval_pattern op args
+  | Pattern | Opt | Rep | Quote | Lead -> eval_pattern op args
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
+  | Cast ToFloat -> (
+      match args with
+      | [ m; e ] -> (
+          match value_of m, value_of e with
+          | Val m, Val (Int e) -> Val (Flt (float_scaled m e))
+          | Val _, v -> raise (RunError (Printf.sprintf "_float: the exponent must be an int, got %s" (sort_name v)))
+          | v, _ -> raise (RunError (Printf.sprintf "_float: expected a number, got %s" (sort_name v))))
+      | _ -> raise (RunError "_float takes two operands"))
+  (* `_int`/`_char` build their type from a number or a char; neither reads text (ADR 0125) *)
   | Cast cast -> (
       match args with
       | [ n ] -> (
           match cast, value_of n with
-          | ToFloat, Val (Int i) -> Val (Flt (float_of_int i))
-          | ToFloat, (Val (Flt _) as v) -> v
-          | ToFloat, Val (Chr c) -> Val (Flt (float_of_int c))
           | ToInt, (Val (Int _) as v) -> v
           | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
           | ToInt, Val (Chr c) -> Val (Int c)
-          | ToInt, VSeq (TChar, sq) -> (
-              match num_of_text (string_of_seq sq) with
-              | Some (Int i) -> Val (Int i)
-              | Some (Flt _ | Chr _) | None ->
-                  raise (RunError (Printf.sprintf "_int: %S is not an integer" (string_of_seq sq))))
-          | ToFloat, VSeq (TChar, sq) -> (
-              match num_of_text (string_of_seq sq) with
-              | Some n -> Val (Flt (to_float n))
-              | None -> raise (RunError (Printf.sprintf "_float: %S is not a number" (string_of_seq sq))))
           | ToChar, (Val (Chr _) as v) -> v
           | ToChar, Val (Int i) -> char_of_code i
           | ToChar, Val (Flt f) -> char_of_code (int_of_float (Float.trunc f))
@@ -719,13 +775,14 @@ and eval_core op args =
               raise (RunError (Printf.sprintf "_char: expected a one-character string, got %s of length %d"
                                  (sort_name v) (match v with VSeq (_, sq) -> sq.len | _ -> 0)))
           | ToChar, v -> raise (RunError (Printf.sprintf "_char: cannot convert %s" (sort_name v)))
-          | (ToFloat | ToInt), _ -> raise (RunError "_float/_int expects a number"))
-      | _ -> raise (RunError "_float/_int/_char takes one operand"))
+          | ToInt, v -> raise (RunError (Printf.sprintf "_int: expected a number or a char, got %s" (sort_name v)))
+          | ToFloat, _ -> raise (RunError "internal: _float has its own arm"))
+      | _ -> raise (RunError "_int/_char takes one operand"))
 
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
    nested top level, not a macro body, so its unit i can install a rule its unit i+1 needs. *)
-and exec_text ?dir src v = drive_located ?dir ~src (Lex.tokenize ~src (as_text v))
+and exec_text ?dir src v = drive_located ?dir ~src (tokenize_live ~src (as_text v))
 
 (* Name the nested stream after the file the text was read from when that is known, so an error
    inside an imported source says WHICH source (ADR 0061), and drive it from that file's
@@ -777,11 +834,28 @@ and drive_located ?dir ~src (toks : tok array) : value =
   (match dir with Some _ -> base_dir := dir | None -> ());
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
 
+(* Re-chunk the unread rest of frame 0's stream under the live groups (T-056): the tokens from
+   [pos] on are rebuilt from Σ (sep ^ raw), keeping the first one's line and source. *)
+and rechunk_rest (f0 : frame) : unit =
+  let b = f0.body in
+  let n = Array.length b.btoks in
+  if b.pos < n then begin
+    let first = b.btoks.(b.pos) in
+    let buf = Buffer.create 256 in
+    for i = b.pos to n - 1 do
+      Buffer.add_string buf b.btoks.(i).sep;
+      Buffer.add_string buf b.btoks.(i).raw
+    done;
+    let rest = tokenize_live ~src:first.src ~line:first.line (Buffer.contents buf) in
+    b.btoks <- Array.append (Array.sub b.btoks 0 b.pos) rest
+  end
+
 and drive_stream ~src (toks : tok array) : value =
   let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; src; env = []; result = Nil } in
   Frame.push f0;
-  let n = Array.length toks in
   let idx = ref 0 in
+  (* the groups the unread tokens were chunked under; a change means they are stale *)
+  let chunked_under = ref !Grammar.current.groups in
   (* The line of the unit being evaluated, for the handlers below. An error inside a macro body
      reports the activating unit's line unless its message names a finer one. *)
   let cur_line = ref 0 in
@@ -801,6 +875,8 @@ and drive_stream ~src (toks : tok array) : value =
   in
   (try
      let rec go () =
+       let toks = f0.body.btoks in
+       let n = Array.length toks in
        (* the line this unit starts on, for [at] above — read before the parse, so a ParseError
           inside it is still located. [parse_unit] skips these separators itself as well. *)
        while f0.body.pos < n && (match toks.(f0.body.pos).k with TNL -> true | TWord _ | TNum _ -> false) do
@@ -814,6 +890,10 @@ and drive_stream ~src (toks : tok array) : value =
              let v = eval_unit node in
              if not (is_nil v) then f0.result <- v;
              incr idx;
+             if !Grammar.current.groups != !chunked_under then begin
+               rechunk_rest f0;
+               chunked_under := !Grammar.current.groups
+             end;
              go ()
        end
      in
@@ -846,7 +926,23 @@ let preload_defaults () =
   store "EMPTY_STRING" (VSeq (TChar, empty_seq));
   store "EMPTY_LIST" (VSeq (TNil, empty_seq))
 
+(* Literal rules run at parse time (ADR 0124), once per (rule, text): with the per-macro parse cache
+   that makes a literal in a loop body convert once. A rule's [rv] is its identity. *)
+let literal_memo : (gv * string, value) Hashtbl.t = Hashtbl.create 64
+
+let () =
+  Parse.literal_hook :=
+    fun r text ->
+      match Hashtbl.find_opt literal_memo (r.rv, text) with
+      | Some v -> v
+      | None ->
+          let slot = match r.pattern with [ PLead (_, s) ] -> s | _ -> raise (RunError "internal: not a literal rule") in
+          let v = eval_node (NRule (r, [ BVal (slot, NLit (seq_of_string text)) ])) in
+          Hashtbl.replace literal_memo (r.rv, text) v;
+          v
+
 let reset () =
+  Hashtbl.reset literal_memo;
   Build.reset ();
   Grammar.current := Grammar.empty;
   Frame.reset ();

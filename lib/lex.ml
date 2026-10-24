@@ -15,86 +15,101 @@ let is_end_opener = function
 
 (* --- tokenizer ------------------------------------------------------------- *)
 
-(* The tokenizer knows whitespace and chunks, nothing else — comments are grammar rules (T-008).
+(* The tokenizer knows whitespace, character classes and the extent of a digit-led literal; every
+   literal form beyond `digit+` is grammar (`_lead`, ADR 0123/0124), comments too (T-008).
    INVARIANT (relied on by [Parse.quote_literal]): a token's [sep] is whitespace only. *)
 
 let is_digit c = c >= '0' && c <= '9'
-let is_hexdigit c = is_digit c || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 
-(* The Protos number form, spelled out and matched over the WHOLE chunk (T-012, konzept §1.3):
-
-     number := '0' ('x' | 'X') hexdigit+
-             | digit+ ( '.' digit+ )? ( ('e' | 'E') ('+' | '-')? digit+ )?
-
-   A chunk that does not match is a WORD, never an error (comment text is ordinary tokens). The
-   form is matched here rather than by trying [int_of_string], which accepts more (`1_000`); only
-   the conversion is delegated, and an overflowing literal falls back to a word. *)
+(* The one number the kernel reads: `digit+`, as an int. Overflow and every other chunk are words —
+   never an error, the tokenizer cannot fail. *)
 let num_of_chunk (s : string) : num option =
-  let n = String.length s in
-  if n = 0 || not (is_digit s.[0]) then None
-  else if n >= 3 && s.[0] = '0' && (s.[1] = 'x' || s.[1] = 'X') then begin
-    let ok = ref true in
-    for k = 2 to n - 1 do if not (is_hexdigit s.[k]) then ok := false done;
-    (* OCaml reads hex as unsigned and wraps values above [max_int] to negative — overflow too *)
-    if !ok then
-      match int_of_string_opt s with Some i when i >= 0 -> Some (Int i) | Some _ | None -> None
-    else None
-  end
-  else begin
-    let i = ref 0 in
-    let digits () = let start = !i in
-      while !i < n && is_digit s.[!i] do incr i done;
-      !i > start
-    in
-    let ok = ref (digits ()) and isflt = ref false in
-    if !ok && !i < n && s.[!i] = '.' then begin
-      incr i; isflt := true; ok := digits ()
-    end;
-    if !ok && !i < n && (s.[!i] = 'e' || s.[!i] = 'E') then begin
-      incr i; isflt := true;
-      if !i < n && (s.[!i] = '+' || s.[!i] = '-') then incr i;
-      ok := digits ()
-    end;
-    if not (!ok && !i = n) then None
-    else if !isflt then Option.map (fun f -> Flt f) (float_of_string_opt s)
-    else Option.map (fun i -> Int i) (int_of_string_opt s)
-  end
+  if s <> "" && String.for_all is_digit s then Option.map (fun i -> Int i) (int_of_string_opt s)
+  else None
 
 (* A number if the chunk matches the form above, otherwise a word. Total: the tokenizer cannot
    fail (konzept §1.3). *)
 let classify_chunk chunk : tkind =
   match num_of_chunk chunk with Some n -> TNum n | None -> TWord chunk
 
-let tokenize ?(src = "") (text : string) : tok array =
+let is_space c = c = ' ' || c = '\t' || c = '\r' || c = '\n'
+
+(* End of the digit-led literal starting at [start] (ADR 0123): a [CWord] run, then a `.` before a
+   digit while the chunk is still decimal, then a sign after a final `e`/`E` while the chunk before
+   it is a decimal mantissa — each followed by its own [CWord] run. So `3.14`, `1e-5`, `0x_FF` hold
+   together under groups that would split them, while `1..10`, `3-1` and `0x1e-5` split. *)
+let literal_end (text : string) (start : int) (word_run : int -> int) : int =
+  let n = String.length text in
+  let only ok a b = let r = ref true in for k = a to b - 1 do if not (ok text.[k]) then r := false done; !r in
+  let digit_or_sep c = is_digit c || c = '_' in
+  let dots a b = let d = ref 0 in for k = a to b - 1 do if text.[k] = '.' then incr d done; !d in
+  let e = word_run start in
+  let e =
+    if e + 1 < n && text.[e] = '.' && is_digit text.[e + 1] && only digit_or_sep start e
+    then word_run (e + 1) else e
+  in
+  if e + 1 < n && (text.[e] = '+' || text.[e] = '-') && is_digit text.[e + 1]
+     && e - 1 > start && (text.[e - 1] = 'e' || text.[e - 1] = 'E')
+     && only (fun c -> digit_or_sep c || c = '.') start (e - 1) && dots start (e - 1) <= 1
+  then word_run (e + 1) else e
+
+(* Chunking (konzept §1.3): whitespace and newlines split; every other character has a class
+   from [classes], and a token is a maximal run of [CWord]s, or of [CJoin]s of one group; a
+   [CSingle] is a token of its own. A [CWord] digit at a token's start takes the literal extent
+   ([literal_end]); the chunk is a [TNum] only when it is `digit+`.
+   Without [classes] every character is a [CWord]: chunks are whitespace-separated runs. *)
+let tokenize ?(src = "") ?(line = 1) ?(classes = fun _ -> CWord) (text : string) : tok array =
   let n = String.length text in
   let out = ref [] in
-  let buf = Buffer.create 32 in
   let ws = Buffer.create 8 in (* whitespace seen since the last emitted token → its [sep] *)
-  let line = ref 1 in
-  let chunk_line = ref 1 in
+  let line = ref line in
   let take_sep () = let s = Buffer.contents ws in Buffer.clear ws; s in
-  let flush () =
-    if Buffer.length buf > 0 then begin
-      let raw = Buffer.contents buf in
-      out :=
-        { k = classify_chunk raw; sep = take_sep (); raw;
-          line = !chunk_line; src } :: !out;
-      Buffer.clear buf
-    end
+  let emit k raw l = out := { k; sep = take_sep (); raw; line = l; src } :: !out in
+  (* class and byte length of the character at [j] *)
+  let cls_at j =
+    let d = String.get_utf_8_uchar text j in
+    (classes (Uchar.to_int (Uchar.utf_decode_uchar d)), Uchar.utf_decode_length d)
   in
   let i = ref 0 in
   while !i < n do
     let c = text.[!i] in
-    (match c with
-     | '\n' ->
-       flush ();
-       out := { k = TNL; sep = take_sep (); raw = "\n"; line = !line; src } :: !out;
-       incr line
-     | ' ' | '\t' | '\r' -> flush (); Buffer.add_char ws c
-     | _ ->
-       if Buffer.length buf = 0 then chunk_line := !line;
-       Buffer.add_char buf c);
-    incr i
+    if c = '\n' then begin
+      emit TNL "
+" !line; incr line; incr i
+    end else if is_space c then begin
+      Buffer.add_char ws c; incr i
+    end else begin
+      let start = !i in
+      let word_run j =
+        let j = ref j and go = ref true in
+        while !go && !j < n && not (is_space text.[!j]) do
+          let cl, l = cls_at !j in
+          if cl = CWord then j := !j + l else go := false
+        done;
+        !j
+      in
+      let munched =
+        if is_digit c && fst (cls_at start) = CWord then begin
+          let p = literal_end text start word_run in
+          let raw = String.sub text start (p - start) in
+          emit (classify_chunk raw) raw !line; i := p; true
+        end else false
+      in
+      if not munched then begin
+        let cl0, l0 = cls_at start in
+        let j = ref (start + l0) in
+        (match cl0 with
+         | CSingle -> ()
+         | CWord | CJoin _ ->
+           let continue = ref true in
+           while !continue && !j < n && not (is_space text.[!j]) do
+             let cl, l = cls_at !j in
+             if cl = cl0 then j := !j + l else continue := false
+           done);
+        let raw = String.sub text start (!j - start) in
+        emit (classify_chunk raw) raw !line;
+        i := !j
+      end
+    end
   done;
-  flush ();
   Array.of_list (List.rev !out)

@@ -2,18 +2,18 @@ _read PRS _word proscript.prs
 _exec PRS
 // ^^^ ProScript laden (bringt die EBNF-Notation mit)
 
-rule ebnf LEFT " plus " RIGHT end prec 60 run { _add LEFT RIGHT }
-rule ebnf " loop " defer COND " do " macro BODY end prec 100 run WHILE_M
-rule ebnf " <[ " [ collect ITEMS { " , " collect ITEMS } ] " ]> " end prec 90 run { ITEMS }
+rule ebnf LEFT "plus" RIGHT end prec 60 run { _add LEFT RIGHT }
+rule ebnf "loop" defer COND "do" macro BODY end prec 100 run WHILE_M
+rule ebnf "<|" [collect ITEMS { "," collect ITEMS }] "|>" end prec 90 run { ITEMS }
 
 SUM = 3 plus 4
 I = 0
 loop I < 3 do { I = I + 1 }
-L = <[ 1 , 2 plus 1 , 3 ]>
-E = <[ ]>
-// ProScript-Klammern gelten nach dem Scope wieder
-P = ( 1 + 2 ) * 3
-Q = [ 1 , 2 ]
+L = <| 1, 2 plus 1, 3 |>
+E = <| |>
+//ProScript-Klammern gelten nach dem Scope wieder
+P = (1 + 2) * 3
+Q = [1, 2]
 
 print SUM
 print I

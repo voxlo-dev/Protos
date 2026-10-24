@@ -1,0 +1,9 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+HI = 18
+LO = 52
+W = HI << 8 | LO
+print W
+print W >> 8
+print (0 - 8) >> 1

@@ -1,0 +1,17 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// Vergleiche mit einem Char links, auch bei negativer Differenz (ADR 0091)
+print 'a' < 'b'
+print 'b' > 'a'
+print 'a' <= 'b'
+print 'b' >= 'a'
+print 'a' < 98
+print 98 > 'a'
+print 1.5 < 'a'
+print 'a' == 'b'
+print 'a' != 'b'
+print 'b' == 98
+// ganze Zahlen ueber 2^53 bleiben exakt
+print 9007199254740993 == 9007199254740992
+print 9007199254740993 > 9007199254740992

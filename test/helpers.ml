@@ -60,15 +60,16 @@ let g_test =
 let op_str = function
   | Store -> "_store" | Delete -> "_del" | Add -> "_add"
   | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor"
+  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
+  | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
-  | Unitmark -> "_unit" | Mkslot -> "_bind*"
+  | Unitmark -> "_unit" | Lead -> "_lead" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 
 let rec node_str = function
@@ -119,7 +120,8 @@ let val_str = function
   | Key k -> "key:" ^ k
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
-  | RuleV r -> Printf.sprintf "rule@v%d" r.rv
+  | RuleV (Syntax r) -> Printf.sprintf "rule@v%d" r.rv
+  | RuleV (Group t) -> Printf.sprintf "group@v%d" t.gv
   | Macro m -> Printf.sprintf "macro#%d" m.id
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 

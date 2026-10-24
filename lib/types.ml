@@ -18,6 +18,10 @@ type num = Int of int | Flt of float | Chr of int
    arithmetic has none. [ToInt] truncates toward zero. *)
 type numcast = ToFloat | ToInt | ToChar
 type gv = int                          (* grammar version number *)
+
+(* Class of a character for the tokenizer (T-056): [CWord] never declared, [CJoin] a run-joining
+   `_tokengroup` (named by its [gv]), [CSingle] a `_tokensingle`. *)
+type cclass = CWord | CJoin of gv | CSingle
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
 
 (* Lexer token kind (§3). Lives here because [macro] holds a raw [tok list]. [TNL] is the newline:
@@ -65,7 +69,7 @@ type ttag =
 type opcode =
   | Store | Delete
   | Add | Sub | Mul | Div | Mod
-  | And | Or | Xor
+  | And | Or | Xor | Shl | Shr     (* `_lshift`/`_rshift`: shift right is arithmetic *)
   | Whilenz | Whilelz             (* `_whilenot0`/`_whileneg <key> <macro>` (ADR 0024–0027) *)
   | Exec
   | Print | Input                 (* stdout / one line of stdin *)
@@ -81,9 +85,13 @@ type opcode =
   | Rule | Ruleright
   (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
   | Unrule
+  (* Declare a token group (`_tokengroup`/`_tokensingle <string>`, T-056). *)
+  | Tokengroup | Tokensingle
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
      a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
   | Unitmark
+  (* `_lead <string> <slot>`: a literal-rule pattern element (ADR 0124) *)
+  | Lead
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pelem] and runs the shape checks. *)
   | Pattern | Opt | Rep | Quote
@@ -105,7 +113,7 @@ type value =
   | NT of slot
   | Pat of pattern
   | Macro of macro
-  | RuleV of rule                    (* an installed rule, named by its [rv] *)
+  | RuleV of rulev                   (* an installed rule or token group, named by its [rv]/[gv] *)
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
                                         the _store would survive neither the result register nor
@@ -156,6 +164,9 @@ and pelem =
       (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
          rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
          terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
+  | PLead of int list * slot
+      (* literal-rule element (`_lead`, ADR 0124): one word whose first scalar is in the list,
+         bound as its text. Only ever a pattern's sole element. *)
 
 (* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the
    active group of each head (Grammar.active), recomputed whenever the grammar changes. *)
@@ -165,7 +176,16 @@ and grammar = {
   led : rule list StrMap.t;
   nud_act : rule list StrMap.t;
   led_act : rule list StrMap.t;
+  groups : tokgroup list;            (* declared token groups, youngest first *)
+  literal : rule list;               (* literal rules (`_lead`), every one installed, youngest first *)
 }
+
+(* What `_rule`/`_tokengroup` yield and `_unrule` withdraws. *)
+and rulev = Syntax of rule | Group of tokgroup
+
+(* A token group (T-056): [chars] are Unicode scalar values, [single] makes each its own token,
+   [gv] is its identity (the grammar version its declaration created). *)
+and tokgroup = { chars : int list; single : bool; gv : gv }
 
 and rule = {
   prec : int;
@@ -210,7 +230,7 @@ and gsrc =
 
 (* The unit cursor over a frame's tokens, top level and macro body alike. [owner] is the macro
    whose cache serves it; [None] at frame 0. *)
-and body = { btoks : tok array; mutable pos : int; gram : gsrc; owner : macro option }
+and body = { mutable btoks : tok array; mutable pos : int; gram : gsrc; owner : macro option }
 
 (* A grammar change as [Frame.propagate] applies it to the frames' grammars. *)
 and gchange = GAdd of rule | GRemove of rule

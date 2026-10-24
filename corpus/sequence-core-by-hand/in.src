@@ -3,7 +3,7 @@ _store C _char 72
 _store S _append S C
 _store C _char 105
 _store S _append S C
-_store C _char 33.9
+_store C _char _float 339 _sub 0 1
 _store S _append S C
 _print S
 

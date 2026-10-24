@@ -2,4 +2,4 @@ _read PRS _word ../../examples/proscript.prs
 _exec PRS
 _del PRS
 // eine importierte Datei importiert ihren Nachbarn: der Pfad loest gegen ihre eigene Datei auf
-import " sub/lib.prs "
+import "sub/lib.prs"

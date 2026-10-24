@@ -5,17 +5,17 @@ _exec PRS
 define bubblesort A = {
     local temp
     for i in 0 until lengthof A do {
-        for j in 0 until ( lengthof A - i - 1 ) do {
-            if A [ j ] > A [ j + 1 ] then {
-                temp = A [ j ]
-                A [ j ] = A [ j + 1 ]
-                A [ j + 1 ] = temp
+        for j in 0 until (lengthof A - i - 1) do {
+            if A[j] > A[j + 1] then {
+                temp = A[j]
+                A[j] = A[j + 1]
+                A[j + 1] = temp
             }
         }
     }
     A
 }
 
-array = [ 7 , 3 , 9 , 5 , 6 , 1 , 8 , 2 , 4 ]
+array = [7, 3, 9, 5, 6, 1, 8, 2, 4]
 array = run bubblesort array
 print array

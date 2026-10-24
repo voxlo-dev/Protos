@@ -1,0 +1,13 @@
+A : string = x
+B : string = x
+C : string = x
+D : string = x++y
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+J : group@v3 join "+"
+K : group@v4 single "+"
+LOG : seq(nil) = [ 2 1 2 ]
+NIL : nil
+NIL_KEY : key = NIL

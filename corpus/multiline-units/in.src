@@ -40,8 +40,8 @@ L = [ 1 ,
 print L
 
 // 6. Ein Quote ueber mehrere Zeilen; der Umbruch steht verbatim drin
-S = " zwei
-zeilen "
+S = "zwei
+zeilen"
 print S
 print lengthof S
 

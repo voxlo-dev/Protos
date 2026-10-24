@@ -31,6 +31,12 @@ Open: how a program gets hold of a grammar value (snapshot the current one, buil
 values), whether the inner grammar may extend the host's or replaces it, and how this relates to
 `T-004` (live macro bodies) and `T-006` (`_unpack`).
 
+A runtime sibling of the same idea: `_parse <grammar> <string>` parses a text explicitly under a
+named ruleset. It would replace `ebnf.prs`'s `_quote` + `_exec` + `_unrule` drive, and inside a
+literal rule a parse error could simply decline. Needs the same grammar values, plus token groups
+that belong to the ruleset rather than being global.
+
 ## Links
 
-`examples/ebnf.prs`, konzept §3.1, §5.1, §6.5. Related: `T-004`, `T-006`, `T-044`.
+`examples/ebnf.prs`, konzept §3.1, §5.1, §6.5. Related: `T-004`, `T-006`, `T-044`, `T-058`
+(why `_parse` is not the tool for number literals).

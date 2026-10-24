@@ -6,7 +6,8 @@
 open Types
 
 let empty : grammar =
-  { v = 0; nud = StrMap.empty; led = StrMap.empty; nud_act = StrMap.empty; led_act = StrMap.empty }
+  { v = 0; nud = StrMap.empty; led = StrMap.empty; nud_act = StrMap.empty; led_act = StrMap.empty;
+    groups = []; literal = [] }
 
 (* The interpreter's current grammar (§2). `_rule`/`_ruleright` bump it via [install]; macro
    values capture a snapshot of it at definition time; top-level units parse against it live. *)
@@ -25,7 +26,8 @@ let rec same_pelem a b =
   | POpt x, POpt y | PRep x, PRep y -> same_pels x y
   | PQuote (o1, s1, c1), PQuote (o2, s2, c2) ->
       String.equal o1 o2 && String.equal c1 c2 && same_slot s1 s2
-  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PQuote _), _ -> false
+  | PLead (c1, s1), PLead (c2, s2) -> c1 = c2 && same_slot s1 s2
+  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PQuote _ | PLead _), _ -> false
 
 and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x y
 
@@ -49,7 +51,7 @@ let branch_of : pelem list -> branch = function
   | [] -> Ends
   | PTerm t :: _ -> Starts t
   | PQuote (opening, _, _) :: _ -> Starts opening
-  | PSlot _ :: _ -> SlotLed
+  | (PSlot _ | PLead _) :: _ -> SlotLed
   | (POpt _ | PRep _) :: _ -> Gated
 
 (* Split candidates by whether their next element is the same for the parser (all-ended counts as
@@ -103,6 +105,7 @@ let rec follow_of ~(outer : string option) (pels : pelem list) : string option =
   | [] -> outer
   | PSlot _ :: _ -> raise (BuildError "a slot cannot be a FOLLOW (undecidable: FIRST is every token)")
   | POpt _ :: _ -> raise (BuildError "an _opt cannot be a FOLLOW (needs its own FIRST and FOLLOW)")
+  | PLead _ :: _ -> raise (BuildError "a _lead cannot be a FOLLOW (it is a literal rule's only element)")
 
 (* Whether a terminal anchors the end of a slot that is followed by [rest] — the input to
    [slot_prec]'s [~next_is_term]. [~end_is_term] answers for the end of the pattern list. A
@@ -110,17 +113,17 @@ let rec follow_of ~(outer : string option) (pels : pelem list) : string option =
 let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
   | [] -> end_is_term
   | PTerm _ :: _ | PQuote _ :: _ -> true
-  | PSlot _ :: _ | PRep _ :: _ -> false
+  | PSlot _ :: _ | PRep _ :: _ | PLead _ :: _ -> false
   | POpt sub :: _ -> (
       match sub with
       | PTerm _ :: _ -> true
-      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | [] -> false)
+      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PLead _ :: _ | [] -> false)
 
 (* A slot's own FOLLOW, handed down to whatever rule parses it: undecidable shapes (another slot
    or `_opt` right after) have none. *)
 let slot_follow ~(outer : string option) (rest : pelem list) : string option =
   match rest with
-  | PSlot _ :: _ | POpt _ :: _ -> None
+  | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> None
   | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> follow_of ~outer rest
 
 (* How a slot shared by a group is anchored — its [next_is_term] and FOLLOW — given each
@@ -168,7 +171,7 @@ let conflicts (a : rule) (b : rule) : bool =
     match rest with
     | POpt (PTerm _ :: _) :: _ | POpt (PQuote _ :: _) :: _ -> None
     | (POpt _ | PRep _) :: tail -> (try Some (follow_of ~outer:None tail) with BuildError _ -> None)
-    | [] | (PTerm _ | PSlot _ | PQuote _) :: _ -> None
+    | [] | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: _ -> None
   in
   let rec walk (cands : cand list) =
     match partition cands with
@@ -177,7 +180,7 @@ let conflicts (a : rule) (b : rule) : bool =
         (match el with
          | PSlot s -> check_slot s group
          | POpt _ | PRep _ -> all_equal gate_follow group
-         | PTerm _ | PQuote _ -> ());
+         | PTerm _ | PQuote _ | PLead _ -> ());
         walk (tails group)
     | parts ->
         let branches =
@@ -213,6 +216,10 @@ let active (rules : rule list) : rule list =
          if List.exists (fun k -> same_shape k r || conflicts k r) kept then kept else r :: kept)
        [] rules)
 
+(* A literal rule (ADR 0124) is the one whose pattern is a lone `_lead`; it lives in [literal], not
+   under a head. *)
+let is_literal (r : rule) = match r.pattern with [ PLead _ ] -> true | _ -> false
+
 (* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
 let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
 
@@ -225,9 +232,11 @@ let add_at (g : grammar) (r : rule) ~(v : gv) : grammar =
     let full = r :: existing in
     (StrMap.add r.head full all, StrMap.add r.head (active full) act)
   in
-  match r.role with
-  | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
-  | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
+  if is_literal r then { g with v; literal = r :: g.literal }
+  else
+    match r.role with
+    | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
+    | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
 
 (* Remove the rule stamped [r.rv] from the history of its head and role, setting the version to
    [v], and recompute that head's active group; [None] when no such rule is held. *)
@@ -239,9 +248,14 @@ let remove_at (g : grammar) (r : rule) ~(v : gv) : grammar option =
         Some (StrMap.add r.head rest all, StrMap.add r.head (active rest) act)
     | Some _ | None -> None
   in
-  match r.role with
-  | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
-  | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
+  if is_literal r then
+    if List.exists (fun x -> x.rv = r.rv) g.literal then
+      Some { g with v; literal = List.filter (fun x -> x.rv <> r.rv) g.literal }
+    else None
+  else
+    match r.role with
+    | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
+    | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
 
 (* Install a rule, yielding version v+1. *)
 let install (g : grammar) (r : rule) : grammar = add_at g (stamp g r) ~v:(g.v + 1)
@@ -254,3 +268,43 @@ let find_nud (g : grammar) (head : string) : rule list =
 
 let find_led (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.led_act with Some l -> l | None -> []
+
+(* The literal rule for a word starting with scalar [c]: the youngest whose `_lead` holds it. *)
+let find_literal (g : grammar) (c : int) : rule option =
+  List.find_opt (fun r -> match r.pattern with [ PLead (chars, _) ] -> List.mem c chars | _ -> false) g.literal
+
+(* --- token groups (T-056) ---------------------------------------------------- *)
+
+(* Declare a group, stamping its [gv] with the version it creates, like [install]. *)
+let add_group (g : grammar) (t : tokgroup) : grammar =
+  let v = g.v + 1 in
+  { g with v; groups = { t with gv = v } :: g.groups }
+
+(* Withdraw the group stamped [t.gv], yielding version v+1; [None] when it is not installed. *)
+let remove_group (g : grammar) (t : tokgroup) : grammar option =
+  if List.exists (fun x -> x.gv = t.gv) g.groups then
+    Some { g with v = g.v + 1; groups = List.filter (fun x -> x.gv <> t.gv) g.groups }
+  else None
+
+(* char -> class table, built once per [groups] list (youngest wins) and cached on that list *)
+let class_cache : (tokgroup list * (int, cclass) Hashtbl.t) option ref = ref None
+
+let class_table (groups : tokgroup list) : (int, cclass) Hashtbl.t =
+  match !class_cache with
+  | Some (l, tbl) when l == groups -> tbl
+  | Some _ | None ->
+    let tbl = Hashtbl.create 64 in
+    List.iter
+      (fun t ->
+         let cl = if t.single then CSingle else CJoin t.gv in
+         List.iter (fun c -> Hashtbl.replace tbl c cl) t.chars)
+      (List.rev groups);
+    class_cache := Some (groups, tbl);
+    tbl
+
+(* A character's class: the youngest group holding it, [CWord] when none does. *)
+let char_class (g : grammar) (c : int) : cclass =
+  match g.groups with
+  | [] -> CWord
+  | groups ->
+    (match Hashtbl.find_opt (class_table groups) c with Some cl -> cl | None -> CWord)

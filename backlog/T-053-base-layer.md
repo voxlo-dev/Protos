@@ -31,6 +31,11 @@ A base program (before ProScript, surviving any language's unload) offering, as 
   ruleset named after it, so unloading the module drops its grammar.
 - **Comment helper** — `set_comment OPEN CLOSE` installs a comment form from two delimiters (in
   its own `Comment` ruleset), so any language gets comments with one line.
+- **Number literals** — the literal rule and text → number of `examples/numbers.prs`, rewritten
+  in core instructions: number syntax is shared by most languages, not ProScript's own. A DSL
+  then gets `3.14` and `0xFF` for free, which deliberately reverses `T-039`'s "without
+  `numbers.prs`, `3.14` is a word". `toint` / `tofloat` stay ProScript surface over it. Best done
+  after `T-058`, whose declarative form is far shorter in raw core ops than today's scanner.
 
 Open: which of these are base code and which are kernel primitives — that is `T-036`'s layer
 split.
@@ -39,3 +44,4 @@ split.
 
 - `T-036` (layer question, incl. "where comments live"), `T-037` / `T-038`
 - `T-056` — token groups are rule values, so they fall under the ruleset manager too
+- `T-039`, `T-058` — number literals as grammar, and their declarative form

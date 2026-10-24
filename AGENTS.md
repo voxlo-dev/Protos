@@ -15,11 +15,12 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 
 - Language design & rationale: `docs/konzept.md` (v3 concept paper)
 - Interpreter structure & module contract: `docs/architecture.md`
-- Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), explained
+- Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), which
+  imports `examples/numbers.prs` for every number literal beyond `digit+` (ADR 0123), explained
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 280 unit tests (one module per suite in `test/`) + a 114-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 308 unit tests (one module per suite in `test/`) + a 121-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -75,4 +76,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`live-bodies` — `artefacts/live-bodies/sprint.md`.
+`token-groups` — `artefacts/token-groups/sprint.md`.

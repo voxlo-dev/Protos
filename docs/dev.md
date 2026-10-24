@@ -66,7 +66,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (234 cases) and the corpus gate (78 cases). The unit
+- Test: `dune test` — runs both the Alcotest unit suite (308 cases) and the corpus gate (121 cases). The unit
   suite is one executable: `test/test_protos.ml` only calls `Alcotest.run`; each suite lives in
   `test/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`, `quote`,
   `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/helpers.ml`.
@@ -145,6 +145,9 @@ Exit with Ctrl-D/Ctrl-Z.
   against the case (ADR 0099), the `_del` keeps the source out of `out.dict`. Comparison is CRLF-agnostic (Windows
   checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-
   test surface only, not part of the corpus gate.
+- `dune test` runs the corpus in the build sandbox, which holds only the files the root `dune`
+  rule lists as `deps`. A new `examples/*.prs` that ProScript loads (like `numbers.prs`) goes into
+  that list, or every ProScript case fails there while `dune exec … --corpus corpus` passes.
 - `corpus/word-selfload/out.dict` embeds `examples/proscript.prs` **verbatim** (the case `_read`s
   it and dumps the string). Any prelude edit reflects straight into this expected file — bless it
   alongside, don't hand-patch it.

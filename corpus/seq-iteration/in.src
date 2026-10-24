@@ -17,8 +17,8 @@ for x in L do _macro
 _end
 print sum
 
-// die Schleifenvariable ist ein gewoehnlicher Key und haelt nach der Schleife
-// das letzte Element (_NAME ist key-typisiert, schreibt also in `x` selbst)
+// auf Top-Level gibt es keinen Scope: die Laufvariable landet im Dict und haelt
+// nach der Schleife das letzte Element (lokal in einem Block: corpus/for-loop-variable-local)
 print x
 
 // --- die Sequenz bleibt unangetastet (Wertsemantik, ADR 0037)

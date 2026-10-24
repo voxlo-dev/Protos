@@ -1,4 +1,4 @@
 _read PRS _word ../../examples/proscript.prs
 _exec PRS
 _del PRS
-print 1 + " a "
+print 1 + "a"

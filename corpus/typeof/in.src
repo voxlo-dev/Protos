@@ -22,7 +22,7 @@ B = { ACC }
 TB = _typeof B
 print TB
 
-SV = " Hallo "
+SV = "Hallo"
 TS = _typeof SV
 print TS
 print SV

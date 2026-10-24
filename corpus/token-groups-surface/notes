@@ -1,0 +1,4 @@
+T-056 (ADR 0116/0117/0119): ProScript code without spaces at group boundaries. `//x` is a
+comment, `(`/`[`/`"` split, `<=` joins, `"Hallo Welt"` is verbatim (length 10). Numbers are
+munched before groups: `3.14` and `1e-5` stay numbers, `3-1` splits into a subtraction, and
+`1..4` reaches the `A . . B` rule as `1` `.` `.` `4`.
