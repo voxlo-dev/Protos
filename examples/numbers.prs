@@ -7,17 +7,17 @@
 
 NUM_MAX = ~(1 << 62)
 
-//Zeichen C sind hier Ints: ein Vergleich rechnet A - B, und char - char < 0 ist ein RunError
-
 //Ziffernwert von C zur Basis BASE, -1 wenn keine Ziffer
 NUM_DIGIT_M = {
-    local D = C - '0'
-    if D < 0 or D >= 10 then {
-        D = C - 'a' + 10
-        if D < 10 or D >= 16 then {
-            D = C - 'A' + 10
-            if D < 10 or D >= 16 then {
-                D = - 1
+    local D = - 1
+    if C >= '0' and C <= '9' then {
+        D = _int (C - '0')
+    } else {
+        if C >= 'a' and C <= 'f' then {
+            D = _int (C - 'a') + 10
+        } else {
+            if C >= 'A' and C <= 'F' then {
+                D = _int (C - 'A') + 10
             }
         }
     }
@@ -35,7 +35,7 @@ NUM_RADIX_M = {
     local SEP = false
     local OK = true
     while OK and I < N do {
-        local C = _int (TEXT[I])
+        local C = TEXT[I]
         if C == '_' then {
             OK = not SEP
             SEP = true
@@ -71,9 +71,9 @@ NUM_DECIMAL_M = {
     local ENEG = false
     local OK = true
     while OK and I < N do {
-        local C = _int (TEXT[I])
-        local D = C - '0'
-        if D >= 0 and D < 10 then {
+        local C = TEXT[I]
+        if C >= '0' and C <= '9' then {
+            local D = _int (C - '0')
             if PART == 2 then {
                 if E < 100000 then {
                     E = E * 10 + D
@@ -107,9 +107,9 @@ NUM_DECIMAL_M = {
                         PART = 2
                         FLOAT = true
                         DIGITS = 0
-                        if I + 1 < N and (_int (TEXT[I + 1]) == '-' or _int (TEXT[I + 1]) == '+') then {
+                        if I + 1 < N and (TEXT[I + 1] == '-' or TEXT[I + 1] == '+') then {
                             ++I
-                            ENEG = _int (TEXT[I]) == '-'
+                            ENEG = TEXT[I] == '-'
                         }
                     } else {
                         OK = false
@@ -139,24 +139,24 @@ NUM_DECIMAL_M = {
 NUMBER_PARSE_M = {
     local N = lengthof TEXT
     local I = 0
-    while I < N and _int (TEXT[I]) - ' ' <= 0 do {
+    while I < N and TEXT[I] <= ' ' do {
         ++I
     }
-    while N > I and _int (TEXT[N - 1]) - ' ' <= 0 do {
+    while N > I and TEXT[N - 1] <= ' ' do {
         N = N - 1
     }
     local NEG = false
-    if I < N and (_int (TEXT[I]) == '-' or _int (TEXT[I]) == '+') then {
-        NEG = _int (TEXT[I]) == '-'
+    if I < N and (TEXT[I] == '-' or TEXT[I] == '+') then {
+        NEG = TEXT[I] == '-'
         ++I
     }
     local RES = TEXT
     if I < N then {
-        local C = _int (TEXT[I])
-        if C - '0' >= 0 and C - '0' < 10 then {
-            local P = 0
+        local C = TEXT[I]
+        if C >= '0' and C <= '9' then {
+            local P = ' '
             if I + 2 < N then {
-                P = _int (TEXT[I + 1])
+                P = TEXT[I + 1]
             }
             if C == '0' and (P == 'x' or P == 'X' or P == 'b' or P == 'B') then {
                 local SHIFT = 1

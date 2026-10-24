@@ -165,7 +165,7 @@ IF_ELSE_M : macro#58 cap=v1081
 IF_M : macro#57 cap=v1052
 ISNEG_M : macro#59 cap=v1110
 ISNEG_RULE : rule@v1139 nud "_isneg"
-M : macro#147 cap=v2015
+M : macro#146 cap=v2015
 MINUS_ONE : value = -1
 NIL : nil
 NIL_KEY : key = NIL

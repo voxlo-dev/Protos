@@ -230,23 +230,24 @@ rule ebnf "not" VALUE end
 prec 32 run { if VALUE then { false } else { true } }
 
 /* --- Vergleichs-Regeln --- */
+//`0 +` macht einen Char links zum Int: char - char < 0 waere ein RunError (ADR 0091)
 rule ebnf A "==" B end
-prec 50 run { not (A - B) }
+prec 50 run { not (0 + A - B) }
 
 rule ebnf A "!=" B end
-prec 50 run { not not (A - B) } //kanonisieren
+prec 50 run { not not (0 + A - B) } //kanonisieren
 
 rule ebnf A "<" B end
-prec 50 run { _isneg (A - B) }
+prec 50 run { _isneg (0 + A - B) }
 
 rule ebnf A ">=" B end
-prec 50 run { not _isneg (A - B) }
+prec 50 run { not _isneg (0 + A - B) }
 
 rule ebnf A "<=" B end
-prec 50 run { not _isneg (B - A) }
+prec 50 run { not _isneg (0 + B - A) }
 
 rule ebnf A ">" B end
-prec 50 run { _isneg (B - A) }
+prec 50 run { _isneg (0 + B - A) }
 
 _unrule ISNEG_RULE
 
@@ -357,7 +358,7 @@ EQUAL_M = {
         }
     } else {
         if not (A_IS_SEQ or B_IS_SEQ) then {   //Skalar gegen Skalar: numerisch wie bisher
-            RES = not (tofloat A - B)       //float: char - char liefe sonst unter 0
+            RES = not _sub (_add 0 A) B     //`0 +` wie bei den Vergleichen; PLUS_M ist hier schon `+`
         }
     }
     RES
