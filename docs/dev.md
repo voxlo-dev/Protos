@@ -66,7 +66,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (234 cases) and the corpus gate (78 cases). The unit
+- Test: `dune test` — runs both the Alcotest unit suite (308 cases) and the corpus gate (121 cases). The unit
   suite is one executable: `test/test_protos.ml` only calls `Alcotest.run`; each suite lives in
   `test/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`, `quote`,
   `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/helpers.ml`.

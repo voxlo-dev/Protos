@@ -11,6 +11,7 @@ elsewhere" section.
 
 ## Draft
 
+- [`T-055`](T-055-until-as-function.md) `until` as a function — `a until b` (and `… step s`) is a hand-written ProScript rule (`UNTIL_M`, `UNTIL_STEP_M`); now that `define` builds functions on blocks, it could become an ordinary function · feature · low · S
 - [`T-058`](T-058-lexical-rules.md) Lexical rules: a regular grammar level below the token — Sequences, options and runs over character classes, longest match, defining a token's extent and structure as grammar; unifies token groups, the literal extent and `_lead`, and replaces `numbers.prs`'s hand-written scanner · decision · medium · L
 - [`T-059`](T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — A core-only library giving lexical rules regex notation, as `ebnf.prs` does for patterns; `numbers.prs` rewritten on it · feature · low · M · depends on `T-058`
 - [`T-053`](T-053-base-layer.md) A base layer below ProScript — Control helpers, Set/Map, named rulesets, modules and a comment builder, loaded before any language and surviving its unload · feature · low · L · depends on `T-036`

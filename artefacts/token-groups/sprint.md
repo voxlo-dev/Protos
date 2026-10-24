@@ -72,6 +72,8 @@ What shall change:
 - [0118](sprint-decisions.md) Only unread text re-chunks; tokens already read, captured bodies included, keep their chunking
 - [0119](sprint-decisions.md) `_quote` trims a whitespace character only where chunking needed it as a separator (revises the §3.4a content rule)
 - [0120](sprint-decisions.md) `for` declares its loop variable in the caller's innermost scope; a true loop scope would need a kernel extension (`T-054`)
+- [0121](sprint-decisions.md) ProScript declares its token groups after loading `ebnf.prs`; brainfck shadows them with a younger single group instead of unloading (`T-056`)
+- [0122](sprint-decisions.md) Token-group changes reach only the live grammar, never body grammars (`T-056`)
 - [0123](sprint-decisions.md) Numbers split: the kernel lexes only `digit+`, a digit-led chunk keeps its literal extent (`T-039`)
 - [0124](sprint-decisions.md) Literal rules: `_lead` matches a word by its first character, folded at parse time and memoised, handing the text back declines (`T-039`)
 - [0125](sprint-decisions.md) `_int`/`_float`/`_char` are type builders without text; `_float M E` builds M·10^E; text → number is `numbers.prs` (`T-039`)
@@ -82,7 +84,6 @@ What shall change:
 
 ### Tickets
 
-- [`T-054`](../../backlog/T-054-for-leaks-loop-variable.md) `for` leaks its loop variable — `for X in … do` writes `X` into whatever frame holds it, the global dict when nothing declared it, so the loop variable outlives the loop unless the caller declares it `local` first · to test
-- [`T-039`](../../backlog/T-039-numbers-as-grammar.md) Numbers as grammar — The tokenizer still decides what a number is; it could emit only words, with a nud rule in `core.prs` recognising numbers — then even the number grammar is written in Protos · to test · [spec](spec_numbers.md)
-- [`T-056`](../../backlog/T-056-token-groups.md) Token groups: chunking becomes grammar — `_tokengroup`/`_tokensingle` declare character groups whose boundaries split tokens, as rule values withdrawn by `_unrule` · to test · [spec](spec_token-groups.md)
-- [`T-055`](../../backlog/T-055-until-as-function.md) `until` as a function — `a until b` (and `… step s`) is a hand-written ProScript rule (`UNTIL_M`, `UNTIL_STEP_M`); now that `define` builds functions on blocks, it could become an ordinary function · open
+- [`T-054`](../../backlog/T-054-for-leaks-loop-variable.md) `for` leaks its loop variable — `for X in … do` writes `X` into whatever frame holds it, the global dict when nothing declared it, so the loop variable outlives the loop unless the caller declares it `local` first · done
+- [`T-039`](../../backlog/T-039-numbers-as-grammar.md) Numbers as grammar — The tokenizer still decides what a number is; it could emit only words, with a nud rule in `core.prs` recognising numbers — then even the number grammar is written in Protos · done · [spec](spec_numbers.md)
+- [`T-056`](../../backlog/T-056-token-groups.md) Token groups: chunking becomes grammar — `_tokengroup`/`_tokensingle` declare character groups whose boundaries split tokens, as rule values withdrawn by `_unrule` · done · [spec](spec_token-groups.md)
