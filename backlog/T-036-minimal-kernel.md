@@ -78,6 +78,8 @@ Common to both, and part of this decision:
 - **Where comments live:** today `//` and `/* */` are ProScript rules, so `UNLOAD_PROSCRIPT`
   (ADR 0093) takes them with it and a DSL loaded after the unload has none. Whether comments are
   layer-1/2 (survive any unload) or language grammar is this ticket's layer question.
+- **Number grammar left in the lexer:** `Lex.literal_end` still knows that `.digit` and `e±digit`
+  continue a digit-led chunk — the last number knowledge in the kernel; `T-058` would move it up.
 
 Natural first cut, either model: the pure calculator ops (arithmetic, `_len`/`_nth`, `_typeof`,
 casts) as dict primitives.
@@ -86,4 +88,4 @@ casts) as dict primitives.
 
 ADR 0031, ADR 0032, ADR 0053, ADR 0071, ADR 0074, ADR 0077, ADR 0081. Variants: `T-037`,
 `T-038`. Related: `T-006`, `T-015`, `T-023`, `T-030`, `T-033` (a text-only `_print` streams by
-construction), `T-034`, `T-039`.
+construction), `T-034`, `T-039`, `T-058`.

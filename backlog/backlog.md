@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-058`**
+**Next ticket: `T-060`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -11,6 +11,8 @@ elsewhere" section.
 
 ## Draft
 
+- [`T-058`](T-058-lexical-rules.md) Lexical rules: a regular grammar level below the token — Sequences, options and runs over character classes, longest match, defining a token's extent and structure as grammar; unifies token groups, the literal extent and `_lead`, and replaces `numbers.prs`'s hand-written scanner · decision · medium · L
+- [`T-059`](T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — A core-only library giving lexical rules regex notation, as `ebnf.prs` does for patterns; `numbers.prs` rewritten on it · feature · low · M · depends on `T-058`
 - [`T-053`](T-053-base-layer.md) A base layer below ProScript — Control helpers, Set/Map, named rulesets, modules and a comment builder, loaded before any language and surviving its unload · feature · low · L · depends on `T-036`
 - [`T-017`](T-017-non-local-exit.md) Non-local exit has no replacement — `return`/`break` across frame boundaries went away with the labels; the one-shot-loop idiom covers it at the cost of readability · decision · low
 - [`T-036`](T-036-minimal-kernel.md) A minimal kernel: two instructions, a quote, and primitives as dict values — Shrink the interpreter's fixed language to `_store`/`_exec` plus quotation, move every other core op into dict-bound primitives and everything with a policy into Protos code — and decide which layer model carries it: four layers (`T-037`) or three (`T-038`) · decision · low · L · depends on `T-030`, `T-034`
