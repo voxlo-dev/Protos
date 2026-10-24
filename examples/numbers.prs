@@ -7,14 +7,18 @@
 
 NUM_MAX = ~(1 << 62)
 
+//Zeichen C sind hier Ints: ein Vergleich rechnet A - B, und char - char < 0 ist ein RunError
+
 //Ziffernwert von C zur Basis BASE, -1 wenn keine Ziffer
 NUM_DIGIT_M = {
-    local D = - 1
-    if C >= 48 and C <= 57 then {
-        D = C - 48
-    } else {
-        if C | 32 >= 97 and C | 32 <= 102 then {
-            D = (C | 32) - 87
+    local D = C - '0'
+    if D < 0 or D >= 10 then {
+        D = C - 'a' + 10
+        if D < 10 or D >= 16 then {
+            D = C - 'A' + 10
+            if D < 10 or D >= 16 then {
+                D = - 1
+            }
         }
     }
     if D >= BASE then {
@@ -32,7 +36,7 @@ NUM_RADIX_M = {
     local OK = true
     while OK and I < N do {
         local C = _int (TEXT[I])
-        if C == 95 then {
+        if C == '_' then {
             OK = not SEP
             SEP = true
         } else {
@@ -68,8 +72,8 @@ NUM_DECIMAL_M = {
     local OK = true
     while OK and I < N do {
         local C = _int (TEXT[I])
-        if C >= 48 and C <= 57 then {
-            local D = C - 48
+        local D = C - '0'
+        if D >= 0 and D < 10 then {
             if PART == 2 then {
                 if E < 100000 then {
                     E = E * 10 + D
@@ -91,21 +95,21 @@ NUM_DECIMAL_M = {
             SEP = false
         } else {
             OK = DIGITS > 0 and not SEP
-            if C == 95 then {
+            if C == '_' then {
                 SEP = true
             } else {
-                if C == 46 and PART == 0 then {
+                if C == '.' and PART == 0 then {
                     PART = 1
                     FLOAT = true
                     DIGITS = 0
                 } else {
-                    if C | 32 == 101 and PART < 2 then {
+                    if (C == 'e' or C == 'E') and PART < 2 then {
                         PART = 2
                         FLOAT = true
                         DIGITS = 0
-                        if I + 1 < N and (_int (TEXT[I + 1]) == 45 or _int (TEXT[I + 1]) == 43) then {
+                        if I + 1 < N and (_int (TEXT[I + 1]) == '-' or _int (TEXT[I + 1]) == '+') then {
                             ++I
-                            ENEG = _int (TEXT[I]) == 45
+                            ENEG = _int (TEXT[I]) == '-'
                         }
                     } else {
                         OK = false
@@ -135,29 +139,29 @@ NUM_DECIMAL_M = {
 NUMBER_PARSE_M = {
     local N = lengthof TEXT
     local I = 0
-    while I < N and _int (TEXT[I]) <= 32 do {
+    while I < N and _int (TEXT[I]) - ' ' <= 0 do {
         ++I
     }
-    while N > I and _int (TEXT[N - 1]) <= 32 do {
+    while N > I and _int (TEXT[N - 1]) - ' ' <= 0 do {
         N = N - 1
     }
     local NEG = false
-    if I < N and (_int (TEXT[I]) == 45 or _int (TEXT[I]) == 43) then {
-        NEG = _int (TEXT[I]) == 45
+    if I < N and (_int (TEXT[I]) == '-' or _int (TEXT[I]) == '+') then {
+        NEG = _int (TEXT[I]) == '-'
         ++I
     }
     local RES = TEXT
     if I < N then {
         local C = _int (TEXT[I])
-        if C >= 48 and C <= 57 then {
+        if C - '0' >= 0 and C - '0' < 10 then {
             local P = 0
             if I + 2 < N then {
-                P = _int (TEXT[I + 1]) | 32
+                P = _int (TEXT[I + 1])
             }
-            if C == 48 and (P == 120 or P == 98) then {
+            if C == '0' and (P == 'x' or P == 'X' or P == 'b' or P == 'B') then {
                 local SHIFT = 1
                 local BASE = 2
-                if P == 120 then {
+                if P == 'x' or P == 'X' then {
                     SHIFT = 4
                     BASE = 16
                 }
