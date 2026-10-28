@@ -36,11 +36,20 @@ let t_print_streams_before_error () =
 let t_dict_sorted_typed () =
   Eval.reset ();
   Eval.store "ACC" (Val (Int 4));
-  Eval.store "K" (Key "ACC");
+  Eval.store "K" (pk "ACC");
   Eval.store "NIL" Nil;
-  Alcotest.(check string) "keys sorted, value/key/nil typed"
-    "ACC : value = 4\nK : key = ACC\nNIL : nil"
+  Alcotest.(check string) "keys sorted, value/place/nil typed"
+    "ACC : value = 4\nK : place = ACC\nNIL : nil"
     (Oracle.dump_dict ())
+
+let t_place_formatting () =
+  Eval.reset ();
+  Eval.store "K" (pk ~path:[ 1; 2 ] "M");
+  Eval.store "J" (seq_of_list TNil [ pk "a"; pk ~path:[ 0 ] "b" ]);
+  Alcotest.(check string) "a place with a path prints its index steps"
+    "J : seq(nil) = [ a b[0] ]
+K : place = M[1][2]" (Oracle.dump_dict ());
+  Alcotest.(check string) "a printed place is the bare payload" "M[1][2]" (Oracle.trace_line (pk ~path:[ 1; 2 ] "M"))
 
 let t_dict_float () =
   Eval.reset ();
@@ -144,6 +153,7 @@ let t_group_dump () =
 
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
+  ; Alcotest.test_case "place formatting" `Quick t_place_formatting
   ; Alcotest.test_case "float dump is exact" `Quick t_float_dump_is_exact
   ; Alcotest.test_case "pattern dump names slot keywords" `Quick t_pattern_dump_names_slot_keywords
   ; Alcotest.test_case "dict float marker" `Quick t_dict_float

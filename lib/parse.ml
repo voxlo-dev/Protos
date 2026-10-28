@@ -13,7 +13,7 @@ type pstate = {
   toks : tok array;
   mutable pos : int;
   g : grammar;
-  mutable pending : string list;  (* FOLLOW of every slot being parsed, innermost first *)
+  mutable pending : Grammar.anchor list;  (* every slot being parsed, innermost first *)
   mutable body_floor : int;       (* depth of [pending] when the current unit began (ADR 0085) *)
   mutable unit_head : bool;       (* the nud just taken came from a `_unit` rule (ADR 0086) *)
 }
@@ -67,8 +67,20 @@ let nl_head = "\n"
    next terminal, a `_pattern` block's element list. Only [led_loop] treats it as a stop, which
    ends a unit on body level — Python's implicit line joining. *)
 
-(* Is anything open ABOVE the unit being read? See [body_floor]. *)
-let nothing_open st = List.length st.pending <= st.body_floor
+(* The anchors pushed since the current unit began (see [body_floor]), innermost first. *)
+let above_floor st =
+  let rec take n l = match l with a :: rest when n > 0 -> a :: take (n - 1) rest | _ -> [] in
+  take (List.length st.pending - st.body_floor) st.pending
+
+(* Is anything open ABOVE the unit being read? Only a closed anchor holds it open: an optional
+   one leaves the newline a unit boundary. *)
+let nothing_open st = not (List.exists (fun (a : Grammar.anchor) -> a.closed) (above_floor st))
+
+(* The terminals the innermost slot ends at, which a nested slot without its own inherits. *)
+let inherited st = match above_floor st with a :: _ -> a.terms | [] -> []
+
+(* [w] stops the innermost slot's led fold even when it is a led itself (ADR 0126). *)
+let awaited st w = List.mem w (inherited st)
 
 let rec skip_nl st =
   match peek st with Some TNL -> advance st; skip_nl st | Some (TWord _ | TNum _) | None -> ()
@@ -109,7 +121,7 @@ let literal_or_key (g : grammar) (w : string) : node =
       match !literal_hook r w with
       | Nil -> NKey w
       | VSeq (TChar, s) when String.equal (string_of_seq s) w -> NKey w
-      | (Val _ | Key _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
 
 (* The precedence a led group folds by: its highest (an empty group never folds). *)
 let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
@@ -123,12 +135,13 @@ let rec erase_typ = function
   | PLead (cs, s) -> PLead (cs, { s with typ = TNil })
   | POpt sub -> POpt (List.map erase_typ sub)
   | PRep sub -> PRep (List.map erase_typ sub)
+  | PAlt bs -> PAlt (List.map (List.map erase_typ) bs)
 
 (* The terminals a rule is written with, first to last — its name in diagnostics. *)
 let operator_name (r : rule) =
   let terms =
     List.filter_map
-      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ | PLead _ -> None)
+      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ | PAlt _ | PLead _ -> None)
       r.pattern
   in
   match (terms, List.rev terms) with
@@ -151,6 +164,7 @@ let rec parse st min_prec =
 
 and led_loop st min_prec left =
   match peek st with
+  | Some (TWord w) when awaited st w -> left
   | Some (TWord w) -> (
       match Grammar.find_led st.g w with
       | group when group_prec group > min_prec ->
@@ -167,12 +181,11 @@ and led_loop st min_prec left =
       let binds w =
         group_prec (Grammar.find_led st.g w) > min_prec
       in
-      let awaited w = match st.pending with t :: _ -> String.equal w t | [] -> false in
       match peek_nl st with
-      | Some (TWord w) when binds w -> skip_nl st; led_loop st min_prec left
       (* the terminal the innermost enclosing pattern is waiting for stands on the next line:
          the newline is layout between the two, and belongs to neither *)
-      | Some (TWord w) when awaited w -> left
+      | Some (TWord w) when awaited st w -> left
+      | Some (TWord w) when binds w -> skip_nl st; led_loop st min_prec left
       | Some (TWord _ | TNum _) | Some TNL | None -> (
           match Grammar.find_led st.g nl_head with
           | group when group_prec group > min_prec ->
@@ -205,12 +218,12 @@ and nud st =
   | Some (TWord "_end") ->
       raise
         (ParseError
-           (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_quote is open here"
+           (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_alt/_quote is open here"
               (describe_tok st.toks.(st.pos))))
   | Some (TWord "_macro") -> capture_build st
   (* A pattern block reads its elements as nodes right here (ADR 0077), unlike `_macro`'s raw
      captured slice. *)
-  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_quote" as w)) -> parse_pattern_block st w
+  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_alt" | "_quote" as w)) -> parse_pattern_block st w
   (* `_word <token>` is a string literal (ADR 0056), the value a pattern element turns into
      [PTerm]. Built in: it must work before any grammar is loaded. *)
   | Some (TWord "_word") ->
@@ -300,7 +313,7 @@ and slot_literal st ~collect sort kw =
 and parse_pattern_block st w =
   let op =
     match w with
-    | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_quote" -> Quote
+    | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_alt" -> Alt | "_quote" -> Quote
     | w -> raise (ParseError (Printf.sprintf "not a pattern-block opener: %S" w))
   in
   advance st (* past the block's own opener *);
@@ -352,7 +365,7 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
                 (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
        | Some _ | None -> ());
       let shared = reslot r (List.rev prefix) in
-      (r, shared @ walk st r rest ~rep:Outside ~outer:None [])
+      (r, shared @ walk st r rest ~rep:Outside ~outer:[] [])
   | (r0, rest0) :: _ -> (
       match Grammar.partition cands with
       | [ _ ] -> (
@@ -363,12 +376,19 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
               let tails = List.map advance_cand cands in
               let anchor =
                 match el with
-                | PSlot _ -> Some (Grammar.shared_anchor ~end_is_term:false ~outer:None tails)
-                | PTerm _ | PQuote _ | POpt _ | PRep _ | PLead _ -> None
+                | PSlot _ ->
+                    Some (Grammar.shared_anchor ~end_is_term:false ~outer:[] ~enclosing:(inherited st) tails)
+                | PTerm _ | PQuote _ | POpt _ | PRep _ | PAlt _ | PLead _ -> None
               in
-              let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:None in
+              let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:[] in
               lockstep st ~veto tails (List.rev_append bs prefix))
       | parts -> lockstep st ~veto (diverge st parts) prefix)
+
+(* Is terminal [t] next? The newline terminal is the line end itself; any other is seen across a
+   newline, like [walk_opt]'s gate. Shared by [diverge] and [walk_alt]. *)
+and terminal_seen st t =
+  if String.equal t nl_head then (match peek st with Some TNL | None -> true | Some _ -> false)
+  else match peek_nl st with Some (TWord w) -> String.equal w t | Some (TNum _) | Some TNL | None -> false
 
 (* The part of a diverging group that the next token selects: terminals first, then the slot-led
    rest under [walk_opt]'s slot gate, then the pattern end. *)
@@ -378,13 +398,10 @@ and diverge st (parts : Grammar.cand list list) =
       (function [] -> None | (_, rest) :: _ as part -> Some (Grammar.branch_of rest, part))
       parts
   in
-  let terminal_seen t =
-    if String.equal t nl_head then (match peek st with Some TNL | None -> true | Some _ -> false)
-    else match peek_nl st with Some (TWord w) -> String.equal w t | Some (TNum _) | Some TNL | None -> false
-  in
+  let terminal_seen = terminal_seen st in
   let find p = List.find_map (fun (br, part) -> if p br then Some part else None) branches in
   let by_terminal = find (function Grammar.Starts t -> terminal_seen t | Ends | SlotLed | Gated -> false) in
-  let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:None | Ends | Starts _ | Gated -> false) in
+  let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:[] | Ends | Starts _ | Gated -> false) in
   let at_end = find (function Grammar.Ends -> true | Starts _ | SlotLed | Gated -> false) in
   match (by_terminal, by_slot, at_end) with
   | Some part, _, _ | None, Some part, _ | None, None, Some part -> part
@@ -471,7 +488,7 @@ and step ?anchor st r el rest ~rep ~outer =
           match rep with
           | Separated -> true
           | Adjacent -> false
-          | Outside -> (match outer with Some _ -> true | None -> false)
+          | Outside -> outer <> []
         in
         match anchor with
         | Some (next_is_term, _) -> next_is_term
@@ -481,23 +498,26 @@ and step ?anchor st r el rest ~rep ~outer =
          terminal after it, so it must be a single atom (ADR 0069) *)
       let atom = (match rep with Adjacent -> not next_is_term | Separated | Outside -> false) in
       let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term ~atom in
-      (* This slot's own FOLLOW, inherited by whatever rule ends up parsing it (P1b): a nested
-         rule's trailing `_opt`/`_rep` cannot see past its own pattern otherwise. Undecidable
-         shapes (another slot or `_opt` right after) push nothing — [Grammar.follow_of] would
-         raise on them, and there is nothing sound to hand down anyway. *)
-      let slot_follow =
-        match anchor with Some (_, follow) -> follow | None -> Grammar.slot_follow ~outer rest
+      (* This slot's anchoring terminals, inherited by whatever rule ends up parsing it (P1b):
+         they stop its led fold (ADR 0126), and a nested rule's trailing `_opt`/`_rep` cannot see
+         past its own pattern otherwise. A slot with none pushes nothing, so it inherits the
+         enclosing slot's. *)
+      let own =
+        match anchor with
+        | Some (_, own) -> own
+        | None -> Grammar.slot_anchor ~outer ~enclosing:(inherited st) rest
       in
-      (match slot_follow with Some t -> st.pending <- t :: st.pending | None -> ());
+      let pushed = own.terms <> [] in
+      if pushed then st.pending <- own :: st.pending;
       let start = st.pos in
       let node =
         match parse st sp with
         | node -> node
         | exception e ->
-            (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
+            if pushed then st.pending <- List.tl st.pending;
             raise e
       in
-      (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
+      if pushed then st.pending <- List.tl st.pending;
       let node = match slot.mode with
         | Defer -> defer_wrap st start node
         | Plain | Body | Raw -> node
@@ -507,7 +527,9 @@ and step ?anchor st r el rest ~rep ~outer =
          | Outside when slot.collect -> BCollect (slot, [ node ])
          | Outside | Separated | Adjacent -> BVal (slot, node)) ]
   | POpt sub -> walk_opt st r sub ~follow:(Grammar.follow_of ~outer rest)
-  | PRep sub -> walk_rep st r sub ~stop:(Grammar.follow_of ~outer rest)
+  | PRep sub ->
+      walk_rep st r sub ~nested:(rep <> Outside) ~stop:(Grammar.follow_of ~outer rest)
+  | PAlt bs -> walk_alt st r bs ~rep ~follow:(Grammar.follow_of ~outer rest)
   | PQuote (opening, slot, closing) ->
       let node = NLit (quote_literal st ~opening ~closing) in
       (* no [guard]: the produced type is structurally TSeq TChar, forced at [PQuote]'s
@@ -676,9 +698,37 @@ and body_unit st ~stop =
 and defer_wrap st start node =
   match node with
   | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
-  | NCore _ | NLit _ | NKey _ | NRule _ | NBuild _ ->
+  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ | NBuild _ ->
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
       NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
+
+(* An `_alt` (T-044): the branch the next token selects, as in [diverge]; absent branches bind as
+   a skipped `_opt` does. *)
+and walk_alt st r branches ~rep ~(follow : string list) =
+  let lead_of = function PTerm t :: _ | PQuote (t, _, _) :: _ -> Some t | _ -> None in
+  let by_terminal = List.find_opt (fun b -> match lead_of b with Some t -> terminal_seen st t | None -> false) branches in
+  let taken =
+    match by_terminal with
+    | Some _ as b -> b
+    | None -> (
+        let slot_led = List.find_opt (function (PSlot _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ -> true | _ -> false) branches in
+        match slot_led with
+        | Some _ as b when slot_gate st ~follow -> b
+        | Some _ | None -> List.find_opt (fun b -> b = []) branches)
+  in
+  match taken with
+  | None ->
+      let leads, _, _ = Grammar.alt_leads branches in
+      raise (ParseError ("expected " ^ String.concat " or " (List.map (Printf.sprintf "%S") leads)))
+  | Some taken ->
+      List.concat_map
+        (fun b ->
+          if b != taken then absent_bindings b
+          else begin
+            (match b with [] -> () | PTerm t :: _ when String.equal t nl_head -> () | _ -> skip_nl st);
+            walk st r b ~rep ~outer:follow []
+          end)
+        branches
 
 (* An `_opt` sub-pattern, gated LL(1) (ADR 0066/0067): terminal-led (incl. `_quote`) enters iff
    the next token is its lead terminal; slot-led enters iff [slot_gate] says so; an `_opt`/`_rep`-led
@@ -697,6 +747,7 @@ and walk_opt st r sub ~follow =
       | Some (TWord w) when String.equal w opening -> enter_sub ()
       | Some (TWord _ | TNum _) | Some TNL | None -> absent_bindings sub)
   | PSlot _ :: _ -> if slot_gate st ~follow then enter_sub () else absent_bindings sub
+  | PAlt _ :: _ -> raise (ParseError "an _opt sub-pattern led by _alt is out of scope")
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
   | PLead _ :: _ -> raise (ParseError "internal: a _lead element is never walked")
@@ -712,10 +763,10 @@ and slot_gate st ~follow =
   | Some (TNum _) -> true
   | Some (TWord w) -> (
       match follow with
-      | Some t -> not (String.equal w t)
-      (* no FOLLOW of our own: inherit the enclosing slot's terminal from [st.pending]; with
+      | _ :: _ -> not (List.mem w follow)
+      (* no FOLLOW of our own: inherit the enclosing slot's terminals from [st.pending]; with
          nothing pending, any token left enters *)
-      | None -> (match st.pending with t :: _ -> not (String.equal w t) | [] -> true))
+      | [] -> (match st.pending with (a : Grammar.anchor) :: _ -> not (List.mem w a.terms) | [] -> true))
 
 (* All slots reachable inside a sub-pattern, bound absent: Nil for a scalar slot, the empty
    sequence for a collect slot (ADR 0066). *)
@@ -729,45 +780,62 @@ and opt_slots pels =
     (function
       | PSlot s | PQuote (_, s, _) | PLead (_, s) -> [ s ]
       | POpt sub | PRep sub -> opt_slots sub
+      | PAlt bs -> List.concat_map opt_slots bs
       | PTerm _ -> [])
     pels
 
 (* A `_rep … _end` block ([Eval.eval_pattern] guarantees ≥1 collect slot and a flat body). Match
    the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends; each
-   collect slot gathers its per-iteration nodes into one [BCollect]. Zero iterations bind empty
+   dst gathers its per-iteration nodes into one [BCollect], bound by the first slot of that dst, the others bind empty (bindings stay positional). Zero iterations bind empty
    sequences. LL(1), no backtracking. *)
-and walk_rep st r sub ~stop =
-  let body_pos, lead =
+and walk_rep st r sub ~nested ~stop =
+  let body_pos, leads =
     match sub with
-    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, Some t)
-    | (PSlot _ | POpt _ | PRep _ | PLead _) :: _ | [] -> (Adjacent, None)
+    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, [ t ])
+    | PAlt bs :: _ ->
+        let leads, slot_led, _ = Grammar.alt_leads bs in
+        if slot_led then (Adjacent, []) else (Separated, leads)
+    | (PSlot _ | POpt _ | PRep _ | PLead _) :: _ | [] -> (Adjacent, [])
   in
-  let cslots = Array.of_list (opt_slots sub) in
-  let bufs = Array.make (Array.length cslots) [] in
+  let cslots = opt_slots sub in
+  (* one buffer per distinct dst, so slots sharing it keep the iteration order *)
+  let bufs : (string, node list) Hashtbl.t = Hashtbl.create 4 in
+  let push dst ns =
+    Hashtbl.replace bufs dst (List.rev_append ns (Option.value ~default:[] (Hashtbl.find_opt bufs dst)))
+  in
   let go = ref true in
   while !go do
     (* Same split as [walk_opt]'s gate: a [Separated] body's next iteration is announced by a
        terminal, so it may be seen across a newline; an [Adjacent] one is slot-led, so the
        newline stops the repetition instead. *)
     match (match body_pos with Separated -> peek_nl st | Adjacent | Outside -> peek st) with
-    | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) ->
+    | Some (TWord w) when List.mem w stop ->
         go := false
     (* a terminal-led body gates positively, like [walk_opt]: anything but its lead ends the
        repetition, so a `_rep` at the pattern's end does not swallow the next line *)
-    | Some (TWord w) when (match lead with Some t -> not (String.equal w t) | None -> false) ->
-        go := false
-    | Some (TNum _) when lead <> None -> go := false
+    | Some (TWord w) when leads <> [] && not (List.mem w leads) -> go := false
+    | Some (TNum _) when leads <> [] -> go := false
     | None -> go := false
     | Some TNL -> go := false
     | Some (TWord _) | Some (TNum _) ->
-        List.iteri
-          (fun i b ->
-            match b with
-            | BVal (_, n) -> bufs.(i) <- n :: bufs.(i)
-            | BNil _ | BCollect _ -> raise (ParseError "unexpected nested binding inside _rep"))
-          (walk st r sub ~rep:body_pos ~outer:stop [])
+        List.iter
+          (function
+            | BVal (s, n) -> push s.dst [ n ]
+            | BCollect (s, ns) -> push s.dst ns
+            | BNil _ -> ())
+          (walk st r sub ~rep:body_pos ~outer:(List.sort_uniq String.compare (leads @ stop)) [])
   done;
-  Array.to_list (Array.mapi (fun i s -> BCollect (s, List.rev bufs.(i))) cslots)
+  let seen = Hashtbl.create 4 in
+  List.map
+    (fun s ->
+      if Hashtbl.mem seen s.dst then BCollect (s, [])
+      else begin
+        Hashtbl.add seen s.dst ();
+        let ns = List.rev (Option.value ~default:[] (Hashtbl.find_opt bufs s.dst)) in
+        (* inside an outer `_rep` the iteration's matches are one element of its buffer *)
+        if nested then BVal (s, NSeq ns) else BCollect (s, ns)
+      end)
+    cslots
 
 (* Static type guard (§4.2): only what is checkable without eval — a literal's sort and an inline
    macro's. A key, rule or core-op result is a runtime question for [Eval.coerce] (ADR 0064/0070).
@@ -781,18 +849,19 @@ and guard slot node =
   | NLit (VSeq (TChar, _)) -> (
       match slot.typ with
       | TNil | TSeq TChar -> ()
-      | TKey | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
+      | TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
   | NRule _ -> ()
+  | NSeq _ -> ()
   (* `_get X` yields a key, `_nth` whatever the element is *)
   | NCore _ -> ()
   | NLit _ -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
       match slot.typ with
       | TNil | TChar -> ()
-      | TKey | TMacro | TPattern | TNT | TRule | TSeq _ ->
+      | TPlace | TMacro | TPattern | TNT | TRule | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
       (* an [NBuild] is always an inline `_macro … _end` (§7c) *)
@@ -800,7 +869,7 @@ and guard slot node =
       | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
-          | TKey | TPattern | TNT | TRule | TChar | TSeq _ ->
+          | TPlace | TPattern | TNT | TRule | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro"))
 

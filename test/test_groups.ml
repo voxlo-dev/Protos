@@ -14,7 +14,7 @@ let grule ?(prec = 50) ?(role = Nud) head pattern : rule =
 let t_same_shape () =
   let base = grule "f" [ PTerm "f"; gslot "A"; PTerm ")" ] in
   Alcotest.(check bool) "dst and typ are ignored" true
-    (Grammar.same_shape base (grule "f" [ PTerm "f"; gslot ~typ:TKey "Z"; PTerm ")" ]));
+    (Grammar.same_shape base (grule "f" [ PTerm "f"; gslot ~typ:TPlace "Z"; PTerm ")" ]));
   Alcotest.(check bool) "prec is ignored" true (Grammar.same_shape base { base with prec = 7 });
   Alcotest.(check bool) "mode counts" false
     (Grammar.same_shape base (grule "f" [ PTerm "f"; gslot ~mode:Defer "A"; PTerm ")" ]));
@@ -124,7 +124,7 @@ let t_divergence_anchors_shared_slot () =
   rule_src ~prec:100 "_pattern _word if _bind C _word then _bind T _word else _bind F _end";
   let chosen = function
     | NRule (r, _) -> List.length r.pattern
-    | NCore _ | NLit _ | NKey _ | NBuild _ -> 0
+    | NCore _ | NLit _ | NKey _ | NSeq _ | NBuild _ -> 0
   in
   Alcotest.(check (list int)) "if beside if-else, each line picks its own" [ 6; 4; 6 ]
     (List.map chosen (units_with !Grammar.current "if 1 then 2 else 3\nif 1 then 2\nif 0 then 4\nelse 6"))
@@ -222,7 +222,7 @@ let t_lockstep_no_branch () =
 let t_lockstep_shared_slot () =
   groups_fresh ();
   rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
-  rule_src ~prec:45 "_pattern _bindkey V _word [ _bind I _word ] _word = _bind X _end";
+  rule_src ~prec:45 "_pattern _bindplace V _word [ _bind I _word ] _word = _bind X _end";
   rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
   Alcotest.(check (list string)) "the shared index is parsed once, the rest per rule"
     [ "92 ([ a 1)"; "45 ([ a 1 2)"; "45 ([ a (+ 1 2) 3)" ]
@@ -236,17 +236,17 @@ let t_lockstep_shared_slot () =
 let t_lockstep_chosen_types () =
   groups_fresh ();
   rule_src ~prec:1 "_pattern _word h _bind X _word ; _end";
-  rule_src ~prec:2 "_pattern _word h _bindkey X _word ; _word b _end";
+  rule_src ~prec:2 "_pattern _word h _bindplace X _word ; _word b _end";
   Alcotest.(check string) "a value binds the _bind rule" "1 (h 5)" (gp "h 5 ;");
-  Alcotest.(check string) "a key binds the _bindkey rule" "2 (h k)" (gp "h k ; b");
+  Alcotest.(check string) "a key binds the _bindplace rule" "2 (h k)" (gp "h k ; b");
   expect_parse (fun () -> gp "h 5 ; b")
 
 let t_lockstep_precedence_veto () =
   groups_fresh ();
   rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
-  rule_src ~prec:45 "_pattern _bindkey V _word [ _bind I _word ] _word = _bind X _end";
+  rule_src ~prec:45 "_pattern _bindplace V _word [ _bind I _word ] _word = _bind X _end";
   rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
-  ignore (eb "_ruleright 10 _pattern _bindkey VAR _word = _bind VAL _end M");
+  ignore (eb "_ruleright 10 _pattern _bindplace VAR _word = _bind VAL _end M");
   Alcotest.(check string) "the group folds by its maximum: the getter fits under +" "60 (+ x ([ a 1))"
     (gp "x + a [ 1 ]");
   (match gp "x + a [ 1 ] = 2" with

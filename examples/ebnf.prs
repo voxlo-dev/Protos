@@ -4,7 +4,51 @@ _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 ; ebnf <elemente> end liefert ein Pattern; eine Zeile, kein `end` im Inneren
 ; nacktes Wort = _bind-Slot, " x " oder ' x ' = Terminal, eol = Zeilenende
 ; ( ) Gruppe, [ ] Option, { } Wiederholung, quote AUF SLOT ZU = Quote-Slot
-; key/macro/char/defer/body/collect X = Slot dieser Sorte; keine Alternative (T-044)
+; place/raw/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
+
+; Alternativen falten: A allein, sonst _alt ueber A und jede Teilfolge aus B
+; FM=1 (Option): ohne leere Alternative kommt eine dazu, statt _opt vor einem _alt
+_store EB_FOLD_M _macro
+    _store EB_FP _pattern EB_FA _end
+    _store EB_FL _len EB_FB
+    _store EB_FC 0
+    _store EB_FT _len EB_FA
+    _whilenot0 EB_FT _macro
+        _store EB_FT 0
+        _store EB_FC 1
+    _end
+    _store EB_FI 0
+    _store EB_FN EB_FL
+    _whilenot0 EB_FN _macro
+        _store EB_FP _alt EB_FP _pattern _nth EB_FB EB_FI _end _end
+        _store EB_FT _len _nth EB_FB EB_FI
+        _whilenot0 EB_FT _macro
+            _store EB_FT 0
+            _store EB_FC _add EB_FC 1
+        _end
+        _store EB_FI _add EB_FI 1
+        _store EB_FN _sub EB_FN 1
+    _end
+    _whilenot0 EB_FM _macro
+        _store EB_FM 0
+        _store EB_FQ 1
+        _store EB_FJ EB_FL
+        _whilenot0 EB_FJ _macro
+            _store EB_FJ 0
+            _store EB_FQ 0
+            _store EB_FG _sub EB_FC EB_FL
+            _whilenot0 EB_FG _macro
+                _store EB_FG 0
+                _store EB_FP _alt EB_FP _pattern _end _end
+            _end
+        _end
+        _whilenot0 EB_FQ _macro
+            _store EB_FQ 0
+            _store EB_FP _opt EB_FP _end
+        _end
+    _end
+    EB_FP
+_end
 
 ; Terminal
 _store EB_STR_P _quote _word " _bind EB_T _word " _end
@@ -18,24 +62,46 @@ _store EB_QUO_P _pattern _word quote _bindraw EB_QO _bindraw EB_QK _bindraw EB_Q
 _store EB_QUO_M _macro _quote EB_QO _bind _get EB_QK EB_QC _end _end
 
 ; Elementfolge des ganzen Scopes, intern geklammert
-_store EB_SEQ_P _pattern _word ebnf_seq _rep _collect _bindraw EB_SEQ _end _word ebnf_seq_end _end
-_store EB_SEQ_M _macro _pattern EB_SEQ _end _end
+_store EB_SEQ_P _pattern _word ebnf_seq _rep _collect _bindraw EB_SEQ _end _rep _word | _rep _collect _bindraw EB_SEQB _end _end _word ebnf_seq_end _end
+_store EB_SEQ_M _macro
+    _store EB_FA EB_SEQ
+    _store EB_FB EB_SEQB
+    _store EB_FM 0
+    _exec EB_FOLD_M
+_end
 
 ; Gruppierung
-_store EB_GRP_P _pattern _word ( _rep _collect _bindraw EB_GRP _end _word ) _end
-_store EB_GRP_M _macro _pattern EB_GRP _end _end
+_store EB_GRP_P _pattern _word ( _rep _collect _bindraw EB_GRP _end _rep _word | _rep _collect _bindraw EB_GRPB _end _end _word ) _end
+_store EB_GRP_M _macro
+    _store EB_FA EB_GRP
+    _store EB_FB EB_GRPB
+    _store EB_FM 0
+    _exec EB_FOLD_M
+_end
 
 ; Option
-_store EB_OPT_P _pattern _word [ _rep _collect _bindraw EB_OPT _end _word ] _end
-_store EB_OPT_M _macro _opt EB_OPT _end _end
+_store EB_OPT_P _pattern _word [ _rep _collect _bindraw EB_OPT _end _rep _word | _rep _collect _bindraw EB_OPTB _end _end _word ] _end
+_store EB_OPT_M _macro
+    _store EB_FA EB_OPT
+    _store EB_FB EB_OPTB
+    _store EB_FM 1
+    _exec EB_FOLD_M
+_end
 
 ; Optionale Wiederholung
-_store EB_REP_P _pattern _word { _rep _collect _bindraw EB_REP _end _word } _end
-_store EB_REP_M _macro _rep EB_REP _end _end
+_store EB_REP_P _pattern _word { _rep _collect _bindraw EB_REP _end _rep _word | _rep _collect _bindraw EB_REPB _end _end _word } _end
+_store EB_REP_M _macro
+    _store EB_FA EB_REP
+    _store EB_FB EB_REPB
+    _store EB_FM 0
+    _rep _exec EB_FOLD_M _end
+_end
 
 ; Slot-Sorten: das Wort dahinter wird roh gelesen und benennt den Slot
-_store EB_KEY_P _pattern _word key _bindraw EB_K _end
-_store EB_KEY_M _macro _bindkey _get EB_K _end
+_store EB_KEY_P _pattern _word place _bindraw EB_K _end
+_store EB_KEY_M _macro _bindplace _get EB_K _end
+_store EB_RAW_P _pattern _word raw _bindraw EB_K _end
+_store EB_RAW_M _macro _bindraw _get EB_K _end
 _store EB_MAC_P _pattern _word macro _bindraw EB_K _end
 _store EB_MAC_M _macro _bindmacro _get EB_K _end
 _store EB_CHR_P _pattern _word char _bindraw EB_K _end
@@ -75,6 +141,7 @@ _store EBNF_M _macro
     _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
     _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
     _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
+    _store EB_R15 _rule 95 EB_RAW_P EB_RAW_M
     _store EB_A _append _word ebnf_seq _char 32
     _store EB_B EB_SRC
     _exec EB_CAT_M
@@ -96,6 +163,7 @@ _store EBNF_M _macro
     _unrule EB_R12
     _unrule EB_R13
     _unrule EB_R14
+    _unrule EB_R15
     EB_RES
 _end
 _rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M

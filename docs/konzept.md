@@ -191,7 +191,7 @@ Token-Bilanz seines Slots (§3.4c).
 
 ```
 Dict
-_store  <key> <any>                 key = wert
+_store  <place> <any>               place = wert; ein Pfad schreibt durch bis zum Key zurück
 _del    <key>                       löscht key
 
 Namensraum (§5.4)
@@ -203,7 +203,7 @@ _add _sub _mul _div _mod _and _or _xor _lshift _rshift   (_rshift arithmetisch; 
 
 Sequenz (§2, wertliefernd wie Arithmetik)
 _len    <seq>                       Länge; auf einem Skalar 1
-_nth    <seq> <i>                   Element i
+_nth    <seq> <i>                   Element i; auf einem Place: der um i verlängerte Place
 _setnth <seq> <i> <any>             neue Sequenz mit i ersetzt
 _append <seq> <any>                 neue Sequenz, ein Element länger
 
@@ -320,16 +320,19 @@ nichts, worunter dieser Eintrag stehen könnte (ADR 0078).
 
 Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos frei (ADR 0071) — die Grenze,
 die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
-mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss weiterhin ein Key
-sein, kein berechnetes Ergebnis — `_store _add 1 2 v` ist weiterhin ein RunError, weil ein Ergebnis keine
-Zelle benennt.
+mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss ein **Place** sein
+(ein Key plus Index-Pfad, §2), kein berechnetes Ergebnis — `_store _add 1 2 v` ist ein RunError, weil ein
+Ergebnis keine Zelle benennt. Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
+Write-Back von ADR 0078, den Pfad hinab); jede Ebene prüft Bereich und Element-Sort. `_del`, `_local`, ein
+`_bind* _get`-Slotname, der Key einer Schleifenbedingung und `_exec _get` brauchen einen leeren Pfad, sonst
+RunError `expected a bare key`.
 
 **`_get <key>`** — unärer Op, in jeder Operandenposition verwendbar. Er liefert **einen** Deref: den Key
 `mem[X]`; auf einem String liefert er den Key dieses Namens (ADR 0113), so dass sich ein Key ohne
 Quelltext bauen lässt. Der zweite Deref in Wertposition ist keine Eigenschaft von `_get`, sondern die der Bind-Koerzierung
-(§6.2): `nil` derefiert einen Key einmal, `key` nimmt ihn wie er ist. Damit fallen Wert- und Targetposition
-aus derselben Regel, die auch jeden Slot bindet — der Grund, warum es keine zweite Operanden-Auflösung mehr
-gibt (ADR 0071). Realisiert den `key`-Pointer-Typ (§2).
+(§6.2): `nil` liest einen Place einmal durch, `place` nimmt ihn wie er ist. Damit fallen Wert- und
+Targetposition aus derselben Regel, die auch jeden Slot bindet — der Grund, warum es keine zweite
+Operanden-Auflösung gibt (ADR 0071). Realisiert den `place`-Typ (§2).
 
 ### 1.5 Turing-Vollständigkeit
 
@@ -344,7 +347,7 @@ genau das, was die Konstruktion braucht.
 ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key, der es hält) aktivierbar.
 
 **Vorbelegte Schlüssel.** Der Interpreter legt genau fünf an, alle überschreibbar wie jeder andere Wert:
-`NIL` (nil), `NIL_KEY` (der Key `NIL`, macht einen `_bindkey`-Slot key-typisiert), `EOL` — der String
+`NIL` (nil), `NIL_KEY` (der Place `NIL` mit leerem Pfad, für einen `_bindplace`-Slot), `EOL` — der String
 mit dem Zeilenumbruch, mit dem ein Pattern das Newline-Terminal schreibt (§1.3a, ADR 0081) — sowie
 `EMPTY_STRING` und `EMPTY_LIST`, die leere `listof char` und die leere `listof nil`, die der Kern sonst
 nicht buchstabieren kann (ADR 0092). Alle fünf sind gewöhnliche Werte an gewöhnlichen Namen, keine
@@ -354,7 +357,7 @@ ein späteres `EOL = …` ändert also nur danach geschriebene Patterns.
 | Typ | Bemerkung |
 |---|---|
 | `nil` | Default; steht bei `_bind` für „beliebig" — umfasst auch int/float (kein eigener `value`-Typ, ADR 0065) |
-| `key` | via `_get`; nackte Identifier parsen als `key`-Atom (§4.4) |
+| `place` | ein Key plus Index-Pfad; nackte Identifier parsen als Place mit leerem Pfad (§4.4), `_nth` auf einem Place verlängert den Pfad, ohne zu lesen. In Wertposition liest er durch: Deref des Keys, dann Index entlang des Pfads |
 | `char` | eigene skalare Wertform neben int und float (ADR 0091): ein Unicode-Skalarwert. Ein `char`-Slot nimmt einen char oder einen int im Skalarbereich, den er zum char macht; als Sequenz-Index zählt sein Codepoint |
 | `listof <typ>` | element-typisierte Sequenz, parametrisch und rekursiv: `listof listof nil` ist schreibbar. Bau via `_rep`/`_collect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
 | `string` | kein eigener Typ, sondern **`listof char`**. Dieselben vier Ops; `_nth` liefert einen char, den `_print` als Text ausgibt |
@@ -371,15 +374,20 @@ Ergebnis-Register noch einen Slot-Bind (§4.2). Konkret gebraucht wird sie bei `
 nicht von `"Hi"` unterscheiden könnte, und bei der leeren Sequenz, die sonst typlos wäre.
 
 **Wertsemantik:** `_setnth`/`_append` liefern eine **neue** Sequenz, die Eingabe bleibt unverändert. `a = b`
-teilt keinen mutierbaren Zustand; eine Referenz ist ein `key`, kein Sequenz-Verhalten. Die Repräsentation ist
+teilt keinen mutierbaren Zustand; eine Referenz ist ein `place`, kein Sequenz-Verhalten. Die Repräsentation ist
 eine persistente Map über `0 … len-1` — Structure-Sharing macht das billig und liegt vollständig hinter den
 vier Ops. Damit bleiben §1.1 („Programmzustand lebt im Dict") und §4.2 („Ergebnisse fließen als Werte")
-wörtlich wahr: eine geteilte, mutierbare Sequenz wäre ein Dict-Key, der einen `key` hält — kein Kern-Support
+wörtlich wahr: eine geteilte, mutierbare Sequenz wäre ein Dict-Key, der einen `place` hält — kein Kern-Support
 nötig.
+
+**Ein Place überlebt den Namensraum seines Keys nicht.** Schliesst ein Scope oder eine Regel-Aktivierung und
+ist ihr Ergebnis ein Place mit nicht-leerem Pfad auf einen Key dieses Namensraums, wird er vorher
+durchgelesen: `{ local T = [1, 2]; T[1] }` liefert `2`. Ein Dict-Eintrag hält nie einen Place mit Pfad, weil
+`_store` seinen Wert in Wertposition nimmt.
 
 Der Sort eines Slots wird **im Pattern gespellt**, über die Bind-Keyword (§3.3) — es gibt keine globale
 Deklaration mehr (ADR 0065, ersetzt das frühere `_type <key> <typ>`). Zur Laufzeit ist der Sort über
-`_typeof <any>` abfragbar: eine kleine int-Id pro Wertform, 0–8 für `Nil`/`Key`/`Macro`/`Pat`/`NT`/int/float/
+`_typeof <any>` abfragbar: eine kleine int-Id pro Wertform, 0–8 für `Nil`/`Place`/`Macro`/`Pat`/`NT`/int/float/
 char/rule, `16 + <element-id>` rekursiv für Sequenzen (`string` = 23, `listof nil` = 16) — ADR 0067.
 
 ---
@@ -392,9 +400,30 @@ Bind-Guard, Slot-Präzedenz emergent aus der Position.
 
 **Slot-Präzedenz:** folgt einem Slot direkt ein Terminal, parst er beim **`loosest` floor** (−1), nicht bei 0.
 Regel-Präzedenzen sind nicht-negativ: `_rule`/`_ruleright` lehnen eine negative Präzedenz als RunError ab,
-weil eine solche Led-Regel nie falten könnte. Ein `0`-Boden schlösse
-willkürlich die losesten Operatoren aus jedem terminal-gefolgten Slot aus; das Lockern ist gefahrlos, weil das
-folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet.
+weil eine solche Led-Regel nie falten könnte. Ein `0`-Boden schlösse willkürlich die losesten Operatoren aus
+jedem terminal-gefolgten Slot aus.
+
+**Anker-Terminals** (ADR 0126). Ein Slot endet vor dem nächsten Token, wenn es eines seiner Anker-Terminals
+ist — auch wenn dieses Token eine led-Regel hat. So ist `" local " _bindplace VAR " = " _bind VAL` eine Regel,
+obwohl `=` auch Zuweisung ist. Die Anker eines Slots sind:
+
+- das Terminal (oder der `_quote`-Öffner) direkt hinter ihm;
+- hinter ihm ein terminal-geführtes `_opt`: dessen Lead-Terminal plus die Anker dessen, was dem `_opt` folgt;
+- hinter ihm ein `_alt`: die Leads aller Zweige, mit leerem Zweig plus die Anker hinter dem `_alt`;
+- hinter einem `_rep`: was dem `_rep` folgt (transparent wie beim FOLLOW, §3.4);
+- am Pattern-Ende: das FOLLOW des umschliessenden `_opt`/`_rep`; auf Top-Level keines;
+- für einen Slot, den eine Regelgruppe teilt und deren Schwänze direkt dahinter auseinandergehen (kein Schwanz
+  slot-geführt): die Vereinigung über die Zweige.
+
+Folgt einem Slot ein Slot oder ein slot-geführtes `_opt`, hat er keine eigenen. **Nur die Menge des innersten
+offenen Slots** stoppt einen Fold. Ein verschachtelter Slot ohne eigene Menge erbt sie, die Stopp-Wirkung reicht
+also in den abschliessenden Slot einer geschachtelten Regel — dieselbe Vererbung, die das Slot-Gate des `_opt`
+schon nutzt. Ein Slot mit eigener Menge (der Inhalt einer Klammer bis `)`) überschattet die äussere, so dass
+`( a = b )` im Slot weiter zuweist. Eine Unit auf Rumpf-Ebene (§3.4c) sieht keine umschliessende Menge. Nur ein
+**zwingender** Anker (ein einfaches Terminal oder das FOLLOW eines umschliessenden `_opt`/`_rep`) hält die
+Unit über einen Zeilenumbruch offen. Ein optionaler (ein terminal-geführtes `_opt`, die Divergenz einer Gruppe,
+ein `_alt` mit leerem Zweig) stoppt Folds, lässt den Umbruch aber Unit-Grenze: `if c then M` und ein `++ k` auf
+der Folgezeile bleiben zwei Units.
 
 **Elemente einer `_rep`-Wiederholung** bekommen ihre Präzedenz nicht von der Regel, sondern vom **Trenner**
 (ADR 0069). Ist der Rumpf terminal-geführt (`_rep _word , _collect _bind L _end`), ist jede Iterationsgrenze
@@ -491,10 +520,12 @@ verschiedene Sorts tragen.
 | Keyword | `slot.typ` | defer | Bemerkung |
 | --- | --- | --- | --- |
 | `_bind X` | `nil` | nein | Default, ein Deref |
-| `_bindkey X` | `key` | nein | kein Deref |
+| `_bindplace X` | `place` | nein | bindet einen Place ungelesen (lvalue, §4.4) |
 | `_bindmacro X` | `macro` | nein | Deref plus Tag-Check |
 | `_bindchar X` | `char` | nein | wertartig; `coerce` nimmt einen char, ein int im Skalarbereich wird zum char |
 | `_binddefer X` | `macro` | ja | geparst, aber unausgewertet (§3.4b) |
+| `_bindbody X` | `macro` | ja | Folge von Units, Ausdehnung per Token-Bilanz (§3.4c) |
+| `_bindraw X` | `nil` | nein | liest wie `_bind`, bindet aber ohne Koerzierung: ein nacktes Wort kommt als sein Place an, ein Wert als er selbst |
 
 ```
 _pattern _word ACC = _bind VAL _end
@@ -511,39 +542,71 @@ Dict mehr und keinen Deklarations-Fehler: der Sort ist vollständig lokal zur Pa
   `PTerm`, ein `NT` wird `PSlot`, ein `Pat` spliced. `_pattern " foo " _end` installiert damit eine Regel mit
   Head `"foo"`, weil die installierte `"`-Regel einen String liefert wie jeder andere Wertproduzent.
 
-### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_collect`)
+### 3.4 Sub-Patterns (`_opt`/`_rep`/`_alt`/`_collect`)
 
-Zwei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das hielte `[`/`]`
-als Oberflächen-Terminals nicht frei):
+Drei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das hielte `[`/`]`
+als Oberflächen-Terminals nicht frei). Ihr Gate ist das **FOLLOW** (`Grammar.follow_of`, ADR 0066/0127), eine
+*Menge* von Terminals. Hinter einem Sub-Pattern enthält sie:
 
-- **`_opt … _end`** — optionales Sub-Pattern (LL(1), kein Backtracking), **gegatet auf sein FOLLOW**
-  (`Grammar.follow_of`, ADR 0066 + Amendment): das Terminal, das dem `_opt` in der umgebenden Regel folgt — ein
-  Terminal, der Stop eines nachfolgenden `_rep`, oder das FOLLOW der einschließenden Regel/Slot-Stelle, wenn das
-  `_opt` selbst am Ende steht. Ein Terminal-geführtes Sub-Pattern (`_opt _word <term> … _end`) gated **positiv**:
-  steht `<term>` als nächstes Token an, wird normal gematcht. Ein Slot-geführtes Sub-Pattern gated **negativ**,
-  weil ein Wert praktisch jedes Token als FIRST hat: es wird gematcht, wenn ein nächstes Token existiert **und**
-  es nicht das FOLLOW ist. Steht kein FOLLOW zur Verfügung (Unit-Ende), heißt das Gate schlicht "Unit nicht
-  erschöpft". Nicht genommen bindet **jeder** Slot darin `Nil` bzw. — für einen `_collect`-Slot — die leere
-  Sequenz, ohne ein Token zu konsumieren. Ein Slot als FOLLOW oder ein zweites `_opt` als FOLLOW sind
-  unentscheidbar und ein `BuildError` bei Regel-Installation. Damit koexistieren `if…then…else` und `if…then`
-  in *einer* Regel, und ein trailing `_opt` funktioniert auch **innerhalb eines Slots** (`{ y = 1 ; y = 2 ; }`)
-  — das FOLLOW vererbt sich über die Slot-Grenze aus der einschließenden Regel.
-- **`_rep _collect <bindkw> <key> … _end`** — matched sein Sub-Pattern wiederholt, bis sein Stop-Terminal
-  ansteht. Der Stop ist entweder ein explizites folgendes Terminal, oder — steht der `_rep` selbst am Ende des
-  Patterns — das Ende der Unit; zwei unmittelbar aufeinanderfolgende `_rep`s sind unentscheidbar (kein Gate
-  zwischen ihnen) und ein `BuildError`. Jeder `_collect`-Slot sammelt seinen Wert über die Iterationen zu einer
-  Sequenz, deren Element-Sort die innere Bind-Keyword bestimmt (0 Iterationen → leere Sequenz). `_collect`
-  komponiert mit allen fünf Bind-Keywords aus §3.3 und **nestet**: `_collect _collect _bind X` sammelt eine
-  `listof listof nil` — nur das äußerste `_collect` markiert den Slot als Rep-Collect-Slot, jedes weitere fügt
-  eine Sequenz-Ebene zum Element-Sort hinzu. Davon zu unterscheiden ist der **ungezwungene** Fall: ein
-  einfaches `_collect _bind X` sammelt `listof nil`, und `nil` heißt *unbeschränkt* — ein Element darf selbst
-  eine Sequenz sein. Eine Listen-Regel nestet damit in sich selbst (`[ 1 , [ 2 , 3 ] , 4 ]` hat Länge 3), ohne
-  dass Rang irgendwo deklariert würde. Vor ADR 0065 scheiterte das an der Element-Koerzierung; ADR 0070 hält
-  fest, dass es bleibt — Rang ist keine Eigenschaft, die diese Sprache kennt, sondern das Ergebnis dessen, was
-  ein Slot über seine Elemente *sagt*. Der Rumpf ist flach (kein verschachteltes `_opt`/`_rep`) und
-  braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht Variable-Length-Konstrukte
-  wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindchar <key>` — `string` ist kein eigener
-  Typwort mehr, sondern genau dieses Muster.
+- ein folgendes Terminal oder einen `_quote`-Öffner;
+- die Zweig-Leads eines folgenden `_alt`, plus das FOLLOW hinter ihm, wenn es einen leeren Zweig hat;
+- durch einen `_rep` hindurch: seine Leads (wenn terminal-geführt) plus was dem `_rep` folgt;
+- am Pattern-Ende: das FOLLOW der einschließenden Regel/Slot-Stelle; fehlt es (Unit-Ende), heißt das Gate
+  schlicht "Unit nicht erschöpft".
+
+Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das FOLLOW unentscheidbar — ein
+`BuildError` bei Regel-Installation. Das FOLLOW vererbt sich über die Slot-Grenze aus der einschließenden Regel.
+
+- **`_opt … _end`** — optionales Sub-Pattern (LL(1), kein Backtracking). Ein terminal-geführtes Sub-Pattern
+  (`_opt _word <term> … _end`) gated **positiv**: steht `<term>` als nächstes Token an, wird normal gematcht.
+  Ein slot-geführtes gated **negativ**, weil ein Wert praktisch jedes Token als FIRST hat: es wird gematcht,
+  wenn ein nächstes Token existiert **und** es nicht im FOLLOW liegt. Nicht genommen bindet **jeder** Slot
+  darin `Nil` bzw. — für einen `_collect`-Slot — die leere Sequenz, ohne ein Token zu konsumieren. Damit
+  koexistieren `if…then…else` und `if…then` in *einer* Regel, und ein trailing `_opt` funktioniert auch
+  **innerhalb eines Slots** (`{ y = 1 ; y = 2 ; }`). Ein von einem `_opt` oder `_alt` geführtes `_opt` ist ein
+  `BuildError`.
+- **`_alt <zweig> … _end`** — Auswahl (ADR 0127). **Jeder Operand ist ein Zweig**; ein Zweig aus mehreren
+  Elementen ist ein `_pattern … _end`. Ein Operand-Wert wird zum Zweig wie jedes Pattern-Element (String →
+  Terminal, Bind oder Key → Slot, Liste und Pattern splicen), ein Zweig, der selbst ein `_alt` ist, wird
+  eingeebnet. Mindestens zwei Zweige. Gewählt wird LL(1), in dieser Reihenfolge:
+  1. ein terminal-geführter Zweig, dessen Lead das nächste Token ist (über einen Zeilenumbruch hinweg wie
+     beim `_opt`);
+  2. sonst der slot-geführte Zweig, wenn das Slot-Gate das nächste Token gegen das FOLLOW des `_alt` zulässt;
+  3. sonst der leere Zweig;
+  4. sonst ein `ParseError`, der die erwarteten Leads nennt.
+
+  Erlaubt sind terminal-geführte Zweige mit verschiedenen Leads, höchstens ein slot-geführter und höchstens
+  ein leerer. Zwei Zweige mit demselben Lead, zwei slot-geführte, zwei leere und ein von
+  `_opt`/`_rep`/`_alt`/`_quote`/`_lead` geführter Zweig sind ein `BuildError`, ein `_bindbody` im `_alt` auch.
+  Die Slots nicht genommener Zweige binden `Nil` bzw. die leere Sequenz. **Ein abwesender Slot überschreibt
+  nie einen anwesenden desselben `dst`** im selben Match: `"a" X | "b" X` bindet `X` aus dem genommenen Zweig
+  (das gilt auch für `_opt`); zwei anwesende skalare Slots — der letzte gewinnt. In einer Regelgruppe ist
+  `_alt` ein gegatetes Element wie `_opt`: zwei Regeln, die auf einem `_alt` auseinandergehen, kollidieren,
+  und zwei `_alt` sind parser-gleich, wenn ihre Zweige es der Reihe nach sind.
+- **`_rep _collect <bindkw> <key> … _end`** — matched sein Sub-Pattern wiederholt, bis ein Token seines FOLLOW
+  ansteht; steht der `_rep` selbst am Ende des Patterns, ist es das Ende der Unit. Zwei unmittelbar
+  aufeinanderfolgende `_rep`s sind erlaubt, wenn der zweite terminal-geführt ist oder von einem `_alt` mit nur
+  terminal-geführten Zweigen; ein slot-geführter zweiter ist ein `BuildError` (kein Gate zwischen ihnen). Jeder
+  `_collect`-Slot sammelt seinen Wert über die Iterationen zu einer Sequenz, deren Element-Sort die innere
+  Bind-Keyword bestimmt (0 Iterationen → leere Sequenz). `_collect` komponiert mit den Bind-Keywords aus §3.3
+  und **nestet**: `_collect _collect _bind X` sammelt eine `listof listof nil` — nur das äußerste `_collect`
+  markiert den Slot als Rep-Collect-Slot, jedes weitere fügt eine Sequenz-Ebene zum Element-Sort hinzu. Davon
+  zu unterscheiden ist der **ungezwungene** Fall: ein einfaches `_collect _bind X` sammelt `listof nil`, und
+  `nil` heißt *unbeschränkt* — ein Element darf selbst eine Sequenz sein. Eine Listen-Regel nestet damit in
+  sich selbst (`[ 1 , [ 2 , 3 ] , 4 ]` hat Länge 3), ohne dass Rang irgendwo deklariert würde (ADR 0070) —
+  Rang ist keine Eigenschaft, die diese Sprache kennt, sondern das Ergebnis dessen, was ein Slot über seine
+  Elemente *sagt*. Der Rumpf braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht
+  Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindchar <key>` —
+  `string` ist kein eigener Typwort, sondern genau dieses Muster.
+
+  Der Rumpf darf ein `_alt` und ein `_opt` mit `_collect`-Slots enthalten; jede Iteration hängt nur die
+  anwesenden Slots an, Collect-Slots mit gemeinsamem `dst` sammeln in Iterationsreihenfolge in eine Sequenz.
+  Ein von einem `_alt` geführter Rumpf (`{ "a" | "b" }`) gated positiv auf die Lead-Menge, wenn alle Zweige
+  terminal-geführt sind, sonst wie ein slot-geführter Rumpf; mit leerem Zweig ist er ein `BuildError`, weil eine
+  Iteration nichts konsumieren könnte. **Ein `_rep` nestet** im Rumpf, auch in einem `_alt`-Zweig oder `_opt`
+  dort: pro äusserer Iteration trägt der innere `_rep` je Collect-Slot ein Element bei — die (evtl. leere)
+  Sequenz seiner Matches dieser Iteration. Ein rumpf-finaler Slot oder `_rep` eines terminal-geführten Rumpfs
+  stoppt am Stop und auch am eigenen Lead des Rumpfs, der die nächste Iteration öffnet.
 - **`_collect` auch außerhalb eines `_rep`** ist erlaubt: an einer skalaren Pattern-Stelle bindet ein
   vorhandener `_collect`-Slot eine Ein-Element-Sequenz (typischerweise innerhalb eines `_opt`, wo "abwesend"
   dann die leere Sequenz bindet statt `Nil`). Mehrere Bindings, die denselben `dst` teilen, **konkatenieren in
@@ -551,7 +614,7 @@ als Oberflächen-Terminals nicht frei):
   eine `_rep`-Fortsetzung auf einem Slot ausdrückbar. Ein `dst`, der sowohl von einem `_collect`- als auch von
   einem skalaren Slot gebunden wird, ist ein `BuildError` bei Regel-Installation.
 
-Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zweig und jede `_rep`-Iteration
+Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`- oder `_alt`-Zweig und jede `_rep`-Iteration
 evaluieren und binden erst beim nachfolgenden `eval`. Da ein Match nun variable Arität pro Regel hat (0 Kinder
 bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum eine **binding**-Liste pro Slot: `BVal`
 (normal/present), `BNil` (abwesender `_opt`-Slot, skalarer Slot → `eval` bindet `Nil`, ohne zu evaluieren) und
@@ -624,7 +687,7 @@ Klammer-Idiom. Darauf baut ProScript den Block `{ … }` (§9).
 
 Gating (beide Fehler): der **führende** Slot einer led-Regel kann nicht aufgeschoben werden (er wird vom
 Pratt-Loop geparst, bevor die Regel überhaupt feststeht — seine Ausdehnung ist nicht rekonstruierbar), und
-`_binddefer` ist innerhalb `_rep` verboten (bräche den flachen Ein-Wert-pro-Iteration-Vertrag von §3.4).
+`_binddefer` ist innerhalb `_rep` verboten (bräche den Ein-Wert-pro-Iteration-Vertrag von §3.4).
 
 Ein aufgeschobener Ausdruck läuft *nach* dem Binden aller Geschwister-Slots (und ggf. mehrfach), aber **an
 seiner Aufrufstelle** (ADR 0101/0104): der Bind gibt dem Makro die Umgebung des Aufrufers mit, und jede
@@ -634,7 +697,7 @@ Regel, die ihn ausführt — eine Regel, deren Slot `X` heisst, verdeckt kein `X
 Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Regel-Präzedenz (Slot-Präzedenz,
 oben). Bei einer Statement-Regel mit hoher Präzedenz lässt das nichts mehr zu — ein trailing Zweig braucht dann
 weiterhin ein explizites `_macro … _end`. Folgt dem Slot dagegen ein **Terminal**, parst er beim `loosest`
-floor und nimmt auch Zuweisungen auf.
+floor bis zu seinen Anker-Terminals (§3) und nimmt auch Zuweisungen auf.
 
 ### 3.4c Rumpf-Slots (`_bindbody`)
 
@@ -755,22 +818,30 @@ Laufzeit der tatsächlich letzte (Makro-Frame) bzw. tatsächlich letzte nicht-ni
 
 ### 4.4 Bind-Koerzierung: lvalue/rvalue über den Slot-Typ
 
-Mit aktivem `key`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifier parsen als **`key`-Atom** (kein
-Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim **Bind**, typgesteuert:
+Mit aktivem `place`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifier parsen als **Place** mit
+leerem Pfad (kein Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim
+**Bind**, typgesteuert:
 
-- Slot-Typ `key` (`_bindkey`) → bindet den Key **roh** (lvalue).
-- Slot-Typ `nil` (`_bind`, Default) → **ein Deref** beim Bind (`mem[key]`), gelesen vor jedem Store desselben
-  Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
+- Slot-Typ `place` (`_bindplace`) → bindet den Place **ungelesen** (lvalue). Alles andere ist ein RunError
+  `expected a place`.
+- Slot-Typ `nil` (`_bind`, Default) → **liest den Place durch** beim Bind (Deref des Keys, dann Index entlang
+  des Pfads), gelesen vor jedem Store desselben Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
   `nil` ist seit ADR 0065 der einzige derefende Skalar-Sort — der frühere separate `value`-Sort ist darin
   aufgegangen, weil `coerce` auf `value` Sequenzen ablehnte und damit genau die Ops sperrte, die `nil`
   eigentlich brauchten.
 
+**Ein Accessor liefert einen Place, indem er einen verlängert** (ADR 0128). `_nth X I` auf einem Place liefert
+ihn um `I` verlängert und liest nichts; auf einer Sequenz das Element. Ein Accessor, der seinen Lead mit
+`_bindraw` bindet, bekommt ein nacktes Wort als Place und einen geschachtelten Accessor als den Place, den
+dieser lieferte — `m[i][j]` ergibt den Place `m [i; j]`, ohne `m` anzufassen. Jeder Writer nimmt deshalb einen
+Place und komponiert mit jedem Accessor: `a[i] += v`, `a[i]++` und `m[i][j] = v` brauchen keine eigene Regel.
+
 Das ist die lvalue/rvalue-Unterscheidung, realisiert im vorhandenen Typ-Guard-Mechanismus — kein neues
-Konstrukt. Eine Zuweisung, die durch den in einem `key`-Slot gehaltenen Key schreibt, gibt echte Variablen;
+Konstrukt. Eine Zuweisung, die durch den in einem `place`-Slot gehaltenen Place schreibt, gibt echte Variablen;
 `a = b = 5` funktioniert ohne Sonderfälle.
 
 **Der lvalue kann berechnet sein** (ADR 0064/0070). Ein Regel-Ausdruck ist statisch sortlos — er darf jede
-Wertform liefern, einen `key` eingeschlossen —, also greift der Guard bei ihm nicht und `coerce` entscheidet
+Wertform liefern, einen Place eingeschlossen —, also greift der Guard bei ihm nicht und `coerce` entscheidet
 zur Laufzeit:
 
 ```
@@ -780,11 +851,11 @@ exec K = 7            /* schreibt nach NIL */
 
 Der Preis ist die Diagnose-Phase, nicht die Sicherheit: `1 + 1 = 5` ist ein RunError statt eines ParseErrors,
 weil der Laufzeit-Check ohnehin immer da war. Zurückkaufen lässt sich das nicht — nicht einmal die engste
-Fassung („eine Regel liefert nie einen Key") stimmt, wie das Beispiel zeigt.
+Fassung („eine Regel liefert nie einen Place") stimmt, wie das Beispiel zeigt.
 
 **Der statische Guard urteilt daher nur über zwei Knotenformen:** ein Literal (dessen Sort auf der Hand liegt)
 und einen Inline-Build (dessen führendes Schlüsselwort ihn festlegt, §7c). Die überhaupt erreichbaren
-Slot-Sorten sind genau die der fünf Bind-Schlüsselwörter — `nil` · `key` · `macro` · `char` — plus
+Slot-Sorten sind genau die der Bind-Schlüsselwörter — `nil` · `place` · `macro` · `char` — plus
 `listof …` aus `_collect`/`_quote`. `pattern`, `nt` und `rule` sind reine **Wert**-Tags: kein Slot trägt sie.
 
 ---
@@ -970,7 +1041,7 @@ sobald der Key etwas anderes hält.
 
 Eine einzelne Regel ist eine CF-Produktion; eine eingefrorene Version eine (per Pratt deterministisch
 disambiguierte) CFG; das Gesamtsystem eine adaptive Grammatik. Der Parse bleibt **rein syntaktisch** — nackte
-Identifier werden zu `key`-Atomen ohne Dict-Lookup (§4.4), Typen sind Bind-Guards, Regel-Makros sind zur
+Identifier werden zu Places ohne Dict-Lookup (§4.4), Typen sind Bind-Guards, Regel-Makros sind zur
 Installationszeit gecaptured (§3.2). Also: Parse-Erfolg hängt pro Version *nicht* am Laufzeit-Dict; nur
 *welche* Version gilt, ist Laufzeiteffekt.
 
@@ -1017,7 +1088,20 @@ Einmal-/echte Schleifen (§6.2), nicht Kern-Konstrukte; `struct`-Felder sind Reg
 eine Zählschleife über den Sequenz-Ops — dieselbe Bewegung wie bei `if`. Der Kern liefert das komponierbare
 Primitiv, die Oberflächenschicht den Komfort.
 
-Ein `{ … }` ist ein `_scope`-Makro, `local x = v` deklariert darin (ADR 0102). Eine **Funktion** ist eine Regel
+Ein `{ … }` ist ein `_scope`-Makro, `local x = v` deklariert darin — eine Regel
+(`"local" place _NAME _opt "=" _VALUE _end`), die `v` vor dem Deklarieren auswertet: `local X = X + 1` liest
+das äussere `X`, ein nacktes `local x` deklariert `NIL` (ADR 0102/0126).
+
+Jeder **Writer** — `=`, die acht Verbundzuweisungen, `++`/`--` als Prä- und Postfix, `local`, `delete` und die
+Schleifenvariable von `for` — bindet sein Ziel als `place`, der Getter `a[i]` seinen Lead als `raw` (ADR 0128).
+`=` schreibt damit durch den Place des Getters, ein eigener Setter existiert nicht. `=` bindet bei 10, eine
+Zuweisung in `print` braucht also Klammern: `print (d[0] = 5)`. `_typeof`-Id 1 heisst in ProScript `T_PLACE`.
+
+`ebnf.prs` bietet `|` für Alternativen in einer Sequenz, einer Gruppe `( )`, einer Option `[ ]` und einer
+Wiederholung `{ }` (ADR 0127); eine Sequenz bindet enger als `|`, Wiederholungen nesten, und `|` ist innerhalb
+`ebnf … end` reserviert. Seine Slot-Sorten heissen `place X` und `raw X`.
+
+Eine **Funktion** ist eine Regel
 (ADR 0103/0106): `define <Pattern> = { <Rumpf> }` installiert eine nud im Kopf `run`, deren Parameter (Wörter
 mit Grossbuchstabe vorn) ihre Slots sind und deren übrige Wörter Terminals; gerufen wird mit
 `run <Pattern-Instanz>`, etwa `run 3 max 7`. `define` installiert die Regel direkt auf dem Rumpf-Block und

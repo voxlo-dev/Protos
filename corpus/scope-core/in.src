@@ -72,7 +72,7 @@ _print F
 _del SRC
 _store G 0
 _store LOC_M _macro _local _get VAR VAL _end
-_rule 5 _pattern _word loc _bindkey VAR _word = _bind VAL _end LOC_M
+_rule 5 _pattern _word loc _bindplace VAR _word = _bind VAL _end LOC_M
 _store LOCB_M _scope _macro
     loc G = 4
     _print G

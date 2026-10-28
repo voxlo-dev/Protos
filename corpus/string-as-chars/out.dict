@@ -8,7 +8,7 @@ EOL : string =
 L : string = λ
 N : value = 5
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 S : string = Hallo
 T : string = Hallo!
 U : string = hallo

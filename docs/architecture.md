@@ -87,9 +87,10 @@ other write so the name can never go stale.
   at a token. A newline is skipped wherever something is still open and stops where nothing is; when
   something *is* open, three claimants decide in order — continuation, the terminal an enclosing
   pattern awaits, an installed EOL led rule (ADR 0083) — and a newline none of them can use is left
-  in place. Three `pstate` fields carry this: `pending` (the FOLLOW stack of the slots being parsed),
+  in place. Three `pstate` fields carry this: `pending` (the anchor stack of the slots being parsed),
   `body_floor` (how deep `pending` was when this unit began, which is what separates "an enclosing
-  rule awaits a terminal" from "something is open above me", ADR 0085), and `unit_head` (did the nud
+  rule awaits a terminal" from "something is open above me", ADR 0085; only a `closed` anchor holds
+  the unit open), and `unit_head` (did the nud
   just taken come from a `_unit`-marked rule, ADR 0086).
   `_unit` marks a rule as a statement, and that means both halves: it may open a unit at a leftover
   position after a completed parse, and it never becomes a led's left operand.
@@ -113,15 +114,17 @@ other write so the name can never go stale.
   live in this module because `build.ml` and `parse.ml` both depend on it and neither depends on
   the other (§12). `slot_prec` answers *how far a slot parses* between the two sentinels
   `loosest` (−1, below every installable precedence) and `tightest` (`max_int`, above all of
-  them — exactly one nud atom, ADR 0069). `follow_of ~outer` answers *what terminal follows a
-  position in a pattern*: `build.ml` validates a pattern against it at install time and
-  `parse.ml` gates on it at match time, so the two can never disagree about where an `_opt` or a
-  `_rep` ends.
+  them — exactly one nud atom, ADR 0069). `follow_of ~outer` answers *which terminals may follow a
+  position in a pattern* — a set (ADR 0127): `build.ml` validates a pattern against it at install
+  time and `parse.ml` gates on it at match time, so the two can never disagree about where an
+  `_opt`, `_alt` or `_rep` ends. `slot_anchor` answers *which terminals end a slot* (ADR 0126): an
+  `anchor` is a terminal set plus `closed` (one of them must follow, so a newline stays inside the
+  unit); `shared_anchor` is the same answer for a slot a rule group shares.
   Rules sharing a head form a group (ADR 0093). `conflicts` decides whether two rules of one head
   and role can never be told apart: it walks their patterns in lockstep (behind a led rule's lead
   slot, which is parsed before the rule is known), shares parser-equal elements, and where they
   differ requires one token to decide — distinct terminals, at most one pattern end, at most one
-  slot-led rest. They conflict on two slot-led rests; an `_opt`/`_rep` where they differ; one
+  slot-led rest. They conflict on two slot-led rests; an `_opt`/`_rep`/`_alt` where they differ; one
   terminal beginning two different elements; a shared slot with a different slot precedence in
   each rule, or a shared body slot where they diverge; a shared `_opt`/`_rep` (other than a
   terminal-led `_opt`) with a different FOLLOW; and, for nud rules, differing `_unit` marks.
@@ -162,8 +165,8 @@ other write so the name can never go stale.
   `_unit` and `_rule`/`_ruleright` are nuds too (ADR 0074) (`NCore (Rule|Ruleright, [prec; pattern; macro])`, operands at
   `Grammar.tightest`), and `_bind*`/`_collect` are literal nuds (`NLit (NT slot)`, ADR 0074/0065) — the
   slot is fully known at parse time, so they need no evaluator arm at all.
-  `_pattern`/`_opt`/`_rep`/`_quote` are element-reading nuds too (ADR 0077) (`NCore (Pattern|Opt|Rep|Quote,
-  elems)`): each element parses at `Grammar.tightest` like any other operand, and its *value*
+  `_pattern`/`_opt`/`_rep`/`_alt`/`_quote` are element-reading nuds too (ADR 0077) (`NCore (Pattern|Opt|Rep|Alt|Quote,
+  elems)`; each `_alt` operand is one branch): each element parses at `Grammar.tightest` like any other operand, and its *value*
   decides the pelem in `eval.ml` — a string becomes `PTerm`, an `NT` becomes `PSlot`, a `Pat`
   splices in (so a named pattern fragment composes into the enclosing one). `PQuote` is the one
   pattern element the *match* turns into a value: `quote_literal` scans raw tokens to the first
@@ -184,10 +187,15 @@ only where the characters on both sides would join under `Grammar.char_class !Gr
   (`Outside | Separated | Adjacent`) says whether the walk is a repetition body and whether its
   iterations are terminal-separated — which decides both the collect binding shape and a
   body-final slot's precedence (ADR 0069). Beyond one rule's pattern there is `pstate.pending`,
-  a stack of the FOLLOW of every slot currently being parsed: a rule parsed *inside* another
-  rule's slot has no other way to see the enclosing terminal, which is what an `_opt` at the end
-  of a nested pattern must gate on (ADR 0066). Pushed and popped in the `PSlot` branch around
-  the recursive `parse`, including on the exception path.
+  a stack of the anchor of every slot currently being parsed: a rule parsed *inside* another
+  rule's slot has no other way to see the enclosing terminals, which is what an `_opt` at the end
+  of a nested pattern gates on (ADR 0066) and what stops a led fold (ADR 0126). Only the innermost
+  entry stops folds; a slot without an anchor of its own pushes nothing and so inherits it.
+  Pushed and popped in the `PSlot` branch around the recursive `parse`, including on the
+  exception path. `walk_alt` picks an `_alt` branch LL(1) — terminal lead, else the slot-led
+  branch under `slot_gate`, else the empty branch — and binds the other branches' slots absent; an
+  absent binding never overwrites a present one of the same `dst`. A `_rep` body nests: an inner
+  `_rep` contributes one sequence per outer iteration (`NSeq`).
   **Choosing a rule from a group** (ADR 0093): `apply_nud`/`apply_led` hand the head's active
   group to `lockstep`, which walks the candidates' remaining patterns together. While their next
   element is the same for the parser (`Grammar.partition` yields one part), `step` parses it once
@@ -203,7 +211,7 @@ only where the characters on both sides would join under `Grammar.char_class !Gr
 ### Meta value building (`build.ml`)
 
 - **Status:** implemented
-- **Purpose:** the meta layer's units — `_macro`, `_pattern`/`_opt`/`_rep`/`_quote`, the `_bind*`
+- **Purpose:** the meta layer's units — `_macro`, `_pattern`/`_opt`/`_rep`/`_alt`/`_quote`, the `_bind*`
   family, `_rule`/`_ruleright` — parse and evaluate like any other expression through
   `parse.ml`/`eval.ml` (ADR 0074/0077). `build.ml` holds what neither of those two owns: the one value form whose construction
   still needs raw tokens (`Macro`, via `make_macro`), the pattern's static shape checks shared by
@@ -217,18 +225,18 @@ only where the characters on both sides would join under `Grammar.char_class !Gr
   (ADR 0113) — the one place a macro's `cap` is written after construction. Its two operands
   arrive already evaluated and `coerce`d by `Eval.eval_core`'s Rule/Ruleright arm, so a sort
   mismatch is a `RunError` raised there, not here. `bind_kw_typ` maps a binding keyword to its
-  slot sort **and its bind mode** (`Plain | Defer | Body`) and `mk_slot` builds the slot; `_collect`
+  slot sort **and its bind mode** (`Plain | Defer | Body | Raw`; `Raw` is `_bindraw`, which skips the coercion) and `mk_slot` builds the slot; `_collect`
   composes with any of them by wrapping one `TSeq` per level. `check_body_slots` is the guard that
   keeps `_bindbody` honest: its extent is the terminal behind it, so that terminal must exist, it
-  cannot be the lead slot of a led rule, and inside `_opt`/`_rep` there is no fixed one at all.
+  cannot be the lead slot of a led rule, and inside `_opt`/`_rep`/`_alt` there is no fixed one at all.
   `set_mem` is the single funnel for every dict write.
 - **Depends on:** `types.ml`, `grammar.ml` (for `follow_of`).
 - **Notes:** this module is where a pattern is *validated*, and the only place a slot's sort comes
   from (ADR 0065). Two
-  static checks run over the finished pattern (built by `eval.ml`'s Pattern/Opt/Rep/Quote arms
+  static checks run over the finished pattern (built by `eval.ml`'s Pattern/Opt/Rep/Alt/Quote arms
   from already-evaluated elements, ADR 0077): `check_follow` walks it top-down with the inherited
   FOLLOW and rejects what `follow_of` cannot decide (a slot or an `_opt` where a stop terminal is
-  needed, two adjacent `_rep`s), and `check_dst_sorts` rejects one `dst` bound by both a collect
+  needed, a slot-led `_rep` behind a `_rep`, clashing or slot-led `_alt` branches), and `check_dst_sorts` rejects one `dst` bound by both a collect
   and a scalar slot. Both raise `BuildError` at install time, which is the point: an unparseable
   pattern never reaches the parser.
 
@@ -278,8 +286,14 @@ only where the characters on both sides would join under `Grammar.char_class !Gr
   never re-parses; only a rule's self-seeing copy gets its own. `run` pulls units through
   `next_unit`, which parses under the cursor's grammar and uses the cache only while the frame's
   delta is empty (ADR 0112) — units after a grammar change parse fresh on every activation.
-  `eval_node` reads all bindings before writing any (evaluate, coerce, store — a bare key derefs
-  before any sibling store, so the aliasing invariant holds for key operands too); in the coerce phase, several collect bindings sharing one `dst` concatenate in
+  **Places** (ADR 0128): a key value is `Place { key; path }`, a bare identifier the empty path.
+  `read_place` derefs the key and indexes along the path — what `coerce` does for every non-place
+  sort; `store_place` writes an empty path like `store` and carries a non-empty one down
+  functionally, writing the new outer sequence back to the key (ADR 0078's write-back along the
+  path). `_nth` on a place extends it without reading. A scope or activation closing on a place
+  with a path into its own namespace reads it through first.
+  `eval_node` reads all bindings before writing any (evaluate, coerce, store — a place reads
+  through before any sibling store, so the aliasing invariant holds for place operands too); in the coerce phase, several collect bindings sharing one `dst` concatenate in
   pattern order into a single sequence, coerced against the first-seen slot's element sort
   (ADR 0068's strict list is one rule with two such slots); the slots then go into the
   activation's fresh `Act` table, never the dict. It builds an `NBuild` node once and
@@ -313,7 +327,7 @@ only where the characters on both sides would join under `Grammar.char_class !Gr
   `string` is the `char` case (ADR 0036–0039).
 - **Interface:** `VSeq of ttag * seq` where `seq = { len; elems : value IntMap.t }` keyed
   `0 … len-1`. Four core ops in `eval.ml` (`_len`/`_nth`/`_setnth`/`_append`) read or build over
-  it; only `_setnth` still writes into its first operand — `_len`/`_nth`/`_append` are calculators
+  it; only `_setnth` writes into its first operand (a place, through `store_place`) — `_len`/`_nth`/`_append` are calculators
   that compute and return without touching an operand (ADR 0072/0078). The representation lives
   entirely behind all four, so swapping in an RRB trie later touches nothing else.
 - **Depends on:** `types.ml` (the `IntMap` and the recursive `ttag`), `eval.ml` (`coerce`, for

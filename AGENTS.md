@@ -20,7 +20,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 308 unit tests (one module per suite in `test/`) + a 121-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 362 unit tests (one module per suite in `test/`) + a 124-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -76,4 +76,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`token-groups` — `artefacts/token-groups/sprint.md`.
+`pattern-elements` — `artefacts/pattern-elements/sprint.md`.

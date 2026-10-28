@@ -4,3 +4,13 @@
 1
 hallo welt
 1
+nil
+5
+nil
+7
+1
+pattern = [ _alt[ _word p | _word q ] ]
+pattern = [ _alt[ _word p | _word q ] ]
+2
+1
+1

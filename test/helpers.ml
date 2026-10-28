@@ -5,6 +5,9 @@ open Types
 
 (* --- helpers --------------------------------------------------------------- *)
 
+(* A place value: [pk "a"] a bare key, [pk ~path:[0; 1] "a"] a.[0].[1]. *)
+let pk ?(path = []) key = Place { key; path }
+
 let tok_str (t : tok) =
   match t.k with
   | TNum (Int i) -> string_of_int i
@@ -54,7 +57,7 @@ let g_test =
     ; mk ~prec:61 ~right:false ~role:Led ~head:"*" ~pattern:[ sl TNil "ACC"; PTerm "*"; sl TNil "OP" ]
     ; mk ~prec:80 ~right:false ~role:Nud ~head:"-" ~pattern:[ PTerm "-"; sl TNil "ACC" ]
     ; mk ~prec:90 ~right:false ~role:Nud ~head:"(" ~pattern:[ PTerm "("; sl TNil "ACC"; PTerm ")" ]
-    ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TKey "VAR"; PTerm "="; sl TNil "VAL" ]
+    ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TPlace "VAR"; PTerm "="; sl TNil "VAL" ]
     ]
 
 let op_str = function
@@ -68,7 +71,7 @@ let op_str = function
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit" | Lead -> "_lead" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 
@@ -82,6 +85,7 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
+  | NSeq ns -> "{" ^ String.concat " " (List.map node_str ns) ^ "}"
   | NBuild (toks, _, _) ->
       (match toks with { k = TWord w; _ } :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
 
@@ -117,7 +121,7 @@ let val_str = function
   | Val (Int i) -> "int:" ^ string_of_int i
   | Val (Flt f) -> "flt:" ^ Printf.sprintf "%g" f
   | Val (Chr c) -> "chr:" ^ string_of_int c
-  | Key k -> "key:" ^ k
+  | Place p -> "place:" ^ Oracle.place_str p
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
   | RuleV (Syntax r) -> Printf.sprintf "rule@v%d" r.rv
@@ -140,6 +144,13 @@ let expect_build f =
 
 let expect_run f = try ignore (f ()); Alcotest.fail "expected RunError" with RunError _ -> ()
 
+(* A RunError whose message contains [sub]. *)
+let expect_run_msg sub f =
+  match f () with
+  | _ -> Alcotest.fail "expected RunError"
+  | exception RunError m ->
+      if not (contains_sub m sub) then Alcotest.failf "RunError %S does not mention %S" m sub
+
 (* --- eval: end-to-end integration ------------------------------------------ *)
 
 let mini_prelude =
@@ -150,7 +161,7 @@ let mini_prelude =
 _store _get VAR VAL
 VAL
 _end"
-    ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
     ; "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
     ; "_rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
     ; ""

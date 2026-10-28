@@ -44,7 +44,7 @@ rule ebnf "run" MACRO end
 prec 95 run { _exec MACRO }
 
 /* --- Loeschen: entfernt den Key, liefert seinen alten Wert --- */
-rule ebnf "delete" key _NAME end
+rule ebnf "delete" place _NAME end
 prec 95 run { _del _get _NAME }
 
 /* --- String-Literal --- */
@@ -78,15 +78,14 @@ prec 40 run { _write TEXT PATH }
 
 /* --- Assign Expr --- */
 //_store liefert seit ADR 0072 und ADR 0073 selbst den gespeicherten Wert; keine eigene Ergebniszeile noetig
-rule ebnf key _TARGET "=" _VALUE end
+rule ebnf place _TARGET "=" _VALUE end
 prec 10 assoc right run { _store _get _TARGET _VALUE }
 
 /* --- Local-Deklaration --- */
-//liefert den Key; das folgende `=` schreibt hindurch. Roher Rumpf, kein Block: ein Scope verschluckte die Deklaration
-rule ebnf "local" key _NAME end
-prec 95 run _macro
-    _local _get _NAME NIL
-    _get _NAME
+//_local wertet _VALUE vor der Deklaration aus, ohne `=` ist es NIL. Roher Rumpf, kein Block: ein Scope verschluckte die Deklaration
+rule ebnf "local" place _NAME [ "=" _VALUE ] end
+prec 10 assoc right run _macro
+    _local _get _NAME _VALUE
 _end
 
 /* --- Import --- */
@@ -97,7 +96,7 @@ prec 95 run { _read IMPORT_TEXT PATH; _exec IMPORT_TEXT; delete IMPORT_TEXT }
 
 /* --- _typeof id-Aliase --- */
 T_NIL     = 0
-T_KEY     = 1
+T_PLACE   = 1
 T_MACRO   = 2
 T_PATTERN = 3
 T_BINDING = 4
@@ -160,16 +159,16 @@ prec 90 run { X }
 
 /* --- Increment/Decrement --- */
 //calculators do not write back any more, so store explicitly; parens needed, an operand is one nud atom
-rule ebnf "++" key _NAME end
+rule ebnf "++" place _NAME end
 prec 91 run { _store _get _NAME (_get _NAME + 1) }
 
-rule ebnf "--" key _NAME end
+rule ebnf "--" place _NAME end
 prec 91 run { _store _get _NAME (_get _NAME - 1) }
 
-rule ebnf key _NAME "++" end
+rule ebnf place _NAME "++" end
 prec 91 run { local _OLD = _get _NAME; ++ _get _NAME; _OLD }
 
-rule ebnf key _NAME "--" end
+rule ebnf place _NAME "--" end
 prec 91 run { local _OLD = _get _NAME; -- _get _NAME; _OLD }
 
 /* --- Bool-Primitive --- */
@@ -284,12 +283,8 @@ rule ebnf "lengthof" SEQ end
 prec 85 run { _len SEQ }
 
 /* --- Listen-Lesezugriff --- */
-rule ebnf SEQ "[" INDEX "]" end
+rule ebnf raw SEQ "[" INDEX "]" end
 prec 92 run { _nth SEQ INDEX } //Zugriff bindet fester als jeder Operator
-
-/* --- Listen-Schreibzugriff `a [ i ] = v` --- */
-rule ebnf key _NAME "[" _INDEX "]" "=" _VALUE end
-prec 45 run { _setnth _get _NAME _INDEX _VALUE; _VALUE }
 
 /* --- Zahlenliterale und toint/tofloat (braucht if/while/Vergleich/[ ]) --- */
 import "numbers.prs"
@@ -311,7 +306,7 @@ FOR_M = _macro
     _local _get _NAME NIL
     run FOR_LOOP_M
 _end
-rule ebnf "for" key _NAME "in" _SEQ "do" macro _BODY end
+rule ebnf "for" place _NAME "in" _SEQ "do" macro _BODY end
 prec 100 run FOR_M
 
 /* --- `+` auf Sequenzen --- */
@@ -367,7 +362,7 @@ EQUAL_M = {
 /* --- Verbundzuweisung `a += b`, ebenso -= *= /= %= &= |= ^= --- */
 //je Operator eine Regel, als Quelltext gebaut wie bei define; `+=` ist ein Token, weil `+` und `=` eine Gruppe teilen
 COMPOUND_M = {
-    local SOURCE = "rule ebnf key _TARGET " + '"' + OPERATOR + "=" + '"' + " _VALUE end" + EOL
+    local SOURCE = "rule ebnf place _TARGET " + '"' + OPERATOR + "=" + '"' + " _VALUE end" + EOL
     SOURCE = SOURCE + "prec 10 assoc right run { _store _get _TARGET (_get _TARGET " + OPERATOR + " _VALUE) }" + EOL
     run SOURCE
 }

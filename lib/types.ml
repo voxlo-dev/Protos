@@ -22,6 +22,8 @@ type gv = int                          (* grammar version number *)
 (* Class of a character for the tokenizer (T-056): [CWord] never declared, [CJoin] a run-joining
    `_tokengroup` (named by its [gv]), [CSingle] a `_tokensingle`. *)
 type cclass = CWord | CJoin of gv | CSingle
+(* A place: a key plus an index path into the sequences it holds; a bare key is the empty path. *)
+type place = { key : string; path : int list }
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
 
 (* Lexer token kind (§3). Lives here because [macro] holds a raw [tok list]. [TNL] is the newline:
@@ -60,7 +62,7 @@ type role = Nud | Led
    (ADR 0036), so `string` is [TSeq TChar]. [TChar] accepts a char, or an int in scalar range
    converted on bind. [TNil] is the permissive tag: any value. *)
 type ttag =
-  | TNil | TKey | TMacro | TPattern | TNT | TRule
+  | TNil | TPlace | TMacro | TPattern | TNT | TRule
   | TChar
   | TSeq of ttag
 
@@ -94,7 +96,7 @@ type opcode =
   | Lead
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pelem] and runs the shape checks. *)
-  | Pattern | Opt | Rep | Quote
+  | Pattern | Opt | Rep | Alt | Quote
   (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
      node yielding its name as a key. *)
   | Mkslot
@@ -107,7 +109,7 @@ type opcode =
 type value =
   | Nil
   | Val of num                       (* active: _get, key atoms (§4.4) *)
-  | Key of string
+  | Place of place
   (* no terminal value: `_word foo` yields the string "foo" (ADR 0056), which a pattern element
      turns into [PTerm] *)
   | NT of slot
@@ -145,7 +147,7 @@ and ns = { kind : nskind; tbl : (string, value) Hashtbl.t }
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)
    units up to the terminal behind the slot, wrapped the same way. [Defer] and [Body] always have
    typ = TMacro. [Raw] (`_bindraw`) reads like [Plain] but binds without the deref, so a bare word
-   arrives as its [Key]. See docs/architecture.md, "Parser". *)
+   arrives as its [Place]. See docs/architecture.md, "Parser". *)
 and bindmode = Plain | Defer | Body | Raw
 
 (* [collect]: a `_collect` slot, which binds a sequence *)
@@ -160,6 +162,7 @@ and pelem =
   | PSlot of slot
   | POpt of pelem list               (* optional sub-pattern (terminal-gated); absent → slots Nil *)
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
+  | PAlt of pelem list list          (* choice between branches, chosen LL(1) by each branch's first token (T-044) *)
   | PQuote of string * slot * string
       (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
          rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
@@ -208,6 +211,8 @@ and node =
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
+  | NSeq of node list                (* a nested `_rep`'s per-iteration sequence: its elements
+                                        evaluate uncoerced, so raw keys stay keys (T-044) *)
   | NBuild of tok list * grammar * value option ref
       (* inline _macro/_pattern: raw slice + the grammar it was PARSED under, built once (§7c).
          The captured grammar becomes the built macro's [cap] (ADR 0031): the value is created

@@ -111,16 +111,16 @@ let t_rep_gating () =
   (* a _rep may now end a pattern (spec_follow-gate.md): its stop is end-of-unit *)
   setup ();
   ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _end NOOP_M");
-  (* two adjacent _rep's — no gate exists between them, stays a BuildError *)
+  (* two adjacent slot-led _rep's — no gate exists between them, stays a BuildError *)
   setup ();
   expect_build (fun () ->
       eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
   (* an _opt with a terminal-only body IS allowed inside _rep (optional separator, e.g. comma) *)
   setup ();
   ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M");
-  (* but an _opt that introduces a slot inside _rep breaks the flat rep body -> BuildError *)
+  (* an _opt with collect slots is admitted inside _rep: each iteration appends what was present *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _bind E _end _end _word ] _end NOOP_M")
+  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _collect _bind E _end _end _word ] _end NOOP_M")
 
 (* P2 (spec_follow-gate.md delta 6): a `dst` bound by both a collect slot and a scalar slot in the
    same pattern is undecidable at the binder and rejected at build time (check_dst_sorts). Two
@@ -166,6 +166,11 @@ let t_ntdefer_gating () =
    did this). Reuses bind_kw_typ/mk_slot, so this pins the (typ, defer) table once for the value
    position rather than re-deriving it. *)
 
+let t_bindkw_place_replaces_key () =
+  Alcotest.(check bool) "_bindplace is a bind keyword" true (Build.bind_kw_typ "_bindplace" = Some (TPlace, Plain));
+  Alcotest.(check bool) "_bindkey is gone" true (Build.bind_kw_typ "_bindkey" = None);
+  Alcotest.(check string) "the sort names back to _bindplace" "_bindplace" (Build.bind_kw_of (TPlace, Plain))
+
 let t_bindkw_standalone_values () =
   fresh ();
   let typ_of s =
@@ -173,7 +178,7 @@ let t_bindkw_standalone_values () =
     match find "X" with NT s -> (s.typ, s.mode) | v -> Alcotest.failf "not an NT: %s" (val_str v)
   in
   Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (TNil, Plain));
-  Alcotest.(check bool) "_bindkey -> TKey, strict" true (typ_of "_store X _bindkey K" = (TKey, Plain));
+  Alcotest.(check bool) "_bindplace -> TPlace, strict" true (typ_of "_store X _bindplace K" = (TPlace, Plain));
   Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (TMacro, Plain));
   Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (TChar, Plain));
   Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (TMacro, Defer))
@@ -184,14 +189,14 @@ let t_bindkw_standalone_values () =
 let t_same_key_different_sorts_in_different_rules () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 90 _pattern _word askey _bindkey K _end NOOP_M");
+  ignore (eb "_rule 90 _pattern _word askey _bindplace K _end NOOP_M");
   ignore (eb "_rule 90 _pattern _word asmacro _bindmacro K _end NOOP_M");
   let typ_at head =
     match Grammar.find_nud !Grammar.current head with
     | { pattern = [ PTerm _; PSlot s ]; _ } :: _ -> s.typ
     | _ -> Alcotest.failf "%s rule not installed with a trailing slot" head
   in
-  Alcotest.(check bool) "askey binds K as TKey" true (typ_at "askey" = TKey);
+  Alcotest.(check bool) "askey binds K as TPlace" true (typ_at "askey" = TPlace);
   Alcotest.(check bool) "asmacro binds the same key K as TMacro" true (typ_at "asmacro" = TMacro)
 
 (* Progress needs one consumed token per iteration: a terminal guarantees it as well as a slot, so
@@ -202,6 +207,115 @@ let t_rep_without_collect_slot () =
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M");
   expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _end _word ] _end NOOP_M")
+
+(* --- _alt (T-044) ------------------------------------------------------------- *)
+
+let alt_rule body = "_rule 90 _pattern _word k " ^ body ^ " _end NOOP_M"
+
+let alt_setup () = fresh (); ignore (eb "_store NOOP_M _macro _end")
+
+let t_alt_builds () =
+  alt_setup ();
+  ignore (eb (alt_rule "_alt _word a _pattern _word b _bind X _end _pattern _end _end"));
+  match Grammar.find_nud !Grammar.current "k" with
+  | { pattern = [ PTerm "k"; PAlt [ [ PTerm "a" ]; [ PTerm "b"; PSlot _ ]; [] ] ]; _ } :: _ -> ()
+  | _ -> Alcotest.fail "expected k followed by a three-branch PAlt (terminal, terminal+slot, empty)"
+
+let t_alt_needs_two_branches () =
+  alt_setup ();
+  expect_build (fun () -> eb "_alt _word a _end")
+
+let t_alt_flattens_a_lone_alt () =
+  alt_setup ();
+  match eb "_alt _alt _word a _word b _end _word c _end" with
+  | Pat { pels = [ PAlt [ [ PTerm "a" ]; [ PTerm "b" ]; [ PTerm "c" ] ] ]; _ } -> ()
+  | _ -> Alcotest.fail "expected one flat three-branch PAlt"
+
+let t_alt_rejections () =
+  let bad body = alt_setup (); expect_build (fun () -> eb (alt_rule body)) in
+  bad "_alt _pattern _word a _bind X _end _pattern _word a _bind Y _end _end";
+  bad "_alt _bind X _bind Y _end";
+  bad "_alt _pattern _end _pattern _end _end";
+  bad "_alt _word a _pattern _opt _word b _end _word c _end _end";
+  bad "_alt _word a _pattern _rep _word b _end _word c _end _end";
+  bad "_alt _word a _pattern _alt _word b _word c _end _word d _end _end";
+  bad "_alt _word a _quote _word q _bind Q _word q _end _end";
+  bad "_alt _word a _lead _word # _bind L _end"
+
+let t_alt_body_slot () =
+  alt_setup ();
+  expect_build (fun () ->
+      eb (alt_rule "_alt _pattern _word a _bindbody B _word z _end _word b _end"))
+
+let t_alt_follow_checks () =
+  alt_setup ();
+  ignore (eb (alt_rule "_opt _bind O _end _alt _word a _word b _end"));
+  alt_setup ();
+  (* the _opt's FOLLOW is the _alt's slot-led branch: undecidable *)
+  expect_build (fun () -> eb (alt_rule "_opt _bind O _end _alt _word a _bind S _end"));
+  alt_setup ();
+  (* the _opt sits at a branch's end, behind it a slot: undecidable *)
+  expect_build (fun () ->
+      eb (alt_rule "_alt _pattern _word a _opt _bind O _end _bind S _end _word b _end"))
+
+let t_rep_admits_alt_and_collect_opt () =
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
+         _pattern _word b _collect _bind F _end _end _end _word ] _end NOOP_M");
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
+         _pattern _word b _collect _bind F _end _end _end _end NOOP_M");
+  (* a nested _rep in an _alt branch inside a _rep is admitted (T-044, nested _rep) *)
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _rep _collect _bind E _end _end \
+         _word b _end _end _word ] _end NOOP_M")
+
+(* --- nested _rep (T-044) ---------------------------------------------------- *)
+
+let t_nested_rep_admitted () =
+  alt_setup ();
+  ignore (eb "_rule 90 _pattern _word [ _rep _word , _rep _collect _bind E _end _end _word ] _end NOOP_M");
+  (match Grammar.find_nud !Grammar.current "[" with
+   | { pattern = [ PTerm "["; PRep [ PTerm ","; PRep [ PSlot s ] ]; PTerm "]" ]; _ } :: _ ->
+       Alcotest.(check bool) "the inner _rep holds a collect slot" true s.collect
+   | _ -> Alcotest.fail "expected a PRep holding a PRep");
+  (* the ebnf group shape: a slot-led _rep, then a terminal-led one holding a nested _rep *)
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B \
+         _end _end _word ) _end NOOP_M");
+  (* inside an _opt in a _rep body *)
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _opt _word ; _rep _collect _bind E _end _end _end \
+         _word ] _end NOOP_M")
+
+let t_nested_rep_plain_slot_is_still_rejected () =
+  alt_setup ();
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _word , _rep _bind E _end _end _word ] _end NOOP_M")
+
+let t_rep_behind_rep () =
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _word | _collect _bind F _end \
+         _word ] _end NOOP_M");
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _word ; _end \
+         _collect _bind F _end _word ] _end NOOP_M");
+  (* the second _rep slot-led: still no gate *)
+  alt_setup ();
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
+  (* led by an _alt with a slot-led branch: gated like a slot-led body *)
+  alt_setup ();
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _collect _bind F _end \
+          _end _word ] _end NOOP_M")
 
 (* ADR 0065's `_type` deletion: no meta head reads that word anymore, so a program using it fails
    like any other undefined name. Since T-026 there is no meta cursor left to raise a BuildError
@@ -533,6 +647,7 @@ let suite =
   ; Alcotest.test_case "ntdefer gating errors" `Quick t_ntdefer_gating
   ; Alcotest.test_case "all five _bind* keywords are standalone build values" `Quick
       t_bindkw_standalone_values
+  ; Alcotest.test_case "_bindplace replaces _bindkey" `Quick t_bindkw_place_replaces_key
   ; Alcotest.test_case "the same key carries different sorts in different rules" `Quick
       t_same_key_different_sorts_in_different_rules
   ; Alcotest.test_case "a _rep needs a slot or a terminal, not a collect slot" `Quick
@@ -567,4 +682,16 @@ let suite =
       t_nil_unit_does_not_clobber_the_result
   ; Alcotest.test_case "_bindbody: the unit-level policy applies inside" `Quick
       t_bindbody_unit_level_policy
+  ; Alcotest.test_case "nested _rep is admitted" `Quick t_nested_rep_admitted
+  ; Alcotest.test_case "nested _rep: a plain slot is still rejected" `Quick
+      t_nested_rep_plain_slot_is_still_rejected
+  ; Alcotest.test_case "_rep behind _rep: terminal-led second only" `Quick t_rep_behind_rep
+  ; Alcotest.test_case "_alt builds branches (PAlt)" `Quick t_alt_builds
+  ; Alcotest.test_case "_alt takes at least two branches" `Quick t_alt_needs_two_branches
+  ; Alcotest.test_case "_alt flattens a lone _alt branch" `Quick t_alt_flattens_a_lone_alt
+  ; Alcotest.test_case "_alt rejected shapes are BuildErrors" `Quick t_alt_rejections
+  ; Alcotest.test_case "_alt: no _bindbody slot in a branch" `Quick t_alt_body_slot
+  ; Alcotest.test_case "_alt: FOLLOW checks reach the branches" `Quick t_alt_follow_checks
+  ; Alcotest.test_case "_rep admits an _alt and an _opt with collect slots" `Quick
+      t_rep_admits_alt_and_collect_opt
   ]

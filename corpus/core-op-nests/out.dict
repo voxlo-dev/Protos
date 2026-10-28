@@ -6,5 +6,5 @@ K : value = 2
 M : value = 16
 N : value = 1
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 S : string = abcd

@@ -24,10 +24,11 @@ let rec same_pelem a b =
   | PTerm x, PTerm y -> String.equal x y
   | PSlot x, PSlot y -> same_slot x y
   | POpt x, POpt y | PRep x, PRep y -> same_pels x y
+  | PAlt x, PAlt y -> List.length x = List.length y && List.for_all2 same_pels x y
   | PQuote (o1, s1, c1), PQuote (o2, s2, c2) ->
       String.equal o1 o2 && String.equal c1 c2 && same_slot s1 s2
   | PLead (c1, s1), PLead (c2, s2) -> c1 = c2 && same_slot s1 s2
-  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PQuote _ | PLead _), _ -> false
+  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PQuote _ | PLead _), _ -> false
 
 and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x y
 
@@ -52,7 +53,7 @@ let branch_of : pelem list -> branch = function
   | PTerm t :: _ -> Starts t
   | PQuote (opening, _, _) :: _ -> Starts opening
   | (PSlot _ | PLead _) :: _ -> SlotLed
-  | (POpt _ | PRep _) :: _ -> Gated
+  | (POpt _ | PRep _ | PAlt _) :: _ -> Gated
 
 (* Split candidates by whether their next element is the same for the parser (all-ended counts as
    one). Several parts mean the group diverges here; one part means the element is shared and
@@ -93,15 +94,42 @@ let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) ~(atom : bool
   else if right then prec - 1
   else prec
 
-(* What terminal (if any) follows a position in a pattern: the FOLLOW behind both `_opt`'s gate
-   and `_rep`'s stop. [~outer] is the FOLLOW inherited from the enclosing `_opt`/`_rep` ([None]
-   at top level: the unit ends). A `_rep` in the tail is transparent (ADR 0066); a slot or an
-   `_opt` there makes the FOLLOW undecidable. *)
-let rec follow_of ~(outer : string option) (pels : pelem list) : string option =
+(* The terminals of an `_alt`'s branches (T-044): the terminal leads, whether a branch is
+   slot-led, and whether a branch is empty. Shared by [follow_of], [next_is_term], [slot_anchor]
+   and the parser. *)
+let alt_leads (branches : pelem list list) : string list * bool * bool =
+  let lead (leads, slot_led, empty) = function
+    | [] -> (leads, slot_led, true)
+    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (t :: leads, slot_led, empty)
+    | (PSlot _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ -> (leads, true, empty)
+  in
+  let leads, slot_led, empty = List.fold_left lead ([], false, false) branches in
+  (List.sort_uniq String.compare leads, slot_led, empty)
+
+(* The terminals that open an iteration of a `_rep` body ([[]] for a slot-led one). *)
+let rep_leads (sub : pelem list) : string list =
+  match sub with
+  | PAlt bs :: _ ->
+      let leads, slot_led, _ = alt_leads bs in
+      if slot_led then [] else leads
+  | PTerm t :: _ | PQuote (t, _, _) :: _ -> [ t ]
+  | [] | (PSlot _ | PLead _ | POpt _ | PRep _) :: _ -> []
+
+(* What terminals follow a position in a pattern: the FOLLOW behind both `_opt`'s gate and
+   `_rep`'s stop, a set ([[]]: none, the unit ends). [~outer] is the FOLLOW inherited from the
+   enclosing `_opt`/`_rep`/`_alt` ([[]] at top level). A terminal-led `_rep` in the tail adds its
+   leads, a slot-led one is transparent (ADR 0066); a slot or an `_opt` there makes the FOLLOW
+   undecidable. *)
+let rec follow_of ~(outer : string list) (pels : pelem list) : string list =
   match pels with
-  | PTerm t :: _ -> Some t
-  | PQuote (opening, _, _) :: _ -> Some opening
-  | PRep _ :: rest -> follow_of ~outer rest
+  | PTerm t :: _ -> [ t ]
+  | PQuote (opening, _, _) :: _ -> [ opening ]
+  | PRep sub :: rest -> List.sort_uniq String.compare (rep_leads sub @ follow_of ~outer rest)
+  | PAlt bs :: rest ->
+      let leads, slot_led, empty = alt_leads bs in
+      if slot_led then
+        raise (BuildError "a slot-led _alt cannot be a FOLLOW (undecidable: FIRST is every token)");
+      if empty then List.sort_uniq String.compare (leads @ follow_of ~outer rest) else leads
   | [] -> outer
   | PSlot _ :: _ -> raise (BuildError "a slot cannot be a FOLLOW (undecidable: FIRST is every token)")
   | POpt _ :: _ -> raise (BuildError "an _opt cannot be a FOLLOW (needs its own FIRST and FOLLOW)")
@@ -114,30 +142,76 @@ let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
   | [] -> end_is_term
   | PTerm _ :: _ | PQuote _ :: _ -> true
   | PSlot _ :: _ | PRep _ :: _ | PLead _ :: _ -> false
+  | PAlt bs :: _ ->
+      let _, slot_led, _ = alt_leads bs in
+      not slot_led
   | POpt sub :: _ -> (
       match sub with
       | PTerm _ :: _ -> true
-      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PLead _ :: _ | [] -> false)
+      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PLead _ :: _ | [] -> false)
 
-(* A slot's own FOLLOW, handed down to whatever rule parses it: undecidable shapes (another slot
-   or `_opt` right after) have none. *)
-let slot_follow ~(outer : string option) (rest : pelem list) : string option =
+(* A slot's anchoring terminals (ADR 0126): every terminal that can end it, handed down to
+   whatever rule parses it and stopping that parse's led fold. [closed]: one of them must follow,
+   so the slot keeps its unit open across a newline; an optional anchor (a terminal-led `_opt`, a
+   group's divergence) stops folds but leaves the newline a unit boundary. *)
+type anchor = { terms : string list; closed : bool }
+
+let no_anchor = { terms = []; closed = false }
+
+(* A terminal-led `_opt` adds its lead to what follows it; undecidable shapes (another slot, a
+   slot-led `_opt`) give none. Where the pattern ends with no [outer], the rule ends wherever its
+   own enclosing slot does: [~enclosing], already on the stack and so never closed here. *)
+let rec slot_anchor ~(outer : string list) ~(enclosing : string list) (rest : pelem list) : anchor =
   match rest with
-  | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> None
-  | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> follow_of ~outer rest
+  | POpt (PTerm t :: _) :: after ->
+      let more = (slot_anchor ~outer ~enclosing after).terms in
+      { terms = t :: List.filter (fun u -> not (String.equal u t)) more; closed = false }
+  | PAlt bs :: after ->
+      let leads, slot_led, empty = alt_leads bs in
+      if slot_led then no_anchor
+      else if not empty then { terms = leads; closed = true }
+      else (
+        match follow_of ~outer after with
+        | exception BuildError _ -> no_anchor
+        | ts ->
+            let ts = if ts = [] then enclosing else ts in
+            { terms = List.sort_uniq String.compare (leads @ ts); closed = false })
+  | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> no_anchor
+  (* a terminal-led `_rep`'s leads join the anchor; closedness is the anchor behind it *)
+  | PRep sub :: after when rep_leads sub <> [] -> (
+      match follow_of ~outer after with
+      | exception BuildError _ -> no_anchor
+      | _ ->
+          let behind = slot_anchor ~outer ~enclosing after in
+          { behind with terms = List.sort_uniq String.compare (rep_leads sub @ behind.terms) })
+  | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> (
+      match follow_of ~outer rest with
+      | [] -> { terms = enclosing; closed = false }
+      | ts -> { terms = ts; closed = true }
+      | exception BuildError _ -> no_anchor)
 
-(* How a slot shared by a group is anchored — its [next_is_term] and FOLLOW — given each
+(* How a slot shared by a group is anchored — its [next_is_term] and [anchor] — given each
    candidate's tail behind it. Where the tails diverge right there, the divergence reads like an
-   `_opt` (ADR 0093): led only by terminals and the pattern end it anchors the slot as a
-   terminal-led `_opt` does, a slot-led tail does not; either way it hands down no FOLLOW. *)
-let shared_anchor ~(end_is_term : bool) ~(outer : string option) (tails : cand list) :
-    bool * string option =
+   `_opt` (ADR 0093): led only by terminals and the pattern end it anchors the slot by every
+   branch's lead, optionally; a slot-led tail anchors nothing. *)
+let shared_anchor ~(end_is_term : bool) ~(outer : string list) ~(enclosing : string list)
+    (tails : cand list) : bool * anchor =
   match partition tails with
-  | [] | [ [] ] -> (end_is_term, outer)
-  | [ (_, tail) :: _ ] -> (next_is_term ~end_is_term tail, slot_follow ~outer tail)
+  | [] | [ [] ] -> (end_is_term, slot_anchor ~outer ~enclosing [])
+  | [ (_, tail) :: _ ] -> (next_is_term ~end_is_term tail, slot_anchor ~outer ~enclosing tail)
   | parts ->
       let slot_led = function (_, rest) :: _ -> branch_of rest = SlotLed | [] -> false in
-      (not (List.exists slot_led parts), None)
+      if List.exists slot_led parts then (false, no_anchor)
+      else
+        let lead = function
+          | (_, rest) :: _ -> (
+              match branch_of rest with
+              | Starts t -> [ t ]
+              | Ends | Gated -> (slot_anchor ~outer ~enclosing rest).terms
+              | SlotLed -> [])
+          | [] -> []
+        in
+        (true, { terms = List.sort_uniq String.compare (List.concat_map lead parts); closed = false })
 
 (* Whether two rules of one head and role can never be told apart by the parser (ADR 0093): a
    lockstep walk over their patterns, sharing what is parser-equal and requiring one token to
@@ -162,15 +236,16 @@ let conflicts (a : rule) (b : rule) : bool =
     | Body -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
     | Plain | Defer | Raw ->
         let next_is_term, _ =
-          try shared_anchor ~end_is_term:false ~outer:None (tails group)
-          with BuildError _ -> (false, None)
+          try shared_anchor ~end_is_term:false ~outer:[] ~enclosing:[] (tails group)
+          with BuildError _ -> (false, no_anchor)
         in
         all_equal (fun ((r : rule), _) -> slot_prec ~prec:r.prec ~right:r.right ~next_is_term ~atom:false) group
   in
   let gate_follow (_, rest) =
     match rest with
     | POpt (PTerm _ :: _) :: _ | POpt (PQuote _ :: _) :: _ -> None
-    | (POpt _ | PRep _) :: tail -> (try Some (follow_of ~outer:None tail) with BuildError _ -> None)
+    | (POpt _ | PRep _ | PAlt _) :: tail ->
+        (try Some (List.sort_uniq String.compare (follow_of ~outer:[] tail)) with BuildError _ -> None)
     | [] | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: _ -> None
   in
   let rec walk (cands : cand list) =
@@ -179,7 +254,7 @@ let conflicts (a : rule) (b : rule) : bool =
     | [ (_, el :: _) :: _ as group ] ->
         (match el with
          | PSlot s -> check_slot s group
-         | POpt _ | PRep _ -> all_equal gate_follow group
+         | POpt _ | PRep _ | PAlt _ -> all_equal gate_follow group
          | PTerm _ | PQuote _ | PLead _ -> ());
         walk (tails group)
     | parts ->

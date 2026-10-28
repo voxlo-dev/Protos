@@ -39,10 +39,13 @@ let num_str = function
       else s ^ ".0"
 
 let rec ttag_str = function
-  | TNil -> "nil" | TKey -> "key" | TMacro -> "macro"
+  | TNil -> "nil" | TPlace -> "place" | TMacro -> "macro"
   | TPattern -> "pattern" | TNT -> "nt" | TRule -> "rule" | TChar -> "char"
   | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
   | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
+
+(* A place prints as its key followed by one [i] per path step. *)
+let place_str (p : place) = p.key ^ String.concat "" (List.map (Printf.sprintf "[%d]") p.path)
 
 let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
@@ -53,6 +56,7 @@ let rec pelem_str = function
         (Build.bind_kw_of (s.typ, s.mode)) (slot_str s)
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
+  | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
   | PLead (cs, s) ->
       let b = Buffer.create 16 in
@@ -67,7 +71,7 @@ let rec value_str = function
   | Nil -> "nil"
   | Val (Chr _ as n) -> Printf.sprintf "char = %s" (num_str n)
   | Val n -> Printf.sprintf "value = %s" (num_str n)
-  | Key k -> Printf.sprintf "key = %s" k
+  | Place p -> Printf.sprintf "place = %s" (place_str p)
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
   | Pat p ->
       Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pat_str p.pels)
@@ -79,7 +83,7 @@ let rec value_str = function
       List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) t.chars;
       Printf.sprintf "group@v%d %s \"%s\"" t.gv (if t.single then "single" else "join") (Buffer.contents b)
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
-  | VSeq (((TNil | TKey | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
+  | VSeq (((TNil | TPlace | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
         (String.concat " " (List.map elem_str (Eval.seq_list s)))
 
@@ -88,7 +92,7 @@ let rec value_str = function
 and elem_str = function
   | Val n -> num_str n
   | Nil -> "nil"
-  | Key k -> k
+  | Place p -> place_str p
   | VSeq (TChar, s) -> string_of_seq s
   | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (Eval.seq_list s)))
   | (NT _ | Pat _ | Macro _ | RuleV _) as v -> value_str v
@@ -107,7 +111,7 @@ let dump_dict () =
 let trace_line = function
   | Val n -> num_str n
   | Nil -> "nil"
-  | Key k -> k
+  | Place p -> place_str p
   | VSeq (TChar, s) -> string_of_seq s   (* _print on a string emits text, not codepoints *)
   | v -> value_str v
 
@@ -129,7 +133,7 @@ let opcode_str = function
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit"
   | Lead -> "_lead"
   | Mkslot -> "_bind*"
@@ -148,6 +152,7 @@ let rec node_str = function
       let cs = List.map binding_str bs in
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
+  | NSeq ns -> Printf.sprintf "(seq%s)" (String.concat "" (List.map (fun n -> " " ^ node_str n) ns))
   | NBuild (toks, _, _) ->
       let kind = match toks with { k = TWord w; _ } :: _ -> w | _ -> "?" in
       Printf.sprintf "(build %s)" kind

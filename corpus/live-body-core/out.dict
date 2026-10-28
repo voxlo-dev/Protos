@@ -5,4 +5,4 @@ EOL : string =
 HASH_M : macro#1 cap=v0
 M : macro#2 cap=v0
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL

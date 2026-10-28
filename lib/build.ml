@@ -28,7 +28,7 @@ let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
 (* The sole source of a slot's sort and mode (ADR 0065): the binding keyword IS the sort. Shared
    by the scalar and the `_collect` path, where the keyword gives the *element* sort. *)
 let bind_kws =
-  [ ("_bind", (TNil, Plain)); ("_bindkey", (TKey, Plain)); ("_bindmacro", (TMacro, Plain));
+  [ ("_bind", (TNil, Plain)); ("_bindplace", (TPlace, Plain)); ("_bindmacro", (TMacro, Plain));
     ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body));
     ("_bindraw", (TNil, Raw)) ]
 
@@ -45,6 +45,7 @@ let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
 let rec pattern_has_slot = function
   | [] -> false
+  | PAlt bs :: rest -> List.exists pattern_has_slot bs || pattern_has_slot rest
   | PSlot _ :: _ | PQuote _ :: _ | PLead _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
   | PTerm _ :: rest -> pattern_has_slot rest
@@ -67,9 +68,41 @@ let make_macro ~(cap : grammar) (toks : tok list) : value =
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole
    [pels] list is what a trailing element resolves to — [None] only at the very top). Two
    adjacent `_rep`s have no gate between them, so they are rejected directly. *)
-let rec check_follow ~outer = function
+(* An `_alt`'s branches (T-044): distinct terminal leads, at most one slot-led and one empty
+   branch, none led by `_opt`/`_rep`/`_alt`/`_quote`/`_lead`. *)
+let check_alt (branches : pelem list list) : unit =
+  if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
+  List.iter
+    (function
+      | (PQuote _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ ->
+          raise (BuildError "an _alt branch cannot be led by _quote, _lead, _opt, _rep or _alt")
+      | [] | (PTerm _ | PSlot _) :: _ -> ())
+    branches;
+  let leads = List.filter_map (function PTerm t :: _ -> Some t | _ -> None) branches in
+  if List.length (List.sort_uniq String.compare leads) <> List.length leads then
+    raise (BuildError "two _alt branches share a lead terminal");
+  if List.length (List.filter (function PSlot _ :: _ -> true | _ -> false) branches) > 1 then
+    raise (BuildError "an _alt takes at most one slot-led branch");
+  if List.length (List.filter (fun b -> b = []) branches) > 1 then
+    raise (BuildError "an _alt takes at most one empty branch")
+
+(* Whether a gate (`_opt`/`_rep`) sits anywhere in a sub-pattern, i.e. whether it reads a FOLLOW. *)
+let rec has_gate = function
+  | [] -> false
+  | (POpt _ | PRep _) :: _ -> true
+  | PAlt bs :: rest -> List.exists has_gate bs || has_gate rest
+  | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: rest -> has_gate rest
+
+let rec check_follow ~(outer : string list) = function
   | [] -> ()
-  | PRep _ :: PRep _ :: _ ->
+  | PAlt bs :: rest ->
+      (* the branches inherit what follows the _alt; only a gate inside them reads it *)
+      (match Grammar.follow_of ~outer rest with
+       | sub_outer -> List.iter (check_follow ~outer:sub_outer) bs
+       | exception (BuildError _ as e) ->
+           if List.exists has_gate bs then raise e else List.iter (check_follow ~outer:[]) bs);
+      check_follow ~outer rest
+  | PRep _ :: PRep second :: _ when Grammar.rep_leads second = [] ->
       raise (BuildError "two adjacent _rep blocks have no gate between them")
   | (POpt sub | PRep sub) :: rest ->
       let sub_outer = Grammar.follow_of ~outer rest in
@@ -80,6 +113,7 @@ let rec check_follow ~outer = function
 (* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
 and all_slots = function
   | [] -> []
+  | PAlt bs :: rest -> List.concat_map all_slots bs @ all_slots rest
   | PSlot s :: rest -> s :: all_slots rest
   | PQuote (_, s, _) :: rest | PLead (_, s) :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
@@ -113,12 +147,13 @@ let rec check_body_slots ~top pels =
       if s.collect then raise (BuildError "_collect _bindbody is out of scope");
       (match rest with
        | PTerm _ :: _ -> ()
-       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PLead _ :: _ | [] ->
+       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PLead _ :: _ | [] ->
            raise
              (BuildError
                 "a _bindbody slot must be followed by a terminal — that terminal is what ends \
                  the body"));
       check_body_slots ~top rest
+  | PAlt bs :: rest -> List.iter (check_body_slots ~top:false) bs; check_body_slots ~top rest
   | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
   | (PSlot _ | PTerm _ | PQuote _ | PLead _) :: rest -> check_body_slots ~top rest
 
@@ -129,7 +164,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let { pels = pattern; unitlevel } =
     match pattern_val with
     | Pat p -> p
-    | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a pattern")
   in
   let role, head =
@@ -155,7 +190,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
          | Plain | Raw -> ());
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt-led pattern has nothing to key on *)
-    | (PRep _ | POpt _) :: _ ->
+    | (PRep _ | POpt _ | PAlt _) :: _ ->
         raise
           (BuildError
              "a rule needs a head terminal: give each token its own _unit rule, or put a head terminal before a _bindbody")
@@ -167,7 +202,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let own =
     match macro_val with
     | Macro m -> { m with cache = Hashtbl.create 8 }
-    | Nil | Val _ | Key _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a macro")
   in
   let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = Macro own } in

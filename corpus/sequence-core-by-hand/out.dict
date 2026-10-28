@@ -7,7 +7,7 @@ EOL : string =
 L : seq(nil) = [ 10 20 ]
 N : value = 33
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 S : string = Hi!
 T : value = 16
 W : string = !
