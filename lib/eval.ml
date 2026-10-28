@@ -351,7 +351,7 @@ and seq_op op args =
       let n = match value_of a with VSeq (_, s) -> s.len | _ -> 1 in
       Val (Int n)
   | Nth, [ a; b ] -> (
-      match eval_node a with
+      match value_of a with
       | Place _ -> failwith "not implemented" (* extends the place by [b] *)
       | (Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as av ->
           let _, s = as_seq av in

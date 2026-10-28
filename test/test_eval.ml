@@ -334,9 +334,9 @@ let t_char_index () =
   fresh ();
   Eval.store "L" (seq_of_list TNil [ Val (Int 10); Val (Int 20); Val (Int 30) ]);
   Eval.store "I" (Val (Chr 1));
-  Alcotest.(check string) "a char indexes by its codepoint" "int:20" (val_str (Eval.coerce TNil (eb "_nth L I")));
+  Alcotest.(check string) "a char indexes by its codepoint" "int:20" (val_str (eb "_nth L I"));
   Eval.store "I" (Val (Chr 3));
-  expect_run (fun () -> Eval.coerce TNil (eb "_nth L I"))
+  expect_run (fun () -> eb "_nth L I")
 
 let t_char_oracle () =
   Alcotest.(check string) "dump" "char = H" (Oracle.value_str (Val (Chr 72)));
@@ -823,16 +823,21 @@ let t_place_read_nested () =
 let t_place_nth_extends () =
   Eval.reset ();
   Eval.store "M" (matrix ());
-  Alcotest.(check string) "a key extends to a place" "place:M[1]" (val_str (eb "_nth M 1"));
-  Alcotest.(check string) "a place extends again" "place:M[1][0]" (val_str (eb "_nth _nth M 1 0"));
+  (* a key HOLDING a place, as a raw-bound getter lead does *)
+  Eval.store "A" (pk "M");
+  Alcotest.(check string) "a held place extends" "place:M[1]" (val_str (eb "_nth A 1"));
+  Eval.store "B" (eb "_nth A 1");
+  Alcotest.(check string) "a held extended place extends again" "place:M[1][0]" (val_str (eb "_nth B 0"));
   Alcotest.(check string) "and reads nothing, so an out-of-range index is still a place"
-    "place:M[9]" (val_str (eb "_nth M 9"))
+    "place:M[9]" (val_str (eb "_nth A 9"))
 
 let t_place_nth_on_value () =
   Eval.reset ();
   Eval.store "L" (ints [ 10; 20 ]);
   Alcotest.(check string) "a call result is a sequence value, so its element comes back as is" "int:30"
-    (val_str (eb "_nth _append L 30 2"))
+    (val_str (eb "_nth _append L 30 2"));
+  Alcotest.(check string) "a bare key holding a list is no place: the element, immediately" "int:20"
+    (val_str (eb "_nth L 1"))
 
 let t_place_store_one () =
   Eval.reset ();
@@ -875,27 +880,32 @@ let t_place_bare_key_ops () =
   Eval.store "P" (pk ~path:[ 0 ] "L");
   expect_run_msg "expected a bare key" (fun () -> eb "_del _get P");
   expect_run_msg "expected a bare key" (fun () -> eb "_local _get P 1");
-  expect_run_msg "expected a bare key" (fun () -> eb "_read _get P \"x.txt\"")
+  expect_run_msg "expected a bare key" (fun () -> eb "_read _get P \"x.txt\"");
+  expect_run_msg "expected a bare key" (fun () -> eb "_exec _get P")
+
+(* `getl X` binds X raw, so SEQ holds a place and `_nth SEQ 1` extends it, as ProScript's getter does. *)
+let getl_rule = "_rule 5 _pattern _word getl _bindraw SEQ _end _macro _nth SEQ 1 _end
+"
 
 let t_place_lifetime_local () =
-  run_rep "_store M _scope _macro
+  run_rep (getl_rule ^ "_store M _scope _macro
 _local T [ 1 2 ]
-_nth T 1
+getl T
 _end
 _store R _exec M
-";
+");
   Alcotest.(check string) "a block-local place is read through" "int:2" (val_str (memv "R"))
 
 let t_place_lifetime_outer () =
-  run_rep "_store T [ 1 2 ]
+  run_rep (getl_rule ^ "_store T [ 1 2 ]
 _store M _macro
-_nth T 1
+getl T
 _end
 _store N _scope _macro
 _local U 5
 _get _word U
 _end
-";
+");
   Alcotest.(check string) "an outer key's place comes back intact" "place:T[1]" (val_str (eb "_exec M"));
   Alcotest.(check string) "an empty path is a key value and stays" "place:U" (val_str (eb "_exec N"))
 
@@ -938,9 +948,8 @@ let t_seq_value_semantics () =
     (Oracle.value_str (memv "S"))
 
 let t_seq_bounds () =
-  (* `_nth` on a key yields a place; reading it is what checks the bound *)
-  expect_run (fun () -> run_seq "_store A S\n_store Z _nth A 3\n");
-  expect_run (fun () -> run_seq "_store A S\n_store Z _nth A -1\n");
+  expect_run (fun () -> run_seq "_store A S\n_nth A 3\n");
+  expect_run (fun () -> run_seq "_store A S\n_nth A -1\n");
   (* _append is the only way to grow: _setnth past the end is an error, not an extension *)
   expect_run (fun () -> run_seq "_store B S\n_setnth B 3 99\n");
   expect_run (fun () -> run_seq "_store K 7\n_nth K 0\n")
