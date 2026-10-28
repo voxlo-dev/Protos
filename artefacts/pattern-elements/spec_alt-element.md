@@ -76,7 +76,13 @@ repetition macros split their element list at the marker and fold the parts with
 - **Inside `_rep`:** a `_rep` body may hold an `_alt` (its slots `_collect`, like every rep slot)
   and an `_opt` with `_collect` slots. Each iteration appends only the slots that were present.
   Collect slots sharing a `dst` gather into one sequence in iteration order. A nested `_rep` stays
-  a `BuildError`.
+  a `BuildError`. A body led by an `_alt` (`{ "a" | "b" }`) works like this:
+  - all branches terminal-led: it gates positively on the lead set, like a terminal-led body;
+  - with a slot-led branch: it is gated like a slot-led body;
+  - with an empty branch: it is a `BuildError`, because an iteration might consume nothing.
+  
+  Such a body counts as consuming. An `_opt` led by an `_alt` is rejected, as one led by an `_opt`
+  is.
 - **Rule groups:** `_alt` is a `Gated` element. Two rules diverging on an `_alt` conflict, as on an
   `_opt`. Two `_alt`s are parser-equal when their branches are, in order.
 - **§9, `ebnf.prs`:** `|` separates alternatives in a sequence, a group `( )`, an option `[ ]` and
