@@ -9,7 +9,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
      reasoning is in the linked sprint file. -->
 
 - **0128** Places are a bind sort `_bindplace` (key plus index path); writers take places, accessors yield them (T-014) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
-- **0127** Patterns get a choice element `_alt … _end`, LL(1) per branch, allowed inside `_rep` (T-044) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
+- **0127** Patterns get a choice element `_alt … _end` (one operand per branch, LL(1), a shared `dst` binds the taken branch), allowed inside `_rep`. FOLLOW becomes a set, and a `_rep` nests (T-044) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
 - **0126** A slot ends at its anchoring terminals (the terminal behind it, a terminal-led `_opt`'s lead, a group divergence's leads) even when they are leds (T-048) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
 - **0125** `_int`/`_float`/`_char` are type builders that read no text; `_float M E` builds M·10^E (a cast is `_float X 0`); text → number is `numbers.prs` (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0124** Literal rules: `_lead S X` matches a word by its first character, folded at parse time and memoised; handing the text back (or `Nil`) declines to a word (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)

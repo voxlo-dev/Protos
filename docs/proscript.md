@@ -186,7 +186,8 @@ Kommentare (`; …`) sind eine Regel, die es am Anfang installiert und am Ende m
 | `eol` | `EOL` | Zeilenende als Terminal |
 | `( … )` | — | Gruppe, spliced in die umgebende Folge |
 | `[ … ]` | `_opt … _end` | optional |
-| `{ … }` | `_rep … _end` | null- oder mehrmals |
+| `{ … }` | `_rep … _end` | null- oder mehrmals, auch verschachtelt |
+| `a b \| c` | `_alt _pattern a b _end c _end` | Alternative. Eine Folge bindet stärker als `\|`, gilt in Folge, Gruppe, Option und Wiederholung |
 | `key X` | `_bindkey X` | Slot bindet den Bezeichner (lvalue) |
 | `macro X` | `_bindmacro X` | Slot verlangt einen Makro-Wert |
 | `char X` | `_bindchar X` | Slot verlangt einen char |
@@ -196,7 +197,17 @@ Kommentare (`; …`) sind eine Regel, die es am Anfang installiert und am Ende m
 | `quote O X C` | `_quote O _bind X C _end` | rohe Spanne zwischen den Terminals `O` und `C` |
 
 `'x'` gibt es, damit ein Terminal `"` schreibbar ist: `'"'`. Die Slot-Sorten-Wörter (`key`, `macro`,
-`quote`, …) und `eol` sind innerhalb von `ebnf … end` reserviert.
+`quote`, …), `eol` und `|` sind innerhalb von `ebnf … end` reserviert.
+
+Grenzen von `|`. Sie stammen aus dem Kern-`_alt` (konzept.md §3.4) und aus den Regeln für
+Wiederholungen:
+- Ein Zweig beginnt mit einem Terminal, einem Slot oder ist leer.
+- Ein Zweig, der mit `[ ]`, `{ }` oder einer Gruppe mit eigenem `|` beginnt, wird abgelehnt.
+  `( ( a | b ) x | c )` muss deshalb als `( a x | b x | c )` geschrieben werden.
+- Höchstens ein Zweig beginnt mit einem Slot, also scheitert `( A | B )`.
+- Ein Slot in einer Wiederholung heißt `collect X`.
+- Eine Alternative ganz oben kann keine Regel anführen. Sie gehört hinter ein Terminal oder in
+  eine Gruppe.
 
 ### Der Scope
 

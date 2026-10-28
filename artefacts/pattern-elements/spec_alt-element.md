@@ -1,6 +1,6 @@
 # Spec — A choice element `_alt` in patterns
 
-Date: 2026-10-28 · Status: approved · Tickets: `T-044`
+Date: 2026-10-28 · Status: done · Tickets: `T-044`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -216,51 +216,51 @@ parts. This needs two core widenings:
    stubs where logic belongs), the `string list` FOLLOW signatures, the `walk_alt`, `alt_leads` and
    `check_alt` stubs, the tests per Test scope, and the rewritten old-model test · ticket: `T-044` ·
    files: everything under Components except `examples/`, plus `test/`
-   - [ ] `dune build` compiles, and no wildcard arm swallows `PAlt`.
-   - [ ] `dune test` is red only from the new tests, and only on the stubs. The list of failing
+   - [x] `dune build` compiles, and no wildcard arm swallows `PAlt`.
+   - [x] `dune test` is red only from the new tests, and only on the stubs. The list of failing
      tests is in the report.
-   - [ ] The existing behaviour stays green: every old test and every corpus case still passes,
+   - [x] The existing behaviour stays green: every old test and every corpus case still passes,
      because the set-valued FOLLOW is a pure re-typing.
 2. **Grammar & build** — `follow_of`, `alt_leads`, `slot_anchor`, `next_is_term`, `same_pelem`,
    `conflicts`, `check_follow`, `check_alt`, `eval_pattern Alt` with flattening, and the relaxed
    `Rep` checks · ticket: `T-044` · files: `lib/grammar.ml`, `lib/build.ml`, `lib/eval.ml`
    (`eval_pattern`)
-   - [ ] The `test_grammar` and `test_build` tests from package 1 are green.
+   - [x] The `test_grammar` and `test_build` tests from package 1 are green.
 3. **Parse & bind** — `walk_alt`, the set-valued `walk_opt`/`walk_rep`/`slot_gate`, the per-`dst`
    rep buffers, and the binder's no-overwrite rule · ticket: `T-044` · files: `lib/parse.ml`,
    `lib/eval.ml` (the `NRule` arm)
-   - [ ] The `test_parse` and `test_eval` tests from package 1 are green, and so is the full suite.
-   - [ ] A new corpus case `alt-element` is blessed and checked by hand.
+   - [x] The `test_parse` and `test_eval` tests from package 1 are green, and so is the full suite.
+   - [x] A new corpus case `alt-element` is blessed and checked by hand.
 4. **Contract & tests: nested `_rep`** — the `NSeq` node and its arms in every exhaustive match
    (`failwith "T-044"` stubs where logic belongs), plus the nested-`_rep` tests per Test scope and
    the rewritten old-model tests · ticket: `T-044` · files: `lib/types.ml`, every `node` match,
    `test/`
-   - [ ] `dune build` compiles. `dune test` is red only from the new tests, and the report lists
+   - [x] `dune build` compiles. `dune test` is red only from the new tests, and the report lists
      them.
-   - [ ] Every old test and corpus case is still green, unless it was rewritten.
+   - [x] Every old test and corpus case is still green, unless it was rewritten.
 5. **Nested `_rep`** — `NSeq` evaluation, the `PRep` arm under `~rep`, the `Separated` body's
    outer, `follow_of`/`slot_anchor` through a terminal-led `_rep`, and the relaxed `check_follow`
    and `Rep` checks · ticket: `T-044` · files: `lib/parse.ml`, `lib/grammar.ml`, `lib/build.ml`,
    `lib/eval.ml`, `corpus/alt-element/`
-   - [ ] Package 4's tests are green, and so is the full suite.
-   - [ ] `alt-element` gains a nested `_rep`, is re-blessed and checked by hand.
+   - [x] Package 4's tests are green, and so is the full suite.
+   - [x] `alt-element` gains a nested `_rep`, is re-blessed and checked by hand.
 6. **`|` in ebnf.prs** — the separator-shaped element patterns, the fold macro, and the `ebnf`
    corpus case extended · ticket: `T-044` · files: `examples/ebnf.prs`, `corpus/ebnf/`
-   - [ ] `ebnf " a " ( " b " | " c " X ) end`, `[ " x " | Y ]`, `{ " a " | " b " }`, a top-level
+   - [x] `ebnf " a " ( " b " | " c " X ) end`, `[ " x " | Y ]`, `{ " a " | " b " }`, a top-level
      `A | B` (as a value) and `{ " a " { X } }` build the core patterns above. Rules installed from
      them parse.
-   - [ ] Every corpus case and every example is green. A re-bless changes only the expected
+   - [x] Every corpus case and every example is green. A re-bless changes only the expected
      prelude text in the dict dumps, and `git status corpus/` is checked.
 
 ## Acceptance criteria
 
-- [ ] `_alt` chooses LL(1) on all four paths, and the absent branches bind `Nil` or empty.
-- [ ] The rejected shapes are `BuildError`s at install.
-- [ ] A shared `dst` binds the taken branch's value.
-- [ ] `_opt`/`_rep` in front of an `_alt` gate and stop on its leads, and a slot in front of an
+- [x] `_alt` chooses LL(1) on all four paths, and the absent branches bind `Nil` or empty.
+- [x] The rejected shapes are `BuildError`s at install.
+- [x] A shared `dst` binds the taken branch's value.
+- [x] `_opt`/`_rep` in front of an `_alt` gate and stop on its leads, and a slot in front of an
   `_alt` is anchored by them.
-- [ ] `_alt` inside `_rep` collects in iteration order.
-- [ ] A nested `_rep` yields one sequence per outer iteration, and a terminal-led `_rep` may follow
+- [x] `_alt` inside `_rep` collects in iteration order.
+- [x] A nested `_rep` yields one sequence per outer iteration, and a terminal-led `_rep` may follow
   a `_rep`.
-- [ ] `ebnf.prs` offers `|`.
-- [ ] `dune test` is green: the unit tests, the whole corpus, and every example.
+- [x] `ebnf.prs` offers `|`.
+- [x] `dune test` is green: the unit tests, the whole corpus, and every example.

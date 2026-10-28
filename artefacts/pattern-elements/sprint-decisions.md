@@ -47,9 +47,31 @@ Rejected: distribution in Protos (`|` as a list of patterns, `,` as a cross prod
 core change, but it gives no alternation inside `_rep` and many rule values per rule. Also
 rejected: keeping the flat grammar as the limit.
 
-Open for the spec: the branch separator's spelling, whether a branch may be slot-led (at most one,
-negatively gated like `_opt`?), what a slot bound in two branches means, and the nested-body
-change that `_rep` needs, since its body is flat today.
+Settled in the spec ([spec_alt-element](spec_alt-element.md)):
+
+- **Branches.** Each operand is one branch, and there is no separator word (`_or` is taken).
+  Operands compose as values, so a program can fold branches with `_alt ACC B _end`, and a lone
+  `_alt` branch is flattened.
+- **Choice.** A branch is chosen in order: a terminal lead, then at most one slot-led branch
+  (gated by FOLLOW), then at most one empty branch. A branch led by `_opt`/`_rep`/`_alt` is
+  rejected, because it has no single FIRST.
+- **A shared `dst`.** A `dst` bound in two branches binds the taken branch, because an absent
+  slot never overwrites a present one. This now holds for `_opt` too.
+- **FOLLOW.** FOLLOW became a set, since `_opt`/`_rep` in front of an `_alt` stop at any branch
+  lead.
+- **Inside `_rep`.** A body collects only the taken branch, and slots sharing a `dst` share one
+  buffer, so iteration order holds.
+
+Found during the run: `ebnf.prs` cannot split a collected element list at a `|` marker. A bare
+slot name is a raw key there, and every list operation dereferences it. Rejected: a core raw-read
+operation, which reaches deep into ADR 0064's lvalue/rvalue model, and a textual pre-pass over the
+EBNF source, which is fragile. Instead, `|` became a separator in the EBNF rules' own patterns,
+which needs:
+
+- a nested `_rep`, yielding one `NSeq` per outer iteration;
+- a terminal-led `_rep` right behind another `_rep`.
+
+Both are decidable once FOLLOW is a set. EBNF gains nested `{ { } }` as a side effect.
 
 ## 0128 — Places are a bind sort `_bindplace`
 
