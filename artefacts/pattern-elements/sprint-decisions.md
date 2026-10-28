@@ -75,22 +75,27 @@ Both are decidable once FOLLOW is a set. EBNF gains nested `{ { } }` as a side e
 
 ## 0128 — Places are a bind sort `_bindplace`
 
-- **Ticket:** `T-014`, settled in the sprint planning (direction; details in its spec)
+- **Ticket:** `T-014`, settled in the sprint planning (direction) and its spec (`spec_places.md`)
 
 Every writer (`=`, the eight compound assignments, `++`/`--`, the setter) binds a bare key with
 `_bindkey`. `a[i]` is a value, so each writer × accessor pair needs its own overload, a matrix that
 grows on both sides. A nested target (`m[i][j] = v`) cannot be written at all.
 
-Decided: a sixth bind keyword, `_bindplace`, binds a place, which is a key plus an index path. A
-bare identifier is a place with an empty path. Every writer takes a place, every accessor yields
-one, and the core gains a write through a path, extending `_setnth`'s write-back (ADR 0078). The
-key resolves like any key, innermost namespace out to the dict (ADR 0101). This follows the
-workspace rule of one abstraction over a growing overload matrix.
+Decided: a slot binds a place, which is a key plus an index path. The key sort folds into it: a
+key is a place with an empty path, the value form `Key` becomes `Place`, and `_bindkey` is renamed
+`_bindplace` (`place X` in `ebnf.prs`), so the sort count stays. Every writer takes a place, and
+an accessor yields one as a value: `_nth` on a place extends its path and reads nothing, and value
+position reads a place through. The core gains a write through a path, extending `_setnth`'s
+write-back (ADR 0078). The key resolves like any key, innermost namespace out to the dict
+(ADR 0101). The guard of ADR 0064 judges a place slot as it judged a key slot. A place with a path
+never outlives its key's namespace: a closing scope or rule activation reads it through. This
+follows the workspace rule of one abstraction over a growing overload matrix.
 
-Rejected: keys as the only lvalue, with the per-pair overloads written down as the form.
-
-Open for the spec: how an accessor rule yields a place (a value form or a parse-time shape), how
-the guard of ADR 0064 judges a rule node in a place position, and whether `_bindkey` becomes a
-place with an empty path or stays its own sort.
+Rejected:
+- Keys as the only lvalue, with the per-pair overloads written down as the form.
+- A parse-time shape, where the writer recognises an accessor node: it would have to know which
+  rule is an accessor and which slot its index.
+- `_bindplace` beside `_bindkey`: `local`/`delete` reject a path at runtime instead, for one
+  sort less.
 
 Consequence: the core gains a write primitive. Which layer owns it is `T-036`'s question.

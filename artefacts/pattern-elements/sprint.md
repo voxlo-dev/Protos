@@ -57,7 +57,7 @@ What shall change:
 
 - [0126](sprint-decisions.md#0126--a-slot-ends-at-its-anchoring-terminal) A slot followed by a terminal ends at that terminal even when it is a led; the terminal stops the fold (`T-048`)
 - [0127](sprint-decisions.md#0127--patterns-get-a-choice-element-_alt) Patterns get a choice element `_alt … _end`, LL(1) per branch, allowed inside `_rep` (`T-044`)
-- [0128](sprint-decisions.md#0128--places-are-a-bind-sort-_bindplace) Places are a bind sort `_bindplace` (key plus index path); writers take places, accessors yield them (`T-014`)
+- [0128](sprint-decisions.md#0128--places-are-a-bind-sort-_bindplace) Places are a bind sort `_bindplace` (key plus index path, folding the key sort); writers take places, accessors yield them (`T-014`)
 
 ---
 
@@ -67,4 +67,4 @@ What shall change:
 
 - [`T-048`](../../backlog/T-048-slot-before-led-terminal.md) A slot cannot end at a terminal that is also a led — A slot followed by a pattern terminal parses at `loosest`, so a terminal that is also a led (`=`) is swallowed; `local x = v` declares before it evaluates · [spec](spec_slot-anchor.md) · to test
 - [`T-044`](../../backlog/T-044-alt-pattern-element.md) An alternative inside a pattern — A pattern has no choice element; alternation exists only between whole rules, so `{ a | b }` cannot be written exactly — decide whether patterns get an `_alt … _end` · [spec](spec_alt-element.md) · to test
-- [`T-014`](../../backlog/T-014-list-setter-syntax.md) What may be an lvalue? — Every writer (`=`, `+=` …, `++`/`--`, the list setter) binds a bare key, so a writer cannot compose with an accessor — `a[i] += v` needs its own overload, `m[i][j] = v` cannot be written; decide whether a slot can bind a *place* (key plus path) · open
+- [`T-014`](../../backlog/T-014-list-setter-syntax.md) What may be an lvalue? — Every writer (`=`, `+=` …, `++`/`--`, the list setter) binds a bare key, so a writer cannot compose with an accessor — `a[i] += v` needs its own overload, `m[i][j] = v` cannot be written; decide whether a slot can bind a *place* (key plus path) · [spec](spec_places.md) · active
