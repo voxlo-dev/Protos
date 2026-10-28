@@ -60,13 +60,13 @@ let tag_ok ttag v =
   | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _ | TRule, RuleV _
   | TChar, Val (Chr _) -> true
   | TSeq want, VSeq (got, _) -> want = got
-  | (TNil | TKey | TMacro | TPattern | TNT | TRule | TChar | TSeq _), _ -> false
+  | (TNil | TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _), _ -> false
 
 (* Runtime "what is this" (ADR 0067): one id space for value forms and element tags, a sequence
    composing as 16 + <element id>. A char value and the [TChar] tag share id 7. *)
 let rec type_id = function
   | Nil -> 0
-  | Key _ -> 1
+  | Place _ -> 1
   | Macro _ -> 2
   | Pat _ -> 3
   | NT _ -> 4
@@ -78,7 +78,7 @@ let rec type_id = function
 
 and tag_id = function
   | TNil -> 0
-  | TKey -> 1
+  | TPlace -> 1
   | TMacro -> 2
   | TPattern -> 3
   | TNT -> 4
@@ -86,15 +86,27 @@ and tag_id = function
   | TChar -> 7
   | TSeq t -> 16 + tag_id t
 
+(* Read a place: deref the key once, then index along the path. *)
+let read_place (p : place) : value =
+  match p.path with [] -> deref1 p.key | _ :: _ -> failwith "not implemented"
+
+(* The key of a place that must be bare; a path is an error. *)
+let bare_key (p : place) : string =
+  match p.path with [] -> p.key | _ :: _ -> failwith "not implemented"
+
+(* Write a value to a place: an empty path is [store]; a path writes through every level. *)
+let store_place (p : place) (v : value) : unit =
+  match p.path with [] -> store p.key v | _ :: _ -> failwith "not implemented"
+
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2).
    [TChar] additionally converts an int in the Unicode scalar range to a char. *)
 let coerce ttag value =
   match ttag with
-  | TKey -> (match value with Key _ -> value | _ -> raise (RunError "expected a key (lvalue slot)"))
-  | TNil -> (match value with Key k -> deref1 k (* rvalue default: one deref, permissive *) | v -> v)
+  | TPlace -> (match value with Place _ -> value | _ -> raise (RunError "expected a place"))
+  | TNil -> (match value with Place p -> read_place p (* rvalue default: read through, permissive *) | v -> v)
   | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check *)
-      let v = match value with Key k -> deref1 k | v -> v in
+      let v = match value with Place p -> read_place p | v -> v in
       match ttag, v with
       | TChar, Val (Int i) when Uchar.is_valid i -> Val (Chr i)
       | _ -> if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
@@ -117,7 +129,7 @@ let as_text value =
 
 (* The sort of a value as an error message names it. *)
 let sort_name = function
-  | Nil -> "nil" | Key _ -> "key" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
+  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
   | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
   | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
 
@@ -238,11 +250,11 @@ let stamp_site mode typ v =
   | (Plain | Defer | Body), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
   | (Plain | Defer | Body | Raw), _, _ -> v
 
-(* The key `_get` names: the key a value holds, or the key a string spells (ADR 0113), so a
-   pattern or a store target can be built from words without source text. *)
-let get_key = function
-  | Key k -> k
-  | VSeq (TChar, s) -> string_of_seq s
+(* The place `_get` names: the place a value holds, or the empty-path place a string spells
+   (ADR 0113), so a pattern or a store target can be built from words without source text. *)
+let get_place = function
+  | Place p -> p
+  | VSeq (TChar, s) -> { key = string_of_seq s; path = [] }
   | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
       raise (RunError "_get: expected a key or a string")
 
@@ -255,7 +267,7 @@ exception Located of exn
 let rec eval_node = function
   | NCore (op, args) -> eval_core op args
   | NLit v -> v
-  | NKey k -> Key k (* the binder coerces (§6.3) *)
+  | NKey k -> Place { key = k; path = [] } (* the binder coerces (§6.3) *)
   | NSeq ns -> seq_of_list TNil (List.map eval_node ns)
   | NBuild (_, _, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
   | NBuild (toks, cap, memo) ->
@@ -316,11 +328,11 @@ let rec eval_node = function
 and value_of n = coerce TNil (eval_node n)
 
 (* Store target, read off the NODE before any evaluation: a bare key names itself, `_get X` the
-   key held in X, and a cast is transparent on its first operand (`_div _float A 0 2` writes into
+   place held in X, and a cast is transparent on its first operand (`_div _float A 0 2` writes into
    A, ADR 0042/0125). *)
 and target_of = function
-  | NKey k -> k
-  | NCore (Get, [ n ]) -> get_key (value_of n)
+  | NKey k -> { key = k; path = [] }
+  | NCore (Get, [ n ]) -> get_place (value_of n)
   | NCore (Cast _, n :: _) -> target_of n
   | NCore _ -> raise (RunError "a store target cannot be a core-op result")
   | NLit _ -> raise (RunError "a store target cannot be a literal")
@@ -338,17 +350,20 @@ and seq_op op args =
       (* a scalar has length 1, not an error — keeps "scalar = rank 0" open *)
       let n = match value_of a with VSeq (_, s) -> s.len | _ -> 1 in
       Val (Int n)
-  | Nth, [ a; b ] ->
-      let _, s = as_seq (value_of a) in
-      let i = as_index (value_of b) in
-      in_range s i;
-      IntMap.find i s.elems
+  | Nth, [ a; b ] -> (
+      match eval_node a with
+      | Place _ -> failwith "not implemented" (* extends the place by [b] *)
+      | (Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as av ->
+          let _, s = as_seq av in
+          let i = as_index (value_of b) in
+          in_range s i;
+          IntMap.find i s.elems)
   | Setnth, [ a; b; c ] ->
       let et, s = as_seq (value_of a) in
       let i = as_index (value_of b) in
       in_range s i;
       let old = IntMap.find i s.elems in
-      store (target_of a) (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
+      store_place (target_of a) (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
       old
   | Append, [ a; b ] ->
       let et, s = as_seq (value_of a) in
@@ -391,9 +406,15 @@ and activate ?(mode = Exec_run) macro =
      none and report 0, which the formatter then omits. *)
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
   let f = { fid = macro.id; body; dline; src = ""; env; result = Nil } in
+  let caller_env = Frame.env () in
   Frame.push f;
   run f;
   Frame.pop ();
+  (* a place with a path into a closing namespace must be read through (lifetime rule) *)
+  (match f.result with
+   | Place { key; path = _ :: _ } when List.exists (fun n -> Hashtbl.mem n.tbl key && not (List.memq n caller_env)) env ->
+       failwith "not implemented"
+   | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> ());
   f.result
 
 (* A body is a plain sequence (ADR 0024–0027): run it straight through. The last unit that HAS a
@@ -497,7 +518,7 @@ and pelem_of_value = function
   | VSeq (TChar, s) -> [ PTerm (string_of_seq s) ]
   | VSeq (_, s) -> List.concat_map (fun (_, v) -> pelem_of_value v) (IntMap.bindings s.elems)
   | NT slot -> [ PSlot slot ]
-  | Key k -> [ PSlot (Build.mk_slot ~collect:false (TNil, Plain) k) ]
+  | Place p -> [ PSlot (Build.mk_slot ~collect:false (TNil, Plain) (bare_key p)) ]
   (* a spliced mark would mean nothing; refused rather than dropped (ADR 0082) *)
   | Pat { unitlevel = true; _ } ->
       raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
@@ -659,7 +680,7 @@ and eval_tokgroup ~single (args : node list) : value =
           let g = Grammar.add_group !Grammar.current t in
           Grammar.current := g;
           RuleV (Group (List.hd g.groups))
-      | (Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v ->
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v ->
           raise (RunError (Printf.sprintf "%s: expected a string, got a %s" op (sort_name v))))
   | _ -> raise (RunError (op ^ " takes one string"))
 
@@ -669,13 +690,13 @@ and eval_core op args =
       match args with
       | [ t; v ] ->
           let vv = unsite_v (value_of v) in
-          store (target_of t) vv;
+          store_place (target_of t) vv;
           vv
       | _ -> raise (RunError "_store needs a target and a value"))
   | Delete -> (
       match args with
       | [ t ] ->
-          let k = target_of t in
+          let k = bare_key (target_of t) in
           let old = Option.value (lookup k) ~default:Nil in
           remove k; old
       | _ -> raise (RunError "_del needs a target"))
@@ -693,7 +714,7 @@ and eval_core op args =
       match args with
       | [ NLit (NT tpl); k ] -> (
           match eval_node k with
-          | Key name -> NT { tpl with dst = name }
+          | Place p -> NT { tpl with dst = bare_key p }
           | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
               raise (RunError "a slot name must be a key"))
       | _ -> raise (RunError "_bind* _get expects a key"))
@@ -702,7 +723,7 @@ and eval_core op args =
       | [ a ] -> (
           match value_of a with
           | Pat p -> Pat { p with unitlevel = true }
-          | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
+          | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
               raise (RunError "_unit marks a pattern"))
       | _ -> raise (RunError "_unit takes one pattern"))
   | Scope -> (
@@ -710,14 +731,14 @@ and eval_core op args =
       | [ a ] -> (
           match value_of a with
           | Macro m -> Macro { m with scoped = true }
-          | Nil | Val _ | Key _ | NT _ | Pat _ | RuleV _ | VSeq _ as v ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v))))
       | _ -> raise (RunError "_scope takes one macro"))
   | Local -> (
       match args with
       | [ t; v ] ->
           let vv = unsite_v (value_of v) in
-          declare_local (target_of t) vv
+          declare_local (bare_key (target_of t)) vv
       | _ -> raise (RunError "_local needs a target and a value"))
   | Whilenz -> do_while num_is_nonzero args
   | Whilelz -> do_while num_is_neg args
@@ -740,7 +761,7 @@ and eval_core op args =
       | [ t; p ] ->
           let path = resolve_path (as_text (value_of p)) in
           let v = seq_of_string (read_file path) in
-          let k = target_of t in
+          let k = bare_key (target_of t) in
           store k v;
           (* remember where it came from, so `_exec k` can name the stream after the FILE rather
              than after the key holding its text (ADR 0061). [store] cleared any older entry. *)
@@ -758,7 +779,7 @@ and eval_core op args =
      position only (ADR 0071) *)
   | Get -> (
       match args with
-      | [ n ] -> Key (get_key (value_of n))
+      | [ n ] -> Place (get_place (value_of n))
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
@@ -781,7 +802,7 @@ and eval_core op args =
               | Some g -> Grammar.current := g; Nil
               | None ->
                   raise (RunError (Printf.sprintf "_unrule: group@v%d is not in the current grammar" t.gv)))
-          | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
   | Pattern | Opt | Rep | Alt | Quote | Lead -> eval_pattern op args
@@ -838,7 +859,7 @@ and exec args =
         | NKey k -> Some k
         | NCore (Get, [ i ]) -> (
             match value_of i with
-            | Key k -> Some k
+            | Place p -> Some (bare_key p)
             | _ -> raise (RunError "_exec _get: not a key"))
         | NCore _ | NLit _ | NRule _ | NSeq _ | NBuild _ -> None
       in
@@ -849,7 +870,7 @@ and exec args =
           match named with
           | Some k -> exec_named k v
           | None -> exec_text "<_exec>" v)
-      | Val _ | Key _ | Pat _ | NT _ | RuleV _ | VSeq _ ->
+      | Val _ | Place _ | Pat _ | NT _ | RuleV _ | VSeq _ ->
           raise
             (RunError
                (match named with
@@ -953,7 +974,7 @@ let run_toplevel ?dir ?(src = "") toks = ignore (drive_frame0 ?dir ~src toks)
 (* Interpreter-predefined dict defaults (konzept §2, §9.1): the prelude uses these unbound. *)
 let preload_defaults () =
   store "NIL" Nil;
-  store "NIL_KEY" (Key "NIL"); (* key-typed default; makes VAR key-typed, derefs to NIL *)
+  store "NIL_KEY" (Place { key = "NIL"; path = [] }); (* key-typed default; makes VAR key-typed, derefs to NIL *)
   (* The newline terminal (ADR 0081): as a pattern element it becomes [PTerm "\n"], a head no
      chunk can spell. Overridable like [NIL]. *)
   store "EOL" (seq_of_string "\n");

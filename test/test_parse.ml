@@ -31,9 +31,9 @@ let t_right_assoc () =
   Alcotest.(check string) "assign binds loosest" "(= a (+ 1 2))" (pe "a = 1 + 2")
 
 let t_type_guard () =
-  (* NLit 5 cannot bind to the TKey VAR slot — the guard still judges what it can see *)
+  (* NLit 5 cannot bind to the TPlace VAR slot — the guard still judges what it can see *)
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "5 = 3"));
-  (* ADR 0064: an NRule is statically unknown, so it reaches the same TKey slot. The type error
+  (* ADR 0064: an NRule is statically unknown, so it reaches the same TPlace slot. The type error
      does not disappear, it moves to the runtime coerce (see the eval suite). *)
   Alcotest.(check string) "a rule expression passes the guard" "(= (+ 1 1) 5)" (pe "1 + 1 = 5")
 
@@ -48,7 +48,7 @@ let g_anchor rules =
   List.fold_left Grammar.install g_test
     (mk ~prec:0 ~right:true ~role:Nud ~head:"neg" ~pattern:[ PTerm "neg"; sl TNil "X" ] :: rules)
 
-let local tail = mk ~prec:0 ~right:true ~role:Nud ~head:"local" ~pattern:(PTerm "local" :: sl TKey "N" :: tail)
+let local tail = mk ~prec:0 ~right:true ~role:Nud ~head:"local" ~pattern:(PTerm "local" :: sl TPlace "N" :: tail)
 let init = [ PTerm "="; sl TNil "V" ]
 
 let pa g s = node_str (Parse.parse_expr g (Lex.tokenize s))
@@ -255,9 +255,9 @@ let t_inline_nud () =
 let t_inline_guard () =
   (* TValue/TNil merged (P1): TNil is now permissive, so `(...)`'s ACC slot no longer rejects an
      inline _macro. The guard still rejects a non-nil, non-macro slot type — exercise that on a
-     TKey slot instead. *)
+     TPlace slot instead. *)
   let g_key = Grammar.install g_test (mk ~prec:90 ~right:false ~role:Nud ~head:"@"
-    ~pattern:[ PTerm "@"; sl TKey "K" ]) in
+    ~pattern:[ PTerm "@"; sl TPlace "K" ]) in
   expect_parse (fun () -> Parse.parse_expr g_key (Lex.tokenize "@ _macro _end"))
 
 (* T-026: the meta layer lost its own reader, so there is no more dispatch to speak of — every
@@ -337,6 +337,14 @@ let t_body_unknown_syntax_is_not_read () =
   Alcotest.(check (list string)) "no parse at read time"
     [ "_macro"; "foo"; "bar"; "baz"; "_end" ] body
 
+let t_place_slot_guard () =
+  let g = g_anchor [ local [] ] in
+  expect_parse (fun () -> Parse.parse_expr g (Lex.tokenize "local 5"));
+  expect_parse (fun () -> Parse.parse_expr g (Lex.tokenize "local _word s"));
+  expect_parse (fun () -> Parse.parse_expr g (Lex.tokenize "local _macro _end"));
+  Alcotest.(check string) "a key passes" "(local x)" (pa g "local x");
+  Alcotest.(check string) "a rule result is left to the runtime" "(local (+ 1 1))" (pa g "local 1 + 1")
+
 let t_body_whole_macro_passes_through () =
   let body, _ = read_blk "{ _macro a _end }" in
   Alcotest.(check (list string)) "not wrapped a second time" [ "_macro"; "a"; "_end" ] body
@@ -349,6 +357,7 @@ let suite =
   ; Alcotest.test_case "right associativity" `Quick t_right_assoc
   ; Alcotest.test_case "type guard" `Quick t_type_guard
   ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "place slot: the guard" `Quick t_place_slot_guard
   ; Alcotest.test_case "anchor: a led terminal ends the slot" `Quick t_anchor_led_terminal
   ; Alcotest.test_case "anchor: a terminal-led _opt" `Quick t_anchor_optional
   ; Alcotest.test_case "anchor: a group's divergence" `Quick t_anchor_group

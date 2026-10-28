@@ -121,7 +121,7 @@ let literal_or_key (g : grammar) (w : string) : node =
       match !literal_hook r w with
       | Nil -> NKey w
       | VSeq (TChar, s) when String.equal (string_of_seq s) w -> NKey w
-      | (Val _ | Key _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
 
 (* The precedence a led group folds by: its highest (an empty group never folds). *)
 let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
@@ -849,7 +849,7 @@ and guard slot node =
   | NLit (VSeq (TChar, _)) -> (
       match slot.typ with
       | TNil | TSeq TChar -> ()
-      | TKey | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
+      | TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
@@ -861,7 +861,7 @@ and guard slot node =
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
       match slot.typ with
       | TNil | TChar -> ()
-      | TKey | TMacro | TPattern | TNT | TRule | TSeq _ ->
+      | TPlace | TMacro | TPattern | TNT | TRule | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild (toks, _, _) -> (
       (* an [NBuild] is always an inline `_macro … _end` (§7c) *)
@@ -869,7 +869,7 @@ and guard slot node =
       | { k = TWord "_macro"; _ } :: _ -> (
           match slot.typ with
           | TMacro | TNil -> ()
-          | TKey | TPattern | TNT | TRule | TChar | TSeq _ ->
+          | TPlace | TPattern | TNT | TRule | TChar | TSeq _ ->
               raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
       | _ -> raise (ParseError "inline build node must begin with _macro"))
 

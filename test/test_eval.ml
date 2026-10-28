@@ -7,11 +7,11 @@ open Helpers
 let t_coerce () =
   Eval.reset ();
   Eval.store "x" (Val (Int 7));
-  Alcotest.(check string) "TKey keeps a key raw" "key:a" (val_str (Eval.coerce TKey (Key "a")));
-  Alcotest.(check string) "TNil derefs a key to its value" "int:7" (val_str (Eval.coerce TNil (Key "x")));
-  Alcotest.(check string) "TNil rvalue-derefs a key" "int:7" (val_str (Eval.coerce TNil (Key "x")));
+  Alcotest.(check string) "TPlace keeps a bare key as its place" "place:a" (val_str (Eval.coerce TPlace (pk "a")));
+  Alcotest.(check string) "TNil derefs a key to its value" "int:7" (val_str (Eval.coerce TNil (pk "x")));
+  Alcotest.(check string) "TNil rvalue-derefs a key" "int:7" (val_str (Eval.coerce TNil (pk "x")));
   Alcotest.(check string) "TNil keeps a non-key raw" "int:5" (val_str (Eval.coerce TNil (Val (Int 5))));
-  expect_run (fun () -> Eval.coerce TKey (Val (Int 5)))
+  expect_run_msg "expected a place" (fun () -> Eval.coerce TPlace (Val (Int 5)))
 
 (* ADR 0064's other half: the guard let `1 + 1 = 5` through, so the lvalue check has to be the
    runtime one. Pins that the error moved rather than vanished. *)
@@ -25,7 +25,7 @@ let t_coerce_list () =
   Eval.store "L" l;
   Alcotest.(check string) "TSeq keeps a raw sequence" "list[2]" (val_str (Eval.coerce (TSeq TNil) l));
   Alcotest.(check string) "TSeq derefs a sequence-tagged key" "list[2]"
-    (val_str (Eval.coerce (TSeq TNil) (Key "L")));
+    (val_str (Eval.coerce (TSeq TNil) (pk "L")));
   Alcotest.(check bool) "tag_ok: TSeq accepts a matching sequence" true (Eval.tag_ok (TSeq TNil) l);
   Alcotest.(check bool) "tag_ok: the ELEMENT type must match too" false (Eval.tag_ok (TSeq TChar) l);
   Alcotest.(check bool) "tag_ok: TSeq rejects a value" false (Eval.tag_ok (TSeq TNil) (Val (Int 1)));
@@ -46,13 +46,13 @@ let t_coerce_char () =
   Eval.store "c" (Val (Int 65));
   Eval.store "f" (Val (Flt 1.5));
   Alcotest.(check string) "TChar derefs a key and converts an in-range int to a char" "chr:65"
-    (val_str (Eval.coerce TChar (Key "c")));
+    (val_str (Eval.coerce TChar (pk "c")));
   Alcotest.(check string) "TChar keeps a char" "chr:66" (val_str (Eval.coerce TChar (Val (Chr 66))));
   Alcotest.(check string) "top of the scalar range converts" "chr:1114111"
     (val_str (Eval.coerce TChar (Val (Int 0x10FFFF))));
   Alcotest.(check bool) "tag_ok: TChar rejects a float" false (Eval.tag_ok TChar (Val (Flt 1.5)));
   Alcotest.(check bool) "tag_ok: TChar rejects a bare int" false (Eval.tag_ok TChar (Val (Int 65)));
-  expect_run (fun () -> Eval.coerce TChar (Key "f"));
+  expect_run (fun () -> Eval.coerce TChar (pk "f"));
   expect_run (fun () -> Eval.coerce TChar (Val (Int (-1))));
   expect_run (fun () -> Eval.coerce TChar (Val (Int 0xD800)));
   expect_run (fun () -> Eval.coerce TChar (Val (Int 0xDFFF)));
@@ -133,7 +133,7 @@ let t_nested_sequence () =
 let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
-  Alcotest.(check int) "key" 1 (Eval.type_id (Key "K"));
+  Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
@@ -172,7 +172,7 @@ let t_typeof_on_bound_key_answers_key () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_store ASKEY_M _macro _store T _typeof K _end"
-    ; "_rule 90 _pattern _word askey _bindkey K _end ASKEY_M"
+    ; "_rule 90 _pattern _word askey _bindplace K _end ASKEY_M"
     ; "askey Z"
     ; "" ]));
   Alcotest.(check string) "one deref does not flatten a key into its value" "value = 1"
@@ -334,9 +334,9 @@ let t_char_index () =
   fresh ();
   Eval.store "L" (seq_of_list TNil [ Val (Int 10); Val (Int 20); Val (Int 30) ]);
   Eval.store "I" (Val (Chr 1));
-  Alcotest.(check string) "a char indexes by its codepoint" "int:20" (val_str (eb "_nth L I"));
+  Alcotest.(check string) "a char indexes by its codepoint" "int:20" (val_str (Eval.coerce TNil (eb "_nth L I")));
   Eval.store "I" (Val (Chr 3));
-  expect_run (fun () -> eb "_nth L I")
+  expect_run (fun () -> Eval.coerce TNil (eb "_nth L I"))
 
 let t_char_oracle () =
   Alcotest.(check string) "dump" "char = H" (Oracle.value_str (Val (Chr 72)));
@@ -798,6 +798,107 @@ let t_follow_gate_enclosed_present () =
   run_follow_gate "{ 1 ; 3 }";
   Alcotest.(check string) "REST present ⇒ bound, not swallowed as absent" "int:3" (val_str (memv "GOT_REST"))
 
+(* --- places (ADR 0128, T-014) ---------------------------------------------- *)
+
+let ints xs = seq_of_list TNil (List.map (fun i -> Val (Int i)) xs)
+let matrix () = seq_of_list TNil [ ints [ 1; 2 ]; ints [ 3; 4 ] ]
+let int_seq v = match v with VSeq (_, s) -> List.map val_str (Eval.seq_list s) | _ -> [ val_str v ]
+
+let t_place_coerce_path () =
+  Eval.reset ();
+  Eval.store "L" (ints [ 10; 20; 30 ]);
+  Alcotest.(check string) "TNil reads a place with a path" "int:20"
+    (val_str (Eval.coerce TNil (pk ~path:[ 1 ] "L")));
+  Alcotest.(check string) "TPlace keeps a path" "place:L[1]"
+    (val_str (Eval.coerce TPlace (pk ~path:[ 1 ] "L")))
+
+let t_place_read_nested () =
+  Eval.reset ();
+  Eval.store "M" (matrix ());
+  Alcotest.(check string) "m[1][0]" "int:3" (val_str (Eval.coerce TNil (pk ~path:[ 1; 0 ] "M")));
+  Alcotest.(check (list string)) "m[1]" [ "int:3"; "int:4" ]
+    (int_seq (Eval.coerce TNil (pk ~path:[ 1 ] "M")));
+  expect_run (fun () -> Eval.coerce TNil (pk ~path:[ 2 ] "M"))
+
+let t_place_nth_extends () =
+  Eval.reset ();
+  Eval.store "M" (matrix ());
+  Alcotest.(check string) "a key extends to a place" "place:M[1]" (val_str (eb "_nth M 1"));
+  Alcotest.(check string) "a place extends again" "place:M[1][0]" (val_str (eb "_nth _nth M 1 0"));
+  Alcotest.(check string) "and reads nothing, so an out-of-range index is still a place"
+    "place:M[9]" (val_str (eb "_nth M 9"))
+
+let t_place_nth_on_value () =
+  Eval.reset ();
+  Eval.store "L" (ints [ 10; 20 ]);
+  Alcotest.(check string) "a call result is a sequence value, so its element comes back as is" "int:30"
+    (val_str (eb "_nth _append L 30 2"))
+
+let t_place_store_one () =
+  Eval.reset ();
+  Eval.store "L" (ints [ 10; 20; 30 ]);
+  Eval.store "P" (pk ~path:[ 1 ] "L");
+  ignore (eb "_store _get P 99");
+  Alcotest.(check (list string)) "L[1] replaced" [ "int:10"; "int:99"; "int:30" ] (int_seq (memv "L"))
+
+let t_place_store_two () =
+  Eval.reset ();
+  let m = matrix () in
+  Eval.store "M" m;
+  let inner = Eval.coerce TNil (pk ~path:[ 1 ] "M") in
+  Eval.store "P" (pk ~path:[ 1; 0 ] "M");
+  ignore (eb "_store _get P 7");
+  Alcotest.(check (list string)) "inner row rewritten" [ "int:7"; "int:4" ]
+    (int_seq (Eval.coerce TNil (pk ~path:[ 1 ] "M")));
+  Alcotest.(check (list string)) "the other row is untouched" [ "int:1"; "int:2" ]
+    (int_seq (Eval.coerce TNil (pk ~path:[ 0 ] "M")));
+  Alcotest.(check (list string)) "a value taken earlier is untouched (value semantics)"
+    [ "int:3"; "int:4" ] (int_seq inner)
+
+let t_place_store_errors () =
+  Eval.reset ();
+  Eval.store "M" (matrix ());
+  Eval.store "S" (seq_of_string "abc");
+  Eval.store "P" (pk ~path:[ 5 ] "M");
+  expect_run (fun () -> eb "_store _get P 1");
+  Eval.store "P" (pk ~path:[ 1; 9 ] "M");
+  expect_run (fun () -> eb "_store _get P 1");
+  Eval.store "P" (pk ~path:[ 0; 0; 0 ] "M");
+  expect_run (fun () -> eb "_store _get P 1");
+  Eval.store "P" (pk ~path:[ 1 ] "S");
+  expect_run (fun () -> eb "_store _get P _nth M 0");
+  Alcotest.(check string) "a failed write leaves the target alone" "string = abc" (Oracle.value_str (memv "S"))
+
+let t_place_bare_key_ops () =
+  Eval.reset ();
+  Eval.store "L" (ints [ 1; 2 ]);
+  Eval.store "P" (pk ~path:[ 0 ] "L");
+  expect_run_msg "expected a bare key" (fun () -> eb "_del _get P");
+  expect_run_msg "expected a bare key" (fun () -> eb "_local _get P 1");
+  expect_run_msg "expected a bare key" (fun () -> eb "_read _get P \"x.txt\"")
+
+let t_place_lifetime_local () =
+  run_rep "_store M _scope _macro
+_local T [ 1 2 ]
+_nth T 1
+_end
+_store R _exec M
+";
+  Alcotest.(check string) "a block-local place is read through" "int:2" (val_str (memv "R"))
+
+let t_place_lifetime_outer () =
+  run_rep "_store T [ 1 2 ]
+_store M _macro
+_nth T 1
+_end
+_store N _scope _macro
+_local U 5
+_get _word U
+_end
+";
+  Alcotest.(check string) "an outer key's place comes back intact" "place:T[1]" (val_str (eb "_exec M"));
+  Alcotest.(check string) "an empty path is a key value and stays" "place:U" (val_str (eb "_exec N"))
+
 (* --- sequence core: _len/_nth/_setnth/_append (ADR 0036-0038) -------------- *)
 
 (* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
@@ -837,8 +938,9 @@ let t_seq_value_semantics () =
     (Oracle.value_str (memv "S"))
 
 let t_seq_bounds () =
-  expect_run (fun () -> run_seq "_store A S\n_nth A 3\n");
-  expect_run (fun () -> run_seq "_store A S\n_nth A -1\n");
+  (* `_nth` on a key yields a place; reading it is what checks the bound *)
+  expect_run (fun () -> run_seq "_store A S\n_store Z _nth A 3\n");
+  expect_run (fun () -> run_seq "_store A S\n_store Z _nth A -1\n");
   (* _append is the only way to grow: _setnth past the end is an error, not an extension *)
   expect_run (fun () -> run_seq "_store B S\n_setnth B 3 99\n");
   expect_run (fun () -> run_seq "_store K 7\n_nth K 0\n")
@@ -898,7 +1000,7 @@ let inline_prelude =
 _store _get VAR VAL
 VAL
 _end"
-    ; "_ruleright 0 _pattern _bindkey VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
     ; ""
     ]
 
@@ -1218,7 +1320,7 @@ let t_del_clears_origin () =
 (* EBNF pattern layer (spec_ebnf-patterns.md): a raw slot keeps a bare word as its key, so the
    tests stash keys through this rule. *)
 
-let raw_rule = "_rule 51 _pattern _word raw _bindraw RV _word as _bindkey RT _end _macro _store _get RT RV _end
+let raw_rule = "_rule 51 _pattern _word raw _bindraw RV _word as _bindplace RT _end _macro _store _get RT RV _end
 "
 
 let pat_str k = Oracle.value_str (memv k)
@@ -1228,19 +1330,19 @@ let t_bindraw_keeps_the_key () =
 raw _word str as B
 _store X 5
 raw X as C");
-  Alcotest.(check string) "a bare word binds as its key" "key = FOO" (pat_str "A");
+  Alcotest.(check string) "a bare word binds as its key" "place = FOO" (pat_str "A");
   Alcotest.(check string) "a value binds as itself" "string = str" (pat_str "B");
-  Alcotest.(check string) "a bound key is not dereffed either" "key = X" (pat_str "C")
+  Alcotest.(check string) "a bound key is not dereffed either" "place = X" (pat_str "C")
 
 let t_sequence_and_key_elements () =
   run_core (raw_rule
     ^ "raw ACC as K
-_store L _append _append _append EMPTY_LIST _word a _bindkey X _pattern _word b _end
+_store L _append _append _append EMPTY_LIST _word a _bindplace X _pattern _word b _end
 "
     ^ "_store P _pattern L _word c K _end
 _store E _pattern EMPTY_LIST _word d _end");
   Alcotest.(check string) "a list splices, a key value is a plain slot"
-    "pattern = [ _word a _bindkey key@X _word b _word c _bind nil@ACC ]" (pat_str "P");
+    "pattern = [ _word a _bindplace place@X _word b _word c _bind nil@ACC ]" (pat_str "P");
   Alcotest.(check string) "the empty list contributes nothing" "pattern = [ _word d ]" (pat_str "E")
 
 let t_collect_raw_builds_a_pattern () =
@@ -1257,7 +1359,7 @@ let t_nseq_keeps_raw_keys () =
   match Eval.eval_node (NSeq [ NKey "a"; NLit (Val (Int 1)) ]) with
   | VSeq (_, s) ->
       Alcotest.(check bool) "elements evaluate uncoerced: a key stays a key" true
-        (Eval.seq_list s = [ Key "a"; Val (Int 1) ])
+        (Eval.seq_list s = [ (pk "a"); Val (Int 1) ])
   | _ -> Alcotest.fail "expected a sequence"
 
 let t_nseq_empty () =
@@ -1275,11 +1377,11 @@ let t_nested_collect_binds_lists () =
     | _ -> Alcotest.fail "expected a sequence"
   in
   run_core (grp_rule ^ "grp ( a b | c | d e )");
-  Alcotest.(check bool) "the flat collect holds raw keys" true (keys (memv "RA") = [ Key "a"; Key "b" ]);
+  Alcotest.(check bool) "the flat collect holds raw keys" true (keys (memv "RA") = [ (pk "a"); (pk "b") ]);
   (match keys (memv "RB") with
    | [ c; de ] ->
        Alcotest.(check bool) "the nested collect holds one list per iteration, keys raw" true
-         (keys c = [ Key "c" ] && keys de = [ Key "d"; Key "e" ])
+         (keys c = [ (pk "c") ] && keys de = [ (pk "d"); (pk "e") ])
    | _ -> Alcotest.fail "expected two inner sequences");
   run_core (grp_rule ^ "grp ( a )");
   Alcotest.(check int) "no second alternative: an empty outer sequence" 0
@@ -1368,7 +1470,7 @@ let t_local_targets_callers_scope () =
   run_core
     (String.concat "\n"
        [ "_store LOC_M _macro _local _get VAR VAL _end"
-       ; "_rule 5 _pattern _word loc _bindkey VAR _word = _bind VAL _end LOC_M"
+       ; "_rule 5 _pattern _word loc _bindplace VAR _word = _bind VAL _end LOC_M"
        ; "_store M _scope _macro"
        ; "    loc V = 4"
        ; "    _print V"
@@ -1806,7 +1908,7 @@ let suite =
   ; Alcotest.test_case "type_id: sequences, incl. the recursive case" `Quick t_type_id_sequences
   ; Alcotest.test_case "_typeof leaves its operand untouched" `Quick
       t_typeof_leaves_src_untouched
-  ; Alcotest.test_case "_typeof on a _bindkey slot answers key, not the pointee" `Quick
+  ; Alcotest.test_case "_typeof on a _bindplace slot answers key, not the pointee" `Quick
       t_typeof_on_bound_key_answers_key
   ; Alcotest.test_case "_typeof's old 2-operand form is a ParseError" `Quick
       t_typeof_old_two_operand_form_is_error
@@ -1895,4 +1997,14 @@ let suite =
   ; Alcotest.test_case "token groups: a captured body keeps its chunking" `Quick
       t_captured_body_keeps_chunking
   ; Alcotest.test_case "token groups: text read after a declaration" `Quick t_text_after_declaration
+  ; Alcotest.test_case "places: coerce reads a path" `Quick t_place_coerce_path
+  ; Alcotest.test_case "places: read-through, nested" `Quick t_place_read_nested
+  ; Alcotest.test_case "places: _nth extends a place" `Quick t_place_nth_extends
+  ; Alcotest.test_case "places: _nth on a sequence value still yields the element" `Quick t_place_nth_on_value
+  ; Alcotest.test_case "places: _store through a 1-level path" `Quick t_place_store_one
+  ; Alcotest.test_case "places: _store through a 2-level path" `Quick t_place_store_two
+  ; Alcotest.test_case "places: range and sort errors per level" `Quick t_place_store_errors
+  ; Alcotest.test_case "places: bare-key ops reject a path" `Quick t_place_bare_key_ops
+  ; Alcotest.test_case "places: a block-local place is read through on close" `Quick t_place_lifetime_local
+  ; Alcotest.test_case "places: an outer place survives the close" `Quick t_place_lifetime_outer
   ]

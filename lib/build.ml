@@ -28,7 +28,7 @@ let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
 (* The sole source of a slot's sort and mode (ADR 0065): the binding keyword IS the sort. Shared
    by the scalar and the `_collect` path, where the keyword gives the *element* sort. *)
 let bind_kws =
-  [ ("_bind", (TNil, Plain)); ("_bindkey", (TKey, Plain)); ("_bindmacro", (TMacro, Plain));
+  [ ("_bind", (TNil, Plain)); ("_bindplace", (TPlace, Plain)); ("_bindmacro", (TMacro, Plain));
     ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body));
     ("_bindraw", (TNil, Raw)) ]
 
@@ -164,7 +164,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let { pels = pattern; unitlevel } =
     match pattern_val with
     | Pat p -> p
-    | Nil | Val _ | Key _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a pattern")
   in
   let role, head =
@@ -202,7 +202,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let own =
     match macro_val with
     | Macro m -> { m with cache = Hashtbl.create 8 }
-    | Nil | Val _ | Key _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a macro")
   in
   let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = Macro own } in
