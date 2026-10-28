@@ -66,5 +66,5 @@ What shall change:
 ### Tickets
 
 - [`T-048`](../../backlog/T-048-slot-before-led-terminal.md) A slot cannot end at a terminal that is also a led — A slot followed by a pattern terminal parses at `loosest`, so a terminal that is also a led (`=`) is swallowed; `local x = v` declares before it evaluates · [spec](spec_slot-anchor.md) · to test
-- [`T-044`](../../backlog/T-044-alt-pattern-element.md) An alternative inside a pattern — A pattern has no choice element; alternation exists only between whole rules, so `{ a | b }` cannot be written exactly — decide whether patterns get an `_alt … _end` · [spec](spec_alt-element.md) · active
+- [`T-044`](../../backlog/T-044-alt-pattern-element.md) An alternative inside a pattern — A pattern has no choice element; alternation exists only between whole rules, so `{ a | b }` cannot be written exactly — decide whether patterns get an `_alt … _end` · [spec](spec_alt-element.md) · to test
 - [`T-014`](../../backlog/T-014-list-setter-syntax.md) What may be an lvalue? — Every writer (`=`, `+=` …, `++`/`--`, the list setter) binds a bare key, so a writer cannot compose with an accessor — `a[i] += v` needs its own overload, `m[i][j] = v` cannot be written; decide whether a slot can bind a *place* (key plus path) · open
