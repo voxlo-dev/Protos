@@ -197,7 +197,7 @@ Kommentare (`; …`) sind eine Regel, die es am Anfang installiert und am Ende m
 | `collect X` | `_collect _bind X` | sammelt jeden Treffer in eine Liste |
 | `quote O X C` | `_quote O _bind X C _end` | rohe Spanne zwischen den Terminals `O` und `C` |
 
-`'x'` gibt es, damit ein Terminal `"` schreibbar ist: `'"'`. Die Slot-Sorten-Wörter (`key`, `macro`,
+`'x'` gibt es, damit ein Terminal `"` schreibbar ist: `'"'`. Die Slot-Sorten-Wörter (`place`, `raw`, `macro`,
 `quote`, …), `eol` und `|` sind innerhalb von `ebnf … end` reserviert.
 
 Grenzen von `|`. Sie stammen aus dem Kern-`_alt` (konzept.md §3.4) und aus den Regeln für
@@ -429,20 +429,17 @@ reduziert zum Wert seiner letzten Unit (ADR 0073) — `a = b = 1` funktioniert a
 ## `local` — Deklaration
 
 ```
-rule ebnf "local" place _NAME end prec 95 run _macro
-    _local _get _NAME NIL
-    _get _NAME
+rule ebnf "local" place _NAME [ "=" _VALUE ] end
+prec 10 assoc right run _macro
+    _local _get _NAME _VALUE
 _end
 ```
 
-`local x` deklariert `x` als `NIL` im innersten Block und liefert den Key; das folgende `=` ist die gewöhnliche
-Zuweisung, die in den eben deklarierten Key schreibt. `local x = v` sind also zwei Regeln. Der Rumpf ist ein
-rohes `_macro … _end`, kein Block: ein `{ … }` öffnete einen eigenen Scope, und die Deklaration verfiele mit
-ihm. Ausserhalb jedes Blocks schreibt `local` ins Dict.
-
-Weil die Deklaration vor der Auswertung von `v` geschieht, liest `local x = x + 1` das frische `NIL`, nicht das
-äussere `x` (ADR 0102, akzeptierte Grenze). Eine Regel `"local" key X "=" V`, die erst auswertet, parst
-nicht: ein Slot vor einem Terminal, das zugleich led ist, verschluckt das `=` (`T-048`).
+`local x = v` ist eine Regel: der Slot `_NAME` endet an seinem Anker `=`, obwohl `=` auch die Zuweisung ist
+(konzept.md §3, ADR 0126). `_local` liest `v`, bevor es deklariert, also liest `local x = x + 1` das äussere
+`x`. Ohne `= v` bindet `_VALUE` `Nil`, und `local x` deklariert `x` als `NIL`. Der Rumpf ist ein rohes
+`_macro … _end`, kein Block: ein `{ … }` öffnete einen eigenen Scope, und die Deklaration verfiele mit ihm.
+Ausserhalb jedes Blocks schreibt `local` ins Dict.
 
 ## Import
 
@@ -490,7 +487,7 @@ T_STRING  = 23
 ```
 
 Reine Zahlen-Aliase auf die `_typeof`-Id-Tabelle (konzept.md §2, ADR 0067) — SHOUTY geschrieben wie `MINUS_ONE`
-weiter unten, weil eine nackte `nil`/`key`/`macro` hier wie ein Sort-Wort läse, obwohl die Pattern-Sprache
+weiter unten, weil eine nackte `nil`/`place`/`macro` hier wie ein Sort-Wort läse, obwohl die Pattern-Sprache
 keine Sort-Wörter kennt. `T_CHAR` und `T_RULE` sind die Ids der Wertformen char und rule,
 `T_SEQ` ist der Stride für rekursive Sequenz-Ids (`16 + <Element-Id>`), `T_STRING` der häufigste konkrete
 Fall. Sie stehen so weit oben, weil sie nichts außer Zuweisung brauchen — die einzige Voraussetzung, die
@@ -918,7 +915,7 @@ handgeschriebene.
 prec 10 und rechtsassoziativ wie `=`: die rechte Seite ist ein ganzer Ausdruck (`a *= 2 + 1` multipliziert
 mit 3), das Ergebnis ist der gespeicherte Wert, `b = a += 10` kettet. Die Regeln parsen ihren Rumpf erst
 beim `_exec`, also mit dem Sequenz-`+` von oben — `s += "x"` hängt an einen String an, `l += 5` an eine
-Liste. Wie `++` braucht das Ziel einen Key; `a[i] += v` geht nicht (T-014).
+Liste. Das Ziel ist ein Place, also schreibt `a[i] += v` durch den Getter (konzept.md §4.4).
 
 ## `until`-Ausdruck
 
@@ -1059,8 +1056,6 @@ zusätzlichen Scope laufen zu lassen. Auch eine leere Schleife deklariert die Va
 Regel, die einen vom Aufrufer genannten Key schreibt, sähe einen eigenen Slot dieses Namens zuerst. Darum das
 `_`-Präfix dieser Regeln (oben, „Namen").
 
-**`local x = x + 1` liest nicht das äussere `x`** — die Deklaration kommt zuerst (`T-048`, siehe `local`).
-
 **Skalare haben Länge 1.** `for x in 5 do …` läuft genau eine Iteration und scheitert dann an `_nth`.
 Dokumentiert, nicht abgefangen.
 
@@ -1068,9 +1063,8 @@ Dokumentiert, nicht abgefangen.
 `(run fib (N - 1)) + (run fib (N - 2))`. Ein slot-geführter Aufruf nimmt ohne Klammern keinen Aufruf
 als erstes Argument (ADR 0106).
 
-**Ein Terminal, das zugleich led ist, wird verschluckt** (`T-048`): in `define clamp X between LO and HI` liest
-der Slot `LO and HI` als ein Argument. Ein Funktions-Pattern benutzt Terminals, die keine Operatoren sind
-(`from … to`), und `=` kann kein Terminal sein — es beendet das Pattern.
+**`=` kann in einem Funktions-Pattern kein Terminal sein** — es beendet das Pattern. Andere Operatoren
+dürfen Terminals sein: ein Slot endet an seinem Anker, auch wenn er led ist (`define clamp X between LO and HI`).
 
 **Ein Kopf, viele Regeln — solange der Parser sie unterscheiden kann.** Regeln auf demselben Token
 koexistieren, wenn ein Token sie trennt (`if`, `[`, `run`). Eine neue Regel, die das nicht tut, überschattet die
@@ -1078,8 +1072,7 @@ alte still, bis `_unrule` sie zurücknimmt. Eine Sprache, die einen ProScript-Ko
 entlädt ProScript besser vorher (`UNLOAD_PROSCRIPT`).
 
 **`ebnf … end` ist eine Zeile und kennt kein `end` im Inneren.** Der Scope fängt roh bis zum ersten Wort
-`end`, ein Terminal `"end"` beendet ihn also. Eine Wahl zwischen Elementen gibt es nicht, nur zwischen ganzen
-Regeln (`T-044`), und ein `{ … }` darf nur Terminals tragen oder iteriert nur auf seinem führenden Terminal
+`end`, ein Terminal `"end"` beendet ihn also. Ein `{ … }` darf nur Terminals tragen oder iteriert nur auf seinem führenden Terminal
 (ADR 0097). Scheitert das Parsen mitten im Scope, bleiben seine vierzehn Regeln installiert.
 
 **Operatorzeichen laufen zusammen.** Benachbarte Zeichen der Operatorgruppe sind ein Token: `a<-b` ist `a`,
