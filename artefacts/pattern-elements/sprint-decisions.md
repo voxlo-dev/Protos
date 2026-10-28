@@ -19,9 +19,13 @@ the slot within brackets, which parse their own content.
 Rejected: keeping ADR 0102's limit and documenting it. The cost (`local X = X + 1` reads the new
 `NIL`) is a real semantic error, not just an ugly spelling.
 
-Open for the spec: whether the stop reaches into the trailing slot of a rule nested in the slot,
-as FOLLOW already reaches over slot boundaries for `_opt` (§3.4), and how this interacts with the
-lockstep parse of a rule group.
+Settled in the spec ([spec_slot-anchor](spec_slot-anchor.md)): a slot waits for a *set* of
+anchoring terminals. The set holds the terminal behind it, the lead terminal of a following
+terminal-led `_opt` (plus what follows it), and at a rule group's divergence each terminal-led
+branch's lead (plus the outer FOLLOW for an ending branch). Only the innermost open slot's set
+stops a fold. A nested slot without its own set inherits it, as `_opt`'s slot gate already does,
+so the stop reaches a nested trailing slot, and a bracket's own set shadows it. A plain-terminal-only
+stop was rejected, because a `_opt` or a group would then still swallow the led silently.
 
 ## 0127 — Patterns get a choice element `_alt`
 
