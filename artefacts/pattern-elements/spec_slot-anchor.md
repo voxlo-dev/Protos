@@ -1,6 +1,6 @@
 # Spec — A slot ends at its anchoring terminals
 
-Date: 2026-10-28 · Status: approved · Tickets: `T-048`
+Date: 2026-10-28 · Status: done · Tickets: `T-048`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -51,6 +51,10 @@ The probe (the stop alone, single terminal) leaves all 308 unit tests and 121 co
   inheritance `_opt`'s slot gate already uses (§3.4). A slot with its own set (for example a
   bracket's content up to `)`) shadows the outer one, so `( a = b )` still assigns inside the slot.
 - **Body level:** a unit read on body level (`body_floor`) sees no enclosing set.
+- **Newline:** only a *mandatory* anchor (a plain terminal, or the FOLLOW of an enclosing
+  `_opt`/`_rep`) keeps the unit open across a newline. An optional one (a terminal-led `_opt`, a
+  group's divergence) stops the fold but leaves the newline a unit boundary, so
+  `if c then M` followed by `++ k` on the next line stays two units.
 - **§9:** ProScript's `local` is one rule, `"local" key _NAME _opt "=" _VALUE _end`. It evaluates
   `_VALUE` before it declares, so `local X = X + 1` reads the outer `X`. A bare `local x` still
   declares `NIL`.
@@ -58,14 +62,17 @@ The probe (the stop alone, single terminal) leaves all 308 unit tests and 121 co
 ## Components
 
 - `lib/grammar.ml`
-  - `slot_follow` → **`slot_anchor ~outer rest : string list`**, the anchoring terminals per the
-    delta. `[]` means "none of its own".
-  - `shared_anchor` returns `bool * string list`. For diverging parts with no slot-led part, it
+  - `type anchor = { terms : string list; closed : bool }`. `closed` means a mandatory anchor.
+  - `slot_follow` → **`slot_anchor ~outer ~enclosing rest : anchor`**, the anchoring terminals
+    per the delta. Empty `terms` means "none of its own". `~enclosing` (the inherited set) stands
+    in where the pattern ends with no `outer`.
+  - `shared_anchor` returns `bool * anchor`. For diverging parts with no slot-led part, it
     returns the union: `Starts t` → `t`, `Ends` → `outer`, `Gated` → `slot_anchor ~outer` of that
     tail.
   - `slot_prec` and `next_is_term` are unchanged.
 - `lib/parse.ml`
-  - `pstate.pending : string list list`. A slot pushes its set only when non-empty, so that
+  - `pstate.pending : Grammar.anchor list`; `nothing_open` counts only closed anchors above
+    `body_floor`. A slot pushes its anchor only when non-empty, so that
     inheritance still works.
   - `awaited st w`: `w` is in the innermost set above `body_floor`. Used first in `led_loop`'s
     word arm and in its newline arm.
@@ -93,21 +100,21 @@ The probe (the stop alone, single terminal) leaves all 308 unit tests and 121 co
    and `awaited`, plus their unit tests · ticket: `T-048` · files: `lib/grammar.ml`
    (`slot_follow`, `shared_anchor`), `lib/parse.ml` (`pstate`, `awaited`, `led_loop`, `step`,
    `slot_gate`, `lockstep`), `test/test_grammar.ml`, `test/test_parse.ml`, `test/helpers.ml`
-   - [ ] A rule `" local " key X " = " V` parses `local x = 2` with `x` and `2` bound.
-   - [ ] The same rule with `_opt " = " V _end` and a two-rule group (`local X` / `local X = V`)
+   - [x] A rule `" local " key X " = " V` parses `local x = 2` with `x` and `2` bound.
+   - [x] The same rule with `_opt " = " V _end` and a two-rule group (`local X` / `local X = V`)
      both parse `local x = 2` that way, and `local x` alone.
-   - [ ] `( a = b )` inside such a slot still parses as an assignment.
-   - [ ] Existing unit tests and corpus stay green.
+   - [x] `( a = b )` inside such a slot still parses as an assignment.
+   - [x] Existing unit tests and corpus stay green.
 2. **One-rule `local` in ProScript** — the `local` rule, a corpus case, and a re-bless of the
    dict-dumping cases · ticket: `T-048` · files: `examples/proscript.prs`, `corpus/`
-   - [ ] `local X = X + 1` inside a block reads the outer `X`, and the outer `X` is unchanged.
-   - [ ] `local temp` (bubblesort) still declares `NIL`.
-   - [ ] Every corpus case is green. Only the expected prelude text changes in `out.dict`.
+   - [x] `local X = X + 1` inside a block reads the outer `X`, and the outer `X` is unchanged.
+   - [x] `local temp` (bubblesort) still declares `NIL`.
+   - [x] Every corpus case is green. Only the expected prelude text changes in `out.dict`.
 
 ## Acceptance criteria
 
-- [ ] A led anchoring terminal ends the slot it anchors (plain terminal, terminal-led `_opt`, group
+- [x] A led anchoring terminal ends the slot it anchors (plain terminal, terminal-led `_opt`, group
   divergence).
-- [ ] The stop reaches a nested rule's trailing slot, and a bracket's own set shadows it.
-- [ ] `local X = X + 1` reads the outer `X`. `local` is one ProScript rule.
-- [ ] `dune test` green: unit tests and the whole corpus.
+- [x] The stop reaches a nested rule's trailing slot, and a bracket's own set shadows it.
+- [x] `local X = X + 1` reads the outer `X`. `local` is one ProScript rule.
+- [x] `dune test` green: unit tests and the whole corpus.

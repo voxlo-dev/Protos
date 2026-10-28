@@ -24,7 +24,9 @@ anchoring terminals. The set holds the terminal behind it, the lead terminal of 
 terminal-led `_opt` (plus what follows it), and at a rule group's divergence each terminal-led
 branch's lead (plus the outer FOLLOW for an ending branch). Only the innermost open slot's set
 stops a fold. A nested slot without its own set inherits it, as `_opt`'s slot gate already does,
-so the stop reaches a nested trailing slot, and a bracket's own set shadows it. A plain-terminal-only
+so the stop reaches a nested trailing slot, and a bracket's own set shadows it. Only a mandatory
+anchor keeps the unit open across a newline. An optional one stops folds but leaves the newline a
+unit boundary, otherwise `if c then M` would absorb a `++ k` on the next line. A plain-terminal-only
 stop was rejected, because a `_opt` or a group would then still swallow the led silently.
 
 ## 0127 — Patterns get a choice element `_alt`
