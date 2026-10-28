@@ -1,6 +1,6 @@
 # Spec — Places: one writer per operator, any accessor as its target
 
-Date: 2026-10-28 · Status: approved · Tickets: `T-014`
+Date: 2026-10-28 · Status: done · Tickets: `T-014`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -83,7 +83,10 @@ value position.
   - `=`, the eight compound assignments, prefix and postfix `++`/`--`, `local` and `delete` bind
     their target with `place`;
   - the getter binds its lead with `raw`;
-  - the setter overload `a [ i ] = v` is gone, because `=` writes through the getter's place;
+  - the setter overload `a [ i ] = v` is gone, because `=` writes through the getter's place. `=`
+    binds at 10 where the setter bound at 45, so an assignment inside `print` needs parentheses:
+    `print (d[0] = 5)`;
+  - `for` binds its loop variable with `place` too, and a path there is `expected a bare key`;
   - `ebnf.prs` offers `place X` and `raw X`, and drops `key X`.
 
 ## Components
@@ -144,8 +147,8 @@ value position.
    `Key` did. Stub `read_place` for a non-empty path, `store_place` for a non-empty path, `_nth`
    on a place, `bare_key` and the lifetime rule, each raising `Failure "not implemented"`. Write
    the tests of **Test scope**. Rewrite the old-model tests.
-   - [ ] `dune build` is clean, with no wildcard arms added on `value`/`ttag`.
-   - [ ] `dune test` is red, and every failure is a new test reaching a stub or a renamed name the
+   - [x] `dune build` is clean, with no wildcard arms added on `value`/`ttag`.
+   - [x] `dune test` is red, and every failure is a new test reaching a stub or a renamed name the
      corpus still spells `_bindkey`. No compile or fixture errors. The failing-test list goes in
      the report.
 2. **Core** · ticket: `T-014` · files:
@@ -154,8 +157,8 @@ value position.
    - the frame close in `lib/frame.ml`/`eval.ml`.
 
    Implement the stubs per **Approach** and **Behaviour delta**. The tests are read-only.
-   - [ ] Every unit test from package 1 is green.
-   - [ ] `_setnth` runs through `store_place`, with no second write path.
+   - [x] Every unit test from package 1 is green.
+   - [x] `_setnth` runs through `store_place`, with no second write path.
 3. **Surface** · ticket: `T-014` · files:
    - `examples/ebnf.prs`, `examples/proscript.prs`;
    - every `_bindkey` in `examples/`, `corpus/*/in.src`, `docs/proscript.md` code blocks;
@@ -167,20 +170,21 @@ value position.
    group. If the lockstep parse rejects mixed lead sorts, report it (`blocked`) instead of bending
    the case. Bless the corpus in this package and check `git status corpus/` afterwards. Every
    changed `out.*` must be explainable by the rename (`key` → `place`) or by this spec.
-   - [ ] `corpus/place-writers` covers each of these: `a[i] = v`, `a[i] += v`, `a[i]++`, `--a[i]`,
+   - [x] `corpus/place-writers` covers each of these: `a[i] = v`, `a[i] += v`, `a[i]++`, `--a[i]`,
      `m[i][j] = v`, `m[i][j] += 1`, `x = a[i] = 7`, and `{ local T = [1, 2]; T[1] }` yielding `2`.
-   - [ ] `examples/proscript.prs` has no setter rule. `grep -r _bindkey` over the repo finds only
-     `artefacts/` (frozen history).
-   - [ ] `dune test` is fully green, and every `examples/*.prs` runs without error.
+   - [x] `examples/proscript.prs` has no setter rule. `grep -r _bindkey` over the repo finds only
+     history (`artefacts/`, `docs/decisions.md`, the ticket), the test asserting its absence, and
+     `docs/konzept.md`, which `close-sprint` rewrites.
+   - [x] `dune test` is fully green, and every `examples/*.prs` runs without error.
 
 ## Acceptance criteria
 
-- [ ] `a[i] += v`, `a[i]++` and `m[i][j] = v` work through one place-taking writer each, and no
+- [x] `a[i] += v`, `a[i]++` and `m[i][j] = v` work through one place-taking writer each, and no
   per-pair setter overload exists.
-- [ ] `print a[i]`, `a[i] + 1` and `[1, 2][0]` read as before, so value position reads a place
+- [x] `print a[i]`, `a[i] + 1` and `[1, 2][0]` read as before, so value position reads a place
   through.
-- [ ] A literal in a place slot is a ParseError, and a non-place rule result is a RunError
+- [x] A literal in a place slot is a ParseError, and a non-place rule result is a RunError
   `expected a place`.
-- [ ] `delete a[i]` and `local a[i]` are RunErrors `expected a bare key`.
-- [ ] A place to a block-local key does not leak out of its block.
-- [ ] The whole corpus and every example are green.
+- [x] `delete a[i]` and `local a[i]` are RunErrors `expected a bare key`.
+- [x] A place to a block-local key does not leak out of its block.
+- [x] The whole corpus and every example are green.

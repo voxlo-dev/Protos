@@ -33,7 +33,7 @@ _register → Kommentar-Regeln → EBNF laden → Token-Gruppen → rule … pre
                 → Assign → local → Import → _typeof-Id-Aliase → typeof/tochar
                 → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → While
                 → if / if-else → _isneg → not → Vergleiche (danach _isneg weg) → Logik (and/or)
-                → Listen-Literal → Länge → Lesezugriff → Schreibzugriff → numbers.prs (Zahlen, toint/tofloat)
+                → Listen-Literal → Länge → Lesezugriff → numbers.prs (Zahlen, toint/tofloat)
                 → for → `+` auf Sequenzen → `==`/`!=` auf Sequenzen → Verbundzuweisung → until → Funktionen
                 → UNLOAD_PROSCRIPT
 ```
@@ -325,7 +325,7 @@ gebauten Quelltext — `+=` nutzt das. Ein Fehler (weder Makro noch String) meld
 rule ebnf "delete" place _NAME end prec 95 run { _del _get _NAME }
 ```
 
-Das Gegenstück zur Zuweisung: `key`-Slot wie bei `=`, `_get` reicht den Bezeichner an `_del` durch. `_del`
+Das Gegenstück zur Zuweisung: `place`-Slot wie bei `=` (ein Platz mit Pfad ist ein RunError), `_get` reicht den Bezeichner an `_del` durch. `_del`
 liefert den verdrängten alten Wert, also ist `delete x` zugleich ein letzter Lesezugriff. Ein `local` löscht
 es genauso — eine spätere Zuweisung an denselben Namen schreibt dann wieder in den äußeren Scope.
 
@@ -419,8 +419,8 @@ den ganzen Ausdruck schreibt. Pfade lösen wie bei `_read`/`_write` gegen die Da
 rule ebnf place _TARGET "=" _VALUE end prec 10 assoc right run { _store _get _TARGET _VALUE }
 ```
 
-Mit `_store` geschrieben statt mit `=`, weil dies die Regel ist, die `=` installiert. `_TARGET` ist ein `key`-Slot,
-bindet also den *Bezeichner* statt seines Werts (konzept.md §4.4, §3.3); `_VALUE` ist ein Wert-Slot mit genau
+Mit `_store` geschrieben statt mit `=`, weil dies die Regel ist, die `=` installiert. `_TARGET` ist ein `place`-Slot,
+bindet also den *Platz* statt seines Werts — einen Bezeichner oder einen Zugriff wie `a[i]` (konzept.md §4.4, §3.3); `_VALUE` ist ein Wert-Slot mit genau
 einem Deref. prec 10, nicht 0: prec 0 gehört dem Statement-Trenner, der loser binden muss als alles andere.
 
 Der Rumpf ist ein einziger Ausdruck: `_store` liefert den gespeicherten Wert (ADR 0072), und ein Rumpf
@@ -759,24 +759,14 @@ deshalb genauso wie `lengthof [1, 2, 3]` — ein String ist der char-Fall der Se
 rule ebnf raw SEQ "[" INDEX "]" end prec 92 run { _nth SEQ INDEX }
 ```
 
-`_nth` ist ebenfalls ein Rechner, `SEQ` bleibt unangetastet. Die
+`_nth` ist ebenfalls ein Rechner, `SEQ` bleibt unangetastet. `SEQ` ist ein `raw`-Slot: ein Bezeichner
+kommt als Platz an, eine Liste als Wert. Auf einem Platz liest `_nth` nichts, sondern verlängert dessen
+Pfad (konzept.md §4.4, ADR 0128) — `m[i][j]` ist der Platz `m` mit Pfad `[i, j]`, eine Wertposition liest
+ihn durch. Darum gibt es keinen eigenen Setter: `a[i] = v`, `a[i] += v`, `a[i]++` und `m[i][j] = v` sind
+die gewöhnlichen Schreiber auf diesem Platz. `=` steht bei 10, also schreibt `print (a[0] = 5)` mit Klammern.
+Die
 Präzedenz (92) muss stärker binden als jeder Operator, sonst faltete `a[j] > a[j + 1]` falsch, weil `>`
 ebenfalls bei 50 steht und `B` nur `a` bände.
-
-## Listen-Schreibzugriff `a[i] = v`
-
-`_setnth` ist der eine Rechner-artige Op, der seinen Write-Back **behält** (ADR 0078): es mutiert die
-*benannte* Liste, im Unterschied zu `_append`, das nur eine neue konstruiert (siehe „Iteration" unten). Genau
-deshalb braucht dieser Rumpf die zweite Zeile `; _VALUE`: `_setnth` selbst liefert nicht den neuen Wert,
-sondern den **alten, verdrängten** (ADR 0072/0078) — würde der Rumpf beim `_setnth`
-enden, gäbe `a[i] = v` also den vorherigen Inhalt von `a[i]` zurück statt `v`. Das nackte `_VALUE` am
-Ende ist deshalb kein Stil, sondern die einzige Stelle, an der der neue Wert überhaupt noch verfügbar ist.
-
-`_NAME` ist ein `key`-Slot: der Setter braucht ein **lvalue**, weil `_setnth` in den Namen zurückschreibt.
-Getter und Setter sind zwei Überladungen der led-Regel auf `[` (konzept.md §3, ADR 0093): bis `]` gleich,
-dann entscheidet `=`. Die Gruppe faltet mit ihrer höchsten Präzedenz, der des Getters (92); wählt sie den
-Setter (45) in einem Kontext, der fester bindet, ist das ein ParseError. Weil `=` als Terminal über einen
-Umbruch gesehen wird, setzt eine Zeile, die mit `=` beginnt, ein vorangehendes `a[i]` fort.
 
 ## Zahlenliterale: `numbers.prs`
 
@@ -837,7 +827,7 @@ rule ebnf "for" place _NAME "in" _SEQ "do" macro _BODY end prec 100 run FOR_M
 ```
 
 Kein neuer Opcode: eine Zählschleife aus `while` plus den beiden Zugriffsregeln direkt darüber. `_store _get
-_NAME _ELEM`, nicht `_NAME = …`: `_NAME` ist key-typisiert und hält den *Namen* der Laufvariable, eine
+_NAME _ELEM`, nicht `_NAME = …`: `_NAME` ist place-typisiert und hält den *Namen* der Laufvariable, eine
 Zuweisung bände `_NAME` selbst statt in den benannten Key zu schreiben.
 
 **Die Laufvariable ist ein Local des umgebenden Scopes.** `FOR_M` ist wie `local` ein roher Rumpf: sein
