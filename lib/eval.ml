@@ -281,11 +281,13 @@ let rec eval_node = function
          the element sort. *)
       let collect_order = ref [] in
       let collect_tbl : (string, ttag * value list) Hashtbl.t = Hashtbl.create 4 in
+      let present = List.filter_map (function `Val (s, _) -> Some s.dst | `Nil _ | `Collect _ -> None) resolved in
       let scalars =
         List.filter_map
           (function
             | `Val (s, v) -> Some (s.dst, stamp_site s.mode s.typ (coerce_slot s v))
-            | `Nil s -> Some (s.dst, Nil)
+            (* an absent slot never overwrites a present one of the same dst *)
+            | `Nil s -> if List.mem s.dst present then None else Some (s.dst, Nil)
             | `Collect (s, vs) ->
                 let typ, acc =
                   match Hashtbl.find_opt collect_tbl s.dst with

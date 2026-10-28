@@ -151,6 +151,8 @@ let t_slot_anchor_alt () =
 let t_next_is_term_alt () =
   Alcotest.(check bool) "an _alt of terminal-led branches counts as a terminal" true
     (Grammar.next_is_term ~end_is_term:false [ PAlt [ [ PTerm "a" ]; term_slot "b" "X" ] ]);
+  Alcotest.(check bool) "an empty branch counts like a terminal-led _opt" true
+    (Grammar.next_is_term ~end_is_term:false [ PAlt [ [ PTerm "a" ]; [] ] ]);
   Alcotest.(check bool) "a slot-led branch does not" false
     (Grammar.next_is_term ~end_is_term:false [ PAlt [ [ PTerm "a" ]; [ a_slot ] ] ])
 

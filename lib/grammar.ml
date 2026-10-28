@@ -133,8 +133,8 @@ let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
   | PTerm _ :: _ | PQuote _ :: _ -> true
   | PSlot _ :: _ | PRep _ :: _ | PLead _ :: _ -> false
   | PAlt bs :: _ ->
-      let _, slot_led, empty = alt_leads bs in
-      not (slot_led || empty)
+      let _, slot_led, _ = alt_leads bs in
+      not slot_led
   | POpt sub :: _ -> (
       match sub with
       | PTerm _ :: _ -> true

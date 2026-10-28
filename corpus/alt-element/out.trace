@@ -1,0 +1,12 @@
+3
+7
+1
+nil
+nil
+5
+nil
+nil
+seq(nil) = [ 1 2 3 4 ]
+seq(nil) = [ 9 ]
+seq(nil) = [  ]
+seq(nil) = [  ]

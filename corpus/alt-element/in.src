@@ -1,0 +1,21 @@
+_store M1 _macro _print X _end
+_rule 10 _pattern _word pick1 _alt _pattern _word a _bind X _end _pattern _word b _bind X _end _end _end M1
+pick1 a 3
+pick1 b 7
+
+_store M2 _macro
+_print P
+_print S
+_end
+_rule 10 _pattern _word pick2 _alt _pattern _word a _bind P _end _bind S _pattern _end _end _word ; _end M2
+pick2 a 1 ;
+pick2 5 ;
+pick2 ;
+
+_store M3 _macro
+_print L
+_print N
+_end
+_rule 10 _pattern _word pick3 _rep _alt _pattern _word a _collect _bind L _end _pattern _word b _collect _bind L _end _pattern _word c _collect _bind N _end _end _end _word end _end M3
+pick3 a 1 b 2 a 3 c 9 b 4 end
+pick3 end

@@ -1,0 +1,9 @@
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+M1 : macro#1 cap=v0
+M2 : macro#2 cap=v1
+M3 : macro#3 cap=v2
+NIL : nil
+NIL_KEY : key = NIL

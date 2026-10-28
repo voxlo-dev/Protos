@@ -384,6 +384,12 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
               lockstep st ~veto tails (List.rev_append bs prefix))
       | parts -> lockstep st ~veto (diverge st parts) prefix)
 
+(* Is terminal [t] next? The newline terminal is the line end itself; any other is seen across a
+   newline, like [walk_opt]'s gate. Shared by [diverge] and [walk_alt]. *)
+and terminal_seen st t =
+  if String.equal t nl_head then (match peek st with Some TNL | None -> true | Some _ -> false)
+  else match peek_nl st with Some (TWord w) -> String.equal w t | Some (TNum _) | Some TNL | None -> false
+
 (* The part of a diverging group that the next token selects: terminals first, then the slot-led
    rest under [walk_opt]'s slot gate, then the pattern end. *)
 and diverge st (parts : Grammar.cand list list) =
@@ -392,10 +398,7 @@ and diverge st (parts : Grammar.cand list list) =
       (function [] -> None | (_, rest) :: _ as part -> Some (Grammar.branch_of rest, part))
       parts
   in
-  let terminal_seen t =
-    if String.equal t nl_head then (match peek st with Some TNL | None -> true | Some _ -> false)
-    else match peek_nl st with Some (TWord w) -> String.equal w t | Some (TNum _) | Some TNL | None -> false
-  in
+  let terminal_seen = terminal_seen st in
   let find p = List.find_map (fun (br, part) -> if p br then Some part else None) branches in
   let by_terminal = find (function Grammar.Starts t -> terminal_seen t | Ends | SlotLed | Gated -> false) in
   let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:[] | Ends | Starts _ | Gated -> false) in
@@ -700,9 +703,31 @@ and defer_wrap st start node =
 
 (* An `_alt` (T-044): the branch the next token selects, as in [diverge]; absent branches bind as
    a skipped `_opt` does. *)
-and walk_alt (_ : pstate) (_ : rule) (_ : pelem list list) ~rep ~(follow : string list) =
-  ignore (rep, follow);
-  failwith "T-044: walk_alt (terminal lead, else slot-led under slot_gate, else empty, else ParseError)"
+and walk_alt st r branches ~rep ~(follow : string list) =
+  let lead_of = function PTerm t :: _ | PQuote (t, _, _) :: _ -> Some t | _ -> None in
+  let by_terminal = List.find_opt (fun b -> match lead_of b with Some t -> terminal_seen st t | None -> false) branches in
+  let taken =
+    match by_terminal with
+    | Some _ as b -> b
+    | None -> (
+        let slot_led = List.find_opt (function (PSlot _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ -> true | _ -> false) branches in
+        match slot_led with
+        | Some _ as b when slot_gate st ~follow -> b
+        | Some _ | None -> List.find_opt (fun b -> b = []) branches)
+  in
+  match taken with
+  | None ->
+      let leads, _, _ = Grammar.alt_leads branches in
+      raise (ParseError ("expected " ^ String.concat " or " (List.map (Printf.sprintf "%S") leads)))
+  | Some taken ->
+      List.concat_map
+        (fun b ->
+          if b != taken then absent_bindings b
+          else begin
+            (match b with [] -> () | PTerm t :: _ when String.equal t nl_head -> () | _ -> skip_nl st);
+            walk st r b ~rep ~outer:follow []
+          end)
+        branches
 
 (* An `_opt` sub-pattern, gated LL(1) (ADR 0066/0067): terminal-led (incl. `_quote`) enters iff
    the next token is its lead terminal; slot-led enters iff [slot_gate] says so; an `_opt`/`_rep`-led
@@ -721,7 +746,7 @@ and walk_opt st r sub ~follow =
       | Some (TWord w) when String.equal w opening -> enter_sub ()
       | Some (TWord _ | TNum _) | Some TNL | None -> absent_bindings sub)
   | PSlot _ :: _ -> if slot_gate st ~follow then enter_sub () else absent_bindings sub
-  | PAlt _ :: _ -> failwith "T-044: _opt sub-pattern led by _alt"
+  | PAlt _ :: _ -> raise (ParseError "an _opt sub-pattern led by _alt is out of scope")
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
   | PLead _ :: _ -> raise (ParseError "internal: a _lead element is never walked")
@@ -760,17 +785,23 @@ and opt_slots pels =
 
 (* A `_rep … _end` block ([Eval.eval_pattern] guarantees ≥1 collect slot and a flat body). Match
    the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends; each
-   collect slot gathers its per-iteration nodes into one [BCollect]. Zero iterations bind empty
+   dst gathers its per-iteration nodes into one [BCollect], bound by the first slot of that dst. Zero iterations bind empty
    sequences. LL(1), no backtracking. *)
 and walk_rep st r sub ~stop =
-  let body_pos, lead =
+  let body_pos, leads =
     match sub with
-    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, Some t)
-    | PAlt _ :: _ -> failwith "T-044: _rep body led by _alt"
-    | (PSlot _ | POpt _ | PRep _ | PLead _) :: _ | [] -> (Adjacent, None)
+    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, [ t ])
+    | PAlt bs :: _ ->
+        let leads, slot_led, _ = Grammar.alt_leads bs in
+        if slot_led then (Adjacent, []) else (Separated, leads)
+    | (PSlot _ | POpt _ | PRep _ | PLead _) :: _ | [] -> (Adjacent, [])
   in
-  let cslots = Array.of_list (opt_slots sub) in
-  let bufs = Array.make (Array.length cslots) [] in
+  let cslots = opt_slots sub in
+  (* one buffer per distinct dst, so slots sharing it keep the iteration order *)
+  let bufs : (string, node list) Hashtbl.t = Hashtbl.create 4 in
+  let push dst ns =
+    Hashtbl.replace bufs dst (List.rev_append ns (Option.value ~default:[] (Hashtbl.find_opt bufs dst)))
+  in
   let go = ref true in
   while !go do
     (* Same split as [walk_opt]'s gate: a [Separated] body's next iteration is announced by a
@@ -781,20 +812,27 @@ and walk_rep st r sub ~stop =
         go := false
     (* a terminal-led body gates positively, like [walk_opt]: anything but its lead ends the
        repetition, so a `_rep` at the pattern's end does not swallow the next line *)
-    | Some (TWord w) when (match lead with Some t -> not (String.equal w t) | None -> false) ->
-        go := false
-    | Some (TNum _) when lead <> None -> go := false
+    | Some (TWord w) when leads <> [] && not (List.mem w leads) -> go := false
+    | Some (TNum _) when leads <> [] -> go := false
     | None -> go := false
     | Some TNL -> go := false
     | Some (TWord _) | Some (TNum _) ->
-        List.iteri
-          (fun i b ->
-            match b with
-            | BVal (_, n) -> bufs.(i) <- n :: bufs.(i)
-            | BNil _ | BCollect _ -> raise (ParseError "unexpected nested binding inside _rep"))
+        List.iter
+          (function
+            | BVal (s, n) -> push s.dst [ n ]
+            | BCollect (s, ns) -> push s.dst ns
+            | BNil _ -> ())
           (walk st r sub ~rep:body_pos ~outer:stop [])
   done;
-  Array.to_list (Array.mapi (fun i s -> BCollect (s, List.rev bufs.(i))) cslots)
+  let seen = Hashtbl.create 4 in
+  List.filter_map
+    (fun s ->
+      if Hashtbl.mem seen s.dst then None
+      else begin
+        Hashtbl.add seen s.dst ();
+        Some (BCollect (s, List.rev (Option.value ~default:[] (Hashtbl.find_opt bufs s.dst))))
+      end)
+    cslots
 
 (* Static type guard (§4.2): only what is checkable without eval — a literal's sort and an inline
    macro's. A key, rule or core-op result is a runtime question for [Eval.coerce] (ADR 0064/0070).
