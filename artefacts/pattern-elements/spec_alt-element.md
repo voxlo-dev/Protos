@@ -71,7 +71,8 @@ repetition macros split their element list at the marker and fold the parts with
 - **Anchors (ADR 0126):** a slot directly in front of an `_alt` waits for every branch lead. With
   an empty branch, it also waits for the anchoring terminals behind the `_alt`. The anchor is
   closed only when the `_alt` has no empty branch. A slot-led branch gives no anchor, as a
-  slot-led `_opt` does. `next_is_term` holds for an `_alt` whose branches are all terminal-led.
+  slot-led `_opt` does. `next_is_term` holds for an `_alt` without a slot-led branch, so an empty branch counts as a
+  terminal-led `_opt` does.
   A slot at a branch's end inherits the `_alt`'s FOLLOW as its `outer`.
 - **Inside `_rep`:** a `_rep` body may hold an `_alt` (its slots `_collect`, like every rep slot)
   and an `_opt` with `_collect` slots. Each iteration appends only the slots that were present.
