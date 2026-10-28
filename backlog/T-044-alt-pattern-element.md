@@ -5,6 +5,7 @@
 - **Importance:** medium
 - **Effort:** M
 - **Depends on:** none
+- **Direction:** settled by ADR 0127 (`_alt … _end` element); the spec settles the details
 
 ## Why
 

@@ -5,6 +5,7 @@
 - **Importance:** medium
 - **Effort:** M
 - **Depends on:** none
+- **Direction:** settled by ADR 0128 (`_bindplace`); the spec settles the details
 
 ## Why
 

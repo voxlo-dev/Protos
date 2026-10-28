@@ -2,12 +2,15 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0126`**
+**Next decision: `0129`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0128** Places are a bind sort `_bindplace` (key plus index path); writers take places, accessors yield them (T-014) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
+- **0127** Patterns get a choice element `_alt … _end`, LL(1) per branch, allowed inside `_rep` (T-044) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
+- **0126** A slot followed by a terminal ends at that terminal even when it is a led (T-048) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
 - **0125** `_int`/`_float`/`_char` are type builders that read no text; `_float M E` builds M·10^E (a cast is `_float X 0`); text → number is `numbers.prs` (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0124** Literal rules: `_lead S X` matches a word by its first character, folded at parse time and memoised; handing the text back (or `Nil`) declines to a word (T-039) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)
 - **0123** Numbers split: the kernel lexes only `digit+` as a number, a digit-led chunk keeps its literal extent (T-039, supersedes 0117) · `accepted` 2026-10-22 · [token-groups](../artefacts/token-groups/sprint-decisions.md)

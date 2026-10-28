@@ -76,4 +76,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`token-groups` — `artefacts/token-groups/sprint.md`.
+`pattern-elements` — `artefacts/pattern-elements/sprint.md`.
