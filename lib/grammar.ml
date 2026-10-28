@@ -24,7 +24,7 @@ let rec same_pelem a b =
   | PTerm x, PTerm y -> String.equal x y
   | PSlot x, PSlot y -> same_slot x y
   | POpt x, POpt y | PRep x, PRep y -> same_pels x y
-  | PAlt _, PAlt _ -> failwith "T-044: same_pelem on _alt (branches equal in order)"
+  | PAlt x, PAlt y -> List.length x = List.length y && List.for_all2 same_pels x y
   | PQuote (o1, s1, c1), PQuote (o2, s2, c2) ->
       String.equal o1 o2 && String.equal c1 c2 && same_slot s1 s2
   | PLead (c1, s1), PLead (c2, s2) -> c1 = c2 && same_slot s1 s2
@@ -97,8 +97,14 @@ let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) ~(atom : bool
 (* The terminals of an `_alt`'s branches (T-044): the terminal leads, whether a branch is
    slot-led, and whether a branch is empty. Shared by [follow_of], [next_is_term], [slot_anchor]
    and the parser. *)
-let alt_leads (_ : pelem list list) : string list * bool * bool =
-  failwith "T-044: alt_leads (terminal leads, any slot-led branch, any empty branch)"
+let alt_leads (branches : pelem list list) : string list * bool * bool =
+  let lead (leads, slot_led, empty) = function
+    | [] -> (leads, slot_led, true)
+    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (t :: leads, slot_led, empty)
+    | (PSlot _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ -> (leads, true, empty)
+  in
+  let leads, slot_led, empty = List.fold_left lead ([], false, false) branches in
+  (List.sort_uniq String.compare leads, slot_led, empty)
 
 (* What terminals follow a position in a pattern: the FOLLOW behind both `_opt`'s gate and
    `_rep`'s stop, a set ([[]]: none, the unit ends). [~outer] is the FOLLOW inherited from the
@@ -109,7 +115,11 @@ let rec follow_of ~(outer : string list) (pels : pelem list) : string list =
   | PTerm t :: _ -> [ t ]
   | PQuote (opening, _, _) :: _ -> [ opening ]
   | PRep _ :: rest -> follow_of ~outer rest
-  | PAlt _ :: _ -> failwith "T-044: follow_of on _alt (leads, plus the rest for an empty branch)"
+  | PAlt bs :: rest ->
+      let leads, slot_led, empty = alt_leads bs in
+      if slot_led then
+        raise (BuildError "a slot-led _alt cannot be a FOLLOW (undecidable: FIRST is every token)");
+      if empty then List.sort_uniq String.compare (leads @ follow_of ~outer rest) else leads
   | [] -> outer
   | PSlot _ :: _ -> raise (BuildError "a slot cannot be a FOLLOW (undecidable: FIRST is every token)")
   | POpt _ :: _ -> raise (BuildError "an _opt cannot be a FOLLOW (needs its own FIRST and FOLLOW)")
@@ -122,7 +132,9 @@ let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
   | [] -> end_is_term
   | PTerm _ :: _ | PQuote _ :: _ -> true
   | PSlot _ :: _ | PRep _ :: _ | PLead _ :: _ -> false
-  | PAlt _ :: _ -> failwith "T-044: next_is_term on _alt (all branches terminal-led)"
+  | PAlt bs :: _ ->
+      let _, slot_led, empty = alt_leads bs in
+      not (slot_led || empty)
   | POpt sub :: _ -> (
       match sub with
       | PTerm _ :: _ -> true
@@ -144,7 +156,16 @@ let rec slot_anchor ~(outer : string list) ~(enclosing : string list) (rest : pe
   | POpt (PTerm t :: _) :: after ->
       let more = (slot_anchor ~outer ~enclosing after).terms in
       { terms = t :: List.filter (fun u -> not (String.equal u t)) more; closed = false }
-  | PAlt _ :: _ -> failwith "T-044: slot_anchor in front of _alt (every branch lead)"
+  | PAlt bs :: after ->
+      let leads, slot_led, empty = alt_leads bs in
+      if slot_led then no_anchor
+      else if not empty then { terms = leads; closed = true }
+      else (
+        match follow_of ~outer after with
+        | exception BuildError _ -> no_anchor
+        | ts ->
+            let ts = if ts = [] then enclosing else ts in
+            { terms = List.sort_uniq String.compare (leads @ ts); closed = false })
   | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> no_anchor
   | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> (
       match follow_of ~outer rest with
@@ -206,9 +227,8 @@ let conflicts (a : rule) (b : rule) : bool =
   let gate_follow (_, rest) =
     match rest with
     | POpt (PTerm _ :: _) :: _ | POpt (PQuote _ :: _) :: _ -> None
-    | (POpt _ | PRep _) :: tail ->
+    | (POpt _ | PRep _ | PAlt _) :: tail ->
         (try Some (List.sort_uniq String.compare (follow_of ~outer:[] tail)) with BuildError _ -> None)
-    | PAlt _ :: _ -> failwith "T-044: conflicts gate_follow on _alt"
     | [] | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: _ -> None
   in
   let rec walk (cands : cand list) =

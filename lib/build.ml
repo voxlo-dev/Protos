@@ -45,7 +45,7 @@ let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
 let rec pattern_has_slot = function
   | [] -> false
-  | PAlt _ :: _ -> failwith "T-044: pattern_has_slot on _alt"
+  | PAlt bs :: rest -> List.exists pattern_has_slot bs || pattern_has_slot rest
   | PSlot _ :: _ | PQuote _ :: _ | PLead _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
   | PTerm _ :: rest -> pattern_has_slot rest
@@ -70,12 +70,38 @@ let make_macro ~(cap : grammar) (toks : tok list) : value =
    adjacent `_rep`s have no gate between them, so they are rejected directly. *)
 (* An `_alt`'s branches (T-044): distinct terminal leads, at most one slot-led and one empty
    branch, none led by `_opt`/`_rep`/`_alt`/`_quote`/`_lead`. *)
-let check_alt (_ : pelem list list) : unit =
-  failwith "T-044: check_alt (branch rules)"
+let check_alt (branches : pelem list list) : unit =
+  if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
+  List.iter
+    (function
+      | (PQuote _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ ->
+          raise (BuildError "an _alt branch cannot be led by _quote, _lead, _opt, _rep or _alt")
+      | [] | (PTerm _ | PSlot _) :: _ -> ())
+    branches;
+  let leads = List.filter_map (function PTerm t :: _ -> Some t | _ -> None) branches in
+  if List.length (List.sort_uniq String.compare leads) <> List.length leads then
+    raise (BuildError "two _alt branches share a lead terminal");
+  if List.length (List.filter (function PSlot _ :: _ -> true | _ -> false) branches) > 1 then
+    raise (BuildError "an _alt takes at most one slot-led branch");
+  if List.length (List.filter (fun b -> b = []) branches) > 1 then
+    raise (BuildError "an _alt takes at most one empty branch")
+
+(* Whether a gate (`_opt`/`_rep`) sits anywhere in a sub-pattern, i.e. whether it reads a FOLLOW. *)
+let rec has_gate = function
+  | [] -> false
+  | (POpt _ | PRep _) :: _ -> true
+  | PAlt bs :: rest -> List.exists has_gate bs || has_gate rest
+  | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: rest -> has_gate rest
 
 let rec check_follow ~(outer : string list) = function
   | [] -> ()
-  | PAlt _ :: _ -> failwith "T-044: check_follow into _alt branches with the _alt's FOLLOW"
+  | PAlt bs :: rest ->
+      (* the branches inherit what follows the _alt; only a gate inside them reads it *)
+      (match Grammar.follow_of ~outer rest with
+       | sub_outer -> List.iter (check_follow ~outer:sub_outer) bs
+       | exception (BuildError _ as e) ->
+           if List.exists has_gate bs then raise e else List.iter (check_follow ~outer:[]) bs);
+      check_follow ~outer rest
   | PRep _ :: PRep _ :: _ ->
       raise (BuildError "two adjacent _rep blocks have no gate between them")
   | (POpt sub | PRep sub) :: rest ->
@@ -87,7 +113,7 @@ let rec check_follow ~(outer : string list) = function
 (* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
 and all_slots = function
   | [] -> []
-  | PAlt _ :: _ -> failwith "T-044: all_slots on _alt"
+  | PAlt bs :: rest -> List.concat_map all_slots bs @ all_slots rest
   | PSlot s :: rest -> s :: all_slots rest
   | PQuote (_, s, _) :: rest | PLead (_, s) :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
@@ -127,7 +153,7 @@ let rec check_body_slots ~top pels =
                 "a _bindbody slot must be followed by a terminal — that terminal is what ends \
                  the body"));
       check_body_slots ~top rest
-  | PAlt _ :: _ -> failwith "T-044: check_body_slots on _alt (no body slot in a branch)"
+  | PAlt bs :: rest -> List.iter (check_body_slots ~top:false) bs; check_body_slots ~top rest
   | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
   | (PSlot _ | PTerm _ | PQuote _ | PLead _) :: rest -> check_body_slots ~top rest
 

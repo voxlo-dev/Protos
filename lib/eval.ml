@@ -509,6 +509,19 @@ and eval_pattern_elems nodes =
        (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
        [] nodes)
 
+(* What a `_rep` body may hold: slots are `_collect`, an `_opt`/`_alt` may carry collect slots,
+   and nothing nests a `_rep`. *)
+and check_rep_elem = function
+  | PSlot s when not s.collect ->
+      let kw = Build.bind_kw_of (s.typ, s.mode) in
+      raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
+  | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+  | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
+  | PRep _ -> raise (BuildError "nested _rep is out of scope")
+  | POpt sub -> List.iter check_rep_elem sub
+  | PAlt bs -> List.iter (List.iter check_rep_elem) bs
+  | PTerm _ | PSlot _ -> ()
+
 (* Build a [Pat] from a pattern block's element nodes (ADR 0077), then run the structural checks
    that block kind needs — here, because the [pelem list] exists only once every element is
    evaluated. *)
@@ -528,29 +541,44 @@ and eval_pattern op args =
           | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
           | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ())
         pels;
+      (match pels with
+       | PAlt _ :: _ -> raise (BuildError "an _opt cannot be led by an _alt")
+       | [] | (PTerm _ | PSlot _ | PQuote _ | PLead _ | POpt _ | PRep _) :: _ -> ());
       Pat { pels = [ POpt pels ]; unitlevel = false }
   | Rep ->
       let pels = eval_pattern_elems args in
-      List.iter
-        (function
-          | PSlot s when not s.collect ->
-              let kw = Build.bind_kw_of (s.typ, s.mode) in
-              raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
-          | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
-          | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
-          | PRep _ -> raise (BuildError "nested _rep is out of scope")
-          | POpt sub ->
-              if Build.pattern_has_slot sub then
-                raise (BuildError "_opt inside _rep may only contain terminals (no slots)")
-          | PAlt _ -> failwith "T-044: _alt inside _rep (admit, rep slots stay _collect)"
-          | PTerm _ | PSlot _ -> ())
-        pels;
+      List.iter check_rep_elem pels;
       (* a slot or a terminal ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress; a
-         terminal-only body binds nothing *)
-      if not (List.exists (function PSlot _ | PTerm _ -> true | _ -> false) pels) then
-        raise (BuildError "_rep body must contain a _collect slot or a terminal");
+         terminal-only body binds nothing. An `_alt` lead counts unless a branch can be empty. *)
+      let consumes =
+        match pels with
+        | PAlt bs :: _ ->
+            let _, _, empty = Grammar.alt_leads bs in
+            if empty then raise (BuildError "a _rep body led by an _alt cannot have an empty branch");
+            true
+        | [] | (PSlot _ | PTerm _ | PQuote _ | PLead _ | POpt _ | PRep _) :: _ ->
+            List.exists (function PSlot _ | PTerm _ -> true | _ -> false) pels
+      in
+      if not consumes then raise (BuildError "_rep body must contain a _collect slot or a terminal");
       Pat { pels = [ PRep pels ]; unitlevel = false }
-  | Alt -> failwith "T-044: eval_pattern Alt (branches via pelem_of_value, flatten, check_alt)"
+  | Alt ->
+      let branches =
+        List.rev
+          (List.fold_left
+             (fun acc n ->
+               match pelem_of_value (value_of n) with
+               | [ PAlt bs ] -> List.rev_append bs acc
+               | b -> b :: acc)
+             [] args)
+      in
+      Build.check_alt branches;
+      List.iter
+        (List.iter (function
+           | PQuote _ -> raise (BuildError "_quote inside _alt is out of scope")
+           | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
+           | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ()))
+        branches;
+      Pat { pels = [ PAlt branches ]; unitlevel = false }
   | Quote -> (
       match args with
       | [ a; b; c ] ->
