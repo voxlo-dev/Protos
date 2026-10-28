@@ -124,7 +124,7 @@ let t_divergence_anchors_shared_slot () =
   rule_src ~prec:100 "_pattern _word if _bind C _word then _bind T _word else _bind F _end";
   let chosen = function
     | NRule (r, _) -> List.length r.pattern
-    | NCore _ | NLit _ | NKey _ | NBuild _ -> 0
+    | NCore _ | NLit _ | NKey _ | NSeq _ | NBuild _ -> 0
   in
   Alcotest.(check (list int)) "if beside if-else, each line picks its own" [ 6; 4; 6 ]
     (List.map chosen (units_with !Grammar.current "if 1 then 2 else 3\nif 1 then 2\nif 0 then 4\nelse 6"))

@@ -111,7 +111,7 @@ let t_rep_gating () =
   (* a _rep may now end a pattern (spec_follow-gate.md): its stop is end-of-unit *)
   setup ();
   ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _end NOOP_M");
-  (* two adjacent _rep's — no gate exists between them, stays a BuildError *)
+  (* two adjacent slot-led _rep's — no gate exists between them, stays a BuildError *)
   setup ();
   expect_build (fun () ->
       eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
@@ -262,10 +262,55 @@ let t_rep_admits_alt_and_collect_opt () =
   ignore
     (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
          _pattern _word b _collect _bind F _end _end _end _end NOOP_M");
+  (* a nested _rep in an _alt branch inside a _rep is admitted (T-044, nested _rep) *)
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _rep _collect _bind E _end _end \
+         _word b _end _end _word ] _end NOOP_M")
+
+(* --- nested _rep (T-044) ---------------------------------------------------- *)
+
+let t_nested_rep_admitted () =
+  alt_setup ();
+  ignore (eb "_rule 90 _pattern _word [ _rep _word , _rep _collect _bind E _end _end _word ] _end NOOP_M");
+  (match Grammar.find_nud !Grammar.current "[" with
+   | { pattern = [ PTerm "["; PRep [ PTerm ","; PRep [ PSlot s ] ]; PTerm "]" ]; _ } :: _ ->
+       Alcotest.(check bool) "the inner _rep holds a collect slot" true s.collect
+   | _ -> Alcotest.fail "expected a PRep holding a PRep");
+  (* the ebnf group shape: a slot-led _rep, then a terminal-led one holding a nested _rep *)
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B \
+         _end _end _word ) _end NOOP_M");
+  (* inside an _opt in a _rep body *)
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _opt _word ; _rep _collect _bind E _end _end _end \
+         _word ] _end NOOP_M")
+
+let t_nested_rep_plain_slot_is_still_rejected () =
   alt_setup ();
   expect_build (fun () ->
-      eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _rep _collect _bind E _end _end \
-          _word b _end _end _word ] _end NOOP_M")
+      eb "_rule 90 _pattern _word [ _rep _word , _rep _bind E _end _end _word ] _end NOOP_M")
+
+let t_rep_behind_rep () =
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _word | _collect _bind F _end \
+         _word ] _end NOOP_M");
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _word ; _end \
+         _collect _bind F _end _word ] _end NOOP_M");
+  (* the second _rep slot-led: still no gate *)
+  alt_setup ();
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
+  (* led by an _alt with a slot-led branch: gated like a slot-led body *)
+  alt_setup ();
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _collect _bind F _end \
+          _end _word ] _end NOOP_M")
 
 (* ADR 0065's `_type` deletion: no meta head reads that word anymore, so a program using it fails
    like any other undefined name. Since T-026 there is no meta cursor left to raise a BuildError
@@ -631,6 +676,10 @@ let suite =
       t_nil_unit_does_not_clobber_the_result
   ; Alcotest.test_case "_bindbody: the unit-level policy applies inside" `Quick
       t_bindbody_unit_level_policy
+  ; Alcotest.test_case "nested _rep is admitted" `Quick t_nested_rep_admitted
+  ; Alcotest.test_case "nested _rep: a plain slot is still rejected" `Quick
+      t_nested_rep_plain_slot_is_still_rejected
+  ; Alcotest.test_case "_rep behind _rep: terminal-led second only" `Quick t_rep_behind_rep
   ; Alcotest.test_case "_alt builds branches (PAlt)" `Quick t_alt_builds
   ; Alcotest.test_case "_alt takes at least two branches" `Quick t_alt_needs_two_branches
   ; Alcotest.test_case "_alt flattens a lone _alt branch" `Quick t_alt_flattens_a_lone_alt

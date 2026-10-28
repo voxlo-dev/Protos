@@ -149,6 +149,7 @@ let rec node_str = function
       let cs = List.map binding_str bs in
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
+  | NSeq ns -> Printf.sprintf "(seq%s)" (String.concat "" (List.map (fun n -> " " ^ node_str n) ns))
   | NBuild (toks, _, _) ->
       let kind = match toks with { k = TWord w; _ } :: _ -> w | _ -> "?" in
       Printf.sprintf "(build %s)" kind

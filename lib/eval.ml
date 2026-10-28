@@ -256,6 +256,7 @@ let rec eval_node = function
   | NCore (op, args) -> eval_core op args
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
+  | NSeq _ -> failwith "T-044: eval NSeq"
   | NBuild (_, _, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
   | NBuild (toks, cap, memo) ->
       (* first eval: build (allocating the body_id, §4.1's deliberate deviation), then memoise.
@@ -325,6 +326,7 @@ and target_of = function
   | NLit _ -> raise (RunError "a store target cannot be a literal")
   | NRule _ -> raise (RunError "a store target cannot be a rule expression")
   | NBuild _ -> raise (RunError "a store target cannot be an inline macro")
+  | NSeq _ -> raise (RunError "a store target cannot be a sequence")
 
 (* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
    `_setnth` is the one effect op here — it mutates the named list and yields the OLD element it
@@ -453,6 +455,7 @@ and eval_unit = function
   | NCore _ as n -> eval_node n
   | NLit _ as n -> eval_node n
   | NRule _ as n -> eval_node n
+  | NSeq _ as n -> eval_node n
   | NBuild _ as n -> eval_node n
 
 (* `_whilenot0 K M` / `_whileneg K M`: re-test the condition key before every iteration and run one
@@ -837,7 +840,7 @@ and exec args =
             match value_of i with
             | Key k -> Some k
             | _ -> raise (RunError "_exec _get: not a key"))
-        | NCore _ | NLit _ | NRule _ | NBuild _ -> None
+        | NCore _ | NLit _ | NRule _ | NSeq _ | NBuild _ -> None
       in
       match value_of n with
       | Macro m -> activate m

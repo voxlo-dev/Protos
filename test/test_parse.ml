@@ -136,6 +136,40 @@ let t_alt_in_a_rep () =
   Alcotest.(check string) "each iteration appends only the taken branch's slot" "(pick [1 3] [2])"
     (pa g2 "pick , a 1 , b 2 , a 3 end")
 
+(* --- nested _rep (T-044) ------------------------------------------------------ *)
+
+let rawcs dst = PSlot { typ = TNil; dst; collect = true; mode = Raw }
+
+let t_nested_rep_one_seq_per_iteration () =
+  let g = alt_g [ PRep [ PTerm ","; PRep [ cs "E" ] ]; PTerm "end" ] in
+  Alcotest.(check string) "one sequence per outer iteration, the empty one included"
+    "(pick [{1 2} {} {3}])" (pa g "pick , 1 2 , , 3 end");
+  Alcotest.(check string) "no outer iteration: the empty sequence" "(pick [])" (pa g "pick end");
+  Alcotest.(check string) "an iteration with an empty inner _rep" "(pick [{}])" (pa g "pick , end")
+
+let t_nested_rep_stops_at_the_outer_lead () =
+  let g = alt_g [ PRep [ PTerm ","; PRep [ cs "E" ] ] ] in
+  Alcotest.(check string) "the inner slot-led _rep stops at the outer body's lead"
+    "(pick [{1 2} {3}])" (pa g "pick , 1 2 , 3")
+
+let t_rep_stops_at_the_next_rep_lead () =
+  let g = alt_g [ PRep [ cs "E" ]; PRep [ PTerm "|"; cs "F" ]; PTerm "end" ] in
+  Alcotest.(check string) "the first _rep stops at the second's lead" "(pick [1 2] [3 4])"
+    (pa g "pick 1 2 | 3 | 4 end");
+  Alcotest.(check string) "the second may not run" "(pick [1 2] [])" (pa g "pick 1 2 end");
+  Alcotest.(check string) "the first may be empty" "(pick [] [3])" (pa g "pick | 3 end")
+
+(* the ebnf group shape: `( a b | c | d e )` binds the first alternative flat, the rest nested *)
+let t_nested_rep_group_shape () =
+  let g =
+    alt_g [ PTerm "("; PRep [ rawcs "A" ]; PRep [ PTerm "|"; PRep [ rawcs "B" ] ]; PTerm ")" ]
+  in
+  Alcotest.(check string) "first alternative flat, the others one sequence each"
+    "(pick [a b] [{c} {d e}])" (pa g "pick ( a b | c | d e )");
+  Alcotest.(check string) "a single alternative" "(pick [a] [])" (pa g "pick ( a )");
+  Alcotest.(check string) "empty alternatives keep their place" "(pick [] [{} {c}])"
+    (pa g "pick ( | | c )")
+
 (* a group's shared prefix holds the _rep: bindings stay positional, so the slot after it is not shifted *)
 let t_rep_slots_stay_positional_in_a_group () =
   let body = [ PTerm ","; PAlt [ [ PTerm "a"; cs "E" ]; [ PTerm "b"; cs "E" ] ] ] in
@@ -326,6 +360,13 @@ let suite =
   ; Alcotest.test_case "_alt anchors the slot before it" `Quick t_alt_anchors_a_slot
   ; Alcotest.test_case "_opt stops at an _alt lead" `Quick t_opt_stops_at_an_alt_lead
   ; Alcotest.test_case "_alt in a _rep collects in iteration order" `Quick t_alt_in_a_rep
+  ; Alcotest.test_case "nested _rep: one NSeq per outer iteration" `Quick
+      t_nested_rep_one_seq_per_iteration
+  ; Alcotest.test_case "nested _rep: the inner _rep stops at the outer lead" `Quick
+      t_nested_rep_stops_at_the_outer_lead
+  ; Alcotest.test_case "_rep behind _rep: the first stops at the second's lead" `Quick
+      t_rep_stops_at_the_next_rep_lead
+  ; Alcotest.test_case "nested _rep: the group shape" `Quick t_nested_rep_group_shape
   ; Alcotest.test_case "rep slots stay positional in a group's prefix" `Quick t_rep_slots_stay_positional_in_a_group
   ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
   ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression

@@ -697,7 +697,7 @@ and body_unit st ~stop =
 and defer_wrap st start node =
   match node with
   | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
-  | NCore _ | NLit _ | NKey _ | NRule _ | NBuild _ ->
+  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ | NBuild _ ->
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
       NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
 
@@ -851,6 +851,7 @@ and guard slot node =
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
   | NRule _ -> ()
+  | NSeq _ -> failwith "T-044: guard NSeq"
   (* `_get X` yields a key, `_nth` whatever the element is *)
   | NCore _ -> ()
   | NLit _ -> (

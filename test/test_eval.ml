@@ -1251,6 +1251,40 @@ let t_collect_raw_builds_a_pattern () =
   Alcotest.(check string) "collected raw elements become one pattern"
     "pattern = [ _bind nil@A _word b _word c ]" (pat_str "P")
 
+(* --- nested _rep: NSeq (T-044) ---------------------------------------------- *)
+
+let t_nseq_keeps_raw_keys () =
+  match Eval.eval_node (NSeq [ NKey "a"; NLit (Val (Int 1)) ]) with
+  | VSeq (_, s) ->
+      Alcotest.(check bool) "elements evaluate uncoerced: a key stays a key" true
+        (Eval.seq_list s = [ Key "a"; Val (Int 1) ])
+  | _ -> Alcotest.fail "expected a sequence"
+
+let t_nseq_empty () =
+  match Eval.eval_node (NSeq []) with
+  | VSeq (_, s) -> Alcotest.(check int) "the empty sequence" 0 (List.length (Eval.seq_list s))
+  | _ -> Alcotest.fail "expected a sequence"
+
+let grp_rule =
+  "_rule 52 _pattern _word grp _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B \
+   _end _end _word ) _end _macro _store RA A _store RB B _end\n"
+
+let t_nested_collect_binds_lists () =
+  let keys = function
+    | VSeq (_, s) -> Eval.seq_list s
+    | _ -> Alcotest.fail "expected a sequence"
+  in
+  run_core (grp_rule ^ "grp ( a b | c | d e )");
+  Alcotest.(check bool) "the flat collect holds raw keys" true (keys (memv "RA") = [ Key "a"; Key "b" ]);
+  (match keys (memv "RB") with
+   | [ c; de ] ->
+       Alcotest.(check bool) "the nested collect holds one list per iteration, keys raw" true
+         (keys c = [ Key "c" ] && keys de = [ Key "d"; Key "e" ])
+   | _ -> Alcotest.fail "expected two inner sequences");
+  run_core (grp_rule ^ "grp ( a )");
+  Alcotest.(check int) "no second alternative: an empty outer sequence" 0
+    (List.length (keys (memv "RB")))
+
 let t_slot_named_at_eval () =
   run_core (raw_rule
     ^ "raw EVAL_M as K
@@ -1698,6 +1732,9 @@ let t_text_after_declaration () =
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
+  ; Alcotest.test_case "NSeq keeps raw keys raw" `Quick t_nseq_keeps_raw_keys
+  ; Alcotest.test_case "NSeq: the empty sequence" `Quick t_nseq_empty
+  ; Alcotest.test_case "nested collect binds a list of lists" `Quick t_nested_collect_binds_lists
   ; Alcotest.test_case "a list splices and a key value is a slot" `Quick t_sequence_and_key_elements
   ; Alcotest.test_case "collected raw elements build one pattern" `Quick t_collect_raw_builds_a_pattern
   ; Alcotest.test_case "_bind* _get names the slot at eval" `Quick t_slot_named_at_eval

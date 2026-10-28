@@ -209,6 +209,8 @@ and node =
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
+  | NSeq of node list                (* a nested `_rep`'s per-iteration sequence: its elements
+                                        evaluate uncoerced, so raw keys stay keys (T-044) *)
   | NBuild of tok list * grammar * value option ref
       (* inline _macro/_pattern: raw slice + the grammar it was PARSED under, built once (§7c).
          The captured grammar becomes the built macro's [cap] (ADR 0031): the value is created

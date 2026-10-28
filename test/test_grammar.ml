@@ -148,6 +148,30 @@ let t_slot_anchor_alt () =
     (anchor [ PAlt [ [ PTerm "a" ]; [] ] ]);
   check "a slot-led branch gives no anchor" [] false (anchor [ PAlt [ [ PTerm "a" ]; [ a_slot ] ] ])
 
+(* --- grammar: a terminal-led _rep in the tail (T-044, nested _rep) --------------- *)
+
+let t_follow_of_terminal_led_rep () =
+  check_set "a terminal-led _rep gives its lead and what follows it" [ "|"; ";" ]
+    (Grammar.follow_of ~outer:[] [ PRep (term_slot "|" "X"); PTerm ";" ]);
+  check_set "at the pattern end the enclosing FOLLOW follows" [ "|"; "$" ]
+    (Grammar.follow_of ~outer:[ "$" ] [ PRep (term_slot "|" "X") ]);
+  check_set "an _alt-led _rep gives every branch lead" [ "a"; "b"; ";" ]
+    (Grammar.follow_of ~outer:[] [ PRep [ PAlt [ [ PTerm "a" ]; term_slot "b" "X" ] ]; PTerm ";" ]);
+  check_set "a slot-led _rep stays transparent" [ ";" ]
+    (Grammar.follow_of ~outer:[] [ PRep [ a_slot ]; PTerm ";" ])
+
+let t_slot_anchor_terminal_led_rep () =
+  let anchor = Grammar.slot_anchor ~outer:[ "$" ] ~enclosing:[ "do" ] in
+  let check msg terms closed (a : Grammar.anchor) =
+    check_anchor msg (sorted terms) closed { a with terms = sorted a.terms }
+  in
+  check "a slot in front of a terminal-led _rep waits for its lead and what follows, optionally"
+    [ "|"; ";" ] false
+    (anchor [ PRep (term_slot "|" "X"); PTerm ";" ]);
+  check "at the pattern end, the enclosing FOLLOW" [ "|"; "$" ] false
+    (anchor [ PRep (term_slot "|" "X") ]);
+  check "a slot-led _rep stays transparent" [ ";" ] true (anchor [ PRep [ a_slot ]; PTerm ";" ])
+
 let t_next_is_term_alt () =
   Alcotest.(check bool) "an _alt of terminal-led branches counts as a terminal" true
     (Grammar.next_is_term ~end_is_term:false [ PAlt [ [ PTerm "a" ]; term_slot "b" "X" ] ]);
@@ -288,6 +312,9 @@ let suite =
   ; Alcotest.test_case "alt_leads: leads, slot-led, empty" `Quick t_alt_leads
   ; Alcotest.test_case "follow_of: an _alt behind an _opt/_rep" `Quick t_follow_of_alt
   ; Alcotest.test_case "slot_anchor: in front of an _alt" `Quick t_slot_anchor_alt
+  ; Alcotest.test_case "follow_of: through a terminal-led _rep" `Quick t_follow_of_terminal_led_rep
+  ; Alcotest.test_case "slot_anchor: in front of a terminal-led _rep" `Quick
+      t_slot_anchor_terminal_led_rep
   ; Alcotest.test_case "next_is_term: in front of an _alt" `Quick t_next_is_term_alt
   ; Alcotest.test_case "same_pelem: _alt" `Quick t_same_pelem_alt
   ; Alcotest.test_case "conflicts: a divergence on an _alt" `Quick t_conflicts_alt

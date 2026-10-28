@@ -82,6 +82,7 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
+  | NSeq ns -> "{" ^ String.concat " " (List.map node_str ns) ^ "}"
   | NBuild (toks, _, _) ->
       (match toks with { k = TWord w; _ } :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
 
