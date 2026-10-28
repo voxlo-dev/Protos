@@ -135,12 +135,13 @@ let rec erase_typ = function
   | PLead (cs, s) -> PLead (cs, { s with typ = TNil })
   | POpt sub -> POpt (List.map erase_typ sub)
   | PRep sub -> PRep (List.map erase_typ sub)
+  | PAlt bs -> PAlt (List.map (List.map erase_typ) bs)
 
 (* The terminals a rule is written with, first to last — its name in diagnostics. *)
 let operator_name (r : rule) =
   let terms =
     List.filter_map
-      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ | PLead _ -> None)
+      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ | PAlt _ | PLead _ -> None)
       r.pattern
   in
   match (terms, List.rev terms) with
@@ -217,12 +218,12 @@ and nud st =
   | Some (TWord "_end") ->
       raise
         (ParseError
-           (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_quote is open here"
+           (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_alt/_quote is open here"
               (describe_tok st.toks.(st.pos))))
   | Some (TWord "_macro") -> capture_build st
   (* A pattern block reads its elements as nodes right here (ADR 0077), unlike `_macro`'s raw
      captured slice. *)
-  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_quote" as w)) -> parse_pattern_block st w
+  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_alt" | "_quote" as w)) -> parse_pattern_block st w
   (* `_word <token>` is a string literal (ADR 0056), the value a pattern element turns into
      [PTerm]. Built in: it must work before any grammar is loaded. *)
   | Some (TWord "_word") ->
@@ -312,7 +313,7 @@ and slot_literal st ~collect sort kw =
 and parse_pattern_block st w =
   let op =
     match w with
-    | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_quote" -> Quote
+    | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_alt" -> Alt | "_quote" -> Quote
     | w -> raise (ParseError (Printf.sprintf "not a pattern-block opener: %S" w))
   in
   advance st (* past the block's own opener *);
@@ -364,7 +365,7 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
                 (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
        | Some _ | None -> ());
       let shared = reslot r (List.rev prefix) in
-      (r, shared @ walk st r rest ~rep:Outside ~outer:None [])
+      (r, shared @ walk st r rest ~rep:Outside ~outer:[] [])
   | (r0, rest0) :: _ -> (
       match Grammar.partition cands with
       | [ _ ] -> (
@@ -376,10 +377,10 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
               let anchor =
                 match el with
                 | PSlot _ ->
-                    Some (Grammar.shared_anchor ~end_is_term:false ~outer:None ~enclosing:(inherited st) tails)
-                | PTerm _ | PQuote _ | POpt _ | PRep _ | PLead _ -> None
+                    Some (Grammar.shared_anchor ~end_is_term:false ~outer:[] ~enclosing:(inherited st) tails)
+                | PTerm _ | PQuote _ | POpt _ | PRep _ | PAlt _ | PLead _ -> None
               in
-              let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:None in
+              let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:[] in
               lockstep st ~veto tails (List.rev_append bs prefix))
       | parts -> lockstep st ~veto (diverge st parts) prefix)
 
@@ -397,7 +398,7 @@ and diverge st (parts : Grammar.cand list list) =
   in
   let find p = List.find_map (fun (br, part) -> if p br then Some part else None) branches in
   let by_terminal = find (function Grammar.Starts t -> terminal_seen t | Ends | SlotLed | Gated -> false) in
-  let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:None | Ends | Starts _ | Gated -> false) in
+  let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:[] | Ends | Starts _ | Gated -> false) in
   let at_end = find (function Grammar.Ends -> true | Starts _ | SlotLed | Gated -> false) in
   match (by_terminal, by_slot, at_end) with
   | Some part, _, _ | None, Some part, _ | None, None, Some part -> part
@@ -484,7 +485,7 @@ and step ?anchor st r el rest ~rep ~outer =
           match rep with
           | Separated -> true
           | Adjacent -> false
-          | Outside -> (match outer with Some _ -> true | None -> false)
+          | Outside -> outer <> []
         in
         match anchor with
         | Some (next_is_term, _) -> next_is_term
@@ -524,6 +525,7 @@ and step ?anchor st r el rest ~rep ~outer =
          | Outside | Separated | Adjacent -> BVal (slot, node)) ]
   | POpt sub -> walk_opt st r sub ~follow:(Grammar.follow_of ~outer rest)
   | PRep sub -> walk_rep st r sub ~stop:(Grammar.follow_of ~outer rest)
+  | PAlt bs -> walk_alt st r bs ~rep ~follow:(Grammar.follow_of ~outer rest)
   | PQuote (opening, slot, closing) ->
       let node = NLit (quote_literal st ~opening ~closing) in
       (* no [guard]: the produced type is structurally TSeq TChar, forced at [PQuote]'s
@@ -696,6 +698,12 @@ and defer_wrap st start node =
       let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
       NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
 
+(* An `_alt` (T-044): the branch the next token selects, as in [diverge]; absent branches bind as
+   a skipped `_opt` does. *)
+and walk_alt (_ : pstate) (_ : rule) (_ : pelem list list) ~rep ~(follow : string list) =
+  ignore (rep, follow);
+  failwith "T-044: walk_alt (terminal lead, else slot-led under slot_gate, else empty, else ParseError)"
+
 (* An `_opt` sub-pattern, gated LL(1) (ADR 0066/0067): terminal-led (incl. `_quote`) enters iff
    the next token is its lead terminal; slot-led enters iff [slot_gate] says so; an `_opt`/`_rep`-led
    one is out of scope. Absent, it consumes nothing and binds every inner slot absent
@@ -713,6 +721,7 @@ and walk_opt st r sub ~follow =
       | Some (TWord w) when String.equal w opening -> enter_sub ()
       | Some (TWord _ | TNum _) | Some TNL | None -> absent_bindings sub)
   | PSlot _ :: _ -> if slot_gate st ~follow then enter_sub () else absent_bindings sub
+  | PAlt _ :: _ -> failwith "T-044: _opt sub-pattern led by _alt"
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
   | PLead _ :: _ -> raise (ParseError "internal: a _lead element is never walked")
@@ -728,10 +737,10 @@ and slot_gate st ~follow =
   | Some (TNum _) -> true
   | Some (TWord w) -> (
       match follow with
-      | Some t -> not (String.equal w t)
+      | _ :: _ -> not (List.mem w follow)
       (* no FOLLOW of our own: inherit the enclosing slot's terminals from [st.pending]; with
          nothing pending, any token left enters *)
-      | None -> (match st.pending with (a : Grammar.anchor) :: _ -> not (List.mem w a.terms) | [] -> true))
+      | [] -> (match st.pending with (a : Grammar.anchor) :: _ -> not (List.mem w a.terms) | [] -> true))
 
 (* All slots reachable inside a sub-pattern, bound absent: Nil for a scalar slot, the empty
    sequence for a collect slot (ADR 0066). *)
@@ -745,6 +754,7 @@ and opt_slots pels =
     (function
       | PSlot s | PQuote (_, s, _) | PLead (_, s) -> [ s ]
       | POpt sub | PRep sub -> opt_slots sub
+      | PAlt bs -> List.concat_map opt_slots bs
       | PTerm _ -> [])
     pels
 
@@ -756,6 +766,7 @@ and walk_rep st r sub ~stop =
   let body_pos, lead =
     match sub with
     | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, Some t)
+    | PAlt _ :: _ -> failwith "T-044: _rep body led by _alt"
     | (PSlot _ | POpt _ | PRep _ | PLead _) :: _ | [] -> (Adjacent, None)
   in
   let cslots = Array.of_list (opt_slots sub) in
@@ -766,7 +777,7 @@ and walk_rep st r sub ~stop =
        terminal, so it may be seen across a newline; an [Adjacent] one is slot-led, so the
        newline stops the repetition instead. *)
     match (match body_pos with Separated -> peek_nl st | Adjacent | Outside -> peek st) with
-    | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) ->
+    | Some (TWord w) when List.mem w stop ->
         go := false
     (* a terminal-led body gates positively, like [walk_opt]: anything but its lead ends the
        repetition, so a `_rep` at the pattern's end does not swallow the next line *)

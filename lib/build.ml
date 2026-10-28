@@ -45,6 +45,7 @@ let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
 let rec pattern_has_slot = function
   | [] -> false
+  | PAlt _ :: _ -> failwith "T-044: pattern_has_slot on _alt"
   | PSlot _ :: _ | PQuote _ :: _ | PLead _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
   | PTerm _ :: rest -> pattern_has_slot rest
@@ -67,8 +68,14 @@ let make_macro ~(cap : grammar) (toks : tok list) : value =
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole
    [pels] list is what a trailing element resolves to — [None] only at the very top). Two
    adjacent `_rep`s have no gate between them, so they are rejected directly. *)
-let rec check_follow ~outer = function
+(* An `_alt`'s branches (T-044): distinct terminal leads, at most one slot-led and one empty
+   branch, none led by `_opt`/`_rep`/`_alt`/`_quote`/`_lead`. *)
+let check_alt (_ : pelem list list) : unit =
+  failwith "T-044: check_alt (branch rules)"
+
+let rec check_follow ~(outer : string list) = function
   | [] -> ()
+  | PAlt _ :: _ -> failwith "T-044: check_follow into _alt branches with the _alt's FOLLOW"
   | PRep _ :: PRep _ :: _ ->
       raise (BuildError "two adjacent _rep blocks have no gate between them")
   | (POpt sub | PRep sub) :: rest ->
@@ -80,6 +87,7 @@ let rec check_follow ~outer = function
 (* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
 and all_slots = function
   | [] -> []
+  | PAlt _ :: _ -> failwith "T-044: all_slots on _alt"
   | PSlot s :: rest -> s :: all_slots rest
   | PQuote (_, s, _) :: rest | PLead (_, s) :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
@@ -113,12 +121,13 @@ let rec check_body_slots ~top pels =
       if s.collect then raise (BuildError "_collect _bindbody is out of scope");
       (match rest with
        | PTerm _ :: _ -> ()
-       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PLead _ :: _ | [] ->
+       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PLead _ :: _ | [] ->
            raise
              (BuildError
                 "a _bindbody slot must be followed by a terminal — that terminal is what ends \
                  the body"));
       check_body_slots ~top rest
+  | PAlt _ :: _ -> failwith "T-044: check_body_slots on _alt (no body slot in a branch)"
   | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
   | (PSlot _ | PTerm _ | PQuote _ | PLead _) :: rest -> check_body_slots ~top rest
 
@@ -155,7 +164,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
          | Plain | Raw -> ());
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt-led pattern has nothing to key on *)
-    | (PRep _ | POpt _) :: _ ->
+    | (PRep _ | POpt _ | PAlt _) :: _ ->
         raise
           (BuildError
              "a rule needs a head terminal: give each token its own _unit rule, or put a head terminal before a _bindbody")

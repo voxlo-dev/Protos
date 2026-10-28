@@ -181,7 +181,7 @@ let arith_name = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
-  | Pattern | Opt | Rep | Quote | Lead | Mkslot | Scope | Local -> "arithmetic"
+  | Pattern | Opt | Rep | Alt | Quote | Lead | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -205,7 +205,7 @@ let apply_arith op x y =
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
-  | Pattern | Opt | Rep | Quote | Lead | Mkslot | Scope | Local ->
+  | Pattern | Opt | Rep | Alt | Quote | Lead | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -352,7 +352,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Quote | Lead
+    | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Alt | Quote | Lead
     | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -516,7 +516,7 @@ and eval_pattern op args =
   match op with
   | Pattern ->
       let pels = eval_pattern_elems args in
-      Build.check_follow ~outer:None pels;
+      Build.check_follow ~outer:[] pels;
       Build.check_dst_sorts pels;
       Build.check_body_slots ~top:true pels;
       Pat { pels; unitlevel = false }
@@ -526,7 +526,7 @@ and eval_pattern op args =
         (function
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
           | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
-          | PTerm _ | PSlot _ | POpt _ | PRep _ -> ())
+          | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ())
         pels;
       Pat { pels = [ POpt pels ]; unitlevel = false }
   | Rep ->
@@ -542,6 +542,7 @@ and eval_pattern op args =
           | POpt sub ->
               if Build.pattern_has_slot sub then
                 raise (BuildError "_opt inside _rep may only contain terminals (no slots)")
+          | PAlt _ -> failwith "T-044: _alt inside _rep (admit, rep slots stay _collect)"
           | PTerm _ | PSlot _ -> ())
         pels;
       (* a slot or a terminal ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress; a
@@ -549,6 +550,7 @@ and eval_pattern op args =
       if not (List.exists (function PSlot _ | PTerm _ -> true | _ -> false) pels) then
         raise (BuildError "_rep body must contain a _collect slot or a terminal");
       Pat { pels = [ PRep pels ]; unitlevel = false }
+  | Alt -> failwith "T-044: eval_pattern Alt (branches via pelem_of_value, flatten, check_alt)"
   | Quote -> (
       match args with
       | [ a; b; c ] ->
@@ -749,7 +751,7 @@ and eval_core op args =
           | Nil | Val _ | Key _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
-  | Pattern | Opt | Rep | Quote | Lead -> eval_pattern op args
+  | Pattern | Opt | Rep | Alt | Quote | Lead -> eval_pattern op args
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast ToFloat -> (
       match args with

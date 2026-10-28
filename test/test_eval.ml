@@ -622,6 +622,41 @@ let t_opt_absent () =
   Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "GOT_A"));
   Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "GOT_B"))
 
+(* --- _alt and the binder's no-overwrite rule (T-044) ----------------------- *)
+
+let alt_prelude =
+  String.concat "\n"
+    [ "_store PK_M _macro _store GOT X _end"
+    ; "_rule 10 _pattern _word pk _alt _pattern _word a _bind X _end _pattern _word b _bind X _end _end _end PK_M"
+    ; ""
+    ]
+
+let mk_prelude =
+  String.concat "
+"
+    [ "_store MK_M _macro _store GOT X _end"
+    ; "_rule 10 _pattern _word mk _bind X _opt _word with _bind X _end _end MK_M"
+    ; ""
+    ]
+
+let run_alt ?(prelude = alt_prelude) extra =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Eval.run_toplevel (Lex.tokenize (prelude ^ extra))
+
+let t_alt_shared_dst () =
+  run_alt "pk a 3";
+  Alcotest.(check string) "a shared dst binds the first branch's value" "int:3" (val_str (memv "GOT"));
+  run_alt "pk b 7";
+  Alcotest.(check string) "and the second branch's" "int:7" (val_str (memv "GOT"))
+
+let t_absent_opt_does_not_overwrite () =
+  run_alt ~prelude:mk_prelude "mk 5";
+  Alcotest.(check string) "an absent _opt slot keeps the present slot of its dst" "int:5"
+    (val_str (memv "GOT"));
+  run_alt ~prelude:mk_prelude "mk 5 with 7";
+  Alcotest.(check string) "two present scalar slots: the last wins" "int:7" (val_str (memv "GOT"))
+
 (* A `[ … ]` list literal via `_rep _collect _bind E _end`: the collect slot E binds a VList of the
    space-separated element values (empty for `[ ]`). *)
 
@@ -1682,6 +1717,9 @@ let suite =
   ; Alcotest.test_case "coerce/tag codepoint (TChar)" `Quick t_coerce_char
   ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
   ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
+  ; Alcotest.test_case "_alt: a shared dst binds the taken branch" `Quick t_alt_shared_dst
+  ; Alcotest.test_case "an absent _opt slot does not overwrite a present one" `Quick
+      t_absent_opt_does_not_overwrite
   ; Alcotest.test_case "scalar-position _collect present ⇒ one-element sequence" `Quick
       t_scalar_collect_present
   ; Alcotest.test_case "scalar-position _collect absent ⇒ empty sequence" `Quick

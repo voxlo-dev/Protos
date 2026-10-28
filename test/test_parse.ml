@@ -77,6 +77,65 @@ let t_anchor_group () =
   Alcotest.(check int) "and its newline is a unit boundary" 2
     (List.length (units_with g "local x\n- 1"))
 
+(* --- _alt (T-044) ------------------------------------------------------------- *)
+
+let cs dst = PSlot { typ = TNil; dst; collect = true; mode = Plain }
+let alt_g pattern = Grammar.install g_test (mk ~prec:0 ~right:true ~role:Nud ~head:"pick" ~pattern:(PTerm "pick" :: pattern))
+
+let two_terms = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ PTerm "b"; sl TNil "B" ] ]
+let pk pattern s = pa (alt_g pattern) s
+
+let t_alt_terminal_path () =
+  Alcotest.(check string) "first branch; the other binds nil" "(pick 1 nil)" (pk [ two_terms ] "pick a 1");
+  Alcotest.(check string) "second branch; the first binds nil" "(pick nil 2)" (pk [ two_terms ] "pick b 2");
+  Alcotest.(check string) "the lead may stand across a newline" "(pick 1 nil)" (pk [ two_terms ] "pick\na 1")
+
+let t_alt_slot_led_path () =
+  let alt = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ sl TNil "S" ]; [] ] in
+  Alcotest.(check string) "a terminal lead wins over the slot-led branch" "(pick 1 nil)"
+    (pk [ alt; PTerm ";" ] "pick a 1 ;");
+  Alcotest.(check string) "else the slot-led branch" "(pick nil 5)" (pk [ alt; PTerm ";" ] "pick 5 ;")
+
+let t_alt_empty_path () =
+  let alt = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ sl TNil "S" ]; [] ] in
+  Alcotest.(check string) "the FOLLOW is not a slot-led entry: the empty branch" "(pick nil nil)"
+    (pk [ alt; PTerm ";" ] "pick ;");
+  Alcotest.(check string) "an alt of terminals and an empty branch, nothing to match" "(pick nil)"
+    (pk [ PAlt [ [ PTerm "a"; sl TNil "A" ]; [] ] ] "pick")
+
+let t_alt_no_branch_is_an_error () =
+  expect_parse (fun () -> Parse.parse_expr (alt_g [ two_terms ]) (Lex.tokenize "pick c"));
+  expect_parse (fun () -> Parse.parse_expr (alt_g [ two_terms ]) (Lex.tokenize "pick"))
+
+let t_alt_absent_bindings () =
+  let alt = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ PTerm "b"; cs "C" ] ] in
+  Alcotest.(check string) "a scalar slot of a branch not taken binds nil, a collect slot empty"
+    "(pick 1 [])" (pk [ alt ] "pick a 1");
+  Alcotest.(check string) "a collect slot of the taken branch binds a one-element sequence"
+    "(pick nil [2])" (pk [ alt ] "pick b 2")
+
+let t_alt_anchors_a_slot () =
+  let g = alt_g [ sl TNil "X"; PAlt [ [ PTerm "="; sl TNil "V" ]; [] ] ] in
+  Alcotest.(check string) "the lead of a branch ends the slot before it" "(pick x 2)" (pa g "pick x = 2");
+  Alcotest.(check string) "the empty branch" "(pick x nil)" (pa g "pick x");
+  Alcotest.(check int) "an optional anchor leaves the newline a unit boundary" 2
+    (List.length (units_with g "pick x\n- 1"))
+
+let t_opt_stops_at_an_alt_lead () =
+  let g = alt_g [ POpt [ sl TNil "O" ]; two_terms ] in
+  Alcotest.(check string) "the _opt enters on a token that is no lead" "(pick 1 2 nil)" (pa g "pick 1 a 2");
+  Alcotest.(check string) "and stays out on a lead" "(pick nil 2 nil)" (pa g "pick a 2")
+
+let t_alt_in_a_rep () =
+  let body = [ PTerm ","; PAlt [ [ PTerm "a"; cs "E" ]; [ PTerm "b"; cs "E" ] ] ] in
+  let g = alt_g [ PRep body; PTerm "end" ] in
+  Alcotest.(check string) "a shared dst gathers in iteration order" "(pick [1 2 3])"
+    (pa g "pick , a 1 , b 2 , a 3 end");
+  Alcotest.(check string) "no iteration: the empty sequence" "(pick [])" (pa g "pick end");
+  let g2 = alt_g [ PRep [ PTerm ","; PAlt [ [ PTerm "a"; cs "E" ]; [ PTerm "b"; cs "F" ] ] ]; PTerm "end" ] in
+  Alcotest.(check string) "each iteration appends only the taken branch's slot" "(pick [1 3] [2])"
+    (pa g2 "pick , a 1 , b 2 , a 3 end")
+
 (* --- the EOL default, through a real grammar (ADR 0079) -------------------- *)
 
 let units_g s = units_with g_test s
@@ -250,6 +309,14 @@ let suite =
   ; Alcotest.test_case "anchor: a led terminal ends the slot" `Quick t_anchor_led_terminal
   ; Alcotest.test_case "anchor: a terminal-led _opt" `Quick t_anchor_optional
   ; Alcotest.test_case "anchor: a group's divergence" `Quick t_anchor_group
+  ; Alcotest.test_case "_alt: a terminal lead chooses" `Quick t_alt_terminal_path
+  ; Alcotest.test_case "_alt: else the slot-led branch" `Quick t_alt_slot_led_path
+  ; Alcotest.test_case "_alt: else the empty branch" `Quick t_alt_empty_path
+  ; Alcotest.test_case "_alt: no branch is a ParseError" `Quick t_alt_no_branch_is_an_error
+  ; Alcotest.test_case "_alt: absent branches bind nil or empty" `Quick t_alt_absent_bindings
+  ; Alcotest.test_case "_alt anchors the slot before it" `Quick t_alt_anchors_a_slot
+  ; Alcotest.test_case "_opt stops at an _alt lead" `Quick t_opt_stops_at_an_alt_lead
+  ; Alcotest.test_case "_alt in a _rep collects in iteration order" `Quick t_alt_in_a_rep
   ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
   ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
   ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand

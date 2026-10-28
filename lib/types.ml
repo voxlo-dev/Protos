@@ -94,7 +94,7 @@ type opcode =
   | Lead
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pelem] and runs the shape checks. *)
-  | Pattern | Opt | Rep | Quote
+  | Pattern | Opt | Rep | Alt | Quote
   (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
      node yielding its name as a key. *)
   | Mkslot
@@ -160,6 +160,7 @@ and pelem =
   | PSlot of slot
   | POpt of pelem list               (* optional sub-pattern (terminal-gated); absent → slots Nil *)
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
+  | PAlt of pelem list list          (* choice between branches, chosen LL(1) by each branch's first token (T-044) *)
   | PQuote of string * slot * string
       (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
          rather than a [pelem list] so the gating — exactly one slot, terminal-led AND

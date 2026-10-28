@@ -68,7 +68,7 @@ let op_str = function
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit" | Lead -> "_lead" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 

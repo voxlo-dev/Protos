@@ -118,9 +118,9 @@ let t_rep_gating () =
   (* an _opt with a terminal-only body IS allowed inside _rep (optional separator, e.g. comma) *)
   setup ();
   ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M");
-  (* but an _opt that introduces a slot inside _rep breaks the flat rep body -> BuildError *)
+  (* an _opt with collect slots is admitted inside _rep: each iteration appends what was present *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _bind E _end _end _word ] _end NOOP_M")
+  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _collect _bind E _end _end _word ] _end NOOP_M")
 
 (* P2 (spec_follow-gate.md delta 6): a `dst` bound by both a collect slot and a scalar slot in the
    same pattern is undecidable at the binder and rejected at build time (check_dst_sorts). Two
@@ -202,6 +202,70 @@ let t_rep_without_collect_slot () =
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M");
   expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _end _word ] _end NOOP_M")
+
+(* --- _alt (T-044) ------------------------------------------------------------- *)
+
+let alt_rule body = "_rule 90 _pattern _word k " ^ body ^ " _end NOOP_M"
+
+let alt_setup () = fresh (); ignore (eb "_store NOOP_M _macro _end")
+
+let t_alt_builds () =
+  alt_setup ();
+  ignore (eb (alt_rule "_alt _word a _pattern _word b _bind X _end _pattern _end _end"));
+  match Grammar.find_nud !Grammar.current "k" with
+  | { pattern = [ PTerm "k"; PAlt [ [ PTerm "a" ]; [ PTerm "b"; PSlot _ ]; [] ] ]; _ } :: _ -> ()
+  | _ -> Alcotest.fail "expected k followed by a three-branch PAlt (terminal, terminal+slot, empty)"
+
+let t_alt_needs_two_branches () =
+  alt_setup ();
+  expect_build (fun () -> eb "_alt _word a _end")
+
+let t_alt_flattens_a_lone_alt () =
+  alt_setup ();
+  match eb "_alt _alt _word a _word b _end _word c _end" with
+  | Pat { pels = [ PAlt [ [ PTerm "a" ]; [ PTerm "b" ]; [ PTerm "c" ] ] ]; _ } -> ()
+  | _ -> Alcotest.fail "expected one flat three-branch PAlt"
+
+let t_alt_rejections () =
+  let bad body = alt_setup (); expect_build (fun () -> eb (alt_rule body)) in
+  bad "_alt _pattern _word a _bind X _end _pattern _word a _bind Y _end _end";
+  bad "_alt _bind X _bind Y _end";
+  bad "_alt _pattern _end _pattern _end _end";
+  bad "_alt _word a _pattern _opt _word b _end _word c _end _end";
+  bad "_alt _word a _pattern _rep _word b _end _word c _end _end";
+  bad "_alt _word a _pattern _alt _word b _word c _end _word d _end _end";
+  bad "_alt _word a _quote _word q _bind Q _word q _end _end";
+  bad "_alt _word a _lead _word # _bind L _end"
+
+let t_alt_body_slot () =
+  alt_setup ();
+  expect_build (fun () ->
+      eb (alt_rule "_alt _pattern _word a _bindbody B _word z _end _word b _end"))
+
+let t_alt_follow_checks () =
+  alt_setup ();
+  ignore (eb (alt_rule "_opt _bind O _end _alt _word a _word b _end"));
+  alt_setup ();
+  (* the _opt's FOLLOW is the _alt's slot-led branch: undecidable *)
+  expect_build (fun () -> eb (alt_rule "_opt _bind O _end _alt _word a _bind S _end"));
+  alt_setup ();
+  (* the _opt sits at a branch's end, behind it a slot: undecidable *)
+  expect_build (fun () ->
+      eb (alt_rule "_alt _pattern _word a _opt _bind O _end _bind S _end _word b _end"))
+
+let t_rep_admits_alt_and_collect_opt () =
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
+         _pattern _word b _collect _bind F _end _end _end _word ] _end NOOP_M");
+  alt_setup ();
+  ignore
+    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
+         _pattern _word b _collect _bind F _end _end _end _end NOOP_M");
+  alt_setup ();
+  expect_build (fun () ->
+      eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _rep _collect _bind E _end _end \
+          _word b _end _end _word ] _end NOOP_M")
 
 (* ADR 0065's `_type` deletion: no meta head reads that word anymore, so a program using it fails
    like any other undefined name. Since T-026 there is no meta cursor left to raise a BuildError
@@ -567,4 +631,12 @@ let suite =
       t_nil_unit_does_not_clobber_the_result
   ; Alcotest.test_case "_bindbody: the unit-level policy applies inside" `Quick
       t_bindbody_unit_level_policy
+  ; Alcotest.test_case "_alt builds branches (PAlt)" `Quick t_alt_builds
+  ; Alcotest.test_case "_alt takes at least two branches" `Quick t_alt_needs_two_branches
+  ; Alcotest.test_case "_alt flattens a lone _alt branch" `Quick t_alt_flattens_a_lone_alt
+  ; Alcotest.test_case "_alt rejected shapes are BuildErrors" `Quick t_alt_rejections
+  ; Alcotest.test_case "_alt: no _bindbody slot in a branch" `Quick t_alt_body_slot
+  ; Alcotest.test_case "_alt: FOLLOW checks reach the branches" `Quick t_alt_follow_checks
+  ; Alcotest.test_case "_rep admits an _alt and an _opt with collect slots" `Quick
+      t_rep_admits_alt_and_collect_opt
   ]

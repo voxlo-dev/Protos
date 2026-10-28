@@ -53,6 +53,7 @@ let rec pelem_str = function
         (Build.bind_kw_of (s.typ, s.mode)) (slot_str s)
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
+  | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
   | PLead (cs, s) ->
       let b = Buffer.create 16 in
@@ -129,7 +130,7 @@ let opcode_str = function
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Quote -> "_quote"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit"
   | Lead -> "_lead"
   | Mkslot -> "_bind*"
