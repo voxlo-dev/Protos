@@ -129,12 +129,21 @@ let t_opt_stops_at_an_alt_lead () =
 let t_alt_in_a_rep () =
   let body = [ PTerm ","; PAlt [ [ PTerm "a"; cs "E" ]; [ PTerm "b"; cs "E" ] ] ] in
   let g = alt_g [ PRep body; PTerm "end" ] in
-  Alcotest.(check string) "a shared dst gathers in iteration order" "(pick [1 2 3])"
+  Alcotest.(check string) "a shared dst gathers in iteration order" "(pick [1 2 3] [])"
     (pa g "pick , a 1 , b 2 , a 3 end");
-  Alcotest.(check string) "no iteration: the empty sequence" "(pick [])" (pa g "pick end");
+  Alcotest.(check string) "no iteration: the empty sequence" "(pick [] [])" (pa g "pick end");
   let g2 = alt_g [ PRep [ PTerm ","; PAlt [ [ PTerm "a"; cs "E" ]; [ PTerm "b"; cs "F" ] ] ]; PTerm "end" ] in
   Alcotest.(check string) "each iteration appends only the taken branch's slot" "(pick [1 3] [2])"
     (pa g2 "pick , a 1 , b 2 , a 3 end")
+
+(* a group's shared prefix holds the _rep: bindings stay positional, so the slot after it is not shifted *)
+let t_rep_slots_stay_positional_in_a_group () =
+  let body = [ PTerm ","; PAlt [ [ PTerm "a"; cs "E" ]; [ PTerm "b"; cs "E" ] ] ] in
+  let rule t = mk ~prec:0 ~right:true ~role:Nud ~head:"pick"
+      ~pattern:[ PTerm "pick"; PRep body; PTerm "end"; PTerm t; sl TNil "Z" ] in
+  let g = Grammar.install (Grammar.install g_test (rule "x")) (rule "y") in
+  Alcotest.(check string) "the slot after the rep binds its own value" "(pick [1 2] [] 7)"
+    (pa g "pick , a 1 , b 2 end x 7")
 
 (* --- the EOL default, through a real grammar (ADR 0079) -------------------- *)
 
@@ -317,6 +326,7 @@ let suite =
   ; Alcotest.test_case "_alt anchors the slot before it" `Quick t_alt_anchors_a_slot
   ; Alcotest.test_case "_opt stops at an _alt lead" `Quick t_opt_stops_at_an_alt_lead
   ; Alcotest.test_case "_alt in a _rep collects in iteration order" `Quick t_alt_in_a_rep
+  ; Alcotest.test_case "rep slots stay positional in a group's prefix" `Quick t_rep_slots_stay_positional_in_a_group
   ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
   ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
   ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand

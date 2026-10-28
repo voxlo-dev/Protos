@@ -785,7 +785,7 @@ and opt_slots pels =
 
 (* A `_rep … _end` block ([Eval.eval_pattern] guarantees ≥1 collect slot and a flat body). Match
    the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends; each
-   dst gathers its per-iteration nodes into one [BCollect], bound by the first slot of that dst. Zero iterations bind empty
+   dst gathers its per-iteration nodes into one [BCollect], bound by the first slot of that dst, the others bind empty (bindings stay positional). Zero iterations bind empty
    sequences. LL(1), no backtracking. *)
 and walk_rep st r sub ~stop =
   let body_pos, leads =
@@ -825,12 +825,12 @@ and walk_rep st r sub ~stop =
           (walk st r sub ~rep:body_pos ~outer:stop [])
   done;
   let seen = Hashtbl.create 4 in
-  List.filter_map
+  List.map
     (fun s ->
-      if Hashtbl.mem seen s.dst then None
+      if Hashtbl.mem seen s.dst then BCollect (s, [])
       else begin
         Hashtbl.add seen s.dst ();
-        Some (BCollect (s, List.rev (Option.value ~default:[] (Hashtbl.find_opt bufs s.dst))))
+        BCollect (s, List.rev (Option.value ~default:[] (Hashtbl.find_opt bufs s.dst)))
       end)
     cslots
 
