@@ -40,6 +40,43 @@ let t_type_guard () =
 let t_trailing_tokens () =
   expect_parse (fun () -> Parse.parse_expr g_test (Lex.tokenize "3 4"))
 
+(* --- a slot ends at its anchoring terminals (ADR 0126) ---------------------- *)
+
+(* [g_test]'s `=` is a led at 0, so an unanchored key slot would fold `x = 2` as an assignment.
+   `neg` is a nud whose trailing slot parses at [loosest], the nested case. *)
+let g_anchor rules =
+  List.fold_left Grammar.install g_test
+    (mk ~prec:0 ~right:true ~role:Nud ~head:"neg" ~pattern:[ PTerm "neg"; sl TNil "X" ] :: rules)
+
+let local tail = mk ~prec:0 ~right:true ~role:Nud ~head:"local" ~pattern:(PTerm "local" :: sl TKey "N" :: tail)
+let init = [ PTerm "="; sl TNil "V" ]
+
+let pa g s = node_str (Parse.parse_expr g (Lex.tokenize s))
+
+let t_anchor_led_terminal () =
+  let g = g_anchor [ local init ] in
+  Alcotest.(check string) "a led terminal ends the slot" "(local x 2)" (pa g "local x = 2");
+  Alcotest.(check string) "the stop reaches a nested trailing slot" "(local (neg x) 2)"
+    (pa g "local neg x = 2");
+  Alcotest.(check string) "outside any slot the led still folds" "(neg (= x 2))" (pa g "neg x = 2");
+  Alcotest.(check string) "a bracket's own terminal shadows it" "(local (( (= a b)) 2)"
+    (pa g "local ( a = b ) = 2")
+
+let t_anchor_optional () =
+  let g = g_anchor [ local [ POpt init ] ] in
+  Alcotest.(check string) "a terminal-led _opt anchors the slot" "(local x 2)" (pa g "local x = 2");
+  Alcotest.(check string) "and may be absent" "(local x nil)" (pa g "local x");
+  Alcotest.(check int) "an optional anchor leaves the newline a unit boundary" 2
+    (List.length (units_with g "local x\n- 1"))
+
+let t_anchor_group () =
+  let g = g_anchor [ local []; local init ] in
+  Alcotest.(check string) "a group's divergence anchors the shared slot" "(local x 2)"
+    (pa g "local x = 2");
+  Alcotest.(check string) "the ending branch still parses" "(local x)" (pa g "local x");
+  Alcotest.(check int) "and its newline is a unit boundary" 2
+    (List.length (units_with g "local x\n- 1"))
+
 (* --- the EOL default, through a real grammar (ADR 0079) -------------------- *)
 
 let units_g s = units_with g_test s
@@ -210,6 +247,9 @@ let suite =
   ; Alcotest.test_case "right associativity" `Quick t_right_assoc
   ; Alcotest.test_case "type guard" `Quick t_type_guard
   ; Alcotest.test_case "trailing tokens" `Quick t_trailing_tokens
+  ; Alcotest.test_case "anchor: a led terminal ends the slot" `Quick t_anchor_led_terminal
+  ; Alcotest.test_case "anchor: a terminal-led _opt" `Quick t_anchor_optional
+  ; Alcotest.test_case "anchor: a group's divergence" `Quick t_anchor_group
   ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
   ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
   ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand

@@ -119,25 +119,51 @@ let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
       | PTerm _ :: _ -> true
       | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PLead _ :: _ | [] -> false)
 
-(* A slot's own FOLLOW, handed down to whatever rule parses it: undecidable shapes (another slot
-   or `_opt` right after) have none. *)
-let slot_follow ~(outer : string option) (rest : pelem list) : string option =
-  match rest with
-  | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> None
-  | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> follow_of ~outer rest
+(* A slot's anchoring terminals (ADR 0126): every terminal that can end it, handed down to
+   whatever rule parses it and stopping that parse's led fold. [closed]: one of them must follow,
+   so the slot keeps its unit open across a newline; an optional anchor (a terminal-led `_opt`, a
+   group's divergence) stops folds but leaves the newline a unit boundary. *)
+type anchor = { terms : string list; closed : bool }
 
-(* How a slot shared by a group is anchored — its [next_is_term] and FOLLOW — given each
+let no_anchor = { terms = []; closed = false }
+
+(* A terminal-led `_opt` adds its lead to what follows it; undecidable shapes (another slot, a
+   slot-led `_opt`) give none. Where the pattern ends with no [outer], the rule ends wherever its
+   own enclosing slot does: [~enclosing], already on the stack and so never closed here. *)
+let rec slot_anchor ~(outer : string option) ~(enclosing : string list) (rest : pelem list) : anchor =
+  match rest with
+  | POpt (PTerm t :: _) :: after ->
+      let more = (slot_anchor ~outer ~enclosing after).terms in
+      { terms = t :: List.filter (fun u -> not (String.equal u t)) more; closed = false }
+  | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> no_anchor
+  | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> (
+      match follow_of ~outer rest with
+      | Some t -> { terms = [ t ]; closed = true }
+      | None -> { terms = enclosing; closed = false }
+      | exception BuildError _ -> no_anchor)
+
+(* How a slot shared by a group is anchored — its [next_is_term] and [anchor] — given each
    candidate's tail behind it. Where the tails diverge right there, the divergence reads like an
-   `_opt` (ADR 0093): led only by terminals and the pattern end it anchors the slot as a
-   terminal-led `_opt` does, a slot-led tail does not; either way it hands down no FOLLOW. *)
-let shared_anchor ~(end_is_term : bool) ~(outer : string option) (tails : cand list) :
-    bool * string option =
+   `_opt` (ADR 0093): led only by terminals and the pattern end it anchors the slot by every
+   branch's lead, optionally; a slot-led tail anchors nothing. *)
+let shared_anchor ~(end_is_term : bool) ~(outer : string option) ~(enclosing : string list)
+    (tails : cand list) : bool * anchor =
   match partition tails with
-  | [] | [ [] ] -> (end_is_term, outer)
-  | [ (_, tail) :: _ ] -> (next_is_term ~end_is_term tail, slot_follow ~outer tail)
+  | [] | [ [] ] -> (end_is_term, slot_anchor ~outer ~enclosing [])
+  | [ (_, tail) :: _ ] -> (next_is_term ~end_is_term tail, slot_anchor ~outer ~enclosing tail)
   | parts ->
       let slot_led = function (_, rest) :: _ -> branch_of rest = SlotLed | [] -> false in
-      (not (List.exists slot_led parts), None)
+      if List.exists slot_led parts then (false, no_anchor)
+      else
+        let lead = function
+          | (_, rest) :: _ -> (
+              match branch_of rest with
+              | Starts t -> [ t ]
+              | Ends | Gated -> (slot_anchor ~outer ~enclosing rest).terms
+              | SlotLed -> [])
+          | [] -> []
+        in
+        (true, { terms = List.sort_uniq String.compare (List.concat_map lead parts); closed = false })
 
 (* Whether two rules of one head and role can never be told apart by the parser (ADR 0093): a
    lockstep walk over their patterns, sharing what is parser-equal and requiring one token to
@@ -162,8 +188,8 @@ let conflicts (a : rule) (b : rule) : bool =
     | Body -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
     | Plain | Defer | Raw ->
         let next_is_term, _ =
-          try shared_anchor ~end_is_term:false ~outer:None (tails group)
-          with BuildError _ -> (false, None)
+          try shared_anchor ~end_is_term:false ~outer:None ~enclosing:[] (tails group)
+          with BuildError _ -> (false, no_anchor)
         in
         all_equal (fun ((r : rule), _) -> slot_prec ~prec:r.prec ~right:r.right ~next_is_term ~atom:false) group
   in

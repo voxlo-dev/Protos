@@ -13,7 +13,7 @@ type pstate = {
   toks : tok array;
   mutable pos : int;
   g : grammar;
-  mutable pending : string list;  (* FOLLOW of every slot being parsed, innermost first *)
+  mutable pending : Grammar.anchor list;  (* every slot being parsed, innermost first *)
   mutable body_floor : int;       (* depth of [pending] when the current unit began (ADR 0085) *)
   mutable unit_head : bool;       (* the nud just taken came from a `_unit` rule (ADR 0086) *)
 }
@@ -67,8 +67,20 @@ let nl_head = "\n"
    next terminal, a `_pattern` block's element list. Only [led_loop] treats it as a stop, which
    ends a unit on body level — Python's implicit line joining. *)
 
-(* Is anything open ABOVE the unit being read? See [body_floor]. *)
-let nothing_open st = List.length st.pending <= st.body_floor
+(* The anchors pushed since the current unit began (see [body_floor]), innermost first. *)
+let above_floor st =
+  let rec take n l = match l with a :: rest when n > 0 -> a :: take (n - 1) rest | _ -> [] in
+  take (List.length st.pending - st.body_floor) st.pending
+
+(* Is anything open ABOVE the unit being read? Only a closed anchor holds it open: an optional
+   one leaves the newline a unit boundary. *)
+let nothing_open st = not (List.exists (fun (a : Grammar.anchor) -> a.closed) (above_floor st))
+
+(* The terminals the innermost slot ends at, which a nested slot without its own inherits. *)
+let inherited st = match above_floor st with a :: _ -> a.terms | [] -> []
+
+(* [w] stops the innermost slot's led fold even when it is a led itself (ADR 0126). *)
+let awaited st w = List.mem w (inherited st)
 
 let rec skip_nl st =
   match peek st with Some TNL -> advance st; skip_nl st | Some (TWord _ | TNum _) | None -> ()
@@ -151,6 +163,7 @@ let rec parse st min_prec =
 
 and led_loop st min_prec left =
   match peek st with
+  | Some (TWord w) when awaited st w -> left
   | Some (TWord w) -> (
       match Grammar.find_led st.g w with
       | group when group_prec group > min_prec ->
@@ -167,12 +180,11 @@ and led_loop st min_prec left =
       let binds w =
         group_prec (Grammar.find_led st.g w) > min_prec
       in
-      let awaited w = match st.pending with t :: _ -> String.equal w t | [] -> false in
       match peek_nl st with
-      | Some (TWord w) when binds w -> skip_nl st; led_loop st min_prec left
       (* the terminal the innermost enclosing pattern is waiting for stands on the next line:
          the newline is layout between the two, and belongs to neither *)
-      | Some (TWord w) when awaited w -> left
+      | Some (TWord w) when awaited st w -> left
+      | Some (TWord w) when binds w -> skip_nl st; led_loop st min_prec left
       | Some (TWord _ | TNum _) | Some TNL | None -> (
           match Grammar.find_led st.g nl_head with
           | group when group_prec group > min_prec ->
@@ -363,7 +375,8 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
               let tails = List.map advance_cand cands in
               let anchor =
                 match el with
-                | PSlot _ -> Some (Grammar.shared_anchor ~end_is_term:false ~outer:None tails)
+                | PSlot _ ->
+                    Some (Grammar.shared_anchor ~end_is_term:false ~outer:None ~enclosing:(inherited st) tails)
                 | PTerm _ | PQuote _ | POpt _ | PRep _ | PLead _ -> None
               in
               let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:None in
@@ -481,23 +494,26 @@ and step ?anchor st r el rest ~rep ~outer =
          terminal after it, so it must be a single atom (ADR 0069) *)
       let atom = (match rep with Adjacent -> not next_is_term | Separated | Outside -> false) in
       let sp = Grammar.slot_prec ~prec:r.prec ~right:r.right ~next_is_term ~atom in
-      (* This slot's own FOLLOW, inherited by whatever rule ends up parsing it (P1b): a nested
-         rule's trailing `_opt`/`_rep` cannot see past its own pattern otherwise. Undecidable
-         shapes (another slot or `_opt` right after) push nothing — [Grammar.follow_of] would
-         raise on them, and there is nothing sound to hand down anyway. *)
-      let slot_follow =
-        match anchor with Some (_, follow) -> follow | None -> Grammar.slot_follow ~outer rest
+      (* This slot's anchoring terminals, inherited by whatever rule ends up parsing it (P1b):
+         they stop its led fold (ADR 0126), and a nested rule's trailing `_opt`/`_rep` cannot see
+         past its own pattern otherwise. A slot with none pushes nothing, so it inherits the
+         enclosing slot's. *)
+      let own =
+        match anchor with
+        | Some (_, own) -> own
+        | None -> Grammar.slot_anchor ~outer ~enclosing:(inherited st) rest
       in
-      (match slot_follow with Some t -> st.pending <- t :: st.pending | None -> ());
+      let pushed = own.terms <> [] in
+      if pushed then st.pending <- own :: st.pending;
       let start = st.pos in
       let node =
         match parse st sp with
         | node -> node
         | exception e ->
-            (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
+            if pushed then st.pending <- List.tl st.pending;
             raise e
       in
-      (match slot_follow with Some _ -> st.pending <- List.tl st.pending | None -> ());
+      if pushed then st.pending <- List.tl st.pending;
       let node = match slot.mode with
         | Defer -> defer_wrap st start node
         | Plain | Body | Raw -> node
@@ -713,9 +729,9 @@ and slot_gate st ~follow =
   | Some (TWord w) -> (
       match follow with
       | Some t -> not (String.equal w t)
-      (* no FOLLOW of our own: inherit the enclosing slot's terminal from [st.pending]; with
+      (* no FOLLOW of our own: inherit the enclosing slot's terminals from [st.pending]; with
          nothing pending, any token left enters *)
-      | None -> (match st.pending with t :: _ -> not (String.equal w t) | [] -> true))
+      | None -> (match st.pending with (a : Grammar.anchor) :: _ -> not (List.mem w a.terms) | [] -> true))
 
 (* All slots reachable inside a sub-pattern, bound absent: Nil for a scalar slot, the empty
    sequence for a collect slot (ADR 0066). *)

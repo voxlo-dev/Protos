@@ -72,6 +72,37 @@ let t_follow_of_undecidable () =
   Alcotest.(check bool) "an _opt tail is undecidable" true
     (raises (fun () -> Grammar.follow_of ~outer:None [ POpt [ PTerm "x" ] ]))
 
+(* --- grammar: anchoring terminals (ADR 0126) ---------------------------------- *)
+
+let check_anchor msg terms closed (a : Grammar.anchor) =
+  Alcotest.(check (list string)) (msg ^ ": terms") terms a.terms;
+  Alcotest.(check bool) (msg ^ ": closed") closed a.closed
+
+let t_slot_anchor () =
+  let anchor = Grammar.slot_anchor ~outer:None ~enclosing:[ "do" ] in
+  check_anchor "a terminal behind the slot is mandatory" [ "=" ] true (anchor [ PTerm "="; a_slot ]);
+  check_anchor "a terminal-led _opt adds its lead to what follows it" [ "="; "do" ] false
+    (anchor [ POpt [ PTerm "="; a_slot ] ]);
+  check_anchor "the pattern end inherits the enclosing slot's terminals" [ "do" ] false (anchor []);
+  check_anchor "the pattern end of an _opt body is its FOLLOW" [ ";" ] true
+    (Grammar.slot_anchor ~outer:(Some ";") ~enclosing:[ "do" ] []);
+  check_anchor "another slot anchors nothing" [] false (anchor [ a_slot ])
+
+let t_shared_anchor () =
+  let r = mk_rule ~role:Nud ~head:"local" () in
+  let next_is_term, a =
+    Grammar.shared_anchor ~end_is_term:false ~outer:None ~enclosing:[ "do" ]
+      [ (r, []); (r, [ PTerm "="; a_slot ]) ]
+  in
+  Alcotest.(check bool) "a terminal-led divergence counts as a terminal" true next_is_term;
+  check_anchor "every branch's lead, optionally" [ "="; "do" ] false a;
+  let next_is_term, a =
+    Grammar.shared_anchor ~end_is_term:false ~outer:None ~enclosing:[ "do" ]
+      [ (r, [ a_slot ]); (r, [ PTerm "="; a_slot ]) ]
+  in
+  Alcotest.(check bool) "a slot-led branch is no terminal" false next_is_term;
+  check_anchor "and anchors nothing" [] false a
+
 (* --- grammar: add_at / remove_at (ADR 0112) ----------------------------------- *)
 
 (* [add_at] inserts a rule as stamped: it keeps its [rv], and the grammar takes the given [v]. *)
@@ -173,6 +204,8 @@ let suite =
   ; Alcotest.test_case "add_group stamps gv and bumps version" `Quick t_add_group_stamps_and_bumps
   ; Alcotest.test_case "remove_group bumps version, absent ⇒ None" `Quick t_remove_group
   ; Alcotest.test_case "char_class: youngest wins, removal uncovers" `Quick t_char_class
+  ; Alcotest.test_case "slot_anchor: every shape" `Quick t_slot_anchor
+  ; Alcotest.test_case "shared_anchor: a group's divergence" `Quick t_shared_anchor
   ; Alcotest.test_case "follow_of: every decidable shape" `Quick t_follow_of_decidable
   ; Alcotest.test_case "follow_of: slot tail and _opt tail are BuildError" `Quick
       t_follow_of_undecidable
