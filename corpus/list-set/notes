@@ -1,11 +1,7 @@
-Haelt die schreibende Form des Listenzugriffs fest, LIST_SET_M in ProScript. Kein neuer
-Opcode: `_setnth` gibt es seit ADR 0038, neu ist nur die Oberflaechenregel.
-
-Der Setter ist eine zweite led-Regel unter dem Kopf `[` (Prazedenz 45) neben dem Getter (92):
-beide teilen `_bind … [ _bind … ]` und trennen sich nach `]` an einem Token -- `=` waehlt den
-Setter (Regel-Gruppen, ADR 0093). Der Kopf-Slot des Setters ist ein `_bindkey`, denn `_setnth`
-schreibt eine NEUE Sequenz zurueck (Wertsemantik, ADR 0037) und braucht den Key `a`, nicht
-dessen Wert. Die Gruppierung auf `(` ist eine nud-Regel und bleibt unberuehrt.
+Haelt die schreibende Form des Listenzugriffs fest. Es gibt keine eigene Setter-Regel: der
+Getter `raw SEQ [ INDEX ]` liefert fuer ein nacktes `a` den Platz `a[i]` (ADR 0128), und `=`
+(place-Slot, Praezedenz 10) schreibt durch den Pfad zurueck, `_setnth` laeuft ueber denselben
+Helfer. Weil `=` lockerer bindet als `print`, steht die Zuweisung als Argument in Klammern.
 
 Mitgenagelt: die Wertsemantik ueber `c = b` (c bleibt unveraendert); der Rueckgabewert der
 Zuweisung; Index und rvalue als volle Ausdruecke statt Literale; und der Getter rechts vom

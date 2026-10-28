@@ -8,7 +8,7 @@ LC : char = λ
 LN : value = 1
 N : value = 5
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 S : string = Hallo
 STR_M : macro#1 cap=v0
 T : string = Hallo!

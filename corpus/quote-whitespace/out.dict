@@ -11,5 +11,5 @@ EOL : string =
 F : string = 1.50
 FN : value = 4
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 STR_M : macro#1 cap=v0

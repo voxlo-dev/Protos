@@ -3,7 +3,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 m : value = 0
 msg : value = 99
 n : value = -1

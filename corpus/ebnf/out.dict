@@ -6,7 +6,7 @@ EB : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro
 ; ebnf <elemente> end liefert ein Pattern; eine Zeile, kein `end` im Inneren
 ; nacktes Wort = _bind-Slot, " x " oder ' x ' = Terminal, eol = Zeilenende
 ; ( ) Gruppe, [ ] Option, { } Wiederholung, quote AUF SLOT ZU = Quote-Slot
-; key/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
+; place/raw/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
 
 ; Alternativen falten: A allein, sonst _alt ueber A und jede Teilfolge aus B
 ; FM=1 (Option): ohne leere Alternative kommt eine dazu, statt _opt vor einem _alt
@@ -100,8 +100,10 @@ _store EB_REP_M _macro
 _end
 
 ; Slot-Sorten: das Wort dahinter wird roh gelesen und benennt den Slot
-_store EB_KEY_P _pattern _word key _bindraw EB_K _end
-_store EB_KEY_M _macro _bindkey _get EB_K _end
+_store EB_KEY_P _pattern _word place _bindraw EB_K _end
+_store EB_KEY_M _macro _bindplace _get EB_K _end
+_store EB_RAW_P _pattern _word raw _bindraw EB_K _end
+_store EB_RAW_M _macro _bindraw _get EB_K _end
 _store EB_MAC_P _pattern _word macro _bindraw EB_K _end
 _store EB_MAC_M _macro _bindmacro _get EB_K _end
 _store EB_CHR_P _pattern _word char _bindraw EB_K _end
@@ -141,6 +143,7 @@ _store EBNF_M _macro
     _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
     _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
     _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
+    _store EB_R15 _rule 95 EB_RAW_P EB_RAW_M
     _store EB_A _append _word ebnf_seq _char 32
     _store EB_B EB_SRC
     _exec EB_CAT_M
@@ -162,23 +165,24 @@ _store EBNF_M _macro
     _unrule EB_R12
     _unrule EB_R13
     _unrule EB_R14
+    _unrule EB_R15
     EB_RES
 _end
 _rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M
 
 _unrule cmt
 
-EBNF_M : macro#17 cap=v1
+EBNF_M : macro#18 cap=v1
 EB_A : string = ebnf_seq " m " ( " a " ( " b " | " c " ) | " d " ( " e " | " f " ) ) " ; " ebnf_seq_end
 EB_B : string = ebnf_seq_end
-EB_BDY_M : macro#14 cap=v1
+EB_BDY_M : macro#15 cap=v1
 EB_BDY_P : pattern = [ _word body _bindraw nil@EB_K ]
-EB_CAT_M : macro#16 cap=v1
-EB_CHR_M : macro#12 cap=v1
+EB_CAT_M : macro#17 cap=v1
+EB_CHR_M : macro#13 cap=v1
 EB_CHR_P : pattern = [ _word char _bindraw nil@EB_K ]
-EB_COL_M : macro#15 cap=v1
+EB_COL_M : macro#16 cap=v1
 EB_COL_P : pattern = [ _word collect _bindraw nil@EB_K ]
-EB_DEF_M : macro#13 cap=v1
+EB_DEF_M : macro#14 cap=v1
 EB_DEF_P : pattern = [ _word defer _bindraw nil@EB_K ]
 EB_EOL_M : macro#4 cap=v1
 EB_EOL_P : pattern = [ _word eol ]
@@ -199,28 +203,31 @@ EB_GRP_M : macro#7 cap=v1
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_GRPB ] ] _word ) ]
 EB_I : value = 12
 EB_KEY_M : macro#10 cap=v1
-EB_KEY_P : pattern = [ _word key _bindraw nil@EB_K ]
-EB_MAC_M : macro#11 cap=v1
+EB_KEY_P : pattern = [ _word place _bindraw nil@EB_K ]
+EB_MAC_M : macro#12 cap=v1
 EB_MAC_P : pattern = [ _word macro _bindraw nil@EB_K ]
 EB_N : value = 0
 EB_OPT_M : macro#8 cap=v1
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _rep[ _word | _rep[ _collect _bindraw nil@EB_OPTB ] ] _word ] ]
 EB_QUO_M : macro#5 cap=v1
 EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
-EB_R1 : rule@v377 nud """
-EB_R10 : rule@v386 nud "body"
-EB_R11 : rule@v387 nud "collect"
-EB_R12 : rule@v388 nud "'"
-EB_R13 : rule@v389 nud "eol"
-EB_R14 : rule@v390 nud "quote"
-EB_R2 : rule@v378 nud "ebnf_seq"
-EB_R3 : rule@v379 nud "("
-EB_R4 : rule@v380 nud "["
-EB_R5 : rule@v381 nud "{"
-EB_R6 : rule@v382 nud "key"
-EB_R7 : rule@v383 nud "macro"
-EB_R8 : rule@v384 nud "char"
-EB_R9 : rule@v385 nud "defer"
+EB_R1 : rule@v403 nud """
+EB_R10 : rule@v412 nud "body"
+EB_R11 : rule@v413 nud "collect"
+EB_R12 : rule@v414 nud "'"
+EB_R13 : rule@v415 nud "eol"
+EB_R14 : rule@v416 nud "quote"
+EB_R15 : rule@v417 nud "raw"
+EB_R2 : rule@v404 nud "ebnf_seq"
+EB_R3 : rule@v405 nud "("
+EB_R4 : rule@v406 nud "["
+EB_R5 : rule@v407 nud "{"
+EB_R6 : rule@v408 nud "place"
+EB_R7 : rule@v409 nud "macro"
+EB_R8 : rule@v410 nud "char"
+EB_R9 : rule@v411 nud "defer"
+EB_RAW_M : macro#11 cap=v1
+EB_RAW_P : pattern = [ _word raw _bindraw nil@EB_K ]
 EB_REP_M : macro#9 cap=v1
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_REPB ] ] _word } ]
 EB_RES : pattern = [ _word m _alt[ _word a _alt[ _word b | _word c ] | _word d _alt[ _word e | _word f ] ] _word ; ]
@@ -235,9 +242,9 @@ EOL : string =
 
 L0 : seq(nil) = [  ]
 L3 : seq(nil) = [ 1 2 3 ]
-MA : macro#29 cap=v260
+MA : macro#30 cap=v278
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 NN : value = 1
 PALT : pattern = [ _word a _alt[ _word b | _word c _bind nil@X ] ]
 PBEEP : pattern = [ _word beep _rep[ _word ! ] ]

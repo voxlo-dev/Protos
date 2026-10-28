@@ -4,7 +4,7 @@ _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 ; ebnf <elemente> end liefert ein Pattern; eine Zeile, kein `end` im Inneren
 ; nacktes Wort = _bind-Slot, " x " oder ' x ' = Terminal, eol = Zeilenende
 ; ( ) Gruppe, [ ] Option, { } Wiederholung, quote AUF SLOT ZU = Quote-Slot
-; key/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
+; place/raw/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
 
 ; Alternativen falten: A allein, sonst _alt ueber A und jede Teilfolge aus B
 ; FM=1 (Option): ohne leere Alternative kommt eine dazu, statt _opt vor einem _alt
@@ -98,8 +98,10 @@ _store EB_REP_M _macro
 _end
 
 ; Slot-Sorten: das Wort dahinter wird roh gelesen und benennt den Slot
-_store EB_KEY_P _pattern _word key _bindraw EB_K _end
-_store EB_KEY_M _macro _bindkey _get EB_K _end
+_store EB_KEY_P _pattern _word place _bindraw EB_K _end
+_store EB_KEY_M _macro _bindplace _get EB_K _end
+_store EB_RAW_P _pattern _word raw _bindraw EB_K _end
+_store EB_RAW_M _macro _bindraw _get EB_K _end
 _store EB_MAC_P _pattern _word macro _bindraw EB_K _end
 _store EB_MAC_M _macro _bindmacro _get EB_K _end
 _store EB_CHR_P _pattern _word char _bindraw EB_K _end
@@ -139,6 +141,7 @@ _store EBNF_M _macro
     _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
     _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
     _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
+    _store EB_R15 _rule 95 EB_RAW_P EB_RAW_M
     _store EB_A _append _word ebnf_seq _char 32
     _store EB_B EB_SRC
     _exec EB_CAT_M
@@ -160,6 +163,7 @@ _store EBNF_M _macro
     _unrule EB_R12
     _unrule EB_R13
     _unrule EB_R14
+    _unrule EB_R15
     EB_RES
 _end
 _rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M

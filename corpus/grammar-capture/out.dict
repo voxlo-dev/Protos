@@ -3,7 +3,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 PLUS_M : macro#1 cap=v0
 RESULT : value = 30
 TIMES_M : macro#3 cap=v1

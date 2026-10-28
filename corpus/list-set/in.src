@@ -20,7 +20,7 @@ _print c
 
 // die Zuweisung ist ein Ausdruck und liefert den geschriebenen Wert, wie ASSIGN_M
 d = [ 0 , 0 ]
-print d [ 0 ] = 5
+print ( d [ 0 ] = 5 )
 
 // Index und rvalue sind volle Ausdruecke, kein blosses Literal
 e = [ 10 , 20 , 30 ]

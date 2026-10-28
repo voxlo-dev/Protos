@@ -4,7 +4,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 R1 : rule@v1 nud "zz"
 R2 : rule@v2 nud "zz"
 RA : rule@v5 nud "yy"

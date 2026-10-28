@@ -188,7 +188,8 @@ Kommentare (`; …`) sind eine Regel, die es am Anfang installiert und am Ende m
 | `[ … ]` | `_opt … _end` | optional |
 | `{ … }` | `_rep … _end` | null- oder mehrmals, auch verschachtelt |
 | `a b \| c` | `_alt _pattern a b _end c _end` | Alternative. Eine Folge bindet stärker als `\|`, gilt in Folge, Gruppe, Option und Wiederholung |
-| `key X` | `_bindkey X` | Slot bindet den Bezeichner (lvalue) |
+| `place X` | `_bindplace X` | Slot bindet einen Platz (lvalue) |
+| `raw X` | `_bindraw X` | Slot bindet den Knoten unausgewertet |
 | `macro X` | `_bindmacro X` | Slot verlangt einen Makro-Wert |
 | `char X` | `_bindchar X` | Slot verlangt einen char |
 | `defer X` | `_binddefer X` | geparst, aber unausgewertet (konzept.md §3.4b) |
@@ -321,7 +322,7 @@ gebauten Quelltext — `+=` nutzt das. Ein Fehler (weder Makro noch String) meld
 ## `delete`
 
 ```
-rule ebnf "delete" key _NAME end prec 95 run { _del _get _NAME }
+rule ebnf "delete" place _NAME end prec 95 run { _del _get _NAME }
 ```
 
 Das Gegenstück zur Zuweisung: `key`-Slot wie bei `=`, `_get` reicht den Bezeichner an `_del` durch. `_del`
@@ -415,7 +416,7 @@ den ganzen Ausdruck schreibt. Pfade lösen wie bei `_read`/`_write` gegen die Da
 ## Assign Expr
 
 ```
-rule ebnf key _TARGET "=" _VALUE end prec 10 assoc right run { _store _get _TARGET _VALUE }
+rule ebnf place _TARGET "=" _VALUE end prec 10 assoc right run { _store _get _TARGET _VALUE }
 ```
 
 Mit `_store` geschrieben statt mit `=`, weil dies die Regel ist, die `=` installiert. `_TARGET` ist ein `key`-Slot,
@@ -428,7 +429,7 @@ reduziert zum Wert seiner letzten Unit (ADR 0073) — `a = b = 1` funktioniert a
 ## `local` — Deklaration
 
 ```
-rule ebnf "local" key _NAME end prec 95 run _macro
+rule ebnf "local" place _NAME end prec 95 run _macro
     _local _get _NAME NIL
     _get _NAME
 _end
@@ -476,7 +477,7 @@ Datei und ihre Zeile, nicht die des Importeurs (konzept.md §6.5).
 
 ```
 T_NIL     = 0
-T_KEY     = 1
+T_PLACE   = 1
 T_MACRO   = 2
 T_PATTERN = 3
 T_BINDING = 4
@@ -549,10 +550,10 @@ Klammer-Regel reduziert zu ihrem Inhalt, dieselbe Bewegung wie beim Block-Litera
 ## Increment/Decrement
 
 ```
-rule ebnf "++" key _NAME end prec 91 run { _store _get _NAME (_get _NAME + 1) }
-rule ebnf "--" key _NAME end prec 91 run { _store _get _NAME (_get _NAME - 1) }
-rule ebnf key _NAME "++" end prec 91 run { local _OLD = _get _NAME ; ++ _get _NAME ; _OLD }
-rule ebnf key _NAME "--" end prec 91 run { local _OLD = _get _NAME ; -- _get _NAME ; _OLD }
+rule ebnf "++" place _NAME end prec 91 run { _store _get _NAME (_get _NAME + 1) }
+rule ebnf "--" place _NAME end prec 91 run { _store _get _NAME (_get _NAME - 1) }
+rule ebnf place _NAME "++" end prec 91 run { local _OLD = _get _NAME ; ++ _get _NAME ; _OLD }
+rule ebnf place _NAME "--" end prec 91 run { local _OLD = _get _NAME ; -- _get _NAME ; _OLD }
 ```
 
 Eine Rechen-Op schreibt nicht zurück (ADR 0072), also speichert `++x` ausdrücklich: `_store` auf `_get _NAME (_get _NAME + 1)` — die Klammern sind **Pflicht**, nicht Stil: ein Operand ist genau
@@ -755,7 +756,7 @@ deshalb genauso wie `lengthof [1, 2, 3]` — ein String ist der char-Fall der Se
 ## Listen-Lesezugriff
 
 ```
-rule ebnf SEQ "[" INDEX "]" end prec 92 run { _nth SEQ INDEX }
+rule ebnf raw SEQ "[" INDEX "]" end prec 92 run { _nth SEQ INDEX }
 ```
 
 `_nth` ist ebenfalls ein Rechner, `SEQ` bleibt unangetastet. Die
@@ -763,10 +764,6 @@ Präzedenz (92) muss stärker binden als jeder Operator, sonst faltete `a[j] > a
 ebenfalls bei 50 steht und `B` nur `a` bände.
 
 ## Listen-Schreibzugriff `a[i] = v`
-
-```
-rule ebnf key _NAME "[" _INDEX "]" "=" _VALUE end prec 45 run { _setnth _get _NAME _INDEX _VALUE; _VALUE }
-```
 
 `_setnth` ist der eine Rechner-artige Op, der seinen Write-Back **behält** (ADR 0078): es mutiert die
 *benannte* Liste, im Unterschied zu `_append`, das nur eine neue konstruiert (siehe „Iteration" unten). Genau
@@ -836,7 +833,7 @@ FOR_M = _macro
     _local _get _NAME NIL
     run FOR_LOOP_M
 _end
-rule ebnf "for" key _NAME "in" _SEQ "do" macro _BODY end prec 100 run FOR_M
+rule ebnf "for" place _NAME "in" _SEQ "do" macro _BODY end prec 100 run FOR_M
 ```
 
 Kein neuer Opcode: eine Zählschleife aus `while` plus den beiden Zugriffsregeln direkt darüber. `_store _get
@@ -920,7 +917,7 @@ for OPERATOR in ["+", "-", "*", "/", "%", "&", "|", "^"] do {
 Je Operator entsteht beim Laden eine Regel der Form
 
 ```
-rule ebnf key _TARGET "+=" _VALUE end
+rule ebnf place _TARGET "+=" _VALUE end
 prec 10 assoc right run { _store _get _TARGET (_get _TARGET + _VALUE) }
 ```
 

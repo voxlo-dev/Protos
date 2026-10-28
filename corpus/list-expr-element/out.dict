@@ -4,6 +4,6 @@ EOL : string =
 
 LIST_M : macro#2 cap=v1
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
 OUT : seq(nil) = [  ]
 SUB_M : macro#1 cap=v0

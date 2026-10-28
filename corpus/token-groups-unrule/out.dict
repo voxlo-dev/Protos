@@ -10,4 +10,4 @@ J : group@v3 join "+"
 K : group@v4 single "+"
 LOG : seq(nil) = [ 2 1 2 ]
 NIL : nil
-NIL_KEY : key = NIL
+NIL_KEY : place = NIL
