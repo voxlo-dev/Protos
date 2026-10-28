@@ -1267,7 +1267,7 @@ let t_nseq_empty () =
 
 let grp_rule =
   "_rule 52 _pattern _word grp _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B \
-   _end _end _word ) _end _macro _store RA A _store RB B _end\n"
+   _end _end _word ) _end _macro _store RA A\n_store RB B _end\n"
 
 let t_nested_collect_binds_lists () =
   let keys = function

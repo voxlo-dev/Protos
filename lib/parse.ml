@@ -527,7 +527,8 @@ and step ?anchor st r el rest ~rep ~outer =
          | Outside when slot.collect -> BCollect (slot, [ node ])
          | Outside | Separated | Adjacent -> BVal (slot, node)) ]
   | POpt sub -> walk_opt st r sub ~follow:(Grammar.follow_of ~outer rest)
-  | PRep sub -> walk_rep st r sub ~stop:(Grammar.follow_of ~outer rest)
+  | PRep sub ->
+      walk_rep st r sub ~nested:(rep <> Outside) ~stop:(Grammar.follow_of ~outer rest)
   | PAlt bs -> walk_alt st r bs ~rep ~follow:(Grammar.follow_of ~outer rest)
   | PQuote (opening, slot, closing) ->
       let node = NLit (quote_literal st ~opening ~closing) in
@@ -787,7 +788,7 @@ and opt_slots pels =
    the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends; each
    dst gathers its per-iteration nodes into one [BCollect], bound by the first slot of that dst, the others bind empty (bindings stay positional). Zero iterations bind empty
    sequences. LL(1), no backtracking. *)
-and walk_rep st r sub ~stop =
+and walk_rep st r sub ~nested ~stop =
   let body_pos, leads =
     match sub with
     | PTerm t :: _ | PQuote (t, _, _) :: _ -> (Separated, [ t ])
@@ -822,7 +823,7 @@ and walk_rep st r sub ~stop =
             | BVal (s, n) -> push s.dst [ n ]
             | BCollect (s, ns) -> push s.dst ns
             | BNil _ -> ())
-          (walk st r sub ~rep:body_pos ~outer:stop [])
+          (walk st r sub ~rep:body_pos ~outer:(List.sort_uniq String.compare (leads @ stop)) [])
   done;
   let seen = Hashtbl.create 4 in
   List.map
@@ -830,7 +831,9 @@ and walk_rep st r sub ~stop =
       if Hashtbl.mem seen s.dst then BCollect (s, [])
       else begin
         Hashtbl.add seen s.dst ();
-        BCollect (s, List.rev (Option.value ~default:[] (Hashtbl.find_opt bufs s.dst)))
+        let ns = List.rev (Option.value ~default:[] (Hashtbl.find_opt bufs s.dst)) in
+        (* inside an outer `_rep` the iteration's matches are one element of its buffer *)
+        if nested then BVal (s, NSeq ns) else BCollect (s, ns)
       end)
     cslots
 
@@ -851,7 +854,7 @@ and guard slot node =
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
   | NRule _ -> ()
-  | NSeq _ -> failwith "T-044: guard NSeq"
+  | NSeq _ -> ()
   (* `_get X` yields a key, `_nth` whatever the element is *)
   | NCore _ -> ()
   | NLit _ -> (

@@ -165,10 +165,10 @@ let t_slot_anchor_terminal_led_rep () =
   let check msg terms closed (a : Grammar.anchor) =
     check_anchor msg (sorted terms) closed { a with terms = sorted a.terms }
   in
-  check "a slot in front of a terminal-led _rep waits for its lead and what follows, optionally"
-    [ "|"; ";" ] false
+  check "a slot in front of a terminal-led _rep waits for its lead and what follows, closed by the ';'"
+    [ "|"; ";" ] true
     (anchor [ PRep (term_slot "|" "X"); PTerm ";" ]);
-  check "at the pattern end, the enclosing FOLLOW" [ "|"; "$" ] false
+  check "at the pattern end, the enclosing FOLLOW" [ "|"; "$" ] true
     (anchor [ PRep (term_slot "|" "X") ]);
   check "a slot-led _rep stays transparent" [ ";" ] true (anchor [ PRep [ a_slot ]; PTerm ";" ])
 

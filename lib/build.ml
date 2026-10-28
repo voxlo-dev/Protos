@@ -102,7 +102,7 @@ let rec check_follow ~(outer : string list) = function
        | exception (BuildError _ as e) ->
            if List.exists has_gate bs then raise e else List.iter (check_follow ~outer:[]) bs);
       check_follow ~outer rest
-  | PRep _ :: PRep _ :: _ ->
+  | PRep _ :: PRep second :: _ when Grammar.rep_leads second = [] ->
       raise (BuildError "two adjacent _rep blocks have no gate between them")
   | (POpt sub | PRep sub) :: rest ->
       let sub_outer = Grammar.follow_of ~outer rest in

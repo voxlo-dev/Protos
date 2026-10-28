@@ -1,1 +1,2 @@
 Core `_alt` (T-044), no ProScript. pick1: a shared dst binds the taken branch. pick2: terminal, slot-led and empty paths, the branches not taken bind nil. pick3: `_alt` in a `_rep`, a shared dst gathers in iteration order.
+ grp/grq: a nested `_rep` (the ebnf group shape) binds one inner sequence per outer iteration, empty ones included.

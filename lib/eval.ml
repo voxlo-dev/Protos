@@ -256,7 +256,7 @@ let rec eval_node = function
   | NCore (op, args) -> eval_core op args
   | NLit v -> v
   | NKey k -> Key k (* the binder coerces (§6.3) *)
-  | NSeq _ -> failwith "T-044: eval NSeq"
+  | NSeq ns -> seq_of_list TNil (List.map eval_node ns)
   | NBuild (_, _, { contents = Some v }) -> v (* warm: build-once identity (§7c) *)
   | NBuild (toks, cap, memo) ->
       (* first eval: build (allocating the body_id, §4.1's deliberate deviation), then memoise.
@@ -514,15 +514,15 @@ and eval_pattern_elems nodes =
        (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
        [] nodes)
 
-(* What a `_rep` body may hold: slots are `_collect`, an `_opt`/`_alt` may carry collect slots,
-   and nothing nests a `_rep`. *)
+(* What a `_rep` body may hold: slots are `_collect`, and an `_opt`/`_alt`/`_rep` may carry
+   collect slots. *)
 and check_rep_elem = function
   | PSlot s when not s.collect ->
       let kw = Build.bind_kw_of (s.typ, s.mode) in
       raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
   | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
   | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
-  | PRep _ -> raise (BuildError "nested _rep is out of scope")
+  | PRep sub -> List.iter check_rep_elem sub
   | POpt sub -> List.iter check_rep_elem sub
   | PAlt bs -> List.iter (List.iter check_rep_elem) bs
   | PTerm _ | PSlot _ -> ()

@@ -106,15 +106,25 @@ let alt_leads (branches : pelem list list) : string list * bool * bool =
   let leads, slot_led, empty = List.fold_left lead ([], false, false) branches in
   (List.sort_uniq String.compare leads, slot_led, empty)
 
+(* The terminals that open an iteration of a `_rep` body ([[]] for a slot-led one). *)
+let rep_leads (sub : pelem list) : string list =
+  match sub with
+  | PAlt bs :: _ ->
+      let leads, slot_led, _ = alt_leads bs in
+      if slot_led then [] else leads
+  | PTerm t :: _ | PQuote (t, _, _) :: _ -> [ t ]
+  | [] | (PSlot _ | PLead _ | POpt _ | PRep _) :: _ -> []
+
 (* What terminals follow a position in a pattern: the FOLLOW behind both `_opt`'s gate and
    `_rep`'s stop, a set ([[]]: none, the unit ends). [~outer] is the FOLLOW inherited from the
-   enclosing `_opt`/`_rep`/`_alt` ([[]] at top level). A `_rep` in the tail is transparent
-   (ADR 0066); a slot or an `_opt` there makes the FOLLOW undecidable. *)
+   enclosing `_opt`/`_rep`/`_alt` ([[]] at top level). A terminal-led `_rep` in the tail adds its
+   leads, a slot-led one is transparent (ADR 0066); a slot or an `_opt` there makes the FOLLOW
+   undecidable. *)
 let rec follow_of ~(outer : string list) (pels : pelem list) : string list =
   match pels with
   | PTerm t :: _ -> [ t ]
   | PQuote (opening, _, _) :: _ -> [ opening ]
-  | PRep _ :: rest -> follow_of ~outer rest
+  | PRep sub :: rest -> List.sort_uniq String.compare (rep_leads sub @ follow_of ~outer rest)
   | PAlt bs :: rest ->
       let leads, slot_led, empty = alt_leads bs in
       if slot_led then
@@ -167,6 +177,13 @@ let rec slot_anchor ~(outer : string list) ~(enclosing : string list) (rest : pe
             let ts = if ts = [] then enclosing else ts in
             { terms = List.sort_uniq String.compare (leads @ ts); closed = false })
   | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> no_anchor
+  (* a terminal-led `_rep`'s leads join the anchor; closedness is the anchor behind it *)
+  | PRep sub :: after when rep_leads sub <> [] -> (
+      match follow_of ~outer after with
+      | exception BuildError _ -> no_anchor
+      | _ ->
+          let behind = slot_anchor ~outer ~enclosing after in
+          { behind with terms = List.sort_uniq String.compare (rep_leads sub @ behind.terms) })
   | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> (
       match follow_of ~outer rest with
       | [] -> { terms = enclosing; closed = false }
