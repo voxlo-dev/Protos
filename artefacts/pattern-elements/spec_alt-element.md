@@ -14,8 +14,10 @@ points.
 ## Scope
 
 - **In:** the `_alt` element (build, checks, parse, binding); a set-valued FOLLOW; `_alt` inside
-  `_rep`, with per-iteration collecting of the taken branch; `|` in `ebnf.prs`.
-- **Out:** a nested `_rep`; a branch led by `_opt`/`_rep`/`_alt` (except a lone `_alt`, which is
+  `_rep`, with per-iteration collecting of the taken branch; a nested `_rep` and a terminal-led
+  `_rep` right behind another `_rep`, both of which the grammar-level `|` of `ebnf.prs` needs;
+  `|` in `ebnf.prs`.
+- **Out:** a branch led by `_opt`/`_rep`/`_alt` (except a lone `_alt`, which is
   flattened); `_quote` inside `_alt` (as inside `_opt`/`_rep`); more lookahead or backtracking.
 
 ## Approach
@@ -34,8 +36,17 @@ Three existing mechanisms widen to carry it:
 3. **`walk_rep` collects only the taken branch's slots** per iteration. Slots that share a `dst`
    share one buffer, so the iteration order holds.
 
-`ebnf.prs` gets an element rule `|` that yields a marker. The sequence, group, option and
-repetition macros split their element list at the marker and fold the parts with `_alt ACC B _end`.
+`ebnf.prs` cannot split a collected element list at a marker. A bare slot name sits in that list
+as a raw key, and every list operation dereferences it. So `|` is a separator in the patterns of
+the EBNF rules themselves: `( A { | B } )`, where `A` collects the first part and `B` the further
+parts. This needs two core widenings:
+
+4. **A nested `_rep`.** Inside a `_rep` body, an inner `_rep` yields one element per outer
+   iteration: a new node `NSeq of node list` holding that iteration's collected nodes. The list
+   is never inspected. Each part's list goes into a `_pattern … _end` as a branch and folds with
+   `_alt ACC B _end`.
+5. **A terminal-led `_rep` right behind a `_rep`.** It is no longer undecidable, since the first
+   `_rep` stops at the second's lead.
 
 ## Behaviour delta
 
@@ -63,7 +74,7 @@ repetition macros split their element list at the marker and fold the parts with
   - a following terminal or `_quote` opener;
   - a following `_alt`'s branch leads, plus the FOLLOW behind that `_alt` if it has an empty
     branch;
-  - through a `_rep`: what follows the `_rep`;
+  - through a `_rep`: its leads (if terminal-led) plus what follows the `_rep`;
   - at the end of the pattern: the enclosing FOLLOW.
   
   A slot, a slot-led `_alt` or an `_opt` there stays undecidable (`BuildError`). `_opt` enters on
@@ -76,8 +87,19 @@ repetition macros split their element list at the marker and fold the parts with
   A slot at a branch's end inherits the `_alt`'s FOLLOW as its `outer`.
 - **Inside `_rep`:** a `_rep` body may hold an `_alt` (its slots `_collect`, like every rep slot)
   and an `_opt` with `_collect` slots. Each iteration appends only the slots that were present.
-  Collect slots sharing a `dst` gather into one sequence in iteration order. A nested `_rep` stays
-  a `BuildError`. A body led by an `_alt` (`{ "a" | "b" }`) works like this:
+  Collect slots sharing a `dst` gather into one sequence in iteration order.
+- **Nested `_rep`:** a `_rep` may sit inside a `_rep` body, also inside an `_alt` branch or an
+  `_opt` there.
+  - Each outer iteration, the inner `_rep` contributes one element per collect slot: the sequence
+    of that iteration's matches, which may be empty.
+  - A slot's element sort stays what its keyword says: `_collect _bind X` collects `listof nil`,
+    and `nil` holds a list (ADR 0070).
+  - A body-final slot or `_rep` of a terminal-led body stops at the stop, and also at the body's
+    own lead, which opens the next iteration.
+- **`_rep` behind `_rep`:** two adjacent `_rep`s are allowed when the second is terminal-led, or
+  led by an `_alt` with only terminal-led branches. FOLLOW reads a `_rep` in the tail as its
+  leads plus what follows it, where it was transparent before. The second `_rep` still being
+  slot-led is a `BuildError`. A body led by an `_alt` (`{ "a" | "b" }`) works like this:
   - all branches terminal-led: it gates positively on the lead set, like a terminal-led body;
   - with a slot-led branch: it is gated like a slot-led body;
   - with an empty branch: it is a `BuildError`, because an iteration might consume nothing.
@@ -87,7 +109,8 @@ repetition macros split their element list at the marker and fold the parts with
 - **Rule groups:** `_alt` is a `Gated` element. Two rules diverging on an `_alt` conflict, as on an
   `_opt`. Two `_alt`s are parser-equal when their branches are, in order.
 - **§9, `ebnf.prs`:** `|` separates alternatives in a sequence, a group `( )`, an option `[ ]` and
-  a repetition `{ }`. A sequence binds tighter than `|`. `ebnf " a " ( " b " | " c " X ) end` is
+  a repetition `{ }`. A sequence binds tighter than `|`. Nested repetitions (`{ " a " { X } }`)
+  work. `ebnf " a " ( " b " | " c " X ) end` is
   `_pattern a _alt b _pattern c _bind X _end _end _end`. `|` is reserved inside `ebnf … end`.
 
 ## Components
@@ -125,8 +148,25 @@ repetition macros split their element list at the marker and fold the parts with
   - `walk_rep`: per iteration, a `BVal` appends to its `dst`'s buffer. A `BCollect (_, [])` or a
     `BNil` appends nothing. One buffer per distinct `dst`, which the first slot of that `dst`
     returns. The others return `[]`, so the binder's concatenation keeps the order.
-- `examples/ebnf.prs`: an `EB_BAR` element rule, a split-and-fold macro, and a new
-  `_rule`/`_unrule` pair. The header comment drops "keine Alternative".
+- Nested `_rep` (packages 4–5):
+  - `lib/types.ml`: `node` gets `NSeq of node list`. It evaluates to the sequence of its
+    elements, each `eval_node`d, with no coercion, so raw keys stay keys.
+  - `lib/parse.ml`, `step`'s `PRep` arm: under `~rep` other than `Outside`, each inner
+    `BCollect (s, ns)` becomes `BVal (s, NSeq ns)`, so the outer `walk_rep` appends one element.
+    `walk_rep`: a terminal-led body (`Separated`) walks with `~outer:(lead @ stop)`.
+  - `lib/grammar.ml`, `follow_of`: `PRep` in the tail gives its leads (from `branch_of`, or
+    `alt_leads` for an `_alt`-led body) plus `follow_of rest`. `slot_anchor` follows the same
+    rule.
+  - `lib/build.ml`, `check_follow`: `PRep _ :: PRep _` passes when the second is led by a
+    terminal or an all-terminal `_alt`. `lib/eval.ml`, `Rep` checks: drop "nested _rep is out of
+    scope".
+  - Every `node` match gets `NSeq` (eval, the oracle dump, `guard`).
+- `examples/ebnf.prs`:
+  - the sequence, group, option and repetition patterns take the shape
+    `<open> _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B _end _end <close>`;
+  - a fold macro: no `B` → today's `_pattern A _end`, else `_alt` over `_pattern A _end` and each
+    `_pattern _nth B i _end`;
+  - the header comment drops "keine Alternative".
 - `docs/proscript.md` (the EBNF table) gets the `|` row at the docs step. `konzept.md` §3.4 is
   folded at `close-sprint`.
 
@@ -153,8 +193,18 @@ repetition macros split their element list at the marker and fold the parts with
     - `_alt` inside `_rep` with a shared-`dst` order.
   - `test/test_eval.ml`: a shared `dst` binds the taken branch, and an absent `_opt` slot no longer
     overwrites a present one.
-  - `corpus/`: a new case `alt-element`, covering core `_alt` and `_alt` in `_rep`. The `ebnf` case
-    gains `|` (group, option, repetition, top level).
+  - Nested `_rep` (package 4):
+    - `test_grammar`: `follow_of` and `slot_anchor` through a terminal-led `_rep`;
+    - `test_build`: a nested `_rep` is admitted; `_rep` behind `_rep` is admitted when the second
+      is terminal-led and rejected when it is slot-led. **Rewrite** any test asserting "nested
+      `_rep` is out of scope" or "two adjacent `_rep`s" for the terminal-led case;
+    - `test_parse`: a nested `_rep` binds one `NSeq` per outer iteration, including empty ones; an
+      inner slot-led `_rep` stops at the outer body's lead; the first `_rep` stops at the second's
+      lead;
+    - `test_eval`: `NSeq` keeps raw keys raw, and a nested collect binds a list of lists.
+  - `corpus/`: a new case `alt-element`, covering core `_alt` and `_alt` in `_rep`, extended in
+    package 5 with a nested `_rep`. The `ebnf` case gains `|` (group, option, repetition, top
+    level) and a nested `{ }`.
 - **Smoke script:** —
 - **Delegation:** delegated
 
@@ -179,10 +229,24 @@ repetition macros split their element list at the marker and fold the parts with
    `lib/eval.ml` (the `NRule` arm)
    - [ ] The `test_parse` and `test_eval` tests from package 1 are green, and so is the full suite.
    - [ ] A new corpus case `alt-element` is blessed and checked by hand.
-4. **`|` in ebnf.prs** — the element rule, split-and-fold, and the corpus `ebnf` case extended ·
-   ticket: `T-044` · files: `examples/ebnf.prs`, `corpus/ebnf/`
-   - [ ] `ebnf " a " ( " b " | " c " X ) end`, `[ " x " | Y ]`, `{ " a " | " b " }` and a top-level
-     `A | B` build the core patterns above, and rules installed from them parse.
+4. **Contract & tests: nested `_rep`** — the `NSeq` node and its arms in every exhaustive match
+   (`failwith "T-044"` stubs where logic belongs), plus the nested-`_rep` tests per Test scope and
+   the rewritten old-model tests · ticket: `T-044` · files: `lib/types.ml`, every `node` match,
+   `test/`
+   - [ ] `dune build` compiles. `dune test` is red only from the new tests, and the report lists
+     them.
+   - [ ] Every old test and corpus case is still green, unless it was rewritten.
+5. **Nested `_rep`** — `NSeq` evaluation, the `PRep` arm under `~rep`, the `Separated` body's
+   outer, `follow_of`/`slot_anchor` through a terminal-led `_rep`, and the relaxed `check_follow`
+   and `Rep` checks · ticket: `T-044` · files: `lib/parse.ml`, `lib/grammar.ml`, `lib/build.ml`,
+   `lib/eval.ml`, `corpus/alt-element/`
+   - [ ] Package 4's tests are green, and so is the full suite.
+   - [ ] `alt-element` gains a nested `_rep`, is re-blessed and checked by hand.
+6. **`|` in ebnf.prs** — the separator-shaped element patterns, the fold macro, and the `ebnf`
+   corpus case extended · ticket: `T-044` · files: `examples/ebnf.prs`, `corpus/ebnf/`
+   - [ ] `ebnf " a " ( " b " | " c " X ) end`, `[ " x " | Y ]`, `{ " a " | " b " }`, a top-level
+     `A | B` (as a value) and `{ " a " { X } }` build the core patterns above. Rules installed from
+     them parse.
    - [ ] Every corpus case and every example is green. A re-bless changes only the expected
      prelude text in the dict dumps, and `git status corpus/` is checked.
 
@@ -194,5 +258,7 @@ repetition macros split their element list at the marker and fold the parts with
 - [ ] `_opt`/`_rep` in front of an `_alt` gate and stop on its leads, and a slot in front of an
   `_alt` is anchored by them.
 - [ ] `_alt` inside `_rep` collects in iteration order.
+- [ ] A nested `_rep` yields one sequence per outer iteration, and a terminal-led `_rep` may follow
+  a `_rep`.
 - [ ] `ebnf.prs` offers `|`.
 - [ ] `dune test` is green: the unit tests, the whole corpus, and every example.
