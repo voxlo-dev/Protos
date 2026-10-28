@@ -260,11 +260,10 @@ rule ebnf key _TARGET "=" _VALUE end
 prec 10 assoc right run { _store _get _TARGET _VALUE }
 
 /* --- Local-Deklaration --- */
-//liefert den Key; das folgende `=` schreibt hindurch. Roher Rumpf, kein Block: ein Scope verschluckte die Deklaration
-rule ebnf "local" key _NAME end
-prec 95 run _macro
-    _local _get _NAME NIL
-    _get _NAME
+//_local wertet _VALUE vor der Deklaration aus, ohne `=` ist es NIL. Roher Rumpf, kein Block: ein Scope verschluckte die Deklaration
+rule ebnf "local" key _NAME [ "=" _VALUE ] end
+prec 10 assoc right run _macro
+    _local _get _NAME _VALUE
 _end
 
 /* --- Import --- */
