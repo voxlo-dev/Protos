@@ -86,17 +86,32 @@ and tag_id = function
   | TChar -> 7
   | TSeq t -> 16 + tag_id t
 
+(* --- sequence access shared by places and the sequence ops ---------------- *)
+
+let as_seq = function
+  | VSeq (et, s) -> (et, s)
+  | _ -> raise (RunError "expected a sequence")
+
+let as_index = function
+  | Val (Int i | Chr i) -> i
+  | _ -> raise (RunError "a sequence index must be an integer or a char")
+
+let in_range s i =
+  if i < 0 || i >= s.len then
+    raise (RunError (Printf.sprintf "sequence index %d out of range (length %d)" i s.len))
+
 (* Read a place: deref the key once, then index along the path. *)
 let read_place (p : place) : value =
-  match p.path with [] -> deref1 p.key | _ :: _ -> failwith "not implemented"
+  List.fold_left
+    (fun v i ->
+      let _, s = as_seq v in
+      in_range s i;
+      IntMap.find i s.elems)
+    (deref1 p.key) p.path
 
 (* The key of a place that must be bare; a path is an error. *)
 let bare_key (p : place) : string =
-  match p.path with [] -> p.key | _ :: _ -> failwith "not implemented"
-
-(* Write a value to a place: an empty path is [store]; a path writes through every level. *)
-let store_place (p : place) (v : value) : unit =
-  match p.path with [] -> store p.key v | _ :: _ -> failwith "not implemented"
+  match p.path with [] -> p.key | _ :: _ -> raise (RunError "expected a bare key")
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2).
    [TChar] additionally converts an int in the Unicode scalar range to a char. *)
@@ -110,6 +125,23 @@ let coerce ttag value =
       match ttag, v with
       | TChar, Val (Int i) when Uchar.is_valid i -> Val (Chr i)
       | _ -> if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
+
+(* Write a value to a place: an empty path is [store]; a path rewrites the sequences functionally,
+   range and element sort checked per level, and writes the new outer sequence back to the key
+   (ADR 0078's write-back carried down the path). *)
+let store_place (p : place) (v : value) : unit =
+  let rec put cur path nv =
+    match path with
+    | [] -> nv
+    | i :: rest ->
+        let et, s = as_seq cur in
+        in_range s i;
+        let inner = put (IntMap.find i s.elems) rest nv in
+        VSeq (et, { s with elems = IntMap.add i (coerce et inner) s.elems })
+  in
+  match p.path with
+  | [] -> store p.key v
+  | _ :: _ -> store p.key (put (deref1 p.key) p.path v)
 
 (* A slot's bind coercion; a [Raw] slot (`_bindraw`) skips it, so a bare word binds as its key. *)
 let coerce_slot (s : slot) value = match s.mode with Raw -> value | Plain | Defer | Body -> coerce s.typ value
@@ -138,18 +170,6 @@ let sort_name = function
 let empty_seq = { len = 0; elems = IntMap.empty }
 
 let seq_list s = List.init s.len (fun i -> IntMap.find i s.elems)
-
-let as_seq = function
-  | VSeq (et, s) -> (et, s)
-  | _ -> raise (RunError "expected a sequence")
-
-let as_index = function
-  | Val (Int i | Chr i) -> i
-  | _ -> raise (RunError "a sequence index must be an integer or a char")
-
-let in_range s i =
-  if i < 0 || i >= s.len then
-    raise (RunError (Printf.sprintf "sequence index %d out of range (length %d)" i s.len))
 
 (* --- arithmetic (§6.1): mixed int/float promotes, a char left operand stays a char -- *)
 
@@ -352,7 +372,7 @@ and seq_op op args =
       Val (Int n)
   | Nth, [ a; b ] -> (
       match value_of a with
-      | Place _ -> failwith "not implemented" (* extends the place by [b] *)
+      | Place p -> Place { p with path = p.path @ [ as_index (value_of b) ] }
       | (Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as av ->
           let _, s = as_seq av in
           let i = as_index (value_of b) in
@@ -406,15 +426,20 @@ and activate ?(mode = Exec_run) macro =
      none and report 0, which the formatter then omits. *)
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
   let f = { fid = macro.id; body; dline; src = ""; env; result = Nil } in
-  let caller_env = Frame.env () in
   Frame.push f;
   run f;
-  Frame.pop ();
-  (* a place with a path into a closing namespace must be read through (lifetime rule) *)
+  (* Lifetime rule: a place with a path into a namespace this activation closes (its rule
+     activation or its `_scope`) is read through while that namespace is still in view. *)
+  let closing =
+    (if macro.scoped then [ List.hd env ] else []) @ (match mode with Rule_body act -> [ act ] | Exec_run -> [])
+  in
   (match f.result with
-   | Place { key; path = _ :: _ } when List.exists (fun n -> Hashtbl.mem n.tbl key && not (List.memq n caller_env)) env ->
-       failwith "not implemented"
+   | Place ({ path = _ :: _; _ } as p) -> (
+       match Frame.find_ns p.key with
+       | Some n when List.memq n closing -> f.result <- read_place p
+       | Some _ | None -> ())
    | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> ());
+  Frame.pop ();
   f.result
 
 (* A body is a plain sequence (ADR 0024–0027): run it straight through. The last unit that HAS a
@@ -759,9 +784,9 @@ and eval_core op args =
   | Read -> (
       match args with
       | [ t; p ] ->
+          let k = bare_key (target_of t) in
           let path = resolve_path (as_text (value_of p)) in
           let v = seq_of_string (read_file path) in
-          let k = bare_key (target_of t) in
           store k v;
           (* remember where it came from, so `_exec k` can name the stream after the FILE rather
              than after the key holding its text (ADR 0061). [store] cleared any older entry. *)
