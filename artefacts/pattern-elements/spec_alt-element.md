@@ -149,14 +149,16 @@ parts. This needs two core widenings:
     `BNil` appends nothing. One buffer per distinct `dst`, which the first slot of that `dst`
     returns. The others return `[]`, so the binder's concatenation keeps the order.
 - Nested `_rep` (packages 4–5):
-  - `lib/types.ml`: `node` gets `NSeq of node list`. It evaluates to the sequence of its
-    elements, each `eval_node`d, with no coercion, so raw keys stay keys.
+  - `lib/types.ml`: `node` gets `NSeq of node list`. It evaluates to a `nil`-tagged sequence
+    of its elements, each `eval_node`d, with no coercion, so raw keys stay keys. `guard`
+    passes it.
   - `lib/parse.ml`, `step`'s `PRep` arm: under `~rep` other than `Outside`, each inner
     `BCollect (s, ns)` becomes `BVal (s, NSeq ns)`, so the outer `walk_rep` appends one element.
     `walk_rep`: a terminal-led body (`Separated`) walks with `~outer:(lead @ stop)`.
   - `lib/grammar.ml`, `follow_of`: `PRep` in the tail gives its leads (from `branch_of`, or
     `alt_leads` for an `_alt`-led body) plus `follow_of rest`. `slot_anchor` follows the same
-    rule.
+    rule. Its `closed` stays what the anchor behind the `_rep` says: a mandatory terminal there
+    still keeps the unit open across a newline.
   - `lib/build.ml`, `check_follow`: `PRep _ :: PRep _` passes when the second is led by a
     terminal or an all-terminal `_alt`. `lib/eval.ml`, `Rep` checks: drop "nested _rep is out of
     scope".
