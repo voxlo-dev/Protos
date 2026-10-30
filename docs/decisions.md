@@ -2,12 +2,15 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0129`**
+**Next decision: `0132`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0131** Patterns get `_glued`, which matches only when the next token's `sep` is empty; rules differing only in it form one rule group (T-057) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0130** A lexical rule crosses whitespace only by naming it; no class holds it implicitly, and no match falls back to the default chunk (T-058) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0129** Lexical rules (classes, sequences, `_opt`/`_rep`/`_alt`, captures, longest match) replace the fixed chunker; `literal_end` and `_lead` leave the kernel, token groups become sugar (T-058) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0128** Places replace keys as the bind sort: `_bindkey` becomes `_bindplace` (key plus index path, a key is the empty path); writers take places, `_nth` on a place extends it, value position reads it through (T-014) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
 - **0127** Patterns get a choice element `_alt … _end` (one operand per branch, LL(1), a shared `dst` binds the taken branch), allowed inside `_rep`. FOLLOW becomes a set, and a `_rep` nests (T-044) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
 - **0126** A slot ends at its anchoring terminals (the terminal behind it, a terminal-led `_opt`'s lead, a group divergence's leads) even when they are leds (T-048) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
