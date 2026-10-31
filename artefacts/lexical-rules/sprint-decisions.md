@@ -217,7 +217,12 @@ Recommended:
   (`T-062`), a lexical `_cap` yields the exact text between the delimiters, and the trimming has no
   user left. `_quote`'s remaining users (`ebnf.prs`'s `quote`) need no trimming, so `T-036` can then
   drop it or define it as ProScript sugar.
-- **`_opt P` = `_alt P ε`.** In the lexical layer the two are identical by the match preferences
-  (ADR 0133). For the parse layer, the result of the spec's probe decides. {probe result: filled in
-  by the run}
+- **`_opt P` = `_alt P ε` only once their checks agree.** In the lexical layer the two are
+  identical by the match preferences (ADR 0133). The spec's probe built every `_opt` as `_alt P ε`
+  in both layers. Every corpus trace stayed identical, and only the `out.dict` dumps changed. But
+  four unit tests lost a `BuildError`, because `_opt`'s gate and FOLLOW checks are stricter than an
+  `_alt` with an empty branch: terminal-led gating, and no `_opt` directly before a slot. Parsing
+  is equivalent for well-formed patterns, and the checks are not. `T-036` can make `_opt` sugar
+  once it either applies `_opt`'s checks to an `_alt` with an empty branch or accepts the looser
+  ones.
 - **`_bindraw` stays.** It is a binding mode, not text.

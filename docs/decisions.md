@@ -8,7 +8,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
-- **0139** Sugar candidates for T-036: `_chars`/`_notchars` and `_bindraw` stay kernel, `_quote` stays until T-062, `_opt` = `_alt P ε` per the probe (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0139** Sugar candidates for T-036: `_chars`/`_notchars` and `_bindraw` stay kernel, `_quote` stays until T-062, `_opt` parses as `_alt P ε` but has stricter checks (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0138** `_cap X P` works in parse rules: X binds the exact span text (no edge `sep`), `""` when empty, `Nil` when untaken; none inside `_rep` (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0137** `_notword W` matches one token outside W, newline included unless `EOL` ∈ W; leads, FOLLOW and anchors become `Only W | Except W`, positions unrestricted under LL(1) (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0136** One pattern value: a layer-neutral element tree, translated and checked at `_rule`/`_lexrule`/`_lexsplit`; `Lex` goes (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)

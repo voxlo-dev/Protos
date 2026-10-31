@@ -1,6 +1,6 @@
 # Spec — One pattern algebra
 
-Date: 2026-10-31 · Status: approved · Tickets: `T-063`
+Date: 2026-10-31 · Status: done · Tickets: `T-063`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -211,29 +211,29 @@ then the `_notword`-led branch, then the slot-led one, then the empty branch or 
    need a stub call it rather than keep old logic. The tests from **Test scope** are written, and
    old-model tests are rewritten, not deleted.
    · ticket: `T-063` · files: `lib/*.ml`, `test/*.ml`
-   - [ ] `dune build` succeeds. `dune test` is red, and every unit failure traces to a stub or a
+   - [x] `dune build` succeeds. `dune test` is red, and every unit failure traces to a stub or a
      not-yet-built behaviour (no compile, fixture or assertion-shape error).
-   - [ ] The failing-test list is recorded in the report.
+   - [x] The failing-test list is recorded in the report.
 2. **One value** — `pel` building in `eval_pattern`. `Build.pelems_of`/`lexels_of` with the moved
    checks and the layer rejections. `install_rule`/`eval_lexrule`/`Unitmark` over `Pat`, and the
    oracle dumps. `_notword`/`_cap` translate to `PNotword`/`PCap`, but the parser need not handle
    them yet. · ticket: `T-063` · files: `lib/eval.ml`, `lib/build.ml`, `lib/oracle.ml`
-   - [ ] Package 1's Eval, Build (except the `_notword`/`_cap` checks) and Oracle tests pass, with
+   - [x] Package 1's Eval, Build (except the `_notword`/`_cap` checks) and Oracle tests pass, with
      no test edited.
-   - [ ] Every test that passed before this spec passes (the rewritten ones included).
-   - [ ] The corpus is green after a bless. `git status corpus/` shows only `out.dict` dump-format
+   - [x] Every test that passed before this spec passes (the rewritten ones included).
+   - [x] The corpus is green after a bless. `git status corpus/` shows only `out.dict` dump-format
      changes and moved error locations, with no `out.stdout` value change.
 3. **Token sets and `_notword`** — `Grammar.tset` and every lead/FOLLOW/anchor/branch/conflict
    function over it. The parser's `_notword` step, its gates, `_alt`/diverge choice, and slot
    anchoring with newline ending. The `_notword` checks in `pelems_of`. · ticket: `T-063` ·
    files: `lib/grammar.ml`, `lib/parse.ml`, `lib/build.ml`
-   - [ ] Package 1's Grammar tests and its `_notword` Parse/Build tests pass, with no test edited.
-   - [ ] Every other test that passed after package 2 still passes, and the corpus is unchanged
+   - [x] Package 1's Grammar tests and its `_notword` Parse/Build tests pass, with no test edited.
+   - [x] Every other test that passed after package 2 still passes, and the corpus is unchanged
      without a bless.
 4. **Parse `_cap`** — the `PCap` step with span text and binding order, `Nil`/`""`,
    `absent_bindings`/`opt_slots`/`reslot`, head derivation through `PCap`, and the cap checks in
    `pelems_of`. · ticket: `T-063` · files: `lib/parse.ml`, `lib/build.ml`, `lib/grammar.ml`
-   - [ ] Every unit test in `dune test` passes, with no test edited.
+   - [x] Every unit test in `dune test` passes, with no test edited.
 5. **Corpus and probe** — new corpus cases:
    - `pattern-one-value`: one stored pattern used by both a `_rule` and a `_lexrule`, a list of
      `_chars` patterns spliced, and `_typeof`.
@@ -248,21 +248,21 @@ then the `_notword`-led branch, then the slot-led one, then the empty branch or 
    `_opt P` as `_alt P ε` in `pelems_of` and `lexels_of`, run `dune test`, record the result
    (green, or the list of differing cases and why), and revert. · ticket: `T-063` · files:
    `corpus/`, (probe only) `lib/build.ml`
-   - [ ] `dune test` is fully green, the corpus included, and every example runs as before.
-   - [ ] The bless diff holds only the four new cases.
-   - [ ] The report states the probe's result, and `git status` shows the probe reverted.
+   - [x] `dune test` is fully green, the corpus included, and every example runs as before.
+   - [x] The bless diff holds only the four new cases.
+   - [x] The report states the probe's result, and `git status` shows the probe reverted.
 
 ## Acceptance criteria
 
-- [ ] `Lex` is gone from `lib/`. Every pattern op yields `Pat`, and `_typeof` gives 3.
-- [ ] One stored pattern of strings and `_opt`/`_rep`/`_alt` installs as both a `_rule` and a
+- [x] `Lex` is gone from `lib/`. Every pattern op yields `Pat`, and `_typeof` gives 3.
+- [x] One stored pattern of strings and `_opt`/`_rep`/`_alt` installs as both a `_rule` and a
   `_lexrule`. A list of `_chars` patterns splices into a `_lexrule`.
-- [ ] Layer errors come from `_rule`/`_lexrule`/`_lexsplit`, located there. `_pattern` raises
+- [x] Layer errors come from `_rule`/`_lexrule`/`_lexsplit`, located there. `_pattern` raises
   only the layer-neutral ones.
-- [ ] `_notword` works in sequence, as an `_opt`/`_rep` lead, as an `_alt` branch and behind a
+- [x] `_notword` works in sequence, as an `_opt`/`_rep` lead, as an `_alt` branch and behind a
   slot, with the stated newline, number and FOLLOW rules, and the conflict rules reject what is
   ambiguous.
-- [ ] A parse `_cap` binds the exact span text, `""` or `Nil` per the delta.
-- [ ] A block comment and a quote are definable as `_cap`/`_notword` rules (corpus).
-- [ ] The whole corpus and every example are green.
-- [ ] ADR 0139 carries the `_opt` probe's result.
+- [x] A parse `_cap` binds the exact span text, `""` or `Nil` per the delta.
+- [x] A block comment and a quote are definable as `_cap`/`_notword` rules (corpus).
+- [x] The whole corpus and every example are green.
+- [x] ADR 0139 carries the `_opt` probe's result.
