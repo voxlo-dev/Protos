@@ -2,12 +2,15 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0132`**
+**Next decision: `0135`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0134** `_tokengroup`/`_tokensingle` leave the kernel; ProScript declares its groups with `_lexsplit` and offers `tokengroup`/`tokensingle`; `_notchars` joins `_chars` (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0133** `_cap` binds a sub-match's text (`Nil` when absent, none inside `_rep`); actions run at parse time, decline with `Nil` or the raw text; position-set matching; `_lexmatch` applies a rule to a whole text (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0132** `_lexsplit` claims positions (no older rule may cover them, the default run ends there), `_lexrule` competes only at a token start; longest match, youngest breaks a tie; `digit+` → int stays kernel (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0131** Patterns get `_glued`, which matches only when the next token's `sep` is empty; rules differing only in it form one rule group (T-057) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0130** A lexical rule crosses whitespace only by naming it; no class holds it implicitly, and no match falls back to the default chunk (T-058) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0129** Lexical rules (classes, sequences, `_opt`/`_rep`/`_alt`, captures, longest match) replace the fixed chunker; `literal_end` and `_lead` leave the kernel, token groups become sugar (T-058) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
