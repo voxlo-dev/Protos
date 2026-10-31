@@ -48,8 +48,8 @@ let rec pattern_has_slot = function
   | PAlt bs :: rest -> List.exists pattern_has_slot bs || pattern_has_slot rest
   | PSlot _ :: _ | PQuote _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
-  | PTerm _ :: rest -> pattern_has_slot rest
-  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
+  | (PTerm _ | PNotword _) :: rest -> pattern_has_slot rest
+  | PCap (_, sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
 
 (* --- value building + rule install ----------------------------------------- *)
 
@@ -69,50 +69,82 @@ let make_macro ~(cap : grammar) (toks : tok list) : value =
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole
    [pels] list is what a trailing element resolves to — [None] only at the very top). Two
    adjacent `_rep`s have no gate between them, so they are rejected directly. *)
-(* An `_alt`'s branches (T-044): distinct terminal leads, at most one slot-led and one empty
-   branch, none led by `_opt`/`_rep`/`_alt`/`_quote`. *)
+(* An `_alt`'s branches (T-044), read through leading caps: distinct terminal leads, at most one
+   slot-led and one empty branch, none led by `_opt`/`_rep`/`_alt`/`_quote`. A `_notword`-led
+   branch (ADR 0137) is the only default: no slot-led one beside it, every terminal lead in its
+   set. Its empty-branch FOLLOW check is [check_follow]'s, which knows the FOLLOW. *)
 let check_alt (branches : pelem list list) : unit =
   if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
+  let branches = List.map Grammar.uncap branches in
   List.iter
     (function
       | (PQuote _ | POpt _ | PRep _ | PAlt _) :: _ ->
           raise (BuildError "an _alt branch cannot be led by _quote, _opt, _rep or _alt")
-      | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
-      | [] | (PTerm _ | PSlot _) :: _ -> ())
+      | [] | (PTerm _ | PSlot _ | PNotword _ | PCap _) :: _ -> ())
     branches;
   let leads = List.filter_map (function PTerm t :: _ -> Some t | _ -> None) branches in
   if List.length (List.sort_uniq String.compare leads) <> List.length leads then
     raise (BuildError "two _alt branches share a lead terminal");
-  if List.length (List.filter (function PSlot _ :: _ -> true | _ -> false) branches) > 1 then
-    raise (BuildError "an _alt takes at most one slot-led branch");
+  let slot_led = List.length (List.filter (function PSlot _ :: _ -> true | _ -> false) branches) in
+  if slot_led > 1 then raise (BuildError "an _alt takes at most one slot-led branch");
   if List.length (List.filter (fun b -> b = []) branches) > 1 then
-    raise (BuildError "an _alt takes at most one empty branch")
+    raise (BuildError "an _alt takes at most one empty branch");
+  match List.filter_map (function PNotword ws :: _ -> Some ws | _ -> None) branches with
+  | [] -> ()
+  | _ :: _ :: _ -> raise (BuildError "an _alt takes at most one _notword-led branch")
+  | [ ws ] ->
+      if slot_led > 0 then
+        raise (BuildError "an _alt cannot hold both a _notword-led and a slot-led branch");
+      List.iter
+        (fun t ->
+          if not (List.mem t ws) then
+            raise
+              (BuildError
+                 (Printf.sprintf "the _alt lead %S is not in the _notword set of another branch" t)))
+        leads
 
 (* Whether a gate (`_opt`/`_rep`) sits anywhere in a sub-pattern, i.e. whether it reads a FOLLOW. *)
 let rec has_gate = function
   | [] -> false
   | (POpt _ | PRep _) :: _ -> true
   | PAlt bs :: rest -> List.exists has_gate bs || has_gate rest
-  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
-  | (PTerm _ | PSlot _ | PQuote _) :: rest -> has_gate rest
+  | PCap (_, sub) :: rest -> has_gate sub || has_gate rest
+  | (PTerm _ | PSlot _ | PQuote _ | PNotword _) :: rest -> has_gate rest
+
+(* A `_notword W`-led gate decides on the very next token, so the FOLLOW behind it must lie in W
+   (ADR 0137): a token of both would be ambiguous. *)
+let check_notword_gate ~(follow : Grammar.tset) sub =
+  match Grammar.uncap sub with
+  | PNotword ws :: _ when not (Grammar.tset_disjoint (Grammar.Except ws) follow) ->
+      raise (BuildError "the FOLLOW of a _notword-led _opt/_rep/_alt must lie in its _notword set")
+  | [] | (PTerm _ | PSlot _ | PQuote _ | PNotword _ | POpt _ | PRep _ | PAlt _ | PCap _) :: _ -> ()
 
 let rec check_follow ~(outer : Grammar.tset) = function
   | [] -> ()
   | PAlt bs :: rest ->
-      (* the branches inherit what follows the _alt; only a gate inside them reads it *)
+      (* the branches inherit what follows the _alt; a gate inside them reads it, and so does the
+         choice between a `_notword`-led branch and an empty one *)
+      let empty_vs_notword =
+        List.mem [] (List.map Grammar.uncap bs)
+        && List.exists (fun b -> match Grammar.uncap b with PNotword _ :: _ -> true | _ -> false) bs
+      in
       (match Grammar.follow_of ~outer rest with
-       | sub_outer -> List.iter (check_follow ~outer:sub_outer) bs
+       | sub_outer ->
+           if empty_vs_notword then List.iter (check_notword_gate ~follow:sub_outer) bs;
+           List.iter (check_follow ~outer:sub_outer) bs
        | exception (BuildError _ as e) ->
-           if List.exists has_gate bs then raise e else List.iter (check_follow ~outer:Grammar.tset_none) bs);
+           if empty_vs_notword || List.exists has_gate bs then raise e
+           else List.iter (check_follow ~outer:Grammar.tset_none) bs);
       check_follow ~outer rest
   | PRep _ :: PRep second :: _ when Grammar.rep_leads second = Grammar.tset_none ->
       raise (BuildError "two adjacent _rep blocks have no gate between them")
   | (POpt sub | PRep sub) :: rest ->
       let sub_outer = Grammar.follow_of ~outer rest in
+      check_notword_gate ~follow:sub_outer sub;
       check_follow ~outer:sub_outer sub;
       check_follow ~outer rest
-  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
-  | (PTerm _ | PSlot _ | PQuote _) :: rest -> check_follow ~outer rest
+  | PCap (_, sub) :: rest -> check_follow ~outer (sub @ rest)
+  | (PTerm _ | PSlot _ | PQuote _ | PNotword _) :: rest -> check_follow ~outer rest
 
 (* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
 and all_slots = function
@@ -121,8 +153,8 @@ and all_slots = function
   | PSlot s :: rest -> s :: all_slots rest
   | PQuote (_, s, _) :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
-  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
-  | PTerm _ :: rest -> all_slots rest
+  | PCap (_, sub) :: rest -> all_slots sub @ all_slots rest
+  | (PTerm _ | PNotword _) :: rest -> all_slots rest
 
 (* A `dst` bound by both a collect and a scalar slot is undecidable at the binder, which either
    concatenates or stores last, never both. Two collect slots (concatenation) or two scalar slots
@@ -152,7 +184,7 @@ let rec check_body_slots ~top pels =
       if s.collect then raise (BuildError "_collect _bindbody is out of scope");
       (match rest with
        | PTerm _ :: _ -> ()
-       | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
+       | PNotword _ :: _ | PCap _ :: _
        | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | [] ->
            raise
              (BuildError
@@ -160,9 +192,9 @@ let rec check_body_slots ~top pels =
                  the body"));
       check_body_slots ~top rest
   | PAlt bs :: rest -> List.iter (check_body_slots ~top:false) bs; check_body_slots ~top rest
-  | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
-  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
-  | (PSlot _ | PTerm _ | PQuote _) :: rest -> check_body_slots ~top rest
+  | (POpt sub | PRep sub | PCap (_, sub)) :: rest ->
+      check_body_slots ~top:false sub; check_body_slots ~top rest
+  | (PSlot _ | PTerm _ | PQuote _ | PNotword _) :: rest -> check_body_slots ~top rest
 
 (* What a `_rep` body may hold: slots are `_collect`, and an `_opt`/`_alt`/`_rep` may carry
    collect slots. *)
@@ -173,8 +205,8 @@ let rec check_rep_elem = function
   | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
   | PRep sub | POpt sub -> List.iter check_rep_elem sub
   | PAlt bs -> List.iter (List.iter check_rep_elem) bs
-  | PNotword _ | PCap _ -> Grammar.nyi ()
-  | PTerm _ | PSlot _ -> ()
+  | PCap _ -> Grammar.nyi ()
+  | PTerm _ | PSlot _ | PNotword _ -> ()
 
 (* The placement checks of the `_opt`/`_rep`/`_alt` blocks anywhere in a translated pattern. *)
 let rec check_blocks pels = List.iter check_block pels
@@ -184,10 +216,9 @@ and check_block = function
       List.iter
         (function
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
-          | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ()
-          | PNotword _ | PCap _ -> Grammar.nyi ())
+          | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> ())
         sub;
-      (match sub with
+      (match Grammar.uncap sub with
        | PAlt _ :: _ -> raise (BuildError "an _opt cannot be led by an _alt")
        | [] | (PTerm _ | PSlot _ | PQuote _ | POpt _ | PRep _ | PNotword _ | PCap _) :: _ -> ());
       check_blocks sub
@@ -202,7 +233,7 @@ and check_block = function
             if empty then raise (BuildError "a _rep body led by an _alt cannot have an empty branch");
             true
         | [] | (PSlot _ | PTerm _ | PQuote _ | POpt _ | PRep _ | PNotword _ | PCap _) :: _ ->
-            List.exists (function PSlot _ | PTerm _ -> true | _ -> false) sub
+            List.exists (function PSlot _ | PTerm _ | PNotword _ -> true | _ -> false) sub
       in
       if not consumes then raise (BuildError "_rep body must contain a _collect slot or a terminal");
       check_blocks sub
@@ -211,12 +242,11 @@ and check_block = function
       List.iter
         (List.iter (function
            | PQuote _ -> raise (BuildError "_quote inside _alt is out of scope")
-           | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ()
-           | PNotword _ | PCap _ -> Grammar.nyi ()))
+           | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> ()))
         bs;
       List.iter check_blocks bs
-  | PTerm _ | PSlot _ | PQuote _ -> ()
-  | PNotword _ | PCap _ -> Grammar.nyi ()
+  | PCap (_, sub) -> check_blocks sub
+  | PTerm _ | PSlot _ | PQuote _ | PNotword _ -> ()
 
 (* Translate a pattern's neutral elements for `_rule` (ADR 0136): the parser checks that ran at
    `_pattern` (opt/rep/alt/quote placement, FOLLOW, dst sorts, body slots), the `_notword` and `_cap`
@@ -265,9 +295,9 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
          | Body -> raise (BuildError "a led rule's leading slot cannot be _bindbody")
          | Plain | Raw -> ());
         (Led, t)
-    (* rules are keyed by head terminal, so a _rep/_opt-led pattern has nothing to key on *)
-    | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
-    | (PRep _ | POpt _ | PAlt _) :: _ ->
+    (* rules are keyed by head terminal, so a _rep/_opt/_notword-led pattern has nothing to key on *)
+    | PCap _ :: _ -> Grammar.nyi ()
+    | (PRep _ | POpt _ | PAlt _ | PNotword _) :: _ ->
         raise
           (BuildError
              "a rule needs a head terminal: give each token its own _unit rule, or put a head terminal before a _bindbody")
