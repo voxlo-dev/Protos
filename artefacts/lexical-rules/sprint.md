@@ -77,7 +77,7 @@ What shall change:
 
 ### Tickets
 
-- [`T-058`](../../backlog/T-058-lexical-rules.md) Lexical rules: a regular grammar level below the token — Chunking becomes a longest match over regular rules on characters with captures; `literal_end` and `_lead` leave the kernel, token groups become sugar over lexical rules · [spec](spec_lexical-rules.md) · active
+- [`T-058`](../../backlog/T-058-lexical-rules.md) Lexical rules: a regular grammar level below the token — Chunking becomes a longest match over regular rules on characters with captures; `literal_end` and `_lead` leave the kernel, token groups become sugar over lexical rules · [spec](spec_lexical-rules.md) · to test
 - [`T-057`](../../backlog/T-057-glued-pattern-element.md) An adjacency pattern element (`_glued`) — A pattern cannot ask whether two tokens touch; `_glued` matches only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable · open
 - [`T-060`](../../backlog/T-060-define-pattern-split.md) `define` splits its pattern at whitespace only — `WORDS_M` cuts a `define` pattern at whitespace, but a call is chunked under the token groups, so `define a<b = …` installs a terminal no call can spell · open
 - [`T-059`](../../backlog/T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — Once lexical rules exist (`T-058`), a `regex.prs` gives them a familiar notation — `[0-9_]+ ( \. [0-9]+ )?` — the way `ebnf.prs` gives syntax patterns EBNF notation · open

@@ -1,6 +1,6 @@
 # Spec — Lexical rules
 
-Date: 2026-10-31 · Status: approved · Tickets: `T-058`
+Date: 2026-10-31 · Status: done · Tickets: `T-058`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -184,40 +184,40 @@ re-chunks the unread rest when `lex` changes (ADR 0118, today keyed on `groups`)
    The tests from **Test scope** are written, and old-model tests are rewritten, not deleted.
    · ticket: `T-058` · files: `lib/types.ml`, `lib/lex.ml`, `lib/grammar.ml`, `lib/build.ml`,
    `lib/eval.ml`, `lib/parse.ml`, `lib/oracle.ml`, `test/*.ml`
-   - [ ] `dune build` succeeds; `dune test` is red, and every unit failure traces to a stub (no
+   - [x] `dune build` succeeds; `dune test` is red, and every unit failure traces to a stub (no
      compile, fixture or assertion-shape error).
-   - [ ] The failing-test list is recorded in the report.
+   - [x] The failing-test list is recorded in the report.
 2. **Matcher, chunker, grammar** — `Lex.matches`, `Lex.tokenize` with rules, default run and
    claiming; `Grammar.add_lex`/`remove_lex`; `tokenize_live` and re-chunking wired to `lex`.
    · ticket: `T-058` · files: `lib/lex.ml`, `lib/grammar.ml`, `lib/eval.ml` (`tokenize_live`,
    `drive_stream`, `rechunk_rest`)
-   - [ ] The `test_lex` and `test_grammar` tests from package 1 pass, with no test edited.
+   - [x] The `test_lex` and `test_grammar` tests from package 1 pass, with no test edited.
 3. **Eval surface** — the lexical pattern build and checks, `_chars`/`_notchars`/`_cap`,
    `_lexrule`/`_lexsplit`, `_unrule`, the parse-time action hook with captures and memo,
    `_lexmatch`, and the oracle dumps. · ticket: `T-058` · files: `lib/eval.ml`, `lib/build.ml`,
    `lib/parse.ml`, `lib/oracle.ml`
-   - [ ] Every unit test in `dune test` passes. The corpus may still be red: the examples are not
+   - [x] Every unit test in `dune test` passes. The corpus may still be red: the examples are not
      ported yet, and there is no bless in this package.
 4. **Port the programs** — ProScript's groups and its `tokengroup`/`tokensingle` rules,
    `brainfck.prs`, `corpus/token-groups-unrule/in.src`, `numbers.prs` on one `_lexrule`, and
    `toint`/`tofloat` through `_lexmatch`. Then bless, and review `git status corpus/` and the diff.
    · ticket: `T-058` · files: `examples/proscript.prs`, `examples/brainfck.prs`,
    `examples/numbers.prs`, `corpus/`
-   - [ ] `dune test` is fully green, the corpus included. Every example runs as before.
-   - [ ] The bless diff holds only `out.dict` dump changes (rule values) and the rewritten
+   - [x] `dune test` is fully green, the corpus included. Every example runs as before.
+   - [x] The bless diff holds only `out.dict` dump changes (rule values) and the rewritten
      `token-groups-unrule` case. No `out.stdout` value changes, and `number-literals` is unchanged.
-   - [ ] `numbers.prs` has no `_lead`, no `NUMBER_PARSE_M` character scan, and no character-class
+   - [x] `numbers.prs` has no `_lead`, no `NUMBER_PARSE_M` character scan, and no character-class
      test in its action.
 
 ## Acceptance criteria
 
-- [ ] `literal_end`, `_lead`/`PLead`, the class table and `_tokengroup`/`_tokensingle` are gone
+- [x] `literal_end`, `_lead`/`PLead`, the class table and `_tokengroup`/`_tokensingle` are gone
   from `lib/`.
-- [ ] A younger `_lexsplit` owns its positions: brainfck's `++` is `+` `+` under ProScript's
+- [x] A younger `_lexsplit` owns its positions: brainfck's `++` is `+` `+` under ProScript's
   operator run, and `_unrule` of it restores `++` and re-chunks the unread rest.
-- [ ] `abc+d` is `abc` `+` `d`, and `x3`, `2nd` and `3abc` are one word each, under ProScript.
-- [ ] `numbers.prs` reads every form in `corpus/number-literals` to the same value, `toint` /
+- [x] `abc+d` is `abc` `+` `d`, and `x3`, `2nd` and `3abc` are one word each, under ProScript.
+- [x] `numbers.prs` reads every form in `corpus/number-literals` to the same value, `toint` /
   `tofloat` included, through one lexical rule.
-- [ ] A `_chars` class naming a space lets one token span a space. Without it, no token does.
-- [ ] Captures bind text or `Nil` per the delta, and an action that declines leaves a word.
-- [ ] The whole corpus and every example are green.
+- [x] A `_chars` class naming a space lets one token span a space. Without it, no token does.
+- [x] Captures bind text or `Nil` per the delta, and an action that declines leaves a word.
+- [x] The whole corpus and every example are green.
