@@ -226,9 +226,14 @@ Kern-Element der Tabelle.
 ## Token-Gruppen
 
 ```
-_register _tokengroup _word +-*/=%&|<>!^~
-_register _tokensingle _word "'.()[]{},;:
+_store OPERATOR_CHARS _word +-*/=%&|<>!^~
+_store PUNCTUATION_CHARS _word "'.()[]{},;:
+_register _lexsplit _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end NIL
+_register _lexsplit _chars PUNCTUATION_CHARS NIL
 ```
+
+Die beiden Zeichenmengen liegen in Keys, weil `define` sein Pattern mit denselben Klassen zerlegt (unten,
+„Funktionen").
 
 Ab hier trennen nicht nur Leerzeichen Tokens (konzept.md §1.3, ADR 0116): Operatorzeichen laufen zu einem Token
 zusammen (`<=`, `++`, `+=`, `//`), Satzzeichen sind je ein eigenes Token. `f(x)`, `ARR[CUR] = 1`, `"Hallo Welt"`
@@ -959,8 +964,12 @@ print run 3 max 7      // 7
 
 Eine Funktion ist eine Regel (ADR 0103/0106). `define <Pattern> = { <Rumpf> }` liest das Pattern roh über
 einen `quote`-Slot und den Rumpf als gewöhnlichen Block über einen `body`-Slot. Wörter mit Grossbuchstabe vorn
-(`A`–`Z`) sind **Parameter**, alle anderen **Terminals**. `WORDS_M` zerlegt das Pattern in Wörter,
-`CALL_PATTERN_M` baut daraus die Elementliste der Aufrufregel — Parameter als `_bind _get WORD`, denn `_get`
+(`A`–`Z`) sind **Parameter**, alle anderen **Terminals**. `WORDS_M` zerlegt das Pattern in Tokens, so wie
+ein Aufruf gechunkt wird (ADR 0135): erst an Leerraum, dann jedes Wort per `_lexmatch` über `TOKEN_SPLIT` in
+Operator-Lauf, einzelnes Satzzeichen oder sonstigen Lauf. `define X plus(Y)` ergibt also `X` `plus` `(` `Y` `)`.
+`TOKEN_SPLIT` wird im selben Block angelegt und wieder entfernt — installiert chunkte es schon den
+Quelltext dahinter. Der Schnitt kennt nur ProScripts Gruppen, nicht eigene `tokengroup`-Regeln eines Programms
+und keine Zahlliterale wie `3.14`. `CALL_PATTERN_M` baut daraus die Elementliste der Aufrufregel — Parameter als `_bind _get WORD`, denn `_get`
 auf einem String liefert den Key dieses Namens. `DEFINE_M` installiert die Regel direkt auf dem Block:
 
 ```
@@ -1018,7 +1027,7 @@ undefinierten Key `define_pattern_needs_a_terminal`, ein RunError — zwei slot-
 sonst `run M`. Ruft ein Rumpf eine Funktion, die es nicht gibt, ist das ein ParseError beim ersten Aufruf,
 nicht an der `define`-Zeile.
 
-Die Schicht steht am Ende, weil `WORDS_M` und `CALL_PATTERN_M` `+=`, `for` und Vergleiche brauchen. `DEFINE_M`
+Die Schicht steht am Ende, weil `WORDS_M`, `TOKENS_M` und `CALL_PATTERN_M` `+=`, `for`, `while` und Vergleiche brauchen. `DEFINE_M`
 installiert mit `_rule`, nicht `_register` (ADR 0114): `PROSCRIPT_RULES` hält nur ProScripts eigene Syntax.
 
 ## Entladen: `UNLOAD_PROSCRIPT`

@@ -11,8 +11,8 @@ still kernel knowledge plus a hand-written scanner. `Lex.literal_end` knows that
 fix this. Chunking becomes a longest match over regular rules on characters, with captures, and
 token groups, the literal extent and `_lead` all fold into that one model. `_glued` (`T-057`)
 covers the adjacency the lexer cannot see (`a.b`, `x++`). `regex.prs` (`T-059`) gives lexical
-rules a notation, as `ebnf.prs` does for patterns. `define` then splits a pattern exactly as a
-call is chunked (`T-060`). This is roadmap sprint 2 because the kernel that `T-036` cuts must
+rules a notation, as `ebnf.prs` does for patterns. `define` then splits a pattern as a
+call is chunked under ProScript's groups (`T-060`). This is roadmap sprint 2 because the kernel that `T-036` cuts must
 know whether chunking is one fixed rule or grammar.
 
 **Acceptance signal:**
@@ -60,7 +60,7 @@ What shall change:
   extent leaves the kernel.
 - §3.4d: literal rules become lexical rules with captures, and `_lead` goes (ADR 0129).
 - §3.4: a new pattern element `_glued` reads `sep` (ADR 0131).
-- §9: `numbers.prs` on `regex.prs`, and `define` splits by the live chunking.
+- §9: `numbers.prs` on `regex.prs`, and `define` splits its pattern under ProScript's groups (ADR 0135).
 
 ## Decisions
 
@@ -70,6 +70,7 @@ What shall change:
 - [0132](sprint-decisions.md#0132--two-kinds-of-lexical-rule-claiming-and-token-start) `_lexsplit` claims positions, `_lexrule` competes only at a token start; longest match, youngest breaks a tie; `digit+` → int stays kernel (`T-058`)
 - [0133](sprint-decisions.md#0133--captures-the-action-contract-and-_lexmatch) `_cap` captures, parse-time actions, decline by `Nil` or raw text, position-set matching, `_lexmatch` (`T-058`)
 - [0134](sprint-decisions.md#0134--token-groups-leave-the-kernel) `_tokengroup`/`_tokensingle` leave the kernel for ProScript rules over `_lexsplit`; `_notchars` joins `_chars` (`T-058`)
+- [0135](sprint-decisions.md#0135--define-splits-its-pattern-under-proscripts-own-groups) `define` splits its pattern with `_lexmatch` under ProScript's own groups, not the live chunker (`T-060`)
 
 ---
 
@@ -79,5 +80,5 @@ What shall change:
 
 - [`T-058`](../../backlog/T-058-lexical-rules.md) Lexical rules: a regular grammar level below the token — Chunking becomes a longest match over regular rules on characters with captures; `literal_end` and `_lead` leave the kernel, token groups become sugar over lexical rules · [spec](spec_lexical-rules.md) · to test
 - [`T-057`](../../backlog/T-057-glued-pattern-element.md) An adjacency pattern element (`_glued`) — A pattern cannot ask whether two tokens touch; `_glued` matches only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable · open
-- [`T-060`](../../backlog/T-060-define-pattern-split.md) `define` splits its pattern at whitespace only — `WORDS_M` cuts a `define` pattern at whitespace, but a call is chunked under the token groups, so `define a<b = …` installs a terminal no call can spell · open
+- [`T-060`](../../backlog/T-060-define-pattern-split.md) `define` splits its pattern at whitespace only — `WORDS_M` cuts a `define` pattern at whitespace, but a call is chunked under the token groups, so `define a<b = …` installs a terminal no call can spell · to test
 - [`T-059`](../../backlog/T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — Once lexical rules exist (`T-058`), a `regex.prs` gives them a familiar notation — `[0-9_]+ ( \. [0-9]+ )?` — the way `ebnf.prs` gives syntax patterns EBNF notation · open

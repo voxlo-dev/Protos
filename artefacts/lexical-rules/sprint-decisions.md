@@ -123,3 +123,20 @@ non-whitespace character outside S) enters the kernel with `_chars S`.
 
 Rejected: keeping the group ops in the kernel as sugar. Two spellings for one claiming rule would
 leave only one of them needed in the core.
+
+## 0135 — `define` splits its pattern under ProScript's own groups
+
+- **Ticket:** `T-060`, settled in its minimal-workflow run
+
+Decided: `WORDS_M` cuts a `define` pattern at whitespace, then splits each word with `_lexmatch`
+over `TOKEN_SPLIT`: an operator run, one punctuation character, or a run of other characters.
+`TOKEN_SPLIT` reads the same `OPERATOR_CHARS`/`PUNCTUATION_CHARS` keys as ProScript's two
+`_lexsplit` declarations, so the classes are written once. It is created and `_unrule`d inside one
+block, because once installed it would already chunk the source read after it. `define X plus(Y)`
+yields `X`, `plus`, `(`, `Y`, `)`.
+
+Limit: the split knows only ProScript's groups. A program's own `tokengroup`/`tokensingle` rules
+and number literals such as `3.14` are not split as a call would chunk them.
+
+Rejected: a kernel op handing the live chunker's tokens to a program. It would be exact, but it
+puts a new opcode in the kernel for one surface rule.

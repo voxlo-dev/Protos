@@ -21,8 +21,10 @@ _exec EBNF
 
 /* --- Token-Gruppen: Operatorzeichen laufen zusammen, Satzzeichen stehen einzeln --- */
 // nach dem Laden, sonst zerfiele `ebnf.prs`; jede Deklaration wird unter den Gruppen davor gelesen
-_register _lexsplit _pattern _chars _word +-*/=%&|<>!^~ _rep _chars _word +-*/=%&|<>!^~ _end _end NIL
-_register _lexsplit _chars _word "'.()[]{},;: NIL
+_store OPERATOR_CHARS _word +-*/=%&|<>!^~
+_store PUNCTUATION_CHARS _word "'.()[]{},;:
+_register _lexsplit _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end NIL
+_register _lexsplit _chars PUNCTUATION_CHARS NIL
 
 /* --- Saubere Regeldefinition --- */
 _register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" macro BODY end
@@ -413,24 +415,46 @@ prec 80 run UNTIL_STEP_M
 
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
 //GROSS = Parameter, sonst Terminal. Der Rumpf sieht seine eigene Regel (ADR 0113), define liefert sie
-//SOURCE (Pattern-Text) -> Liste seiner Woerter
+//Wort ohne Leerraum -> [erstes Token, Rest]; nur fuer _lexmatch, darum im selben Block wieder
+//entfernt (danach gelesener Quelltext zerfiele sonst schon unter ihr)
+TOKEN_SPLIT = run {
+    local RULE = _lexrule _pattern
+        _cap _bind TOKEN_HEAD _alt
+            _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end
+            _chars PUNCTUATION_CHARS
+            _pattern _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _rep _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _end _end
+        _end _end
+        _cap _bind TOKEN_REST _opt _notchars " " _rep _notchars " " _end _end _end
+    _end _macro [TOKEN_HEAD, TOKEN_REST] _end
+    _unrule RULE
+    RULE
+}
+
+//WORD -> seine Tokens an WORDS, geschnitten wie ein Aufruf unter ProScripts Token-Gruppen
+//(eigene tokengroup-Regeln eines Programms und Zahlliterale wie 3.14 kennt der Schnitt nicht)
+TOKENS_M = {
+    local PARTS = NIL
+    while lengthof WORD > 0 do {
+        PARTS = _lexmatch TOKEN_SPLIT WORD
+        WORDS += [PARTS[0]]
+        WORD = PARTS[1]
+    }
+    WORDS
+}
+
+//SOURCE (Pattern-Text) -> Liste seiner Tokens
 WORDS_M = {
     local WORDS = []
     local WORD = ""
     local CHAR = NIL
     for CHAR in SOURCE do {
         if _int CHAR <= 32 then {
-            if lengthof WORD > 0 then {
-                WORDS += [WORD]
-                WORD = ""
-            }
+            run TOKENS_M
         } else {
             WORD += CHAR
         }
     }
-    if lengthof WORD > 0 then {
-        WORDS += [WORD]
-    }
+    run TOKENS_M
     WORDS
 }
 

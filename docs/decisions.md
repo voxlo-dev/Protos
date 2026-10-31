@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0135`**
+**Next decision: `0136`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0135** `define` splits its pattern with `_lexmatch` under ProScript's own groups (`OPERATOR_CHARS`/`PUNCTUATION_CHARS`), not the live chunker; no new kernel op (T-060) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0134** `_tokengroup`/`_tokensingle` leave the kernel; ProScript declares its groups with `_lexsplit` and offers `tokengroup`/`tokensingle`; `_notchars` joins `_chars` (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0133** `_cap` binds a sub-match's text (`Nil` when absent, none inside `_rep`); actions run at parse time, decline with `Nil` or the raw text; position-set matching; `_lexmatch` applies a rule to a whole text (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0132** `_lexsplit` claims positions (no older rule may cover them, the default run ends there), `_lexrule` competes only at a token start; longest match, youngest breaks a tie; `digit+` → int stays kernel (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)

@@ -1,0 +1,2 @@
+T-060 / ADR 0135: a define pattern splits as a call is chunked under ProScript's groups, so
+`plus(Y)`, `a<b` and `neg-X` give glued terminals and slots that a call reaches. trace 7 7 -5 -1.
