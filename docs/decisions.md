@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0140`**
+**Next decision: `0141`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0140** `regex.prs` parses `regex … end` under its own per-call `_lexsplit` and nud rules; quantifiers and `|` are macro values folded by type, `{NAME}` splices a stored pattern, whitespace is insignificant (T-059) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0139** Sugar candidates for T-036: `_chars`/`_notchars` and `_bindraw` stay kernel, `_quote` stays until T-062, `_opt` parses as `_alt P ε` but has stricter checks (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0138** `_cap X P` works in parse rules: X binds the exact span text (no edge `sep`), `""` when empty, `Nil` when untaken; none inside `_rep` (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0137** `_notword W` matches one token outside W, newline included unless `EOL` ∈ W; leads, FOLLOW and anchors become `Only W | Except W`, positions unrestricted under LL(1) (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)

@@ -226,3 +226,33 @@ Recommended:
   once it either applies `_opt`'s checks to an `_alt` with an empty branch or accepts the looser
   ones.
 - **`_bindraw` stays.** It is a binding mode, not text.
+
+## 0140 — `regex.prs` parses its notation with its own lexical and parse rules
+
+- **Ticket:** `T-059`, settled in its spec ([spec_regex-prs.md](spec_regex-prs.md))
+
+A regex is character-level, and the live chunker (ProScript's groups, the number rule) cuts
+`[0-9_]+` into tokens that have nothing to do with regex structure. Its digits even arrive as
+number tokens. A library notation needs a reading that does not depend on the host grammar.
+
+Decided:
+
+- `regex … end` cuts out its text as `ebnf … end` does. For one call it installs two `_lexsplit`
+  rules: every character is a token, and `\` plus one character is one token. It also installs nud
+  rules for its metacharacters, plus one literal nud per remaining ASCII punctuation character,
+  which shadows the host's nuds. It runs `( text )` with `_exec` and `_unrule`s all of them.
+- Quantifiers and `|` are nud rules that yield macro values. An unseparated `_rep` element parses
+  as one atom, so no led rule can fold inside a group. A fold macro applies each macro to the
+  pending element and dispatches every element by `_typeof`.
+- A class reads its raw text with a parse `_cap`. A character loop expands ranges and escapes into
+  one `_chars`/`_notchars`.
+- Whitespace is insignificant, as in `x` mode, so an expression may span lines.
+- `{NAME}` splices a stored pattern (Flex notation), so `numbers.prs` names its digit runs once.
+
+Rejected:
+
+- A hand-written character-level recursive-descent parser in core instructions. It needs an
+  explicit stack and is several times longer.
+- Quantifiers as led rules. A `_rep` element never folds a led rule, and ProScript's infix `+`
+  `*` `|` share the head anyway.
+- Counted repetition `{n,m}`. It collides with `{NAME}` and no current user needs it.

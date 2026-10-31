@@ -75,6 +75,7 @@ What shall change:
 - [0137](sprint-decisions.md#0137--_notword-and-token-sets) `_notword W` and token sets `Only W | Except W`, positions unrestricted (`T-063`)
 - [0138](sprint-decisions.md#0138--_cap-in-parse-rules) `_cap` in parse rules binds the exact span text (`T-063`)
 - [0139](sprint-decisions.md#0139--sugar-candidates-for-t-036) Sugar candidates for `T-036` (`T-063`)
+- [0140](sprint-decisions.md#0140--regexprs-parses-its-notation-with-its-own-lexical-and-parse-rules) `regex … end` reads its notation under its own per-call lexical and nud rules; quantifiers are macro values folded by type, `{NAME}` splices (`T-059`)
 
 ---
 
@@ -86,4 +87,4 @@ What shall change:
 - [`T-057`](../../backlog/T-057-glued-pattern-element.md) An adjacency pattern element (`_glued`) — A pattern cannot ask whether two tokens touch; `_glued` matches only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable · open
 - [`T-060`](../../backlog/T-060-define-pattern-split.md) `define` splits its pattern at whitespace only — `WORDS_M` cuts a `define` pattern at whitespace, but a call is chunked under the token groups, so `define a<b = …` installs a terminal no call can spell · to test
 - [`T-063`](../../backlog/T-063-one-pattern-algebra.md) One pattern algebra for both layers — Lexical and parse patterns are two value kinds with two sets of build-time checks; decide whether one pattern value, split only by `_rule`/`_lexrule`, carries a symmetric kernel of atoms and combinators, with `_opt`, `_quote` and character sets as grammar-level sugar · [spec](spec_one-pattern-algebra.md) · to test
-- [`T-059`](../../backlog/T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — Once lexical rules exist (`T-058`), a `regex.prs` gives them a familiar notation — `[0-9_]+ ( \. [0-9]+ )?` — the way `ebnf.prs` gives syntax patterns EBNF notation · open
+- [`T-059`](../../backlog/T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — Once lexical rules exist (`T-058`), a `regex.prs` gives them a familiar notation — `[0-9_]+ ( \. [0-9]+ )?` — the way `ebnf.prs` gives syntax patterns EBNF notation · [spec](spec_regex-prs.md) · active
