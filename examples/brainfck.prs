@@ -19,7 +19,7 @@ rule unit ebnf quote ";" CMT eol end prec 95 run { }
 
  ; run UNLOAD_PROSCRIPT
  ; ab hier ist jedes BF-Zeichen ein eigenes Token
-_tokensingle "+-<>.,[]"
+tokensingle "+-<>.,[]"
 
  ; Beispiele
 

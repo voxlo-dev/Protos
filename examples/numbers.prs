@@ -1,131 +1,109 @@
 /* ============================================================ *
- * numbers.prs - Zahlenliterale als Grammatik (ADR 0123-0125)   *
- * Der Kern liest nur Ziffernfolgen; Floats, Exponenten, 0x/0b, *
- * Trenner `_` und Text -> Zahl baut NUMBER_PARSE_M.            *
+ * numbers.prs - Zahlenliterale als lexikalische Regel          *
+ * (ADR 0123-0125, 0132-0134). Eine _lexrule matcht Hex, Binaer *
+ * und Dezimal samt `_`-Trennern; die Aktion faltet die         *
+ * erfassten Ziffernfolgen zum Wert.                            *
  * Importiert von proscript.prs, nach if/while/Vergleich/[ ].   *
  * ============================================================ */
 
 NUM_MAX = ~(1 << 62)
 
-//Ziffernwert von C zur Basis BASE, -1 wenn keine Ziffer
-NUM_DIGIT_M = {
-    local D = - 1
-    if C >= '0' and C <= '9' then {
-        D = _int (C - '0')
-    } else {
-        if C >= 'a' and C <= 'f' then {
-            D = _int (C - 'a') + 10
-        } else {
-            if C >= 'A' and C <= 'F' then {
-                D = _int (C - 'A') + 10
-            }
-        }
-    }
-    if D >= BASE then {
-        D = - 1
-    }
-    D
-}
-
-//Zahl oder TEXT (= keine Zahl; ein Rumpf aus mehreren Units liefert nie NIL, ADR 0073)
-//TEXT[I..N) zur Basis BASE = 1 << SHIFT; `_` zwischen Ziffern und direkt nach dem Praefix
+//Wert der Ziffer C (0-9, a-f, A-F) ohne Zeichenklassen: (Code & 15) + 9 * (Code >> 6)
+//Ziffernfolge S zur Basis 1 << SHIFT in VAL; OK = false bei Ueberlauf
 NUM_RADIX_M = {
-    local VAL = 0
-    local DIGITS = 0
-    local SEP = false
-    local OK = true
-    while OK and I < N do {
-        local C = TEXT[I]
-        if C == '_' then {
-            OK = not SEP
-            SEP = true
-        } else {
-            local D = run NUM_DIGIT_M
-            if D < 0 or VAL > NUM_MAX >> SHIFT then {
+    local K = 0
+    while OK and K < lengthof S do {
+        local C = S[K]
+        if C != '_' then {
+            local D = _int C
+            D = (D & 15) + 9 * (D >> 6)
+            if VAL > NUM_MAX >> SHIFT then {
                 OK = false
             } else {
                 VAL = VAL << SHIFT | D
-                ++DIGITS
-                SEP = false
             }
         }
-        ++I
+        ++K
     }
-    local RES = TEXT
-    if OK and DIGITS > 0 and not SEP then {
-        RES = VAL
-    }
-    RES
 }
 
-//TEXT[I..N) dezimal: Ganzteil, `.` Bruchteil, `e` Exponent; Mantisse exakt bis NUM_MAX, danach abgeschnitten
-NUM_DECIMAL_M = {
-    local M = 0
-    local EXP = 0
-    local LOST = false
-    local FLOAT = false
-    local PART = 0
-    local DIGITS = 0
-    local SEP = false
-    local E = 0
-    local ENEG = false
-    local OK = true
-    while OK and I < N do {
-        local C = TEXT[I]
-        if C >= '0' and C <= '9' then {
+//Ziffernfolge S in Mantisse M; PART 0 = Ganzteil, 1 = Bruchteil; Ueberlauf bumpt EXPO bzw. kuerzt
+NUM_MANT_M = {
+    local K = 0
+    while K < lengthof S do {
+        local C = S[K]
+        if C != '_' then {
             local D = _int (C - '0')
-            if PART == 2 then {
-                if E < 100000 then {
-                    E = E * 10 + D
+            if M > (NUM_MAX - D) / 10 then {
+                if PART == 0 then {
+                    ++EXPO
+                    LOST = true
                 }
             } else {
-                if M > (NUM_MAX - D) / 10 then {
-                    if PART == 0 then {
-                        ++EXP
-                        LOST = true
-                    }
-                } else {
-                    M = M * 10 + D
-                    if PART == 1 then {
-                        EXP = EXP - 1
-                    }
-                }
-            }
-            ++DIGITS
-            SEP = false
-        } else {
-            OK = DIGITS > 0 and not SEP
-            if C == '_' then {
-                SEP = true
-            } else {
-                if C == '.' and PART == 0 then {
-                    PART = 1
-                    FLOAT = true
-                    DIGITS = 0
-                } else {
-                    if (C == 'e' or C == 'E') and PART < 2 then {
-                        PART = 2
-                        FLOAT = true
-                        DIGITS = 0
-                        if I + 1 < N and (TEXT[I + 1] == '-' or TEXT[I + 1] == '+') then {
-                            ++I
-                            ENEG = TEXT[I] == '-'
-                        }
-                    } else {
-                        OK = false
-                    }
+                M = M * 10 + D
+                if PART == 1 then {
+                    EXPO = EXPO - 1
                 }
             }
         }
-        ++I
+        ++K
     }
-    local RES = TEXT
-    if OK and DIGITS > 0 and not SEP then {
-        if FLOAT then {
-            if ENEG then {
-                E = - E
+}
+
+//Exponentenziffern S in E, bei 100000 gedeckelt
+NUM_EXP_M = {
+    local K = 0
+    while K < lengthof S do {
+        local C = S[K]
+        if C != '_' then {
+            if E < 100000 then {
+                E = E * 10 + _int (C - '0')
             }
-            RES = _float M (EXP + E)
+        }
+        ++K
+    }
+}
+
+//Aktion der Literalregel: Zahl, sonst NUM_ALL (= Wort bleibt Wort; ein Rumpf aus mehreren Units liefert nie NIL, ADR 0073)
+NUM_LIT_M = {
+    local RES = NUM_ALL
+    local VAL = 0
+    local OK = true
+    local SHIFT = 4
+    local S = NUM_HEX
+    if typeof NUM_HEX == T_NIL then {
+        SHIFT = 1
+        S = NUM_BIN
+    }
+    if typeof NUM_INT == T_NIL then {
+        run NUM_RADIX_M
+        if OK then {
+            RES = VAL
+        }
+    } else {
+        local M = 0
+        local EXPO = 0
+        local LOST = false
+        local PART = 0
+        local E = 0
+        S = NUM_INT
+        run NUM_MANT_M
+        PART = 1
+        if typeof NUM_FRAC != T_NIL then {
+            S = NUM_FRAC
+            run NUM_MANT_M
+        }
+        if typeof NUM_EXP != T_NIL then {
+            S = NUM_EXP
+            run NUM_EXP_M
+            if typeof NUM_ESIGN != T_NIL then {
+                if NUM_ESIGN[0] == '-' then {
+                    E = - E
+                }
+            }
+        }
+        if typeof NUM_FRAC != T_NIL or typeof NUM_EXP != T_NIL then {
+            RES = _float M (EXPO + E)
         } else {
             if not LOST then {
                 RES = M
@@ -135,7 +113,22 @@ NUM_DECIMAL_M = {
     RES
 }
 
-//TEXT -> Zahl, sonst TEXT selbst; Leerraum am Rand und ein Vorzeichen erlaubt
+//Ziffernfolgen mit `_` nur zwischen Ziffern
+NUM_DECS = _pattern _chars "0123456789" _rep _chars "0123456789" _end _rep _chars "_" _chars "0123456789" _rep _chars "0123456789" _end _end _end
+NUM_HEXS = _pattern _chars "0123456789abcdefABCDEF" _rep _chars "0123456789abcdefABCDEF" _end _rep _chars "_" _chars "0123456789abcdefABCDEF" _rep _chars "0123456789abcdefABCDEF" _end _end _end
+NUM_BINS = _pattern _chars "01" _rep _chars "01" _end _rep _chars "_" _chars "01" _rep _chars "01" _end _end _end
+
+//Literalregel: Hex, Binaer (`_` auch direkt nach dem Praefix) oder Dezimal mit Bruch und Exponent
+NUMBER_RULE = _register _lexrule _cap _bind NUM_ALL _alt
+    _pattern _chars "0" _chars "xX" _opt _chars "_" _end _cap _bind NUM_HEX NUM_HEXS _end _end
+    _pattern _chars "0" _chars "bB" _opt _chars "_" _end _cap _bind NUM_BIN NUM_BINS _end _end
+    _pattern _cap _bind NUM_INT NUM_DECS _end
+        _opt _chars "." _cap _bind NUM_FRAC NUM_DECS _end _end
+        _opt _chars "eE" _opt _cap _bind NUM_ESIGN _chars "+-" _end _end _cap _bind NUM_EXP NUM_DECS _end _end
+    _end
+_end _end _macro run NUM_LIT_M _end
+
+//Text -> Zahl, sonst der getrimmte Text; Leerraum am Rand und ein Vorzeichen erlaubt
 NUMBER_PARSE_M = {
     local N = lengthof TEXT
     local I = 0
@@ -150,36 +143,17 @@ NUMBER_PARSE_M = {
         NEG = TEXT[I] == '-'
         ++I
     }
-    local RES = TEXT
-    if I < N then {
-        local C = TEXT[I]
-        if C >= '0' and C <= '9' then {
-            local P = ' '
-            if I + 2 < N then {
-                P = TEXT[I + 1]
-            }
-            if C == '0' and (P == 'x' or P == 'X' or P == 'b' or P == 'B') then {
-                local SHIFT = 1
-                local BASE = 2
-                if P == 'x' or P == 'X' then {
-                    SHIFT = 4
-                    BASE = 16
-                }
-                I = I + 2
-                RES = run NUM_RADIX_M
-            } else {
-                RES = run NUM_DECIMAL_M
-            }
-        }
+    local BODY = EMPTY_STRING
+    while I < N do {
+        BODY = _append BODY (TEXT[I])
+        ++I
     }
+    local RES = _lexmatch NUMBER_RULE BODY
     if NEG and typeof RES != T_STRING then {
         RES = - RES
     }
     RES
 }
-
-//Literalregel: ein Wort, das mit einer Ziffer beginnt; kommt TEXT zurueck, bleibt es ein Wort
-_register _rule 100 _pattern _lead _word 0123456789 _bind TEXT _end { run NUMBER_PARSE_M }
 
 /* --- Typumwandlung; Text liest NUMBER_PARSE_M, nicht der Kern --- */
 rule ebnf "toint" VALUE end
