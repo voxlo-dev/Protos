@@ -74,7 +74,6 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | prec | Regeln |
 | --- | --- |
 | 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do`, `define` |
-| 100 | die Literal-Regel aus `numbers.prs` |
 | 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `"…"`, `'…'`, `run` (und jede Funktion), `local`, `import`, `input`, `delete` |
 | 92 | `a[i]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
@@ -1128,11 +1127,11 @@ UNLOAD_PROSCRIPT = {
 }
 ```
 
-`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel und Token-Gruppe zurück, die
-Literal-Regel aus `numbers.prs` eingeschlossen; danach gilt wieder nur der Kern, Kommentare eingeschlossen. Mit
+`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel zurück, die Token-Gruppen und
+die Zahlenregel aus `numbers.prs` eingeschlossen; danach gilt wieder nur der Kern, Kommentare eingeschlossen. Mit
 `define` installierte Funktionen bleiben und laufen weiter auf ihrer eingefangenen Grammatik. Gedacht für ein
 Programm, das eine eigene Sprache auf einem Kopf installieren will, den ProScript belegt. Für die Token-Gruppen
-reicht Überschatten: `brainfck.prs` deklariert `_tokensingle "+-<>.,[]"` als jüngere Gruppe und liest
+reicht Überschatten: `brainfck.prs` deklariert `tokensingle "+-<>.,[]"` als jüngere Gruppe und liest
 `+++[>+<-]` Zeichen für Zeichen (ADR 0121).
 
 Die Schleife steht in **Kernsyntax**. Eine Entfernung erreicht jeden laufenden Rumpf (konzept.md §3.1) — ein

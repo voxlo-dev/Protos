@@ -18,16 +18,17 @@ document is its home, not a frozen artefact.
 | --- | --- | --- |
 | `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
-| `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): chunking at whitespace and at the class boundaries a caller-supplied classifier reports, the literal extent of a digit-led chunk (`literal_end`), `digit+` as the one number form (`classify_chunk`), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no grammar access — and it cannot fail | `tokenize` |
-| `lib/grammar.ml` | Persistent grammar map (nud/led, literal rules, token groups), rule install, the char → class lookup (`char_class`), slot precedence, and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
-| `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065) and installing a grammar rule from evaluated values (`install_rule`) | — |
+| `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): the lexical-rule matcher (`matches`) and the chunker over the rules a caller passes (ADR 0132), `digit+` as the one number form (`classify_chunk`), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no grammar access — and it cannot fail | `tokenize` |
+| `lib/grammar.ml` | Persistent grammar map (nud/led, lexical rules), rule install (`add_lex`/`remove_lex` for lexical ones), slot precedence, token sets (`tset`: *only W* / *all but W*, ADR 0137), and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
+| `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), translating the one pattern value into a layer at installation (`pelems_of` for `_rule`, `lexels_of` + `check_lex` for `_lexrule`/`_lexsplit`, ADR 0136), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065) and installing a grammar rule from evaluated values (`install_rule`) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and the place its boundary is decided** (ADR 0079) | `parse_unit`, `parse_expr` |
 | `lib/frame.ml` | Frame stack, each frame's namespace env (ADR 0101), depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (both comment forms/string literals/`{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `examples/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lead` literal rule, and `toint`/`tofloat`; imported by ProScript (ADR 0123) | — |
-| `corpus/` | §9 acceptance suite (121 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
+| `examples/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, and `toint`/`tofloat` over it via `_lexmatch`; imported by ProScript (ADR 0123, 0140) | — |
+| `examples/regex.prs` | Regex notation for patterns, `regex … end` (ADR 0140): core instructions only, loaded by ProScript after `ebnf.prs` | — |
+| `corpus/` | §9 acceptance suite (131 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
 read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
@@ -45,25 +46,28 @@ other write so the name can never go stale.
 - **Status:** implemented
 - **Purpose:** turn the whole source into tokens, once — nothing else. Where a unit ends is the
   parser's question (ADR 0079).
-- **Interface:** `tokenize ?src ?line ?classes` over a whole string; `classes : int -> cclass`
-  defaults to all-`CWord`, which chunks at whitespace only. Callers pass
-  `Grammar.char_class !Grammar.current`, so the tokenizer reads the token groups without depending
-  on the grammar. `is_end_opener` is the one thing left that other modules ask it: the two consumers
+- **Interface:** `tokenize ?src ?line ?rules` over a whole string; `rules` (youngest first)
+  defaults to none, which chunks at whitespace only. Callers pass `!Grammar.current.lex`, so the
+  tokenizer reads the lexical rules without depending on the grammar. `matches` is the matcher
+  itself, which `_lexmatch` also uses. `is_end_opener` is the one thing left that other modules ask it: the two consumers
   that balance `_end` themselves (`capture_build`, `parse_pattern_block`) need to know which heads
   open one.
 - **Depends on:** `types.ml` only (pure).
 - **Notes:** chunking splits on whitespace, and a newline arrives as its own `TNL` kind, so no chunk
   can ever spell one. That is what makes `EOL` (ADR 0081) a collision-free terminal *by
-  construction* rather than by convention. Between whitespace, adjacent characters stay one token
-  only if both are `CWord` or both are `CJoin` of the same group; a `CSingle` is always its own
-  token (ADR 0116). The source is decoded as UTF-8 to classify, while `raw`/`sep` stay byte-exact.
-  A chunk starting with a digit takes its **literal extent** instead (`literal_end`, ADR 0123): the
-  `CWord` run, then a `.`+digit while the chunk is decimal, then a sign after a final `e`/`E` while
-  the chunk is a decimal mantissa — so `3.14` and `1e-5` survive the operator group while `1..10`
-  and `3-1` split. `classify_chunk` makes a chunk `TNum (Int _)` only when it is `digit+` and fits
-  an int; anything else is a word, and the literal rules make numbers of them at parse time (see
-  **Parser**). The tokenizer is **total**: `LexError` stays in the §10 taxonomy with no raise site.
-  A token is `{ k : tkind; sep; raw; line; src }` (ADR 0043): its exact source text plus the
+  construction* rather than by convention — unless a rule names a newline in a `_chars` (ADR
+  0130); a newline inside a `raw` then advances the line of the tokens after it. At each token
+  start the candidates are the default run (non-whitespace up to the first position a claiming
+  rule owns) and every rule matching there; the longest match wins, the youngest breaks a tie, the
+  default run is the oldest. A claiming rule (`_lexsplit`) owns every position it matches against
+  older rules, memoised per (rule, position). The matcher is a position-set simulation without
+  backtracking: per end position the first path wins (`_opt` takes, `_rep` is greedy, `_alt`
+  prefers its first branch), and captures ride along as an assoc list. The source is decoded as
+  UTF-8 to match, while `raw`/`sep` stay byte-exact. A token cut by a rule with an action carries
+  that rule and its captures in `hit`, for the parser. `classify_chunk` makes a chunk
+  `TNum (Int _)` only when it is `digit+` and fits an int; anything else is a word, and
+  lexical-rule actions make values of them at parse time (see **Parser**). The tokenizer is **total**: `LexError` stays in the §10 taxonomy with no raise site.
+  A token is `{ k : tkind; sep; raw; line; src; hit }` (ADR 0043): its exact source text plus the
   whitespace run immediately preceding it, so Σ (`sep ^ raw`) reconstructs the source — `raw` is
   not redundant for a number (`1.50` and `1.5` are one `Flt`). This is what makes `_quote`
   possible at all — and it lives *on the token*, not as an offset, because a token slice outlives
@@ -129,12 +133,9 @@ other write so the name can never go stale.
   each rule, or a shared body slot where they diverge; a shared `_opt`/`_rep` (other than a
   terminal-led `_opt`) with a different FOLLOW; and, for nud rules, differing `_unit` marks.
   `partition`/`branch_of` are the classification the parser's lockstep walk uses too.
-  Two more rule kinds live beside the head maps. **Literal rules** (`literal`, youngest first,
-  ADR 0124) are rules whose pattern is a single `PLead`; `install`/`remove` recognise them by that
-  pattern, and `find_literal g c` returns the youngest holding character `c`. **Token groups**
-  (`groups`, youngest first, ADR 0116) are `tokgroup` records stamped by `add_group`/`remove_group`
-  with the version they create, like a rule's `rv`. `char_class` resolves a character to the
-  youngest group holding it through a table cached on the physical `groups` list.
+  **Lexical rules** live beside the head maps (`lex`, youngest first, ADR 0129): `lexrule`
+  records (`lpat`, `action`, `claims`) stamped by `add_lex`/`remove_lex` with the version they
+  create, like a rule's `rv`. A rule value is `Syntax` or `Lexical`, so `_unrule` withdraws either.
 
 ### Parser
 
@@ -167,20 +168,23 @@ other write so the name can never go stale.
   slot is fully known at parse time, so they need no evaluator arm at all.
   `_pattern`/`_opt`/`_rep`/`_alt`/`_quote` are element-reading nuds too (ADR 0077) (`NCore (Pattern|Opt|Rep|Alt|Quote,
   elems)`; each `_alt` operand is one branch): each element parses at `Grammar.tightest` like any other operand, and its *value*
-  decides the pelem in `eval.ml` — a string becomes `PTerm`, an `NT` becomes `PSlot`, a `Pat`
-  splices in (so a named pattern fragment composes into the enclosing one). `PQuote` is the one
+  decides the layer-neutral `pel` in `eval.ml` — a string becomes `EStr`, an `NT` becomes `ESlot`,
+  a `Pat` splices in (so a named pattern fragment composes into the enclosing one).
+  `_chars`/`_notchars`/`_notword`/`_cap` build `pel`s the same way. The one pattern value (ADR
+  0136) becomes `pelem`s only at `_rule` (`Build.pelems_of`), which is where the syntactic checks
+  run. `PNotword` matches one token outside its set; `PCap` binds `span_text` of the tokens its
+  sub-pattern matched (ADR 0138). `PQuote` is the one
   pattern element the *match* turns into a value: `quote_literal` scans raw tokens to the first
   closing delimiter, reassembles the source from their spans, strips at most one whitespace character per end —
-only where the characters on both sides would join under `Grammar.char_class !Grammar.current`
-(`trim_one`, ADR 0119) — and
+only where the characters on both sides would chunk as one token under the live lexical rules
+(`tokens_join`, ADR 0119) — and
   decodes UTF-8 into an `NLit (VSeq (TChar, …))` (ADR 0044). Purity is intact — a string literal is
   a literal.
-  **Literal rules** (ADR 0124): a `TWord` in nud position with no nud group of its own asks
-  `Grammar.find_literal` for its first character (`literal_or_key`), and hands rule and text to
-  `literal_hook`, which `eval.ml` sets — the parser does not activate macros itself. The hook's
-  result becomes an `NLit`; the word's own text back (or `Nil`) declines, leaving an `NKey`. The
-  check is by text because a multi-unit body cannot yield `Nil` (ADR 0073). `_lead` is a core op
-  with two operands at `tightest`, built into a `PLead` by `eval.ml`.
+  **Lexical-rule actions** (ADR 0133): a `TWord` in nud position with no nud group of its own
+  whose token carries a `hit` hands rule, captures and text to `literal_hook` (`literal_or_key`),
+  which `eval.ml` sets — the parser does not activate macros itself. The hook's result becomes an
+  `NLit`; the word's own text back (or `Nil`) declines, leaving an `NKey`. The check is by text
+  because a multi-unit body cannot yield `Nil` (ADR 0073).
 - **Depends on:** `lex.ml`, `grammar.ml`.
 - **Notes:** the match walk carries two pieces of context a pattern cannot see from inside
   itself. `~outer` is the FOLLOW inherited from the enclosing `_opt`/`_rep`, and `rep_pos`
@@ -302,13 +306,15 @@ only where the characters on both sides would join under `Grammar.char_class !Gr
   **string** it tokenizes and drives the text as a nested top level (ADR 0053) — the same loop,
   sharing dict, grammar and body-id counter, which is what lets an imported file's rules outlive
   the `_exec` that ran them.
-  `_tokengroup`/`_tokensingle` install a group on `Grammar.current` without propagating to `Own`
-  frames: groups steer no parse, so body caches stay valid (ADR 0122). **Re-chunking** (ADR 0118):
-  frame 0's driver remembers the `groups` list its unread tokens were chunked under and compares it
+  `_lexrule`/`_lexsplit` install a lexical rule on `Grammar.current` without propagating to `Own`
+  frames: lexical rules steer no parse, so body caches stay valid (ADR 0122). An action runs
+  through the rule-activation machinery (`run_lex_action`), one binding per capture; `_lexmatch`
+  runs `Lex.matches` over a whole text and the action on a full match. **Re-chunking** (ADR 0118):
+  frame 0's driver remembers the `lex` list its unread tokens were chunked under and compares it
   physically after every unit; on a change `rechunk_rest` re-tokenizes `Σ sep ^ raw` of the unread
   rest, keeping lines. An outer stream makes the same check once the unit that `_exec`'d an inner
-  stream returns, so every stream on the stack is covered without walking it. Literal-rule results
-  are memoised per `(rv, text)` in `literal_memo`, cleared by `reset`.
+  stream returns, so every stream on the stack is covered without walking it. Action results
+  are memoised per `(lv, text)` in `literal_memo`, cleared by `reset`.
 - **Notes:** the driver is split in two so the error decoration runs exactly once. `drive_located`
   owns the pull loop and, on the way out, appends the line, the source and (for `RunError`)
   `Frame.context ()`, then re-raises wrapped in the module-private `Located`; an already-wrapped
