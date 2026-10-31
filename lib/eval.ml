@@ -550,7 +550,7 @@ and pelem_of_value = function
   | Pat { unitlevel = true; _ } ->
       raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
   | Pat { pels; unitlevel = false } -> pels
-  | Lex _ -> failwith "not implemented" (* a lexical element in `_pattern`/`_opt`/`_rep`/`_alt` *)
+  | Lex _ -> raise (BuildError "a lexical pattern cannot sit inside a list")
   | Nil | Val _ | Macro _ | RuleV _ ->
       raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
 
@@ -562,6 +562,26 @@ and eval_pattern_elems nodes =
     (List.fold_left
        (fun acc n -> List.rev_append (pelem_of_value (value_of n)) acc)
        [] nodes)
+
+(* The same, one item per operand, for a builder that may turn out lexical (ADR 0133): it is as
+   soon as one operand is a [Lex], and the syntactic operands then convert. *)
+and eval_items nodes : [ `Syn of pelem list | `Lx of lexel list ] list =
+  List.rev
+    (List.fold_left
+       (fun acc n ->
+         (match value_of n with
+          | Lex l -> `Lx l
+          | v -> `Syn (pelem_of_value v))
+         :: acc)
+       [] nodes)
+
+and items_lexical items = List.exists (function `Lx _ -> true | `Syn _ -> false) items
+
+and items_lexels items =
+  List.concat_map (function `Lx l -> l | `Syn p -> Build.lexels_of_pelems p) items
+
+(* a lexical pattern value, checked *)
+and mk_lex l = Build.check_lex l; Lex l
 
 (* What a `_rep` body may hold: slots are `_collect`, and an `_opt`/`_alt`/`_rep` may carry
    collect slots. *)
@@ -580,14 +600,85 @@ and check_rep_elem = function
    evaluated. *)
 and eval_pattern op args =
   match op with
+  | Pattern | Opt | Rep | Alt -> (
+      let items = eval_items args in
+      if items_lexical items then eval_lex_pattern op items else eval_syn_pattern op items)
+  | Chars | Notchars -> (
+      match args with
+      | [ s ] ->
+          let text = as_text (value_of s) in
+          let cs =
+            match seq_of_string text with
+            | VSeq (_, sq) ->
+                List.sort_uniq compare
+                  (List.filter_map (function Val (Chr c) -> Some c | _ -> None) (seq_list sq))
+            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | Lex _ -> []
+          in
+          mk_lex [ LChars { cs; neg = (op = Notchars) } ]
+      | _ -> raise (RunError "_chars/_notchars take one string"))
+  | Cap -> (
+      match args with
+      | n :: rest ->
+          let name = match value_of n with NT s -> s.dst | _ -> raise (BuildError "_cap expects _cap _bind <name> … _end") in
+          mk_lex [ LCap (name, items_lexels (eval_items rest)) ]
+      | [] -> raise (BuildError "_cap expects _cap _bind <name> … _end"))
+  | Quote -> (
+      match args with
+      | [ a; b; c ] ->
+          let mismatch () =
+            raise (BuildError "_quote expects _word <opening> _bind <key> _word <closing>")
+          in
+          let opening = match value_of a with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          let slot = match value_of b with NT s -> s | _ -> mismatch () in
+          let closing = match value_of c with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          (* the slot is structurally TSeq TChar regardless of which _bind* keyword produced it
+             (ADR 0044) — nothing to declare, nothing to check *)
+          Pat
+            { pels = [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ];
+              unitlevel = false }
+      | _ -> raise (BuildError "_quote expects exactly three elements"))
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
+  | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
+  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexmatch | Unitmark | Mkslot | Scope | Local ->
+      raise (RunError "not a pattern opcode")
+
+(* The lexical form of a builder: every operand converts to lexical elements. *)
+and eval_lex_pattern op items =
+  let els = items_lexels items in
+  match op with
+  | Pattern -> mk_lex els
+  | Opt -> mk_lex [ LOpt els ]
+  | Rep -> mk_lex [ LRep els ]
+  | Alt ->
+      let branches =
+        List.rev
+          (List.fold_left
+             (fun acc it ->
+               match items_lexels [ it ] with
+               | [ LAlt bs ] -> List.rev_append bs acc
+               | b -> b :: acc)
+             [] items)
+      in
+      if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
+      mk_lex [ LAlt branches ]
+  | Chars | Notchars | Cap | Quote | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+  | Shl | Shr | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append
+  | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Mkslot | Scope | Local -> raise (RunError "not a pattern opcode")
+
+and eval_syn_pattern op items =
+  let syn_elems () =
+    List.concat_map (function `Syn p -> p | `Lx _ -> []) items
+  in
+  match op with
   | Pattern ->
-      let pels = eval_pattern_elems args in
+      let pels = syn_elems () in
       Build.check_follow ~outer:[] pels;
       Build.check_dst_sorts pels;
       Build.check_body_slots ~top:true pels;
       Pat { pels; unitlevel = false }
   | Opt ->
-      let pels = eval_pattern_elems args in
+      let pels = syn_elems () in
       List.iter
         (function
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
@@ -598,7 +689,7 @@ and eval_pattern op args =
        | [] | (PTerm _ | PSlot _ | PQuote _ | POpt _ | PRep _) :: _ -> ());
       Pat { pels = [ POpt pels ]; unitlevel = false }
   | Rep ->
-      let pels = eval_pattern_elems args in
+      let pels = syn_elems () in
       List.iter check_rep_elem pels;
       (* a slot or a terminal ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress; a
          terminal-only body binds nothing. An `_alt` lead counts unless a branch can be empty. *)
@@ -617,11 +708,12 @@ and eval_pattern op args =
       let branches =
         List.rev
           (List.fold_left
-             (fun acc n ->
-               match pelem_of_value (value_of n) with
-               | [ PAlt bs ] -> List.rev_append bs acc
-               | b -> b :: acc)
-             [] args)
+             (fun acc it ->
+               match it with
+               | `Syn [ PAlt bs ] -> List.rev_append bs acc
+               | `Syn b -> b :: acc
+               | `Lx _ -> acc)
+             [] items)
       in
       Build.check_alt branches;
       List.iter
@@ -630,27 +722,45 @@ and eval_pattern op args =
            | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ()))
         branches;
       Pat { pels = [ PAlt branches ]; unitlevel = false }
-  | Quote -> (
-      match args with
-      | [ a; b; c ] ->
-          let mismatch () =
-            raise (BuildError "_quote expects _word <opening> _bind <key> _word <closing>")
-          in
-          let opening = match value_of a with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
-          let slot = match value_of b with NT s -> s | _ -> mismatch () in
-          let closing = match value_of c with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
-          (* the slot is structurally TSeq TChar regardless of which _bind* keyword produced it
-             (ADR 0044) — nothing to declare, nothing to check *)
-          Pat
-            { pels = [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ];
-              unitlevel = false }
-      | _ -> raise (BuildError "_quote expects exactly three elements"))
-  (* the lexical pattern builders (ADR 0129/0133) *)
-  | Chars | Notchars | Cap -> failwith "not implemented"
-  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
-  | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexmatch | Unitmark | Mkslot | Scope | Local ->
-      raise (RunError "not a pattern opcode")
+  | Quote | Chars | Notchars | Cap | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor
+  | Shl | Shr | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append
+  | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Mkslot | Scope | Local -> raise (RunError "not a pattern opcode")
+
+(* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
+   yield the rule. No propagation: a lexical rule steers no parse of a running body. *)
+and eval_lexrule ~claims args =
+  match args with
+  | [ pat_n; macro_n ] ->
+      let lpat =
+        match value_of pat_n with
+        | Lex l -> Build.check_lex l; l
+        | Pat _ -> raise (BuildError "_lexrule/_lexsplit take a lexical pattern, not a syntactic one")
+        | v -> raise (RunError (Printf.sprintf "_lexrule/_lexsplit: expected a lexical pattern, got a %s" (sort_name v)))
+      in
+      let action =
+        match value_of macro_n with
+        | Nil -> Nil
+        | v -> unsite_v (coerce TMacro v)
+      in
+      Grammar.current := Grammar.add_lex !Grammar.current { lpat; action; claims; lv = 0 };
+      RuleV (Lexical (List.hd !Grammar.current.lex))
+  | _ -> raise (RunError "_lexrule/_lexsplit take a pattern and a macro")
+
+(* An action runs through the rule-activation machinery, one binding per capture: the text, or
+   Nil for a capture not taken (ADR 0133). *)
+and run_lex_action (r : lexrule) caps text =
+  let slot dst = { typ = TNil; dst; collect = false; mode = Plain } in
+  let bs =
+    List.map
+      (function
+        | n, Some t -> BVal (slot n, NLit (seq_of_string t))
+        | n, None -> BNil (slot n))
+      caps
+  in
+  let rule = { prec = 0; right = false; role = Nud; head = text; pattern = []; is_unit = false;
+               rv = r.lv; macro = r.action } in
+  eval_node (NRule (rule, bs))
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
    and macro (a sort mismatch is a RunError), and install via [Build.install_rule] — at eval time,
@@ -708,7 +818,8 @@ and eval_core op args =
       | [ a ] -> (
           match value_of a with
           | Pat p -> Pat { p with unitlevel = true }
-          | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | Lex _ | VSeq _ ->
+          | Lex _ -> raise (BuildError "_unit marks a syntactic pattern")
+          | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
               raise (RunError "_unit marks a pattern"))
       | _ -> raise (RunError "_unit takes one pattern"))
   | Scope -> (
@@ -791,7 +902,31 @@ and eval_core op args =
   | Chars | Notchars | Cap | Pattern | Opt | Rep | Alt | Quote -> eval_pattern op args
   (* installed on [Grammar.current] and yielding the rule value (no propagation: a lexical rule
      steers no parse) *)
-  | Lexrule | Lexsplit | Lexmatch -> failwith "not implemented"
+  | Lexrule -> eval_lexrule ~claims:false args
+  | Lexsplit -> eval_lexrule ~claims:true args
+  | Lexmatch -> (
+      match args with
+      | [ r; t ] -> (
+          let rule =
+            match value_of r with
+            | RuleV (Lexical l) -> l
+            | v -> raise (RunError (Printf.sprintf "_lexmatch: expected a lexical rule, got a %s" (sort_name v)))
+          in
+          let text = as_text (value_of t) in
+          match
+            List.find_opt (fun (e, _) -> e = String.length text) (Lex.matches rule.lpat text 0)
+          with
+          | Some (_, caps) -> (
+              match rule.action with
+              | Nil -> seq_of_string text
+              | Macro _ -> (
+                  match run_lex_action rule caps text with
+                  | Nil -> seq_of_string text
+                  | VSeq (TChar, sq) when String.equal (string_of_seq sq) text -> seq_of_string text
+                  | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | Lex _ | VSeq _) as v -> v)
+              | Val _ | Place _ | NT _ | Pat _ | RuleV _ | Lex _ | VSeq _ -> seq_of_string text)
+          | None -> seq_of_string text)
+      | _ -> raise (RunError "_lexmatch takes a lexical rule and a text"))
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast ToFloat -> (
       match args with
@@ -974,7 +1109,14 @@ let preload_defaults () =
 let literal_memo : (gv * string, value) Hashtbl.t = Hashtbl.create 64
 
 let () =
-  Parse.literal_hook := fun _hit _text -> failwith "not implemented"
+  Parse.literal_hook :=
+    fun h text ->
+      match Hashtbl.find_opt literal_memo (h.lr.lv, text) with
+      | Some v -> v
+      | None ->
+          let v = run_lex_action h.lr h.caps text in
+          Hashtbl.replace literal_memo (h.lr.lv, text) v;
+          v
 
 let reset () =
   Hashtbl.reset literal_memo;

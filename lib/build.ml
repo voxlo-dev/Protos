@@ -207,10 +207,54 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
 
 (* --- lexical patterns (ADR 0129/0133) ---------------------------------------- *)
 
+(* Whether a lexical sequence can match the empty string / some non-empty one. *)
+let rec lex_nullable els = List.for_all lexel_nullable els
+and lexel_nullable = function
+  | LChars _ -> false
+  | LSeq s -> s = ""
+  | LOpt _ | LRep _ -> true
+  | LAlt bs -> List.exists lex_nullable bs
+  | LCap (_, sub) -> lex_nullable sub
+
+let rec lex_nonempty els = List.exists lexel_nonempty els
+and lexel_nonempty = function
+  | LChars _ -> true
+  | LSeq s -> s <> ""
+  | LOpt sub | LRep sub | LCap (_, sub) -> lex_nonempty sub
+  | LAlt bs -> List.exists lex_nonempty bs
+
+let rec lex_has_cap els = List.exists lexel_has_cap els
+and lexel_has_cap = function
+  | LCap _ -> true
+  | LChars _ | LSeq _ -> false
+  | LOpt sub | LRep sub -> lex_has_cap sub
+  | LAlt bs -> List.exists lex_has_cap bs
+
 (* The shape checks of a lexical pattern (ADR 0133): a [BuildError] on an empty class, a `_cap`
    inside `_rep`, a `_rep` body that can match empty, or a pattern that can only match empty. *)
-let check_lex (_pat : lexel list) : unit = failwith "not implemented"
+let check_lex (pat : lexel list) : unit =
+  let rec el = function
+    | LChars { cs = []; _ } -> raise (BuildError "_chars/_notchars take at least one character")
+    | LChars _ | LSeq _ -> ()
+    | LOpt sub | LCap (_, sub) -> List.iter el sub
+    | LAlt bs -> List.iter (List.iter el) bs
+    | LRep sub ->
+        if lex_has_cap sub then raise (BuildError "a _cap cannot sit inside _rep");
+        if lex_nullable sub then raise (BuildError "a _rep body must consume at least one character");
+        List.iter el sub
+  in
+  List.iter el pat;
+  if not (lex_nonempty pat) then raise (BuildError "a lexical pattern cannot match only the empty string")
 
 (* A syntactic sub-pattern spliced into a lexical one, as lexical elements: terminals, `_opt`,
    `_rep` and `_alt` only, otherwise a [BuildError]. *)
-let lexels_of_pelems (_pels : pelem list) : lexel list = failwith "not implemented"
+let rec lexels_of_pelems (pels : pelem list) : lexel list =
+  List.map
+    (function
+      | PTerm s -> LSeq s
+      | POpt sub -> LOpt (lexels_of_pelems sub)
+      | PRep sub -> LRep (lexels_of_pelems sub)
+      | PAlt bs -> LAlt (List.map lexels_of_pelems bs)
+      | PSlot _ | PQuote _ ->
+          raise (BuildError "a lexical pattern holds no slot or _quote"))
+    pels
