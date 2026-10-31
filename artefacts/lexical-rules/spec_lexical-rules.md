@@ -36,7 +36,7 @@ the user. It does not depend on this spec.
 ## Approach
 
 **Lexical patterns are values.** `_chars S` and `_notchars S` yield a one-element lexical pattern.
-So does `_cap _bind X … _end`. `_pattern`, `_opt`, `_rep` and `_alt` build a lexical pattern
+So does `_cap X P`. `_pattern`, `_opt`, `_rep` and `_alt` build a lexical pattern
 whenever one of their elements is lexical. Strings then become character sequences, and spliced
 syntactic sub-patterns made only of terminals, `_opt`, `_rep` and `_alt` convert as well. Otherwise
 they build a syntactic pattern as today, with today's checks. The syntactic checks (FOLLOW, gates,
@@ -85,7 +85,7 @@ re-chunks the unread rest when `lex` changes (ADR 0118, today keyed on `groups`)
 - **§3.4d (`_lead` replaced):** `_lexrule PAT MACRO` / `_lexsplit PAT MACRO`. PAT is a lexical
   pattern (or a single class), and MACRO is a macro or `NIL` (no action). Both yield the rule value,
   and `_unrule` takes it back.
-  - A capture is `_cap _bind X … _end`. X binds the text of its span, possibly empty. X is `Nil`
+  - A capture is `_cap X P`, X a key as for `_store`, P one lexical element (`_pattern … _end` for several). X binds the text of its span, possibly empty. X is `Nil`
     when the capture lies in an `_opt` or `_alt` branch that was not taken. An absent capture
     never overwrites a present one of the same name.
   - Matching prefers: `_opt` taking, `_rep` greedy, `_alt` the first branch, per end position.
@@ -131,7 +131,7 @@ re-chunks the unread rest when `lex` changes (ADR 0118, today keyed on `groups`)
     `> start` with its preferred captures, as a position-set simulation.
   - `tokenize ?src ?line ?(rules = []) text`: the chunking above.
   - `literal_end` goes, and `num_of_chunk`/`classify_chunk` stay.
-  - `is_end_opener` gains `_cap`.
+  - `is_end_opener` is unchanged: `_cap X P` is a two-operand core op.
 - **`lib/grammar.ml`**
   - `add_lex : grammar -> lexrule -> grammar` stamps `lv` with the version it creates.
     `remove_lex : grammar -> lexrule -> grammar option`.

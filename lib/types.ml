@@ -76,7 +76,7 @@ type opcode =
   | Rule | Ruleright
   (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
   | Unrule
-  (* Lexical patterns and rules (ADR 0129–0133): `_chars S` / `_notchars S` / `_cap _bind X … _end`
+  (* Lexical patterns and rules (ADR 0129–0133): `_chars S` / `_notchars S` / `_cap X P`
      build a lexical pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
      matches a rule against a whole text. *)
   | Chars | Notchars | Cap | Lexrule | Lexsplit | Lexmatch

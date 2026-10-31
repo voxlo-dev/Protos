@@ -96,7 +96,7 @@ Rejected:
 
 Decided:
 
-- **Captures.** `_cap _bind X … _end` binds X to the text its sub-pattern matched. The text may be
+- **Captures.** `_cap X P` binds X to the text that its one lexical element P matched (several elements: `_pattern … _end`). X is a key, as `_store` names its target: a `_bind` would read as a slot, which a capture is not. The text may be
   empty. X is `Nil` when the capture lies in an `_opt` that was not taken or an `_alt` branch that
   was not taken. A capture inside `_rep` is a `BuildError`.
 - **When the action runs.** At parse time, as `_lead`'s did (ADR 0124). It runs on a word token in

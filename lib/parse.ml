@@ -40,7 +40,7 @@ let core_ops =
     ("_read", Read, 2); ("_write", Write, 2);
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
-    ("_chars", Chars, 1); ("_notchars", Notchars, 1);
+    ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_cap", Cap, 2);
     ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_lexmatch", Lexmatch, 2);
     ("_get", Get, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
@@ -229,7 +229,7 @@ and nud st =
   | Some (TWord "_macro") -> capture_build st
   (* A pattern block reads its elements as nodes right here (ADR 0077), unlike `_macro`'s raw
      captured slice. *)
-  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_alt" | "_quote" | "_cap" as w)) -> parse_pattern_block st w
+  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_alt" | "_quote" as w)) -> parse_pattern_block st w
   (* `_word <token>` is a string literal (ADR 0056), the value a pattern element turns into
      [PTerm]. Built in: it must work before any grammar is loaded. *)
   | Some (TWord "_word") ->
@@ -320,7 +320,6 @@ and parse_pattern_block st w =
   let op =
     match w with
     | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_alt" -> Alt | "_quote" -> Quote
-    | "_cap" -> Cap
     | w -> raise (ParseError (Printf.sprintf "not a pattern-block opener: %S" w))
   in
   advance st (* past the block's own opener *);

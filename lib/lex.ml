@@ -10,7 +10,7 @@ open Types
    ([Parse.capture_build], [Parse.is_whole_macro], the REPL). Not a delimiter table (ADR 0080):
    the core's reserved words, which may be lexical. *)
 let is_end_opener = function
-  | "_macro" | "_pattern" | "_opt" | "_rep" | "_alt" | "_quote" | "_cap" -> true
+  | "_macro" | "_pattern" | "_opt" | "_rep" | "_alt" | "_quote" -> true
   | _ -> false
 
 

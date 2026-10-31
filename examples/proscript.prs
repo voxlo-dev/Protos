@@ -419,12 +419,12 @@ prec 80 run UNTIL_STEP_M
 //entfernt (danach gelesener Quelltext zerfiele sonst schon unter ihr)
 TOKEN_SPLIT = run {
     local RULE = _lexrule _pattern
-        _cap _bind TOKEN_HEAD _alt
+        _cap TOKEN_HEAD _alt
             _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end
             _chars PUNCTUATION_CHARS
             _pattern _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _rep _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _end _end
-        _end _end
-        _cap _bind TOKEN_REST _opt _notchars " " _rep _notchars " " _end _end _end
+        _end
+        _cap TOKEN_REST _opt _notchars " " _rep _notchars " " _end _end
     _end _macro [TOKEN_HEAD, TOKEN_REST] _end
     _unrule RULE
     RULE

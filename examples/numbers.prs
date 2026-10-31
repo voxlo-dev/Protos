@@ -119,14 +119,14 @@ NUM_HEXS = _pattern _chars "0123456789abcdefABCDEF" _rep _chars "0123456789abcde
 NUM_BINS = _pattern _chars "01" _rep _chars "01" _end _rep _chars "_" _chars "01" _rep _chars "01" _end _end _end
 
 //Literalregel: Hex, Binaer (`_` auch direkt nach dem Praefix) oder Dezimal mit Bruch und Exponent
-NUMBER_RULE = _register _lexrule _cap _bind NUM_ALL _alt
-    _pattern _chars "0" _chars "xX" _opt _chars "_" _end _cap _bind NUM_HEX NUM_HEXS _end _end
-    _pattern _chars "0" _chars "bB" _opt _chars "_" _end _cap _bind NUM_BIN NUM_BINS _end _end
-    _pattern _cap _bind NUM_INT NUM_DECS _end
-        _opt _chars "." _cap _bind NUM_FRAC NUM_DECS _end _end
-        _opt _chars "eE" _opt _cap _bind NUM_ESIGN _chars "+-" _end _end _cap _bind NUM_EXP NUM_DECS _end _end
+NUMBER_RULE = _register _lexrule _cap NUM_ALL _alt
+    _pattern _chars "0" _chars "xX" _opt _chars "_" _end _cap NUM_HEX NUM_HEXS _end
+    _pattern _chars "0" _chars "bB" _opt _chars "_" _end _cap NUM_BIN NUM_BINS _end
+    _pattern _cap NUM_INT NUM_DECS
+        _opt _chars "." _cap NUM_FRAC NUM_DECS _end
+        _opt _chars "eE" _opt _cap NUM_ESIGN _chars "+-" _end _cap NUM_EXP NUM_DECS _end
     _end
-_end _end _macro run NUM_LIT_M _end
+_end _macro run NUM_LIT_M _end
 
 //Text -> Zahl, sonst der getrimmte Text; Leerraum am Rand und ein Vorzeichen erlaubt
 NUMBER_PARSE_M = {

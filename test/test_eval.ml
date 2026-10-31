@@ -1764,7 +1764,7 @@ let t_lexrule_does_not_claim () =
 let t_lexical_pattern_values () =
   run_live
     (String.concat "\n"
-       [ "A = _chars ' ab '"; "B = _notchars ' ab '"; "C = _cap _bind X _chars ' a ' _end"
+       [ "A = _chars ' ab '"; "B = _notchars ' ab '"; "C = _cap X _chars ' a '"
        ; "D = _pattern _word ab _chars ' c ' _end"; "E = _opt _chars ' a ' _end"
        ; "F = _rep _chars ' a ' _end"; "G = _alt _chars ' a ' _word bc _end"
        ; "P = _pattern _word ab _end"; "H = _pattern P _chars ' c ' _end" ]);
@@ -1791,9 +1791,9 @@ let t_lexical_build_errors () =
     (fun src -> expect_build (fun () -> run_live src))
     [ "_chars EMPTY_STRING"
     ; "_notchars EMPTY_STRING"
-    ; "_rep _cap _bind X _chars ' a ' _end _end"
+    ; "_rep _cap X _chars ' a ' _end"
     ; "_rep _opt _chars ' a ' _end _end"
-    ; "_lexrule _cap _bind X EMPTY_STRING _end NIL"
+    ; "_lexrule _cap X EMPTY_STRING NIL"
     ; "_pattern _chars ' a ' _bind X _end"
     ; "_pattern _chars ' a ' _quote _word ' _bind S _word ' _end _end"
     ; "_unit _pattern _chars ' a ' _end"
@@ -1819,7 +1819,7 @@ let t_unrule_lexical () =
 (* --- lexical rules: parse-time actions with captures (ADR 0124/0133) ---------- *)
 
 (* the whole word starting with `c`, captured as T *)
-let word_of c = Printf.sprintf "_cap _bind T _chars _word %s _rep _notchars _word ` _end _end" c
+let word_of c = Printf.sprintf "_cap T _pattern _chars _word %s _rep _notchars _word ` _end _end" c
 
 let hash_len = "_lexrule " ^ word_of "#" ^ " _macro _len T _end"
 
@@ -1868,7 +1868,7 @@ let t_lexrule_unrule () =
 
 let t_lexrule_captures_bind () =
   run_core (String.concat "\n"
-    [ "_lexrule _pattern _word @ _chars _word ab _opt _cap _bind V _word 12 _end _end _end"
+    [ "_lexrule _pattern _word @ _chars _word ab _opt _cap V _word 12 _end _end"
     ; "_macro V _end"; "_store A @a12"; "_store @a 5"; "_store B @a" ]);
   (match memv "A" with
    | VSeq (TChar, s) -> Alcotest.(check string) "a taken capture binds its text" "12" (string_of_seq s)
@@ -1880,15 +1880,15 @@ let t_lexrule_captures_bind () =
 
 let lm_setup =
   String.concat "\n"
-    [ "D = _lexrule _cap _bind N _chars ' ab ' _rep _chars ' ab ' _end _end _macro _len N _end"
+    [ "D = _lexrule _cap N _pattern _chars ' ab ' _rep _chars ' ab ' _end _end _macro _len N _end"
     ; "_unrule D"
     ; "NA = _lexrule _pattern _chars ' ab ' _rep _chars ' ab ' _end _end NIL"
     ; "_unrule NA"
-    ; "DEC = _lexrule _cap _bind N _chars ' ab ' _rep _chars ' ab ' _end _end _macro NIL _end"
+    ; "DEC = _lexrule _cap N _pattern _chars ' ab ' _rep _chars ' ab ' _end _end _macro NIL _end"
     ; "_unrule DEC"
-    ; "OP = _lexrule _pattern _cap _bind X _chars ' a ' _end _opt _cap _bind Y _chars ' b ' _end _end _end _macro Y _end"
+    ; "OP = _lexrule _pattern _cap X _chars ' a ' _opt _cap Y _chars ' b ' _end _end _macro Y _end"
     ; "_unrule OP"
-    ; "EC = _lexrule _pattern _cap _bind X _opt _chars ' a ' _end _end _chars ' b ' _end _macro _len X _end"
+    ; "EC = _lexrule _pattern _cap X _opt _chars ' a ' _end _chars ' b ' _end _macro _len X _end"
     ; "_unrule EC"
     ; "" ]
 

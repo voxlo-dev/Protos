@@ -618,10 +618,9 @@ and eval_pattern op args =
       | _ -> raise (RunError "_chars/_notchars take one string"))
   | Cap -> (
       match args with
-      | n :: rest ->
-          let name = match value_of n with NT s -> s.dst | _ -> raise (BuildError "_cap expects _cap _bind <name> … _end") in
-          mk_lex [ LCap (name, items_lexels (eval_items rest)) ]
-      | [] -> raise (BuildError "_cap expects _cap _bind <name> … _end"))
+      (* `_cap X P`: X names the capture as `_store` names its target *)
+      | [ t; p ] -> mk_lex [ LCap (bare_key (target_of t), items_lexels (eval_items [ p ])) ]
+      | _ -> raise (BuildError "_cap expects a key and one lexical element"))
   | Quote -> (
       match args with
       | [ a; b; c ] ->
