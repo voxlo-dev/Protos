@@ -76,15 +76,15 @@ type opcode =
   | Rule | Ruleright
   (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
   | Unrule
-  (* Lexical patterns and rules (ADR 0129–0133): `_chars S` / `_notchars S` / `_cap X P`
-     build a lexical pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
+  (* Pattern atoms and rules (ADR 0129–0138): `_chars S` / `_notchars S` / `_notword W` / `_cap X P`
+     build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
      matches a rule against a whole text. *)
-  | Chars | Notchars | Cap | Lexrule | Lexsplit | Lexmatch
+  | Chars | Notchars | Notword | Cap | Lexrule | Lexsplit | Lexmatch
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
      a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
   | Unitmark
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
-     evaluator turns each element value into a [pelem] and runs the shape checks. *)
+     evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
   | Pattern | Opt | Rep | Alt | Quote
   (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
      node yielding its name as a key. *)
@@ -105,7 +105,6 @@ type value =
   | Pat of pattern
   | Macro of macro
   | RuleV of rulev                   (* an installed rule or lexical rule, named by its [rv]/[lv] *)
-  | Lex of lexel list                (* a lexical pattern (ADR 0129), the value `_chars`/`_cap`/… yield *)
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
                                         the _store would survive neither the result register nor
@@ -143,9 +142,22 @@ and bindmode = Plain | Defer | Body | Raw
 (* [collect]: a `_collect` slot, which binds a sequence *)
 and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }
 
-(* A pattern value: its elements, plus whether `_unit` marked it (ADR 0082). The mark rides on the
-   value because [Build.install_rule] reads role, head and unit-level-ness off the pattern. *)
-and pattern = { pels : pelem list; unitlevel : bool }
+(* The one pattern value (ADR 0136): layer-neutral elements, translated to [pelem]s at `_rule`
+   and to [lexel]s at `_lexrule`/`_lexsplit`. [unitlevel] is the `_unit` mark (ADR 0082); it rides
+   on the value because [Build.install_rule] reads role, head and unit-level-ness off the pattern. *)
+and pattern = { els : pel list; unitlevel : bool }
+
+(* A layer-neutral pattern element, what `_pattern` and its kin build. *)
+and pel =
+  | EStr of string
+  | EChars of { cs : int list; neg : bool }
+  | ENotword of string list          (* sorted, unique *)
+  | ESlot of slot
+  | EOpt of pel list
+  | ERep of pel list
+  | EAlt of pel list list
+  | ECap of string * pel list
+  | EQuote of string * slot * string
 
 and pelem =
   | PTerm of string
@@ -153,6 +165,8 @@ and pelem =
   | POpt of pelem list               (* optional sub-pattern (terminal-gated); absent → slots Nil *)
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
   | PAlt of pelem list list          (* choice between branches, chosen LL(1) by each branch's first token (T-044) *)
+  | PNotword of string list          (* one token matching no terminal in the set; sorted, unique *)
+  | PCap of string * pelem list      (* binds the source text of the tokens its sub-pattern matched *)
   | PQuote of string * slot * string
       (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
          rather than a [pelem list] so the gating — exactly one slot, terminal-led AND

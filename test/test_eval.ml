@@ -135,7 +135,7 @@ let t_type_id_leaves () =
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
-  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
+  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = []; unitlevel = false }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
@@ -1740,9 +1740,17 @@ let run_live extra =
 let run_of s = Printf.sprintf "_lexsplit _pattern _chars ' %s ' _rep _chars ' %s ' _end _end NIL" s s
 let single_of s = Printf.sprintf "_lexsplit _chars ' %s ' NIL" s
 
-let lex_of k = match find k with Lex l -> l | v -> Alcotest.failf "%s is not a lexical pattern (%s)" k (val_str v)
+(* The neutral elements a stored pattern holds (ADR 0136). *)
+let pel_of k =
+  match find k with
+  | Pat { els; unitlevel = false } -> els
+  | v -> Alcotest.failf "%s is not an unmarked pattern (%s)" k (val_str v)
+
+let echars ?(neg = false) s = EChars { cs = scalars s; neg }
 
 let lexrule_of k = match find k with RuleV (Lexical l) -> l | v -> Alcotest.failf "%s is not a lexical rule (%s)" k (val_str v)
+
+let rule_of k = match find k with RuleV (Syntax r) -> r | v -> Alcotest.failf "%s is not a rule (%s)" k (val_str v)
 
 let t_lexsplit_ops () =
   run_live (Printf.sprintf "G = %s\nS = %s" (run_of "+-") (single_of "()"));
@@ -1761,45 +1769,146 @@ let t_lexrule_does_not_claim () =
   run_live "R = _lexrule _chars ' a ' NIL";
   Alcotest.(check bool) "_lexrule competes at a token start only" false (lexrule_of "R").claims
 
-let t_lexical_pattern_values () =
+(* One pattern value (ADR 0136): every builder yields a [Pat] of neutral elements. *)
+let t_pattern_values () =
   run_live
     (String.concat "\n"
        [ "A = _chars ' ab '"; "B = _notchars ' ab '"; "C = _cap X _chars ' a '"
        ; "D = _pattern _word ab _chars ' c ' _end"; "E = _opt _chars ' a ' _end"
        ; "F = _rep _chars ' a ' _end"; "G = _alt _chars ' a ' _word bc _end"
-       ; "P = _pattern _word ab _end"; "H = _pattern P _chars ' c ' _end" ]);
-  Alcotest.(check bool) "_chars is one class" true (lex_of "A" = [ lchars "ab" ]);
-  Alcotest.(check bool) "_notchars is a negated class" true (lex_of "B" = [ lchars ~neg:true "ab" ]);
-  Alcotest.(check bool) "_cap binds its span" true (lex_of "C" = [ LCap ("X", [ lchars "a" ]) ]);
-  Alcotest.(check bool) "a string turns into a character sequence" true
-    (lex_of "D" = [ LSeq "ab"; lchars "c" ]);
-  Alcotest.(check bool) "_opt of a lexical element is lexical" true (lex_of "E" = [ LOpt [ lchars "a" ] ]);
-  Alcotest.(check bool) "_rep needs no terminal or collect slot" true (lex_of "F" = [ LRep [ lchars "a" ] ]);
-  Alcotest.(check bool) "_alt of a lexical element is lexical" true
-    (lex_of "G" = [ LAlt [ [ lchars "a" ]; [ LSeq "bc" ] ] ]);
-  Alcotest.(check bool) "a spliced terminal-only pattern converts" true
-    (lex_of "H" = [ LSeq "ab"; lchars "c" ]);
-  Alcotest.(check string) "_typeof tells it from a pattern" "int:9" (val_str (eb "_typeof A"))
+       ; "P = _pattern _word ab _end"; "H = _pattern P _chars ' c ' _end"
+       ; "I = _alt _alt _word a _word b _end _word c _end" ]);
+  Alcotest.(check bool) "_chars is one class" true (pel_of "A" = [ echars "ab" ]);
+  Alcotest.(check bool) "_notchars is a negated class" true (pel_of "B" = [ echars ~neg:true "ab" ]);
+  Alcotest.(check bool) "_cap binds its span" true (pel_of "C" = [ ECap ("X", [ echars "a" ]) ]);
+  Alcotest.(check bool) "a string is a neutral string element" true
+    (pel_of "D" = [ EStr "ab"; echars "c" ]);
+  Alcotest.(check bool) "_opt of a class" true (pel_of "E" = [ EOpt [ echars "a" ] ]);
+  Alcotest.(check bool) "_rep needs no terminal or collect slot at the builder" true
+    (pel_of "F" = [ ERep [ echars "a" ] ]);
+  Alcotest.(check bool) "_alt of a class" true
+    (pel_of "G" = [ EAlt [ [ echars "a" ]; [ EStr "bc" ] ] ]);
+  Alcotest.(check bool) "a spliced pattern is flattened in" true (pel_of "H" = [ EStr "ab"; echars "c" ]);
+  Alcotest.(check bool) "a nested _alt flattens" true
+    (pel_of "I" = [ EAlt [ [ EStr "a" ]; [ EStr "b" ]; [ EStr "c" ] ] ])
+
+let t_typeof_is_3_for_every_builder () =
+  run_live "";
+  List.iter
+    (fun src -> Alcotest.(check string) src "int:3" (val_str (eb ("_typeof " ^ src))))
+    [ "_pattern _word a _end"; "_opt _word a _end"; "_rep _word a _end"; "_alt _word a _word b _end"
+    ; "_chars ' a '"; "_notchars ' a '"; "_notword _word a"; "_cap X _word a"
+    ; "_quote _word q _bind Q _word q _end" ]
 
 let t_syntactic_patterns_unchanged () =
   run_live "P = _pattern _word ab _bind X _end\nQ = _rep _word a _end";
   (match find "P" with Pat _ -> () | v -> Alcotest.failf "P is not a pattern (%s)" (val_str v));
   (match find "Q" with Pat _ -> () | v -> Alcotest.failf "Q is not a pattern (%s)" (val_str v))
 
-let t_lexical_build_errors () =
+(* A pattern or a list of patterns splices into any pattern. *)
+let t_patterns_splice_everywhere () =
+  run_live
+    (String.concat "\n"
+       [ "CA = _chars ' a '"; "CB = _chars ' b '"
+       ; "L = _append _append EMPTY_LIST CA CB"
+       ; "P = _pattern _word k L _end"
+       ; "R = _lexrule _pattern L _end NIL" ]);
+  Alcotest.(check bool) "a list of _chars patterns splices without a BuildError" true
+    (pel_of "P" = [ EStr "k"; echars "a"; echars "b" ]);
+  Alcotest.(check bool) "and installs as a lexical rule" true
+    ((lexrule_of "R").lpat = [ lchars "a"; lchars "b" ])
+
+(* One stored pattern of strings and _opt/_rep/_alt is both a rule and a lexical rule. *)
+let t_one_pattern_both_layers () =
+  run_live
+    (String.concat "\n"
+       [ "P = _pattern _word ab _opt _word c _end _end"
+       ; "R = _rule 5 P _macro _end"
+       ; "X = _lexrule P NIL"
+       ; "Q = _pattern _word xy _rep _word z _end _alt _word p _word q _end _end"
+       ; "R2 = _rule 5 Q _macro _end"
+       ; "X2 = _lexrule Q NIL" ]);
+  let r = rule_of "R" and x = lexrule_of "X" in
+  Alcotest.(check bool) "as a syntactic rule: terminals and _opt" true
+    (r.pattern = [ PTerm "ab"; POpt [ PTerm "c" ] ] && r.head = "ab");
+  Alcotest.(check bool) "as a lexical rule: sequences and _opt" true
+    (x.lpat = [ LSeq "ab"; LOpt [ LSeq "c" ] ]);
+  Alcotest.(check bool) "_rep and _alt install in both layers" true
+    ((rule_of "R2").pattern = [ PTerm "xy"; PRep [ PTerm "z" ]; PAlt [ [ PTerm "p" ]; [ PTerm "q" ] ] ]
+     && (lexrule_of "X2").lpat
+        = [ LSeq "xy"; LRep [ LSeq "z" ]; LAlt [ [ LSeq "p" ]; [ LSeq "q" ] ] ])
+
+(* Layer errors are raised by the install, located there, and not by the builder. *)
+let t_layer_errors_at_install () =
+  run_live "CP = _pattern _word k _chars ' a ' _end\nSP = _pattern _word k _bind X _end";
+  Alcotest.(check bool) "the builder accepted both" true
+    (pel_of "CP" = [ EStr "k"; echars "a" ] && List.length (pel_of "SP") = 2);
   List.iter
-    (fun src -> expect_build (fun () -> run_live src))
+    (fun src -> expect_build_named src (fun () -> run_live ("CP = _pattern _word k _chars ' a ' _end\n" ^ src)))
+    [ "_rule 5 CP _macro _end"; "_ruleright 5 CP _macro _end"
+    ; "_rule 5 _pattern _word k _notchars ' a ' _end _macro _end" ];
+  List.iter
+    (fun src -> expect_build_named src (fun () -> run_live ("SP = _pattern _word k _bind X _end\n" ^ src)))
+    [ "_lexrule SP NIL"; "_lexsplit SP NIL"
+    ; "_lexrule _pattern _word a _quote _word ' _bind S _word ' _end _end NIL"
+    ; "_lexrule _unit _pattern _word a _end NIL"
+    ; "_lexsplit _unit _pattern _word a _end NIL"
+    ; "_lexrule _pattern _word a _notword _word b _end NIL"
+    ; "_lexrule _rep _cap X _chars ' a ' _end _end NIL"
+    ; "_lexrule _rep _opt _chars ' a ' _end _end NIL"
+    ; "_lexrule _pattern _chars ' b ' _rep _cap X _chars ' a ' _end _end NIL" ];
+  (* a parser-layer check that ran at `_pattern` now runs at `_rule` *)
+  run_live "";
+  let q = "_pattern _word k _opt _bind A _end _bind B _end" in
+  ignore (eb ("_store UP " ^ q));
+  expect_build_named "FOLLOW check at _rule" (fun () -> eb "_rule 5 UP _macro _end")
+
+let t_layer_neutral_errors_at_builder () =
+  List.iter
+    (fun src -> expect_build_named src (fun () -> run_live src))
     [ "_chars EMPTY_STRING"
     ; "_notchars EMPTY_STRING"
-    ; "_rep _cap X _chars ' a ' _end"
-    ; "_rep _opt _chars ' a ' _end _end"
-    ; "_lexrule _cap X EMPTY_STRING NIL"
-    ; "_pattern _chars ' a ' _bind X _end"
-    ; "_pattern _chars ' a ' _quote _word ' _bind S _word ' _end _end"
-    ; "_unit _pattern _chars ' a ' _end"
-    ; "P = _pattern _word a _bind X _end\n_pattern P _chars ' c ' _end"
-    ; "_lexrule _pattern _word a _end NIL"
-    ; "_lexsplit _pattern _word a _end NIL" ]
+    ; "_notword EMPTY_LIST"
+    ; "_alt _word a _end"
+    ; "_quote _word ' _word x _word ' _end"
+    ; "P = _unit _pattern _word a _end\n_pattern P _word b _end" ];
+  expect_run (fun () -> run_live "_notword 5");
+  expect_run (fun () -> run_live "_chars 5")
+
+let t_unit_marks_any_pattern () =
+  run_live "U = _unit _chars ' a '\nV = _unit _pattern _word a _end";
+  (match find "U" with
+   | Pat { els = [ EChars _ ]; unitlevel = true } -> ()
+   | v -> Alcotest.failf "U is not a marked _chars pattern (%s)" (val_str v));
+  match find "V" with Pat { unitlevel = true; _ } -> () | v -> Alcotest.failf "V: %s" (val_str v)
+
+let t_notword_and_cap_values () =
+  run_live
+    (String.concat "\n"
+       [ "N1 = _notword _word a"
+       ; "L = _append _append _append EMPTY_LIST _word b _word a _word b"
+       ; "N2 = _notword L"
+       ; "C1 = _cap X _word a"
+       ; "C2 = _cap Y _pattern _word a _word b _end"
+       ; "C3 = _cap Z _notword _word q" ]);
+  Alcotest.(check bool) "a string is a one-element set" true (pel_of "N1" = [ ENotword [ "a" ] ]);
+  Alcotest.(check bool) "a list is sorted and unique" true (pel_of "N2" = [ ENotword [ "a"; "b" ] ]);
+  Alcotest.(check bool) "_cap names a key and holds one element" true (pel_of "C1" = [ ECap ("X", [ EStr "a" ]) ]);
+  Alcotest.(check bool) "_cap over a pattern holds its elements" true
+    (pel_of "C2" = [ ECap ("Y", [ EStr "a"; EStr "b" ]) ]);
+  Alcotest.(check bool) "_cap over _notword" true (pel_of "C3" = [ ECap ("Z", [ ENotword [ "q" ] ]) ])
+
+let t_tpattern_accepts_every_pattern () =
+  let pats =
+    [ Pat { els = [ EStr "a" ]; unitlevel = false }
+    ; Pat { els = [ EChars { cs = [ 97 ]; neg = false } ]; unitlevel = false }
+    ; Pat { els = [ ENotword [ "a" ] ]; unitlevel = true } ]
+  in
+  List.iter
+    (fun p ->
+      Alcotest.(check bool) "tag_ok TPattern" true (Eval.tag_ok TPattern p);
+      Alcotest.(check string) "coerce TPattern keeps it" "pat" (val_str (Eval.coerce TPattern p)))
+    pats
 
 let t_lexical_run_errors () =
   expect_run (fun () -> run_live "_chars 5");
@@ -2114,9 +2223,19 @@ let suite =
   ; Alcotest.test_case "places: an outer place survives the close" `Quick t_place_lifetime_outer
   ; Alcotest.test_case "lexical rules: _lexsplit builds and installs a claiming rule" `Quick t_lexsplit_ops
   ; Alcotest.test_case "lexical rules: _lexrule does not claim" `Quick t_lexrule_does_not_claim
-  ; Alcotest.test_case "lexical patterns: the ops and the polymorphic builders" `Quick t_lexical_pattern_values
-  ; Alcotest.test_case "lexical patterns: syntactic patterns are unchanged" `Quick t_syntactic_patterns_unchanged
-  ; Alcotest.test_case "lexical patterns: shape errors are BuildErrors" `Quick t_lexical_build_errors
+  ; Alcotest.test_case "one pattern value: every builder yields neutral elements" `Quick t_pattern_values
+  ; Alcotest.test_case "one pattern value: _typeof is 3 for every builder" `Quick
+      t_typeof_is_3_for_every_builder
+  ; Alcotest.test_case "one pattern value: syntactic patterns are unchanged" `Quick t_syntactic_patterns_unchanged
+  ; Alcotest.test_case "one pattern value: a pattern and a list splice everywhere" `Quick
+      t_patterns_splice_everywhere
+  ; Alcotest.test_case "one pattern value: one pattern is a rule and a lexical rule" `Quick
+      t_one_pattern_both_layers
+  ; Alcotest.test_case "layer errors are raised at _rule/_lexrule/_lexsplit" `Quick t_layer_errors_at_install
+  ; Alcotest.test_case "layer-neutral errors stay at the builder" `Quick t_layer_neutral_errors_at_builder
+  ; Alcotest.test_case "_unit marks any pattern" `Quick t_unit_marks_any_pattern
+  ; Alcotest.test_case "_notword and _cap build neutral elements" `Quick t_notword_and_cap_values
+  ; Alcotest.test_case "a TPattern slot accepts every pattern" `Quick t_tpattern_accepts_every_pattern
   ; Alcotest.test_case "lexical rules: a bad operand is a RunError" `Quick t_lexical_run_errors
   ; Alcotest.test_case "lexical rules: _unrule withdraws, twice is a RunError" `Quick t_unrule_lexical
   ; Alcotest.test_case "lexical rule: folds a word at parse time" `Quick t_lexrule_folds

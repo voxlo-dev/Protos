@@ -50,54 +50,65 @@ let t_slot_prec () =
 
 let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; mode = Plain }
 
+(* token sets (ADR 0137) *)
+let none = Grammar.tset_none
+let only l = Grammar.Only l
+let except l = Grammar.Except l
+
+let tset_t =
+  Alcotest.testable
+    (fun ppf -> function
+      | Grammar.Only l -> Format.fprintf ppf "Only [%s]" (String.concat "; " l)
+      | Grammar.Except l -> Format.fprintf ppf "Except [%s]" (String.concat "; " l))
+    ( = )
+
+let check_tset msg expected actual = Alcotest.check tset_t msg expected actual
+
 let t_follow_of_decidable () =
-  Alcotest.(check (list string)) "terminal ⇒ itself" [ "+" ]
-    (Grammar.follow_of ~outer:[] [ PTerm "+"; a_slot ]);
-  Alcotest.(check (list string)) "_quote ⇒ its opener" [ "\"" ]
-    (Grammar.follow_of ~outer:[]
+  check_tset "terminal ⇒ itself" (only [ "+" ]) (Grammar.follow_of ~outer:none [ PTerm "+"; a_slot ]);
+  check_tset "_quote ⇒ its opener" (only [ "\"" ])
+    (Grammar.follow_of ~outer:none
        [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; mode = Plain }, "\"") ]);
-  Alcotest.(check (list string)) "_rep is transparent ⇒ recurse into what follows it" [ ";" ]
-    (Grammar.follow_of ~outer:[] [ PRep [ a_slot ]; PTerm ";" ]);
-  Alcotest.(check (list string)) "a _rep at the tail ⇒ outer" [ "$" ]
-    (Grammar.follow_of ~outer:[ "$" ] [ PRep [ a_slot ] ]);
-  Alcotest.(check (list string)) "empty tail ⇒ outer, non-empty" [ "$" ]
-    (Grammar.follow_of ~outer:[ "$" ] []);
-  Alcotest.(check (list string)) "empty tail ⇒ outer, empty (end of unit)" []
-    (Grammar.follow_of ~outer:[] [])
+  check_tset "_rep is transparent ⇒ recurse into what follows it" (only [ ";" ])
+    (Grammar.follow_of ~outer:none [ PRep [ a_slot ]; PTerm ";" ]);
+  check_tset "a _rep at the tail ⇒ outer" (only [ "$" ])
+    (Grammar.follow_of ~outer:(only [ "$" ]) [ PRep [ a_slot ] ]);
+  check_tset "empty tail ⇒ outer, non-empty" (only [ "$" ]) (Grammar.follow_of ~outer:(only [ "$" ]) []);
+  check_tset "empty tail ⇒ outer, empty (end of unit)" none (Grammar.follow_of ~outer:none [])
 
 let t_follow_of_undecidable () =
   let raises f = try ignore (f ()); false with BuildError _ -> true in
   Alcotest.(check bool) "a slot tail is undecidable" true
-    (raises (fun () -> Grammar.follow_of ~outer:[] [ a_slot ]));
+    (raises (fun () -> Grammar.follow_of ~outer:none [ a_slot ]));
   Alcotest.(check bool) "an _opt tail is undecidable" true
-    (raises (fun () -> Grammar.follow_of ~outer:[] [ POpt [ PTerm "x" ] ]))
+    (raises (fun () -> Grammar.follow_of ~outer:none [ POpt [ PTerm "x" ] ]))
 
 (* --- grammar: anchoring terminals (ADR 0126) ---------------------------------- *)
 
 let check_anchor msg terms closed (a : Grammar.anchor) =
-  Alcotest.(check (list string)) (msg ^ ": terms") terms a.terms;
+  check_tset (msg ^ ": terms") (only (List.sort_uniq String.compare terms)) a.terms;
   Alcotest.(check bool) (msg ^ ": closed") closed a.closed
 
 let t_slot_anchor () =
-  let anchor = Grammar.slot_anchor ~outer:[] ~enclosing:[ "do" ] in
+  let anchor = Grammar.slot_anchor ~outer:none ~enclosing:(only [ "do" ]) in
   check_anchor "a terminal behind the slot is mandatory" [ "=" ] true (anchor [ PTerm "="; a_slot ]);
   check_anchor "a terminal-led _opt adds its lead to what follows it" [ "="; "do" ] false
     (anchor [ POpt [ PTerm "="; a_slot ] ]);
   check_anchor "the pattern end inherits the enclosing slot's terminals" [ "do" ] false (anchor []);
   check_anchor "the pattern end of an _opt body is its FOLLOW" [ ";" ] true
-    (Grammar.slot_anchor ~outer:[ ";" ] ~enclosing:[ "do" ] []);
+    (Grammar.slot_anchor ~outer:(only [ ";" ]) ~enclosing:(only [ "do" ]) []);
   check_anchor "another slot anchors nothing" [] false (anchor [ a_slot ])
 
 let t_shared_anchor () =
   let r = mk_rule ~role:Nud ~head:"local" () in
   let next_is_term, a =
-    Grammar.shared_anchor ~end_is_term:false ~outer:[] ~enclosing:[ "do" ]
+    Grammar.shared_anchor ~end_is_term:false ~outer:none ~enclosing:(only [ "do" ])
       [ (r, []); (r, [ PTerm "="; a_slot ]) ]
   in
   Alcotest.(check bool) "a terminal-led divergence counts as a terminal" true next_is_term;
   check_anchor "every branch's lead, optionally" [ "="; "do" ] false a;
   let next_is_term, a =
-    Grammar.shared_anchor ~end_is_term:false ~outer:[] ~enclosing:[ "do" ]
+    Grammar.shared_anchor ~end_is_term:false ~outer:none ~enclosing:(only [ "do" ])
       [ (r, [ a_slot ]); (r, [ PTerm "="; a_slot ]) ]
   in
   Alcotest.(check bool) "a slot-led branch is no terminal" false next_is_term;
@@ -107,7 +118,7 @@ let t_shared_anchor () =
 
 let term_slot t dst = [ PTerm t; PSlot { typ = TNil; dst; collect = false; mode = Plain } ]
 let sorted l = List.sort_uniq String.compare l
-let check_set msg expected actual = Alcotest.(check (list string)) msg (sorted expected) (sorted actual)
+let check_set msg expected actual = check_tset msg (only (sorted expected)) actual
 
 let t_alt_leads () =
   let leads, slot_led, empty = Grammar.alt_leads [ [ PTerm "a" ]; term_slot "b" "X" ] in
@@ -121,23 +132,23 @@ let t_alt_leads () =
 
 let t_follow_of_alt () =
   let two = PAlt [ [ PTerm "a" ]; term_slot "b" "X" ] and with_empty = PAlt [ [ PTerm "a" ]; [] ] in
-  check_set "an _alt behind an _opt: every branch lead" [ "a"; "b" ] (Grammar.follow_of ~outer:[] [ two ]);
+  check_set "an _alt behind an _opt: every branch lead" [ "a"; "b" ] (Grammar.follow_of ~outer:none [ two ]);
   check_set "no empty branch: the rest is not in the set" [ "a"; "b" ]
-    (Grammar.follow_of ~outer:[ "$" ] [ two; PTerm ";" ]);
+    (Grammar.follow_of ~outer:(only [ "$" ]) [ two; PTerm ";" ]);
   check_set "an empty branch adds what follows the _alt" [ "a"; ";" ]
-    (Grammar.follow_of ~outer:[] [ with_empty; PTerm ";" ]);
+    (Grammar.follow_of ~outer:none [ with_empty; PTerm ";" ]);
   check_set "an empty branch at the pattern end adds the enclosing FOLLOW" [ "a"; "$" ]
-    (Grammar.follow_of ~outer:[ "$" ] [ with_empty ]);
+    (Grammar.follow_of ~outer:(only [ "$" ]) [ with_empty ]);
   check_set "a _rep in front of an _alt is transparent" [ "a"; "b" ]
-    (Grammar.follow_of ~outer:[] [ PRep [ a_slot ]; two ]);
+    (Grammar.follow_of ~outer:none [ PRep [ a_slot ]; two ]);
   let raises f = try ignore (f ()); false with BuildError _ -> true in
   Alcotest.(check bool) "a slot-led _alt tail is undecidable" true
-    (raises (fun () -> Grammar.follow_of ~outer:[] [ PAlt [ [ PTerm "a" ]; [ a_slot ] ] ]))
+    (raises (fun () -> Grammar.follow_of ~outer:none [ PAlt [ [ PTerm "a" ]; [ a_slot ] ] ]))
 
 let t_slot_anchor_alt () =
-  let anchor = Grammar.slot_anchor ~outer:[ "$" ] ~enclosing:[ "do" ] in
+  let anchor = Grammar.slot_anchor ~outer:(only [ "$" ]) ~enclosing:(only [ "do" ]) in
   let check msg terms closed (a : Grammar.anchor) =
-    check_anchor msg (sorted terms) closed { a with terms = sorted a.terms }
+    check_anchor msg terms closed a
   in
   check "a slot in front of an _alt waits for every lead, and the anchor is closed" [ "a"; "b" ] true
     (anchor [ PAlt [ [ PTerm "a" ]; term_slot "b" "X" ] ]);
@@ -152,18 +163,18 @@ let t_slot_anchor_alt () =
 
 let t_follow_of_terminal_led_rep () =
   check_set "a terminal-led _rep gives its lead and what follows it" [ "|"; ";" ]
-    (Grammar.follow_of ~outer:[] [ PRep (term_slot "|" "X"); PTerm ";" ]);
+    (Grammar.follow_of ~outer:none [ PRep (term_slot "|" "X"); PTerm ";" ]);
   check_set "at the pattern end the enclosing FOLLOW follows" [ "|"; "$" ]
-    (Grammar.follow_of ~outer:[ "$" ] [ PRep (term_slot "|" "X") ]);
+    (Grammar.follow_of ~outer:(only [ "$" ]) [ PRep (term_slot "|" "X") ]);
   check_set "an _alt-led _rep gives every branch lead" [ "a"; "b"; ";" ]
-    (Grammar.follow_of ~outer:[] [ PRep [ PAlt [ [ PTerm "a" ]; term_slot "b" "X" ] ]; PTerm ";" ]);
+    (Grammar.follow_of ~outer:none [ PRep [ PAlt [ [ PTerm "a" ]; term_slot "b" "X" ] ]; PTerm ";" ]);
   check_set "a slot-led _rep stays transparent" [ ";" ]
-    (Grammar.follow_of ~outer:[] [ PRep [ a_slot ]; PTerm ";" ])
+    (Grammar.follow_of ~outer:none [ PRep [ a_slot ]; PTerm ";" ])
 
 let t_slot_anchor_terminal_led_rep () =
-  let anchor = Grammar.slot_anchor ~outer:[ "$" ] ~enclosing:[ "do" ] in
+  let anchor = Grammar.slot_anchor ~outer:(only [ "$" ]) ~enclosing:(only [ "do" ]) in
   let check msg terms closed (a : Grammar.anchor) =
-    check_anchor msg (sorted terms) closed { a with terms = sorted a.terms }
+    check_anchor msg terms closed a
   in
   check "a slot in front of a terminal-led _rep waits for its lead and what follows, closed by the ';'"
     [ "|"; ";" ] true
@@ -202,6 +213,100 @@ let t_conflicts_alt () =
     (Grammar.conflicts (rule [ alt ]) (rule [ POpt [ PTerm "a" ] ]));
   Alcotest.(check bool) "parser-equal _alts are one shape, not a conflict" false
     (Grammar.conflicts (rule [ alt; PTerm ";" ]) (rule [ alt; PTerm ";" ]))
+
+(* --- grammar: token sets and `_notword` (ADR 0137, T-063) ------------------------------ *)
+
+let t_tset_ops () =
+  check_tset "Only ∪ Only" (only [ "a"; "b"; "c" ]) (Grammar.tset_union (only [ "c"; "a" ]) (only [ "b"; "a" ]));
+  check_tset "Only a ∪ Except b = Except (b \ a)" (except [ "y" ])
+    (Grammar.tset_union (only [ "x" ]) (except [ "x"; "y" ]));
+  check_tset "Except b ∪ Only a is symmetric" (except [ "y" ])
+    (Grammar.tset_union (except [ "x"; "y" ]) (only [ "x" ]));
+  check_tset "Except a ∪ Except b = Except (a ∩ b)" (except [ "y" ])
+    (Grammar.tset_union (except [ "x"; "y" ]) (except [ "y"; "z" ]));
+  check_tset "Only [] is the unit of union" (except [ "x" ]) (Grammar.tset_union none (except [ "x" ]));
+  Alcotest.(check bool) "tset_none holds nothing" false (Grammar.tset_mem none "x");
+  Alcotest.(check bool) "Only holds its members" true (Grammar.tset_mem (only [ "x" ]) "x");
+  Alcotest.(check bool) "Only holds no other" false (Grammar.tset_mem (only [ "x" ]) "y");
+  Alcotest.(check bool) "Except holds every other token" true (Grammar.tset_mem (except [ "x" ]) "y");
+  Alcotest.(check bool) "Except misses its own" false (Grammar.tset_mem (except [ "x" ]) "x");
+  Alcotest.(check bool) "two Onlys: disjoint" true (Grammar.tset_disjoint (only [ "a" ]) (only [ "b" ]));
+  Alcotest.(check bool) "two Onlys: overlapping" false
+    (Grammar.tset_disjoint (only [ "a"; "b" ]) (only [ "b" ]));
+  Alcotest.(check bool) "Only a, Except b: disjoint iff a ⊆ b" true
+    (Grammar.tset_disjoint (only [ "a" ]) (except [ "a"; "b" ]));
+  Alcotest.(check bool) "Only a, Except b: a ⊄ b is overlap" false
+    (Grammar.tset_disjoint (only [ "a"; "c" ]) (except [ "a"; "b" ]));
+  Alcotest.(check bool) "Except b, Only a is symmetric" true
+    (Grammar.tset_disjoint (except [ "a"; "b" ]) (only [ "a" ]));
+  Alcotest.(check bool) "two Excepts are never disjoint" false
+    (Grammar.tset_disjoint (except [ "a" ]) (except [ "b" ]))
+
+let nw l = PNotword l
+
+let t_leads_notword () =
+  let leads, slot_led, empty = Grammar.alt_leads [ [ PTerm "a" ]; [ nw [ "a"; "b" ] ] ] in
+  check_tset "a _notword branch leads Except W; the union with a terminal in W" (except [ "b" ]) leads;
+  Alcotest.(check bool) "no slot-led branch" false slot_led;
+  Alcotest.(check bool) "no empty branch" false empty;
+  check_tset "rep_leads of a _notword-led body" (except [ "EOL" ]) (Grammar.rep_leads [ nw [ "EOL" ]; a_slot ])
+
+let t_follow_of_notword () =
+  check_tset "a _notword-led _rep in a FOLLOW contributes Except W" (except [ "EOL" ])
+    (Grammar.follow_of ~outer:(only [ "$" ]) [ PRep [ nw [ "EOL" ]; a_slot ] ]);
+  check_tset "and what follows it joins the union" (except [ "EOL" ])
+    (Grammar.follow_of ~outer:none [ PRep [ nw [ "EOL" ]; a_slot ]; PTerm "$" ]);
+  check_tset "a _notword element itself is Except W" (except [ "a"; "b" ])
+    (Grammar.follow_of ~outer:none [ nw [ "a"; "b" ]; a_slot ])
+
+let t_slot_anchor_notword () =
+  let anchor = Grammar.slot_anchor ~outer:none ~enclosing:(only [ "do" ]) in
+  let a = anchor [ nw [ "a"; "b" ] ] in
+  check_tset "a slot behind _notword is anchored by Except W" (except [ "a"; "b" ]) a.terms;
+  Alcotest.(check bool) "and the anchor is closed" true a.closed;
+  let a = anchor [ PCap ("X", [ PTerm "=" ]); a_slot ] in
+  check_tset "a _cap is transparent: its sub-pattern inlined" (only [ "=" ]) a.terms;
+  Alcotest.(check bool) "closed like the inlined terminal" true a.closed
+
+let t_next_is_term_notword () =
+  Alcotest.(check bool) "_notword anchors a slot like a terminal" true
+    (Grammar.next_is_term ~end_is_term:false [ nw [ "a" ] ]);
+  Alcotest.(check bool) "a _cap of a terminal does too" true
+    (Grammar.next_is_term ~end_is_term:false [ PCap ("X", [ PTerm "a" ]) ])
+
+let t_shared_anchor_notword () =
+  let r = mk_rule ~role:Nud ~head:"local" () in
+  let next_is_term, a =
+    Grammar.shared_anchor ~end_is_term:false ~outer:none ~enclosing:(only [ "do" ])
+      [ (r, [ nw [ "a" ] ]); (r, [ nw [ "a" ] ]) ]
+  in
+  Alcotest.(check bool) "a shared _notword counts as a terminal" true next_is_term;
+  check_tset "and anchors by Except W" (except [ "a" ]) a.terms;
+  Alcotest.(check bool) "closed" true a.closed
+
+let t_same_pelem_notword_cap () =
+  Alcotest.(check bool) "_notword: equal sets" true (Grammar.same_pelem (nw [ "a"; "b" ]) (nw [ "a"; "b" ]));
+  Alcotest.(check bool) "_notword: different sets" false (Grammar.same_pelem (nw [ "a" ]) (nw [ "a"; "b" ]));
+  Alcotest.(check bool) "_notword is no terminal" false (Grammar.same_pelem (nw [ "a" ]) (PTerm "a"));
+  Alcotest.(check bool) "_cap: the name steers nothing" true
+    (Grammar.same_pelem (PCap ("A", [ PTerm "x" ])) (PCap ("B", [ PTerm "x" ])));
+  Alcotest.(check bool) "_cap: sub-patterns count" false
+    (Grammar.same_pelem (PCap ("A", [ PTerm "x" ])) (PCap ("A", [ PTerm "y" ])));
+  Alcotest.(check bool) "_cap is no bare sub-pattern" false
+    (Grammar.same_pelem (PCap ("A", [ PTerm "x" ])) (PTerm "x"))
+
+let t_conflicts_notword () =
+  let rule pattern = { (mk_rule ~role:Nud ~head:"f" ()) with pattern = PTerm "f" :: pattern } in
+  Alcotest.(check bool) "a terminal lead inside W against a _notword branch: told apart" false
+    (Grammar.conflicts (rule [ PTerm "a" ]) (rule [ nw [ "a"; "b" ] ]));
+  Alcotest.(check bool) "a terminal lead outside W overlaps the _notword" true
+    (Grammar.conflicts (rule [ PTerm "c" ]) (rule [ nw [ "a"; "b" ] ]));
+  Alcotest.(check bool) "two _notword-led tails conflict" true
+    (Grammar.conflicts (rule [ nw [ "a" ] ]) (rule [ nw [ "b" ] ]));
+  Alcotest.(check bool) "a _notword against a slot-led tail conflicts" true
+    (Grammar.conflicts (rule [ nw [ "a" ] ]) (rule [ a_slot ]));
+  Alcotest.(check bool) "a _cap is transparent to the divergence" false
+    (Grammar.conflicts (rule [ PCap ("X", [ PTerm "a" ]) ]) (rule [ PTerm "b" ]))
 
 (* --- grammar: add_at / remove_at (ADR 0112) ----------------------------------- *)
 
@@ -315,4 +420,12 @@ let suite =
   ; Alcotest.test_case "next_is_term: in front of an _alt" `Quick t_next_is_term_alt
   ; Alcotest.test_case "same_pelem: _alt" `Quick t_same_pelem_alt
   ; Alcotest.test_case "conflicts: a divergence on an _alt" `Quick t_conflicts_alt
+  ; Alcotest.test_case "tset: union, mem, disjoint" `Quick t_tset_ops
+  ; Alcotest.test_case "alt_leads/rep_leads: _notword" `Quick t_leads_notword
+  ; Alcotest.test_case "follow_of: _notword and Except" `Quick t_follow_of_notword
+  ; Alcotest.test_case "slot_anchor: behind _notword, through _cap" `Quick t_slot_anchor_notword
+  ; Alcotest.test_case "next_is_term: _notword and _cap" `Quick t_next_is_term_notword
+  ; Alcotest.test_case "shared_anchor: _notword" `Quick t_shared_anchor_notword
+  ; Alcotest.test_case "same_pelem: _notword and _cap" `Quick t_same_pelem_notword_cap
+  ; Alcotest.test_case "conflicts: _notword-led tails" `Quick t_conflicts_notword
   ]

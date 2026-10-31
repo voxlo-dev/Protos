@@ -49,6 +49,7 @@ let rec pattern_has_slot = function
   | PSlot _ :: _ | PQuote _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
   | PTerm _ :: rest -> pattern_has_slot rest
+  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
 
 (* --- value building + rule install ----------------------------------------- *)
 
@@ -76,6 +77,7 @@ let check_alt (branches : pelem list list) : unit =
     (function
       | (PQuote _ | POpt _ | PRep _ | PAlt _) :: _ ->
           raise (BuildError "an _alt branch cannot be led by _quote, _opt, _rep or _alt")
+      | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
       | [] | (PTerm _ | PSlot _) :: _ -> ())
     branches;
   let leads = List.filter_map (function PTerm t :: _ -> Some t | _ -> None) branches in
@@ -91,23 +93,25 @@ let rec has_gate = function
   | [] -> false
   | (POpt _ | PRep _) :: _ -> true
   | PAlt bs :: rest -> List.exists has_gate bs || has_gate rest
+  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
   | (PTerm _ | PSlot _ | PQuote _) :: rest -> has_gate rest
 
-let rec check_follow ~(outer : string list) = function
+let rec check_follow ~(outer : Grammar.tset) = function
   | [] -> ()
   | PAlt bs :: rest ->
       (* the branches inherit what follows the _alt; only a gate inside them reads it *)
       (match Grammar.follow_of ~outer rest with
        | sub_outer -> List.iter (check_follow ~outer:sub_outer) bs
        | exception (BuildError _ as e) ->
-           if List.exists has_gate bs then raise e else List.iter (check_follow ~outer:[]) bs);
+           if List.exists has_gate bs then raise e else List.iter (check_follow ~outer:Grammar.tset_none) bs);
       check_follow ~outer rest
-  | PRep _ :: PRep second :: _ when Grammar.rep_leads second = [] ->
+  | PRep _ :: PRep second :: _ when Grammar.rep_leads second = Grammar.tset_none ->
       raise (BuildError "two adjacent _rep blocks have no gate between them")
   | (POpt sub | PRep sub) :: rest ->
       let sub_outer = Grammar.follow_of ~outer rest in
       check_follow ~outer:sub_outer sub;
       check_follow ~outer rest
+  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
   | (PTerm _ | PSlot _ | PQuote _) :: rest -> check_follow ~outer rest
 
 (* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
@@ -117,6 +121,7 @@ and all_slots = function
   | PSlot s :: rest -> s :: all_slots rest
   | PQuote (_, s, _) :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
+  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
   | PTerm _ :: rest -> all_slots rest
 
 (* A `dst` bound by both a collect and a scalar slot is undecidable at the binder, which either
@@ -147,6 +152,7 @@ let rec check_body_slots ~top pels =
       if s.collect then raise (BuildError "_collect _bindbody is out of scope");
       (match rest with
        | PTerm _ :: _ -> ()
+       | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
        | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | [] ->
            raise
              (BuildError
@@ -155,18 +161,29 @@ let rec check_body_slots ~top pels =
       check_body_slots ~top rest
   | PAlt bs :: rest -> List.iter (check_body_slots ~top:false) bs; check_body_slots ~top rest
   | (POpt sub | PRep sub) :: rest -> check_body_slots ~top:false sub; check_body_slots ~top rest
+  | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
   | (PSlot _ | PTerm _ | PQuote _) :: rest -> check_body_slots ~top rest
+
+(* Translate a pattern's neutral elements for `_rule` (ADR 0136): the parser checks that ran at
+   `_pattern` (opt/rep/alt/quote placement, FOLLOW, dst sorts, body slots), the `_notword` and `_cap`
+   checks, and the rejection of `_chars`/`_notchars`. *)
+let pelems_of (_ : pel list) : pelem list = failwith "not implemented"
+
+(* The same for `_lexrule`/`_lexsplit`: [check_lex], and the rejection of slots, `_quote` and
+   `_notword`; a string becomes a character sequence. *)
+let lexels_of (_ : pel list) : lexel list = failwith "not implemented"
 
 (* Install a grammar rule (§7) from operand values [Eval.eval_rule] has already evaluated and
    coerced: derive nud/led and the head from the pattern's first elements, and return the rule
    as stored. *)
 let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
-  let { pels = pattern; unitlevel } =
+  let { els; unitlevel } =
     match pattern_val with
     | Pat p -> p
-    | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | Lex _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a pattern")
   in
+  let pattern = pelems_of els in
   let role, head =
     match pattern with
     | PTerm t :: _ -> (Nud, t)
@@ -182,6 +199,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
          | Plain | Raw -> ());
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt-led pattern has nothing to key on *)
+    | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
     | (PRep _ | POpt _ | PAlt _) :: _ ->
         raise
           (BuildError
@@ -194,7 +212,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let own =
     match macro_val with
     | Macro m -> { m with cache = Hashtbl.create 8 }
-    | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | Lex _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a macro")
   in
   let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = Macro own } in
@@ -245,16 +263,3 @@ let check_lex (pat : lexel list) : unit =
   in
   List.iter el pat;
   if not (lex_nonempty pat) then raise (BuildError "a lexical pattern cannot match only the empty string")
-
-(* A syntactic sub-pattern spliced into a lexical one, as lexical elements: terminals, `_opt`,
-   `_rep` and `_alt` only, otherwise a [BuildError]. *)
-let rec lexels_of_pelems (pels : pelem list) : lexel list =
-  List.map
-    (function
-      | PTerm s -> LSeq s
-      | POpt sub -> LOpt (lexels_of_pelems sub)
-      | PRep sub -> LRep (lexels_of_pelems sub)
-      | PAlt bs -> LAlt (List.map lexels_of_pelems bs)
-      | PSlot _ | PQuote _ ->
-          raise (BuildError "a lexical pattern holds no slot or _quote"))
-    pels
