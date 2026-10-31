@@ -2,12 +2,16 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0136`**
+**Next decision: `0140`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0139** Sugar candidates for T-036: `_chars`/`_notchars` and `_bindraw` stay kernel, `_quote` stays until T-062, `_opt` = `_alt P ε` per the probe (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0138** `_cap X P` works in parse rules: X binds the exact span text (no edge `sep`), `""` when empty, `Nil` when untaken; none inside `_rep` (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0137** `_notword W` matches one token outside W, newline included unless `EOL` ∈ W; leads, FOLLOW and anchors become `Only W | Except W`, positions unrestricted under LL(1) (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0136** One pattern value: a layer-neutral element tree, translated and checked at `_rule`/`_lexrule`/`_lexsplit`; `Lex` goes (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0135** `define` splits its pattern with `_lexmatch` under ProScript's own groups (`OPERATOR_CHARS`/`PUNCTUATION_CHARS`), not the live chunker; no new kernel op (T-060) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0134** `_tokengroup`/`_tokensingle` leave the kernel; ProScript declares its groups with `_lexsplit` and offers `tokengroup`/`tokensingle`; `_notchars` joins `_chars` (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0133** `_cap` binds a sub-match's text (`Nil` when absent, none inside `_rep`); actions run at parse time, decline with `Nil` or the raw text; position-set matching; `_lexmatch` applies a rule to a whole text (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)

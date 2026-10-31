@@ -140,3 +140,84 @@ and number literals such as `3.14` are not split as a call would chunk them.
 
 Rejected: a kernel op handing the live chunker's tokens to a program. It would be exact, but it
 puts a new opcode in the kernel for one surface rule.
+
+## 0136 — One pattern value, split at installation
+
+- **Ticket:** `T-063`, settled in its spec ([spec_one-pattern-algebra.md](spec_one-pattern-algebra.md))
+
+`T-058` gave lexical patterns their own value (`Lex`). `_pattern`/`_opt`/`_rep`/`_alt` chose the
+kind from their content and ran the parser's checks eagerly, so one notation built two values that
+did not meet. A `regex.prs` or `ebnf.prs` fragment was usable in one layer only, and a list of
+`_chars` patterns could not be spliced at all.
+
+Decided: there is one pattern value. It holds a layer-neutral element tree (strings, `_chars`,
+`_notchars`, `_notword`, slots, `_opt`/`_rep`/`_alt`, `_cap`, `_quote`) plus the `_unit` mark.
+`_rule` translates it into parser elements and `_lexrule`/`_lexsplit` into lexical ones. Each
+rejects what its layer has no meaning for, and the layer checks (FOLLOW, gates, rep, alt) run
+there. The two internal element types stay apart, so exhaustive matching holds. Only
+layer-neutral checks stay at the builder. `_typeof` id 9 is gone.
+
+The cost is that a shape error surfaces at `_rule`/`_lexrule`, not at `_pattern`.
+
+Rejected: keeping two values and adding conversions between them. That keeps two models for one
+notation, and every builder keeps guessing the kind from its content.
+
+## 0137 — `_notword` and token sets
+
+- **Ticket:** `T-063`, settled in its spec
+
+The kernel had a negative atom for characters (`_notchars`) but none for tokens. So "everything up
+to C" was expressible only through `_quote`'s fixed scan, which keeps `_quote` in the kernel.
+
+Decided: `_notword W` matches one token that matches no terminal in W. W is a string or a list.
+The token may be a number, or a newline unless `EOL` ∈ W. It never skips a newline. Every set of
+"terminals that may come next" (leads, FOLLOW, slot anchors, lockstep branches) becomes
+`Only W | Except W`, with set union and disjointness. A `_notword` lead is `Except W`.
+
+Positions are unrestricted, under the LL(1) rules that follow from the sets:
+
+- a gate needs FOLLOW ⊆ W;
+- in an `_alt`, every terminal lead must lie in W, and at most one branch may be `_notword`- or
+  slot-led;
+- behind a slot it is a closed anchor `Except W`, which a matching newline also ends.
+
+A terminal lead is still seen across newlines. A `_notword` lead is decided on the very next
+token, because a newline is a token it may match.
+
+Rejected: restricting `_notword` to sequences and `_opt`/`_rep` leads. It would avoid complement
+sets in the anchor machinery, but it would leave the algebra asymmetric at exactly the positions
+(`_alt` branches, slot ends) that a grammar notation produces.
+
+## 0138 — `_cap` in parse rules
+
+- **Ticket:** `T-063`, settled in its spec
+
+Decided: `_cap X P` works in parse rules as in lexical ones. X binds the exact source text of the
+tokens P matched. The text runs from the first token's `raw` to the last token's, with the inner
+`sep`s; it has no edge whitespace, and a newline is `"\n"`. X binds `""` for an empty span and
+`Nil` in an untaken `_opt`/`_alt` branch. A `_cap` inside `_rep` is a `BuildError`, as in
+lexical rules. The cap binding comes before the slots inside it. A nud head may lie inside a
+`_cap`, but a led rule's leading slot may not.
+
+Rejected: binding `_quote`'s pre-trim content, which includes the `sep` before the first token and
+before the closer. It would make `_quote` exactly reproducible. But a cap in mid-pattern would
+then carry whitespace no one wrote into it, and a lexical cap has no edges either.
+
+## 0139 — Sugar candidates for `T-036`
+
+- **Ticket:** `T-063`, settled in its spec (a recommendation; the cut is `T-036`'s)
+
+Recommended:
+
+- **`_chars`/`_notchars` stay kernel.** `_notchars` cannot be built as an `_alt`, and a class is
+  one test per position, where an `_alt` of single characters is one branch per character.
+  Character sets such as `[a-z0-9_]` are `regex.prs` notation over `_chars`, not an `_alt`.
+- **`_quote` stays kernel until `T-062`.** `O _cap X _rep _notword C _end _end C` reads the same
+  span, but `_quote`'s edge trimming has no counterpart. Once strings and comments are lexical rules
+  (`T-062`), a lexical `_cap` yields the exact text between the delimiters, and the trimming has no
+  user left. `_quote`'s remaining users (`ebnf.prs`'s `quote`) need no trimming, so `T-036` can then
+  drop it or define it as ProScript sugar.
+- **`_opt P` = `_alt P ε`.** In the lexical layer the two are identical by the match preferences
+  (ADR 0133). For the parse layer, the result of the spec's probe decides. {probe result: filled in
+  by the run}
+- **`_bindraw` stays.** It is a binding mode, not text.

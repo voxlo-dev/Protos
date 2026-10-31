@@ -71,6 +71,10 @@ What shall change:
 - [0133](sprint-decisions.md#0133--captures-the-action-contract-and-_lexmatch) `_cap` captures, parse-time actions, decline by `Nil` or raw text, position-set matching, `_lexmatch` (`T-058`)
 - [0134](sprint-decisions.md#0134--token-groups-leave-the-kernel) `_tokengroup`/`_tokensingle` leave the kernel for ProScript rules over `_lexsplit`; `_notchars` joins `_chars` (`T-058`)
 - [0135](sprint-decisions.md#0135--define-splits-its-pattern-under-proscripts-own-groups) `define` splits its pattern with `_lexmatch` under ProScript's own groups, not the live chunker (`T-060`)
+- [0136](sprint-decisions.md#0136--one-pattern-value-split-at-installation) One pattern value, translated and checked at `_rule`/`_lexrule`/`_lexsplit`; `Lex` goes (`T-063`)
+- [0137](sprint-decisions.md#0137--_notword-and-token-sets) `_notword W` and token sets `Only W | Except W`, positions unrestricted (`T-063`)
+- [0138](sprint-decisions.md#0138--_cap-in-parse-rules) `_cap` in parse rules binds the exact span text (`T-063`)
+- [0139](sprint-decisions.md#0139--sugar-candidates-for-t-036) Sugar candidates for `T-036` (`T-063`)
 
 ---
 
@@ -81,5 +85,5 @@ What shall change:
 - [`T-058`](../../backlog/T-058-lexical-rules.md) Lexical rules: a regular grammar level below the token — Chunking becomes a longest match over regular rules on characters with captures; `literal_end` and `_lead` leave the kernel, token groups become sugar over lexical rules · [spec](spec_lexical-rules.md) · to test
 - [`T-057`](../../backlog/T-057-glued-pattern-element.md) An adjacency pattern element (`_glued`) — A pattern cannot ask whether two tokens touch; `_glued` matches only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable · open
 - [`T-060`](../../backlog/T-060-define-pattern-split.md) `define` splits its pattern at whitespace only — `WORDS_M` cuts a `define` pattern at whitespace, but a call is chunked under the token groups, so `define a<b = …` installs a terminal no call can spell · to test
-- [`T-063`](../../backlog/T-063-one-pattern-algebra.md) One pattern algebra for both layers — Lexical and parse patterns are two value kinds with two sets of build-time checks; decide whether one pattern value, split only by `_rule`/`_lexrule`, carries a symmetric kernel of atoms and combinators, with `_opt`, `_quote` and character sets as grammar-level sugar · open
+- [`T-063`](../../backlog/T-063-one-pattern-algebra.md) One pattern algebra for both layers — Lexical and parse patterns are two value kinds with two sets of build-time checks; decide whether one pattern value, split only by `_rule`/`_lexrule`, carries a symmetric kernel of atoms and combinators, with `_opt`, `_quote` and character sets as grammar-level sugar · [spec](spec_one-pattern-algebra.md) · active
 - [`T-059`](../../backlog/T-059-regex-prs.md) `regex.prs`: regex notation for lexical rules — Once lexical rules exist (`T-058`), a `regex.prs` gives them a familiar notation — `[0-9_]+ ( \. [0-9]+ )?` — the way `ebnf.prs` gives syntax patterns EBNF notation · open
