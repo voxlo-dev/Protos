@@ -1,6 +1,6 @@
 # Spec — `regex.prs`
 
-Date: 2026-10-31 · Status: approved · Tickets: `T-059`
+Date: 2026-10-31 · Status: done · Tickets: `T-059`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -141,26 +141,26 @@ escapes, and yields `_chars S` or `_notchars S`.
    newline → space, and the quantifier-without-operand error. Wire the root `dune` and add the two
    corpus cases. · ticket: `T-059` · files: `examples/regex.prs`, `dune`,
    `corpus/regex-notation/`, `corpus/regex-proscript/`
-   - [ ] Every construct of the Behaviour delta yields the stated pattern (`regex-notation` dumps).
-   - [ ] It loads and works core-only and under ProScript, and ProScript parses normally after a
+   - [x] Every construct of the Behaviour delta yields the stated pattern (`regex-notation` dumps).
+   - [x] It loads and works core-only and under ProScript, and ProScript parses normally after a
      call (`regex-proscript`).
-   - [ ] `dune test --force` is green. The bless adds exactly the two new case directories.
+   - [x] `dune test --force` is green. The bless adds exactly the two new case directories.
 2. **`numbers.prs` on `regex.prs`** — load `regex.prs` in `proscript.prs` and rewrite the
    patterns of `numbers.prs` in the notation. · ticket: `T-059` · files: `examples/proscript.prs`,
    `examples/numbers.prs`
-   - [ ] `NUMBER_RULE` and its three digit-run patterns are `regex … end` expressions.
-   - [ ] After a bless, `git diff --name-only corpus/ | grep -v out.dict` is empty, and
+   - [x] `NUMBER_RULE` and its three digit-run patterns are `regex … end` expressions.
+   - [x] After a bless, `git diff --name-only corpus/ | grep -v out.dict` is empty, and
      `git status --short corpus/ | grep -v '^ M'` shows nothing new or deleted.
-   - [ ] Every example runs as before.
+   - [x] Every example runs as before.
 
 ## Acceptance criteria
 
-- [ ] `examples/regex.prs` uses core instructions only and loads with and without ProScript.
-- [ ] Classes, ranges, negation, `.`, `?` `*` `+`, groups, alternation, escapes, named captures
+- [x] `examples/regex.prs` uses core instructions only and loads with and without ProScript.
+- [x] Classes, ranges, negation, `.`, `?` `*` `+`, groups, alternation, escapes, named captures
   and `{NAME}` build the patterns the Behaviour delta states.
-- [ ] Installing a `regex` pattern with `_lexrule` matches exactly the texts the expression
+- [x] Installing a `regex` pattern with `_lexrule` matches exactly the texts the expression
   denotes (`_lexmatch` probes).
-- [ ] `numbers.prs` is lexical rules plus actions in `regex … end`, and every number form reads
+- [x] `numbers.prs` is lexical rules plus actions in `regex … end`, and every number form reads
   as before (no `out.trace` change in the corpus).
-- [ ] `docs/proscript.md` reads `regex.prs` section by section.
-- [ ] `dune test --force`: all unit tests and the whole corpus green.
+- [x] `docs/proscript.md` reads `regex.prs` section by section.
+- [x] `dune test --force`: all unit tests and the whole corpus green.

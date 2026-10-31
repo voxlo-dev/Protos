@@ -4,7 +4,7 @@ Protos startet als Dictionary und 28 Kern-Instruktionen. Alles, was man *Syntax*
 Arithmetik, Vergleich, `if`, `while`, `for`, Blöcke mit `local`, Funktionen, Listen-, String- und Char-Literale,
 sogar Kommentare — kommt aus `examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v6, rund 470 Zeilen), das seine Patterns in einer
 EBNF-Notation schreibt, die `examples/ebnf.prs` installiert, und seine Zahlenliterale aus `examples/numbers.prs`
-importiert. Dieses Dokument geht die drei Dateien der Reihe nach durch und erklärt, warum jede Schicht dort steht, wo sie steht.
+importiert, das sie in der Regex-Notation von `examples/regex.prs` schreibt. Dieses Dokument geht die vier Dateien der Reihe nach durch und erklärt, warum jede Schicht dort steht, wo sie steht.
 
 Am besten neben der Quelle lesen. Die Abschnittsüberschriften entsprechen den Banner-Kommentaren der Quelle.
 
@@ -167,6 +167,7 @@ Kommentar ist damit überall folgenlos, was er sein soll.
 ```
 _read EBNF _word ebnf.prs
 _exec EBNF
+_del EBNF
 ```
 
 Bevor ProScript seine erste eigene Syntax-Regel schreibt, holt es sich eine Notation für Patterns:
@@ -223,6 +224,82 @@ ein Slot (ADR 0095), `_bind* _get X` benennt einen Slot erst zur Auswertungszeit
 liest ein Wort, ohne es zu dereferenzieren. Jede Element-Regel baut so aus den rohen Wörtern genau das
 Kern-Element der Tabelle.
 
+## Regex laden
+
+```
+_read REGEX _word regex.prs
+_exec REGEX
+_del REGEX
+```
+
+Die zweite Notation, für die Ebene unter dem Token: `examples/regex.prs` baut Patterns aus regulären
+Ausdrücken, wie `ebnf.prs` sie aus EBNF baut. Es ist ebenfalls reiner Kern, lädt mit und ohne ProScript und
+nimmt seine `;`-Kommentar-Regel am Ende zurück. Sein erster Nutzer ist `numbers.prs` (unten). Wie `ebnf.prs` steht
+es vor den Token-Gruppen, unter denen seine Kern-Schreibweise zerfiele. Beide Dateitexte werden nach dem
+Laden gelöscht, denn gebraucht werden nur die Keys, die sie anlegen.
+
+### Die Notation
+
+`regex <Ausdruck> end` liefert einen Pattern-Wert. Er taugt für `_lexrule`/`_lexsplit`, und für `_rule`, wenn
+er keine Zeichenklasse enthält. Leerraum zählt nicht, auch kein Zeilenende, darum darf ein Ausdruck über
+mehrere Zeilen laufen.
+
+| Regex | Kern | Bedeutung |
+| --- | --- | --- |
+| `c` (auch eine Ziffer) | `_word c` | das Zeichen |
+| `\c` | `_word c` | das Zeichen, auch ein Metazeichen oder `\ ` (Leerzeichen) |
+| `\n` `\t` `\r` | `_word …` | Zeilenende, Tab, Wagenrücklauf |
+| `\d` `\w` `\s` | `_chars …` | Ziffer, Wortzeichen `[A-Za-z0-9_]`, Leerraum (Space, Tab, Zeilenende, Wagenrücklauf) |
+| `[a-z_]` | `_chars "…_abc…z"` | ein Zeichen der Klasse; Bereiche, Escapes, `-` am Rand und `^` nicht vorn sind wörtlich, `]` heißt `\]` |
+| `[^…]` | `_notchars "…"` | ein Nicht-Leerraum-Zeichen ausserhalb der Klasse |
+| `.` | `_notchars " "` | jedes Nicht-Leerraum-Zeichen |
+| `X?` `X*` `X+` | `_opt X _end`, `_rep X _end`, `X _rep X _end` | Quantor auf das Element davor |
+| `( … )` | — | Gruppe, spliced |
+| `a \| b c \|` | `_alt a \| b c \| ε _end` | Alternativen in Quellreihenfolge, ein leerer Zweig ist das leere Pattern |
+| `(?<NAME> …)` | `_cap NAME …` | Capture für die Aktion der Regel |
+| `{NAME}` | der Wert von `NAME` | ein gespeichertes Pattern, gelesen beim Aufruf von `regex` |
+
+Grenzen:
+- Ein benannter Teil unter `*` oder `+` ist der `_cap`-in-`_rep`-BuildError der Installation.
+- Ein Quantor ohne Element davor ist ein RunError.
+- Es gibt keine Rückreferenzen, kein Lookaround, keine Lazy-Quantoren, kein `{n,m}` und keine Anker:
+  eine lexikalische Regel ist regulär, und sie matcht ohnehin ab einer Token-Position.
+- Das Wort `end` kann nicht im Ausdruck stehen. Ein fehlerhafter Ausdruck bricht den Lauf ab, und die
+  Regeln des Aufrufs bleiben dann installiert.
+
+### Der Scope
+
+`regex` ist eine `_quote`-Regel bis `end`, wie `ebnf`. `RX_M` klammert den Text als `( … )` und macht dabei aus
+jedem Zeilenende ein Leerzeichen. Für diesen einen Aufruf legt es dann über die laufende Grammatik:
+
+- zwei `_lexsplit`-Regeln (ADR 0132): jedes Nicht-Leerraum-Zeichen ist ein Token, und `\` mit dem Zeichen
+  danach ist eines;
+- Nud-Regeln für `(`, `[`, `{`, `.`, `?`, `*`, `+` und `|`;
+- je eine Literal-Nud für jedes übrige ASCII-Satzzeichen. Als jüngere Regeln überschatten sie ProScripts
+  `-`, `"`, `!` und die anderen auf demselben Kopf.
+
+Dann `_exec`t es den Text und nimmt alle Regeln mit `_unrule` zurück, die jüngste zuerst. Die Splits sind die
+jüngsten claimenden Regeln und gewinnen jede Position. Das Neu-Chunken der treibenden Quellen beim
+Installieren und beim Zurücknehmen (ADR 0118) stellt deren Tokens wieder her.
+
+### Die Faltung
+
+Ein `_rep`-Element ohne Terminal dahinter parst als genau ein Atom (ADR 0075). Darum faltet in einer Gruppe
+nie eine Led-Regel, und ProScripts Infix-`+` `*` `|` stören nicht. Jedes Atom wird zu einem Wert, und
+`RX_SEQ_M` liest die Werte der Gruppe nach `_typeof`, mit einer Liste von Makros je Typ-Id als Weiche (ADR 0140):
+
+- **Pattern:** ein Buchstabe (die Aktion des Zeichen-Splits), `.`, `[…]`, `( … )` oder `{NAME}`. Es wird das
+  offene Element. Die Aktion liefert ein Pattern statt des Zeichens, denn ihren eigenen Rohtext zurückzugeben
+  hiesse ablehnen (ADR 0133).
+- **String:** ein Escape (die Aktion des Escape-Splits) oder ein Satzzeichen. Ein Zeichen wird `_pattern S _end`,
+  mehrere (`\d`) werden `_chars S`.
+- **int:** eine Ziffer. Der Kern liest `digit+` als Zahl, auch unter den Splits.
+- **Makro:** die Quantoren und `|`. Es läuft und baut das offene Element um, oder es schliesst den Zweig.
+
+Eine Klasse liest ihren Rohtext mit einem Parse-`_cap` (ADR 0138), denn `(` oder `+` sind in ihr wörtlich.
+`RX_CLS_M` übergeht dann ungeschützten Leerraum, liest `^` vorn als Verneinung, löst Escapes auf und füllt
+Bereiche zu einem `_chars`/`_notchars`.
+
 ## Token-Gruppen
 
 ```
@@ -240,8 +317,8 @@ zusammen (`<=`, `++`, `+=`, `//`), Satzzeichen sind je ein eigenes Token. `f(x)`
 und `a<=b` brauchen damit keine Leerzeichen. Beide Deklarationen sind Regelwerte, `_register` hängt sie an
 `PROSCRIPT_RULES`, und `UNLOAD_PROSCRIPT` nimmt sie mit zurück.
 
-Die Gruppen stehen **nach** dem EBNF-Import (ADR 0121): `ebnf.prs` ist in Kern-Schreibweise ohne Gruppen
-geschrieben und zerfiele unter ihnen. Jede Zeile wird unter den Gruppen davor gelesen — darum darf die zweite
+Die Gruppen stehen **nach** den Notations-Importen (ADR 0121): `ebnf.prs` und `regex.prs` sind in
+Kern-Schreibweise ohne Gruppen geschrieben und zerfielen unter ihnen. Jede Zeile wird unter den Gruppen davor gelesen — darum darf die zweite
 `"` und `'` als blosse Zeichen nennen. Ändert eine Unit die Gruppen, wird der ungelesene Rest dieser Datei neu
 gechunkt (ADR 0118); bereits gelesene Makro-Rümpfe behalten ihr Chunking.
 
@@ -777,19 +854,26 @@ import "numbers.prs"
 ```
 
 Der Kern liest nur `digit+` als Zahl (konzept.md §1.3, ADR 0123); jedes andere ziffernbeginnende Wort —
-`3.14`, `1e-5`, `0xFF`, `0b1010`, `1_000` — kommt als Wort an. `numbers.prs` macht Zahlen daraus, mit einer
-**Literal-Regel** (konzept.md §3.4d, ADR 0124):
+`3.14`, `1e-5`, `0xFF`, `0b1010`, `1_000` — wäre ein Wort. `numbers.prs` macht Zahlen daraus, mit einer
+**lexikalischen Regel** in der Notation von `regex.prs` (ADR 0129, 0133):
 
 ```
-_register _rule 100 _pattern _lead _word 0123456789 _bind TEXT _end { run NUMBER_PARSE_M }
+NUM_DECS = regex \d+ (_\d+)* end
+NUMBER_RULE = _register _lexrule regex (?<NUM_ALL>
+      0 [xX] _? (?<NUM_HEX> {NUM_HEXS})
+    | 0 [bB] _? (?<NUM_BIN> {NUM_BINS})
+    | (?<NUM_INT> {NUM_DECS}) ( \. (?<NUM_FRAC> {NUM_DECS}) )? ( [eE] (?<NUM_ESIGN> [+-])? (?<NUM_EXP> {NUM_DECS}) )?
+) end _macro run NUM_LIT_M _end
 ```
 
-Der Parser fragt sie für jedes Wort, das mit einer Ziffer beginnt und keine eigene Regel hat, **beim Parsen**,
-einmal pro Text. `NUMBER_PARSE_M` liest den Text Zeichen für Zeichen: `NUM_RADIX_M` setzt Hex und Binär mit
-`<<`/`|` zusammen, `NUM_DECIMAL_M` baut Ganzteil, Bruchteil und Exponent und das Float über `_float M E`
-(konzept.md §1.4). Ist der Text keine Zahl (`2nd`, `1O`) oder läuft ein int über, liefert es den Text zurück —
-die Regel lehnt ab, und das Wort bleibt ein Wort. Eine Float-Mantisse ist bis `max_int` exakt; weitere Ziffern
-werden abgeschnitten, nicht gerundet. Die Regel muss rein sein, denn ihr Ergebnis wird pro Text gemerkt.
+Die Regel bestimmt, wie weit ein Zahlentoken reicht: `_` steht nur zwischen Ziffern oder direkt nach dem
+Präfix. Ihre Captures geben der Aktion die Teile statt des Rohtexts. Die Aktion `NUM_LIT_M` läuft **beim
+Parsen**, wenn das Token in Nud-Position steht, und einmal pro Text. `NUM_RADIX_M` setzt Hex und Binär mit
+`<<`/`|` zusammen. `NUM_MANT_M` und `NUM_EXP_M` bauen Mantisse und Exponent und daraus das Float über
+`_float M E` (konzept.md §1.4). Läuft ein int über, liefert die Aktion den Rohtext zurück: sie lehnt ab, und das
+Token bleibt ein Wort. Eine Float-Mantisse ist bis `max_int` exakt; weitere Ziffern werden abgeschnitten, nicht
+gerundet. Die Aktion muss rein sein, denn ihr Ergebnis wird pro Text gemerkt. `NUMBER_PARSE_M` liest einen
+String mit derselben Regel über `_lexmatch`, nach Leerraum und Vorzeichen am Rand.
 
 `toint`/`tofloat` stehen in derselben Datei, weil sie denselben Parser brauchen:
 
