@@ -33,11 +33,80 @@ let classify_chunk chunk : tkind =
 
 let is_space c = c = ' ' || c = '\t' || c = '\r' || c = '\n'
 
+(* Caps are an assoc list, newest binding first; a capture not taken stays unbound until the end,
+   where it reads [None]. *)
+type state = int * (string * string option) list
+
+let decode text i =
+  let d = String.get_utf_8_uchar text i in
+  (Uchar.to_int (Uchar.utf_decode_uchar d), Uchar.utf_decode_length d)
+
+let rec cap_names acc = function
+  | LChars _ | LSeq _ -> acc
+  | LOpt l | LRep l -> List.fold_left cap_names acc l
+  | LAlt bs -> List.fold_left (List.fold_left cap_names) acc bs
+  | LCap (n, l) -> List.fold_left cap_names (if List.mem n acc then acc else acc @ [ n ]) l
+
+(* First state per position, in input (priority) order. *)
+let dedupe (sts : state list) : state list =
+  let seen = Hashtbl.create 8 in
+  List.filter (fun ((p, _) : state) -> if Hashtbl.mem seen p then false else (Hashtbl.add seen p (); true)) sts
+
 (* Every end > [start] at which pattern [pat] can match [text] from [start], ascending, each with
    the captures of its preferred path (`_opt` takes, `_rep` greedy, `_alt` first branch; a capture
    not taken is [None]). A position-set simulation, no backtracking (ADR 0133). *)
-let matches (_pat : lexel list) (_text : string) (_start : int) : (int * (string * string option) list) list =
-  failwith "not implemented"
+let matches (pat : lexel list) (text : string) (start : int) : (int * (string * string option) list) list =
+  let n = String.length text in
+  let rec step_all (els : lexel list) (sts : state list) : state list =
+    match els with [] -> sts | e :: rest -> step_all rest (dedupe (step e sts))
+  and step (e : lexel) (sts : state list) : state list =
+    match e with
+    | LChars { cs; neg } ->
+        List.filter_map
+          (fun ((p, c) : state) ->
+            if p >= n then None
+            else
+              let u, len = decode text p in
+              let ok = if neg then not (List.mem u cs) && not (u < 128 && is_space (Char.chr u))
+                       else List.mem u cs in
+              if ok then Some (p + len, c) else None)
+          sts
+    | LSeq s ->
+        let l = String.length s in
+        List.filter_map
+          (fun ((p, c) : state) -> if p + l <= n && String.sub text p l = s then Some (p + l, c) else None)
+          sts
+    | LOpt sub -> List.concat_map (fun st -> step_all sub [ st ] @ [ st ]) sts
+    | LRep sub ->
+        List.concat_map
+          (fun ((p0, _) as st : state) ->
+            let seen = Hashtbl.create 8 in
+            Hashtbl.add seen p0 ();
+            let rec grow frontier acc =
+              let fresh =
+                List.filter
+                  (fun ((p, _) : state) -> if Hashtbl.mem seen p then false else (Hashtbl.add seen p (); true))
+                  (step_all sub frontier)
+              in
+              if fresh = [] then acc else grow fresh (fresh @ acc)
+            in
+            grow [ st ] [ st ])
+          sts
+    | LAlt bs -> List.concat_map (fun b -> step_all b sts) bs
+    | LCap (name, sub) ->
+        List.concat_map
+          (fun ((p, c) : state) ->
+            List.map
+              (fun ((p', c') : state) -> (p', (name, Some (String.sub text p (p' - p))) :: c'))
+              (step_all sub [ (p, c) ]))
+          sts
+  in
+  let names = List.fold_left cap_names [] pat in
+  step_all pat [ (start, []) ]
+  |> List.filter (fun ((p, _) : state) -> p > start)
+  |> List.sort (fun ((a, _) : state) ((b, _) : state) -> compare a b)
+  |> List.map (fun ((p, c) : state) ->
+         (p, List.map (fun nm -> (nm, match List.assoc_opt nm c with Some v -> v | None -> None)) names))
 
 (* The lexical-rule chunker (konzept §1.3, ADR 0132): at each non-whitespace position the longest
    match over [rules] (youngest first) wins, the youngest breaks a tie, the default run of
@@ -45,28 +114,81 @@ let matches (_pat : lexel list) (_text : string) (_start : int) : (int * (string
    against older rules and the default run. Without [rules] every non-whitespace run is one
    chunk. Total. *)
 let tokenize ?(src = "") ?(line = 1) ?(rules = []) (text : string) : tok array =
-  if rules <> [] then failwith "not implemented";
   let n = String.length text in
+  let rules = Array.of_list rules in
+  let nr = Array.length rules in
+  let claim_memo = Hashtbl.create 16 in
+  (* whether claiming rule [j] matches at [p] *)
+  let claims_at j p =
+    match Hashtbl.find_opt claim_memo (j, p) with
+    | Some b -> b
+    | None ->
+        let b = rules.(j).claims && matches rules.(j).lpat text p <> [] in
+        Hashtbl.add claim_memo (j, p) b; b
+  in
+  let any_claim p = let rec go j = j < nr && (claims_at j p || go (j + 1)) in go 0 in
   let out = ref [] in
   let ws = Buffer.create 8 in (* whitespace seen since the last emitted token → its [sep] *)
   let line = ref line in
   let take_sep () = let s = Buffer.contents ws in Buffer.clear ws; s in
-  let emit k raw l = out := { k; sep = take_sep (); raw; line = l; src; hit = None } :: !out in
+  let emit k raw l hit = out := { k; sep = take_sep (); raw; line = l; src; hit } :: !out in
   let i = ref 0 in
   while !i < n do
     let c = text.[!i] in
-    if c = '\n' then begin
+    if c = '
+' then begin
       emit TNL "
-" !line; incr line; incr i
+" !line None; incr line; incr i
     end else if is_space c then begin
       Buffer.add_char ws c; incr i
     end else begin
-      let start = !i in
-      let j = ref start in
-      while !j < n && not (is_space text.[!j]) do incr j done;
-      let raw = String.sub text start (!j - start) in
-      emit (classify_chunk raw) raw !line;
-      i := !j
+      let s = !i in
+      (* default run: up to whitespace or the first claimed position past [s] *)
+      let dend =
+        let j = ref s in
+        let stop = ref false in
+        while not !stop && !j < n && not (is_space text.[!j]) do
+          let _, len = decode text !j in
+          j := !j + len;
+          if !j < n && not (is_space text.[!j]) && any_claim !j then stop := true
+        done;
+        if any_claim s then s else min !j n
+      in
+      (* best rule candidate: (end, index, caps); longest, then youngest *)
+      let best = ref None in
+      for r = 0 to nr - 1 do
+        let ms = matches rules.(r).lpat text s in
+        if ms <> [] then begin
+          let maxe = fst (List.nth ms (List.length ms - 1)) in
+          let cut =
+            let rec scan p =
+              if p >= maxe then None
+              else
+                let rec younger j = j < r && (claims_at j p || younger (j + 1)) in
+                if younger 0 then Some p else scan (p + snd (decode text p))
+            in
+            scan s
+          in
+          let ok = match cut with None -> ms | Some p -> List.filter (fun (e, _) -> e <= p) ms in
+          match List.rev ok with
+          | [] -> ()
+          | (e, caps) :: _ ->
+              (match !best with
+               | Some (be, _, _) when be >= e -> ()
+               | Some _ | None -> best := Some (e, r, caps))
+        end
+      done;
+      let e, hit =
+        match !best with
+        | Some (e, r, caps) when e >= dend ->
+            (e, (match rules.(r).action with Nil -> None | _ -> Some { lr = rules.(r); caps }))
+        | Some _ | None -> (dend, None)
+      in
+      let raw = String.sub text s (e - s) in
+      emit (classify_chunk raw) raw !line hit;
+      String.iter (fun ch -> if ch = '
+' then incr line) raw;
+      i := e
     end
   done;
   Array.of_list (List.rev !out)

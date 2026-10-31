@@ -336,7 +336,11 @@ let find_led (g : grammar) (head : string) : rule list =
 
 (* Add a lexical rule, stamping its [lv] with the version it creates, like [install]; the rule
    becomes the youngest. *)
-let add_lex (_g : grammar) (_r : lexrule) : grammar = failwith "not implemented"
+let add_lex (g : grammar) (r : lexrule) : grammar =
+  { g with v = g.v + 1; lex = { r with lv = g.v + 1 } :: g.lex }
 
 (* Withdraw the lexical rule stamped [r.lv], yielding version v+1; [None] when it is not held. *)
-let remove_lex (_g : grammar) (_r : lexrule) : grammar option = failwith "not implemented"
+let remove_lex (g : grammar) (r : lexrule) : grammar option =
+  if List.exists (fun x -> x.lv = r.lv) g.lex then
+    Some { g with v = g.v + 1; lex = List.filter (fun x -> x.lv <> r.lv) g.lex }
+  else None
