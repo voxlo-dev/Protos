@@ -74,7 +74,7 @@ let context () =
   | frames ->
       let one f =
         if f.fid = 0 then
-          if f.src = "" then "top-level" else Printf.sprintf "top-level (%s)" f.src
+          if f.fsrc = "" then "top-level" else Printf.sprintf "top-level (%s)" f.fsrc
         else if f.dline = 0 then Printf.sprintf "macro#%d" f.fid
         else Printf.sprintf "macro#%d (line %d)" f.fid f.dline
       in

@@ -7,7 +7,7 @@ open Types
 
 let empty : grammar =
   { v = 0; nud = StrMap.empty; led = StrMap.empty; nud_act = StrMap.empty; led_act = StrMap.empty;
-    groups = []; literal = [] }
+    lex = [] }
 
 (* The interpreter's current grammar (§2). `_rule`/`_ruleright` bump it via [install]; macro
    values capture a snapshot of it at definition time; top-level units parse against it live. *)
@@ -27,8 +27,7 @@ let rec same_pelem a b =
   | PAlt x, PAlt y -> List.length x = List.length y && List.for_all2 same_pels x y
   | PQuote (o1, s1, c1), PQuote (o2, s2, c2) ->
       String.equal o1 o2 && String.equal c1 c2 && same_slot s1 s2
-  | PLead (c1, s1), PLead (c2, s2) -> c1 = c2 && same_slot s1 s2
-  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PQuote _ | PLead _), _ -> false
+  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PQuote _), _ -> false
 
 and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x y
 
@@ -52,7 +51,7 @@ let branch_of : pelem list -> branch = function
   | [] -> Ends
   | PTerm t :: _ -> Starts t
   | PQuote (opening, _, _) :: _ -> Starts opening
-  | (PSlot _ | PLead _) :: _ -> SlotLed
+  | PSlot _ :: _ -> SlotLed
   | (POpt _ | PRep _ | PAlt _) :: _ -> Gated
 
 (* Split candidates by whether their next element is the same for the parser (all-ended counts as
@@ -101,7 +100,7 @@ let alt_leads (branches : pelem list list) : string list * bool * bool =
   let lead (leads, slot_led, empty) = function
     | [] -> (leads, slot_led, true)
     | PTerm t :: _ | PQuote (t, _, _) :: _ -> (t :: leads, slot_led, empty)
-    | (PSlot _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ -> (leads, true, empty)
+    | (PSlot _ | POpt _ | PRep _ | PAlt _) :: _ -> (leads, true, empty)
   in
   let leads, slot_led, empty = List.fold_left lead ([], false, false) branches in
   (List.sort_uniq String.compare leads, slot_led, empty)
@@ -113,7 +112,7 @@ let rep_leads (sub : pelem list) : string list =
       let leads, slot_led, _ = alt_leads bs in
       if slot_led then [] else leads
   | PTerm t :: _ | PQuote (t, _, _) :: _ -> [ t ]
-  | [] | (PSlot _ | PLead _ | POpt _ | PRep _) :: _ -> []
+  | [] | (PSlot _ | POpt _ | PRep _) :: _ -> []
 
 (* What terminals follow a position in a pattern: the FOLLOW behind both `_opt`'s gate and
    `_rep`'s stop, a set ([[]]: none, the unit ends). [~outer] is the FOLLOW inherited from the
@@ -133,7 +132,6 @@ let rec follow_of ~(outer : string list) (pels : pelem list) : string list =
   | [] -> outer
   | PSlot _ :: _ -> raise (BuildError "a slot cannot be a FOLLOW (undecidable: FIRST is every token)")
   | POpt _ :: _ -> raise (BuildError "an _opt cannot be a FOLLOW (needs its own FIRST and FOLLOW)")
-  | PLead _ :: _ -> raise (BuildError "a _lead cannot be a FOLLOW (it is a literal rule's only element)")
 
 (* Whether a terminal anchors the end of a slot that is followed by [rest] — the input to
    [slot_prec]'s [~next_is_term]. [~end_is_term] answers for the end of the pattern list. A
@@ -141,14 +139,14 @@ let rec follow_of ~(outer : string list) (pels : pelem list) : string list =
 let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
   | [] -> end_is_term
   | PTerm _ :: _ | PQuote _ :: _ -> true
-  | PSlot _ :: _ | PRep _ :: _ | PLead _ :: _ -> false
+  | PSlot _ :: _ | PRep _ :: _ -> false
   | PAlt bs :: _ ->
       let _, slot_led, _ = alt_leads bs in
       not slot_led
   | POpt sub :: _ -> (
       match sub with
       | PTerm _ :: _ -> true
-      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PLead _ :: _ | [] -> false)
+      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | [] -> false)
 
 (* A slot's anchoring terminals (ADR 0126): every terminal that can end it, handed down to
    whatever rule parses it and stopping that parse's led fold. [closed]: one of them must follow,
@@ -176,7 +174,7 @@ let rec slot_anchor ~(outer : string list) ~(enclosing : string list) (rest : pe
         | ts ->
             let ts = if ts = [] then enclosing else ts in
             { terms = List.sort_uniq String.compare (leads @ ts); closed = false })
-  | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> no_anchor
+  | PSlot _ :: _ | POpt _ :: _ -> no_anchor
   (* a terminal-led `_rep`'s leads join the anchor; closedness is the anchor behind it *)
   | PRep sub :: after when rep_leads sub <> [] -> (
       match follow_of ~outer after with
@@ -246,7 +244,7 @@ let conflicts (a : rule) (b : rule) : bool =
     | POpt (PTerm _ :: _) :: _ | POpt (PQuote _ :: _) :: _ -> None
     | (POpt _ | PRep _ | PAlt _) :: tail ->
         (try Some (List.sort_uniq String.compare (follow_of ~outer:[] tail)) with BuildError _ -> None)
-    | [] | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: _ -> None
+    | [] | (PTerm _ | PSlot _ | PQuote _) :: _ -> None
   in
   let rec walk (cands : cand list) =
     match partition cands with
@@ -255,7 +253,7 @@ let conflicts (a : rule) (b : rule) : bool =
         (match el with
          | PSlot s -> check_slot s group
          | POpt _ | PRep _ | PAlt _ -> all_equal gate_follow group
-         | PTerm _ | PQuote _ | PLead _ -> ());
+         | PTerm _ | PQuote _ -> ());
         walk (tails group)
     | parts ->
         let branches =
@@ -291,9 +289,6 @@ let active (rules : rule list) : rule list =
          if List.exists (fun k -> same_shape k r || conflicts k r) kept then kept else r :: kept)
        [] rules)
 
-(* A literal rule (ADR 0124) is the one whose pattern is a lone `_lead`; it lives in [literal], not
-   under a head. *)
-let is_literal (r : rule) = match r.pattern with [ PLead _ ] -> true | _ -> false
 
 (* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
 let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
@@ -307,11 +302,9 @@ let add_at (g : grammar) (r : rule) ~(v : gv) : grammar =
     let full = r :: existing in
     (StrMap.add r.head full all, StrMap.add r.head (active full) act)
   in
-  if is_literal r then { g with v; literal = r :: g.literal }
-  else
-    match r.role with
-    | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
-    | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
+  match r.role with
+  | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
+  | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
 
 (* Remove the rule stamped [r.rv] from the history of its head and role, setting the version to
    [v], and recompute that head's active group; [None] when no such rule is held. *)
@@ -323,14 +316,9 @@ let remove_at (g : grammar) (r : rule) ~(v : gv) : grammar option =
         Some (StrMap.add r.head rest all, StrMap.add r.head (active rest) act)
     | Some _ | None -> None
   in
-  if is_literal r then
-    if List.exists (fun x -> x.rv = r.rv) g.literal then
-      Some { g with v; literal = List.filter (fun x -> x.rv <> r.rv) g.literal }
-    else None
-  else
-    match r.role with
-    | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
-    | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
+  match r.role with
+  | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
+  | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
 
 (* Install a rule, yielding version v+1. *)
 let install (g : grammar) (r : rule) : grammar = add_at g (stamp g r) ~v:(g.v + 1)
@@ -344,42 +332,11 @@ let find_nud (g : grammar) (head : string) : rule list =
 let find_led (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.led_act with Some l -> l | None -> []
 
-(* The literal rule for a word starting with scalar [c]: the youngest whose `_lead` holds it. *)
-let find_literal (g : grammar) (c : int) : rule option =
-  List.find_opt (fun r -> match r.pattern with [ PLead (chars, _) ] -> List.mem c chars | _ -> false) g.literal
+(* --- lexical rules (ADR 0129) ------------------------------------------------ *)
 
-(* --- token groups (T-056) ---------------------------------------------------- *)
+(* Add a lexical rule, stamping its [lv] with the version it creates, like [install]; the rule
+   becomes the youngest. *)
+let add_lex (_g : grammar) (_r : lexrule) : grammar = failwith "not implemented"
 
-(* Declare a group, stamping its [gv] with the version it creates, like [install]. *)
-let add_group (g : grammar) (t : tokgroup) : grammar =
-  let v = g.v + 1 in
-  { g with v; groups = { t with gv = v } :: g.groups }
-
-(* Withdraw the group stamped [t.gv], yielding version v+1; [None] when it is not installed. *)
-let remove_group (g : grammar) (t : tokgroup) : grammar option =
-  if List.exists (fun x -> x.gv = t.gv) g.groups then
-    Some { g with v = g.v + 1; groups = List.filter (fun x -> x.gv <> t.gv) g.groups }
-  else None
-
-(* char -> class table, built once per [groups] list (youngest wins) and cached on that list *)
-let class_cache : (tokgroup list * (int, cclass) Hashtbl.t) option ref = ref None
-
-let class_table (groups : tokgroup list) : (int, cclass) Hashtbl.t =
-  match !class_cache with
-  | Some (l, tbl) when l == groups -> tbl
-  | Some _ | None ->
-    let tbl = Hashtbl.create 64 in
-    List.iter
-      (fun t ->
-         let cl = if t.single then CSingle else CJoin t.gv in
-         List.iter (fun c -> Hashtbl.replace tbl c cl) t.chars)
-      (List.rev groups);
-    class_cache := Some (groups, tbl);
-    tbl
-
-(* A character's class: the youngest group holding it, [CWord] when none does. *)
-let char_class (g : grammar) (c : int) : cclass =
-  match g.groups with
-  | [] -> CWord
-  | groups ->
-    (match Hashtbl.find_opt (class_table groups) c with Some cl -> cl | None -> CWord)
+(* Withdraw the lexical rule stamped [r.lv], yielding version v+1; [None] when it is not held. *)
+let remove_lex (_g : grammar) (_r : lexrule) : grammar option = failwith "not implemented"

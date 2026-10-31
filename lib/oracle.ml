@@ -58,11 +58,21 @@ let rec pelem_str = function
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
   | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
-  | PLead (cs, s) ->
+and pat_str ps = String.concat " " (List.map pelem_str ps)
+
+(* A lexical pattern: `_chars`/`_notchars` with their characters as text, `_word` a literal
+   sequence, `_cap X[ … ]` a capture. *)
+let rec lexel_str = function
+  | LChars { cs; neg } ->
       let b = Buffer.create 16 in
       List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) cs;
-      Printf.sprintf "_lead[ %S _bind %s ]" (Buffer.contents b) (slot_str s)
-and pat_str ps = String.concat " " (List.map pelem_str ps)
+      Printf.sprintf "%s \"%s\"" (if neg then "_notchars" else "_chars") (Buffer.contents b)
+  | LSeq s -> Printf.sprintf "_word %s" s
+  | LOpt ls -> Printf.sprintf "_opt[ %s ]" (lex_str ls)
+  | LRep ls -> Printf.sprintf "_rep[ %s ]" (lex_str ls)
+  | LAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map lex_str bs))
+  | LCap (x, ls) -> Printf.sprintf "_cap %s[ %s ]" x (lex_str ls)
+and lex_str ls = String.concat " " (List.map lexel_str ls)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
    value prints "<type> = <repr>", except Nil which has no payload. A list prints its elements in
@@ -78,10 +88,9 @@ let rec value_str = function
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | RuleV (Syntax r) ->
       Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
-  | RuleV (Group t) ->
-      let b = Buffer.create 16 in
-      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) t.chars;
-      Printf.sprintf "group@v%d %s \"%s\"" t.gv (if t.single then "single" else "join") (Buffer.contents b)
+  | RuleV (Lexical l) ->
+      Printf.sprintf "lexrule@v%d %s [ %s ]" l.lv (if l.claims then "split" else "token") (lex_str l.lpat)
+  | Lex ls -> Printf.sprintf "lexical = [ %s ]" (lex_str ls)
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
   | VSeq (((TNil | TPlace | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
@@ -95,7 +104,7 @@ and elem_str = function
   | Place p -> place_str p
   | VSeq (TChar, s) -> string_of_seq s
   | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (Eval.seq_list s)))
-  | (NT _ | Pat _ | Macro _ | RuleV _) as v -> value_str v
+  | (NT _ | Pat _ | Macro _ | RuleV _ | Lex _) as v -> value_str v
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
@@ -132,10 +141,10 @@ let opcode_str = function
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
-  | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
+  | Chars -> "_chars" | Notchars -> "_notchars" | Cap -> "_cap"
+  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Lexmatch -> "_lexmatch"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit"
-  | Lead -> "_lead"
   | Mkslot -> "_bind*"
   | Scope -> "_scope"
   | Local -> "_local"

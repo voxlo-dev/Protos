@@ -112,9 +112,9 @@ _store D 1";
   Alcotest.(check string) "inner opener is plain text" "a // b" (text_of "C");
   Alcotest.(check string) "next line still runs" "int:1" (val_str (memv "D"))
 
-(* --- _quote: the class-aware trim (T-056) ------------------------------------ *)
+(* --- _quote: the trim, aware of claimed positions (T-056) ------------------------------------ *)
 
-(* The groups (oldest first, as declared) are installed before the program is read, so the program
+(* The claiming rules (oldest first, as declared) are installed before the program is read, so the program
    chunks under them. *)
 
 let quoted_under groups src =
@@ -122,8 +122,8 @@ let quoted_under groups src =
   Eval.preload_defaults ();
   List.iter
     (fun (chars, single) ->
-      let t = { chars = List.init (String.length chars) (fun i -> Char.code chars.[i]); single; gv = 0 } in
-      Grammar.current := Grammar.add_group !Grammar.current t)
+      let lpat = if single then [ lchars chars ] else lrun chars in
+      Grammar.current := Grammar.add_lex !Grammar.current (lrule ~claims:true lpat))
     groups;
   Eval.run_toplevel (Eval.tokenize_live (quote_prelude ^ "_store STR " ^ src));
   text_of "STR"

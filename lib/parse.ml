@@ -40,8 +40,9 @@ let core_ops =
     ("_read", Read, 2); ("_write", Write, 2);
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
-    ("_tokengroup", Tokengroup, 1); ("_tokensingle", Tokensingle, 1);
-    ("_get", Get, 1); ("_lead", Lead, 2);
+    ("_chars", Chars, 1); ("_notchars", Notchars, 1);
+    ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_lexmatch", Lexmatch, 2);
+    ("_get", Get, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
@@ -105,23 +106,29 @@ let peek_nl st =
   in
   go st.pos
 
-(* Runs a literal rule on a word's text (ADR 0124): set by [Eval], which owns activation. The parser
-   stays side-effect-free by contract — a literal rule must be pure. *)
-let literal_hook : (rule -> string -> value) ref =
+(* Runs a lexical rule's action on a word token's captures and text (ADR 0124/0133): set by [Eval],
+   which owns activation. The parser stays side-effect-free by contract — an action must be pure. *)
+let literal_hook : (lexhit -> string -> value) ref =
   ref (fun _ _ -> raise (ParseError "internal: no literal hook installed"))
 
-(* A word with no nud rule of its own: the literal rule for its first character folds it into a
-   value, or it stays a bare identifier atom. The rule declines by handing its text back unchanged
-   (or [Nil]) — a multi-unit body cannot yield [Nil] (ADR 0073), so the text is the signal. *)
-let literal_or_key (g : grammar) (w : string) : node =
-  let c = Uchar.to_int (Uchar.utf_decode_uchar (String.get_utf_8_uchar w 0)) in
-  match Grammar.find_literal g c with
+(* A word with no nud rule of its own: if a lexical rule with an action chunked it, the action
+   folds it into a value, or it stays a bare identifier atom. The action declines by handing its
+   text back unchanged (or [Nil]) — a multi-unit body cannot yield [Nil] (ADR 0073), so the text
+   is the signal. *)
+let literal_or_key (t : tok) (w : string) : node =
+  match t.hit with
   | None -> NKey w
-  | Some r -> (
-      match !literal_hook r w with
+  | Some h -> (
+      match !literal_hook h w with
       | Nil -> NKey w
       | VSeq (TChar, s) when String.equal (string_of_seq s) w -> NKey w
-      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | Lex _ | VSeq _) as v -> NLit v)
+
+(* Whether scalars [a] and [b], written side by side, chunk as one token under [rules]: the test
+   [trim_one] applies to a delimiter's edge and its content's edge. *)
+let tokens_join (rules : lexrule list) (a : int) (b : int) : bool =
+  let utf8 c = let bf = Buffer.create 4 in Buffer.add_utf_8_uchar bf (Uchar.of_int c); Buffer.contents bf in
+  Array.length (Lex.tokenize ~rules (utf8 a ^ utf8 b)) = 1
 
 (* The precedence a led group folds by: its highest (an empty group never folds). *)
 let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
@@ -132,7 +139,6 @@ let rec erase_typ = function
   | PTerm _ as t -> t
   | PSlot s -> PSlot { s with typ = TNil }
   | PQuote (o, s, c) -> PQuote (o, { s with typ = TNil }, c)
-  | PLead (cs, s) -> PLead (cs, { s with typ = TNil })
   | POpt sub -> POpt (List.map erase_typ sub)
   | PRep sub -> PRep (List.map erase_typ sub)
   | PAlt bs -> PAlt (List.map (List.map erase_typ) bs)
@@ -141,7 +147,7 @@ let rec erase_typ = function
 let operator_name (r : rule) =
   let terms =
     List.filter_map
-      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ | PAlt _ | PLead _ -> None)
+      (function PTerm t -> Some t | PQuote (o, _, _) -> Some o | PSlot _ | POpt _ | PRep _ | PAlt _ -> None)
       r.pattern
   in
   match (terms, List.rev terms) with
@@ -194,7 +200,7 @@ and led_loop st min_prec left =
   | Some (TNum _) | None -> left
 
 (* nud position: a number is a value literal; a word with a nud rule applies it; any other word
-   goes to the literal rule for its first character, else is a bare identifier atom (NKey),
+   is folded by the action of the lexical rule that chunked it, else is a bare identifier atom (NKey),
    coerced only at bind time. *)
 and nud st =
   (* Reaching [nud] at all means an operand is still missing, so the EOL default skips a
@@ -223,7 +229,7 @@ and nud st =
   | Some (TWord "_macro") -> capture_build st
   (* A pattern block reads its elements as nodes right here (ADR 0077), unlike `_macro`'s raw
      captured slice. *)
-  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_alt" | "_quote" as w)) -> parse_pattern_block st w
+  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_alt" | "_quote" | "_cap" as w)) -> parse_pattern_block st w
   (* `_word <token>` is a string literal (ADR 0056), the value a pattern element turns into
      [PTerm]. Built in: it must work before any grammar is loaded. *)
   | Some (TWord "_word") ->
@@ -278,7 +284,7 @@ and nud st =
           let n = apply_nud st group in
           st.unit_head <- r.is_unit;
           n
-      | [] -> advance st; literal_or_key st.g w)
+      | [] -> let t = st.toks.(st.pos) in advance st; literal_or_key t w)
   | None -> raise (ParseError "unexpected end of expression unit")
 
 (* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice *including* the wrapper,
@@ -314,6 +320,7 @@ and parse_pattern_block st w =
   let op =
     match w with
     | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_alt" -> Alt | "_quote" -> Quote
+    | "_cap" -> Cap
     | w -> raise (ParseError (Printf.sprintf "not a pattern-block opener: %S" w))
   in
   advance st (* past the block's own opener *);
@@ -378,7 +385,7 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
                 match el with
                 | PSlot _ ->
                     Some (Grammar.shared_anchor ~end_is_term:false ~outer:[] ~enclosing:(inherited st) tails)
-                | PTerm _ | PQuote _ | POpt _ | PRep _ | PAlt _ | PLead _ -> None
+                | PTerm _ | PQuote _ | POpt _ | PRep _ | PAlt _ -> None
               in
               let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:[] in
               lockstep st ~veto tails (List.rev_append bs prefix))
@@ -536,8 +543,6 @@ and step ?anchor st r el rest ~rep ~outer =
          construction ([eval_core]'s [Quote] arm) regardless of which `_bind*` keyword the
          pattern used for the middle element *)
       [ BVal (slot, node) ]
-  (* a literal rule is folded by [literal_or_key], never matched element by element *)
-  | PLead _ -> raise (ParseError "internal: a _lead element is never walked")
 
 (* Scan a `_quote` literal: opening terminal, verbatim text, closing terminal (ADR 0044). The
    match stays side-effect-free (§4.1) — an immutable literal value is constructed, exactly as
@@ -574,16 +579,16 @@ and quote_literal st ~opening ~closing =
   if not (String.equal closing nl_head) then advance st;
   let text = Buffer.contents b in
   seq_of_string
-    (trim_one ~classes:(Grammar.char_class !Grammar.current) ~opening ~closing text)
+    (trim_one ~joins:(tokens_join !Grammar.current.lex) ~opening ~closing text)
 
 (* Drop AT MOST one whitespace character at each end, and only where it is the separator that
    keeps the delimiter's edge character and the content's edge character apart: the two would
-   otherwise join into one token (both [CWord], or both [CJoin] of one group; a [CSingle] never
-   joins). "At most", not "exactly": in `" "` one space serves both ends, which is what makes
+   otherwise join into one token (no claiming rule splits them: a younger `_lexsplit` owns its
+   positions). "At most", not "exactly": in `" "` one space serves both ends, which is what makes
    that literal the empty string. A whitespace-only content is bounded by the delimiters' own
    edges. A line comment's newline closer is classified like any character (a word), so it
    trims a trailing space after a word exactly as before groups existed. *)
-and trim_one ~(classes : int -> cclass) ~(opening : string) ~(closing : string) (s : string) :
+and trim_one ~(joins : int -> int -> bool) ~(opening : string) ~(closing : string) (s : string) :
     string =
   let is_ws c = c = ' ' || c = '\t' || c = '\r' || c = '\n' in
   let first_scalar t = Uchar.to_int (Uchar.utf_decode_uchar (String.get_utf_8_uchar t 0)) in
@@ -592,12 +597,6 @@ and trim_one ~(classes : int -> cclass) ~(opening : string) ~(closing : string) 
     let j = ref (k - 1) in
     while !j > 0 && Char.code t.[!j] land 0xC0 = 0x80 do decr j done;
     first_scalar (String.sub t !j (k - !j))
-  in
-  let joins a b =
-    match classes a, classes b with
-    | CWord, CWord -> true
-    | CJoin x, CJoin y -> x = y
-    | (CWord | CJoin _ | CSingle), _ -> false
   in
   let n = String.length s in
   if n = 0 || opening = "" || closing = "" then s
@@ -711,7 +710,7 @@ and walk_alt st r branches ~rep ~(follow : string list) =
     match by_terminal with
     | Some _ as b -> b
     | None -> (
-        let slot_led = List.find_opt (function (PSlot _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ -> true | _ -> false) branches in
+        let slot_led = List.find_opt (function (PSlot _ | POpt _ | PRep _ | PAlt _) :: _ -> true | _ -> false) branches in
         match slot_led with
         | Some _ as b when slot_gate st ~follow -> b
         | Some _ | None -> List.find_opt (fun b -> b = []) branches)
@@ -750,7 +749,6 @@ and walk_opt st r sub ~follow =
   | PAlt _ :: _ -> raise (ParseError "an _opt sub-pattern led by _alt is out of scope")
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
-  | PLead _ :: _ -> raise (ParseError "internal: a _lead element is never walked")
   | [] -> absent_bindings sub
 
 (* Does a slot-led alternative start here? Only a negative test is possible, since a value's
@@ -778,7 +776,7 @@ and absent_bindings pels =
 and opt_slots pels =
   List.concat_map
     (function
-      | PSlot s | PQuote (_, s, _) | PLead (_, s) -> [ s ]
+      | PSlot s | PQuote (_, s, _) -> [ s ]
       | POpt sub | PRep sub -> opt_slots sub
       | PAlt bs -> List.concat_map opt_slots bs
       | PTerm _ -> [])
@@ -795,7 +793,7 @@ and walk_rep st r sub ~nested ~stop =
     | PAlt bs :: _ ->
         let leads, slot_led, _ = Grammar.alt_leads bs in
         if slot_led then (Adjacent, []) else (Separated, leads)
-    | (PSlot _ | POpt _ | PRep _ | PLead _) :: _ | [] -> (Adjacent, [])
+    | (PSlot _ | POpt _ | PRep _) :: _ | [] -> (Adjacent, [])
   in
   let cslots = opt_slots sub in
   (* one buffer per distinct dst, so slots sharing it keep the iteration order *)

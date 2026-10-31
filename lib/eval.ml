@@ -47,9 +47,9 @@ let parse_log : (body_id * int * gv * node) list ref = ref []
 let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
 
-(* Text tokenized under the groups in force now. *)
+(* Text tokenized under the lexical rules in force now. *)
 let tokenize_live ?src ?line text =
-  Lex.tokenize ?src ?line ~classes:(Grammar.char_class !Grammar.current) text
+  Lex.tokenize ?src ?line ~rules:!Grammar.current.lex text
 
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
@@ -71,6 +71,7 @@ let rec type_id = function
   | Pat _ -> 3
   | NT _ -> 4
   | RuleV _ -> 8
+  | Lex _ -> 9
   | Val (Int _) -> 5
   | Val (Flt _) -> 6
   | Val (Chr _) -> 7
@@ -162,6 +163,7 @@ let as_text value =
 (* The sort of a value as an error message names it. *)
 let sort_name = function
   | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
+  | Lex _ -> "lexical pattern"
   | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
   | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
 
@@ -212,8 +214,8 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
-  | Pattern | Opt | Rep | Alt | Quote | Lead | Mkslot | Scope | Local -> "arithmetic"
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -236,8 +238,8 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark
-  | Pattern | Opt | Rep | Alt | Quote | Lead | Mkslot | Scope | Local ->
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -275,7 +277,7 @@ let stamp_site mode typ v =
 let get_place = function
   | Place p -> p
   | VSeq (TChar, s) -> { key = string_of_seq s; path = [] }
-  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | Lex _ | VSeq _ ->
       raise (RunError "_get: expected a key or a string")
 
 (* --- the evaluation cluster ------------------------------------------------ *)
@@ -373,7 +375,7 @@ and seq_op op args =
   | Nth, [ a; b ] -> (
       match value_of a with
       | Place p -> Place { p with path = p.path @ [ as_index (value_of b) ] }
-      | (Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as av ->
+      | (Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | Lex _ | VSeq _) as av ->
           let _, s = as_seq av in
           let i = as_index (value_of b) in
           in_range s i;
@@ -391,7 +393,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Pattern | Opt | Rep | Alt | Quote | Lead
+    | Rule | Ruleright | Unrule | Chars | Notchars | Cap | Lexrule | Lexsplit | Lexmatch | Pattern | Opt | Rep | Alt | Quote
     | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -425,7 +427,7 @@ and activate ?(mode = Exec_run) macro =
   (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
      none and report 0, which the formatter then omits. *)
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
-  let f = { fid = macro.id; body; dline; src = ""; env; result = Nil } in
+  let f = { fid = macro.id; body; dline; fsrc = ""; env; result = Nil } in
   Frame.push f;
   run f;
   (* Lifetime rule: a place with a path into a namespace this activation closes (its rule
@@ -438,7 +440,7 @@ and activate ?(mode = Exec_run) macro =
        match Frame.find_ns p.key with
        | Some n when List.memq n closing -> f.result <- read_place p
        | Some _ | None -> ())
-   | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> ());
+   | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | Lex _ | VSeq _ -> ());
   Frame.pop ();
   f.result
 
@@ -548,6 +550,7 @@ and pelem_of_value = function
   | Pat { unitlevel = true; _ } ->
       raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
   | Pat { pels; unitlevel = false } -> pels
+  | Lex _ -> failwith "not implemented" (* a lexical element in `_pattern`/`_opt`/`_rep`/`_alt` *)
   | Nil | Val _ | Macro _ | RuleV _ ->
       raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
 
@@ -567,7 +570,6 @@ and check_rep_elem = function
       let kw = Build.bind_kw_of (s.typ, s.mode) in
       raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
   | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
-  | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
   | PRep sub -> List.iter check_rep_elem sub
   | POpt sub -> List.iter check_rep_elem sub
   | PAlt bs -> List.iter (List.iter check_rep_elem) bs
@@ -589,12 +591,11 @@ and eval_pattern op args =
       List.iter
         (function
           | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
-          | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
           | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ())
         pels;
       (match pels with
        | PAlt _ :: _ -> raise (BuildError "an _opt cannot be led by an _alt")
-       | [] | (PTerm _ | PSlot _ | PQuote _ | PLead _ | POpt _ | PRep _) :: _ -> ());
+       | [] | (PTerm _ | PSlot _ | PQuote _ | POpt _ | PRep _) :: _ -> ());
       Pat { pels = [ POpt pels ]; unitlevel = false }
   | Rep ->
       let pels = eval_pattern_elems args in
@@ -607,7 +608,7 @@ and eval_pattern op args =
             let _, _, empty = Grammar.alt_leads bs in
             if empty then raise (BuildError "a _rep body led by an _alt cannot have an empty branch");
             true
-        | [] | (PSlot _ | PTerm _ | PQuote _ | PLead _ | POpt _ | PRep _) :: _ ->
+        | [] | (PSlot _ | PTerm _ | PQuote _ | POpt _ | PRep _) :: _ ->
             List.exists (function PSlot _ | PTerm _ -> true | _ -> false) pels
       in
       if not consumes then raise (BuildError "_rep body must contain a _collect slot or a terminal");
@@ -626,7 +627,6 @@ and eval_pattern op args =
       List.iter
         (List.iter (function
            | PQuote _ -> raise (BuildError "_quote inside _alt is out of scope")
-           | PLead _ -> raise (BuildError "_lead must be a pattern's only element")
            | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ()))
         branches;
       Pat { pels = [ PAlt branches ]; unitlevel = false }
@@ -645,28 +645,11 @@ and eval_pattern op args =
             { pels = [ PQuote (opening, { slot with typ = TSeq TChar }, closing) ];
               unitlevel = false }
       | _ -> raise (BuildError "_quote expects exactly three elements"))
-  (* `_lead S X` (ADR 0124): the slot binds the word's text, so it is structurally a string *)
-  | Lead -> (
-      match args with
-      | [ a; b ] ->
-          let chars =
-            match value_of a with
-            | VSeq (TChar, sq) ->
-                List.map (function Val (Chr c) -> c | _ -> raise (RunError "_lead: expected characters"))
-                  (seq_list sq)
-            | v -> raise (RunError (Printf.sprintf "_lead: expected a string, got a %s" (sort_name v)))
-          in
-          if chars = [] then raise (RunError "_lead: the character string is empty");
-          let slot =
-            match value_of b with
-            | NT s -> s
-            | v -> raise (BuildError (Printf.sprintf "_lead: expected a _bind slot, got a %s" (sort_name v)))
-          in
-          Pat { pels = [ PLead (List.sort_uniq compare chars, { slot with typ = TSeq TChar }) ]; unitlevel = false }
-      | _ -> raise (BuildError "_lead takes a string and a slot"))
+  (* the lexical pattern builders (ADR 0129/0133) *)
+  | Chars | Notchars | Cap -> failwith "not implemented"
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Tokengroup | Tokensingle | Unitmark | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexmatch | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
@@ -685,29 +668,6 @@ and eval_rule ~right args =
       let macro_v = unsite_v (coerce TMacro (eval_node macro_n)) in
       RuleV (Syntax (Build.install_rule ~right ~prec pattern_v macro_v))
   | _ -> raise (RunError "_rule/_ruleright takes three operands")
-
-(* `_tokengroup`/`_tokensingle <string>`: validate the operand, install the group on
-   [Grammar.current] (no propagation: groups steer no parse) and yield it. *)
-and eval_tokgroup ~single (args : node list) : value =
-  let op = if single then "_tokensingle" else "_tokengroup" in
-  match args with
-  | [ n ] -> (
-      match value_of n with
-      | VSeq (TChar, sq) ->
-          let chars =
-            List.map (function Val (Chr c) -> c | _ -> raise (RunError (op ^ ": expected characters")))
-              (seq_list sq)
-          in
-          if chars = [] then raise (RunError (op ^ ": the character string is empty"));
-          if List.exists (fun c -> c < 128 && Lex.is_space (Char.chr c)) chars then
-            raise (RunError (op ^ ": whitespace cannot be grouped"));
-          let t = { chars = List.sort_uniq compare chars; single; gv = 0 } in
-          let g = Grammar.add_group !Grammar.current t in
-          Grammar.current := g;
-          RuleV (Group (List.hd g.groups))
-      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v ->
-          raise (RunError (Printf.sprintf "%s: expected a string, got a %s" op (sort_name v))))
-  | _ -> raise (RunError (op ^ " takes one string"))
 
 and eval_core op args =
   match op with
@@ -740,7 +700,7 @@ and eval_core op args =
       | [ NLit (NT tpl); k ] -> (
           match eval_node k with
           | Place p -> NT { tpl with dst = bare_key p }
-          | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+          | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | Lex _ | VSeq _ ->
               raise (RunError "a slot name must be a key"))
       | _ -> raise (RunError "_bind* _get expects a key"))
   | Unitmark -> (
@@ -748,7 +708,7 @@ and eval_core op args =
       | [ a ] -> (
           match value_of a with
           | Pat p -> Pat { p with unitlevel = true }
-          | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
+          | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | Lex _ | VSeq _ ->
               raise (RunError "_unit marks a pattern"))
       | _ -> raise (RunError "_unit takes one pattern"))
   | Scope -> (
@@ -756,7 +716,7 @@ and eval_core op args =
       | [ a ] -> (
           match value_of a with
           | Macro m -> Macro { m with scoped = true }
-          | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ as v ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | Lex _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v))))
       | _ -> raise (RunError "_scope takes one macro"))
   | Local -> (
@@ -808,8 +768,6 @@ and eval_core op args =
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
-  | Tokengroup -> eval_tokgroup ~single:false args
-  | Tokensingle -> eval_tokgroup ~single:true args
   | Unrule -> (
       match args with
       | [ n ] -> (
@@ -822,15 +780,18 @@ and eval_core op args =
                   Nil
               | None ->
                   raise (RunError (Printf.sprintf "_unrule: rule@v%d is not in the current grammar" r.rv)))
-          | RuleV (Group t) -> (
-              match Grammar.remove_group !Grammar.current t with
+          | RuleV (Lexical t) -> (
+              match Grammar.remove_lex !Grammar.current t with
               | Some g -> Grammar.current := g; Nil
               | None ->
-                  raise (RunError (Printf.sprintf "_unrule: group@v%d is not in the current grammar" t.gv)))
-          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
+                  raise (RunError (Printf.sprintf "_unrule: lexical rule@v%d is not in the current grammar" t.lv)))
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Lex _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
-  | Pattern | Opt | Rep | Alt | Quote | Lead -> eval_pattern op args
+  | Chars | Notchars | Cap | Pattern | Opt | Rep | Alt | Quote -> eval_pattern op args
+  (* installed on [Grammar.current] and yielding the rule value (no propagation: a lexical rule
+     steers no parse) *)
+  | Lexrule | Lexsplit | Lexmatch -> failwith "not implemented"
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast ToFloat -> (
       match args with
@@ -895,7 +856,7 @@ and exec args =
           match named with
           | Some k -> exec_named k v
           | None -> exec_text "<_exec>" v)
-      | Val _ | Place _ | Pat _ | NT _ | RuleV _ | VSeq _ ->
+      | Val _ | Place _ | Pat _ | NT _ | RuleV _ | Lex _ | VSeq _ ->
           raise
             (RunError
                (match named with
@@ -915,7 +876,7 @@ and drive_located ?dir ~src (toks : tok array) : value =
   (match dir with Some _ -> base_dir := dir | None -> ());
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
 
-(* Re-chunk the unread rest of frame 0's stream under the live groups (T-056): the tokens from
+(* Re-chunk the unread rest of frame 0's stream under the live lexical rules (ADR 0118): the tokens from
    [pos] on are rebuilt from Σ (sep ^ raw), keeping the first one's line and source. *)
 and rechunk_rest (f0 : frame) : unit =
   let b = f0.body in
@@ -932,11 +893,11 @@ and rechunk_rest (f0 : frame) : unit =
   end
 
 and drive_stream ~src (toks : tok array) : value =
-  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; src; env = []; result = Nil } in
+  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = src; env = []; result = Nil } in
   Frame.push f0;
   let idx = ref 0 in
-  (* the groups the unread tokens were chunked under; a change means they are stale *)
-  let chunked_under = ref !Grammar.current.groups in
+  (* the lexical rules the unread tokens were chunked under; a change means they are stale *)
+  let chunked_under = ref !Grammar.current.lex in
   (* The line of the unit being evaluated, for the handlers below. An error inside a macro body
      reports the activating unit's line unless its message names a finer one. *)
   let cur_line = ref 0 in
@@ -971,9 +932,9 @@ and drive_stream ~src (toks : tok array) : value =
              let v = eval_unit node in
              if not (is_nil v) then f0.result <- v;
              incr idx;
-             if !Grammar.current.groups != !chunked_under then begin
+             if !Grammar.current.lex != !chunked_under then begin
                rechunk_rest f0;
-               chunked_under := !Grammar.current.groups
+               chunked_under := !Grammar.current.lex
              end;
              go ()
        end
@@ -1007,20 +968,13 @@ let preload_defaults () =
   store "EMPTY_STRING" (VSeq (TChar, empty_seq));
   store "EMPTY_LIST" (VSeq (TNil, empty_seq))
 
-(* Literal rules run at parse time (ADR 0124), once per (rule, text): with the per-macro parse cache
-   that makes a literal in a loop body convert once. A rule's [rv] is its identity. *)
+(* Lexical-rule actions run at parse time (ADR 0124/0133), once per (rule, text): with the
+   per-macro parse cache that makes a literal in a loop body convert once. A rule's [lv] is its
+   identity. *)
 let literal_memo : (gv * string, value) Hashtbl.t = Hashtbl.create 64
 
 let () =
-  Parse.literal_hook :=
-    fun r text ->
-      match Hashtbl.find_opt literal_memo (r.rv, text) with
-      | Some v -> v
-      | None ->
-          let slot = match r.pattern with [ PLead (_, s) ] -> s | _ -> raise (RunError "internal: not a literal rule") in
-          let v = eval_node (NRule (r, [ BVal (slot, NLit (seq_of_string text)) ])) in
-          Hashtbl.replace literal_memo (r.rv, text) v;
-          v
+  Parse.literal_hook := fun _hit _text -> failwith "not implemented"
 
 let reset () =
   Hashtbl.reset literal_memo;

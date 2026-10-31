@@ -248,48 +248,45 @@ let t_install_remove_unchanged () =
       | None -> Alcotest.fail "the rule is installed")
   | _ -> Alcotest.fail "expected the younger rule alone (it shadows the older)"
 
-(* --- grammar: token groups (T-056) ------------------------------------------ *)
+(* --- grammar: lexical rules (ADR 0129) --------------------------------------- *)
 
-let grp ?(single = false) s : tokgroup =
-  { chars = List.map Char.code (List.init (String.length s) (String.get s)); single; gv = 0 }
+let lx ?(claims = false) s : lexrule = Helpers.lrule ~claims (Helpers.lrun s)
 
-let t_add_group_stamps_and_bumps () =
+let t_add_lex_stamps_and_bumps () =
   let g1 = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
-  let g2 = Grammar.add_group g1 (grp "+-") in
-  Alcotest.(check int) "add_group ⇒ v+1" 2 g2.v;
-  (match g2.groups with
-   | [ t ] -> Alcotest.(check int) "gv is the version it created" 2 t.gv
-   | _ -> Alcotest.fail "expected one group");
-  let g3 = Grammar.add_group g2 (grp ~single:true "()") in
-  Alcotest.(check (list int)) "youngest first" [ 3; 2 ] (List.map (fun t -> t.gv) g3.groups)
+  let g2 = Grammar.add_lex g1 (lx "+-") in
+  Alcotest.(check int) "add_lex bumps the version" 2 g2.v;
+  (match g2.lex with
+   | [ r ] -> Alcotest.(check int) "lv is the version it created" 2 r.lv
+   | _ -> Alcotest.fail "expected one lexical rule");
+  let g3 = Grammar.add_lex g2 (lx ~claims:true "()") in
+  Alcotest.(check (list int)) "youngest first" [ 3; 2 ] (List.map (fun r -> r.lv) g3.lex);
+  Alcotest.(check bool) "the claim flag is kept" true (List.hd g3.lex).claims;
+  Alcotest.(check int) "syntactic rules are untouched" 1 (List.length (Grammar.find_led g3 "+"))
 
-let t_remove_group () =
-  let g1 = Grammar.add_group Grammar.empty (grp "+") in
-  let t = List.hd g1.groups in
-  (match Grammar.remove_group g1 t with
+let t_remove_lex () =
+  let g1 = Grammar.add_lex Grammar.empty (lx "+") in
+  let r = List.hd g1.lex in
+  (match Grammar.remove_lex g1 r with
    | Some g2 ->
-       Alcotest.(check int) "remove_group ⇒ v+1" 2 g2.v;
-       Alcotest.(check int) "the group is gone" 0 (List.length g2.groups)
-   | None -> Alcotest.fail "the group is installed");
-  Alcotest.(check bool) "an absent group ⇒ None" true
-    (Grammar.remove_group Grammar.empty t = None)
+       Alcotest.(check int) "remove_lex bumps the version" 2 g2.v;
+       Alcotest.(check int) "the rule is gone" 0 (List.length g2.lex)
+   | None -> Alcotest.fail "the rule is installed");
+  Alcotest.(check bool) "an absent rule gives None" true (Grammar.remove_lex Grammar.empty r = None)
 
-let t_char_class () =
-  let plus = Char.code '+' and minus = Char.code '-' in
-  Alcotest.(check bool) "undeclared ⇒ CWord" true (Grammar.char_class Grammar.empty plus = CWord);
-  let g1 = Grammar.add_group Grammar.empty (grp "+-") in
-  let older = List.hd g1.groups in
-  Alcotest.(check bool) "a join group ⇒ CJoin of its gv" true
-    (Grammar.char_class g1 plus = CJoin older.gv);
-  let g2 = Grammar.add_group g1 (grp ~single:true "-") in
-  Alcotest.(check bool) "the youngest group wins" true (Grammar.char_class g2 minus = CSingle);
-  Alcotest.(check bool) "the other char keeps the older" true
-    (Grammar.char_class g2 plus = CJoin older.gv);
-  match Grammar.remove_group g2 (List.hd g2.groups) with
+let t_remove_lex_uncovers_older () =
+  let g1 = Grammar.add_lex Grammar.empty (lx "+-") in
+  let older = List.hd g1.lex in
+  let g2 = Grammar.add_lex g1 (lx ~claims:true "-") in
+  Alcotest.(check (list string)) "the younger claiming rule owns the `-`" [ "+"; "-" ]
+    (Array.to_list (Lex.tokenize ~rules:g2.lex "+-") |> List.map (fun t -> t.raw));
+  match Grammar.remove_lex g2 (List.hd g2.lex) with
   | Some g3 ->
-      Alcotest.(check bool) "withdrawing the younger uncovers the older" true
-        (Grammar.char_class g3 minus = CJoin older.gv)
-  | None -> Alcotest.fail "the younger group is installed"
+      Alcotest.(check (list int)) "only the older rule is left" [ older.lv ]
+        (List.map (fun r -> r.lv) g3.lex);
+      Alcotest.(check (list string)) "withdrawing the younger uncovers the older" [ "+-" ]
+        (Array.to_list (Lex.tokenize ~rules:g3.lex "+-") |> List.map (fun t -> t.raw))
+  | None -> Alcotest.fail "the younger rule is installed"
 
 let suite =
   [ Alcotest.test_case "add_at keeps rv, sets v" `Quick t_add_at_keeps_rv_sets_v
@@ -301,9 +298,9 @@ let suite =
   ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
   ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
   ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
-  ; Alcotest.test_case "add_group stamps gv and bumps version" `Quick t_add_group_stamps_and_bumps
-  ; Alcotest.test_case "remove_group bumps version, absent ⇒ None" `Quick t_remove_group
-  ; Alcotest.test_case "char_class: youngest wins, removal uncovers" `Quick t_char_class
+  ; Alcotest.test_case "add_lex stamps lv and bumps version" `Quick t_add_lex_stamps_and_bumps
+  ; Alcotest.test_case "remove_lex bumps version, absent gives None" `Quick t_remove_lex
+  ; Alcotest.test_case "remove_lex uncovers the older rule" `Quick t_remove_lex_uncovers_older
   ; Alcotest.test_case "slot_anchor: every shape" `Quick t_slot_anchor
   ; Alcotest.test_case "shared_anchor: a group's divergence" `Quick t_shared_anchor
   ; Alcotest.test_case "follow_of: every decidable shape" `Quick t_follow_of_decidable

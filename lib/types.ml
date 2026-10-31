@@ -19,9 +19,16 @@ type num = Int of int | Flt of float | Chr of int
 type numcast = ToFloat | ToInt | ToChar
 type gv = int                          (* grammar version number *)
 
-(* Class of a character for the tokenizer (T-056): [CWord] never declared, [CJoin] a run-joining
-   `_tokengroup` (named by its [gv]), [CSingle] a `_tokensingle`. *)
-type cclass = CWord | CJoin of gv | CSingle
+(* A lexical pattern element (ADR 0129): a regular grammar over characters. [LChars] is one
+   character of a class (or, [neg], one non-whitespace character outside it), [LSeq] a literal
+   character sequence, [LCap] binds the text its sub-pattern matched. *)
+type lexel =
+  | LChars of { cs : int list; neg : bool }
+  | LSeq of string
+  | LOpt of lexel list
+  | LRep of lexel list
+  | LAlt of lexel list list
+  | LCap of string * lexel list
 (* A place: a key plus an index path into the sequences it holds; a bare key is the empty path. *)
 type place = { key : string; path : int list }
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
@@ -29,24 +36,6 @@ type body_id = int                     (* unique per _macro construction; 0 = to
 (* Lexer token kind (§3). Lives here because [macro] holds a raw [tok list]. [TNL] is the newline:
    an ordinary token the parser dispatches on (ADR 0079/0081). *)
 type tkind = TNum of num | TWord of string | TNL
-
-(* A token with its source span (ADR 0043/0048/0057): [raw] is the exact chunk text, [sep] the
-   whitespace before it, [line] its 1-based line and [src] its stream name (0 / "" = synthesised).
-   The span rides on the token because a macro body is parsed long after its source string is
-   gone — see docs/architecture.md, "Tokenizer". *)
-type tok = { k : tkind; sep : string; raw : string; line : int; src : string }
-
-(* A synthesised word token: the `_macro`/`_end` wrapper [Parse] puts around a deferred slot or a
-   body slot. *)
-let tw w = { k = TWord w; sep = " "; raw = w; line = 0; src = "" }
-
-(* Point at a token in an error message: its source text, line, and (if known) source name. Exact
-   inside a lazily-parsed macro body too, since its tokens still carry where they were lexed. *)
-let describe_tok (t : tok) =
-  let what = match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw in
-  if t.line = 0 then what
-  else if t.src = "" then Printf.sprintf "%s (line %d)" what t.line
-  else Printf.sprintf "%s (line %d in %s)" what t.line t.src
 
 (* Error taxonomy (§10), each with a preformatted message. [Eval.drive_located] appends the
    failing unit's line and source (ADR 0048/0054) and, to a RunError, the frame chain (ADR 0032).
@@ -87,13 +76,13 @@ type opcode =
   | Rule | Ruleright
   (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
   | Unrule
-  (* Declare a token group (`_tokengroup`/`_tokensingle <string>`, T-056). *)
-  | Tokengroup | Tokensingle
+  (* Lexical patterns and rules (ADR 0129–0133): `_chars S` / `_notchars S` / `_cap _bind X … _end`
+     build a lexical pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
+     matches a rule against a whole text. *)
+  | Chars | Notchars | Cap | Lexrule | Lexsplit | Lexmatch
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
      a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
   | Unitmark
-  (* `_lead <string> <slot>`: a literal-rule pattern element (ADR 0124) *)
-  | Lead
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pelem] and runs the shape checks. *)
   | Pattern | Opt | Rep | Alt | Quote
@@ -115,7 +104,8 @@ type value =
   | NT of slot
   | Pat of pattern
   | Macro of macro
-  | RuleV of rulev                   (* an installed rule or token group, named by its [rv]/[gv] *)
+  | RuleV of rulev                   (* an installed rule or lexical rule, named by its [rv]/[lv] *)
+  | Lex of lexel list                (* a lexical pattern (ADR 0129), the value `_chars`/`_cap`/… yield *)
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
                                         the _store would survive neither the result register nor
@@ -167,9 +157,6 @@ and pelem =
       (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
          rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
          terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
-  | PLead of int list * slot
-      (* literal-rule element (`_lead`, ADR 0124): one word whose first scalar is in the list,
-         bound as its text. Only ever a pattern's sole element. *)
 
 (* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the
    active group of each head (Grammar.active), recomputed whenever the grammar changes. *)
@@ -179,16 +166,25 @@ and grammar = {
   led : rule list StrMap.t;
   nud_act : rule list StrMap.t;
   led_act : rule list StrMap.t;
-  groups : tokgroup list;            (* declared token groups, youngest first *)
-  literal : rule list;               (* literal rules (`_lead`), every one installed, youngest first *)
+  lex : lexrule list;                (* lexical rules, youngest first *)
 }
 
-(* What `_rule`/`_tokengroup` yield and `_unrule` withdraws. *)
-and rulev = Syntax of rule | Group of tokgroup
+(* What `_rule`/`_lexrule`/`_lexsplit` yield and `_unrule` withdraws. *)
+and rulev = Syntax of rule | Lexical of lexrule
 
-(* A token group (T-056): [chars] are Unicode scalar values, [single] makes each its own token,
-   [gv] is its identity (the grammar version its declaration created). *)
-and tokgroup = { chars : int list; single : bool; gv : gv }
+(* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [claims] marks a
+   `_lexsplit`, [lv] is its identity (the grammar version its install created). *)
+and lexrule = { lpat : lexel list; action : value; claims : bool; lv : gv }
+
+(* The rule that chunked a token and the text of each capture ([None]: not taken). *)
+and lexhit = { lr : lexrule; caps : (string * string option) list }
+
+(* A token with its source span (ADR 0043/0048/0057): [raw] is the exact chunk text, [sep] the
+   whitespace before it, [line] its 1-based line and [src] its stream name (0 / "" = synthesised).
+   The span rides on the token because a macro body is parsed long after its source string is
+   gone — see docs/architecture.md, "Tokenizer". [hit] is the lexical rule with an action that
+   won the chunk, if any. *)
+and tok = { k : tkind; sep : string; raw : string; line : int; src : string; hit : lexhit option }
 
 and rule = {
   prec : int;
@@ -244,10 +240,22 @@ and gchange = GAdd of rule | GRemove of rule
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
    carries "" — its tokens name their own source. *)
 and frame = {
-  fid : body_id; body : body; dline : int; src : string;
+  fid : body_id; body : body; dline : int; fsrc : string;
   env : ns list;                     (* namespaces in view, innermost first *)
   mutable result : value;
 }
+
+(* A synthesised word token: the `_macro`/`_end` wrapper [Parse] puts around a deferred slot or a
+   body slot. *)
+let tw w = { k = TWord w; sep = " "; raw = w; line = 0; src = ""; hit = None }
+
+(* Point at a token in an error message: its source text, line, and (if known) source name. Exact
+   inside a lazily-parsed macro body too, since its tokens still carry where they were lexed. *)
+let describe_tok (t : tok) =
+  let what = match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw in
+  if t.line = 0 then what
+  else if t.src = "" then Printf.sprintf "%s (line %d)" what t.line
+  else Printf.sprintf "%s (line %d in %s)" what t.line t.src
 
 (* Build a sequence value from its elements in order. Here rather than in eval.ml because
    [Parse] builds string literals and cannot depend on the evaluator. *)

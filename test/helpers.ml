@@ -70,9 +70,10 @@ let op_str = function
   | Typeof -> "_typeof"
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
-  | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
+  | Chars -> "_chars" | Notchars -> "_notchars" | Cap -> "_cap"
+  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Lexmatch -> "_lexmatch"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
-  | Unitmark -> "_unit" | Lead -> "_lead" | Mkslot -> "_bind*"
+  | Unitmark -> "_unit" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 
 let rec node_str = function
@@ -125,7 +126,8 @@ let val_str = function
   | NT s -> "nt:" ^ s.dst
   | Pat _ -> "pat"
   | RuleV (Syntax r) -> Printf.sprintf "rule@v%d" r.rv
-  | RuleV (Group t) -> Printf.sprintf "group@v%d" t.gv
+  | RuleV (Lexical l) -> Printf.sprintf "lexrule@v%d" l.lv
+  | Lex _ -> "lex"
   | Macro m -> Printf.sprintf "macro#%d" m.id
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
@@ -197,3 +199,33 @@ let run_core src =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.run_toplevel (Lex.tokenize src)
+
+(* --- lexical rules (ADR 0129) ----------------------------------------------- *)
+
+let scalars s =
+  let rec go i acc =
+    if i >= String.length s then List.rev acc
+    else
+      let d = String.get_utf_8_uchar s i in
+      go (i + Uchar.utf_decode_length d) (Uchar.to_int (Uchar.utf_decode_uchar d) :: acc)
+  in
+  go 0 []
+
+(* one character of the class [s] (UTF-8), or of everything non-whitespace outside it *)
+let lchars ?(neg = false) s = LChars { cs = scalars s; neg }
+
+(* a run of the class [s]: one character, then more *)
+let lrun s = [ lchars s; LRep [ lchars s ] ]
+
+let lrule ?(claims = false) ?(action = Nil) ?(lv = 0) lpat : lexrule = { lpat; action; claims; lv }
+
+(* a macro value standing for "this rule has an action" where a test never runs it *)
+let dummy_macro =
+  Macro { id = 0; toks = []; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scoped = false }
+
+(* the captures of a match, order-independent *)
+let sorted_caps caps = List.sort compare caps
+
+(* A BuildError, with [name] saying which case failed. *)
+let expect_build_named name f =
+  try ignore (f ()); Alcotest.failf "%s: expected BuildError" name with BuildError _ -> ()

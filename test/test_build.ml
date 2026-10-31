@@ -239,8 +239,7 @@ let t_alt_rejections () =
   bad "_alt _word a _pattern _opt _word b _end _word c _end _end";
   bad "_alt _word a _pattern _rep _word b _end _word c _end _end";
   bad "_alt _word a _pattern _alt _word b _word c _end _word d _end _end";
-  bad "_alt _word a _quote _word q _bind Q _word q _end _end";
-  bad "_alt _word a _lead _word # _bind L _end"
+  bad "_alt _word a _quote _word q _bind Q _word q _end _end"
 
 let t_alt_body_slot () =
   alt_setup ();
@@ -630,6 +629,39 @@ let t_bindbody_unit_level_policy () =
   (* an unmarked one may not — it is a trailing token, not a second unit *)
   expect_parse (fun () -> eb "blk\n_store e 1 _store f 2\nendblk")
 
+(* --- build: lexical patterns (ADR 0129/0133) --------------------------------- *)
+
+let t_check_lex_accepts () =
+  Build.check_lex (lrun "ab");
+  Build.check_lex [ LOpt [ lchars "a" ]; LSeq "b" ];
+  Build.check_lex [ LAlt [ [ LSeq "a" ]; [ LSeq "b" ] ]; LCap ("X", [ lchars "c" ]) ];
+  Build.check_lex [ LCap ("X", [ LOpt [ lchars "a" ] ]); LSeq "b" ]
+
+let t_check_lex_rejects () =
+  let bad name pat = expect_build_named name (fun () -> Build.check_lex pat) in
+  bad "an empty class" [ LChars { cs = []; neg = false } ];
+  bad "an empty negated class" [ LChars { cs = []; neg = true } ];
+  bad "a _cap inside _rep" [ LRep [ LCap ("X", [ lchars "a" ]) ] ];
+  bad "a _cap inside _rep behind an _opt" [ LRep [ LOpt [ LCap ("X", [ lchars "a" ]) ]; lchars "b" ] ];
+  bad "a _rep body that can match empty" [ LRep [ LOpt [ lchars "a" ] ] ];
+  bad "an empty _rep body" [ LRep [] ];
+  bad "a pattern that can only match empty" [ LSeq "" ];
+  bad "an optional empty sequence" [ LOpt [ LSeq "" ] ];
+  bad "a lone empty capture" [ LCap ("X", []) ]
+
+let t_lexels_of_pelems () =
+  Alcotest.(check bool) "terminals become sequences, _opt/_rep/_alt convert" true
+    (Build.lexels_of_pelems
+       [ PTerm "ab"; POpt [ PTerm "a" ]; PRep [ PTerm "b" ]; PAlt [ [ PTerm "c" ]; [ PTerm "d" ] ] ]
+     = [ LSeq "ab"; LOpt [ LSeq "a" ]; LRep [ LSeq "b" ]; LAlt [ [ LSeq "c" ]; [ LSeq "d" ] ] ])
+
+let t_lexels_of_pelems_rejects () =
+  let bad name pels = expect_build_named name (fun () -> Build.lexels_of_pelems pels) in
+  let slot = PSlot { typ = TNil; dst = "X"; collect = false; mode = Plain } in
+  bad "a slot" [ PTerm "a"; slot ];
+  bad "a slot inside an _opt" [ POpt [ slot ] ];
+  bad "a _quote" [ PQuote ("'", { typ = TSeq TChar; dst = "S"; collect = false; mode = Plain }, "'") ]
+
 let suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
@@ -694,4 +726,8 @@ let suite =
   ; Alcotest.test_case "_alt: FOLLOW checks reach the branches" `Quick t_alt_follow_checks
   ; Alcotest.test_case "_rep admits an _alt and an _opt with collect slots" `Quick
       t_rep_admits_alt_and_collect_opt
+  ; Alcotest.test_case "check_lex accepts well-formed lexical patterns" `Quick t_check_lex_accepts
+  ; Alcotest.test_case "check_lex rejects ill-formed lexical patterns" `Quick t_check_lex_rejects
+  ; Alcotest.test_case "lexels_of_pelems converts terminal/_opt/_rep/_alt" `Quick t_lexels_of_pelems
+  ; Alcotest.test_case "lexels_of_pelems rejects slots and _quote" `Quick t_lexels_of_pelems_rejects
   ]
