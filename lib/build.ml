@@ -146,14 +146,15 @@ let rec check_follow ~(outer : Grammar.tset) = function
   | PCap (_, sub) :: rest -> check_follow ~outer (sub @ rest)
   | (PTerm _ | PSlot _ | PQuote _ | PNotword _) :: rest -> check_follow ~outer rest
 
-(* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6). *)
+(* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6); a `_cap`
+   counts as a scalar slot. *)
 and all_slots = function
   | [] -> []
   | PAlt bs :: rest -> List.concat_map all_slots bs @ all_slots rest
   | PSlot s :: rest -> s :: all_slots rest
   | PQuote (_, s, _) :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
-  | PCap (_, sub) :: rest -> all_slots sub @ all_slots rest
+  | PCap (x, sub) :: rest -> (Grammar.cap_slot x :: all_slots sub) @ all_slots rest
   | (PTerm _ | PNotword _) :: rest -> all_slots rest
 
 (* A `dst` bound by both a collect and a scalar slot is undecidable at the binder, which either
@@ -182,7 +183,7 @@ let rec check_body_slots ~top pels =
       if not top then
         raise (BuildError "a _bindbody slot cannot sit inside _opt/_rep — its FOLLOW is not fixed");
       if s.collect then raise (BuildError "_collect _bindbody is out of scope");
-      (match rest with
+      (match Grammar.uncap rest with
        | PTerm _ :: _ -> ()
        | PNotword _ :: _ | PCap _ :: _
        | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | [] ->
@@ -205,19 +206,21 @@ let rec check_rep_elem = function
   | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
   | PRep sub | POpt sub -> List.iter check_rep_elem sub
   | PAlt bs -> List.iter (List.iter check_rep_elem) bs
-  | PCap _ -> Grammar.nyi ()
+  | PCap _ -> raise (BuildError "a _cap cannot sit inside _rep")
   | PTerm _ | PSlot _ | PNotword _ -> ()
+
+(* A `_quote` directly in an `_opt`/`_alt` sub-pattern, or in a `_cap` there, is out of scope. *)
+let rec check_no_quote ~(block : string) = function
+  | PQuote _ -> raise (BuildError (Printf.sprintf "_quote inside %s is out of scope" block))
+  | PCap (_, sub) -> List.iter (check_no_quote ~block) sub
+  | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ -> ()
 
 (* The placement checks of the `_opt`/`_rep`/`_alt` blocks anywhere in a translated pattern. *)
 let rec check_blocks pels = List.iter check_block pels
 
 and check_block = function
   | POpt sub ->
-      List.iter
-        (function
-          | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
-          | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> ())
-        sub;
+      List.iter (check_no_quote ~block:"_opt/_rep") sub;
       (match Grammar.uncap sub with
        | PAlt _ :: _ -> raise (BuildError "an _opt cannot be led by an _alt")
        | [] | (PTerm _ | PSlot _ | PQuote _ | POpt _ | PRep _ | PNotword _ | PCap _) :: _ -> ());
@@ -239,11 +242,7 @@ and check_block = function
       check_blocks sub
   | PAlt bs ->
       check_alt bs;
-      List.iter
-        (List.iter (function
-           | PQuote _ -> raise (BuildError "_quote inside _alt is out of scope")
-           | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> ()))
-        bs;
+      List.iter (List.iter (check_no_quote ~block:"_alt")) bs;
       List.iter check_blocks bs
   | PCap (_, sub) -> check_blocks sub
   | PTerm _ | PSlot _ | PQuote _ | PNotword _ -> ()
@@ -281,8 +280,14 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
         raise (BuildError "_rule argument is not a pattern")
   in
   let pattern = pelems_of els in
+  (* role and head are read through caps (ADR 0138); a led rule's leading slot is parsed before
+     the rule is known, so no cap can open ahead of it *)
+  (match pattern with
+   | PCap _ :: _ when (match Grammar.uncap pattern with PSlot _ :: _ -> true | _ -> false) ->
+       raise (BuildError "a led rule's leading slot cannot sit inside a _cap")
+   | [] | (PTerm _ | PSlot _ | PQuote _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _) :: _ -> ());
   let role, head =
-    match pattern with
+    match (match Grammar.uncap pattern with PSlot s :: rest -> PSlot s :: Grammar.uncap rest | pels -> pels) with
     | PTerm t :: _ -> (Nud, t)
     (* a quote is terminal-led by construction, so its opening delimiter is the head *)
     | PQuote (opening, _, _) :: _ -> (Nud, opening)
@@ -296,7 +301,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
          | Plain | Raw -> ());
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt/_notword-led pattern has nothing to key on *)
-    | PCap _ :: _ -> Grammar.nyi ()
+    | PCap _ :: _ -> raise (BuildError "internal: [uncap] leaves no leading _cap")
     | (PRep _ | POpt _ | PAlt _ | PNotword _) :: _ ->
         raise
           (BuildError

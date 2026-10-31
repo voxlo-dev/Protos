@@ -386,6 +386,11 @@ let t_notword_rep_gate () =
   Alcotest.(check string) "with EOL in the set it stops at the line end" "(pick)" (pa g_eol "pick a\nend");
   fails g_eol "pick a\nb end"
 
+(* an [Except] FOLLOW holds the rep's lead too: the lead iterates, as the gates prefer taking *)
+let t_rep_before_notword_prefers_taking () =
+  let g = alt_g [ PRep [ PTerm ","; cs "X" ]; nw [ "q" ] ] in
+  Alcotest.(check string) "the lead iterates, the rest is the _notword's" "(pick [1 2])" (pa g "pick , 1 , 2 z")
+
 let t_notword_alt_branch () =
   let alt = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ nw [ "a"; "b" ]; sl TNil "B" ] ] in
   let g = alt_g [ alt ] in
@@ -528,6 +533,7 @@ let suite =
   ; Alcotest.test_case "_notword: in sequence" `Quick t_notword_in_sequence
   ; Alcotest.test_case "_notword: an _opt gate" `Quick t_notword_opt_gate
   ; Alcotest.test_case "_notword: a _rep gate" `Quick t_notword_rep_gate
+  ; Alcotest.test_case "_rep: an Except FOLLOW lets the lead iterate" `Quick t_rep_before_notword_prefers_taking
   ; Alcotest.test_case "_notword: an _alt branch" `Quick t_notword_alt_branch
   ; Alcotest.test_case "_notword: in a diverging group" `Quick t_notword_in_a_group
   ; Alcotest.test_case "_notword: behind a slot" `Quick t_notword_anchors_a_slot

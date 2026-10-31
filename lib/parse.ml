@@ -143,6 +143,16 @@ let tokens_join (rules : lexrule list) (a : int) (b : int) : bool =
   let utf8 c = let bf = Buffer.create 4 in Buffer.add_utf_8_uchar bf (Uchar.of_int c); Buffer.contents bf in
   Array.length (Lex.tokenize ~rules (utf8 a ^ utf8 b)) = 1
 
+(* The source text of the tokens in [first, last) (ADR 0138): the first one's raw text, then each
+   further one's separator and raw text, so no edge separator. *)
+let span_text (toks : tok array) first last =
+  let b = Buffer.create 32 in
+  for i = first to last - 1 do
+    if i > first then Buffer.add_string b toks.(i).sep;
+    Buffer.add_string b toks.(i).raw
+  done;
+  Buffer.contents b
+
 (* The precedence a led group folds by: its highest (an empty group never folds). *)
 let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
 
@@ -461,12 +471,14 @@ and reslot r bindings =
    time. [acc] is reverse-accumulated.
    [~rep] is [Separated]/[Adjacent] only for [walk_rep]'s call over its body, whose loop does the
    collecting, so a collect slot there comes back as a plain [BVal]. Reached any other way
-   ([Outside]) a collect slot binds a one-element sequence. *)
-and walk st r pels ~rep ~outer acc =
+   ([Outside]) a collect slot binds a one-element sequence.
+   [~after] is what follows [pels] in the enclosing pattern when a `_cap` walks it inlined. *)
+and walk ?(after = []) st r pels ~rep ~outer acc =
   match pels with
   | [] -> List.rev acc
   | el :: rest ->
-      walk st r rest ~rep ~outer (List.rev_append (step st r el rest ~rep ~outer) acc)
+      let rest_after = match after with [] -> rest | _ :: _ -> rest @ after in
+      walk ~after st r rest ~rep ~outer (List.rev_append (step st r el rest_after ~rep ~outer) acc)
 
 (* One pattern element, [rest] being what follows it: the bindings it produces, in order. A slot
    shared by a rule group gets its [anchor] from the whole group ([Grammar.shared_anchor]). *)
@@ -491,7 +503,7 @@ and step ?anchor st r el rest ~rep ~outer =
      applies to it — its extent is the terminal that follows it ([Build.check_body_slots]
      guarantees there is one). *)
   | PSlot ({ mode = Body; _ } as slot) ->
-      let stop = match rest with PTerm t :: _ -> Some t | _ -> None in
+      let stop = match Grammar.uncap rest with PTerm t :: _ -> Some t | _ -> None in
       (* [rest] is a suffix of [r.pattern] (a body slot never sits inside `_opt`/`_rep`), so the
          element before the slot sits at the index just ahead of it *)
       let at = List.length r.pattern - List.length rest - 1 in
@@ -553,7 +565,20 @@ and step ?anchor st r el rest ~rep ~outer =
   | PNotword ws ->
       if notword_ahead st ws then (advance st; [])
       else raise (ParseError (Printf.sprintf "expected a token other than %s" (String.concat ", " (List.map (Printf.sprintf "%S") ws))))
-  | PCap _ -> Grammar.nyi ()
+  (* A cap walks its sub-pattern as if inlined, and binds the text of the tokens that walk consumed
+     ahead of the sub-pattern's own bindings (ADR 0138). A newline skipped on the way in is layout,
+     not part of the text. *)
+  | PCap (x, sub) ->
+      let start = st.pos in
+      let inner = walk st r sub ~after:rest ~rep ~outer [] in
+      let first =
+        if takes_nl_first st sub then start
+        else
+          let i = ref start in
+          while !i < st.pos && (match st.toks.(!i).k with TNL -> true | TWord _ | TNum _ -> false) do incr i done;
+          !i
+      in
+      BVal (Grammar.cap_slot x, NLit (seq_of_string (span_text st.toks first st.pos))) :: inner
   | POpt sub -> walk_opt st r sub ~follow:(Grammar.follow_of ~outer rest)
   | PRep sub ->
       walk_rep st r sub ~nested:(rep <> Outside) ~stop:(Grammar.follow_of ~outer rest)
@@ -813,9 +838,23 @@ and opt_slots pels =
       | POpt sub | PRep sub -> opt_slots sub
       | PAlt bs -> List.concat_map opt_slots bs
       | PNotword _ -> []
-      | PCap _ -> Grammar.nyi ()
+      | PCap (x, sub) -> Grammar.cap_slot x :: opt_slots sub
       | PTerm _ -> [])
     pels
+
+(* Whether a newline ahead of [pels] can be its first matched token rather than skipped: only a
+   newline terminal, a `_notword` outside whose set it lies, or a nud rule on the newline head
+   take it in place. Gated and alternative leads count if any of them can. *)
+and takes_nl_first st pels =
+  match Grammar.uncap pels with
+  | [] -> false
+  | PTerm t :: _ -> String.equal t nl_head
+  | PNotword ws :: _ -> not (List.mem nl_head ws)
+  | PSlot _ :: _ -> Grammar.find_nud st.g nl_head <> []
+  | PQuote _ :: _ -> false
+  | (POpt sub | PRep sub) :: rest -> takes_nl_first st sub || takes_nl_first st rest
+  | PAlt bs :: rest -> List.exists (takes_nl_first st) bs || takes_nl_first st rest
+  | PCap _ :: _ -> raise (ParseError "internal: [uncap] leaves no leading _cap")
 
 (* A `_rep … _end` block ([Eval.eval_pattern] guarantees ≥1 collect slot and a flat body). Match
    the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends; each
@@ -843,6 +882,8 @@ and walk_rep st r sub ~nested ~stop =
         | None -> false)
     | Only _ -> (
         match (match body_pos with Separated -> peek_nl st | Adjacent | Outside -> peek st) with
+        (* an [Except] stop holds the leads too: prefer taking, as the gates do *)
+        | Some (TWord w) when (match stop with Grammar.Except _ -> Grammar.tset_mem leads w | Only _ -> false) -> true
         | Some (TWord w) when Grammar.tset_mem stop w -> false
         (* a terminal-led body gates positively, like [walk_opt]: anything but its lead ends the
            repetition, so a `_rep` at the pattern's end does not swallow the next line *)

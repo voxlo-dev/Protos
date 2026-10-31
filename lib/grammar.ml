@@ -19,12 +19,13 @@ let current : grammar ref = ref empty
    slot pair agrees in [mode] and [collect]; slot names and types steer nothing at parse time. *)
 let same_slot (a : slot) (b : slot) = a.mode = b.mode && a.collect = b.collect
 
-(* What the parser of `_cap` (T-063) does not read yet stops here. *)
-let nyi () = failwith "not implemented"
-
 (* A `_cap` steers nothing (ADR 0138): every lead, FOLLOW and anchor question reads a pattern
    with its leading caps inlined. *)
 let rec uncap = function PCap (_, sub) :: rest -> uncap (sub @ rest) | pels -> pels
+
+(* The binding a `_cap X` makes (ADR 0138): a scalar slot of any type, which is how the dst-sort
+   check, the absent bindings and [Parse.reslot] see it. *)
+let cap_slot (x : string) : slot = { typ = TNil; dst = x; collect = false; mode = Plain }
 
 (* A `_cap` compares by its sub-pattern only: like a slot name, the cap name steers nothing. *)
 let rec same_pelem a b =
