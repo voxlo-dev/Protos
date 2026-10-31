@@ -1,0 +1,22 @@
+_read RX _word ../../examples/regex.prs
+_exec RX
+_del RX
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+
+// Zeichen mit ProScript-Nud sind in regex woertlich
+print regex a-b "c' !x ~y end
+DIGITS = regex [0-9]+ end
+print regex {DIGITS} ( _ {DIGITS} )* end
+
+// mehrzeilig; ein benannter Teil und eine leere Alternative
+SIGNED = regex (?<SIGN> [+-] | )
+               (?<BODY> {DIGITS} ( \. {DIGITS} )? ) end
+print SIGNED
+
+// danach chunkt und parst ProScript wie vorher
+X = 3 + 4 * 2
+print X
+L = [1, 2, 3]
+print L[1] - 1
