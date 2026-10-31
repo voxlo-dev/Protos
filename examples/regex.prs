@@ -10,7 +10,7 @@ _store RX_SP _append EMPTY_STRING _char 32
 _store RX_BS _append EMPTY_STRING _char 92
 _store RX_DIGITS _word 0123456789
 _store RX_WORDC _word abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_
-_store RX_SPACES _append _append _append _append EMPTY_STRING _char 32 _char 9 _char 10 _char 13
+_store RX_SPACES _append _append _append _append EMPTY_STRING _char 32 _char 13 _char 9 _char 10
 _store RX_PUNCT _word !"#$%&',-/:;<=>@^_`~
 _store RX_ESC_K _word ntrdws
 _store RX_ESC_V EMPTY_LIST

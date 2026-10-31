@@ -28,8 +28,8 @@ RX_ESC_K : string = ntrdws
 RX_ESC_M : macro#4 cap=v1
 RX_ESC_P : pattern = [ _chars "\" _cap RX_C[ _alt[ _notchars " " | _chars " " ] ] ]
 RX_ESC_V : seq(nil) = [ 
- 	  0123456789 abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_  	
- ]
+ 	  0123456789 abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_  	
+ ]
 RX_F1 : value = 0
 RX_F2 : value = 0
 RX_FLUSH_M : macro#9 cap=v1
@@ -43,8 +43,8 @@ RX_I : value = 0
 RX_IS : value = 0
 RX_J : value = 3
 RX_L : seq(nil) = [ pattern = [ _word a ] 
- pattern = [ _word b ] macro#10 cap=v1 pattern = [ _word a ] 	 pattern = [ _word c ] macro#10 cap=v1 pattern = [ _word a ]  	
- macro#8 cap=v1 pattern = [ _word d ] ]
+ pattern = [ _word b ] macro#10 cap=v1 pattern = [ _word a ] 	 pattern = [ _word c ] macro#10 cap=v1 pattern = [ _word a ]  	
+ macro#8 cap=v1 pattern = [ _word d ] ]
 RX_LAST : nil
 RX_LC : char = s
 RX_LD : value = 0
@@ -52,7 +52,7 @@ RX_LE : value = 0
 RX_LI : value = 6
 RX_LN : value = 0
 RX_LOOK_M : macro#2 cap=v1
-RX_LV : string =  	
+RX_LV : string =  	
 
 RX_M : macro#24 cap=v1
 RX_N : value = 0
@@ -84,7 +84,7 @@ RX_RS : seq(nil) = [ lexrule@v788 split [ _cap RX_C[ _notchars " " ] ] lexrule@v
 RX_S : string = abcdefghijklmnopqrstuvwxyz
 RX_SEQ_M : macro#17 cap=v1
 RX_SP : string =  
-RX_SPACES : string =  	
+RX_SPACES : string =  	
 
 RX_T : value = 0
 RX_U : seq(nil) = [ a - z ]

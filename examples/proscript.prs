@@ -15,12 +15,16 @@ _register _rule 95 _unit _quote _word // _bind COMMENT EOL _end _macro _end
  * schreiben (sonst traefe der Key ihren eigenen Slot)          *
  * ============================================================ */
 
-/* --- EBNF laden --- */
+/* --- EBNF- und Regex-Notation laden --- */
 _read EBNF _word ebnf.prs
 _exec EBNF
+_del EBNF
+_read REGEX _word regex.prs
+_exec REGEX
+_del REGEX
 
 /* --- Token-Gruppen: Operatorzeichen laufen zusammen, Satzzeichen stehen einzeln --- */
-// nach dem Laden, sonst zerfiele `ebnf.prs`; jede Deklaration wird unter den Gruppen davor gelesen
+// nach dem Laden, sonst zerfielen `ebnf.prs` und `regex.prs`; jede Deklaration wird unter den Gruppen davor gelesen
 _store OPERATOR_CHARS _word +-*/=%&|<>!^~
 _store PUNCTUATION_CHARS _word "'.()[]{},;:
 _register _lexsplit _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end NIL

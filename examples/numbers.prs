@@ -1,8 +1,9 @@
 /* ============================================================ *
  * numbers.prs - Zahlenliterale als lexikalische Regel          *
- * (ADR 0123-0125, 0132-0134). Eine _lexrule matcht Hex, Binaer *
- * und Dezimal samt `_`-Trennern; die Aktion faltet die         *
- * erfassten Ziffernfolgen zum Wert.                            *
+ * (ADR 0123-0125, 0132-0134, 0140). Eine _lexrule in          *
+ * regex.prs-Notation matcht Hex, Binaer und Dezimal samt       *
+ * `_`-Trennern; die Aktion faltet die erfassten Ziffernfolgen  *
+ * zum Wert.                                                    *
  * Importiert von proscript.prs, nach if/while/Vergleich/[ ].   *
  * ============================================================ */
 
@@ -114,19 +115,16 @@ NUM_LIT_M = {
 }
 
 //Ziffernfolgen mit `_` nur zwischen Ziffern
-NUM_DECS = _pattern _chars "0123456789" _rep _chars "0123456789" _end _rep _chars "_" _chars "0123456789" _rep _chars "0123456789" _end _end _end
-NUM_HEXS = _pattern _chars "0123456789abcdefABCDEF" _rep _chars "0123456789abcdefABCDEF" _end _rep _chars "_" _chars "0123456789abcdefABCDEF" _rep _chars "0123456789abcdefABCDEF" _end _end _end
-NUM_BINS = _pattern _chars "01" _rep _chars "01" _end _rep _chars "_" _chars "01" _rep _chars "01" _end _end _end
+NUM_DECS = regex \d+ (_\d+)* end
+NUM_HEXS = regex [0-9a-fA-F]+ (_[0-9a-fA-F]+)* end
+NUM_BINS = regex [01]+ (_[01]+)* end
 
 //Literalregel: Hex, Binaer (`_` auch direkt nach dem Praefix) oder Dezimal mit Bruch und Exponent
-NUMBER_RULE = _register _lexrule _cap NUM_ALL _alt
-    _pattern _chars "0" _chars "xX" _opt _chars "_" _end _cap NUM_HEX NUM_HEXS _end
-    _pattern _chars "0" _chars "bB" _opt _chars "_" _end _cap NUM_BIN NUM_BINS _end
-    _pattern _cap NUM_INT NUM_DECS
-        _opt _chars "." _cap NUM_FRAC NUM_DECS _end
-        _opt _chars "eE" _opt _cap NUM_ESIGN _chars "+-" _end _cap NUM_EXP NUM_DECS _end
-    _end
-_end _macro run NUM_LIT_M _end
+NUMBER_RULE = _register _lexrule regex (?<NUM_ALL>
+      0 [xX] _? (?<NUM_HEX> {NUM_HEXS})
+    | 0 [bB] _? (?<NUM_BIN> {NUM_BINS})
+    | (?<NUM_INT> {NUM_DECS}) ( \. (?<NUM_FRAC> {NUM_DECS}) )? ( [eE] (?<NUM_ESIGN> [+-])? (?<NUM_EXP> {NUM_DECS}) )?
+) end _macro run NUM_LIT_M _end
 
 //Text -> Zahl, sonst der getrimmte Text; Leerraum am Rand und ein Vorzeichen erlaubt
 NUMBER_PARSE_M = {
