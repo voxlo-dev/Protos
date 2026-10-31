@@ -537,12 +537,97 @@ and write_file path s =
 
 (* One pattern element's VALUE decides its [pel] (ADR 0077): a string is a terminal, an [NT] a
    slot, a key the plain slot it names, a pattern splices its elements in, and any other sequence
-   splices each of its elements. *)
-and pel_of_value (_ : value) : pel list = failwith "not implemented"
+   splices each of its elements. Anything else is a value mismatch (RunError), not a pattern
+   shape defect (BuildError). *)
+and pel_of_value = function
+  | VSeq (TChar, s) -> [ EStr (string_of_seq s) ]
+  | VSeq (_, s) -> List.concat_map (fun (_, v) -> pel_of_value v) (IntMap.bindings s.elems)
+  | NT slot -> [ ESlot slot ]
+  | Place p -> [ ESlot (Build.mk_slot ~collect:false (TNil, Plain) (bare_key p)) ]
+  (* a spliced mark would mean nothing; refused rather than dropped (ADR 0082) *)
+  | Pat { unitlevel = true; _ } ->
+      raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
+  | Pat { els; unitlevel = false } -> els
+  | Nil | Val _ | Macro _ | RuleV _ ->
+      raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
+
+(* Element nodes to one flat [pel list], STRICTLY left to right — an element may activate a rule
+   macro with side effects, and [List.map]'s order is unspecified (docs/dev.md, OCaml gotchas). An
+   element is a value position, so a key naming a stored [Pat] splices it in. *)
+and pels_of_nodes nodes =
+  List.rev
+    (List.fold_left (fun acc n -> List.rev_append (pel_of_value (value_of n)) acc) [] nodes)
 
 (* Build a [Pat] from a pattern block's element nodes (ADR 0077, 0136): translate the operands to
-   [pel]s, flatten `_alt`, and run the layer-neutral checks only. *)
-and eval_pattern (_ : opcode) (_ : node list) : value = failwith "not implemented"
+   [pel]s, flatten `_alt`, and run the layer-neutral checks only; the layer's own checks run when
+   the pattern is installed. *)
+and eval_pattern op args =
+  let pat els = Pat { els; unitlevel = false } in
+  match op with
+  | Pattern -> pat (pels_of_nodes args)
+  | Opt -> pat [ EOpt (pels_of_nodes args) ]
+  | Rep -> pat [ ERep (pels_of_nodes args) ]
+  | Alt ->
+      let branches =
+        List.rev
+          (List.fold_left
+             (fun acc n ->
+               match pel_of_value (value_of n) with
+               | [ EAlt bs ] -> List.rev_append bs acc
+               | b -> b :: acc)
+             [] args)
+      in
+      if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
+      pat [ EAlt branches ]
+  | Chars | Notchars -> (
+      match args with
+      | [ s ] ->
+          let text = as_text (value_of s) in
+          let cs =
+            match seq_of_string text with
+            | VSeq (_, sq) ->
+                List.sort_uniq compare
+                  (List.filter_map (function Val (Chr c) -> Some c | _ -> None) (seq_list sq))
+            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ -> []
+          in
+          if cs = [] then raise (BuildError "_chars/_notchars take at least one character");
+          pat [ EChars { cs; neg = (op = Notchars) } ]
+      | _ -> raise (RunError "_chars/_notchars take one string"))
+  | Notword -> (
+      match args with
+      | [ w ] ->
+          let words =
+            match value_of w with
+            | VSeq (TChar, s) -> [ string_of_seq s ]
+            | VSeq (_, s) -> List.map (fun (_, v) -> as_text v) (IntMap.bindings s.elems)
+            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ ->
+                raise (RunError "_notword takes a string or a list of strings")
+          in
+          if words = [] then raise (BuildError "_notword takes at least one word");
+          pat [ ENotword (List.sort_uniq String.compare words) ]
+      | _ -> raise (RunError "_notword takes one string or list of strings"))
+  | Cap -> (
+      match args with
+      (* `_cap X P`: X names the capture as `_store` names its target *)
+      | [ t; p ] -> pat [ ECap (bare_key (target_of t), pel_of_value (value_of p)) ]
+      | _ -> raise (BuildError "_cap expects a key and one element"))
+  | Quote -> (
+      match args with
+      | [ a; b; c ] ->
+          let mismatch () =
+            raise (BuildError "_quote expects _word <opening> _bind <key> _word <closing>")
+          in
+          let opening = match value_of a with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          let slot = match value_of b with NT s -> s | _ -> mismatch () in
+          let closing = match value_of c with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
+          (* the slot is structurally TSeq TChar regardless of which _bind* keyword produced it
+             (ADR 0044) — nothing to declare, nothing to check *)
+          pat [ EQuote (opening, { slot with typ = TSeq TChar }, closing) ]
+      | _ -> raise (BuildError "_quote expects exactly three elements"))
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
+  | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
+  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexmatch | Unitmark | Mkslot | Scope | Local ->
+      raise (RunError "not a pattern opcode")
 
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
    yield the rule. No propagation: a lexical rule steers no parse of a running body. *)

@@ -266,10 +266,10 @@ NIL : nil
 NIL_KEY : place = NIL
 NUMBER_PARSE_M : macro#85 cap=v1653
 NUMBER_RULE : lexrule@v1653 token [ _cap NUM_ALL[ _alt[ _chars "0" _chars "Xx" _opt[ _chars "_" ] _cap NUM_HEX[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _chars "_" _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ] | _chars "0" _chars "Bb" _opt[ _chars "_" ] _cap NUM_BIN[ _chars "01" _rep[ _chars "01" ] _rep[ _chars "_" _chars "01" _rep[ _chars "01" ] ] ] | _cap NUM_INT[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _chars "_" _chars "0123456789" _rep[ _chars "0123456789" ] ] ] _opt[ _chars "." _cap NUM_FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _chars "_" _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] _opt[ _chars "Ee" _opt[ _cap NUM_ESIGN[ _chars "+-" ] ] _cap NUM_EXP[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _chars "_" _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] ] ] ]
-NUM_BINS : lexical = [ _chars "01" _rep[ _chars "01" ] _rep[ _chars "_" _chars "01" _rep[ _chars "01" ] ] ]
-NUM_DECS : lexical = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _chars "_" _chars "0123456789" _rep[ _chars "0123456789" ] ] ]
+NUM_BINS : pattern = [ _chars "01" _rep[ _chars "01" ] _rep[ _chars "_" _chars "01" _rep[ _chars "01" ] ] ]
+NUM_DECS : pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _chars "_" _chars "0123456789" _rep[ _chars "0123456789" ] ] ]
 NUM_EXP_M : macro#82 cap=v1652
-NUM_HEXS : lexical = [ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _chars "_" _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ]
+NUM_HEXS : pattern = [ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _chars "_" _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ]
 NUM_LIT_M : macro#83 cap=v1652
 NUM_MANT_M : macro#81 cap=v1652
 NUM_MAX : value = 4611686018427387903

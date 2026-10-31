@@ -164,14 +164,81 @@ let rec check_body_slots ~top pels =
   | PNotword _ :: _ | PCap _ :: _ -> Grammar.nyi ()
   | (PSlot _ | PTerm _ | PQuote _) :: rest -> check_body_slots ~top rest
 
+(* What a `_rep` body may hold: slots are `_collect`, and an `_opt`/`_alt`/`_rep` may carry
+   collect slots. *)
+let rec check_rep_elem = function
+  | PSlot s when not s.collect ->
+      let kw = bind_kw_of (s.typ, s.mode) in
+      raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
+  | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+  | PRep sub | POpt sub -> List.iter check_rep_elem sub
+  | PAlt bs -> List.iter (List.iter check_rep_elem) bs
+  | PNotword _ | PCap _ -> Grammar.nyi ()
+  | PTerm _ | PSlot _ -> ()
+
+(* The placement checks of the `_opt`/`_rep`/`_alt` blocks anywhere in a translated pattern. *)
+let rec check_blocks pels = List.iter check_block pels
+
+and check_block = function
+  | POpt sub ->
+      List.iter
+        (function
+          | PQuote _ -> raise (BuildError "_quote inside _opt/_rep is out of scope")
+          | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ()
+          | PNotword _ | PCap _ -> Grammar.nyi ())
+        sub;
+      (match sub with
+       | PAlt _ :: _ -> raise (BuildError "an _opt cannot be led by an _alt")
+       | [] | (PTerm _ | PSlot _ | PQuote _ | POpt _ | PRep _ | PNotword _ | PCap _) :: _ -> ());
+      check_blocks sub
+  | PRep sub ->
+      List.iter check_rep_elem sub;
+      (* a slot or a terminal ⇒ each iteration consumes ≥1 token ⇒ the loop makes progress; a
+         terminal-only body binds nothing. An `_alt` lead counts unless a branch can be empty. *)
+      let consumes =
+        match sub with
+        | PAlt bs :: _ ->
+            let _, _, empty = Grammar.alt_leads bs in
+            if empty then raise (BuildError "a _rep body led by an _alt cannot have an empty branch");
+            true
+        | [] | (PSlot _ | PTerm _ | PQuote _ | POpt _ | PRep _ | PNotword _ | PCap _) :: _ ->
+            List.exists (function PSlot _ | PTerm _ -> true | _ -> false) sub
+      in
+      if not consumes then raise (BuildError "_rep body must contain a _collect slot or a terminal");
+      check_blocks sub
+  | PAlt bs ->
+      check_alt bs;
+      List.iter
+        (List.iter (function
+           | PQuote _ -> raise (BuildError "_quote inside _alt is out of scope")
+           | PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ -> ()
+           | PNotword _ | PCap _ -> Grammar.nyi ()))
+        bs;
+      List.iter check_blocks bs
+  | PTerm _ | PSlot _ | PQuote _ -> ()
+  | PNotword _ | PCap _ -> Grammar.nyi ()
+
 (* Translate a pattern's neutral elements for `_rule` (ADR 0136): the parser checks that ran at
    `_pattern` (opt/rep/alt/quote placement, FOLLOW, dst sorts, body slots), the `_notword` and `_cap`
    checks, and the rejection of `_chars`/`_notchars`. *)
-let pelems_of (_ : pel list) : pelem list = failwith "not implemented"
-
-(* The same for `_lexrule`/`_lexsplit`: [check_lex], and the rejection of slots, `_quote` and
-   `_notword`; a string becomes a character sequence. *)
-let lexels_of (_ : pel list) : lexel list = failwith "not implemented"
+let pelems_of (els : pel list) : pelem list =
+  let rec tr = function
+    | EStr t -> PTerm t
+    | EChars _ -> raise (BuildError "_chars/_notchars are lexical: use them under _lexrule, not _rule")
+    | ENotword ws -> PNotword ws
+    | ESlot s -> PSlot s
+    | EOpt sub -> POpt (List.map tr sub)
+    | ERep sub -> PRep (List.map tr sub)
+    | EAlt bs -> PAlt (List.map (List.map tr) bs)
+    | ECap (x, sub) -> PCap (x, List.map tr sub)
+    | EQuote (o, s, c) -> PQuote (o, s, c)
+  in
+  let pels = List.map tr els in
+  check_blocks pels;
+  check_follow ~outer:Grammar.tset_none pels;
+  check_dst_sorts pels;
+  check_body_slots ~top:true pels;
+  pels
 
 (* Install a grammar rule (§7) from operand values [Eval.eval_rule] has already evaluated and
    coerced: derive nud/led and the head from the pattern's first elements, and return the rule
@@ -263,3 +330,21 @@ let check_lex (pat : lexel list) : unit =
   in
   List.iter el pat;
   if not (lex_nonempty pat) then raise (BuildError "a lexical pattern cannot match only the empty string")
+
+(* Translate a pattern's neutral elements for `_lexrule`/`_lexsplit` (ADR 0136): a string becomes a
+   character sequence, a slot, `_quote` or `_notword` is rejected, and [check_lex] runs. *)
+let lexels_of (els : pel list) : lexel list =
+  let rec tr = function
+    | EStr t -> LSeq t
+    | EChars { cs; neg } -> LChars { cs; neg }
+    | ESlot _ -> raise (BuildError "a slot cannot sit in a lexical rule: it matches characters, not tokens")
+    | EQuote _ -> raise (BuildError "_quote cannot sit in a lexical rule")
+    | ENotword _ -> raise (BuildError "_notword cannot sit in a lexical rule: use _notchars")
+    | EOpt sub -> LOpt (List.map tr sub)
+    | ERep sub -> LRep (List.map tr sub)
+    | EAlt bs -> LAlt (List.map (List.map tr) bs)
+    | ECap (x, sub) -> LCap (x, List.map tr sub)
+  in
+  let pat = List.map tr els in
+  check_lex pat;
+  pat
