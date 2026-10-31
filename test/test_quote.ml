@@ -112,9 +112,9 @@ _store D 1";
   Alcotest.(check string) "inner opener is plain text" "a // b" (text_of "C");
   Alcotest.(check string) "next line still runs" "int:1" (val_str (memv "D"))
 
-(* --- _quote: the class-aware trim (T-056) ------------------------------------ *)
+(* --- _quote: the trim, aware of claimed positions (T-056) ------------------------------------ *)
 
-(* The groups (oldest first, as declared) are installed before the program is read, so the program
+(* The claiming rules (oldest first, as declared) are installed before the program is read, so the program
    chunks under them. *)
 
 let quoted_under groups src =
@@ -122,8 +122,8 @@ let quoted_under groups src =
   Eval.preload_defaults ();
   List.iter
     (fun (chars, single) ->
-      let t = { chars = List.init (String.length chars) (fun i -> Char.code chars.[i]); single; gv = 0 } in
-      Grammar.current := Grammar.add_group !Grammar.current t)
+      let lpat = if single then [ lchars chars ] else lrun chars in
+      Grammar.current := Grammar.add_lex !Grammar.current (lrule ~claims:true lpat))
     groups;
   Eval.run_toplevel (Eval.tokenize_live (quote_prelude ^ "_store STR " ^ src));
   text_of "STR"
@@ -148,6 +148,42 @@ let t_trim_join_groups () =
   Alcotest.(check string) "different join groups ⇒ kept" " +x+ "
     (quoted_under [ ("\"", false); ("+", false) ] "\" +x+ \"")
 
+(* --- _cap/_notword against _quote (ADR 0138, T-063) ------------------------------------------ *)
+
+(* `< _cap X _rep _notword > _end _end >` reads the token span a `_quote` of `{` `}` reads, but X
+   carries no edge whitespace, where `_quote` keeps a delimiter-adjacent space except where it
+   trims one. *)
+
+let cap_rule =
+  [ "_store X_M _macro X _end"
+  ; "_rule 95 _pattern _word < _cap X _rep _notword _word > _end _word > _end X_M" ]
+
+let quote_rule =
+  [ "_store Q_M _macro Q _end"; "_rule 95 _quote _word { _bind Q _word } _end Q_M" ]
+
+let t_cap_matches_quote_text () =
+  run_with (cap_rule @ quote_rule) "_store A < a  b >\n_store B { a  b }";
+  Alcotest.(check string) "the same inner text" (text_of "B") (text_of "A");
+  Alcotest.(check string) "inner separators are kept" "a  b" (text_of "A")
+
+let t_cap_carries_no_edge_whitespace () =
+  run_with (cap_rule @ quote_rule) "_store A <  a  >\n_store B {  a  }";
+  Alcotest.(check string) "the cap has no edge whitespace" "a" (text_of "A");
+  Alcotest.(check string) "_quote keeps a delimiter-adjacent space" " a " (text_of "B")
+
+let t_cap_spans_lines_like_quote () =
+  run_with (cap_rule @ quote_rule) "_store A < a\n b >\n_store B { a\n b }";
+  Alcotest.(check string) "a newline token contributes its newline" "a\n b" (text_of "A");
+  Alcotest.(check string) "_quote reads the same span" (text_of "B") (text_of "A")
+
+let t_cap_line_comment () =
+  run_with
+    [ "_store C_M _macro C _end"
+    ; "_rule 95 _unit _pattern _word // _cap C _rep _notword EOL _end _end C_M" ]
+    "_store D // a // b\n_store E 1";
+  Alcotest.(check string) "the cap reads to the line end, with no trailing EOL" "a // b" (text_of "D");
+  Alcotest.(check string) "the newline stays the unit boundary" "int:1" (val_str (memv "E"))
+
 let suite =
   [ Alcotest.test_case "content rule: at most one edge space" `Quick t_quote_whitespace
   ; Alcotest.test_case "raw text beats the parsed number" `Quick t_quote_raw_number
@@ -162,4 +198,9 @@ let suite =
   ; Alcotest.test_case "trim: a single delimiter keeps its spaces" `Quick t_trim_single_delimiter
   ; Alcotest.test_case "trim: joining edges lose one space" `Quick t_trim_joining_edges
   ; Alcotest.test_case "trim: join groups" `Quick t_trim_join_groups
+  ; Alcotest.test_case "_cap/_notword read the span _quote reads" `Quick t_cap_matches_quote_text
+  ; Alcotest.test_case "_cap carries no edge whitespace, _quote keeps it" `Quick
+      t_cap_carries_no_edge_whitespace
+  ; Alcotest.test_case "_cap spans lines like _quote" `Quick t_cap_spans_lines_like_quote
+  ; Alcotest.test_case "_cap line comment ends at the newline" `Quick t_cap_line_comment
   ]

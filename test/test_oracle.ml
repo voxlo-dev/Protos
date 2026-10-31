@@ -143,13 +143,41 @@ let t_dump_parse_lists_body_units () =
             (starts_with c "(body#1 unit 0 gv=0 ")
       | l -> Alcotest.failf "expected 3 parse lines, got %d" (List.length l))
 
-(* --- oracle: token groups (T-056) ------------------------------------------- *)
+(* --- oracle: lexical patterns and rules (ADR 0129) --------------------------- *)
 
-let t_group_dump () =
-  let g chars single gv = RuleV (Group { chars; single; gv }) in
-  Alcotest.(check string) "join" "group@v3 join \"+-\"" (Oracle.value_str (g [ 43; 45 ] false 3));
-  Alcotest.(check string) "single, UTF-8 chars" "group@v4 single \"(\xce\xbb\""
-    (Oracle.value_str (g [ 40; 955 ] true 4))
+let t_lexical_dump () =
+  let r claims lv lpat = RuleV (Lexical { lpat; action = Nil; claims; lv }) in
+  Alcotest.(check string) "a claiming rule" "lexrule@v3 split [ _chars \"+-\" _rep[ _chars \"+-\" ] ]"
+    (Oracle.value_str (r true 3 (Helpers.lrun "+-")));
+  Alcotest.(check string) "a token-start rule, UTF-8 chars" "lexrule@v4 token [ _notchars \"(\xce\xbb\" ]"
+    (Oracle.value_str (r false 4 [ Helpers.lchars ~neg:true "(\xce\xbb" ]));
+  Alcotest.(check string) "a pattern value of neutral elements"
+    "pattern = [ _word 0x _alt[ _cap X[ _chars \"ab\" ] | _opt[ _word c ] ] ]"
+    (Oracle.value_str
+       (Pat { unitlevel = false;
+              els = [ EStr "0x"; EAlt [ [ ECap ("X", [ EChars { cs = Helpers.scalars "ab"; neg = false } ]) ];
+                                      [ EOpt [ EStr "c" ] ] ] ] }))
+
+(* --- oracle: _notword and _cap in patterns (T-063) --------------------------------------------- *)
+
+let t_pel_dump () =
+  let slot = { typ = TNil; dst = "S"; collect = false; mode = Plain } in
+  Alcotest.(check string) "a stored pattern with every new element"
+    "pattern _unit = [ _word k _notword[ a b ] _notchars \"x\" _rep[ _word , _bind nil@S ] _cap Y[ _word z ] ]"
+    (Oracle.value_str
+       (Pat { unitlevel = true;
+              els = [ EStr "k"; ENotword [ "a"; "b" ]; EChars { cs = Helpers.scalars "x"; neg = true };
+                      ERep [ EStr ","; ESlot slot ]; ECap ("Y", [ EStr "z" ]) ] }))
+
+let t_parser_pattern_dump () =
+  Alcotest.(check string) "_notword in a rule's pattern" "_notword[ a b ]"
+    (Oracle.pelem_str (PNotword [ "a"; "b" ]));
+  Alcotest.(check string) "_cap in a rule's pattern, with its sub-pattern"
+    "_cap X[ _word a _notword[ b ] ]"
+    (Oracle.pelem_str (PCap ("X", [ PTerm "a"; PNotword [ "b" ] ])))
+
+let t_notword_opcode_name () =
+  Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Oracle.opcode_str Notword)
 
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
@@ -164,7 +192,10 @@ let suite =
   ; Alcotest.test_case "node dump" `Quick t_node_str
   ; Alcotest.test_case "bind reads before writes" `Quick t_bind_reads_before_writes
   ; Alcotest.test_case "print streams before error" `Quick t_print_streams_before_error
-  ; Alcotest.test_case "token group dump line" `Quick t_group_dump
+  ; Alcotest.test_case "lexical rule and pattern dump lines" `Quick t_lexical_dump
+  ; Alcotest.test_case "pattern dump over neutral elements" `Quick t_pel_dump
+  ; Alcotest.test_case "rule pattern dump of _notword/_cap" `Quick t_parser_pattern_dump
+  ; Alcotest.test_case "_notword opcode name" `Quick t_notword_opcode_name
   ; Alcotest.test_case "parse_line: top level and body formats" `Quick t_parse_line_formats
   ; Alcotest.test_case "dump_parse lists body unit parses" `Quick t_dump_parse_lists_body_units
   ]

@@ -135,7 +135,7 @@ let t_type_id_leaves () =
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
-  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { pels = []; unitlevel = false }));
+  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = []; unitlevel = false }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
@@ -1718,10 +1718,10 @@ let t_get_on_a_string () =
   Alcotest.(check string) "a string names the store target" "int:7" (val_str (memv "foo"));
   Alcotest.(check string) "a string names the slot" "int:8" (val_str (memv "OUT"))
 
-(* --- token groups: ops, _unrule, re-chunking (T-056) ------------------------- *)
+(* --- lexical rules: ops, _unrule, re-chunking (ADR 0129) --------------------- *)
 
-(* [mini_prelude] plus two string rules, `{ … }` and `' … '`; the program is read under the groups
-   in force, as `bin/main.ml` does. *)
+(* [mini_prelude] plus two string rules, `{ … }` and `' … '`; the program is read under the lexical
+   rules in force, as `bin/main.ml` does. *)
 
 let tg_prelude =
   mini_prelude
@@ -1736,58 +1736,222 @@ let run_live extra =
   Eval.preload_defaults ();
   Eval.run_toplevel (Eval.tokenize_live (tg_prelude ^ extra))
 
-let t_tokengroup_ops () =
-  run_live "G = _tokengroup ' +- '\nS = _tokensingle ' () '";
-  (match find "G" with
-   | RuleV (Group t) ->
-       Alcotest.(check (list int)) "chars are scalar values" [ 43; 45 ] t.chars;
-       Alcotest.(check bool) "join" false t.single;
-       Alcotest.(check int) "gv is the version it created" (List.hd (List.tl !Grammar.current.groups)).gv t.gv
-   | v -> Alcotest.failf "G is not a group (%s)" (val_str v));
-  (match find "S" with
-   | RuleV (Group t) -> Alcotest.(check bool) "single" true t.single
-   | v -> Alcotest.failf "S is not a group (%s)" (val_str v));
-  Alcotest.(check int) "both are installed on the live grammar" 2
-    (List.length !Grammar.current.groups)
+(* A claiming rule over a class: the run of `S`, and the single character of `S`. *)
+let run_of s = Printf.sprintf "_lexsplit _pattern _chars ' %s ' _rep _chars ' %s ' _end _end NIL" s s
+let single_of s = Printf.sprintf "_lexsplit _chars ' %s ' NIL" s
 
-let t_tokengroup_bad_operand () =
-  expect_run (fun () -> run_live "_tokengroup EMPTY_STRING");
-  expect_run (fun () -> run_live "_tokensingle ' a b '");
-  expect_run (fun () -> run_live "_tokengroup 5")
+(* The neutral elements a stored pattern holds (ADR 0136). *)
+let pel_of k =
+  match find k with
+  | Pat { els; unitlevel = false } -> els
+  | v -> Alcotest.failf "%s is not an unmarked pattern (%s)" k (val_str v)
 
-let t_unrule_group () =
-  run_live "G = _tokengroup ' + '";
+let echars ?(neg = false) s = EChars { cs = scalars s; neg }
+
+let lexrule_of k = match find k with RuleV (Lexical l) -> l | v -> Alcotest.failf "%s is not a lexical rule (%s)" k (val_str v)
+
+let rule_of k = match find k with RuleV (Syntax r) -> r | v -> Alcotest.failf "%s is not a rule (%s)" k (val_str v)
+
+let t_lexsplit_ops () =
+  run_live (Printf.sprintf "G = %s\nS = %s" (run_of "+-") (single_of "()"));
+  let g = lexrule_of "G" and s = lexrule_of "S" in
+  Alcotest.(check bool) "_lexsplit claims" true (g.claims && s.claims);
+  Alcotest.(check bool) "a run is a class and its _rep" true
+    (g.lpat = lrun "+-");
+  Alcotest.(check bool) "a single is one class" true (s.lpat = [ lchars "()" ]);
+  Alcotest.(check bool) "no action" true (g.action = Nil);
+  Alcotest.(check int) "lv is the version it created" (List.nth !Grammar.current.lex 1).lv g.lv;
+  Alcotest.(check int) "both are installed on the live grammar, youngest first" 2
+    (List.length !Grammar.current.lex);
+  Alcotest.(check int) "the youngest is the last declared" s.lv (List.hd !Grammar.current.lex).lv
+
+let t_lexrule_does_not_claim () =
+  run_live "R = _lexrule _chars ' a ' NIL";
+  Alcotest.(check bool) "_lexrule competes at a token start only" false (lexrule_of "R").claims
+
+(* One pattern value (ADR 0136): every builder yields a [Pat] of neutral elements. *)
+let t_pattern_values () =
+  run_live
+    (String.concat "\n"
+       [ "A = _chars ' ab '"; "B = _notchars ' ab '"; "C = _cap X _chars ' a '"
+       ; "D = _pattern _word ab _chars ' c ' _end"; "E = _opt _chars ' a ' _end"
+       ; "F = _rep _chars ' a ' _end"; "G = _alt _chars ' a ' _word bc _end"
+       ; "P = _pattern _word ab _end"; "H = _pattern P _chars ' c ' _end"
+       ; "I = _alt _alt _word a _word b _end _word c _end" ]);
+  Alcotest.(check bool) "_chars is one class" true (pel_of "A" = [ echars "ab" ]);
+  Alcotest.(check bool) "_notchars is a negated class" true (pel_of "B" = [ echars ~neg:true "ab" ]);
+  Alcotest.(check bool) "_cap binds its span" true (pel_of "C" = [ ECap ("X", [ echars "a" ]) ]);
+  Alcotest.(check bool) "a string is a neutral string element" true
+    (pel_of "D" = [ EStr "ab"; echars "c" ]);
+  Alcotest.(check bool) "_opt of a class" true (pel_of "E" = [ EOpt [ echars "a" ] ]);
+  Alcotest.(check bool) "_rep needs no terminal or collect slot at the builder" true
+    (pel_of "F" = [ ERep [ echars "a" ] ]);
+  Alcotest.(check bool) "_alt of a class" true
+    (pel_of "G" = [ EAlt [ [ echars "a" ]; [ EStr "bc" ] ] ]);
+  Alcotest.(check bool) "a spliced pattern is flattened in" true (pel_of "H" = [ EStr "ab"; echars "c" ]);
+  Alcotest.(check bool) "a nested _alt flattens" true
+    (pel_of "I" = [ EAlt [ [ EStr "a" ]; [ EStr "b" ]; [ EStr "c" ] ] ])
+
+let t_typeof_is_3_for_every_builder () =
+  run_live "";
+  List.iter
+    (fun src -> Alcotest.(check string) src "int:3" (val_str (eb ("_typeof " ^ src))))
+    [ "_pattern _word a _end"; "_opt _word a _end"; "_rep _word a _end"; "_alt _word a _word b _end"
+    ; "_chars ' a '"; "_notchars ' a '"; "_notword _word a"; "_cap X _word a"
+    ; "_quote _word q _bind Q _word q _end" ]
+
+let t_syntactic_patterns_unchanged () =
+  run_live "P = _pattern _word ab _bind X _end\nQ = _rep _word a _end";
+  (match find "P" with Pat _ -> () | v -> Alcotest.failf "P is not a pattern (%s)" (val_str v));
+  (match find "Q" with Pat _ -> () | v -> Alcotest.failf "Q is not a pattern (%s)" (val_str v))
+
+(* A pattern or a list of patterns splices into any pattern. *)
+let t_patterns_splice_everywhere () =
+  run_live
+    (String.concat "\n"
+       [ "CA = _chars ' a '"; "CB = _chars ' b '"
+       ; "L = _append _append EMPTY_LIST CA CB"
+       ; "P = _pattern _word k L _end"
+       ; "R = _lexrule _pattern L _end NIL" ]);
+  Alcotest.(check bool) "a list of _chars patterns splices without a BuildError" true
+    (pel_of "P" = [ EStr "k"; echars "a"; echars "b" ]);
+  Alcotest.(check bool) "and installs as a lexical rule" true
+    ((lexrule_of "R").lpat = [ lchars "a"; lchars "b" ])
+
+(* One stored pattern of strings and _opt/_rep/_alt is both a rule and a lexical rule. *)
+let t_one_pattern_both_layers () =
+  run_live
+    (String.concat "\n"
+       [ "P = _pattern _word ab _opt _word c _end _end"
+       ; "R = _rule 5 P _macro _end"
+       ; "X = _lexrule P NIL"
+       ; "Q = _pattern _word xy _rep _word z _end _alt _word p _word q _end _end"
+       ; "R2 = _rule 5 Q _macro _end"
+       ; "X2 = _lexrule Q NIL" ]);
+  let r = rule_of "R" and x = lexrule_of "X" in
+  Alcotest.(check bool) "as a syntactic rule: terminals and _opt" true
+    (r.pattern = [ PTerm "ab"; POpt [ PTerm "c" ] ] && r.head = "ab");
+  Alcotest.(check bool) "as a lexical rule: sequences and _opt" true
+    (x.lpat = [ LSeq "ab"; LOpt [ LSeq "c" ] ]);
+  Alcotest.(check bool) "_rep and _alt install in both layers" true
+    ((rule_of "R2").pattern = [ PTerm "xy"; PRep [ PTerm "z" ]; PAlt [ [ PTerm "p" ]; [ PTerm "q" ] ] ]
+     && (lexrule_of "X2").lpat
+        = [ LSeq "xy"; LRep [ LSeq "z" ]; LAlt [ [ LSeq "p" ]; [ LSeq "q" ] ] ])
+
+(* Layer errors are raised by the install, located there, and not by the builder. *)
+let t_layer_errors_at_install () =
+  run_live "CP = _pattern _word k _chars ' a ' _end\nSP = _pattern _word k _bind X _end";
+  Alcotest.(check bool) "the builder accepted both" true
+    (pel_of "CP" = [ EStr "k"; echars "a" ] && List.length (pel_of "SP") = 2);
+  List.iter
+    (fun src -> expect_build_named src (fun () -> run_live ("CP = _pattern _word k _chars ' a ' _end\n" ^ src)))
+    [ "_rule 5 CP _macro _end"; "_ruleright 5 CP _macro _end"
+    ; "_rule 5 _pattern _word k _notchars ' a ' _end _macro _end" ];
+  List.iter
+    (fun src -> expect_build_named src (fun () -> run_live ("SP = _pattern _word k _bind X _end\n" ^ src)))
+    [ "_lexrule SP NIL"; "_lexsplit SP NIL"
+    ; "_lexrule _pattern _word a _quote _word ' _bind S _word ' _end _end NIL"
+    ; "_lexrule _unit _pattern _word a _end NIL"
+    ; "_lexsplit _unit _pattern _word a _end NIL"
+    ; "_lexrule _pattern _word a _notword _word b _end NIL"
+    ; "_lexrule _rep _cap X _chars ' a ' _end NIL"
+    ; "_lexrule _rep _opt _chars ' a ' _end _end NIL"
+    ; "_lexrule _pattern _chars ' b ' _rep _cap X _chars ' a ' _end _end NIL" ];
+  (* a parser-layer check that ran at `_pattern` now runs at `_rule` *)
+  run_live "";
+  let q = "_pattern _word k _opt _bind A _end _bind B _end" in
+  ignore (eb ("_store UP " ^ q));
+  expect_build_named "FOLLOW check at _rule" (fun () -> eb "_rule 5 UP _macro _end")
+
+let t_layer_neutral_errors_at_builder () =
+  List.iter
+    (fun src -> expect_build_named src (fun () -> run_live src))
+    [ "_chars EMPTY_STRING"
+    ; "_notchars EMPTY_STRING"
+    ; "_notword EMPTY_LIST"
+    ; "_alt _word a _end"
+    ; "_quote _word ' _word x _word ' _end"
+    ; "P = _unit _pattern _word a _end\n_pattern P _word b _end" ];
+  expect_run (fun () -> run_live "_notword 5");
+  expect_run (fun () -> run_live "_chars 5")
+
+let t_unit_marks_any_pattern () =
+  run_live "U = _unit _chars ' a '\nV = _unit _pattern _word a _end";
+  (match find "U" with
+   | Pat { els = [ EChars _ ]; unitlevel = true } -> ()
+   | v -> Alcotest.failf "U is not a marked _chars pattern (%s)" (val_str v));
+  match find "V" with Pat { unitlevel = true; _ } -> () | v -> Alcotest.failf "V: %s" (val_str v)
+
+let t_notword_and_cap_values () =
+  run_live
+    (String.concat "\n"
+       [ "N1 = _notword _word a"
+       ; "L = _append _append _append EMPTY_LIST _word b _word a _word b"
+       ; "N2 = _notword L"
+       ; "C1 = _cap X _word a"
+       ; "C2 = _cap Y _pattern _word a _word b _end"
+       ; "C3 = _cap Z _notword _word q" ]);
+  Alcotest.(check bool) "a string is a one-element set" true (pel_of "N1" = [ ENotword [ "a" ] ]);
+  Alcotest.(check bool) "a list is sorted and unique" true (pel_of "N2" = [ ENotword [ "a"; "b" ] ]);
+  Alcotest.(check bool) "_cap names a key and holds one element" true (pel_of "C1" = [ ECap ("X", [ EStr "a" ]) ]);
+  Alcotest.(check bool) "_cap over a pattern holds its elements" true
+    (pel_of "C2" = [ ECap ("Y", [ EStr "a"; EStr "b" ]) ]);
+  Alcotest.(check bool) "_cap over _notword" true (pel_of "C3" = [ ECap ("Z", [ ENotword [ "q" ] ]) ])
+
+let t_tpattern_accepts_every_pattern () =
+  let pats =
+    [ Pat { els = [ EStr "a" ]; unitlevel = false }
+    ; Pat { els = [ EChars { cs = [ 97 ]; neg = false } ]; unitlevel = false }
+    ; Pat { els = [ ENotword [ "a" ] ]; unitlevel = true } ]
+  in
+  List.iter
+    (fun p ->
+      Alcotest.(check bool) "tag_ok TPattern" true (Eval.tag_ok TPattern p);
+      Alcotest.(check string) "coerce TPattern keeps it" "pat" (val_str (Eval.coerce TPattern p)))
+    pats
+
+let t_lexical_run_errors () =
+  expect_run (fun () -> run_live "_chars 5");
+  expect_run (fun () -> run_live "_lexrule 5 NIL");
+  expect_run (fun () -> run_live "_lexrule _chars ' a ' 5");
+  expect_run (fun () -> run_live "_lexmatch 5 ' a '")
+
+let t_unrule_lexical () =
+  run_live ("G = " ^ run_of "+");
   let v0 = !Grammar.current.v in
   ignore (Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize "_unrule G")));
-  Alcotest.(check int) "the group is withdrawn" 0 (List.length !Grammar.current.groups);
+  Alcotest.(check int) "the rule is withdrawn" 0 (List.length !Grammar.current.lex);
   Alcotest.(check int) "and that is a new version" (v0 + 1) !Grammar.current.v;
   expect_run (fun () ->
       Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize "_unrule G")))
 
-(* --- literal rules: `_lead`, parse-time fold (ADR 0124) ------------------------ *)
+(* --- lexical rules: parse-time actions with captures (ADR 0124/0133) ---------- *)
 
-let hash_len = "_rule 100 _pattern _lead _word # _bind T _end _macro _len T _end"
+(* the whole word starting with `c`, captured as T *)
+let word_of c = Printf.sprintf "_cap T _pattern _chars _word %s _rep _notchars _word ` _end _end" c
 
-let t_literal_rule_folds () =
+let hash_len = "_lexrule " ^ word_of "#" ^ " _macro _len T _end"
+
+let t_lexrule_folds () =
   run_core (String.concat "\n"
     [ hash_len; "_store A #abc"; "_rule 100 _pattern _word #k _end _macro 99 _end"; "_store B #k" ]);
   Alcotest.(check string) "the rule's result replaces the word" "int:4" (val_str (memv "A"));
   Alcotest.(check string) "a word with its own nud rule is not tried" "int:99" (val_str (memv "B"))
 
-let t_literal_rule_declines () =
+let t_lexrule_declines () =
   run_core (String.concat "\n"
-    [ "_rule 100 _pattern _lead _word $ _bind T _end _macro NIL _end"; "_store $x 5"; "_store Y $x" ]);
+    [ "_lexrule " ^ word_of "$" ^ " _macro NIL _end"; "_store $x 5"; "_store Y $x" ]);
   Alcotest.(check string) "Nil leaves the word a key" "int:5" (val_str (memv "$x"));
   Alcotest.(check string) "…read as one too" "int:5" (val_str (memv "Y"));
   run_core (String.concat "\n"
-    [ "_rule 100 _pattern _lead _word $ _bind T _end _macro"; "_store R 1"; "T"; "_end"
+    [ "_lexrule " ^ word_of "$" ^ " _macro"; "_store R 1"; "T"; "_end"
     ; "_store $y 6"; "_store Z $y" ]);
   Alcotest.(check string) "so does handing the text back from a multi-unit body" "int:6"
     (val_str (memv "Z"))
 
-let t_literal_rule_runs_once () =
+let t_lexrule_runs_once () =
   run_core (String.concat "\n"
-    [ "_rule 100 _pattern _lead _word # _bind T _end _macro"
+    [ "_lexrule " ^ word_of "#" ^ " _macro"
     ; "_print 1"
     ; "_len T"
     ; "_end"
@@ -1802,32 +1966,76 @@ let t_literal_rule_runs_once () =
     (printed_ints ());
   Alcotest.(check string) "and the value is the rule's" "int:3" (val_str (memv "B"))
 
-let t_literal_rule_unrule () =
+let t_lexrule_unrule () =
   run_core (String.concat "\n"
-    [ "_store R1 _rule 100 _pattern _lead _word # _bind T _end _macro 1 _end"
-    ; "_store R2 _rule 100 _pattern _lead _word #! _bind T _end _macro 2 _end"
+    [ "_store R1 _lexrule " ^ word_of "#" ^ " _macro 1 _end"
+    ; "_store R2 _lexrule " ^ word_of "#!" ^ " _macro 2 _end"
     ; "_store A #a"; "_unrule R2"; "_store B #a"; "_unrule R1"; "_store #a 7" ]);
-  Alcotest.(check string) "the youngest literal rule holding the char wins" "int:2" (val_str (memv "A"));
-  Alcotest.(check string) "_unrule gives the char back to the older one" "int:1" (val_str (memv "B"));
+  Alcotest.(check string) "the youngest rule matching wins" "int:2" (val_str (memv "A"));
+  Alcotest.(check string) "_unrule gives the word back to the older one" "int:1" (val_str (memv "B"));
   Alcotest.(check string) "and then to plain words" "int:7" (val_str (memv "#a"))
 
-let t_literal_rule_shape_errors () =
-  List.iter
-    (fun src -> expect_build (fun () -> run_core src))
-    [ "_rule 100 _pattern _lead _word # _bind T _word x _end _macro 1 _end"
-    ; "_rule 100 _pattern _word x _opt _lead _word # _bind T _end _end _macro 1 _end"
-    ; "_rule 100 _unit _pattern _lead _word # _bind T _end _macro 1 _end" ]
+let t_lexrule_captures_bind () =
+  run_core (String.concat "\n"
+    [ "_lexrule _pattern _word @ _chars _word ab _opt _cap V _word 12 _end _end"
+    ; "_macro V _end"; "_store A @a12"; "_store @a 5"; "_store B @a" ]);
+  (match memv "A" with
+   | VSeq (TChar, s) -> Alcotest.(check string) "a taken capture binds its text" "12" (string_of_seq s)
+   | v -> Alcotest.failf "A is not a string (%s)" (val_str v));
+  Alcotest.(check string) "an _opt not taken binds Nil, which declines to a key" "int:5"
+    (val_str (memv "B"))
+
+(* --- _lexmatch (ADR 0133) ----------------------------------------------------- *)
+
+let lm_setup =
+  String.concat "\n"
+    [ "D = _lexrule _cap N _pattern _chars ' ab ' _rep _chars ' ab ' _end _end _macro _len N _end"
+    ; "_unrule D"
+    ; "NA = _lexrule _pattern _chars ' ab ' _rep _chars ' ab ' _end _end NIL"
+    ; "_unrule NA"
+    ; "DEC = _lexrule _cap N _pattern _chars ' ab ' _rep _chars ' ab ' _end _end _macro NIL _end"
+    ; "_unrule DEC"
+    ; "OP = _lexrule _pattern _cap X _chars ' a ' _opt _cap Y _chars ' b ' _end _end _macro Y _end"
+    ; "_unrule OP"
+    ; "EC = _lexrule _pattern _cap X _opt _chars ' a ' _end _chars ' b ' _end _macro _len X _end"
+    ; "_unrule EC"
+    ; "" ]
+
+let text_k k = match memv k with VSeq (TChar, s) -> string_of_seq s | v -> val_str v
+
+let t_lexmatch () =
+  run_live
+    (lm_setup
+     ^ String.concat "\n"
+         [ "A = _lexmatch D ' abba '"; "B = _lexmatch D ' abx '"; "C = _lexmatch NA ' ab '"
+         ; "E = _lexmatch DEC ' ab '"; "F = _lexmatch D ' '" ]);
+  Alcotest.(check string) "a full match yields the action's value" "int:4" (val_str (memv "A"));
+  Alcotest.(check string) "a prefix is no match: the text comes back" "abx" (text_k "B");
+  Alcotest.(check string) "no action: the text comes back" "ab" (text_k "C");
+  Alcotest.(check string) "a declining action: the text comes back" "ab" (text_k "E");
+  Alcotest.(check string) "empty text is no match" "" (text_k "F")
+
+let t_lexmatch_captures () =
+  run_live
+    (lm_setup
+     ^ String.concat "\n"
+         [ "A = _lexmatch OP ' ab '"; "B = _lexmatch OP ' a '"; "C = _lexmatch EC ' b '"
+         ; "D2 = _lexmatch EC ' ab '" ]);
+  Alcotest.(check string) "a taken capture binds its text" "b" (text_k "A");
+  Alcotest.(check string) "an absent capture is Nil, so the action declines" "a" (text_k "B");
+  Alcotest.(check string) "an empty capture binds the empty string" "int:0" (val_str (memv "C"));
+  Alcotest.(check string) "…and a filled one its text" "int:1" (val_str (memv "D2"))
 
 (* an outer unit `_exec`s a string that declares `+`; the outer stream's unread `1+2` is then
    chunked under it *)
 let t_rechunk_outer_stream () =
-  run_live "DECL = { _tokengroup ' + ' }\n_exec DECL\nR = 1+2";
+  run_live ("DECL = { " ^ run_of "+" ^ " }\n_exec DECL\nR = 1+2");
   Alcotest.(check string) "R = 1 + 2" "int:3" (val_str (memv "R"))
 
 (* a body captured before the declaration keeps the chunking it was read under *)
 let t_captured_body_keeps_chunking () =
   run_live
-    "M = _macro\n    W = _word a+b\n_end\n_tokengroup ' + '\n_exec M";
+    ("M = _macro\n    W = _word a+b\n_end\n" ^ run_of "+" ^ "\n_exec M");
   match memv "W" with
   | VSeq (TChar, s) -> Alcotest.(check string) "still one word" "a+b" (string_of_seq s)
   | v -> Alcotest.failf "W is not a string (%s)" (val_str v)
@@ -1835,10 +2043,19 @@ let t_captured_body_keeps_chunking () =
 (* text read after the declaration chunks under it: a second `_exec` string, and a REPL input *)
 let t_text_after_declaration () =
   run_live
-    "TWO = { R = 1+2 }\nDECL = { _tokengroup ' + ' }\n_exec DECL\n_exec TWO";
-  Alcotest.(check string) "the second string was read under the group" "int:3" (val_str (memv "R"));
+    ("TWO = { R = 1+2 }\nDECL = { " ^ run_of "+" ^ " }\n_exec DECL\n_exec TWO");
+  Alcotest.(check string) "the second string was read under the rule" "int:3" (val_str (memv "R"));
   Alcotest.(check (list string)) "and so is the next input"
     [ "x"; "+"; "y" ] (Array.to_list (Eval.tokenize_live "x+y") |> List.map tok_str)
+
+(* `_unrule` of a claiming rule gives `++` back to the older run, and the unread rest is re-chunked
+   (ADR 0118): a `++` operator is only read as one token again once the single is gone *)
+let t_unrule_rechunks_rest () =
+  run_live
+    (String.concat "\n"
+       [ "_rule 60 _pattern _bind ACC _word ++ _bind OP _end ADD_M"
+       ; "OLD = " ^ run_of "+"; "NEW = " ^ single_of "+"; "_unrule NEW"; "R = 1++2" ]);
+  Alcotest.(check string) "R = 1 ++ 2" "int:3" (val_str (memv "R"))
 
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
@@ -1994,18 +2211,6 @@ let suite =
       t_rule_body_misses_a_later_rule
   ; Alcotest.test_case "self-sight: each rule owns its copy" `Quick t_each_rule_owns_its_copy
   ; Alcotest.test_case "_get on a string names a key" `Quick t_get_on_a_string
-  ; Alcotest.test_case "token groups: the two ops build and install a group" `Quick t_tokengroup_ops
-  ; Alcotest.test_case "token groups: a bad operand is a RunError" `Quick t_tokengroup_bad_operand
-  ; Alcotest.test_case "token groups: _unrule withdraws, twice is a RunError" `Quick t_unrule_group
-  ; Alcotest.test_case "literal rule: folds a word by its first char" `Quick t_literal_rule_folds
-  ; Alcotest.test_case "literal rule: Nil declines to a key" `Quick t_literal_rule_declines
-  ; Alcotest.test_case "literal rule: one conversion per text" `Quick t_literal_rule_runs_once
-  ; Alcotest.test_case "literal rule: youngest wins, _unrule gives back" `Quick t_literal_rule_unrule
-  ; Alcotest.test_case "literal rule: shape errors" `Quick t_literal_rule_shape_errors
-  ; Alcotest.test_case "token groups: an outer stream is re-chunked" `Quick t_rechunk_outer_stream
-  ; Alcotest.test_case "token groups: a captured body keeps its chunking" `Quick
-      t_captured_body_keeps_chunking
-  ; Alcotest.test_case "token groups: text read after a declaration" `Quick t_text_after_declaration
   ; Alcotest.test_case "places: coerce reads a path" `Quick t_place_coerce_path
   ; Alcotest.test_case "places: read-through, nested" `Quick t_place_read_nested
   ; Alcotest.test_case "places: _nth extends a place" `Quick t_place_nth_extends
@@ -2016,4 +2221,33 @@ let suite =
   ; Alcotest.test_case "places: bare-key ops reject a path" `Quick t_place_bare_key_ops
   ; Alcotest.test_case "places: a block-local place is read through on close" `Quick t_place_lifetime_local
   ; Alcotest.test_case "places: an outer place survives the close" `Quick t_place_lifetime_outer
+  ; Alcotest.test_case "lexical rules: _lexsplit builds and installs a claiming rule" `Quick t_lexsplit_ops
+  ; Alcotest.test_case "lexical rules: _lexrule does not claim" `Quick t_lexrule_does_not_claim
+  ; Alcotest.test_case "one pattern value: every builder yields neutral elements" `Quick t_pattern_values
+  ; Alcotest.test_case "one pattern value: _typeof is 3 for every builder" `Quick
+      t_typeof_is_3_for_every_builder
+  ; Alcotest.test_case "one pattern value: syntactic patterns are unchanged" `Quick t_syntactic_patterns_unchanged
+  ; Alcotest.test_case "one pattern value: a pattern and a list splice everywhere" `Quick
+      t_patterns_splice_everywhere
+  ; Alcotest.test_case "one pattern value: one pattern is a rule and a lexical rule" `Quick
+      t_one_pattern_both_layers
+  ; Alcotest.test_case "layer errors are raised at _rule/_lexrule/_lexsplit" `Quick t_layer_errors_at_install
+  ; Alcotest.test_case "layer-neutral errors stay at the builder" `Quick t_layer_neutral_errors_at_builder
+  ; Alcotest.test_case "_unit marks any pattern" `Quick t_unit_marks_any_pattern
+  ; Alcotest.test_case "_notword and _cap build neutral elements" `Quick t_notword_and_cap_values
+  ; Alcotest.test_case "a TPattern slot accepts every pattern" `Quick t_tpattern_accepts_every_pattern
+  ; Alcotest.test_case "lexical rules: a bad operand is a RunError" `Quick t_lexical_run_errors
+  ; Alcotest.test_case "lexical rules: _unrule withdraws, twice is a RunError" `Quick t_unrule_lexical
+  ; Alcotest.test_case "lexical rule: folds a word at parse time" `Quick t_lexrule_folds
+  ; Alcotest.test_case "lexical rule: Nil declines to a key" `Quick t_lexrule_declines
+  ; Alcotest.test_case "lexical rule: one conversion per text" `Quick t_lexrule_runs_once
+  ; Alcotest.test_case "lexical rule: youngest wins, _unrule gives back" `Quick t_lexrule_unrule
+  ; Alcotest.test_case "lexical rule: captures bind text or Nil" `Quick t_lexrule_captures_bind
+  ; Alcotest.test_case "_lexmatch: full match, decline, no action" `Quick t_lexmatch
+  ; Alcotest.test_case "_lexmatch: capture bindings" `Quick t_lexmatch_captures
+  ; Alcotest.test_case "lexical rules: an outer stream is re-chunked" `Quick t_rechunk_outer_stream
+  ; Alcotest.test_case "lexical rules: a captured body keeps its chunking" `Quick
+      t_captured_body_keeps_chunking
+  ; Alcotest.test_case "lexical rules: text read after a declaration" `Quick t_text_after_declaration
+  ; Alcotest.test_case "lexical rules: _unrule re-chunks the unread rest" `Quick t_unrule_rechunks_rest
   ]

@@ -16,11 +16,11 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 - Language design & rationale: `docs/konzept.md` (v3 concept paper)
 - Interpreter structure & module contract: `docs/architecture.md`
 - Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), which
-  imports `examples/numbers.prs` for every number literal beyond `digit+` (ADR 0123), explained
+  imports `examples/numbers.prs` for every number literal beyond `digit+` (ADR 0123), written in the `examples/regex.prs` notation (ADR 0140), explained
   layer by layer in `docs/proscript.md`. Not part of the interpreter: a program loads it itself
   (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 362 unit tests (one module per suite in `test/`) + a 124-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 429 unit tests (one module per suite in `test/`) + a 131-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 
@@ -63,7 +63,7 @@ Docs are split by **lifespan**, and every fact has exactly one home:
 | `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
 | `docs/decisions.md` | durable | agent · developer | append-only index | one flat line per settled decision, newest on top, linking the sprint that settled it; carries the `Next decision` counter |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
-| `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` and the `examples/ebnf.prs` it loads — every layer in source order, why it sits there, and its limits |
+| `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` and the `examples/ebnf.prs` and `examples/regex.prs` it loads — every layer in source order, why it sits there, and its limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
@@ -76,4 +76,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`pattern-elements` — `artefacts/pattern-elements/sprint.md`.
+`lexical-rules` — `artefacts/lexical-rules/sprint.md`.

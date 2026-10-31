@@ -7,7 +7,7 @@ open Types
 
 let empty : grammar =
   { v = 0; nud = StrMap.empty; led = StrMap.empty; nud_act = StrMap.empty; led_act = StrMap.empty;
-    groups = []; literal = [] }
+    lex = [] }
 
 (* The interpreter's current grammar (§2). `_rule`/`_ruleright` bump it via [install]; macro
    values capture a snapshot of it at definition time; top-level units parse against it live. *)
@@ -19,16 +19,26 @@ let current : grammar ref = ref empty
    slot pair agrees in [mode] and [collect]; slot names and types steer nothing at parse time. *)
 let same_slot (a : slot) (b : slot) = a.mode = b.mode && a.collect = b.collect
 
+(* A `_cap` steers nothing (ADR 0138): every lead, FOLLOW and anchor question reads a pattern
+   with its leading caps inlined. *)
+let rec uncap = function PCap (_, sub) :: rest -> uncap (sub @ rest) | pels -> pels
+
+(* The binding a `_cap X` makes (ADR 0138): a scalar slot of any type, which is how the dst-sort
+   check, the absent bindings and [Parse.reslot] see it. *)
+let cap_slot (x : string) : slot = { typ = TNil; dst = x; collect = false; mode = Plain }
+
+(* A `_cap` compares by its sub-pattern only: like a slot name, the cap name steers nothing. *)
 let rec same_pelem a b =
   match (a, b) with
+  | PNotword x, PNotword y -> List.equal String.equal x y
+  | PCap (_, x), PCap (_, y) -> same_pels x y
   | PTerm x, PTerm y -> String.equal x y
   | PSlot x, PSlot y -> same_slot x y
   | POpt x, POpt y | PRep x, PRep y -> same_pels x y
   | PAlt x, PAlt y -> List.length x = List.length y && List.for_all2 same_pels x y
   | PQuote (o1, s1, c1), PQuote (o2, s2, c2) ->
       String.equal o1 o2 && String.equal c1 c2 && same_slot s1 s2
-  | PLead (c1, s1), PLead (c2, s2) -> c1 = c2 && same_slot s1 s2
-  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PQuote _ | PLead _), _ -> false
+  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PQuote _ | PNotword _ | PCap _), _ -> false
 
 and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x y
 
@@ -46,13 +56,16 @@ type branch =
   | Ends                  (* the pattern is over *)
   | Starts of string      (* a terminal (a [PQuote] counts by its opener) *)
   | SlotLed               (* a slot: every token starts it *)
+  | Excludes of string list  (* a [PNotword]: every token outside the set *)
   | Gated                 (* [POpt]/[PRep]: absent or repeated, so no single token decides *)
 
-let branch_of : pelem list -> branch = function
+let rec branch_of : pelem list -> branch = function
   | [] -> Ends
+  | PNotword ws :: _ -> Excludes ws
+  | PCap (_, sub) :: rest -> branch_of (sub @ rest)
   | PTerm t :: _ -> Starts t
   | PQuote (opening, _, _) :: _ -> Starts opening
-  | (PSlot _ | PLead _) :: _ -> SlotLed
+  | PSlot _ :: _ -> SlotLed
   | (POpt _ | PRep _ | PAlt _) :: _ -> Gated
 
 (* Split candidates by whether their next element is the same for the parser (all-ended counts as
@@ -94,78 +107,113 @@ let slot_prec ~(prec : int) ~(right : bool) ~(next_is_term : bool) ~(atom : bool
   else if right then prec - 1
   else prec
 
+(* The tokens that may come next (ADR 0137): the terminals of a set, or every token outside one.
+   Both lists are sorted and unique. *)
+type tset = Only of string list | Except of string list
+
+let tset_none = Only []
+
+let tset_union a b =
+  let u = List.sort_uniq String.compare in
+  let minus x y = List.filter (fun t -> not (List.mem t y)) x in
+  let inter x y = List.filter (fun t -> List.mem t y) x in
+  match (a, b) with
+  | Only x, Only y -> Only (u (x @ y))
+  | Only x, Except y | Except y, Only x -> Except (u (minus y x))
+  | Except x, Except y -> Except (u (inter x y))
+
+let tset_mem s t = match s with Only l -> List.mem t l | Except l -> not (List.mem t l)
+
+let tset_disjoint a b =
+  let subset x y = List.for_all (fun t -> List.mem t y) x in
+  match (a, b) with
+  | Only x, Only y -> not (List.exists (fun t -> List.mem t y) x)
+  | Only x, Except y | Except y, Only x -> subset x y
+  | Except _, Except _ -> false
+
 (* The terminals of an `_alt`'s branches (T-044): the terminal leads, whether a branch is
    slot-led, and whether a branch is empty. Shared by [follow_of], [next_is_term], [slot_anchor]
    and the parser. *)
-let alt_leads (branches : pelem list list) : string list * bool * bool =
-  let lead (leads, slot_led, empty) = function
+let alt_leads (branches : pelem list list) : tset * bool * bool =
+  let lead (leads, slot_led, empty) b =
+    match uncap b with
     | [] -> (leads, slot_led, true)
-    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (t :: leads, slot_led, empty)
-    | (PSlot _ | PLead _ | POpt _ | PRep _ | PAlt _) :: _ -> (leads, true, empty)
+    | PTerm t :: _ | PQuote (t, _, _) :: _ -> (tset_union leads (Only [ t ]), slot_led, empty)
+    | PNotword ws :: _ -> (tset_union leads (Except ws), slot_led, empty)
+    | (PSlot _ | POpt _ | PRep _ | PAlt _ | PCap _) :: _ -> (leads, true, empty)
   in
-  let leads, slot_led, empty = List.fold_left lead ([], false, false) branches in
-  (List.sort_uniq String.compare leads, slot_led, empty)
+  List.fold_left lead (tset_none, false, false) branches
 
-(* The terminals that open an iteration of a `_rep` body ([[]] for a slot-led one). *)
-let rep_leads (sub : pelem list) : string list =
-  match sub with
+(* The tokens that open an iteration of a `_rep` body ([tset_none] for a slot-led one). *)
+let rep_leads (sub : pelem list) : tset =
+  match uncap sub with
   | PAlt bs :: _ ->
       let leads, slot_led, _ = alt_leads bs in
-      if slot_led then [] else leads
-  | PTerm t :: _ | PQuote (t, _, _) :: _ -> [ t ]
-  | [] | (PSlot _ | PLead _ | POpt _ | PRep _) :: _ -> []
+      if slot_led then tset_none else leads
+  | PTerm t :: _ | PQuote (t, _, _) :: _ -> Only [ t ]
+  | PNotword ws :: _ -> Except ws
+  | [] | (PSlot _ | POpt _ | PRep _ | PCap _) :: _ -> tset_none
 
 (* What terminals follow a position in a pattern: the FOLLOW behind both `_opt`'s gate and
    `_rep`'s stop, a set ([[]]: none, the unit ends). [~outer] is the FOLLOW inherited from the
    enclosing `_opt`/`_rep`/`_alt` ([[]] at top level). A terminal-led `_rep` in the tail adds its
    leads, a slot-led one is transparent (ADR 0066); a slot or an `_opt` there makes the FOLLOW
    undecidable. *)
-let rec follow_of ~(outer : string list) (pels : pelem list) : string list =
+let rec follow_of ~(outer : tset) (pels : pelem list) : tset =
   match pels with
-  | PTerm t :: _ -> [ t ]
-  | PQuote (opening, _, _) :: _ -> [ opening ]
-  | PRep sub :: rest -> List.sort_uniq String.compare (rep_leads sub @ follow_of ~outer rest)
+  | PTerm t :: _ -> Only [ t ]
+  | PQuote (opening, _, _) :: _ -> Only [ opening ]
+  | PNotword ws :: _ -> Except ws
+  | PCap (_, sub) :: rest -> follow_of ~outer (sub @ rest)
+  | PRep sub :: rest -> tset_union (rep_leads sub) (follow_of ~outer rest)
   | PAlt bs :: rest ->
       let leads, slot_led, empty = alt_leads bs in
       if slot_led then
         raise (BuildError "a slot-led _alt cannot be a FOLLOW (undecidable: FIRST is every token)");
-      if empty then List.sort_uniq String.compare (leads @ follow_of ~outer rest) else leads
+      if empty then tset_union leads (follow_of ~outer rest) else leads
   | [] -> outer
   | PSlot _ :: _ -> raise (BuildError "a slot cannot be a FOLLOW (undecidable: FIRST is every token)")
   | POpt _ :: _ -> raise (BuildError "an _opt cannot be a FOLLOW (needs its own FIRST and FOLLOW)")
-  | PLead _ :: _ -> raise (BuildError "a _lead cannot be a FOLLOW (it is a literal rule's only element)")
 
 (* Whether a terminal anchors the end of a slot that is followed by [rest] — the input to
    [slot_prec]'s [~next_is_term]. [~end_is_term] answers for the end of the pattern list. A
    terminal-led `_opt` counts, a slot-led one does not (its content has no fixed anchor). *)
-let next_is_term ~(end_is_term : bool) : pelem list -> bool = function
+let next_is_term ~(end_is_term : bool) (rest : pelem list) : bool =
+  match uncap rest with
   | [] -> end_is_term
-  | PTerm _ :: _ | PQuote _ :: _ -> true
-  | PSlot _ :: _ | PRep _ :: _ | PLead _ :: _ -> false
+  | PTerm _ :: _ | PQuote _ :: _ | PNotword _ :: _ -> true
+  | PSlot _ :: _ | PRep _ :: _ | PCap _ :: _ -> false
   | PAlt bs :: _ ->
       let _, slot_led, _ = alt_leads bs in
       not slot_led
   | POpt sub :: _ -> (
-      match sub with
-      | PTerm _ :: _ -> true
-      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PLead _ :: _ | [] -> false)
+      match uncap sub with
+      | PTerm _ :: _ | PNotword _ :: _ -> true
+      | PQuote _ :: _ | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PCap _ :: _ | [] -> false)
 
 (* A slot's anchoring terminals (ADR 0126): every terminal that can end it, handed down to
    whatever rule parses it and stopping that parse's led fold. [closed]: one of them must follow,
    so the slot keeps its unit open across a newline; an optional anchor (a terminal-led `_opt`, a
    group's divergence) stops folds but leaves the newline a unit boundary. *)
-type anchor = { terms : string list; closed : bool }
+type anchor = { terms : tset; closed : bool }
 
-let no_anchor = { terms = []; closed = false }
+let no_anchor = { terms = tset_none; closed = false }
 
-(* A terminal-led `_opt` adds its lead to what follows it; undecidable shapes (another slot, a
-   slot-led `_opt`) give none. Where the pattern ends with no [outer], the rule ends wherever its
-   own enclosing slot does: [~enclosing], already on the stack and so never closed here. *)
-let rec slot_anchor ~(outer : string list) ~(enclosing : string list) (rest : pelem list) : anchor =
-  match rest with
-  | POpt (PTerm t :: _) :: after ->
+(* A terminal- or `_notword`-led `_opt` adds its lead to what follows it; undecidable shapes
+   (another slot, a slot-led `_opt`) give none. Where the pattern ends with no [outer], the rule
+   ends wherever its own enclosing slot does: [~enclosing], already on the stack and so never
+   closed here. *)
+let rec slot_anchor ~(outer : tset) ~(enclosing : tset) (rest : pelem list) : anchor =
+  let opt_lead sub =
+    match uncap sub with
+    | PTerm t :: _ -> Some (Only [ t ])
+    | PNotword ws :: _ -> Some (Except ws)
+    | [] | (PSlot _ | POpt _ | PRep _ | PAlt _ | PQuote _ | PCap _) :: _ -> None
+  in
+  match uncap rest with
+  | POpt sub :: after when opt_lead sub <> None ->
       let more = (slot_anchor ~outer ~enclosing after).terms in
-      { terms = t :: List.filter (fun u -> not (String.equal u t)) more; closed = false }
+      { terms = tset_union (Option.get (opt_lead sub)) more; closed = false }
   | PAlt bs :: after ->
       let leads, slot_led, empty = alt_leads bs in
       if slot_led then no_anchor
@@ -174,19 +222,19 @@ let rec slot_anchor ~(outer : string list) ~(enclosing : string list) (rest : pe
         match follow_of ~outer after with
         | exception BuildError _ -> no_anchor
         | ts ->
-            let ts = if ts = [] then enclosing else ts in
-            { terms = List.sort_uniq String.compare (leads @ ts); closed = false })
-  | PSlot _ :: _ | POpt _ :: _ | PLead _ :: _ -> no_anchor
+            let ts = if ts = tset_none then enclosing else ts in
+            { terms = tset_union leads ts; closed = false })
+  | PSlot _ :: _ | POpt _ :: _ | PCap _ :: _ -> no_anchor
   (* a terminal-led `_rep`'s leads join the anchor; closedness is the anchor behind it *)
-  | PRep sub :: after when rep_leads sub <> [] -> (
+  | PRep sub :: after when rep_leads sub <> tset_none -> (
       match follow_of ~outer after with
       | exception BuildError _ -> no_anchor
       | _ ->
           let behind = slot_anchor ~outer ~enclosing after in
-          { behind with terms = List.sort_uniq String.compare (rep_leads sub @ behind.terms) })
-  | [] | PTerm _ :: _ | PQuote _ :: _ | PRep _ :: _ -> (
+          { behind with terms = tset_union (rep_leads sub) behind.terms })
+  | ([] | PTerm _ :: _ | PQuote _ :: _ | PNotword _ :: _ | PRep _ :: _) as rest -> (
       match follow_of ~outer rest with
-      | [] -> { terms = enclosing; closed = false }
+      | ts when ts = tset_none -> { terms = enclosing; closed = false }
       | ts -> { terms = ts; closed = true }
       | exception BuildError _ -> no_anchor)
 
@@ -194,7 +242,7 @@ let rec slot_anchor ~(outer : string list) ~(enclosing : string list) (rest : pe
    candidate's tail behind it. Where the tails diverge right there, the divergence reads like an
    `_opt` (ADR 0093): led only by terminals and the pattern end it anchors the slot by every
    branch's lead, optionally; a slot-led tail anchors nothing. *)
-let shared_anchor ~(end_is_term : bool) ~(outer : string list) ~(enclosing : string list)
+let shared_anchor ~(end_is_term : bool) ~(outer : tset) ~(enclosing : tset)
     (tails : cand list) : bool * anchor =
   match partition tails with
   | [] | [ [] ] -> (end_is_term, slot_anchor ~outer ~enclosing [])
@@ -206,12 +254,13 @@ let shared_anchor ~(end_is_term : bool) ~(outer : string list) ~(enclosing : str
         let lead = function
           | (_, rest) :: _ -> (
               match branch_of rest with
-              | Starts t -> [ t ]
+              | Starts t -> Only [ t ]
+              | Excludes ws -> Except ws
               | Ends | Gated -> (slot_anchor ~outer ~enclosing rest).terms
-              | SlotLed -> [])
-          | [] -> []
+              | SlotLed -> tset_none)
+          | [] -> tset_none
         in
-        (true, { terms = List.sort_uniq String.compare (List.concat_map lead parts); closed = false })
+        (true, { terms = List.fold_left (fun acc p -> tset_union acc (lead p)) tset_none parts; closed = false })
 
 (* Whether two rules of one head and role can never be told apart by the parser (ADR 0093): a
    lockstep walk over their patterns, sharing what is parser-equal and requiring one token to
@@ -236,26 +285,31 @@ let conflicts (a : rule) (b : rule) : bool =
     | Body -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
     | Plain | Defer | Raw ->
         let next_is_term, _ =
-          try shared_anchor ~end_is_term:false ~outer:[] ~enclosing:[] (tails group)
+          try shared_anchor ~end_is_term:false ~outer:tset_none ~enclosing:tset_none (tails group)
           with BuildError _ -> (false, no_anchor)
         in
         all_equal (fun ((r : rule), _) -> slot_prec ~prec:r.prec ~right:r.right ~next_is_term ~atom:false) group
   in
   let gate_follow (_, rest) =
     match rest with
-    | POpt (PTerm _ :: _) :: _ | POpt (PQuote _ :: _) :: _ -> None
+    | POpt sub :: _
+      when (match uncap sub with PTerm _ :: _ | PQuote _ :: _ | PNotword _ :: _ -> true | _ -> false) ->
+        None
     | (POpt _ | PRep _ | PAlt _) :: tail ->
-        (try Some (List.sort_uniq String.compare (follow_of ~outer:[] tail)) with BuildError _ -> None)
-    | [] | (PTerm _ | PSlot _ | PQuote _ | PLead _) :: _ -> None
+        (try Some (follow_of ~outer:tset_none tail) with BuildError _ -> None)
+    | [] | (PTerm _ | PSlot _ | PQuote _ | PNotword _ | PCap _) :: _ -> None
   in
+  (* a shared `_cap` is walked as its sub-pattern inlined *)
   let rec walk (cands : cand list) =
     match partition cands with
+    | [ ((_, PCap _ :: _) :: _ as group) ] -> walk (List.map (fun (r, rest) -> (r, uncap rest)) group)
     | [] | [ [] ] | [ (_, []) :: _ ] -> ()
     | [ (_, el :: _) :: _ as group ] ->
         (match el with
          | PSlot s -> check_slot s group
          | POpt _ | PRep _ | PAlt _ -> all_equal gate_follow group
-         | PTerm _ | PQuote _ | PLead _ -> ());
+         | PTerm _ | PQuote _ | PNotword _ -> ()
+         | PCap _ -> failwith "internal: a shared _cap is inlined above");
         walk (tails group)
     | parts ->
         let branches =
@@ -264,6 +318,18 @@ let conflicts (a : rule) (b : rule) : bool =
             parts
         in
         if List.exists (fun (br, _) -> br = Gated) branches then raise Conflict;
+        (* a `_notword`-led tail is the one default beside the terminals, and excludes each of them *)
+        (match List.filter_map (function (Excludes ws, _) -> Some ws | _ -> None) branches with
+         | [] -> ()
+         | [ ws ] ->
+             let clash (br, _) =
+               match br with
+               | SlotLed -> true
+               | Starts t -> not (List.mem t ws)
+               | Ends | Gated | Excludes _ -> false
+             in
+             if List.exists clash branches then raise Conflict
+         | _ :: _ :: _ -> raise Conflict);
         (match List.filter (fun (br, _) -> br = SlotLed) branches with
          | _ :: _ :: _ -> raise Conflict
          | [] | [ _ ] -> ());
@@ -272,7 +338,7 @@ let conflicts (a : rule) (b : rule) : bool =
           | (Starts t, _) :: more ->
               if List.exists (fun (br, _) -> br = Starts t) more then raise Conflict;
               dup more
-          | ((Ends | SlotLed | Gated), _) :: more -> dup more
+          | ((Ends | SlotLed | Gated | Excludes _), _) :: more -> dup more
         in
         dup branches;
         List.iter (function _ :: _ :: _ as part -> walk part | [] | [ _ ] -> ()) parts
@@ -291,9 +357,6 @@ let active (rules : rule list) : rule list =
          if List.exists (fun k -> same_shape k r || conflicts k r) kept then kept else r :: kept)
        [] rules)
 
-(* A literal rule (ADR 0124) is the one whose pattern is a lone `_lead`; it lives in [literal], not
-   under a head. *)
-let is_literal (r : rule) = match r.pattern with [ PLead _ ] -> true | _ -> false
 
 (* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
 let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
@@ -307,11 +370,9 @@ let add_at (g : grammar) (r : rule) ~(v : gv) : grammar =
     let full = r :: existing in
     (StrMap.add r.head full all, StrMap.add r.head (active full) act)
   in
-  if is_literal r then { g with v; literal = r :: g.literal }
-  else
-    match r.role with
-    | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
-    | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
+  match r.role with
+  | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
+  | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
 
 (* Remove the rule stamped [r.rv] from the history of its head and role, setting the version to
    [v], and recompute that head's active group; [None] when no such rule is held. *)
@@ -323,14 +384,9 @@ let remove_at (g : grammar) (r : rule) ~(v : gv) : grammar option =
         Some (StrMap.add r.head rest all, StrMap.add r.head (active rest) act)
     | Some _ | None -> None
   in
-  if is_literal r then
-    if List.exists (fun x -> x.rv = r.rv) g.literal then
-      Some { g with v; literal = List.filter (fun x -> x.rv <> r.rv) g.literal }
-    else None
-  else
-    match r.role with
-    | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
-    | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
+  match r.role with
+  | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
+  | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
 
 (* Install a rule, yielding version v+1. *)
 let install (g : grammar) (r : rule) : grammar = add_at g (stamp g r) ~v:(g.v + 1)
@@ -344,42 +400,15 @@ let find_nud (g : grammar) (head : string) : rule list =
 let find_led (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.led_act with Some l -> l | None -> []
 
-(* The literal rule for a word starting with scalar [c]: the youngest whose `_lead` holds it. *)
-let find_literal (g : grammar) (c : int) : rule option =
-  List.find_opt (fun r -> match r.pattern with [ PLead (chars, _) ] -> List.mem c chars | _ -> false) g.literal
+(* --- lexical rules (ADR 0129) ------------------------------------------------ *)
 
-(* --- token groups (T-056) ---------------------------------------------------- *)
+(* Add a lexical rule, stamping its [lv] with the version it creates, like [install]; the rule
+   becomes the youngest. *)
+let add_lex (g : grammar) (r : lexrule) : grammar =
+  { g with v = g.v + 1; lex = { r with lv = g.v + 1 } :: g.lex }
 
-(* Declare a group, stamping its [gv] with the version it creates, like [install]. *)
-let add_group (g : grammar) (t : tokgroup) : grammar =
-  let v = g.v + 1 in
-  { g with v; groups = { t with gv = v } :: g.groups }
-
-(* Withdraw the group stamped [t.gv], yielding version v+1; [None] when it is not installed. *)
-let remove_group (g : grammar) (t : tokgroup) : grammar option =
-  if List.exists (fun x -> x.gv = t.gv) g.groups then
-    Some { g with v = g.v + 1; groups = List.filter (fun x -> x.gv <> t.gv) g.groups }
+(* Withdraw the lexical rule stamped [r.lv], yielding version v+1; [None] when it is not held. *)
+let remove_lex (g : grammar) (r : lexrule) : grammar option =
+  if List.exists (fun x -> x.lv = r.lv) g.lex then
+    Some { g with v = g.v + 1; lex = List.filter (fun x -> x.lv <> r.lv) g.lex }
   else None
-
-(* char -> class table, built once per [groups] list (youngest wins) and cached on that list *)
-let class_cache : (tokgroup list * (int, cclass) Hashtbl.t) option ref = ref None
-
-let class_table (groups : tokgroup list) : (int, cclass) Hashtbl.t =
-  match !class_cache with
-  | Some (l, tbl) when l == groups -> tbl
-  | Some _ | None ->
-    let tbl = Hashtbl.create 64 in
-    List.iter
-      (fun t ->
-         let cl = if t.single then CSingle else CJoin t.gv in
-         List.iter (fun c -> Hashtbl.replace tbl c cl) t.chars)
-      (List.rev groups);
-    class_cache := Some (groups, tbl);
-    tbl
-
-(* A character's class: the youngest group holding it, [CWord] when none does. *)
-let char_class (g : grammar) (c : int) : cclass =
-  match g.groups with
-  | [] -> CWord
-  | groups ->
-    (match Hashtbl.find_opt (class_table groups) c with Some cl -> cl | None -> CWord)

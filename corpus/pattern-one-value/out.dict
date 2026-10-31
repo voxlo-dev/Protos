@@ -1,0 +1,17 @@
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+L : seq(nil) = [ pattern = [ _chars "<" ] pattern = [ _chars ">" ] ]
+LOG : seq(nil) = [ 1 2 ]
+M1 : macro#1 cap=v0
+M2 : macro#2 cap=v0
+NIL : nil
+NIL_KEY : place = NIL
+P : pattern = [ _word + _opt[ _word - ] ]
+Q : pattern = [ _opt[ _word - ] ]
+R : pattern = [ _rep[ _word - ] ]
+S : pattern = [ _alt[ _word - | _word * ] ]
+T : pattern = [ _chars "ab" ]
+U : pattern = [ _notword[ ; ] ]
+V : pattern = [ _notchars "ab" ]

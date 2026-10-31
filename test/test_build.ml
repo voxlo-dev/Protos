@@ -228,7 +228,7 @@ let t_alt_needs_two_branches () =
 let t_alt_flattens_a_lone_alt () =
   alt_setup ();
   match eb "_alt _alt _word a _word b _end _word c _end" with
-  | Pat { pels = [ PAlt [ [ PTerm "a" ]; [ PTerm "b" ]; [ PTerm "c" ] ] ]; _ } -> ()
+  | Pat { els = [ EAlt [ [ EStr "a" ]; [ EStr "b" ]; [ EStr "c" ] ] ]; _ } -> ()
   | _ -> Alcotest.fail "expected one flat three-branch PAlt"
 
 let t_alt_rejections () =
@@ -239,8 +239,7 @@ let t_alt_rejections () =
   bad "_alt _word a _pattern _opt _word b _end _word c _end _end";
   bad "_alt _word a _pattern _rep _word b _end _word c _end _end";
   bad "_alt _word a _pattern _alt _word b _word c _end _word d _end _end";
-  bad "_alt _word a _quote _word q _bind Q _word q _end _end";
-  bad "_alt _word a _lead _word # _bind L _end"
+  bad "_alt _word a _quote _word q _bind Q _word q _end _end"
 
 let t_alt_body_slot () =
   alt_setup ();
@@ -346,7 +345,7 @@ let t_quote_slot_needs_no_declaration () =
   | _ -> Alcotest.fail "quote rule not installed"
 
 (* T-007 (P2, ADR 0077): a pattern element is an expression now, so a bare STRING VALUE can serve
-   as the head terminal — not just `_word <token>`. `pelem_of_value` turns any string-valued
+   as the head terminal — not just `_word <token>`. `pel_of_value` turns any string-valued
    element into a [PTerm] of its text, so an installed quote rule's result works exactly the same
    way `_word` always did. This is what `_pattern " foo " _end` needs to install a rule headed
    "foo": the string rule's macro must actually YIELD the bound text (`{ STR }`, ADR 0073's "a
@@ -459,7 +458,7 @@ let t_eol_is_a_dict_default () =
   (* and it is writable in a pattern before any rule exists — no string rule needed to spell it *)
   ignore (eb "_store P _pattern _word ! EOL _end");
   match find "P" with
-  | Pat { pels = [ PTerm "!"; PTerm nl ]; unitlevel = false } ->
+  | Pat { els = [ EStr "!"; EStr nl ]; unitlevel = false } ->
       Alcotest.(check string) "the second element is the newline terminal" "\n" nl
   | v -> Alcotest.fail ("expected a two-terminal pattern, got " ^ val_str v)
 
@@ -490,7 +489,7 @@ let t_unit_marks_a_pattern () =
    | v -> Alcotest.fail ("expected a marked pattern, got " ^ val_str v));
   ignore (eb "_store Q _unit _quote _word /* _bind C _word */ _end");
   match find "Q" with
-  | Pat { pels = [ PQuote _ ]; unitlevel = true } -> ()
+  | Pat { els = [ EQuote _ ]; unitlevel = true } -> ()
   | v -> Alcotest.fail ("expected a marked quote pattern, got " ^ val_str v)
 
 (* Splicing a marked pattern into another would leave the mark with nothing to mean, so it is
@@ -505,7 +504,7 @@ let t_unit_pattern_cannot_be_spliced () =
   ignore (eb "_store R _pattern _word ! _end");
   ignore (eb "_store S _pattern R _word ? _end");
   match find "S" with
-  | Pat { pels = [ PTerm "!"; PTerm "?" ]; _ } -> ()
+  | Pat { els = [ EStr "!"; EStr "?" ]; _ } -> ()
   | v -> Alcotest.fail ("expected the spliced pattern, got " ^ val_str v)
 
 (* The unit-level policy (ADR 0082): a leftover position is legal exactly where a marked nud
@@ -630,6 +629,147 @@ let t_bindbody_unit_level_policy () =
   (* an unmarked one may not — it is a trailing token, not a second unit *)
   expect_parse (fun () -> eb "blk\n_store e 1 _store f 2\nendblk")
 
+(* --- build: lexical patterns (ADR 0129/0133) --------------------------------- *)
+
+let t_check_lex_accepts () =
+  Build.check_lex (lrun "ab");
+  Build.check_lex [ LOpt [ lchars "a" ]; LSeq "b" ];
+  Build.check_lex [ LAlt [ [ LSeq "a" ]; [ LSeq "b" ] ]; LCap ("X", [ lchars "c" ]) ];
+  Build.check_lex [ LCap ("X", [ LOpt [ lchars "a" ] ]); LSeq "b" ]
+
+let t_check_lex_rejects () =
+  let bad name pat = expect_build_named name (fun () -> Build.check_lex pat) in
+  bad "an empty class" [ LChars { cs = []; neg = false } ];
+  bad "an empty negated class" [ LChars { cs = []; neg = true } ];
+  bad "a _cap inside _rep" [ LRep [ LCap ("X", [ lchars "a" ]) ] ];
+  bad "a _cap inside _rep behind an _opt" [ LRep [ LOpt [ LCap ("X", [ lchars "a" ]) ]; lchars "b" ] ];
+  bad "a _rep body that can match empty" [ LRep [ LOpt [ lchars "a" ] ] ];
+  bad "an empty _rep body" [ LRep [] ];
+  bad "a pattern that can only match empty" [ LSeq "" ];
+  bad "an optional empty sequence" [ LOpt [ LSeq "" ] ];
+  bad "a lone empty capture" [ LCap ("X", []) ]
+
+(* --- build: pelems_of / lexels_of (ADR 0136, T-063) ------------------------------------- *)
+
+let sl ?(collect = false) ?(mode = Plain) ?(typ = TNil) dst : slot = { typ; dst; collect; mode }
+let qslot = sl ~typ:(TSeq TChar) "Q"
+
+let pat els = Pat { els; unitlevel = false }
+
+let t_pelems_of_translates () =
+  Alcotest.(check bool) "every neutral element becomes its parser counterpart" true
+    (Build.pelems_of
+       [ EStr "k"; ESlot (sl "S"); EOpt [ EStr "a"; ESlot (sl "T") ]; EStr "z";
+         ERep [ EStr ","; ESlot (sl ~collect:true "L") ]; EStr "y";
+         EAlt [ [ EStr "p" ]; [ EStr "q"; ESlot (sl "U") ] ]; EStr "x";
+         ENotword [ "a"; "b" ]; ECap ("C", [ EStr "c" ]); EQuote ("'", qslot, "'") ]
+     = [ PTerm "k"; PSlot (sl "S"); POpt [ PTerm "a"; PSlot (sl "T") ]; PTerm "z";
+         PRep [ PTerm ","; PSlot (sl ~collect:true "L") ]; PTerm "y";
+         PAlt [ [ PTerm "p" ]; [ PTerm "q"; PSlot (sl "U") ] ]; PTerm "x";
+         PNotword [ "a"; "b" ]; PCap ("C", [ PTerm "c" ]); PQuote ("'", qslot, "'") ])
+
+(* Every parser check that ran at `_pattern` now runs at translation. *)
+let t_pelems_of_moved_checks () =
+  let bad name els = expect_build_named name (fun () -> Build.pelems_of els) in
+  bad "an _opt followed by a slot has no FOLLOW" [ EStr "m"; EOpt [ ESlot (sl "A") ]; ESlot (sl "B") ];
+  bad "a slot-led _alt cannot be a FOLLOW"
+    [ EStr "m"; EOpt [ ESlot (sl "A") ]; EAlt [ [ EStr "a" ]; [ ESlot (sl "S") ] ] ];
+  bad "two adjacent slot-led _rep blocks"
+    [ EStr "m"; ERep [ ESlot (sl ~collect:true "A") ]; ERep [ ESlot (sl ~collect:true "B") ]; EStr "e" ];
+  bad "a collect and a scalar slot share a dst"
+    [ EStr "m"; ESlot (sl ~collect:true "X"); EStr "n"; ESlot (sl "X") ];
+  bad "a _bindbody slot needs a following terminal" [ EStr "m"; ESlot (sl ~typ:TMacro ~mode:Body "B") ];
+  bad "a _bindbody slot inside _opt"
+    [ EStr "m"; EOpt [ ESlot (sl ~typ:TMacro ~mode:Body "B"); EStr "z" ] ];
+  bad "a plain slot inside _rep" [ EStr "m"; ERep [ ESlot (sl "E") ]; EStr "e" ];
+  bad "a _rep body consuming nothing" [ EStr "m"; ERep []; EStr "e" ];
+  bad "an _opt led by an _alt" [ EStr "m"; EOpt [ EAlt [ [ EStr "a" ]; [ EStr "b" ] ] ] ];
+  bad "_quote inside _opt" [ EStr "m"; EOpt [ EQuote ("'", qslot, "'") ] ];
+  bad "_quote inside _rep" [ EStr "m"; ERep [ EQuote ("'", qslot, "'") ] ];
+  bad "_quote inside _alt" [ EStr "m"; EAlt [ [ EQuote ("'", qslot, "'") ]; [ EStr "b" ] ] ];
+  bad "an _alt branch led by _opt" [ EStr "m"; EAlt [ [ EOpt [ EStr "a" ] ]; [ EStr "b" ] ] ];
+  bad "two _alt branches share a lead" [ EStr "m"; EAlt [ [ EStr "a" ]; [ EStr "a"; EStr "b" ] ] ];
+  bad "two slot-led _alt branches" [ EStr "m"; EAlt [ [ ESlot (sl "A") ]; [ ESlot (sl "B") ] ] ];
+  bad "two empty _alt branches" [ EStr "m"; EAlt [ []; []; [ EStr "a" ] ] ];
+  bad "a _rep body led by an _alt cannot have an empty branch"
+    [ EStr "m"; ERep [ EAlt [ [ EStr "a"; ESlot (sl ~collect:true "L") ]; [] ] ] ]
+
+let t_pelems_of_accepts () =
+  ignore (Build.pelems_of [ EStr "m"; EOpt [ EStr "a"; ESlot (sl "A") ]; EStr "b"; ESlot (sl "B") ]);
+  ignore (Build.pelems_of [ EStr "["; ERep [ ESlot (sl ~collect:true "E") ]; EStr "]" ])
+
+let t_pelems_of_rejects_chars () =
+  let bad name els = expect_build_named name (fun () -> Build.pelems_of els) in
+  bad "_chars" [ EStr "k"; EChars { cs = [ 97 ]; neg = false } ];
+  bad "_notchars" [ EStr "k"; EChars { cs = [ 97 ]; neg = true } ];
+  bad "_chars inside _opt" [ EStr "k"; EOpt [ EChars { cs = [ 97 ]; neg = false } ] ];
+  bad "_chars inside _cap" [ EStr "k"; ECap ("X", [ EChars { cs = [ 97 ]; neg = false } ]) ]
+
+let t_pelems_of_notword_checks () =
+  let ok els = ignore (Build.pelems_of els) in
+  let bad name els = expect_build_named name (fun () -> Build.pelems_of els) in
+  (* a gate led by _notword: FOLLOW must lie in W *)
+  ok [ EStr "m"; EOpt [ ENotword [ "a"; "b" ]; ESlot (sl "S") ]; EStr "b" ];
+  bad "_opt gate: FOLLOW outside W" [ EStr "m"; EOpt [ ENotword [ "a" ]; ESlot (sl "S") ]; EStr "b" ];
+  ok [ EStr "m"; ERep [ ENotword [ "a"; "b" ]; ESlot (sl ~collect:true "L") ]; EStr "a" ];
+  bad "_rep gate: FOLLOW outside W"
+    [ EStr "m"; ERep [ ENotword [ "a" ]; ESlot (sl ~collect:true "L") ]; EStr "z" ];
+  (* an _alt branch *)
+  ok [ EStr "m"; EAlt [ [ EStr "a" ]; [ ENotword [ "a"; "b" ] ] ] ];
+  bad "_alt: a terminal lead outside W" [ EStr "m"; EAlt [ [ EStr "c" ]; [ ENotword [ "a"; "b" ] ] ] ];
+  bad "_alt: two _notword-led branches" [ EStr "m"; EAlt [ [ ENotword [ "a" ] ]; [ ENotword [ "b" ] ] ] ];
+  bad "_alt: a slot-led branch beside a _notword one"
+    [ EStr "m"; EAlt [ [ ENotword [ "a" ] ]; [ ESlot (sl "S") ] ] ];
+  ok [ EStr "m"; EAlt [ [ ENotword [ "a" ] ]; [] ]; EStr "a" ];
+  bad "_alt: an empty branch needs FOLLOW inside W" [ EStr "m"; EAlt [ [ ENotword [ "a" ] ]; [] ]; EStr "z" ]
+
+let t_pelems_of_cap_checks () =
+  let bad name els = expect_build_named name (fun () -> Build.pelems_of els) in
+  ignore (Build.pelems_of [ EStr "m"; ECap ("X", [ EStr "a" ]); EStr "z" ]);
+  bad "a _cap inside _rep" [ EStr "m"; ERep [ EStr ","; ECap ("X", [ EStr "a" ]) ] ];
+  bad "a _cap inside _rep behind an _opt" [ EStr "m"; ERep [ EStr ","; EOpt [ ECap ("X", [ EStr "a" ]) ] ] ];
+  bad "a _cap counts as a scalar slot for dst sorts"
+    [ EStr "m"; ECap ("X", [ EStr "a" ]); ESlot (sl ~collect:true "X") ];
+  ignore (Build.pelems_of [ EStr "m"; ECap ("X", [ EStr "a" ]); ESlot (sl "X") ])
+
+let t_lexels_of_translates () =
+  Alcotest.(check bool) "terminals become sequences, the rest converts" true
+    (Build.lexels_of
+       [ EStr "ab"; EOpt [ EStr "a" ]; ERep [ EStr "b" ]; EAlt [ [ EStr "c" ]; [ EStr "d" ] ];
+         ECap ("X", [ EChars { cs = [ 97 ]; neg = false } ]); EChars { cs = [ 98; 99 ]; neg = true } ]
+     = [ LSeq "ab"; LOpt [ LSeq "a" ]; LRep [ LSeq "b" ]; LAlt [ [ LSeq "c" ]; [ LSeq "d" ] ];
+         LCap ("X", [ lchars "a" ]); lchars ~neg:true "bc" ])
+
+let t_lexels_of_rejects () =
+  let bad name els = expect_build_named name (fun () -> Build.lexels_of els) in
+  bad "a slot" [ EStr "a"; ESlot (sl "X") ];
+  bad "a slot inside an _opt" [ EOpt [ ESlot (sl "X") ] ];
+  bad "a _quote" [ EQuote ("'", qslot, "'") ];
+  bad "a _notword" [ EStr "a"; ENotword [ "b" ] ];
+  bad "a _notword inside _rep" [ ERep [ ENotword [ "b" ] ] ];
+  bad "an empty class" [ EChars { cs = []; neg = false } ];
+  bad "a _cap inside _rep" [ ERep [ ECap ("X", [ EStr "a" ]) ] ];
+  bad "a _rep body that can match empty" [ ERep [ EOpt [ EStr "a" ] ] ];
+  bad "a pattern that can only match empty" [ EStr "" ]
+
+(* The role and head of an installed rule are read through a leading `_cap` (ADR 0138). *)
+let t_install_rule_head_through_cap () =
+  fresh ();
+  let install els = Build.install_rule ~right:false ~prec:10 (pat els) dummy_macro in
+  let r = install [ ECap ("X", [ EStr "kw" ]); ESlot (sl "A") ] in
+  Alcotest.(check bool) "a nud rule's head may lie inside a _cap" true (r.role = Nud && r.head = "kw");
+  let r = install [ ESlot (sl "A"); ECap ("X", [ EStr "+" ]); ESlot (sl "B") ] in
+  Alcotest.(check bool) "a led rule's head may lie inside a _cap" true (r.role = Led && r.head = "+");
+  expect_build_named "a led rule's leading slot inside a _cap" (fun () ->
+      install [ ECap ("X", [ ESlot (sl "A") ]); EStr "-"; ESlot (sl "B") ])
+
+let t_install_rule_needs_head () =
+  fresh ();
+  let install els = Build.install_rule ~right:false ~prec:10 (pat els) dummy_macro in
+  expect_build_named "a _notword cannot head a rule" (fun () -> install [ ENotword [ "a" ]; EStr "x" ]);
+  expect_build_named "a layer error surfaces at install, not at the builder" (fun () ->
+      install [ EStr "k"; EChars { cs = [ 97 ]; neg = false } ])
+
 let suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
@@ -694,4 +834,16 @@ let suite =
   ; Alcotest.test_case "_alt: FOLLOW checks reach the branches" `Quick t_alt_follow_checks
   ; Alcotest.test_case "_rep admits an _alt and an _opt with collect slots" `Quick
       t_rep_admits_alt_and_collect_opt
+  ; Alcotest.test_case "check_lex accepts well-formed lexical patterns" `Quick t_check_lex_accepts
+  ; Alcotest.test_case "check_lex rejects ill-formed lexical patterns" `Quick t_check_lex_rejects
+  ; Alcotest.test_case "pelems_of translates every neutral element" `Quick t_pelems_of_translates
+  ; Alcotest.test_case "pelems_of runs the moved parser checks" `Quick t_pelems_of_moved_checks
+  ; Alcotest.test_case "pelems_of accepts decidable shapes" `Quick t_pelems_of_accepts
+  ; Alcotest.test_case "pelems_of rejects _chars/_notchars" `Quick t_pelems_of_rejects_chars
+  ; Alcotest.test_case "pelems_of: the _notword gate and _alt checks" `Quick t_pelems_of_notword_checks
+  ; Alcotest.test_case "pelems_of: the _cap checks" `Quick t_pelems_of_cap_checks
+  ; Alcotest.test_case "lexels_of translates every neutral element" `Quick t_lexels_of_translates
+  ; Alcotest.test_case "lexels_of rejects slots, _quote and _notword" `Quick t_lexels_of_rejects
+  ; Alcotest.test_case "install_rule: head and role through a _cap" `Quick t_install_rule_head_through_cap
+  ; Alcotest.test_case "install_rule: _notword head, layer error at install" `Quick t_install_rule_needs_head
   ]

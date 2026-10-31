@@ -1,0 +1,41 @@
+_read RX _word ../../examples/regex.prs
+_exec RX
+_del RX
+
+_print regex ab 7 end
+_print regex \. \  \d \w end
+_print regex [a-c_] [^0-9] [ -x- ] [\]\-] [a^] end
+_print regex . end
+
+_print regex a? b* c+ end
+_print regex ( a | b c | ) d end
+_print regex (?<ALL> x (?<IN> y)? ) end
+_store DIGITS regex [0-9]+ end
+_print regex {DIGITS} ( _ {DIGITS} )* end
+
+_print regex
+    0 [xX]
+    | 0 [bB] end
+
+_store LEX_M _macro
+    _store NUM _lexrule regex (?<INT> \d+) ( \. (?<FRAC> \d+) )? end _macro _append _append EMPTY_LIST INT FRAC _end
+    _print _lexmatch NUM _word 12.50
+    _print _lexmatch NUM _word 7
+    _print _lexmatch NUM _word 12.
+    _print _lexmatch NUM _word x7
+    _unrule NUM
+    _store HEX regex [0-9a-fA-F] end
+    _store WORD _lexrule regex 0x (?<H> {HEX}+) | (?<Q> " [^"]* ") | (?<W> [a-z]\w*) end _macro _append _append _append EMPTY_LIST H Q W _end
+    _print _lexmatch WORD _word 0xFF
+    _print _lexmatch WORD _word "ab"
+    _print _lexmatch WORD _word abc_1
+    _print _lexmatch WORD _word 0xG
+    _unrule WORD
+    _store WS _lexsplit regex a \n b | a \t c | a \s+ d end _macro _word ok _end
+    _store T _append _append _append EMPTY_STRING _nth _word a 0 _char 10 _nth _word b 0
+    _print _lexmatch WS T
+    _store T _append _append _append _append EMPTY_STRING _nth _word a 0 _char 9 _char 32 _nth _word d 0
+    _print _lexmatch WS T
+    _unrule WS
+_end
+_exec LEX_M

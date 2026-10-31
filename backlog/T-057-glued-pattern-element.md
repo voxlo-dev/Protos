@@ -2,26 +2,28 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** A pattern cannot ask whether two tokens touch; `_glued` would match only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable
-- **Category:** decision
+- **Summary:** A pattern cannot ask whether two tokens touch; `_glued` matches only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable
+- **Category:** feature
 - **Importance:** low
 - **Effort:** M
-- **Depends on:** —
+- **Depends on:** none
 
 ## Why
 
 Token groups (`T-056`) split `a.b` into `a` `.` `b`, and a rule cannot tell that from `a . b`.
-Every token already carries its `sep`, so the information exists; no pattern element reads it.
-`T-039` rejected `_glued` for number literals (ADR 0124), but member access, call syntax and
-postfix operators are uses of their own.
+Every token already carries its `sep`, so the information exists, but no pattern element reads
+it. Lexical rules (`T-058`) decide the inside of a token, not whether two tokens touch.
 
 ## What
 
-- Decide whether a pattern gets a `_glued` element and where it may stand (before a terminal, a
-  slot, both).
-- How it interacts with rule groups (ADR 0093): two rules differing only in `_glued` either
-  conflict or the lockstep walk branches on `sep`.
+The direction is settled (ADR 0131):
+
+- A pattern element `_glued` that matches only when the next token's `sep` is empty.
+- Rules that differ only in `_glued` form one rule group (ADR 0093), and the lockstep walk
+  branches on `sep` instead of reporting a conflict.
+- For the spec: whether it may stand before a slot as well as a terminal.
+- A corpus case pins `f(x)` vs `f (x)` and `x++` vs `x ++`.
 
 ## Links
 
-ADR 0124 (why literals use `_lead` instead), `T-056`, `lib/parse.ml` (`lockstep`).
+ADR 0131, ADR 0124, `T-056`, `lib/parse.ml` (`lockstep`).

@@ -349,6 +349,141 @@ let t_body_whole_macro_passes_through () =
   let body, _ = read_blk "{ _macro a _end }" in
   Alcotest.(check (list string)) "not wrapped a second time" [ "_macro"; "a"; "_end" ] body
 
+(* --- _notword (ADR 0137, T-063) ------------------------------------------------------- *)
+
+let nw l = PNotword l
+let nlw = "\n" (* the newline terminal, as a member of a _notword set *)
+let fails g s = expect_parse (fun () -> Parse.parse_expr g (Lex.tokenize s))
+
+let t_notword_in_sequence () =
+  let g = alt_g [ nw [ "x" ]; PTerm "end" ] in
+  Alcotest.(check string) "one word outside the set" "(pick)" (pa g "pick a end");
+  Alcotest.(check string) "a number token matches" "(pick)" (pa g "pick 5 end");
+  fails g "pick x end";
+  fails g "pick end";
+  fails g "pick";
+  Alcotest.(check string) "a newline is a token it may match, never skipped" "(pick)"
+    (pa g "pick\nend");
+  let g_eol = alt_g [ nw [ "x"; nlw ]; PTerm "end" ] in
+  Alcotest.(check string) "a word still matches" "(pick)" (pa g_eol "pick a end");
+  fails g_eol "pick\nend"
+
+let t_notword_opt_gate () =
+  let g = alt_g [ POpt [ nw [ "end" ]; sl TNil "S" ]; PTerm "end" ] in
+  Alcotest.(check string) "enters on a token outside the set" "(pick 1)" (pa g "pick q 1 end");
+  Alcotest.(check string) "stays out on the FOLLOW" "(pick nil)" (pa g "pick end");
+  Alcotest.(check string) "a number token enters" "(pick 1)" (pa g "pick 7 1 end");
+  Alcotest.(check string) "a newline is the next token: it enters" "(pick 1)" (pa g "pick\n1 end");
+  let g_eol = alt_g [ POpt [ nw [ "end"; nlw ]; sl TNil "S" ]; PTerm "end" ] in
+  Alcotest.(check string) "with EOL in the set a newline stays out" "(pick nil)" (pa g_eol "pick\nend")
+
+let t_notword_rep_gate () =
+  let g = alt_g [ PRep [ nw [ "end" ] ]; PTerm "end" ] in
+  Alcotest.(check string) "iterates over any tokens but the set" "(pick)" (pa g "pick a b 5 end");
+  Alcotest.(check string) "zero iterations" "(pick)" (pa g "pick end");
+  Alcotest.(check string) "a newline is iterated over" "(pick)" (pa g "pick a\nb end");
+  let g_eol = alt_g [ PRep [ nw [ "end"; nlw ] ]; PTerm "end" ] in
+  Alcotest.(check string) "with EOL in the set it stops at the line end" "(pick)" (pa g_eol "pick a\nend");
+  fails g_eol "pick a\nb end"
+
+(* an [Except] FOLLOW holds the rep's lead too: the lead iterates, as the gates prefer taking *)
+let t_rep_before_notword_prefers_taking () =
+  let g = alt_g [ PRep [ PTerm ","; cs "X" ]; nw [ "q" ] ] in
+  Alcotest.(check string) "the lead iterates, the rest is the _notword's" "(pick [1 2])" (pa g "pick , 1 , 2 z")
+
+let t_notword_alt_branch () =
+  let alt = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ nw [ "a"; "b" ]; sl TNil "B" ] ] in
+  let g = alt_g [ alt ] in
+  Alcotest.(check string) "a terminal lead is tried first" "(pick 1 nil)" (pa g "pick a 1");
+  Alcotest.(check string) "else the _notword branch" "(pick nil 2)" (pa g "pick c 2");
+  fails g "pick b 3";
+  Alcotest.(check string) "terminals are seen across a newline" "(pick 1 nil)" (pa g "pick\na 1");
+  let g_empty = alt_g [ PAlt [ [ nw [ "a" ] ]; [] ]; PTerm "a" ] in
+  Alcotest.(check string) "an empty branch when the next token is in the set" "(pick)" (pa g_empty "pick a");
+  Alcotest.(check string) "the _notword branch otherwise" "(pick)" (pa g_empty "pick z a")
+
+let t_notword_in_a_group () =
+  let rule pattern = mk ~prec:0 ~right:true ~role:Nud ~head:"pick" ~pattern:(PTerm "pick" :: pattern) in
+  let g =
+    List.fold_left Grammar.install g_test
+      [ rule [ PTerm "a"; sl TNil "A" ]; rule [ nw [ "a"; "b" ]; sl TNil "B"; PTerm "!" ] ]
+  in
+  Alcotest.(check string) "the terminal-led rule wins on its lead" "(pick 1)" (pa g "pick a 1");
+  Alcotest.(check string) "the _notword-led rule takes the rest" "(pick 2)" (pa g "pick c 2 !");
+  fails g "pick b 3 !"
+
+let t_notword_anchors_a_slot () =
+  let rule ~prec pattern = mk ~prec ~right:false ~role:Nud ~head:"pick" ~pattern:(PTerm "pick" :: pattern) in
+  let g_with ~prec pattern = Grammar.install g_test (rule ~prec pattern) in
+  let g = g_with ~prec:70 [ sl TNil "X"; nw [ "+"; "*" ] ] in
+  Alcotest.(check string) "the fold runs over tokens in the set, then the _notword takes one" "(pick (+ 1 (* 2 3)))"
+    (pa g "pick 1 + 2 * 3 z");
+  let g_star = g_with ~prec:70 [ sl TNil "X"; nw [ "*" ] ] in
+  fails g_star "pick 1 + 2";
+  Alcotest.(check string) "the slot parses at the loosest precedence" "(pick (+ 1 2))"
+    (pa (g_with ~prec:70 [ sl TNil "X"; nw [ "+" ] ]) "pick 1 + 2 z");
+  (* the newline ends the fold when the _notword matches newlines, and is left for it *)
+  let g_nl = g_with ~prec:0 [ sl TNil "X"; nw [ "end" ]; sl TNil "Y"; PTerm "end" ] in
+  Alcotest.(check string) "a newline ends the slot and is the _notword's token" "(pick 1 2)"
+    (pa g_nl "pick 1\n2 end");
+  let g_eol = g_with ~prec:0 [ sl TNil "X"; nw [ "+"; "end"; nlw ]; PTerm "end" ] in
+  Alcotest.(check string) "with EOL in the set the closed anchor keeps the unit open" "(pick (+ 1 2))"
+    (pa g_eol "pick 1\n+ 2 z end")
+
+(* --- _cap (ADR 0138, T-063) ------------------------------------------------------------ *)
+
+let bind_str = function
+  | BVal (s, NLit (VSeq (TChar, sq))) -> Printf.sprintf "%s=%S" s.dst (string_of_seq sq)
+  | BVal (s, n) -> s.dst ^ ":" ^ node_str n
+  | BNil s -> s.dst ^ "=nil"
+  | BCollect (s, ns) -> s.dst ^ ":[" ^ String.concat " " (List.map node_str ns) ^ "]"
+
+let pb g s =
+  match Parse.parse_expr g (Lex.tokenize s) with
+  | NRule (_, bs) -> List.map bind_str bs
+  | n -> [ node_str n ]
+
+let cap x sub = PCap (x, sub)
+let check_binds msg expected g s = Alcotest.(check (list string)) msg expected (pb g s)
+
+let t_cap_text () =
+  let g = alt_g [ cap "T" [ PTerm "a"; PTerm "b" ] ] in
+  check_binds "the exact text, inner seps kept" [ "T=\"a    b\"" ] g "pick a    b";
+  check_binds "no leading separator" [ "T=\"a b\"" ] g "pick     a b";
+  let g_nl = alt_g [ cap "T" [ PTerm "a"; PTerm nlw; PTerm "b" ] ] in
+  check_binds "a newline token contributes a newline" [ "T=\"a\\nb\"" ] g_nl "pick a\nb";
+  let g_num = alt_g [ cap "T" [ nw [ "x" ]; nw [ "x" ] ] ] in
+  check_binds "number tokens keep their raw text" [ "T=\"12 007\"" ] g_num "pick 12 007"
+
+let t_cap_empty_and_untaken () =
+  let g = alt_g [ cap "T" [ POpt [ PTerm "a" ] ]; PTerm "end" ] in
+  check_binds "a cap matching no token binds the empty string" [ "T=\"\"" ] g "pick end";
+  check_binds "and its text when it matches" [ "T=\"a\"" ] g "pick a end";
+  let g_opt = alt_g [ POpt [ cap "T" [ PTerm "a" ] ]; PTerm "end" ] in
+  check_binds "a cap in an _opt not taken binds Nil" [ "T=nil" ] g_opt "pick end";
+  check_binds "and the text when taken" [ "T=\"a\"" ] g_opt "pick a end";
+  let g_alt = alt_g [ PAlt [ [ cap "T" [ PTerm "a" ] ]; [ PTerm "b" ] ] ] in
+  check_binds "a cap in an _alt branch not taken binds Nil" [ "T=nil" ] g_alt "pick b";
+  check_binds "and in the taken branch its text" [ "T=\"a\"" ] g_alt "pick a"
+
+let t_cap_around_slot_and_order () =
+  let g = alt_g [ cap "T" [ PTerm "("; sl TNil "X"; PTerm ")" ] ] in
+  check_binds "the cap comes before the slots inside it" [ "T=\"( 1 + 2 )\""; "X:(+ 1 2)" ] g
+    "pick ( 1 + 2 )";
+  let g2 = alt_g [ sl TNil "L"; cap "T" [ PTerm ";" ]; sl TNil "R" ] in
+  check_binds "bindings follow the pattern order" [ "L:1"; "T=\";\""; "R:2" ] g2 "pick 1 ; 2"
+
+let t_cap_around_heads () =
+  let nud = mk ~prec:0 ~right:true ~role:Nud ~head:"kw" ~pattern:[ cap "H" [ PTerm "kw" ]; sl TNil "A" ] in
+  check_binds "a nud head may lie inside a _cap" [ "H=\"kw\""; "A:5" ] (Grammar.install g_test nud) "kw 5";
+  let led = mk ~prec:50 ~right:false ~role:Led ~head:"#" ~pattern:[ sl TNil "L"; cap "O" [ PTerm "#" ]; sl TNil "R" ] in
+  check_binds "a led head may lie inside a _cap" [ "L:1"; "O=\"#\""; "R:2" ] (Grammar.install g_test led) "1 # 2"
+
+let t_cap_group_conflict_transparent () =
+  let rule pattern = mk ~prec:0 ~right:true ~role:Nud ~head:"pick" ~pattern:(PTerm "pick" :: pattern) in
+  let g = List.fold_left Grammar.install g_test [ rule [ cap "T" [ PTerm "a" ] ]; rule [ PTerm "b" ] ] in
+  check_binds "a group diverges through a _cap's lead" [ "T=\"a\"" ] g "pick a"
+
 let suite =
   [ Alcotest.test_case "atoms" `Quick t_atoms
   ; Alcotest.test_case "precedence" `Quick t_precedence
@@ -395,4 +530,16 @@ let suite =
       t_body_unknown_syntax_is_not_read
   ; Alcotest.test_case "_bindbody: a whole _macro passes through" `Quick
       t_body_whole_macro_passes_through
+  ; Alcotest.test_case "_notword: in sequence" `Quick t_notword_in_sequence
+  ; Alcotest.test_case "_notword: an _opt gate" `Quick t_notword_opt_gate
+  ; Alcotest.test_case "_notword: a _rep gate" `Quick t_notword_rep_gate
+  ; Alcotest.test_case "_rep: an Except FOLLOW lets the lead iterate" `Quick t_rep_before_notword_prefers_taking
+  ; Alcotest.test_case "_notword: an _alt branch" `Quick t_notword_alt_branch
+  ; Alcotest.test_case "_notword: in a diverging group" `Quick t_notword_in_a_group
+  ; Alcotest.test_case "_notword: behind a slot" `Quick t_notword_anchors_a_slot
+  ; Alcotest.test_case "_cap: the exact span text" `Quick t_cap_text
+  ; Alcotest.test_case "_cap: empty and untaken" `Quick t_cap_empty_and_untaken
+  ; Alcotest.test_case "_cap: around a slot, binding order" `Quick t_cap_around_slot_and_order
+  ; Alcotest.test_case "_cap: around a rule head" `Quick t_cap_around_heads
+  ; Alcotest.test_case "_cap: transparent to group divergence" `Quick t_cap_group_conflict_transparent
   ]

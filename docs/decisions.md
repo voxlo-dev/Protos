@@ -2,12 +2,24 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0129`**
+**Next decision: `0141`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0140** `regex.prs` parses `regex … end` under its own per-call `_lexsplit` and nud rules; quantifiers and `|` are macro values folded by type, `{NAME}` splices a stored pattern, whitespace is insignificant (T-059) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0139** Sugar candidates for T-036: `_chars`/`_notchars` and `_bindraw` stay kernel, `_quote` stays until T-062, `_opt` parses as `_alt P ε` but has stricter checks (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0138** `_cap X P` works in parse rules: X binds the exact span text (no edge `sep`), `""` when empty, `Nil` when untaken; none inside `_rep` (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0137** `_notword W` matches one token outside W, newline included unless `EOL` ∈ W; leads, FOLLOW and anchors become `Only W | Except W`, positions unrestricted under LL(1) (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0136** One pattern value: a layer-neutral element tree, translated and checked at `_rule`/`_lexrule`/`_lexsplit`; `Lex` goes (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0135** `define` splits its pattern with `_lexmatch` under ProScript's own groups (`OPERATOR_CHARS`/`PUNCTUATION_CHARS`), not the live chunker; no new kernel op (T-060) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0134** `_tokengroup`/`_tokensingle` leave the kernel; ProScript declares its groups with `_lexsplit` and offers `tokengroup`/`tokensingle`; `_notchars` joins `_chars` (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0133** `_cap` binds a sub-match's text (`Nil` when absent, none inside `_rep`); actions run at parse time, decline with `Nil` or the raw text; position-set matching; `_lexmatch` applies a rule to a whole text (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0132** `_lexsplit` claims positions (no older rule may cover them, the default run ends there), `_lexrule` competes only at a token start; longest match, youngest breaks a tie; `digit+` → int stays kernel (T-058) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0131** Patterns get `_glued`, which matches only when the next token's `sep` is empty; rules differing only in it form one rule group (T-057) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0130** A lexical rule crosses whitespace only by naming it; no class holds it implicitly, and no match falls back to the default chunk (T-058) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
+- **0129** Lexical rules (classes, sequences, `_opt`/`_rep`/`_alt`, captures, longest match) replace the fixed chunker; `literal_end` and `_lead` leave the kernel, token groups become sugar (T-058) · `accepted` 2026-10-30 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0128** Places replace keys as the bind sort: `_bindkey` becomes `_bindplace` (key plus index path, a key is the empty path); writers take places, `_nth` on a place extends it, value position reads it through (T-014) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
 - **0127** Patterns get a choice element `_alt … _end` (one operand per branch, LL(1), a shared `dst` binds the taken branch), allowed inside `_rep`. FOLLOW becomes a set, and a `_rep` nests (T-044) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)
 - **0126** A slot ends at its anchoring terminals (the terminal behind it, a terminal-led `_opt`'s lead, a group divergence's leads) even when they are leds (T-048) · `accepted` 2026-10-28 · [pattern-elements](../artefacts/pattern-elements/sprint-decisions.md)

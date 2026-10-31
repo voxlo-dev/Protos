@@ -58,11 +58,37 @@ let rec pelem_str = function
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
   | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
-  | PLead (cs, s) ->
+  | PNotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
+  | PCap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pat_str ps)
+and pat_str ps = String.concat " " (List.map pelem_str ps)
+
+(* A lexical pattern: `_chars`/`_notchars` with their characters as text, `_word` a literal
+   sequence, `_cap X[ … ]` a capture. *)
+let rec lexel_str = function
+  | LChars { cs; neg } ->
       let b = Buffer.create 16 in
       List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) cs;
-      Printf.sprintf "_lead[ %S _bind %s ]" (Buffer.contents b) (slot_str s)
-and pat_str ps = String.concat " " (List.map pelem_str ps)
+      Printf.sprintf "%s \"%s\"" (if neg then "_notchars" else "_chars") (Buffer.contents b)
+  | LSeq s -> Printf.sprintf "_word %s" s
+  | LOpt ls -> Printf.sprintf "_opt[ %s ]" (lex_str ls)
+  | LRep ls -> Printf.sprintf "_rep[ %s ]" (lex_str ls)
+  | LAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map lex_str bs))
+  | LCap (x, ls) -> Printf.sprintf "_cap %s[ %s ]" x (lex_str ls)
+and lex_str ls = String.concat " " (List.map lexel_str ls)
+
+(* A stored pattern value: the layer-neutral elements, in the spelling of [pelem_str] and
+   [lexel_str] where the two layers share an element. *)
+let rec pel_str = function
+  | EStr t -> Printf.sprintf "_word %s" t
+  | EChars { cs; neg } -> lexel_str (LChars { cs; neg })
+  | ENotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
+  | ESlot s -> pelem_str (PSlot s)
+  | EOpt ps -> Printf.sprintf "_opt[ %s ]" (pels_str ps)
+  | ERep ps -> Printf.sprintf "_rep[ %s ]" (pels_str ps)
+  | EAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pels_str bs))
+  | ECap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pels_str ps)
+  | EQuote (o, s, c) -> pelem_str (PQuote (o, s, c))
+and pels_str ps = String.concat " " (List.map pel_str ps)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
    value prints "<type> = <repr>", except Nil which has no payload. A list prints its elements in
@@ -74,14 +100,12 @@ let rec value_str = function
   | Place p -> Printf.sprintf "place = %s" (place_str p)
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
   | Pat p ->
-      Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pat_str p.pels)
+      Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pels_str p.els)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | RuleV (Syntax r) ->
       Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
-  | RuleV (Group t) ->
-      let b = Buffer.create 16 in
-      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) t.chars;
-      Printf.sprintf "group@v%d %s \"%s\"" t.gv (if t.single then "single" else "join") (Buffer.contents b)
+  | RuleV (Lexical l) ->
+      Printf.sprintf "lexrule@v%d %s [ %s ]" l.lv (if l.claims then "split" else "token") (lex_str l.lpat)
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
   | VSeq (((TNil | TPlace | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
@@ -132,10 +156,10 @@ let opcode_str = function
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
-  | Tokengroup -> "_tokengroup" | Tokensingle -> "_tokensingle"
+  | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Cap -> "_cap"
+  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Lexmatch -> "_lexmatch"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit"
-  | Lead -> "_lead"
   | Mkslot -> "_bind*"
   | Scope -> "_scope"
   | Local -> "_local"

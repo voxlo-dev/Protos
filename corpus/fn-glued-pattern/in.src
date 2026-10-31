@@ -1,0 +1,11 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-060: a define pattern splits as a call is chunked, so glued terminals stay reachable
+define X plus(Y) = { X + Y }
+define a<b = { 7 }
+define neg-X = { 0 - X }
+print run 3 plus(4)
+print run a<b
+print run neg-5
+print run 1 plus(run neg-2)
