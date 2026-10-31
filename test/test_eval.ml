@@ -1854,7 +1854,7 @@ let t_layer_errors_at_install () =
     ; "_lexrule _unit _pattern _word a _end NIL"
     ; "_lexsplit _unit _pattern _word a _end NIL"
     ; "_lexrule _pattern _word a _notword _word b _end NIL"
-    ; "_lexrule _rep _cap X _chars ' a ' _end _end NIL"
+    ; "_lexrule _rep _cap X _chars ' a ' _end NIL"
     ; "_lexrule _rep _opt _chars ' a ' _end _end NIL"
     ; "_lexrule _pattern _chars ' b ' _rep _cap X _chars ' a ' _end _end NIL" ];
   (* a parser-layer check that ran at `_pattern` now runs at `_rule` *)

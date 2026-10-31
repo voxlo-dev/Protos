@@ -695,7 +695,7 @@ let t_pelems_of_moved_checks () =
     [ EStr "m"; ERep [ EAlt [ [ EStr "a"; ESlot (sl ~collect:true "L") ]; [] ] ] ]
 
 let t_pelems_of_accepts () =
-  ignore (Build.pelems_of [ EStr "m"; EOpt [ EStr "a"; ESlot (sl "A") ]; EOpt [ EStr "b"; ESlot (sl "B") ] ]);
+  ignore (Build.pelems_of [ EStr "m"; EOpt [ EStr "a"; ESlot (sl "A") ]; EStr "b"; ESlot (sl "B") ]);
   ignore (Build.pelems_of [ EStr "["; ERep [ ESlot (sl ~collect:true "E") ]; EStr "]" ])
 
 let t_pelems_of_rejects_chars () =
