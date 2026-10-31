@@ -19,8 +19,8 @@ convention comes after.
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
 | 1 | `pattern-elements` | `T-044`, `T-014`, `T-048` | what a pattern and a slot can express — `_alt`, places, where a slot ends; one bug surface (`build.ml`, lockstep, ADR 0093) |
-| 2 | `lexical-rules` | `T-058`, `T-057`, `T-060`, `T-063`, `T-059` | the level below the token: lexical rules replace the chunker, `_lead` goes, groups become sugar (ADR 0129–0131); `T-060` is the same chunking question in `define` |
-| 3 | `grammar-values` | `T-045`, `T-043`, `T-062` | reading a section under another language — grammar as a value, `_parse`, the unit role, strings and comments as lexical rules; whether grammars are values and what `_quote` is for are kernel questions |
+| 2 | `lexical-rules` | `T-058`, `T-060`, `T-063`, `T-059` | the level below the token: lexical rules replace the chunker, `_lead` goes, groups become sugar (ADR 0129–0131); `T-060` is the same chunking question in `define` |
+| 3 | `grammar-values` | `T-045`, `T-043`, `T-062`, `T-057` | reading a section under another language — grammar as a value, `_parse`, the unit role, strings and comments as lexical rules; whether grammars are values and what `_quote` is for are kernel questions |
 | 4 | `minimal-kernel` | `T-036`, `T-017` | the kernel decision; errors as values / `_try` and non-local exit are one question; picks `T-037` or `T-038`, the other closes |
 | 5 | `kernel-*` | `T-037` *or* `T-038` | the build, likely several sprints, cut by `T-036` |
 | 6 | `base-layer` | `T-053`, `T-042` | language-neutral layer on the new kernel; the warning channel lands with its error layer |
@@ -41,6 +41,7 @@ convention comes after.
 
 ## Backlog
 
+- [`T-057`](T-057-glued-pattern-element.md) An adjacency pattern element (`_glued`) — A pattern cannot ask whether two tokens touch; `_glued` matches only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable · feature · low · M
 - [`T-062`](T-062-strings-comments-lexical.md) Strings and comments as lexical rules — ProScript's strings and comments are `_quote` rules at parse level with known quirks (`//` needs a space, `/* */` ends via tokens); with lexical rules crossing whitespace explicitly (ADR 0130) they could be regular rules — decide the move and what `_quote` is for afterwards · decision · low · M · depends on `T-058`
 - [`T-050`](T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · depends on `T-032`
 - [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — Still missing: flexible `for` (`of`, bare count) and `switch` · feature · medium · L
