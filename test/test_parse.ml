@@ -370,9 +370,9 @@ let t_notword_in_sequence () =
 
 let t_notword_opt_gate () =
   let g = alt_g [ POpt [ nw [ "end" ]; sl TNil "S" ]; PTerm "end" ] in
-  Alcotest.(check string) "enters on a token outside the set" "(pick 1)" (pa g "pick 1 end");
+  Alcotest.(check string) "enters on a token outside the set" "(pick 1)" (pa g "pick q 1 end");
   Alcotest.(check string) "stays out on the FOLLOW" "(pick nil)" (pa g "pick end");
-  Alcotest.(check string) "a number token enters" "(pick 7)" (pa g "pick 7 end");
+  Alcotest.(check string) "a number token enters" "(pick 1)" (pa g "pick 7 1 end");
   Alcotest.(check string) "a newline is the next token: it enters" "(pick 1)" (pa g "pick\n1 end");
   let g_eol = alt_g [ POpt [ nw [ "end"; nlw ]; sl TNil "S" ]; PTerm "end" ] in
   Alcotest.(check string) "with EOL in the set a newline stays out" "(pick nil)" (pa g_eol "pick\nend")
@@ -421,7 +421,7 @@ let t_notword_anchors_a_slot () =
   let g_nl = g_with ~prec:0 [ sl TNil "X"; nw [ "end" ]; sl TNil "Y"; PTerm "end" ] in
   Alcotest.(check string) "a newline ends the slot and is the _notword's token" "(pick 1 2)"
     (pa g_nl "pick 1\n2 end");
-  let g_eol = g_with ~prec:0 [ sl TNil "X"; nw [ "end"; nlw ]; PTerm "end" ] in
+  let g_eol = g_with ~prec:0 [ sl TNil "X"; nw [ "+"; "end"; nlw ]; PTerm "end" ] in
   Alcotest.(check string) "with EOL in the set the closed anchor keeps the unit open" "(pick (+ 1 2))"
     (pa g_eol "pick 1\n+ 2 z end")
 
