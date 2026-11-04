@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0145`**
+**Next decision: `0146`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0145** `_glued` is a zero-width assertion before a terminal or a slot; plain rules mean spacing does not matter, an all-glued led head does not fold when spaced (T-057) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0144** Lexical rules get a trivia mode, a match discarded like whitespace; ProScript's comments become trivia rules, its strings and chars lexical rules (T-062) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0143** `_quote` leaves the kernel; ProScript offers a raw-text quote as an ordinary rule (T-062) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0142** `_parse L S` reads a string under a rule or grammar value and declines like `_lexmatch`, which it replaces (T-045) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)

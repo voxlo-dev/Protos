@@ -79,3 +79,24 @@ Rejected: comments staying parse rules while only strings move. That keeps both 
 Left to the spec: whether trivia counts as a separator for `_glued` (`a/**/b`), how a multi-line
 trivia match or string meets the unit boundary (ADR 0079) and line numbers, and what an
 unterminated string or comment falls back to so that the tokenizer still cannot fail.
+
+## 0145 — `_glued` is a zero-width assertion before a terminal or a slot
+
+- **Ticket:** `T-057`, settled in its spec (`spec_glued.md`), filling in what ADR 0131 left open
+
+ADR 0131 left two things open: whether `_glued` may stand before a slot, and how it reads a slot's
+first token.
+
+Decided: `_glued` is an element of its own that consumes nothing and checks the next token
+against the one before it. Both must be on the same line, and the next token's `sep` must be
+empty. It may stand before a terminal, a `_quote`, a `_notword` or a slot. Before a slot, it reads
+the next token, whatever rule then parses it, so `-x` and `- x` can be told apart. A rule without
+`_glued` means spacing does not matter, so a divergence tries the glued branches first on a glued
+token. A led group that glues its head throughout does not fold on a spaced head. The operand
+ends there, as if the head had no led rule.
+
+Rejected: a flag on the terminal or slot it guards. That would put the same question into every
+match on `PTerm`/`PSlot` instead of one element the anchor helpers read through. Also rejected:
+`_glued` leading an `_opt`/`_rep`/`_alt`, deferred until a program needs it. A left-associative
+led like `X _glued "." Y` already chains `a.b.c`. Also rejected: a ParseError for a glued-only led
+head that is spaced. It would stop `x ++` from meaning something else under another rule.
