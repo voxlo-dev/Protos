@@ -144,7 +144,11 @@ let store_place (p : place) (v : value) : unit =
   | _ :: _ -> store p.key (put (deref1 p.key) p.path v)
 
 (* A slot's bind coercion; a [Raw] slot (`_bindraw`) skips it, so a bare word binds as its key. *)
-let coerce_slot (s : slot) value = match s.mode with Raw -> value | Plain | Defer | Body _ -> coerce s.typ value
+let coerce_slot (s : slot) value =
+  match s.mode with
+  | Raw -> value
+  | Body _ when s.collect -> value  (* a collected body's elements are raw, like `_bindraw` *)
+  | Plain | Defer | Body _ -> coerce s.typ value
 
 (* Read/Write path & content operands are strings, checked via the same bind guard as any
    other slot type (§6.2) instead of a second, parallel type check. *)
@@ -265,8 +269,9 @@ let unsite_v = function Macro m -> Macro (unsite m) | v -> v
 
 (* A macro bound through a macro, defer or body slot runs where it was written: it takes the
    binding step's caller env as its site unless it already has one (ADR 0101 point 4, 0104). *)
-let stamp_site mode typ v =
+let stamp_site ?(collect = false) mode typ v =
   match mode, typ, v with
+  | Body _, _, _ when collect -> v
   | (Plain | Defer | Body _), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
   | (Plain | Defer | Body _ | Raw), _, _ -> v
 
@@ -318,7 +323,7 @@ let rec eval_node = function
       let scalars =
         List.filter_map
           (function
-            | `Val (s, v) -> Some (s.dst, stamp_site s.mode s.typ (coerce_slot s v))
+            | `Val (s, v) -> Some (s.dst, stamp_site ~collect:s.collect s.mode s.typ (coerce_slot s v))
             (* an absent slot never overwrites a present one of the same dst *)
             | `Nil s -> if List.mem s.dst present then None else Some (s.dst, Nil)
             | `Collect (s, vs) ->
@@ -327,10 +332,11 @@ let rec eval_node = function
                   | Some (typ, acc) -> (typ, acc)
                   | None ->
                       collect_order := s.dst :: !collect_order;
-                      (s.typ, [])
+                      (* a body's elements are raw values, so the list is untyped *)
+                      ((match s.mode with Body _ -> TNil | Plain | Defer | Raw -> s.typ), [])
                 in
                 Hashtbl.replace collect_tbl s.dst
-                  (typ, acc @ List.map (fun v -> stamp_site s.mode typ (coerce_slot { s with typ } v)) vs);
+                  (typ, acc @ List.map (fun v -> stamp_site ~collect:s.collect s.mode typ (coerce_slot { s with typ } v)) vs);
                 None)
           resolved
       in
@@ -806,7 +812,15 @@ and eval_core op args =
      steers no parse) *)
   | Lexrule -> eval_lexrule ~claims:false args
   | Lexsplit -> eval_lexrule ~claims:true args
-  | Bindin -> failwith "not implemented"
+  (* `_bindin G X`: the slot X, read under the grammar the rules of G form *)
+  | Bindin -> (
+      match args with
+      | [ g; x ] -> (
+          let rules = Build.rules_of_value (value_of g) in
+          match eval_node x with
+          | NT s -> NT { s with mode = Body (Some (Grammar.of_rules rules)) }
+          | Nil | Val _ | Place _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> raise (RunError "_bindin expects a slot name"))
+      | _ -> raise (RunError "_bindin takes a grammar and a name"))
   | Parse -> (
       match args with
       | [ r; t ] -> (

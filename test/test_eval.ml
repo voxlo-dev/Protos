@@ -2076,7 +2076,7 @@ let ps_src = String.concat "
 let seq_elems k = match find k with VSeq (_, s) -> s | v -> Alcotest.failf "%s is not a list (%s)" k (val_str v)
 
 let t_bindin_slot_value () =
-  run_live "PX = _pattern _word w _bindin ITEM B _word fin _end";
+  run_live (ps_src ^ "PX = _pattern _word w _bindin ITEM B _word fin _end");
   match find "PX" with
   | Pat { els = [ EStr "w"; ESlot s; EStr "fin" ]; _ } ->
       Alcotest.(check bool) "a macro slot of mode Body (Some g)" true

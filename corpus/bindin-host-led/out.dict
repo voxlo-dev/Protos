@@ -1,0 +1,8 @@
+ADD_M : macro#1 cap=v0
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+GR : rule@v2 nud "nop"
+NIL : nil
+NIL_KEY : place = NIL

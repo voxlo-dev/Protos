@@ -176,7 +176,21 @@ and check_dst_sorts pels =
 
 (* A grammar value (a rule value or a flat list of them) as its rules; anything else is a RunError.
    Used by `_bindin` and `_parse`. *)
-let rules_of_value (_ : value) : rulev list = failwith "not implemented"
+let rules_of_value (v : value) : rulev list =
+  let sort = function
+    | Nil -> "nil" | Val _ -> "number" | Place _ -> "key" | NT _ -> "slot" | Pat _ -> "pattern"
+    | Macro _ -> "macro" | RuleV _ -> "rule" | VSeq _ -> "list"
+  in
+  let one = function
+    | RuleV r -> r
+    | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _) as x ->
+        raise (RunError (Printf.sprintf "a grammar holds rules, got a %s" (sort x)))
+  in
+  match v with
+  | RuleV r -> [ r ]
+  | VSeq (_, s) -> List.init s.len (fun i -> one (IntMap.find i s.elems))
+  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ ->
+      raise (RunError (Printf.sprintf "a grammar is a rule or a list of rules, got a %s" (sort v)))
 
 (* A `_bindbody`/`_bindin` slot is anchored by the terminal that follows it, not by precedence — so that
    terminal has to exist, and the slot has to be somewhere a fixed FOLLOW is meaningful. Neither

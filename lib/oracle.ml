@@ -51,7 +51,10 @@ let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
 
 let rec pelem_str = function
   | PTerm t -> Printf.sprintf "_word %s" t
-  | PSlot { mode = Body (Some _); _ } -> failwith "not implemented"
+  | PSlot ({ mode = Body (Some g); _ } as s) ->
+      let count m = StrMap.fold (fun _ l n -> n + List.length l) m 0 in
+      Printf.sprintf "%s_bindin %d %s" (if s.collect then "_collect " else "")
+        (count g.nud_act + count g.led_act + List.length g.lex) (slot_str s)
   | PSlot s ->
       Printf.sprintf "%s%s %s" (if s.collect then "_collect " else "")
         (Build.bind_kw_of (s.typ, s.mode)) (slot_str s)

@@ -299,8 +299,7 @@ let conflicts (a : rule) (b : rule) : bool =
      slot's extent is the one terminal behind it, so its candidates may not diverge there *)
   let check_slot (s : slot) group =
     match s.mode with
-    | Body None -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
-    | Body (Some _) -> failwith "not implemented"
+    | Body _ -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
     | Plain | Defer | Raw ->
         let next_is_term, _ =
           try shared_anchor ~end_is_term:false ~outer:tset_none ~enclosing:tset_none (tails group)
@@ -442,7 +441,17 @@ let remove_lex (g : grammar) (r : lexrule) : grammar option =
 
 (* The grammar those rules alone form: a fresh version, active groups computed, lexical rules
    youngest first. The rules keep their identity ([rv]/[lv]). *)
-let of_rules (_ : rulev list) : grammar = failwith "not implemented"
+let of_rules (rules : rulev list) : grammar =
+  let syn = List.filter_map (function Syntax r -> Some r | Lexical _ -> None) rules in
+  let lex = List.filter_map (function Lexical l -> Some l | Syntax _ -> None) rules in
+  let by_age_desc_lex = List.sort (fun a b -> compare b.lv a.lv) lex in
+  let oldest_first = List.sort (fun a b -> compare a.rv b.rv) syn in
+  let top = List.fold_left max 0 (List.map (fun r -> r.rv) syn @ List.map (fun l -> l.lv) lex) in
+  let g = List.fold_left (fun g r -> add_at g r ~v:top) { empty with v = top } oldest_first in
+  { g with lex = by_age_desc_lex }
 
 (* [g] plus the rules a slot's own pattern holds, keeping their [rv]. *)
-let with_rules (_ : grammar) (_ : rule list) : grammar = failwith "not implemented"
+let with_rules (g : grammar) (rules : rule list) : grammar =
+  let oldest_first = List.sort (fun a b -> compare a.rv b.rv) rules in
+  let v = List.fold_left (fun m r -> max m r.rv) g.v rules in
+  List.fold_left (fun g r -> add_at g r ~v) g oldest_first

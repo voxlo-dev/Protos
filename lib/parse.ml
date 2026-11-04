@@ -171,6 +171,17 @@ let span_text (toks : tok array) first last =
   done;
   Buffer.contents b
 
+(* The tokens of [slice] chunked again under [rules] alone, from the text (sep ^ raw) as
+   [Eval.rechunk_rest] does: the first token's line and source carry on, so errors still point
+   into the file. *)
+let rechunk (rules : lexrule list) (slice : tok array) : tok array =
+  if Array.length slice = 0 then slice
+  else begin
+    let b = Buffer.create 64 in
+    Array.iter (fun t -> Buffer.add_string b t.sep; Buffer.add_string b t.raw) slice;
+    Lex.tokenize ~src:slice.(0).src ~line:slice.(0).line ~rules (Buffer.contents b)
+  end
+
 (* The precedence a led group folds by: its highest (an empty group never folds). *)
 let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
 
@@ -293,9 +304,12 @@ and nud st =
   (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
      `_collect` adds one more [TSeq] around the element sort. Still a literal — the whole slot is
      known once the keyword chain and the name are read. *)
-  | Some (TWord "_bindin") -> failwith "not implemented"
-  | Some (TWord "_collect") when (st.pos + 1 < Array.length st.toks && st.toks.(st.pos + 1).k = TWord "_bindin") ->
-      failwith "not implemented"
+  | Some (TWord "_bindin") -> advance st; bindin_literal st ~collect:false TMacro
+  | Some (TWord "_collect") when collects_before_bindin st <> None ->
+      let n = Option.get (collects_before_bindin st) in
+      st.pos <- st.pos + n + 1;
+      let rec wrap k t = if k = 0 then t else wrap (k - 1) (TSeq t) in
+      bindin_literal st ~collect:true (wrap (n - 1) TMacro)
   | Some (TWord "_collect") ->
       advance st;
       let rec read_collect () =
@@ -360,6 +374,24 @@ and slot_literal st ~collect sort kw =
       NCore (Mkslot, [ NLit (NT (Build.mk_slot ~collect sort "")); parse st Grammar.tightest ])
   | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect sort name))
   | Some (TNum _) | Some TNL | None -> raise (ParseError (Printf.sprintf "%s expects one name" kw))
+
+(* How many `_collect`s stand directly before a `_bindin` at the cursor; [None] when the chain
+   ends in anything else. *)
+and collects_before_bindin st =
+  let rec go i =
+    if i >= Array.length st.toks then None
+    else match st.toks.(i).k with
+      | TWord "_collect" -> go (i + 1)
+      | TWord "_bindin" when i > st.pos -> Some (i - st.pos)
+      | TWord _ | TNum _ | TNL -> None
+  in
+  go st.pos
+
+(* `_bindin G X` after its keyword: G is one nud atom, X the slot name as in `_bind X`. The node
+   yields the slot once G is evaluated ([Eval]'s [Bindin]); [typ] is the element sort. *)
+and bindin_literal st ~collect typ =
+  let g = parse st Grammar.tightest in
+  NCore (Bindin, [ g; slot_literal st ~collect (typ, Body None) "_bindin" ])
 
 (* `_pattern`/`_opt`/`_rep`/`_quote … _end` (ADR 0077): element operands up to `_end`, each one nud
    atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.
@@ -434,7 +466,7 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
                     Some (Grammar.shared_anchor ~end_is_term:false ~outer:Grammar.tset_none ~enclosing:(inherited st) tails)
                 | PTerm _ | PQuote _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ | PGlued -> None
               in
-              let bs = step ?anchor st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
+              let bs = step ?anchor ~own:(List.map fst cands) st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
               lockstep st ~veto tails (List.rev_append bs prefix))
       | parts -> lockstep st ~veto (diverge st parts) prefix)
 
@@ -518,7 +550,7 @@ and walk ?(after = []) st r pels ~rep ~outer acc =
 
 (* One pattern element, [rest] being what follows it: the bindings it produces, in order. A slot
    shared by a rule group gets its [anchor] from the whole group ([Grammar.shared_anchor]). *)
-and step ?anchor st r el rest ~rep ~outer =
+and step ?anchor ?own st r el rest ~rep ~outer =
   match el with
   | PGlued ->
       if glued_ahead st then []
@@ -547,15 +579,27 @@ and step ?anchor st r el rest ~rep ~outer =
      applies to it — its extent is the terminal that follows it ([Build.check_body_slots]
      guarantees there is one). *)
   | PSlot ({ mode = Body mode_g; _ } as slot) ->
-      (match mode_g, slot.collect with None, false -> () | None, true | Some _, (true | false) -> failwith "not implemented");
       let stop = match Grammar.uncap rest with PTerm t :: _ -> Some t | _ -> None in
       (* [rest] is a suffix of [r.pattern] (a body slot never sits inside `_opt`/`_rep`), so the
          element before the slot sits at the index just ahead of it *)
       let at = List.length r.pattern - List.length rest - 1 in
       let opener = match List.nth_opt r.pattern (at - 1) with Some (PTerm t) when at > 0 -> Some t | _ -> None in
-      let node = read_body st ~opener ~stop in
-      guard slot node;
-      [ BVal (slot, node) ]
+      let slice = body_slice st ~opener ~stop in
+      (* `_bindin`: the slice chunked again under G's lexical rules, read under G plus the rule(s)
+         holding the slot, and no host rule *)
+      let g, toks =
+        match mode_g with
+        | None -> (st.g, slice)
+        | Some g ->
+            let own = match own with Some l -> l | None -> [ r ] in
+            (Grammar.with_rules g own, rechunk g.lex slice)
+      in
+      if slot.collect then [ BCollect (slot, parse_seq g toks) ]
+      else begin
+        let node = wrap_body g toks in
+        guard slot node;
+        [ BVal (slot, node) ]
+      end
   | PSlot slot ->
       (* a PQuote counts as a terminal here: it is terminal-led by construction. A terminal-led
          `_opt` counts too, for the same reason — its raw terminal, if present, has no led rule
@@ -700,13 +744,11 @@ and trim_one ~(joins : int -> int -> bool) ~(opening : string) ~(closing : strin
     String.sub s i (j - i)
   end
 
-(* Read a `_bindbody` slot, wrapped as an inline `_macro … _end` like a deferred slot (ADR 0085).
-   Its extent is a token balance, with no parse (ADR 0110): [opener] (the terminal before the slot)
-   raises the depth, [stop] lowers it, and [stop] at depth 0 ends the slot, left for the pattern's
-   own terminal. A stop of "
-" is a [TNL]. The content is parsed unit by unit when the body is
-   activated, under the grammar of that moment. *)
-and read_body st ~opener ~stop =
+(* The tokens of a `_bindbody`/`_bindin` slot. Its extent is a token balance, with no parse
+   (ADR 0110): [opener] (the terminal before the slot) raises the depth, [stop] lowers it, and
+   [stop] at depth 0 ends the slot, left for the pattern's own terminal. A stop of newline is a
+   [TNL]. *)
+and body_slice st ~opener ~stop =
   let start = st.pos in
   let is_stop k =
     match stop, k with
@@ -735,13 +777,29 @@ and read_body st ~opener ~stop =
   let first = ref start and last = ref st.pos in
   while !first < !last && is_nl !first do incr first done;
   while !last > !first && is_nl (!last - 1) do decr last done;
-  let slice = Array.sub st.toks !first (!last - !first) in
+  Array.sub st.toks !first (!last - !first)
+
+(* A body slice wrapped as an inline `_macro ... _end` like a deferred slot (ADR 0085), parsed
+   under [g] when it runs, one unit at a time. *)
+and wrap_body g slice =
   match Array.to_list slice with
-  (* an explicit inline `_macro … _end` as the whole body passes through, same as a deferred
+  (* an explicit inline `_macro ... _end` as the whole body passes through, same as a deferred
      slot accepts both forms *)
-  | ({ k = TWord "_macro"; _ } :: _) as l when is_whole_macro slice ->
-      NBuild (l, st.g, ref None)
-  | l -> NBuild ((tw "_macro" :: l) @ [ tw "_end" ], st.g, ref None)
+  | ({ k = TWord "_macro"; _ } :: _) as l when is_whole_macro slice -> NBuild (l, g, ref None)
+  | l -> NBuild ((tw "_macro" :: l) @ [ tw "_end" ], g, ref None)
+
+(* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest
+   precedence, newlines between them skipped (what a `_collect` body's contents are). *)
+and parse_seq (g : grammar) (toks : tok array) : node list =
+  let st = { toks; pos = 0; g; pending = []; body_floor = 0; unit_head = false } in
+  let out = ref [] in
+  skip_nl st;
+  while st.pos < Array.length toks do
+    let n = parse st Grammar.loosest in
+    out := n :: !out;
+    skip_nl st
+  done;
+  List.rev !out
 
 (* Is this slice exactly ONE `_macro … _end`, wrapper included? Only then may it pass through
    unwrapped — `_macro … _end _macro … _end` is two units and needs its own wrapper. *)
@@ -1032,9 +1090,5 @@ let parse_expr (g : grammar) (u : tok array) : node =
              (Printf.sprintf "trailing token %s after expression unit" (describe_tok u.(endp))));
       node
 
-(* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest
-   precedence, newlines between them skipped (what a `_collect _bindin` slot's contents are). *)
-let parse_seq (_ : grammar) (_ : tok array) : node list = failwith "not implemented"
-
 (* `_parse`'s entry point: [s] chunked under the lexical rules of [g], then [parse_seq]. *)
-let parse_text (_ : grammar) (_ : string) : node list = failwith "not implemented"
+let parse_text (g : grammar) (s : string) : node list = parse_seq g (Lex.tokenize ~rules:g.lex s)
