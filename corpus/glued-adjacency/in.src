@@ -1,0 +1,24 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-057: `_glued` holds only for a token touching the one before it (ADR 0131, 0145)
+
+// a glued postfix `++` joins ProScript's own `X ++`, which it differs from only in `_glued`
+_rule 92 _pattern _bind N _glued "++" _end { N * 100 }
+x = 5
+y = x++
+z = x ++
+print y
+print z
+print x
+
+// a call needs the `(` to touch, a spaced `(` takes the plain rule
+_rule 90 _pattern _bind F _glued "(" _bind A ")" _end { F * 10 + A }
+_rule 90 _pattern _bind F "(" _bind A ")" _end { F - A }
+print 3(4)
+print 3 (4)
+
+// before a slot: `~5` is glued, `~ 5` is ProScript's bitwise not
+_rule 30 _pattern "~" _glued _bind V _end { V * 1000 }
+print ~5
+print ~ 5
