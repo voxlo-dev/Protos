@@ -74,6 +74,7 @@ What shall change:
 - [0143](sprint-decisions.md#0143--_quote-leaves-the-kernel) `_quote` leaves the kernel. ProScript offers a raw-text quote as an ordinary rule (`T-062`)
 - [0144](sprint-decisions.md#0144--trivia-lexical-rules-strings-and-comments-move-to-the-lexer) Lexical rules get a trivia mode. ProScript's comments become trivia rules, its strings and chars lexical rules (`T-062`)
 - [0145](sprint-decisions.md#0145--_glued-is-a-zero-width-assertion-before-a-terminal-or-a-slot) `_glued` is a zero-width assertion before a terminal or a slot (`T-057`)
+- [0146](sprint-decisions.md#0146--_bindin-is-a-body-slot-under-g-plus-its-own-rule-and-a-grammar-is-a-list-of-rules) `_bindin` joins the `_bindbody` family (balance extent, re-chunk under G, G plus its own rule); `_collect` binds the list of values; a grammar is a rule value or a list of them; `_parse` yields that list (`T-045`)
 
 ---
 
@@ -82,6 +83,6 @@ What shall change:
 ### Tickets
 
 - [`T-057`](../../backlog/T-057-glued-pattern-element.md) An adjacency pattern element (`_glued`) — A pattern cannot ask whether two tokens touch; `_glued` matches only when the next token has no whitespace before it, so `a.b`, `f(x)` vs `f (x)` or `x++` vs `x ++` become distinguishable · to test · [spec](spec_glued.md)
-- [`T-045`](../../backlog/T-045-grammar-scoped-slot.md) A slot parsed under another grammar — A sub-language (EBNF, a DSL) can only be scoped today by capturing raw text with `_quote` and driving it through `_exec` while its rules shadow the host's — decide whether a slot can name the grammar its contents parse under (`_bindin G X`) · open
+- [`T-045`](../../backlog/T-045-grammar-scoped-slot.md) A slot parsed under another grammar — A sub-language (EBNF, a DSL) can only be scoped today by capturing raw text with `_quote` and driving it through `_exec` while its rules shadow the host's — decide whether a slot can name the grammar its contents parse under (`_bindin G X`) · active · [spec](spec_bindin.md)
 - [`T-062`](../../backlog/T-062-strings-comments-lexical.md) Strings and comments as lexical rules — ProScript's strings and comments are `_quote` rules at parse level with known quirks (`//` needs a space, `/* */` ends via tokens); with lexical rules crossing whitespace explicitly (ADR 0130) they could be regular rules — decide the move and what `_quote` is for afterwards · open
 - [`T-043`](../../backlog/T-043-unit-rule-role.md) A rule role that owns a whole unit — A third role beside nud/led, tried at the start of every unit before the Pratt loop, so a headless pattern like `_rep _collect _binddefer LINE _end` can receive a whole line as one list — deferred by ADR 0094 until a program needs it · open

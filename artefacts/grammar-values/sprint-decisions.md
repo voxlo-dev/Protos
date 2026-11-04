@@ -100,3 +100,29 @@ match on `PTerm`/`PSlot` instead of one element the anchor helpers read through.
 `_glued` leading an `_opt`/`_rep`/`_alt`, deferred until a program needs it. A left-associative
 led like `X _glued "." Y` already chains `a.b.c`. Also rejected: a ParseError for a glued-only led
 head that is spaced. It would stop `x ++` from meaning something else under another rule.
+
+## 0146 — `_bindin` is a body slot under G plus its own rule, and a grammar is a list of rules
+
+- **Ticket:** `T-045`, settled in its spec (`spec_bindin.md`), filling in what ADR 0141/0142 left open
+
+ADR 0141 left open how a grammar value is obtained, whether it re-chunks, where the slot ends and
+how it relates to body captures; ADR 0142 what `_parse` returns under a syntax grammar.
+
+Decided: `_bindin G X` and `_bindbody X` are one slot mode, `Body of grammar option`. Both end by
+token balance over the host tokens, so the extent never depends on parsing the contents.
+`_bindin` re-chunks its slice under G's lexical rules only and parses it under G plus the rule
+that holds the slot, the counterpart of a rule body seeing its own rule (ADR 0113). That is what
+lets a sub-language nest inside itself, since G cannot hold the rule whose pattern holds G. Plain,
+the slot binds a macro (lazy). With `_collect`, for either member, the contents parse eagerly as
+a sequence of expressions and the slot binds the list of their values, evaluated without the
+deref. A grammar is a rule value or a flat list of rule values, built into a grammar map by the
+op that takes it. `_parse` under a lexical rule keeps `_lexmatch`'s answer; under a syntax rule
+or a list it yields the same list a `_collect _bindin` slot would, and S on a ParseError.
+
+Rejected: an extent driven by parsing under G, then requiring the closer. It ties the slot's end
+to its contents and needs a second re-chunk on the way out. Also rejected: a grammar value type
+with a `_grammar … _end` constructor. A grammar is a set of rules, and a list of rule values says
+that with the ops that exist. Also rejected: `_bindin` binding only the list, apart from
+`_bindbody`. The two slots differ only in their grammar. Also rejected: exactly G inside, without
+the own rule. Self-nesting would then be impossible. A snapshot of the live grammar as a value is
+deferred until a program needs host rules inside a `_bindin` slot.
