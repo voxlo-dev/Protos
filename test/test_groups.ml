@@ -346,6 +346,73 @@ let t_unrule_cap_keeps_rule () =
   ignore (eb "_exec C");
   Alcotest.(check string) "the macro's captured grammar still has the rule" "int:1" (val_str (memv "HIT"))
 
+(* --- _glued: rule groups branch on whether a token touches (ADR 0145, T-057) ---- *)
+
+(* the token groups of a host grammar, so `f(x)` splits as `f` `(` `x` `)` *)
+let glue_rules = [ lrule ~claims:true [ lchars "()!~" ] ]
+
+let gg src =
+  match Parse.parse_expr !Grammar.current (Lex.tokenize ~rules:glue_rules src) with
+  | NRule (r, _) as n -> Printf.sprintf "%d %s" r.prec (node_str n)
+  | n -> node_str n
+
+let t_glued_joins_the_group () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _bind F _glued _word ( _bind A _word ) _end";
+  rule_src ~prec:2 "_pattern _bind F _word ( _bind A _word ) _end";
+  Alcotest.(check int) "rules differing only in _glued: one group" 2
+    (List.length (Grammar.find_led !Grammar.current "("));
+  Alcotest.(check (list string)) "a touching head takes the glued rule, a spaced one the plain"
+    [ "1 (( f x)"; "2 (( f x)" ] [ gg "f(x)"; gg "f (x)" ]
+
+let t_glued_before_a_slot () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word ~ _glued _bind V _end";
+  rule_src ~prec:2 "_pattern _word ~ _bind V _end";
+  Alcotest.(check (list string)) "the slot's first token decides" [ "1 (~ 7)"; "2 (~ 7)"; "1 (~ (~ 7))" ]
+    [ gg "~7"; gg "~ 7"; gg "~~7" ]
+
+let t_glued_falls_back_to_plain () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _glued _word ( _end";
+  rule_src ~prec:2 "_pattern _word h _bind X _end";
+  Alcotest.(check (list string)) "a touching token no glued branch takes goes to the plain ones"
+    [ "1 (h)"; "2 (h ~)"; "2 (h x)" ] [ gg "h("; gg "h~"; gg "h x" ];
+  Alcotest.(check string) "a spaced token asks the plain ones only" "2 (h ()" (gg "h (")
+
+let t_glued_conflicts_per_set () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _glued _bind X _end";
+  rule_src ~prec:2 "_pattern _word h _glued _binddefer X _end";
+  Alcotest.(check (list int)) "two slot-led glued rests conflict, the younger wins" [ 2 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud !Grammar.current "h"));
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _bind X _end";
+  rule_src ~prec:2 "_pattern _word h _glued _binddefer X _end";
+  Alcotest.(check (list int)) "a glued and a plain slot-led rest coexist" [ 2; 1 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud !Grammar.current "h"))
+
+let t_glued_led_head_does_not_fold_spaced () =
+  groups_fresh ();
+  rule_src ~prec:5 "_pattern _bind N _glued _word ! _end";
+  rule_src ~prec:9 "_pattern _word ( _bind A _word ) _end";
+  Alcotest.(check string) "a touching head folds" "5 (! 4)" (gg "4!");
+  (* the operand ends before the head: the head is left over, not a failed glued check *)
+  let error src =
+    match Parse.parse_expr !Grammar.current (Lex.tokenize ~rules:glue_rules src) with
+    | _ -> "parsed"
+    | exception ParseError m -> m
+  in
+  Alcotest.(check bool) "a spaced head is left over" true (contains_sub (error "4 !") "trailing token");
+  Alcotest.(check bool) "a head on the next line does not continue an open construct" true
+    (contains_sub (error "(4\n!)") "expected terminal \")\"")
+
+let t_glued_failing_in_a_chosen_rule () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _bind X _glued _word ! _end";
+  Alcotest.(check string) "glued" "1 (h x)" (gg "h x!");
+  expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize ~rules:glue_rules "h x !"))
+
 let suite =
   [ Alcotest.test_case "same_shape" `Quick t_same_shape
   ; Alcotest.test_case "active: youngest per shape" `Quick t_active
@@ -380,4 +447,11 @@ let suite =
   ; Alcotest.test_case "_unrule reveals a shadowed rule" `Quick t_unrule_reveals_shadowed
   ; Alcotest.test_case "_unrule twice / non-rule raises" `Quick t_unrule_twice_and_non_rule
   ; Alcotest.test_case "_unrule: cap keeps the rule" `Quick t_unrule_cap_keeps_rule
+  ; Alcotest.test_case "_glued: rules differing only in it form one group" `Quick t_glued_joins_the_group
+  ; Alcotest.test_case "_glued: before a slot" `Quick t_glued_before_a_slot
+  ; Alcotest.test_case "_glued: a touching token falls back to plain branches" `Quick t_glued_falls_back_to_plain
+  ; Alcotest.test_case "_glued: conflicts judged per set" `Quick t_glued_conflicts_per_set
+  ; Alcotest.test_case "_glued: a glued-only led head does not fold spaced" `Quick
+      t_glued_led_head_does_not_fold_spaced
+  ; Alcotest.test_case "_glued: a failing check in a chosen rule" `Quick t_glued_failing_in_a_chosen_rule
   ]

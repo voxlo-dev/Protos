@@ -76,10 +76,10 @@ type opcode =
   | Rule | Ruleright
   (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
   | Unrule
-  (* Pattern atoms and rules (ADR 0129–0138): `_chars S` / `_notchars S` / `_notword W` / `_cap X P`
-     build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
+  (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
+     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
      matches a rule against a whole text. *)
-  | Chars | Notchars | Notword | Cap | Lexrule | Lexsplit | Lexmatch
+  | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
      a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
   | Unitmark
@@ -152,6 +152,7 @@ and pel =
   | EStr of string
   | EChars of { cs : int list; neg : bool }
   | ENotword of string list          (* sorted, unique *)
+  | EGlued
   | ESlot of slot
   | EOpt of pel list
   | ERep of pel list
@@ -166,6 +167,7 @@ and pelem =
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
   | PAlt of pelem list list          (* choice between branches, chosen LL(1) by each branch's first token (T-044) *)
   | PNotword of string list          (* one token matching no terminal in the set; sorted, unique *)
+  | PGlued                           (* zero-width: the next token touches the previous one (ADR 0145) *)
   | PCap of string * pelem list      (* binds the source text of the tokens its sub-pattern matched *)
   | PQuote of string * slot * string
       (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple

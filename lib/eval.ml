@@ -212,7 +212,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
   | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -236,7 +236,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
   | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -391,7 +391,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Cap | Lexrule | Lexsplit | Lexmatch | Pattern | Opt | Rep | Alt | Quote
+    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch | Pattern | Opt | Rep | Alt | Quote
     | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -606,6 +606,7 @@ and eval_pattern op args =
           if words = [] then raise (BuildError "_notword takes at least one word");
           pat [ ENotword (List.sort_uniq String.compare words) ]
       | _ -> raise (RunError "_notword takes one string or list of strings"))
+  | Glued -> pat [ EGlued ]
   | Cap -> (
       match args with
       (* `_cap X P`: X names the capture as `_store` names its target *)
@@ -800,7 +801,7 @@ and eval_core op args =
           | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
-  | Chars | Notchars | Notword | Cap | Pattern | Opt | Rep | Alt | Quote -> eval_pattern op args
+  | Chars | Notchars | Notword | Glued | Cap | Pattern | Opt | Rep | Alt | Quote -> eval_pattern op args
   (* installed on [Grammar.current] and yielding the rule value (no propagation: a lexical rule
      steers no parse) *)
   | Lexrule -> eval_lexrule ~claims:false args

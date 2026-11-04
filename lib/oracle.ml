@@ -59,6 +59,7 @@ let rec pelem_str = function
   | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
   | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
   | PNotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
+  | PGlued -> "_glued"
   | PCap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pat_str ps)
 and pat_str ps = String.concat " " (List.map pelem_str ps)
 
@@ -82,6 +83,7 @@ let rec pel_str = function
   | EStr t -> Printf.sprintf "_word %s" t
   | EChars { cs; neg } -> lexel_str (LChars { cs; neg })
   | ENotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
+  | EGlued -> "_glued"
   | ESlot s -> pelem_str (PSlot s)
   | EOpt ps -> Printf.sprintf "_opt[ %s ]" (pels_str ps)
   | ERep ps -> Printf.sprintf "_rep[ %s ]" (pels_str ps)
@@ -156,7 +158,7 @@ let opcode_str = function
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
-  | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Cap -> "_cap"
+  | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
   | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Lexmatch -> "_lexmatch"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit"
