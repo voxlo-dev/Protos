@@ -25,16 +25,17 @@ Grammar versions are already persistent snapshots (§3.1, O(1)) and a macro alre
 
 ## What
 
-Decide whether a slot can carry the grammar its contents are parsed under — parse stays pure,
-the inner grammar is exactly the sub-language (no host rules, no conflicts), nesting comes free.
-Open: how a program gets hold of a grammar value (snapshot the current one, build one from rule
-values), whether the inner grammar may extend the host's or replaces it, and how this relates to
-`T-004` (live macro bodies) and `_exec` on a string, which parses under the current grammar (ADR 0053).
+The direction is settled (ADR 0141, 0142):
 
-A runtime sibling of the same idea: `_parse <grammar> <string>` parses a text explicitly under a
-named ruleset. It would replace `ebnf.prs`'s `_quote` + `_exec` + `_unrule` drive, and inside a
-literal rule a parse error could simply decline. Needs the same grammar values, plus token groups
-that belong to the ruleset rather than being global.
+- A grammar is a value. A slot `_bindin G X` parses its contents under exactly G, with no host
+  rules, so nesting comes free. Host rules inside mean building G from a snapshot plus extension.
+- `_parse L S` reads a runtime string under a rule or grammar value, declines like `_lexmatch`
+  and replaces it.
+- `ebnf … end` and `regex … end` move onto `_bindin`, and `toint`/`tofloat` onto `_parse`.
+
+For the spec: how a program obtains a grammar value (snapshot, from rule values), whether it
+carries lexical rules and re-chunks the slot's text, where the slot ends, what `_parse` returns
+under a syntax grammar, and the relation to body captures (§3.2) and `_exec` on a string (ADR 0053).
 
 ## Links
 

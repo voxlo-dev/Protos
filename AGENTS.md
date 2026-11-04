@@ -76,4 +76,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`lexical-rules` — `artefacts/lexical-rules/sprint.md`.
+`grammar-values` — `artefacts/grammar-values/sprint.md`.

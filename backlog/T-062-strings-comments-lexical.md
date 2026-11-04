@@ -17,10 +17,16 @@ both could become lexical rules, but this sprint left them where they are.
 
 ## What
 
-- Decide whether ProScript's string, char and comment literals move to lexical rules.
-- If so, what `_quote` remains for (macro bodies, raw-text slots) or whether it shrinks.
-- How a token that crosses `\n` interacts with the unit boundary (ADR 0079) and line numbers.
-- The existing string/comment corpus cases stay green.
+The direction is settled (ADR 0143, 0144):
+
+- Lexical rules get a trivia mode, a match discarded like whitespace. ProScript's comments become
+  trivia rules, and its string and char literals become lexical rules with actions.
+- `_quote` leaves the kernel. ProScript offers a raw-text quote as an ordinary rule, and
+  `ebnf.prs`'s quote-slot notation follows.
+
+For the spec: whether trivia separates for `_glued` (`a/**/b`), how a match across `\n` meets the
+unit boundary (ADR 0079) and line numbers, and the fallback for an unterminated string or comment.
+The existing string/comment corpus cases stay green, and `//note` becomes a comment.
 
 ## Links
 

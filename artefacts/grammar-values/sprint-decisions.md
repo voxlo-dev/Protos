@@ -1,0 +1,81 @@
+# Decisions — sprint grammar-values
+
+<!-- Template: ~/.agents/skills/shape/templates/SPRINT_DECISIONS_TEMPLATE.md -->
+
+## 0141 — Grammars are values, and a slot can parse under one
+
+- **Ticket:** `T-045`, settled in the sprint planning (direction; details in its spec)
+
+`ebnf.prs` and `regex.prs` scope their notation with what exists. `_quote` captures the source
+text, the scope macro installs its rules on top of the host grammar, drives the text through
+`_exec` and `_unrule`s them again. This cannot nest, because `_quote` ends at the first closing
+delimiter. Host leds still fold inside the scope, which is why `<`/`>` cannot be delimiters. Parse
+errors also point into a synthesised stream. Grammar versions are already persistent O(1)
+snapshots (§3.1), and a macro already carries one, so the value is close at hand.
+
+Decided: a grammar is a value a program can hold. A slot sort `_bindin G X` parses the slot's
+contents under exactly G: no host rules, so no host conflicts, and nesting comes free. A program
+that wants host rules inside builds G from a snapshot plus its extension. Parsing stays pure and
+positions stay real source positions.
+
+Rejected: G layered over the host grammar, as `ebnf.prs` does today. It keeps the folding leak
+that motivated the ticket. Also rejected: `_parse` alone (raw text cut by a lexical rule, then
+parsed at runtime). It cannot nest and loses source positions.
+
+Left to the spec: how a grammar value is obtained (snapshot of the current grammar, built from
+rule values, or both), whether it carries lexical rules and so re-chunks the slot's text, where
+the slot ends (which tokens the outer grammar keeps for itself), and how it relates to body
+captures (§3.2) and `_exec` on a string (ADR 0053).
+
+## 0142 — `_parse` reads a string under a rule or grammar, and replaces `_lexmatch`
+
+- **Ticket:** `T-045`, settled in the sprint planning (direction; details in its spec)
+
+`_bindin` covers source text. A string that exists only at runtime (a `toint` on read input, a
+generated snippet) still needs the runtime sibling. `_lexmatch R S` already answers the same
+question for one lexical rule: is all of S a word of R, and what is its value? If not, it returns
+S.
+
+Decided: one op `_parse L S`, where L is a rule or a grammar value. A single rule is the
+degenerate one-rule grammar. On failure it declines the way `_lexmatch` does today, so a parse
+inside a literal action can simply decline. `_lexmatch` goes, and its callers move to `_parse`.
+
+Rejected: keeping `_lexmatch` beside `_parse`. That would be two ops for one question, against
+`T-036`'s minimal kernel. Also rejected: an error channel for a failed parse. That belongs to
+`T-017`.
+
+Left to the spec: what `_parse` under a syntax grammar returns (the value of the last unit,
+or a parse only), and the exact decline value.
+
+## 0143 — `_quote` leaves the kernel
+
+- **Ticket:** `T-062`, settled in the sprint planning
+
+`_quote` has three users: comments, string literals (`ebnf.prs`), and sub-language raw text
+(`ebnf … end`, `regex … end`). `T-062` moves the first two to lexical rules, and `_bindin`
+(ADR 0141) replaces the third. After that, nothing in the kernel needs a raw-text slot.
+
+Decided: `_quote` leaves the kernel. Where a program wants the source text between two
+delimiters, ProScript offers it as an ordinary rule built from a lexical rule with `_cap`.
+
+Rejected: keeping `_quote` as a raw-text slot "just in case". It would be a kernel element
+without a user, and ADR 0139 already listed it as a sugar candidate pending `T-062`.
+
+## 0144 — Trivia lexical rules; strings and comments move to the lexer
+
+- **Ticket:** `T-062`, settled in the sprint planning (direction; details in its spec)
+
+A comment is a parse rule today, so its text is chunked before the parser sees `//`. That is why
+`//note` is not a comment and `/* */` ends at the first `*/` token. ADR 0130 lets a lexical rule
+name whitespace, so a comment can be matched on characters. But a lexical rule always yields a
+token, and a comment token after `x = 1` would stand where no rule expects one.
+
+Decided: lexical rules get a trivia mode, a match the lexer discards like whitespace. ProScript's
+comments become trivia rules, and its string and char literals become lexical rules with actions.
+
+Rejected: comments staying parse rules while only strings move. That keeps both quirks and keeps
+`_quote` alive for them.
+
+Left to the spec: whether trivia counts as a separator for `_glued` (`a/**/b`), how a multi-line
+trivia match or string meets the unit boundary (ADR 0079) and line numbers, and what an
+unterminated string or comment falls back to so that the tokenizer still cannot fail.

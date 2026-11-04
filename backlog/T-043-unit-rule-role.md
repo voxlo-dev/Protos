@@ -3,7 +3,7 @@
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
 - **Summary:** A third role beside nud/led, tried at the start of every unit before the Pratt loop, so a headless pattern like `_rep _collect _binddefer LINE _end` can receive a whole line as one list — deferred by ADR 0094 until a program needs it
-- **Category:** feature
+- **Category:** decision
 - **Importance:** low
 - **Effort:** M
 - **Depends on:** none
@@ -17,7 +17,9 @@ rule could switch a program section into another language.
 
 ## What
 
-Only once a program needs it. The open questions ADR 0094 names: how a program leaves the mode
+Decide against `_bindin` (`T-045`, ADR 0141): if a section parsed under another grammar covers
+"switch a program section into another language", close this as covered; otherwise build it.
+The open questions ADR 0094 names: how a program leaves the mode
 (every later line belongs to the rule, `_unrule` included), arbitration between several unit rules,
 whether the role applies on body level and inside a captured grammar, and its relation to `_unit`.
 
