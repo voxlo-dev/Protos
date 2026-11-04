@@ -824,27 +824,19 @@ and eval_core op args =
   | Parse -> (
       match args with
       | [ r; t ] -> (
-          let rule =
-            match value_of r with
-            | RuleV (Lexical l) -> l
-            | RuleV (Syntax _) | VSeq _ -> failwith "not implemented"
-            | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _) as v ->
-                raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v)))
-          in
-          let text = as_text (value_of t) in
-          match
-            List.find_opt (fun (e, _) -> e = String.length text) (Lex.matches rule.lpat text 0)
-          with
-          | Some (_, caps) -> (
-              match rule.action with
-              | Nil -> seq_of_string text
-              | Macro _ -> (
-                  match run_lex_action rule caps text with
-                  | Nil -> seq_of_string text
-                  | VSeq (TChar, sq) when String.equal (string_of_seq sq) text -> seq_of_string text
-                  | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> v)
-              | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
-          | None -> seq_of_string text)
+          let text () = as_text (value_of t) in
+          match value_of r with
+          | RuleV (Lexical rule) -> parse_lexical rule (text ())
+          | (RuleV (Syntax _) | VSeq _) as g ->
+              (* under exactly G: the text is chunked by G's lexical rules and its units are the
+                 raw elements of a `_collect _bindin` slot; a ParseError declines with the text *)
+              let g = Grammar.of_rules (Build.rules_of_value g) in
+              let text = text () in
+              (match Parse.parse_text g text with
+               | ns -> seq_of_list TNil (List.map eval_node ns)
+               | exception ParseError _ -> seq_of_string text)
+          | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _) as v ->
+              raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_parse takes a rule and a text"))
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast ToFloat -> (
@@ -874,6 +866,20 @@ and eval_core op args =
           | ToInt, v -> raise (RunError (Printf.sprintf "_int: expected a number or a char, got %s" (sort_name v)))
           | ToFloat, _ -> raise (RunError "internal: _float has its own arm"))
       | _ -> raise (RunError "_int/_char takes one operand"))
+
+(* `_parse L S` for a lexical rule: all of S one match yields the action's value, else S *)
+and parse_lexical rule text =
+  match List.find_opt (fun (e, _) -> e = String.length text) (Lex.matches rule.lpat text 0) with
+  | Some (_, caps) -> (
+      match rule.action with
+      | Nil -> seq_of_string text
+      | Macro _ -> (
+          match run_lex_action rule caps text with
+          | Nil -> seq_of_string text
+          | VSeq (TChar, sq) when String.equal (string_of_seq sq) text -> seq_of_string text
+          | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> v)
+      | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
+  | None -> seq_of_string text
 
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
