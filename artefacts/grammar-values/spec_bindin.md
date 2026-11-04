@@ -1,6 +1,6 @@
 # Spec — `_bindin` and `_parse`, a slot and a string under another grammar
 
-Date: 2026-11-04 · Status: draft · Tickets: `T-045`
+Date: 2026-11-04 · Status: done · Tickets: `T-045`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -145,51 +145,60 @@ Decided by `spec-design`; the pipeline follows it without re-deciding.
 1. **Contract & tests** — types, stubs and tests, no logic · ticket: `T-045` · files:
    `lib/types.ml`, `lib/grammar.ml`, `lib/build.ml`, `lib/parse.ml`, `lib/eval.ml`,
    `lib/oracle.ml`, the five test files, new corpus `in.src` + `notes`
-   - [ ] `Body of grammar option`, `Bindin`, `Parse` exist. `_lexmatch` is renamed to `_parse`
+   - [x] `Body of grammar option`, `Bindin`, `Parse` exist. `_lexmatch` is renamed to `_parse`
      with its old semantics only, so lexical-rule callers stay green. Every new function the
      Components name exists as a stub that raises `Failure "not implemented"`. The tree builds.
-   - [ ] Unit tests for every Test-scope item. New corpus cases carry `in.src` and a `notes` file
+   - [x] Unit tests for every Test-scope item. New corpus cases carry `in.src` and a `notes` file
      stating the expected output. Outputs are blessed in the package that makes them pass,
      against those notes.
-   - [ ] `dune test` is red, and every failure comes from a stub. The failing-test list is in the
+   - [x] `dune test` is red, and every failure comes from a stub. The failing-test list is in the
      report.
 2. **Grammar values and `_bindin`** — `of_rules`/`with_rules`, the conflict, placement, the parse
    (extent, re-chunk, grammar inside, plain and `_collect`), `Bindin`'s eval, the dump · ticket:
    `T-045` · files: `lib/grammar.ml`, `lib/build.ml`, `lib/parse.ml`, `lib/eval.ml`, `lib/oracle.ml`
-   - [ ] The package-1 tests for grammar/build/parse/oracle and `Bindin` are green. Corpus
+   - [x] The package-1 tests for grammar/build/parse/oracle and `Bindin` are green. Corpus
      `bindin-slot` and `bindin-host-led` are blessed and match their notes.
-   - [ ] Every pre-existing corpus case and unit test is still green (`_bindbody` unchanged).
+   - [x] Every pre-existing corpus case and unit test is still green (`_bindbody` unchanged).
 3. **`_parse` under a grammar** — the syntax-rule/list branch, declines, `TOKEN_SPLIT`,
    `numbers.prs`, `regex-notation` · ticket: `T-045` · files: `lib/parse.ml`, `lib/eval.ml`,
    `examples/numbers.prs`, `examples/proscript.prs`, `corpus/regex-notation/`
-   - [ ] The package-1 `_parse` tests are green. `parse-op` is blessed against its notes. No
+   - [x] The package-1 `_parse` tests are green. `parse-op` is blessed against its notes. No
      `_lexmatch` is left in `lib/`, `examples/`, `corpus/`, `test/`.
 4. **`ebnf … end` on `_bindin`** — `EB_G` with its own lexical rules, one `_collect _bindin` rule,
    the fold over the list · ticket: `T-045` · files: `examples/ebnf.prs`, `corpus/ebnf/`,
    `corpus/ebnf-nested/`
-   - [ ] `corpus/ebnf` and every ProScript-loading case are green with unchanged expected output,
+   - [x] `corpus/ebnf` and every ProScript-loading case are green with unchanged expected output,
      or a changed output is the spaced-terminal difference, called out in the report.
-   - [ ] `ebnf-nested` is blessed: an `ebnf` inside an `ebnf` splices its pattern.
-   - [ ] `ebnf.prs` no longer calls `_exec` on source text, `_unrule`s per call, or uses `_quote`
+   - [x] `ebnf-nested` is blessed: an `ebnf` inside an `ebnf` splices its pattern.
+   - [x] `ebnf.prs` no longer calls `_exec` on source text, `_unrule`s per call, or uses `_quote`
      for terminals (the `quote` element and `cmt` stay for `T-062`).
 5. **`regex … end` on `_bindin`** — `RX_G` built once, one `_collect _bindin` rule, `RX_M` folding
    the list · ticket: `T-045` · files: `examples/regex.prs`, `corpus/regex-*`
-   - [ ] `regex-notation`, `regex-proscript` and every ProScript-loading case are green with
+   - [x] `regex-notation`, `regex-proscript` and every ProScript-loading case are green with
      unchanged expected output.
-   - [ ] `regex.prs` no longer builds a source string, calls `_exec` on it, or installs/withdraws
+   - [x] `regex.prs` no longer builds a source string, calls `_exec` on it, or installs/withdraws
      rules per call.
+
+## Deviations in the run
+
+- A `_collect` list keeps a bare word as its place, and every list op derefs it. So `ebnf.prs`
+  turns bare words and the sorted-slot forms (`place K`, …) into lexical rules that yield the slot
+  itself, and `|` into a marker value. Its list holds no places.
+- A slot-led `_rep` stops at a line end inside `( … )` (`T-064`). So `regex.prs` makes `(`/`)`
+  markers and folds the flat list with a frame stack. An unbalanced group is a RunError.
+- A comment inside an `ebnf … end` slot is not skipped, since only `EB_G`'s lexical rules apply.
 
 ## Acceptance criteria
 
-- [ ] `_bindin G X` parses its slot under G plus its own rule only. A host led does not fold
+- [x] `_bindin G X` parses its slot under G plus its own rule only. A host led does not fold
   inside (`bindin-host-led`), and positions in a ParseError are real source lines.
-- [ ] The extent is token balance. Nesting works (`ebnf-nested`, own-rule nesting in
+- [x] The extent is token balance. Nesting works (`ebnf-nested`, own-rule nesting in
   `bindin-slot`).
-- [ ] G's lexical rules re-chunk the slot, and host lexical rules do not apply inside.
-- [ ] Plain binds a macro. `_collect` binds the list of raw-evaluated expression values, for
+- [x] G's lexical rules re-chunk the slot, and host lexical rules do not apply inside.
+- [x] Plain binds a macro. `_collect` binds the list of raw-evaluated expression values, for
   `_bindin` and `_bindbody` alike.
-- [ ] `_parse` keeps the lexical-rule semantics and yields the list under a syntax rule or a list.
+- [x] `_parse` keeps the lexical-rule semantics and yields the list under a syntax rule or a list.
   A ParseError declines with S. `_lexmatch` is gone.
-- [ ] `ebnf … end` and `regex … end` run on `_collect _bindin`, and `toint`/`tofloat` run on
+- [x] `ebnf … end` and `regex … end` run on `_collect _bindin`, and `toint`/`tofloat` run on
   `_parse`.
-- [ ] `dune test` is green: every unit test, the whole corpus, every example.
+- [x] `dune test` is green: every unit test, the whole corpus, every example.
