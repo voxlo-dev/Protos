@@ -1,6 +1,6 @@
 # Spec — `_glued`, an adjacency pattern element
 
-Date: 2026-11-04 · Status: approved · Tickets: `T-057`
+Date: 2026-11-04 · Status: done · Tickets: `T-057`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -71,8 +71,8 @@ divergence tries the `_glued` branches first when the next token is glued, then 
 
 - **Testing:** core · **e2e:** no
 - **Test scope:** `test_build.ml` (placement BuildErrors, led head through `_glued`, lexical
-  rejection). `test_groups.ml` (group membership and conflicts across glued/plain sets).
-  `test_parse.ml` (glued vs spaced vs line-start, slot case, led no-fold). One corpus case
+  rejection). `test_groups.ml` (group membership and conflicts across glued/plain sets, glued vs
+  spaced, the slot case, led no-fold), next to the lockstep tests it extends. One corpus case
   `corpus/glued-adjacency/`.
 - **Smoke script:** —
 - **Delegation:** inline
@@ -83,25 +83,25 @@ divergence tries the `_glued` branches first when the next token is glued, then 
    head extraction, oracle · ticket: `T-057` · files: `lib/types.ml`, `lib/eval.ml`
    (`eval_pattern`), `lib/build.ml` (`pelems_of`, lexical translation, `install_rule`),
    `lib/oracle.ml`, `test/test_build.ml`
-   - [ ] every BuildError case of the delta raises, and `X _glued "++"` installs as led `++`
-   - [ ] the build is warning-free (exhaustive matches, no `_` catch-all added on `pelem`)
+   - [x] every BuildError case of the delta raises, and `X _glued "++"` installs as led `++`
+   - [x] the build is warning-free (exhaustive matches, no `_` catch-all added on `pelem`)
 2. **Groups and parse** — `branch_of`/`partition`/`conflicts`, anchors through `PGlued`, `step`,
    `diverge`, `led_loop` · ticket: `T-057` · files: `lib/grammar.ml`, `lib/parse.ml`,
-   `test/test_groups.ml`, `test/test_parse.ml`
-   - [ ] `X _glued "(" Y ")"` and `X "(" Y ")"` coexist as one active group, `f(x)` picks the
+   `test/test_groups.ml`
+   - [x] `X _glued "(" Y ")"` and `X "(" Y ")"` coexist as one active group, `f(x)` picks the
      first and `f (x)` the second
-   - [ ] `- _glued X` vs `- X` splits `-x` from `- x`. A glued-only led head does not fold on
+   - [x] `- _glued X` vs `- X` splits `-x` from `- x`. A glued-only led head does not fold on
      `x ++` or across a newline
-   - [ ] two glued branches with the same lead still conflict
+   - [x] two glued branches with the same lead still conflict
 3. **Corpus case** — `corpus/glued-adjacency/` on ProScript: a `_glued` postfix `++` beside
    ProScript's own `X ++` (differs only in `_glued`), `f(x)` vs `f (x)`, and a glued slot
    · ticket: `T-057` · files: `corpus/glued-adjacency/`
-   - [ ] the case is blessed and its `out.*` read and approved by hand
+   - [x] the case is blessed and its `out.*` read and approved by hand
 
 ## Acceptance criteria
 
-- [ ] `f(x)` and `f (x)`, and `x++` and `x ++`, reach different rules (corpus case)
-- [ ] rules differing only in `_glued` form one group, without a conflict
-- [ ] a line break before a token makes it not glued
-- [ ] every placement error is a BuildError at `_rule`/`_lexrule` time
-- [ ] `dune test` green: unit suites and the whole corpus
+- [x] `f(x)` and `f (x)`, and `x++` and `x ++`, reach different rules (corpus case)
+- [x] rules differing only in `_glued` form one group, without a conflict
+- [x] a line break before a token makes it not glued
+- [x] every placement error is a BuildError at `_rule`/`_lexrule` time
+- [x] `dune test` green: unit suites and the whole corpus
