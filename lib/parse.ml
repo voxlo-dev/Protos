@@ -41,7 +41,7 @@ let core_ops =
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
     ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_notword", Notword, 1); ("_glued", Glued, 0); ("_cap", Cap, 2);
-    ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_lexmatch", Lexmatch, 2);
+    ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_parse", Parse, 2);
     ("_get", Get, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
@@ -293,6 +293,9 @@ and nud st =
   (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
      `_collect` adds one more [TSeq] around the element sort. Still a literal — the whole slot is
      known once the keyword chain and the name are read. *)
+  | Some (TWord "_bindin") -> failwith "not implemented"
+  | Some (TWord "_collect") when (st.pos + 1 < Array.length st.toks && st.toks.(st.pos + 1).k = TWord "_bindin") ->
+      failwith "not implemented"
   | Some (TWord "_collect") ->
       advance st;
       let rec read_collect () =
@@ -543,7 +546,8 @@ and step ?anchor st r el rest ~rep ~outer =
   (* A body slot reads UNITS, not one expression, so none of the precedence machinery below
      applies to it — its extent is the terminal that follows it ([Build.check_body_slots]
      guarantees there is one). *)
-  | PSlot ({ mode = Body; _ } as slot) ->
+  | PSlot ({ mode = Body mode_g; _ } as slot) ->
+      (match mode_g, slot.collect with None, false -> () | None, true | Some _, (true | false) -> failwith "not implemented");
       let stop = match Grammar.uncap rest with PTerm t :: _ -> Some t | _ -> None in
       (* [rest] is a suffix of [r.pattern] (a body slot never sits inside `_opt`/`_rep`), so the
          element before the slot sits at the index just ahead of it *)
@@ -596,7 +600,7 @@ and step ?anchor st r el rest ~rep ~outer =
       if pushed then st.pending <- List.tl st.pending;
       let node = match slot.mode with
         | Defer -> defer_wrap st start node
-        | Plain | Body | Raw -> node
+        | Plain | Body _ | Raw -> node
       in
       guard slot node;
       [ (match rep with
@@ -1027,3 +1031,10 @@ let parse_expr (g : grammar) (u : tok array) : node =
           (ParseError
              (Printf.sprintf "trailing token %s after expression unit" (describe_tok u.(endp))));
       node
+
+(* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest
+   precedence, newlines between them skipped (what a `_collect _bindin` slot's contents are). *)
+let parse_seq (_ : grammar) (_ : tok array) : node list = failwith "not implemented"
+
+(* `_parse`'s entry point: [s] chunked under the lexical rules of [g], then [parse_seq]. *)
+let parse_text (_ : grammar) (_ : string) : node list = failwith "not implemented"

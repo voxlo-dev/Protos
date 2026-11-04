@@ -77,9 +77,9 @@ type opcode =
   (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
   | Unrule
   (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
-     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
-     matches a rule against a whole text. *)
-  | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch
+     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_parse L TEXT`
+     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
+  | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
      a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
   | Unitmark
@@ -134,10 +134,11 @@ and ns = { kind : nskind; tbl : (string, value) Hashtbl.t }
 
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)
-   units up to the terminal behind the slot, wrapped the same way. [Defer] and [Body] always have
+   units up to the terminal behind the slot, wrapped the same way ([Body None]; [Body (Some g)] is
+   `_bindin`, the same slot read under grammar g plus its own rule). [Defer] and [Body] always have
    typ = TMacro. [Raw] (`_bindraw`) reads like [Plain] but binds without the deref, so a bare word
    arrives as its [Place]. See docs/architecture.md, "Parser". *)
-and bindmode = Plain | Defer | Body | Raw
+and bindmode = Plain | Defer | Body of grammar option | Raw
 
 (* [collect]: a `_collect` slot, which binds a sequence *)
 and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }

@@ -514,7 +514,7 @@ prec 80 run UNTIL_STEP_M
 
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
 //GROSS = Parameter, sonst Terminal. Der Rumpf sieht seine eigene Regel (ADR 0113), define liefert sie
-//Wort ohne Leerraum -> [erstes Token, Rest]; nur fuer _lexmatch, darum im selben Block wieder
+//Wort ohne Leerraum -> [erstes Token, Rest]; nur fuer _parse, darum im selben Block wieder
 //entfernt (danach gelesener Quelltext zerfiele sonst schon unter ihr)
 TOKEN_SPLIT = run {
     local RULE = _lexrule _pattern
@@ -534,7 +534,7 @@ TOKEN_SPLIT = run {
 TOKENS_M = {
     local PARTS = NIL
     while lengthof WORD > 0 do {
-        PARTS = _lexmatch TOKEN_SPLIT WORD
+        PARTS = _parse TOKEN_SPLIT WORD
         WORDS += [PARTS[0]]
         WORD = PARTS[1]
     }

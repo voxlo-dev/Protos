@@ -29,7 +29,7 @@ let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
    by the scalar and the `_collect` path, where the keyword gives the *element* sort. *)
 let bind_kws =
   [ ("_bind", (TNil, Plain)); ("_bindplace", (TPlace, Plain)); ("_bindmacro", (TMacro, Plain));
-    ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body));
+    ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body None));
     ("_bindraw", (TNil, Raw)) ]
 
 let bind_kw_typ w = List.assoc_opt w bind_kws
@@ -37,7 +37,7 @@ let bind_kw_typ w = List.assoc_opt w bind_kws
 (* The inverse, for messages and dumps. A nested `_collect` sort ([TSeq _]) has no keyword of its
    own, hence the fallback. *)
 let bind_kw_of sort =
-  match List.find_opt (fun (_, s) -> s = sort) bind_kws with Some (w, _) -> w | None -> "_bind*"
+  match List.find_opt (fun (_, (t, m)) -> t = fst sort && Grammar.same_mode m (snd sort)) bind_kws with Some (w, _) -> w | None -> "_bind*"
 
 let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
 
@@ -174,16 +174,19 @@ and check_dst_sorts pels =
       | Some _ -> ())
     (all_slots pels)
 
-(* A `_bindbody` slot is anchored by the terminal that follows it, not by precedence — so that
+(* A grammar value (a rule value or a flat list of them) as its rules; anything else is a RunError.
+   Used by `_bindin` and `_parse`. *)
+let rules_of_value (_ : value) : rulev list = failwith "not implemented"
+
+(* A `_bindbody`/`_bindin` slot is anchored by the terminal that follows it, not by precedence — so that
    terminal has to exist, and the slot has to be somewhere a fixed FOLLOW is meaningful. Neither
    holds inside `_opt`/`_rep`, where the sub-pattern may be absent or repeat. *)
 let rec check_body_slots ~top pels =
   match pels with
   | [] -> ()
-  | PSlot ({ mode = Body; _ } as s) :: rest ->
+  | PSlot { mode = Body _; _ } :: rest ->
       if not top then
         raise (BuildError "a _bindbody slot cannot sit inside _opt/_rep — its FOLLOW is not fixed");
-      if s.collect then raise (BuildError "_collect _bindbody is out of scope");
       (match Grammar.uncap rest with
        | PTerm _ :: _ -> ()
        | PNotword _ :: _ | PCap _ :: _ | PGlued :: _
@@ -330,7 +333,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
         (* a led rule's lead slot is parsed before the rule is known, so it cannot be deferred *)
         (match s.mode with
          | Defer -> raise (BuildError "a led rule's leading slot cannot be _binddefer")
-         | Body -> raise (BuildError "a led rule's leading slot cannot be _bindbody")
+         | Body _ -> raise (BuildError "a led rule's leading slot cannot be _bindbody/_bindin")
          | Plain | Raw -> ());
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt/_notword-led pattern has nothing to key on *)

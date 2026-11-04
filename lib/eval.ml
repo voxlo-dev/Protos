@@ -144,7 +144,7 @@ let store_place (p : place) (v : value) : unit =
   | _ :: _ -> store p.key (put (deref1 p.key) p.path v)
 
 (* A slot's bind coercion; a [Raw] slot (`_bindraw`) skips it, so a bare word binds as its key. *)
-let coerce_slot (s : slot) value = match s.mode with Raw -> value | Plain | Defer | Body -> coerce s.typ value
+let coerce_slot (s : slot) value = match s.mode with Raw -> value | Plain | Defer | Body _ -> coerce s.typ value
 
 (* Read/Write path & content operands are strings, checked via the same bind guard as any
    other slot type (§6.2) instead of a second, parallel type check. *)
@@ -212,7 +212,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin | Unitmark
   | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -236,7 +236,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin | Unitmark
   | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -267,8 +267,8 @@ let unsite_v = function Macro m -> Macro (unsite m) | v -> v
    binding step's caller env as its site unless it already has one (ADR 0101 point 4, 0104). *)
 let stamp_site mode typ v =
   match mode, typ, v with
-  | (Plain | Defer | Body), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
-  | (Plain | Defer | Body | Raw), _, _ -> v
+  | (Plain | Defer | Body _), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
+  | (Plain | Defer | Body _ | Raw), _, _ -> v
 
 (* The place `_get` names: the place a value holds, or the empty-path place a string spells
    (ADR 0113), so a pattern or a store target can be built from words without source text. *)
@@ -391,7 +391,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Lexmatch | Pattern | Opt | Rep | Alt | Quote
+    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin | Pattern | Opt | Rep | Alt | Quote
     | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -627,7 +627,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexmatch | Unitmark | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Parse | Bindin | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
@@ -806,13 +806,16 @@ and eval_core op args =
      steers no parse) *)
   | Lexrule -> eval_lexrule ~claims:false args
   | Lexsplit -> eval_lexrule ~claims:true args
-  | Lexmatch -> (
+  | Bindin -> failwith "not implemented"
+  | Parse -> (
       match args with
       | [ r; t ] -> (
           let rule =
             match value_of r with
             | RuleV (Lexical l) -> l
-            | v -> raise (RunError (Printf.sprintf "_lexmatch: expected a lexical rule, got a %s" (sort_name v)))
+            | RuleV (Syntax _) | VSeq _ -> failwith "not implemented"
+            | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _) as v ->
+                raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v)))
           in
           let text = as_text (value_of t) in
           match
@@ -828,7 +831,7 @@ and eval_core op args =
                   | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> v)
               | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
           | None -> seq_of_string text)
-      | _ -> raise (RunError "_lexmatch takes a lexical rule and a text"))
+      | _ -> raise (RunError "_parse takes a rule and a text"))
   (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
   | Cast ToFloat -> (
       match args with

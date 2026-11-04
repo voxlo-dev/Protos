@@ -17,7 +17,13 @@ let current : grammar ref = ref empty
 
 (* Two patterns are equal for the parser when they have the same terminals and structure and each
    slot pair agrees in [mode] and [collect]; slot names and types steer nothing at parse time. *)
-let same_slot (a : slot) (b : slot) = a.mode = b.mode && a.collect = b.collect
+let same_mode (a : bindmode) (b : bindmode) =
+  match a, b with
+  | Plain, Plain | Defer, Defer | Raw, Raw | Body None, Body None -> true
+  | Body (Some g), Body (Some h) -> g == h
+  | (Plain | Defer | Raw | Body _), _ -> false
+
+let same_slot (a : slot) (b : slot) = same_mode a.mode b.mode && a.collect = b.collect
 
 (* A `_cap` steers nothing (ADR 0138): every lead, FOLLOW and anchor question reads a pattern
    with its leading caps inlined. *)
@@ -293,7 +299,8 @@ let conflicts (a : rule) (b : rule) : bool =
      slot's extent is the one terminal behind it, so its candidates may not diverge there *)
   let check_slot (s : slot) group =
     match s.mode with
-    | Body -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
+    | Body None -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
+    | Body (Some _) -> failwith "not implemented"
     | Plain | Defer | Raw ->
         let next_is_term, _ =
           try shared_anchor ~end_is_term:false ~outer:tset_none ~enclosing:tset_none (tails group)
@@ -430,3 +437,12 @@ let remove_lex (g : grammar) (r : lexrule) : grammar option =
   if List.exists (fun x -> x.lv = r.lv) g.lex then
     Some { g with v = g.v + 1; lex = List.filter (fun x -> x.lv <> r.lv) g.lex }
   else None
+
+(* --- grammar values (ADR 0141/0146) ------------------------------------------ *)
+
+(* The grammar those rules alone form: a fresh version, active groups computed, lexical rules
+   youngest first. The rules keep their identity ([rv]/[lv]). *)
+let of_rules (_ : rulev list) : grammar = failwith "not implemented"
+
+(* [g] plus the rules a slot's own pattern holds, keeping their [rv]. *)
+let with_rules (_ : grammar) (_ : rule list) : grammar = failwith "not implemented"
