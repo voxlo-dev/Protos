@@ -1,0 +1,29 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-045: `_bindin G X` reads its slot under G plus its own rule, `_collect` binds the value list
+
+// G: the rule `item V` (V doubled) and a lexical rule that splits `+` off a word
+_store ITEM _rule 50 _pattern "item" _bind V _end { V * 2 }
+_unrule ITEM
+_store LEX_M _macro
+    _store PLUS _lexsplit _chars "+" NIL
+    _unrule PLUS
+_end
+_exec LEX_M
+G = _append _append EMPTY_LIST ITEM PLUS
+
+// plain: a macro, run on demand
+_rule 40 _pattern "wrap" _bindin G BODY "fin" _end { _exec BODY }
+_print wrap item 3 fin
+
+// _collect: the list of the raw values, the slot nests inside itself through its own rule
+_rule 40 _pattern "coll" _collect _bindin G XS "fin" _end { XS }
+_print _len coll item 1 item 2 item 3 fin
+_print _len coll item 3+4 fin
+_print _len coll item 1 coll item 2 fin fin
+_print _len _nth coll item 1 coll item 2 fin fin 1
+
+// the same slot under the host grammar: `_bindbody`, `_collect`ed
+_rule 40 _pattern "bcoll" _collect _bindbody XS "fin" _end { XS }
+_print _len bcoll 1 + 2 3 fin

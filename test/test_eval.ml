@@ -1914,7 +1914,7 @@ let t_lexical_run_errors () =
   expect_run (fun () -> run_live "_chars 5");
   expect_run (fun () -> run_live "_lexrule 5 NIL");
   expect_run (fun () -> run_live "_lexrule _chars ' a ' 5");
-  expect_run (fun () -> run_live "_lexmatch 5 ' a '")
+  expect_run (fun () -> run_live "_parse 5 ' a '")
 
 let t_unrule_lexical () =
   run_live ("G = " ^ run_of "+");
@@ -1985,7 +1985,7 @@ let t_lexrule_captures_bind () =
   Alcotest.(check string) "an _opt not taken binds Nil, which declines to a key" "int:5"
     (val_str (memv "B"))
 
-(* --- _lexmatch (ADR 0133) ----------------------------------------------------- *)
+(* --- _parse (ADR 0133) ----------------------------------------------------- *)
 
 let lm_setup =
   String.concat "\n"
@@ -2003,24 +2003,24 @@ let lm_setup =
 
 let text_k k = match memv k with VSeq (TChar, s) -> string_of_seq s | v -> val_str v
 
-let t_lexmatch () =
+let t_parse () =
   run_live
     (lm_setup
      ^ String.concat "\n"
-         [ "A = _lexmatch D ' abba '"; "B = _lexmatch D ' abx '"; "C = _lexmatch NA ' ab '"
-         ; "E = _lexmatch DEC ' ab '"; "F = _lexmatch D ' '" ]);
+         [ "A = _parse D ' abba '"; "B = _parse D ' abx '"; "C = _parse NA ' ab '"
+         ; "E = _parse DEC ' ab '"; "F = _parse D ' '" ]);
   Alcotest.(check string) "a full match yields the action's value" "int:4" (val_str (memv "A"));
   Alcotest.(check string) "a prefix is no match: the text comes back" "abx" (text_k "B");
   Alcotest.(check string) "no action: the text comes back" "ab" (text_k "C");
   Alcotest.(check string) "a declining action: the text comes back" "ab" (text_k "E");
   Alcotest.(check string) "empty text is no match" "" (text_k "F")
 
-let t_lexmatch_captures () =
+let t_parse_captures () =
   run_live
     (lm_setup
      ^ String.concat "\n"
-         [ "A = _lexmatch OP ' ab '"; "B = _lexmatch OP ' a '"; "C = _lexmatch EC ' b '"
-         ; "D2 = _lexmatch EC ' ab '" ]);
+         [ "A = _parse OP ' ab '"; "B = _parse OP ' a '"; "C = _parse EC ' b '"
+         ; "D2 = _parse EC ' ab '" ]);
   Alcotest.(check string) "a taken capture binds its text" "b" (text_k "A");
   Alcotest.(check string) "an absent capture is Nil, so the action declines" "a" (text_k "B");
   Alcotest.(check string) "an empty capture binds the empty string" "int:0" (val_str (memv "C"));
@@ -2056,6 +2056,85 @@ let t_unrule_rechunks_rest () =
        [ "_rule 60 _pattern _bind ACC _word ++ _bind OP _end ADD_M"
        ; "OLD = " ^ run_of "+"; "NEW = " ^ single_of "+"; "_unrule NEW"; "R = 1++2" ]);
   Alcotest.(check string) "R = 1 ++ 2" "int:3" (val_str (memv "R"))
+
+(* --- _bindin and _parse under a grammar (T-045) ------------------------------------- *)
+
+let bi_src =
+  String.concat "\n"
+    [ "ITEM = _rule 50 _pattern _word item _bind V _end _macro _add V V _end"
+    ; "_unrule ITEM"
+    ; "_rule 40 _pattern _word wrap _bindin ITEM B _word fin _end _macro _exec B _end"
+    ; "_rule 40 _pattern _word coll _collect _bindin ITEM XS _word fin _end _macro XS _end"
+    ; "" ]
+
+(* the `_parse` tests need only a grammar value, no `_bindin` *)
+let ps_src = String.concat "
+" (List.filteri (fun i _ -> i < 2) (String.split_on_char '
+' bi_src)) ^ "
+"
+
+let seq_elems k = match find k with VSeq (_, s) -> s | v -> Alcotest.failf "%s is not a list (%s)" k (val_str v)
+
+let t_bindin_slot_value () =
+  run_live "PX = _pattern _word w _bindin ITEM B _word fin _end";
+  match find "PX" with
+  | Pat { els = [ EStr "w"; ESlot s; EStr "fin" ]; _ } ->
+      Alcotest.(check bool) "a macro slot of mode Body (Some g)" true
+        (s.typ = TMacro && (match s.mode with Body (Some _) -> true | Body None | Plain | Defer | Raw -> false))
+  | _ -> Alcotest.fail "expected a pattern holding the slot"
+
+let t_bindin_plain_binds_macro () =
+  run_live (bi_src ^ "R1 = wrap item 3 fin");
+  Alcotest.(check string) "the slot parses under G when it runs" "int:6" (val_str (memv "R1"))
+
+let t_bindin_collect_binds_list () =
+  run_live (bi_src ^ "R2 = coll item 1 item 2 fin\nR0 = coll fin");
+  Alcotest.(check int) "two expressions" 2 (seq_elems "R2").len;
+  Alcotest.(check string) "evaluated in order" "int:4" (val_str (IntMap.find 1 (seq_elems "R2").elems));
+  Alcotest.(check int) "empty contents bind the empty list" 0 (seq_elems "R0").len
+
+let t_bindin_collect_is_raw () =
+  run_live (bi_src ^ "R3 = coll item 1 xyz fin");
+  Alcotest.(check string) "a bare word stays its place" "place:xyz" (val_str (IntMap.find 1 (seq_elems "R3").elems))
+
+let t_bindin_collect_nests () =
+  run_live (bi_src ^ "R4 = coll item 1 coll item 2 fin fin");
+  let s = seq_elems "R4" in
+  Alcotest.(check int) "the inner coll is the slot's own rule" 2 s.len;
+  Alcotest.(check string) "…and yields a list" "list[1]" (val_str (IntMap.find 1 s.elems))
+
+let t_bindin_not_a_grammar () =
+  expect_run (fun () -> run_live "_rule 40 _pattern _word w _bindin 5 B _word fin _end _macro _end");
+  expect_run (fun () -> run_live "_rule 40 _pattern _word w _bindin _macro _end B _word fin _end _macro _end")
+
+let t_parse_syntax_rule () =
+  run_live (ps_src ^ "L = _parse ITEM ' item 3 item 4 '\nE = _parse ITEM ' item '");
+  let s = seq_elems "L" in
+  Alcotest.(check int) "a list of the expression values" 2 s.len;
+  Alcotest.(check string) "…evaluated" "int:8" (val_str (IntMap.find 1 s.elems));
+  Alcotest.(check string) "a ParseError declines with the text" "item"
+    (match memv "E" with VSeq (TChar, q) -> string_of_seq q | v -> val_str v)
+
+let t_parse_list_of_rules () =
+  run_live
+    (ps_src
+     ^ String.concat "\n"
+         [ "SP = _lexsplit _chars ' , ' NIL"; "_unrule SP"
+         ; "GL = _append _append EMPTY_LIST ITEM SP"; "" ]
+     ^ "L = _parse GL ' item 1,item 2 '");
+  Alcotest.(check int) "the list's lexical rule chunks the text" 3 (seq_elems "L").len
+
+let t_parse_raw_elements () =
+  run_live (ps_src ^ "L = _parse ITEM ' item 1 xyz '");
+  Alcotest.(check string) "a bare word stays its place" "place:xyz" (val_str (IntMap.find 1 (seq_elems "L").elems))
+
+let t_parse_errors () =
+  expect_run_msg "_parse" (fun () -> run_live (ps_src ^ "X = _parse 5 ' a '"));
+  expect_run (fun () -> run_live (ps_src ^ "X = _parse ' a ' ' b '"));
+  expect_run (fun () -> run_live (ps_src ^ "X = _parse ITEM 5"));
+  expect_run (fun () ->
+      run_live (ps_src ^ "DIV = _rule 50 _pattern _word dv _bind V _end _macro _div V 0 _end\n_unrule DIV\nX = _parse DIV ' dv 1 '"));
+  expect_run (fun () -> run_live (ps_src ^ "L = _append _append EMPTY_LIST ITEM 5\nX = _parse L ' item 1 '"))
 
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
@@ -2243,11 +2322,21 @@ let suite =
   ; Alcotest.test_case "lexical rule: one conversion per text" `Quick t_lexrule_runs_once
   ; Alcotest.test_case "lexical rule: youngest wins, _unrule gives back" `Quick t_lexrule_unrule
   ; Alcotest.test_case "lexical rule: captures bind text or Nil" `Quick t_lexrule_captures_bind
-  ; Alcotest.test_case "_lexmatch: full match, decline, no action" `Quick t_lexmatch
-  ; Alcotest.test_case "_lexmatch: capture bindings" `Quick t_lexmatch_captures
+  ; Alcotest.test_case "_parse(lex): full match, decline, no action" `Quick t_parse
+  ; Alcotest.test_case "_parse: capture bindings" `Quick t_parse_captures
   ; Alcotest.test_case "lexical rules: an outer stream is re-chunked" `Quick t_rechunk_outer_stream
   ; Alcotest.test_case "lexical rules: a captured body keeps its chunking" `Quick
       t_captured_body_keeps_chunking
   ; Alcotest.test_case "lexical rules: text read after a declaration" `Quick t_text_after_declaration
   ; Alcotest.test_case "lexical rules: _unrule re-chunks the unread rest" `Quick t_unrule_rechunks_rest
+  ; Alcotest.test_case "_bindin: the pattern slot" `Quick t_bindin_slot_value
+  ; Alcotest.test_case "_bindin: a plain slot binds a macro" `Quick t_bindin_plain_binds_macro
+  ; Alcotest.test_case "_collect _bindin: binds the value list" `Quick t_bindin_collect_binds_list
+  ; Alcotest.test_case "_collect _bindin: elements are raw" `Quick t_bindin_collect_is_raw
+  ; Alcotest.test_case "_collect _bindin: nests through its own rule" `Quick t_bindin_collect_nests
+  ; Alcotest.test_case "_bindin: G must be rules" `Quick t_bindin_not_a_grammar
+  ; Alcotest.test_case "_parse: a syntax rule, ParseError declines" `Quick t_parse_syntax_rule
+  ; Alcotest.test_case "_parse: a list of rules" `Quick t_parse_list_of_rules
+  ; Alcotest.test_case "_parse: elements are raw" `Quick t_parse_raw_elements
+  ; Alcotest.test_case "_parse: RunError cases" `Quick t_parse_errors
   ]

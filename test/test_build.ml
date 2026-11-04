@@ -557,7 +557,7 @@ let t_bindbody_slot_and_guards () =
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_store X _bindbody K");
   (match find "X" with
-   | NT s -> Alcotest.(check bool) "_bindbody -> TMacro, body-read" true (s.typ = TMacro && s.mode = Body)
+   | NT s -> Alcotest.(check bool) "_bindbody -> TMacro, body-read" true (s.typ = TMacro && s.mode = Body None)
    | v -> Alcotest.failf "not an NT: %s" (val_str v));
   (* no terminal after it: nothing would end the body *)
   expect_build (fun () -> eb "_rule 30 _pattern _word blk _bindbody B _end NOOP_M");
@@ -678,9 +678,9 @@ let t_pelems_of_moved_checks () =
     [ EStr "m"; ERep [ ESlot (sl ~collect:true "A") ]; ERep [ ESlot (sl ~collect:true "B") ]; EStr "e" ];
   bad "a collect and a scalar slot share a dst"
     [ EStr "m"; ESlot (sl ~collect:true "X"); EStr "n"; ESlot (sl "X") ];
-  bad "a _bindbody slot needs a following terminal" [ EStr "m"; ESlot (sl ~typ:TMacro ~mode:Body "B") ];
+  bad "a _bindbody slot needs a following terminal" [ EStr "m"; ESlot (sl ~typ:TMacro ~mode:(Body None) "B") ];
   bad "a _bindbody slot inside _opt"
-    [ EStr "m"; EOpt [ ESlot (sl ~typ:TMacro ~mode:Body "B"); EStr "z" ] ];
+    [ EStr "m"; EOpt [ ESlot (sl ~typ:TMacro ~mode:(Body None) "B"); EStr "z" ] ];
   bad "a plain slot inside _rep" [ EStr "m"; ERep [ ESlot (sl "E") ]; EStr "e" ];
   bad "a _rep body consuming nothing" [ EStr "m"; ERep []; EStr "e" ];
   bad "an _opt led by an _alt" [ EStr "m"; EOpt [ EAlt [ [ EStr "a" ]; [ EStr "b" ] ] ] ];
@@ -800,6 +800,54 @@ let t_install_rule_glued_head () =
   let r = Build.install_rule ~right:false ~prec:10 (pat [ ESlot (sl "A"); EGlued; EStr "++" ]) dummy_macro in
   Alcotest.(check bool) "a led head glued to its leading slot" true (r.role = Led && r.head = "++")
 
+(* --- _bindin / _bindbody placement and grammar values (T-045) ------------------------ *)
+
+let bi ?(collect = false) dst = sl ~collect ~typ:TMacro ~mode:(Body (Some Grammar.empty)) dst
+let bb ?(collect = false) dst = sl ~collect ~typ:TMacro ~mode:(Body None) dst
+
+let t_body_members_placement () =
+  let ok name els = try ignore (Build.pelems_of els) with BuildError m -> Alcotest.failf "%s: %s" name m in
+  let bad name els = expect_build_named name (fun () -> Build.pelems_of els) in
+  List.iter
+    (fun (nm, slot) ->
+      ok (nm ^ " between terminals") [ EStr "m"; ESlot (slot ~collect:false "B"); EStr "e" ];
+      ok (nm ^ " collected") [ EStr "m"; ESlot (slot ~collect:true "B"); EStr "e" ];
+      bad (nm ^ " needs a following terminal") [ EStr "m"; ESlot (slot ~collect:false "B") ];
+      bad (nm ^ " followed by a slot") [ EStr "m"; ESlot (slot ~collect:false "B"); ESlot (sl "C") ];
+      bad (nm ^ " inside _opt") [ EStr "m"; EOpt [ ESlot (slot ~collect:false "B"); EStr "z" ] ];
+      bad (nm ^ " inside _rep") [ EStr "m"; ERep [ ESlot (slot ~collect:false "B"); EStr "z" ]; EStr "e" ];
+      bad (nm ^ " inside _alt")
+        [ EStr "m"; EAlt [ [ ESlot (slot ~collect:false "B"); EStr "z" ]; [ EStr "y" ] ] ];
+      expect_build_named (nm ^ " as a led's leading slot") (fun () ->
+          fresh ();
+          Build.install_rule ~right:false ~prec:10
+            (Pat { els = [ ESlot (slot ~collect:false "A"); EStr "+"; EStr "e" ]; unitlevel = false })
+            dummy_macro))
+    [ ("_bindbody", fun ~collect d -> bb ~collect d); ("_bindin", fun ~collect d -> bi ~collect d) ]
+
+let rule_ids = List.map (function Syntax r -> r.rv | Lexical l -> l.lv)
+
+let seq_of vs =
+  VSeq (TRule, { len = List.length vs; elems = List.fold_left (fun (i, m) v -> (i + 1, IntMap.add i v m)) (0, IntMap.empty) vs |> snd })
+
+let t_rules_of_value () =
+  let r n = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; is_unit = false; rv = n; macro = Nil } in
+  let l n = { lpat = []; action = Nil; claims = false; lv = n } in
+  Alcotest.(check (list int)) "one rule value" [ 4 ] (rule_ids (Build.rules_of_value (RuleV (Syntax (r 4)))));
+  Alcotest.(check (list int)) "one lexical rule value" [ 6 ] (rule_ids (Build.rules_of_value (RuleV (Lexical (l 6)))));
+  Alcotest.(check (list int)) "a list, in order" [ 4; 6; 2 ]
+    (rule_ids
+       (Build.rules_of_value
+          (seq_of [ RuleV (Syntax (r 4)); RuleV (Lexical (l 6)); RuleV (Syntax (r 2)) ])));
+  Alcotest.(check (list int)) "the empty list" [] (rule_ids (Build.rules_of_value (seq_of [])))
+
+let t_rules_of_value_rejects () =
+  let r = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; is_unit = false; rv = 1; macro = Nil } in
+  List.iter
+    (fun (nm, v) -> expect_run_msg "" (fun () -> Build.rules_of_value v) |> fun () -> ignore nm)
+    [ ("nil", Nil); ("a number", Val (Int 1)); ("a macro", dummy_macro);
+      ("a list holding a non-rule", seq_of [ RuleV (Syntax r); Val (Int 1) ]) ]
+
 let suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
@@ -878,4 +926,7 @@ let suite =
   ; Alcotest.test_case "install_rule: _notword head, layer error at install" `Quick t_install_rule_needs_head
   ; Alcotest.test_case "pelems_of: _glued placement" `Quick t_pelems_of_glued_checks
   ; Alcotest.test_case "install_rule: a glued led head" `Quick t_install_rule_glued_head
+  ; Alcotest.test_case "_bindbody/_bindin: placement, _collect admitted" `Quick t_body_members_placement
+  ; Alcotest.test_case "rules_of_value: a rule or a flat list of rules" `Quick t_rules_of_value
+  ; Alcotest.test_case "rules_of_value: anything else is a RunError" `Quick t_rules_of_value_rejects
   ]

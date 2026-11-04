@@ -71,7 +71,7 @@ let op_str = function
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
   | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
-  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Lexmatch -> "_lexmatch"
+  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
   | Unitmark -> "_unit" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"

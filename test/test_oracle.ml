@@ -179,6 +179,25 @@ let t_parser_pattern_dump () =
 let t_notword_opcode_name () =
   Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Oracle.opcode_str Notword)
 
+(* --- _bindin dump (T-045) ---------------------------------------------------------------- *)
+
+let t_bindin_dump () =
+  let g =
+    Grammar.add_lex
+      (Grammar.install (Grammar.install Grammar.empty (Helpers.mk ~prec:1 ~right:false ~role:Nud ~head:"a" ~pattern:[ PTerm "a" ]))
+         (Helpers.mk ~prec:1 ~right:false ~role:Nud ~head:"b" ~pattern:[ PTerm "b" ]))
+      (Helpers.lrule [ Helpers.lchars "+" ])
+  in
+  let s collect = PSlot { typ = TMacro; dst = "B"; collect; mode = Body (Some g) } in
+  Alcotest.(check string) "the grammar's rule count" "_bindin 3 macro@B" (Oracle.pelem_str (s false));
+  Alcotest.(check string) "_collect prefixed as usual" "_collect _bindin 3 macro@B" (Oracle.pelem_str (s true));
+  Alcotest.(check string) "_bindbody unchanged" "_bindbody macro@B"
+    (Oracle.pelem_str (PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body None }))
+
+let t_parse_opcode_names () =
+  Alcotest.(check string) "_parse" "_parse" (Oracle.opcode_str Parse);
+  Alcotest.(check string) "_bindin" "_bindin" (Oracle.opcode_str Bindin)
+
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
   ; Alcotest.test_case "place formatting" `Quick t_place_formatting
@@ -198,4 +217,6 @@ let suite =
   ; Alcotest.test_case "_notword opcode name" `Quick t_notword_opcode_name
   ; Alcotest.test_case "parse_line: top level and body formats" `Quick t_parse_line_formats
   ; Alcotest.test_case "dump_parse lists body unit parses" `Quick t_dump_parse_lists_body_units
+  ; Alcotest.test_case "_bindin slot dump" `Quick t_bindin_dump
+  ; Alcotest.test_case "_parse/_bindin opcode names" `Quick t_parse_opcode_names
   ]

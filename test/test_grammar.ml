@@ -393,6 +393,72 @@ let t_remove_lex_uncovers_older () =
         (Array.to_list (Lex.tokenize ~rules:g3.lex "+-") |> List.map (fun t -> t.raw))
   | None -> Alcotest.fail "the younger rule is installed"
 
+(* --- grammar values: of_rules, with_rules, the _bindin group conflict (T-045) ----------- *)
+
+let stamped ~rv ~head ?(pattern = [ PTerm head ]) () : rule =
+  { (mk_rule ~role:Nud ~head ()) with rv; pattern }
+
+let rv_of = function Syntax r -> r.rv | Lexical l -> l.lv
+let heads_rv g head = List.map (fun (r : rule) -> r.rv) (Grammar.find_nud g head)
+
+let t_of_rules_keeps_identity () =
+  let g =
+    Grammar.of_rules
+      [ Syntax (stamped ~rv:3 ~head:"a" ()); Lexical (Helpers.lrule ~lv:2 [ Helpers.lchars "+" ])
+      ; Lexical (Helpers.lrule ~lv:7 [ Helpers.lchars "-" ]) ]
+  in
+  Alcotest.(check (list int)) "a syntax rule keeps its rv" [ 3 ] (heads_rv g "a");
+  Alcotest.(check (list int)) "lexical rules keep their lv, youngest first" [ 7; 2 ]
+    (List.map (fun (l : lexrule) -> l.lv) g.lex)
+
+let t_of_rules_empty_and_isolated () =
+  Grammar.current := Grammar.install Grammar.empty (mk_rule ~role:Nud ~head:"z" ());
+  let g = Grammar.of_rules [] in
+  Alcotest.(check int) "no rules, no nud" 0 (List.length (Grammar.find_nud g "z"));
+  Alcotest.(check int) "no rules, no lexical rule" 0 (List.length g.lex);
+  Grammar.current := Grammar.empty
+
+let t_of_rules_youngest_shadows () =
+  (* same shape: only the highest rv stays active, whatever order the list gives *)
+  let old_r = stamped ~rv:2 ~head:"a" () and new_r = stamped ~rv:5 ~head:"a" () in
+  Alcotest.(check (list int)) "youngest first in the list" [ 5 ]
+    (heads_rv (Grammar.of_rules [ Syntax new_r; Syntax old_r ]) "a");
+  Alcotest.(check (list int)) "youngest last in the list" [ 5 ]
+    (heads_rv (Grammar.of_rules [ Syntax old_r; Syntax new_r ]) "a")
+
+let t_of_rules_group_activity () =
+  (* a younger rule that cannot be told apart from an older one shadows it, exactly as installed *)
+  let sl_x = PSlot { typ = TNil; dst = "X"; collect = false; mode = Plain } in
+  let old_r = stamped ~rv:2 ~head:"k" ~pattern:[ PTerm "k"; sl_x; PTerm "e" ] () in
+  let new_r = stamped ~rv:4 ~head:"k" ~pattern:[ PTerm "k"; sl_x; PTerm "e" ] () in
+  let other = stamped ~rv:3 ~head:"k" ~pattern:[ PTerm "k"; PTerm "z" ] () in
+  let want = heads_rv (List.fold_left (fun g r -> Grammar.add_at g r ~v:(g.v + 1)) Grammar.empty [ old_r; other; new_r ]) "k" in
+  Alcotest.(check (list int)) "same activity as installing those rules alone" want
+    (heads_rv (Grammar.of_rules [ Syntax new_r; Syntax old_r; Syntax other ]) "k")
+
+let t_with_rules_adds_and_keeps_rv () =
+  let g = Grammar.of_rules [ Syntax (stamped ~rv:3 ~head:"a" ()) ] in
+  let g2 = Grammar.with_rules g [ stamped ~rv:9 ~head:"b" () ] in
+  Alcotest.(check (list int)) "the own rule keeps its rv" [ 9 ] (heads_rv g2 "b");
+  Alcotest.(check (list int)) "the grammar's rules stay" [ 3 ] (heads_rv g2 "a");
+  Alcotest.(check (list int)) "the original grammar is untouched" [] (heads_rv g "b")
+
+let bindin_rule ~tail ~g head =
+  stamped ~rv:0 ~head
+    ~pattern:[ PTerm head; PSlot { typ = TMacro; dst = "B"; collect = true; mode = Body (Some g) };
+               PTerm "end"; PTerm tail ] ()
+
+let t_bindin_group_conflict () =
+  let g = Grammar.of_rules [ Syntax (stamped ~rv:1 ~head:"in" ()) ] in
+  let h = Grammar.of_rules [ Syntax (stamped ~rv:1 ~head:"in" ()) ] in
+  let active_with g1 g2 =
+    let gr = Grammar.install (Grammar.install Grammar.empty (bindin_rule ~tail:"a" ~g:g1 "x"))
+        (bindin_rule ~tail:"b" ~g:g2 "x") in
+    List.length (Grammar.find_nud gr "x")
+  in
+  Alcotest.(check int) "the same G and the same FOLLOW: both rules stay" 2 (active_with g g);
+  Alcotest.(check int) "different G: the body-slot conflict, the younger shadows" 1 (active_with g h)
+
 let suite =
   [ Alcotest.test_case "add_at keeps rv, sets v" `Quick t_add_at_keeps_rv_sets_v
   ; Alcotest.test_case "remove_at sets v" `Quick t_remove_at_sets_v
@@ -428,4 +494,10 @@ let suite =
   ; Alcotest.test_case "shared_anchor: _notword" `Quick t_shared_anchor_notword
   ; Alcotest.test_case "same_pelem: _notword and _cap" `Quick t_same_pelem_notword_cap
   ; Alcotest.test_case "conflicts: _notword-led tails" `Quick t_conflicts_notword
+  ; Alcotest.test_case "of_rules: rv and lv are kept, lex youngest first" `Quick t_of_rules_keeps_identity
+  ; Alcotest.test_case "of_rules: empty, independent of the live grammar" `Quick t_of_rules_empty_and_isolated
+  ; Alcotest.test_case "of_rules: the youngest rule shadows" `Quick t_of_rules_youngest_shadows
+  ; Alcotest.test_case "of_rules: group activity as if installed" `Quick t_of_rules_group_activity
+  ; Alcotest.test_case "with_rules: adds the own rule, keeps rv" `Quick t_with_rules_adds_and_keeps_rv
+  ; Alcotest.test_case "conflicts: a _bindin slot shared by rules" `Quick t_bindin_group_conflict
   ]
