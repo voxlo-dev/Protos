@@ -671,6 +671,7 @@ and step ?anchor ?own st r el rest ~rep ~outer =
   | POpt sub -> walk_opt st r sub ~follow:(Grammar.follow_of ~outer rest)
   | PRep sub ->
       walk_rep st r sub ~nested:(rep <> Outside) ~stop:(Grammar.follow_of ~outer rest)
+        ~closed:(Grammar.slot_anchor ~outer ~enclosing:Grammar.tset_none rest).closed
   | PAlt bs -> walk_alt st r bs ~rep ~follow:(Grammar.follow_of ~outer rest)
   | PQuote (opening, slot, closing) ->
       let node = NLit (quote_literal st ~opening ~closing) in
@@ -962,10 +963,11 @@ and takes_nl_first st pels =
   | PCap _ :: _ -> raise (ParseError "internal: [uncap] leaves no leading _cap")
 
 (* A `_rep … _end` block ([Eval.eval_pattern] guarantees ≥1 collect slot and a flat body). Match
-   the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends; each
+   the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends ([closed]:
+   whether a terminal of [stop] must follow); each
    dst gathers its per-iteration nodes into one [BCollect], bound by the first slot of that dst, the others bind empty (bindings stay positional). Zero iterations bind empty
    sequences. LL(1), no backtracking. *)
-and walk_rep st r sub ~nested ~stop =
+and walk_rep st r sub ~nested ~stop ~closed =
   let leads = Grammar.rep_leads sub in
   let body_pos = if leads = Grammar.tset_none then Adjacent else Separated in
   let cslots = opt_slots sub in
@@ -976,8 +978,10 @@ and walk_rep st r sub ~nested ~stop =
   in
   (* Same split as [walk_opt]'s gate: a [Separated] body's next iteration is announced by a
      terminal, so it may be seen across a newline; an [Adjacent] one is slot-led, so the newline
-     stops the repetition instead. A body that a `_notword` may lead ([Except] leads) iterates iff
-     the very next token, a newline included, is one of them. *)
+     stops the repetition — unless [closed]: a terminal must still follow, so the unit cannot end
+     here and the next line holds either it or another element (ADR 0147). A body that a
+     `_notword` may lead ([Except] leads) iterates iff the very next token, a newline included,
+     is one of them. *)
   let iterates () =
     match leads with
     | Grammar.Except ws -> (
@@ -986,7 +990,7 @@ and walk_rep st r sub ~nested ~stop =
         | Some k -> not (List.exists (tok_is_term k) ws)
         | None -> false)
     | Only _ -> (
-        match (match body_pos with Separated -> peek_nl st | Adjacent | Outside -> peek st) with
+        match (match body_pos with Separated -> peek_nl st | Adjacent when closed -> peek_nl st | Adjacent | Outside -> peek st) with
         (* an [Except] stop holds the leads too: prefer taking, as the gates do *)
         | Some (TWord w) when (match stop with Grammar.Except _ -> Grammar.tset_mem leads w | Only _ -> false) -> true
         | Some (TWord w) when Grammar.tset_mem stop w -> false

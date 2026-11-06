@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0147`**
+**Next decision: `0148`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0147** A slot-led `_rep` behind which a terminal must follow (closed anchor) iterates across a line end; behind an open anchor the newline still ends it (T-064) · `accepted` 2026-11-06 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0146** `_bindin G X` is a `_bindbody`-family slot (balance extent, re-chunked under G's lexical rules, parsed under G plus its own rule); plain binds a macro, `_collect` the list of raw-evaluated expressions; a grammar is a rule value or a list of them; `_parse` under a grammar yields that list and declines with S on a ParseError (T-045) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0145** `_glued` is a zero-width assertion before a terminal or a slot; plain rules mean spacing does not matter, an all-glued led head does not fold when spaced (T-057) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0144** Lexical rules get a trivia mode, a match discarded like whitespace; ProScript's comments become trivia rules, its strings and chars lexical rules (T-062) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)

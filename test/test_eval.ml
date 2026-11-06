@@ -684,6 +684,14 @@ let t_rep_empty () =
   run_rep "_store E [ ]";
   Alcotest.(check string) "0 elements ⇒ empty sequence" "seq(nil) = [  ]" (Oracle.value_str (memv "E"))
 
+(* ADR 0147: a slot-led `_rep` a terminal must follow runs across line ends; one at the pattern's
+   end still stops at the newline. *)
+let t_rep_lines () =
+  run_rep "_store E [\n  1 2\n  3\n]";
+  Alcotest.(check string) "closed: the newline continues" "seq(nil) = [ 1 2 3 ]" (Oracle.value_str (memv "E"));
+  run_rep "_rule 90 _pattern _word all _rep _collect _bind E _end _end LIST_M\n_store E all 1 2\n_store F 3";
+  Alcotest.(check string) "open: the newline ends it" "seq(nil) = [ 1 2 ]" (Oracle.value_str (memv "E"))
+
 (* ADR 0068: the strict list grammar. A leading slot-led `_opt` collects the first element (if
    any), then a `_rep` requires a `,` before every further one — so the comma is a mandatory
    separator, not optional sugar. This overturns what this test asserted before P3 (trailing
@@ -2173,6 +2181,7 @@ let suite =
   ; Alcotest.test_case "rep collects N elements" `Quick t_rep_many
   ; Alcotest.test_case "rep collects 1 element" `Quick t_rep_one
   ; Alcotest.test_case "rep empty list" `Quick t_rep_empty
+  ; Alcotest.test_case "rep across line ends iff closed" `Quick t_rep_lines
   ; Alcotest.test_case "rep comma separator (optional)" `Quick t_rep_comma
   ; Alcotest.test_case "follow gate: enclosed trailing _opt absent" `Quick t_follow_gate_enclosed_absent
   ; Alcotest.test_case "follow gate: top-level trailing _opt absent" `Quick t_follow_gate_top_level_absent

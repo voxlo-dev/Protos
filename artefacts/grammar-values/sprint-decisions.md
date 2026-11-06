@@ -126,3 +126,23 @@ that with the ops that exist. Also rejected: `_bindin` binding only the list, ap
 `_bindbody`. The two slots differ only in their grammar. Also rejected: exactly G inside, without
 the own rule. Self-nesting would then be impossible. A snapshot of the live grammar as a value is
 deferred until a program needs host rules inside a `_bindin` slot.
+
+## 0147 — A slot-led `_rep` a terminal must follow continues across a line end
+
+- **Ticket:** `T-064`
+
+A slot-led (adjacent) `_rep` stopped at every newline, because a value's FIRST is any token and
+the next line could be the next unit (konzept §1.3a). Inside `( _rep _collect _bind X _end )` that
+made a multi-line group a ParseError, though `)` must still follow, and `regex.prs` folded `(`/`)`
+by hand with a frame stack instead of a group rule.
+
+Decided: when the anchor behind the `_rep` is closed (a terminal must follow it, the same
+`Grammar.slot_anchor` closedness that holds a unit open for a slot, ADR 0085), its iteration gate
+looks across the newline like a terminal-led one: the next token is either the stop or another
+element, since the unit cannot end before the terminal. Behind an open anchor (the pattern's end,
+a terminal-led `_opt`) the newline still ends the repetition. `regex.prs` groups are a rule again;
+their elements are evaluated before the group's macro, so inner groups need no stack.
+
+Rejected: leaving the gate alone and having grammars fold delimiters by hand. That shifts a parser
+property into every notation with groups. Also rejected: crossing the newline for every adjacent
+`_rep`. One at a pattern's end would swallow the next line.

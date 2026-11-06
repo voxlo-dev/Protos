@@ -295,6 +295,10 @@ nie eine Led-Regel, und ProScripts Infix-`+` `*` `|` stören nicht. Jedes Atom w
 - **int:** eine Ziffer. Der Kern liest `digit+` als Zahl, auch unter den Splits.
 - **Makro:** die Quantoren und `|`. Es läuft und baut das offene Element um, oder es schliesst den Zweig.
 
+Eine Gruppe ist eine eigene Regel `( _rep _collect _bind RX_GX _end )`. Ihre Elemente sind beim Aufruf schon
+ausgewertet, innere Gruppen also schon gefaltet, und `RX_GRP_M` faltet die Liste mit demselben `RX_SEQ_M`.
+Weil `)` folgen muss, läuft eine Gruppe über Zeilenenden (ADR 0147).
+
 Eine Klasse liest ihren Rohtext mit einem Parse-`_cap` (ADR 0138), denn `(` oder `+` sind in ihr wörtlich.
 `RX_CLS_M` übergeht dann ungeschützten Leerraum, liest `^` vorn als Verneinung, löst Escapes auf und füllt
 Bereiche zu einem `_chars`/`_notchars`.

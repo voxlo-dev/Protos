@@ -130,7 +130,9 @@ Der **Default** ist Pythons implizite Zeilenfortsetzung, in zwei Hälften:
 Ein **Gate, das ablehnen darf** — ein slot-geführtes `_opt`, eine adjazente `_rep`-Iteration — schaut
 grundsätzlich *nicht* über den Umbruch: die FIRST-Menge eines Werts ist praktisch jedes Token, eine
 optionale Fortsetzung wäre also von der nächsten Unit nicht zu unterscheiden. Ein terminal-geführtes Gate
-darf es, weil sein FIRST genau ein Wort ist.
+darf es, weil sein FIRST genau ein Wort ist. Eine adjazente `_rep`, hinter der ein Terminal folgen *muss*
+(`( _rep _collect _bind X _end )`), darf es auch (ADR 0147): die Unit kann vor dem Terminal nicht enden, also
+steht auf der nächsten Zeile entweder es oder ein weiteres Element.
 
 Das **Newline-Terminal** ist das Zeichen selbst, geschrieben als der Dict-Default `EOL` (ADR 0081, §2).
 Ein Pattern schreibt es bar: `_pattern _bind STMT EOL _end`. Es braucht dafür keinen eigenen Kern-Nud —

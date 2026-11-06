@@ -7,6 +7,7 @@ pattern = [ _alt[ _word a | _word b _word c |  ] _word d ]
 pattern = [ _cap ALL[ _word x _opt[ _cap IN[ _word y ] ] ] ]
 pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ]
 pattern = [ _alt[ _word 0 _chars "Xx" | _word 0 _chars "Bb" ] ]
+pattern = [ _cap N[ _word a _rep[ _alt[ _word b | _word c ] ] ] _word d ]
 seq(nil) = [ 12 50 ]
 seq(nil) = [ 7 nil ]
 12.

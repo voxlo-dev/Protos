@@ -16,6 +16,11 @@ _print regex {DIGITS} ( _ {DIGITS} )* end
 _print regex
     0 [xX]
     | 0 [bB] end
+_print regex (?<N>
+    a (
+        b | c
+    )*
+) d end
 
 _store LEX_M _macro
     _store NUM _lexrule regex (?<INT> \d+) ( \. (?<FRAC> \d+) )? end _macro _append _append EMPTY_LIST INT FRAC _end
