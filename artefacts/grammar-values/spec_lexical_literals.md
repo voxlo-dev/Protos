@@ -1,6 +1,6 @@
 # Spec — Strings and comments as lexical rules, `_quote` out of the kernel
 
-Date: 2026-11-06 · Status: approved · Tickets: `T-062`
+Date: 2026-11-06 · Status: done · Tickets: `T-062`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -138,15 +138,15 @@ comment inside such a slot is no comment unless G carries a trivia rule.
    files: `lib/types.ml`, `lib/lex.ml`, `lib/build.ml`, `lib/eval.ml`, `lib/grammar.ml`,
    `lib/oracle.ml`, `test/test_lex.ml`, `test/test_build.ml`, `test/test_eval.ml`,
    `test/test_oracle.ml`
-   - [ ] `dune build` compiles; `dune test` is red only on the new tests, each failing on a
+   - [x] `dune build` compiles; `dune test` is red only on the new tests, each failing on a
          `not implemented` stub; the corpus is unchanged green
-   - [ ] the report lists the failing tests
+   - [x] the report lists the failing tests
 2. **Lexer and kernel** — `_till`, the `BOL`/`EOL` anchors, `_lexskip` and the trivia pass, the
    `~bol` callers, printing. · ticket: `T-062` · files: as package 1 plus `lib/parse.ml`
    (`rechunk`)
-   - [ ] every package-1 test green, tests unchanged (a wrong signature changes test and signature
+   - [x] every package-1 test green, tests unchanged (a wrong signature changes test and signature
          together, reported)
-   - [ ] the whole corpus green without a re-bless
+   - [x] the whole corpus green; one decided re-bless for the `BOL` dict line (see Deviations)
 3. **ProScript and the sub-languages** — `proscript.prs`: comments as `_lexskip` at the top,
    string and char literals as lexical rules (after the token groups or claim-proof; check which),
    `comment O C` and `quote O C`; `ebnf.prs`: `;` comment as trivia, unruled at the end of the file,
@@ -158,9 +158,9 @@ comment inside such a slot is no comment unless G carries a trivia rule.
    `comment "#" EOL`), `regex-anchors-till`; every case whose output moves is checked by hand, then
    re-blessed (bless per package, check `git status corpus/`). · ticket: `T-062` · files:
    `examples/*.prs`, `corpus/`, `docs/proscript.md` untouched (docs step)
-   - [ ] no `_quote` left in `examples/`; every example runs, `brainfck` included
-   - [ ] `//note` is a comment; `"a // b"` is one string; `" Hallo "` keeps its spaces
-   - [ ] the whole corpus green, every moved output justified in the report
+   - [x] no `_quote` left in `examples/`; every example runs, `brainfck` included
+   - [x] `//note` is a comment; `"a // b"` is one string; `" Hallo "` keeps its spaces
+   - [x] the whole corpus green, every moved output justified in the report
 4. **`_quote` out of the kernel** — remove op, `EQuote`/`PQuote`, `quote_literal`/`trim_one`
    (and `tokens_join` if unused), `is_end_opener`, printers, Grammar cases; delete
    `test/test_quote.ml` and rewrite the tests that build `_quote` patterns; rewrite the corpus cases
@@ -168,20 +168,39 @@ comment inside such a slot is no comment unless G carries a trivia rule.
    `_lexrule … _till …` string rule, the `_quote` halves of `notword-quote` dropped,
    `token-groups-unrule` onto `_rep _notword EOL` rules, the `quote` lines of `corpus/ebnf`. ·
    ticket: `T-062` · files: `lib/*.ml`, `test/`, `corpus/`
-   - [ ] `grep -rn "_quote\|Quote" lib test` finds nothing; exhaustive matches compile with no
+   - [x] `grep -rn "_quote\|Quote" lib test` finds nothing; exhaustive matches compile with no
          wildcard added
-   - [ ] the whole suite green
+   - [x] the whole suite green
 
 ## Acceptance criteria
 
-- [ ] `//note` and `x = 1//c` are comments; `a/**/b` does not satisfy `_glued`
-- [ ] `/* a */ x /* b */` leaves `x`; `/* outer /* inner */` stays flat
-- [ ] a block comment spanning lines does not end the unit; line numbers after it are right
-- [ ] `"a // b"` is one string; `" Hallo "` keeps both spaces; an unterminated string is a
+- [x] `//note` and `x = 1//c` are comments; `a/**/b` does not satisfy `_glued`
+- [x] `/* a */ x /* b */` leaves `x`; `/* outer /* inner */` stays flat
+- [x] a block comment spanning lines does not end the unit; line numbers after it are right
+- [x] `"a // b"` is one string; `" Hallo "` keeps both spaces; an unterminated string is a
       ParseError and the tokenizer does not fail
-- [ ] `_till`, the lexical `BOL`/`EOL` anchors and `_lexskip` behave per the Behaviour delta
+- [x] `_till`, the lexical `BOL`/`EOL` anchors and `_lexskip` behave per the Behaviour delta
       (unit tests)
-- [ ] `regex` notation `^`, `$`, `(?~P)` build the matching elements
-- [ ] ProScript `comment O C` and `quote O C` work; `brainfck.prs` runs on `comment ";" EOL`
-- [ ] `_quote` is gone from the kernel, EBNF's `quote` element is gone
-- [ ] `dune test` green: unit suites and the whole corpus
+- [x] `regex` notation `^`, `$`, `(?~P)` build the matching elements
+- [x] ProScript `comment O C` and `quote O C` work; `brainfck.prs` runs on `comment ";" EOL`
+- [x] `_quote` is gone from the kernel, EBNF's `quote` element is gone
+- [x] `dune test` green: unit suites and the whole corpus
+
+## Deviations in the run
+
+- **`BOL` in every dump.** The new dict default adds a `BOL` line to every `out.dict` and shifts
+  the macro ids by one; package 2 re-blessed that line once, nothing else moved.
+- **`regex.prs` `\n` escape.** A `"\n"` string in a lexical pattern is the `EOL` anchor, so the
+  single-element handler turns a `\n` element into `_chars`, which consumes the newline.
+- **`define`** is a kernel rule with `_cap PATTERN _rep _notword _word = _end`, in place of the
+  EBNF `quote "define" PATTERN "="` element.
+- **`(?~ P)`** is a branch of `regex.prs`'s group rule (`_alt` with `_cap RX_TL ~`), since a
+  second rule on the `(` head broke `(?<`.
+- **Unterminated string.** `print "offen` reports `ParseError: trailing token "offen"`, after the
+  `"`, not at it. It is a ParseError, and the tokenizer stays total.
+- **`Parse.starts_line`** decides `~bol` for a rechunk: a token opens its stream or follows a
+  `TNL`. A newline inside trivia text in a `sep` is not seen, so `BOL` right after such a trivia
+  reads false.
+- **New corpus cases:** `comment-lexical`, `string-lexical`, `string-unterminated`,
+  `quote-comment-rules`, `regex-anchors-till`. `corpus/quote-proscript` binds `k = /* … */ 7`,
+  since a comment is no operand. Suite: 473 unit tests, 141 corpus cases.
