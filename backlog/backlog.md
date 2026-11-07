@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-065`**
+**Next ticket: `T-066`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -30,6 +30,7 @@ convention comes after.
 
 ## Draft
 
+- [`T-065`](T-065-grammar-without-install.md) Building a grammar value without installing its rules — `_rule` installs at once, so a grammar for `_bindin` is built rule by rule with an `_unrule` behind each, and the rule is live in the host meanwhile · refinement · low · S
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, deliberately apart from the base layer · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
 - [`T-053`](T-053-base-layer.md) A base layer below ProScript — Control helpers, Set/Map, named rulesets, modules and a comment builder, loaded before any language and surviving its unload · feature · low · L · depends on `T-036`

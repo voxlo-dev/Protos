@@ -1,6 +1,6 @@
 # Spec — No unit role, `_unit` out of the kernel
 
-Date: 2026-11-07 · Status: approved · Tickets: `T-043`
+Date: 2026-11-07 · Status: done · Tickets: `T-043`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -57,7 +57,7 @@ a led.
 - `test/*`: tests of `_unit` go, tests using it for something else drop the mark.
 - `corpus/`: `statement-not-operand` keeps part 2 as `valueless-trailing-unit`;
   `pattern-one-value`, `notword-alt-slot`, `notword-quote`, `token-groups-unrule` drop the mark;
-  `multiline-units` loses the `_unit` remark. A brainfck case is added.
+  `multiline-units` loses the `_unit` remark. The existing `brainfck` case covers the new form.
 
 ## Strategy
 
@@ -70,18 +70,25 @@ a led.
 
 ## Implement packages
 
-1. **brainfck on `_bindin`** — rewrite `examples/brainfck.prs` per the approach; add corpus case
-   `brainfck` loading it · ticket: `T-043` · files: `examples/brainfck.prs`, `corpus/brainfck/`
-   - [ ] `brainfck.prs` prints `4 1 3 3 5 7` with no BF rule installed outside `bf … end`, no
+1. **brainfck on `_bindin`** — rewrite `examples/brainfck.prs` per the approach; extend corpus case
+   `brainfck` (nested loop, a host line after the block) · ticket: `T-043` · files: `examples/brainfck.prs`, `corpus/brainfck/`
+   - [x] `brainfck.prs` prints `4 1 3 3 5 7 4` with no BF rule installed outside `bf … end`, no
      `UNLOAD_PROSCRIPT`, no `rule unit`
-   - [ ] a host line after the block (`print 1 + 1`) still parses under ProScript
+   - [x] a host line after the block (`print 1 + 1`) still parses under ProScript
 2. **`_unit` out** — remove it per Components · ticket: `T-043` · files: see Components
-   - [ ] `grep -rn "_unit\b\|unitlevel\|is_unit\|Unitmark\|unit_head" lib examples` finds nothing
-   - [ ] `x y` on one line is a trailing-token ParseError at top level and in a `{ … }` body
-   - [ ] each touched corpus case reblessed on its own, its diff only the expected one
+   - [x] `grep -rn "_unit\b\|unitlevel\|is_unit\|Unitmark\|unit_head" lib examples` finds nothing
+   - [x] `x y` on one line is a trailing-token ParseError at top level and in a `{ … }` body
+   - [x] each touched corpus case reblessed on its own, its diff only the expected one
 
 ## Acceptance criteria
 
-- [ ] `dune test` green, every example runs
-- [ ] brainfck as `bf … end`, host untouched
-- [ ] `_unit` is no kernel word; the headless-pattern BuildError names `_bindbody`/`_bindin`
+- [x] `dune test` green, every example runs
+- [x] brainfck as `bf … end`, host untouched
+- [x] `_unit` is no kernel word; the headless-pattern BuildError names `_bindbody`/`_bindin`
+
+## Deviations in the run
+
+- The loop rule returns its collected list, not a closure: a closure over a shared key broke for
+  nested loops, so `bfrun` (a `define`) walks the list recursively.
+- `token-groups-unrule` probed chunking with `_unit` rules opening a second unit on the line; its
+  probe rules are now leds that take the line tail (`_bind X` before the head), output unchanged.
