@@ -146,3 +146,52 @@ their elements are evaluated before the group's macro, so inner groups need no s
 Rejected: leaving the gate alone and having grammars fold delimiters by hand. That shifts a parser
 property into every notation with groups. Also rejected: crossing the newline for every adjacent
 `_rep`. One at a pattern's end would swallow the next line.
+
+## 0148 — `_till P` and line anchors in lexical patterns
+
+- **Ticket:** `T-062`
+
+A comment, string or raw quote ends at the first closer. Lexical rules take the longest match, and
+a negated class never holds whitespace (ADR 0130), so `/* any* */` swallows `/* a */ x /* b */`
+whole, and a hand-written complement (`/\*([^*]|\*+[^*/])*\*+/`) is unreadable and cannot be built
+for an arbitrary closer. A lazy quantifier does not help: under longest match it picks a path,
+not the end.
+
+Decided: a lexical element `_till P`, the shortest run of arbitrary characters (whitespace and
+newline included) up to the first position where P matches, P not consumed. It is deterministic
+and fits the position-set matcher. `EOL` (the `"\n"` string) in a lexical pattern is a zero-width
+line-end anchor (before `\n` or at the end of the text), `BOL` is its twin, a dict default holding a
+reserved code point no source contains: a zero-width line-start anchor, as if a BOL character
+stood after every `\n`. Nothing is inserted into the text. A `_cap` inside P is a BuildError, and
+`_till` and `BOL` are BuildErrors in a parse rule. `regex.prs` writes
+them `(?~P)`, `$` and `^`.
+
+Rejected: a kernel `_lexskip O C` with two delimiters. That form is only for comments, and
+strings would still need the first-closer element. The two-place form is ProScript sugar
+(`comment O C`, `quote O C`). Also rejected: a real BOL character inserted into the text. It would shift positions and leak
+into `raw`, `sep` and `_cap`. Also rejected: a `_bol` op beside the `EOL` default. Also rejected:
+complement patterns in `.prs`, and a shortest-match
+rule mode, which would make longest match a per-rule choice.
+
+## 0149 — Trivia rules are tried first, live in `sep`, and never fail the tokenizer
+
+- **Ticket:** `T-062`
+
+ADR 0144 left open whether trivia separates for `_glued`, how a multi-line match meets the unit
+boundary, and the fallback for an unterminated comment.
+
+Decided: `_lexskip PAT` installs a trivia rule, a kind of its own, since `_lexrule PAT NIL`
+already means a token rule without a value (chunking only). At a token start the trivia rules are tried before
+every token rule (longest, youngest on a tie), and no claim cuts them, so a later token group
+cannot break comments. A trivia start ends a default run like a claimed position, but it cuts no
+rule match, so `"a // b"` stays one string. The trivia text goes into the next token's `sep`. It
+therefore separates for `_glued`, and re-chunking reproduces it. A trivia match emits no `TNL`.
+A newline inside it does not end the unit, but it is counted for line numbers. A rule that ends at
+`EOL` leaves the newline in place. An unterminated comment does not match, and its characters
+chunk as without the rule, so the parser reports the error. ProScript string and char literals
+are the exact text between their delimiters, with no trimming. EBNF's `quote` element goes with
+`_quote`.
+
+Rejected: dropping trivia text entirely. `rechunk` would lose it, and `a/**/b` would be glued.
+Also rejected: a `TNL` per newline inside a comment, which would split a unit at a comment.
+Also rejected: keeping `_quote`'s one-space trim. It was a workaround for token-level quoting.
