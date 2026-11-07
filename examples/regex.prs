@@ -1,4 +1,4 @@
-_store cmt _lexskip _pattern _word ; _till EOL _end
+_store cmt _activate _lexskip _pattern _word ; _till EOL _end
 
 ; Regex-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript, vor jeder Token-Gruppe
 ; regex <ausdruck> end liefert ein Pattern; kein `end` im Inneren, Leerraum (auch Zeilenende) zaehlt nicht
@@ -349,7 +349,7 @@ _store RX_REF_M _macro _get RX_GN _end
 _store RX_ANY_P _pattern _word . _end
 _store RX_ANY_M _macro _notchars RX_SP _end
 
-; RX_G: lexikalische Regeln und Syntax-Elemente, einmal gebaut und wieder entnommen (Place-freie Liste)
+; RX_G: lexikalische Regeln und Syntax-Elemente, einmal als Werte gebaut (Place-freie Liste)
 _store RX_BUILD_M _macro
     _store RX_G EMPTY_LIST
     _store RX_G _append RX_G _lexsplit RX_CHAR_P RX_CHAR_M
@@ -372,11 +372,6 @@ _store RX_BUILD_M _macro
     _store RX_G _append RX_G _rule 95 _pattern _word * _end _macro RX_Q_REP _end
     _store RX_G _append RX_G _rule 95 _pattern _word + _end _macro RX_Q_ONE _end
     _store RX_G _append RX_G _rule 95 _pattern _word | _end _macro RX_Q_BAR _end
-    _store RX_I _len RX_G
-    _whilenot0 RX_I _macro
-        _store RX_I _sub RX_I 1
-        _unrule _nth RX_G RX_I
-    _end
 _end
 _exec RX_BUILD_M
 
@@ -386,6 +381,6 @@ _store RX_M _macro
     _exec RX_SEQ_M
     RX_P
 _end
-_rule 95 _pattern _word regex _collect _bindin RX_G RX_SRC _word end _end RX_M
+_activate _rule 95 _pattern _word regex _collect _bindin RX_G RX_SRC _word end _end RX_M
 
-_unrule cmt
+_deactivate cmt

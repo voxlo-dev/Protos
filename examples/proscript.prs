@@ -1,6 +1,7 @@
 _store PROSCRIPT_RULES EMPTY_LIST
-_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind RULE _end
+_store PROSCRIPT_RULES _append PROSCRIPT_RULES _activate _rule 5 _pattern _word _register _bind RULE _end
 _macro
+    _activate RULE
     _store PROSCRIPT_RULES _append PROSCRIPT_RULES RULE
     RULE
 _end
@@ -60,17 +61,17 @@ prec 95 run { _del _get _NAME }
 
 /* --- Lexikalische Regeln: Zeichengruppen als Wert --- */
 rule ebnf "tokengroup" S end
-prec 85 run { _lexsplit _pattern _chars S _rep _chars S _end _end NIL }
+prec 85 run { _activate _lexsplit _pattern _chars S _rep _chars S _end _end NIL }
 
 rule ebnf "tokensingle" S end
-prec 85 run { _lexsplit _chars S NIL }
+prec 85 run { _activate _lexsplit _chars S NIL }
 
 /* --- `comment O C` und `quote O C`: Begrenzerpaar --- */
 // Ergebnis ist die Regel selbst; sie steht nicht in PROSCRIPT_RULES, UNLOAD_PROSCRIPT laesst sie stehen
 rule ebnf "comment" O C end
-prec 85 run { _lexskip _pattern O _till C C _end }
+prec 85 run { _activate _lexskip _pattern O _till C C _end }
 rule ebnf "quote" O C end
-prec 85 run { _lexrule _pattern O _cap TEXT _till C C _end _macro TEXT _end }
+prec 85 run { _activate _lexrule _pattern O _cap TEXT _till C C _end _macro TEXT _end }
 
 /* --- Statement-Trenner `;` --- */
 rule ebnf FIRST ";" [REST] end
@@ -235,8 +236,8 @@ ISNEG_M = {
     }
     RES
 }
-//intern: nur fuer die Vergleiche, danach wieder entfernt
-ISNEG_RULE = _rule 33 ebnf "_isneg" VALUE end { run ISNEG_M }
+//intern: nur fuer die Vergleiche aktiv, danach wieder zurueckgenommen
+ISNEG_RULE = _activate _rule 33 ebnf "_isneg" VALUE end { run ISNEG_M }
 
 rule ebnf "not" VALUE end
 prec 32 run { if VALUE then { false } else { true } }
@@ -261,7 +262,7 @@ prec 50 run { not _isneg (0 + B - A) }
 rule ebnf A ">" B end
 prec 50 run { _isneg (0 + B - A) }
 
-_unrule ISNEG_RULE
+_deactivate ISNEG_RULE
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {
@@ -419,20 +420,16 @@ prec 80 run UNTIL_STEP_M
 
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
 //GROSS = Parameter, sonst Terminal. Der Rumpf sieht seine eigene Regel (ADR 0113), define liefert sie
-//Wort ohne Leerraum -> [erstes Token, Rest]; nur fuer _parse, darum im selben Block wieder
-//entfernt (danach gelesener Quelltext zerfiele sonst schon unter ihr)
-TOKEN_SPLIT = run {
-    local RULE = _lexrule _pattern
-        _cap TOKEN_HEAD _alt
-            _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end
-            _chars PUNCTUATION_CHARS
-            _pattern _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _rep _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _end _end
-        _end
-        _cap TOKEN_REST _opt _notchars " " _rep _notchars " " _end _end
-    _end _macro [TOKEN_HEAD, TOKEN_REST] _end
-    _unrule RULE
-    RULE
-}
+//Wort ohne Leerraum -> [erstes Token, Rest]; nur fuer _parse, darum ein Wert und nie aktiv
+//(danach gelesener Quelltext zerfiele sonst schon unter ihr)
+TOKEN_SPLIT = _lexrule _pattern
+    _cap TOKEN_HEAD _alt
+        _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end
+        _chars PUNCTUATION_CHARS
+        _pattern _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _rep _notchars (OPERATOR_CHARS + PUNCTUATION_CHARS) _end _end
+    _end
+    _cap TOKEN_REST _opt _notchars " " _rep _notchars " " _end _end
+_end _macro [TOKEN_HEAD, TOKEN_REST] _end
 
 //WORD -> seine Tokens an WORDS, geschnitten wie ein Aufruf unter ProScripts Token-Gruppen
 //(eigene tokengroup-Regeln eines Programms und Zahlliterale wie 3.14 kennt der Schnitt nicht)
@@ -486,7 +483,7 @@ CALL_PATTERN_M = {
 DEFINE_M = {
     local SOURCE = PATTERN
     local ELEMENTS = run CALL_PATTERN_M
-    _rule 95 _pattern ELEMENTS _end _scope BODY
+    _activate _rule 95 _pattern ELEMENTS _end _scope BODY
 }
 _register _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end
 _macro
@@ -499,7 +496,7 @@ UNLOAD_PROSCRIPT = {
     _local IDX 0
     _local CNT _len PROSCRIPT_RULES
     _whilenot0 CNT _macro
-        _unrule _nth PROSCRIPT_RULES IDX
+        _deactivate _nth PROSCRIPT_RULES IDX
         _store IDX _add IDX 1
         _store CNT _sub CNT 1
     _end

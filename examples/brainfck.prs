@@ -7,22 +7,15 @@ ARR = [0]
 CUR = 0
 
 // jeder Befehl kompiliert zu einem Makro, eine Schleife zur Liste ihres Rumpfs
-// _rule installiert sofort, also gleich wieder _unrule: BF_G haelt die Regeln, der Host nicht
+// _rule baut nur einen Wert: BF_G haelt die Regeln, der Host sieht sie nie
 B1 = _rule 3 ebnf "+" end { { ARR[CUR] = ARR[CUR] + 1 } }
-_unrule B1
 B2 = _rule 3 ebnf "-" end { { ARR[CUR] = ARR[CUR] - 1 } }
-_unrule B2
 B3 = _rule 3 ebnf "<" end { { --CUR } }
-_unrule B3
 B4 = _rule 3 ebnf ">" end { { ++CUR; if lengthof ARR <= CUR then { ARR = ARR + [0] } } }
-_unrule B4
 B5 = _rule 3 ebnf "." end { { print ARR[CUR] } }
-_unrule B5
 B6 = _rule 3 ebnf "," end { { ARR[CUR] = _int _input } }
-_unrule B6
 B7 = _rule 2 _pattern _word [ _collect _bindbody INNER _word ] _end { INNER }
-_unrule B7
-BF_G = [tokensingle "+-<>.,[]", comment ";" EOL, B1, B2, B3, B4, B5, B6, B7]
+BF_G = [_lexsplit _chars "+-<>.,[]" NIL, _lexskip _pattern _word ; _till EOL _end, B1, B2, B3, B4, B5, B6, B7]
 
 define bfrun P = {
     for OP in P do {
@@ -41,3 +34,7 @@ bf
 end
 
 print "ProScript gilt wieder"
+
+X = 1
+X += 2
+print X
