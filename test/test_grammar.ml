@@ -6,12 +6,38 @@ open Types
 (* --- grammar: install, lookup, slot precedence ----------------------------- *)
 
 let mk_rule ?(prec = 50) ?(right = false) ~role ~head () : rule =
-  { prec; right; role; head; pattern = [ PTerm head ]; is_unit = false; rv = 0; macro = Nil }
+  { prec; right; role; head; pattern = [ PTerm head ]; rv = Grammar.tick (); macro = Nil }
 
 let t_install_bumps_version () =
   Alcotest.(check int) "empty is v0" 0 Grammar.empty.v;
-  let g = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
-  Alcotest.(check int) "install ⇒ v+1" 1 g.v
+  let r = mk_rule ~role:Led ~head:"+" () in
+  let g = Grammar.install Grammar.empty r in
+  Alcotest.(check bool) "install takes a fresh tick" true (g.v > r.rv)
+
+(* One clock: identities and versions never repeat, and a reset starts it over. *)
+let t_clock_is_monotonic () =
+  let a = Grammar.tick () in
+  let b = Grammar.tick () in
+  Alcotest.(check bool) "ticks increase" true (b > a);
+  Grammar.reset_clock ();
+  Alcotest.(check int) "reset restarts the clock" 1 (Grammar.tick ())
+
+(* A rule keeps its identity through install, remove and a second install; age in the live
+   grammar is the order of activation. *)
+let t_activation_keeps_identity_and_orders_age () =
+  let older = mk_rule ~role:Led ~head:"+" ~prec:60 () in
+  let younger = mk_rule ~role:Led ~head:"+" ~prec:99 () in
+  let g = Grammar.install (Grammar.install Grammar.empty younger) older in
+  (match Grammar.find_led g "+" with
+   | [ top ] -> Alcotest.(check int) "the last activated shadows, whatever its identity" older.rv top.rv
+   | _ -> Alcotest.fail "expected one active rule");
+  Alcotest.(check bool) "is_active sees an installed rule" true (Grammar.is_active g (Syntax younger));
+  match Grammar.remove g older with
+  | Some g' ->
+      Alcotest.(check bool) "withdrawn: not active" false (Grammar.is_active g' (Syntax older));
+      let g'' = Grammar.install g' older in
+      Alcotest.(check bool) "re-activation keeps the identity" true (Grammar.is_active g'' (Syntax older))
+  | None -> Alcotest.fail "the rule is installed"
 
 let t_redefine_prepends () =
   let r1 = mk_rule ~role:Led ~head:"+" ~prec:60 () in
@@ -66,9 +92,6 @@ let check_tset msg expected actual = Alcotest.check tset_t msg expected actual
 
 let t_follow_of_decidable () =
   check_tset "terminal ⇒ itself" (only [ "+" ]) (Grammar.follow_of ~outer:none [ PTerm "+"; a_slot ]);
-  check_tset "_quote ⇒ its opener" (only [ "\"" ])
-    (Grammar.follow_of ~outer:none
-       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; mode = Plain }, "\"") ]);
   check_tset "_rep is transparent ⇒ recurse into what follows it" (only [ ";" ])
     (Grammar.follow_of ~outer:none [ PRep [ a_slot ]; PTerm ";" ]);
   check_tset "a _rep at the tail ⇒ outer" (only [ "$" ])
@@ -336,37 +359,39 @@ let t_remove_at_matches_rv () =
   Alcotest.(check bool) "a rule with another rv is not held" true
     (Grammar.remove_at g other ~v:9 = None)
 
-(* [install] and [remove] stay the stamping, +1 forms of the two. *)
+(* [install] and [remove] keep the rule's identity and take a fresh tick for the version. *)
 
 let t_install_remove_unchanged () =
-  let g1 = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
-  let g2 = Grammar.install g1 (mk_rule ~role:Led ~head:"+" ~prec:99 ()) in
-  match Grammar.find_led g2 "+" with
-  | [ young ] -> (
-      Alcotest.(check int) "install stamps v+1" 2 young.rv;
-      match Grammar.remove g2 young with
-      | Some g3 ->
-          Alcotest.(check int) "remove yields v+1" 3 g3.v;
-          (match Grammar.find_led g3 "+" with
-           | [ back ] -> Alcotest.(check int) "the older, shadowed rule is back" 1 back.rv
-           | _ -> Alcotest.fail "expected the older rule alone")
-      | None -> Alcotest.fail "the rule is installed")
-  | _ -> Alcotest.fail "expected the younger rule alone (it shadows the older)"
+  let old = mk_rule ~role:Led ~head:"+" () in
+  let young = mk_rule ~role:Led ~head:"+" ~prec:99 () in
+  let g2 = Grammar.install (Grammar.install Grammar.empty old) young in
+  (match Grammar.find_led g2 "+" with
+   | [ top ] -> Alcotest.(check int) "install keeps the identity" young.rv top.rv
+   | _ -> Alcotest.fail "expected the younger rule alone (it shadows the older)");
+  match Grammar.remove g2 young with
+  | Some g3 ->
+      Alcotest.(check bool) "remove takes a fresh version" true (g3.v > g2.v);
+      (match Grammar.find_led g3 "+" with
+       | [ back ] -> Alcotest.(check int) "the older, shadowed rule is back" old.rv back.rv
+       | _ -> Alcotest.fail "expected the older rule alone")
+  | None -> Alcotest.fail "the rule is installed"
 
 (* --- grammar: lexical rules (ADR 0129) --------------------------------------- *)
 
-let lx ?(claims = false) s : lexrule = Helpers.lrule ~claims (Helpers.lrun s)
+let lx ?(kind = Chunk) s : lexrule = Helpers.lrule ~kind (Helpers.lrun s)
 
 let t_add_lex_stamps_and_bumps () =
   let g1 = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
-  let g2 = Grammar.add_lex g1 (lx "+-") in
-  Alcotest.(check int) "add_lex bumps the version" 2 g2.v;
+  let a = lx "+-" in
+  let g2 = Grammar.add_lex g1 a in
+  Alcotest.(check bool) "add_lex takes a fresh version" true (g2.v > g1.v);
   (match g2.lex with
-   | [ r ] -> Alcotest.(check int) "lv is the version it created" 2 r.lv
+   | [ r ] -> Alcotest.(check int) "lv is kept" a.lv r.lv
    | _ -> Alcotest.fail "expected one lexical rule");
-  let g3 = Grammar.add_lex g2 (lx ~claims:true "()") in
-  Alcotest.(check (list int)) "youngest first" [ 3; 2 ] (List.map (fun r -> r.lv) g3.lex);
-  Alcotest.(check bool) "the claim flag is kept" true (List.hd g3.lex).claims;
+  let b = lx ~kind:Split "()" in
+  let g3 = Grammar.add_lex g2 b in
+  Alcotest.(check (list int)) "youngest first" [ b.lv; a.lv ] (List.map (fun r -> r.lv) g3.lex);
+  Alcotest.(check bool) "the claim flag is kept" true ((List.hd g3.lex).lkind = Split);
   Alcotest.(check int) "syntactic rules are untouched" 1 (List.length (Grammar.find_led g3 "+"))
 
 let t_remove_lex () =
@@ -374,7 +399,7 @@ let t_remove_lex () =
   let r = List.hd g1.lex in
   (match Grammar.remove_lex g1 r with
    | Some g2 ->
-       Alcotest.(check int) "remove_lex bumps the version" 2 g2.v;
+       Alcotest.(check bool) "remove_lex takes a fresh version" true (g2.v > g1.v);
        Alcotest.(check int) "the rule is gone" 0 (List.length g2.lex)
    | None -> Alcotest.fail "the rule is installed");
   Alcotest.(check bool) "an absent rule gives None" true (Grammar.remove_lex Grammar.empty r = None)
@@ -382,7 +407,7 @@ let t_remove_lex () =
 let t_remove_lex_uncovers_older () =
   let g1 = Grammar.add_lex Grammar.empty (lx "+-") in
   let older = List.hd g1.lex in
-  let g2 = Grammar.add_lex g1 (lx ~claims:true "-") in
+  let g2 = Grammar.add_lex g1 (lx ~kind:Split "-") in
   Alcotest.(check (list string)) "the younger claiming rule owns the `-`" [ "+"; "-" ]
     (Array.to_list (Lex.tokenize ~rules:g2.lex "+-") |> List.map (fun t -> t.raw));
   match Grammar.remove_lex g2 (List.hd g2.lex) with
@@ -393,12 +418,80 @@ let t_remove_lex_uncovers_older () =
         (Array.to_list (Lex.tokenize ~rules:g3.lex "+-") |> List.map (fun t -> t.raw))
   | None -> Alcotest.fail "the younger rule is installed"
 
+(* --- grammar values: of_rules, with_rules, the _bindin group conflict (T-045) ----------- *)
+
+let stamped ~rv ~head ?(pattern = [ PTerm head ]) () : rule =
+  { (mk_rule ~role:Nud ~head ()) with rv; pattern }
+
+let rv_of = function Syntax r -> r.rv | Lexical l -> l.lv
+let heads_rv g head = List.map (fun (r : rule) -> r.rv) (Grammar.find_nud g head)
+
+let t_of_rules_keeps_identity () =
+  let g =
+    Grammar.of_rules
+      [ Syntax (stamped ~rv:3 ~head:"a" ()); Lexical (Helpers.lrule ~lv:2 [ Helpers.lchars "+" ])
+      ; Lexical (Helpers.lrule ~lv:7 [ Helpers.lchars "-" ]) ]
+  in
+  Alcotest.(check (list int)) "a syntax rule keeps its rv" [ 3 ] (heads_rv g "a");
+  Alcotest.(check (list int)) "lexical rules keep their lv, youngest first" [ 7; 2 ]
+    (List.map (fun (l : lexrule) -> l.lv) g.lex)
+
+let t_of_rules_empty_and_isolated () =
+  Grammar.current := Grammar.install Grammar.empty (mk_rule ~role:Nud ~head:"z" ());
+  let g = Grammar.of_rules [] in
+  Alcotest.(check int) "no rules, no nud" 0 (List.length (Grammar.find_nud g "z"));
+  Alcotest.(check int) "no rules, no lexical rule" 0 (List.length g.lex);
+  Grammar.current := Grammar.empty
+
+let t_of_rules_youngest_shadows () =
+  (* same shape: only the highest rv stays active, whatever order the list gives *)
+  let old_r = stamped ~rv:2 ~head:"a" () and new_r = stamped ~rv:5 ~head:"a" () in
+  Alcotest.(check (list int)) "youngest first in the list" [ 5 ]
+    (heads_rv (Grammar.of_rules [ Syntax new_r; Syntax old_r ]) "a");
+  Alcotest.(check (list int)) "youngest last in the list" [ 5 ]
+    (heads_rv (Grammar.of_rules [ Syntax old_r; Syntax new_r ]) "a")
+
+let t_of_rules_group_activity () =
+  (* a younger rule that cannot be told apart from an older one shadows it, exactly as installed *)
+  let sl_x = PSlot { typ = TNil; dst = "X"; collect = false; mode = Plain } in
+  let old_r = stamped ~rv:2 ~head:"k" ~pattern:[ PTerm "k"; sl_x; PTerm "e" ] () in
+  let new_r = stamped ~rv:4 ~head:"k" ~pattern:[ PTerm "k"; sl_x; PTerm "e" ] () in
+  let other = stamped ~rv:3 ~head:"k" ~pattern:[ PTerm "k"; PTerm "z" ] () in
+  let want = heads_rv (List.fold_left (fun g r -> Grammar.add_at g r ~v:(g.v + 1)) Grammar.empty [ old_r; other; new_r ]) "k" in
+  Alcotest.(check (list int)) "same activity as installing those rules alone" want
+    (heads_rv (Grammar.of_rules [ Syntax new_r; Syntax old_r; Syntax other ]) "k")
+
+let t_with_rules_adds_and_keeps_rv () =
+  let g = Grammar.of_rules [ Syntax (stamped ~rv:3 ~head:"a" ()) ] in
+  let g2 = Grammar.with_rules g [ stamped ~rv:9 ~head:"b" () ] in
+  Alcotest.(check (list int)) "the own rule keeps its rv" [ 9 ] (heads_rv g2 "b");
+  Alcotest.(check (list int)) "the grammar's rules stay" [ 3 ] (heads_rv g2 "a");
+  Alcotest.(check (list int)) "the original grammar is untouched" [] (heads_rv g "b")
+
+let bindin_rule ~tail ~g head =
+  stamped ~rv:0 ~head
+    ~pattern:[ PTerm head; PSlot { typ = TMacro; dst = "B"; collect = true; mode = Body (Some g) };
+               PTerm "end"; PTerm tail ] ()
+
+let t_bindin_group_conflict () =
+  let g = Grammar.of_rules [ Syntax (stamped ~rv:1 ~head:"in" ()) ] in
+  let h = Grammar.of_rules [ Syntax (stamped ~rv:1 ~head:"in" ()) ] in
+  let active_with g1 g2 =
+    let gr = Grammar.install (Grammar.install Grammar.empty (bindin_rule ~tail:"a" ~g:g1 "x"))
+        (bindin_rule ~tail:"b" ~g:g2 "x") in
+    List.length (Grammar.find_nud gr "x")
+  in
+  Alcotest.(check int) "the same G and the same FOLLOW: both rules stay" 2 (active_with g g);
+  Alcotest.(check int) "different G: the body-slot conflict, the younger shadows" 1 (active_with g h)
+
 let suite =
   [ Alcotest.test_case "add_at keeps rv, sets v" `Quick t_add_at_keeps_rv_sets_v
   ; Alcotest.test_case "remove_at sets v" `Quick t_remove_at_sets_v
   ; Alcotest.test_case "remove_at matches by rv" `Quick t_remove_at_matches_rv
   ; Alcotest.test_case "install/remove unchanged" `Quick t_install_remove_unchanged
   ; Alcotest.test_case "install bumps version" `Quick t_install_bumps_version
+  ; Alcotest.test_case "the clock is monotonic and resets" `Quick t_clock_is_monotonic
+  ; Alcotest.test_case "activation keeps identity, age by activation" `Quick t_activation_keeps_identity_and_orders_age
   ; Alcotest.test_case "redefine prepends" `Quick t_redefine_prepends
   ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
   ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
@@ -428,4 +521,10 @@ let suite =
   ; Alcotest.test_case "shared_anchor: _notword" `Quick t_shared_anchor_notword
   ; Alcotest.test_case "same_pelem: _notword and _cap" `Quick t_same_pelem_notword_cap
   ; Alcotest.test_case "conflicts: _notword-led tails" `Quick t_conflicts_notword
+  ; Alcotest.test_case "of_rules: rv and lv are kept, lex youngest first" `Quick t_of_rules_keeps_identity
+  ; Alcotest.test_case "of_rules: empty, independent of the live grammar" `Quick t_of_rules_empty_and_isolated
+  ; Alcotest.test_case "of_rules: the youngest rule shadows" `Quick t_of_rules_youngest_shadows
+  ; Alcotest.test_case "of_rules: group activity as if installed" `Quick t_of_rules_group_activity
+  ; Alcotest.test_case "with_rules: adds the own rule, keeps rv" `Quick t_with_rules_adds_and_keeps_rv
+  ; Alcotest.test_case "conflicts: a _bindin slot shared by rules" `Quick t_bindin_group_conflict
   ]

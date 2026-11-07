@@ -1,34 +1,18 @@
 _store BC_M _macro _store BLK C _end
-_rule 95 _unit _pattern _word /* _cap C _rep _notword _word */ _end _word */ _end BC_M
-_store BQ_M _macro _store BLQ Q _end
-_rule 95 _unit _quote _word (* _bind Q _word *) _end BQ_M
+_activate _rule 95 _pattern _word /* _cap C _rep _notword _word */ _end _word */ _end BC_M
 /*  first  line
    second line  */
-(*  first  line
-   second line  *)
 _print BLK
 _print _len BLK
-_print BLQ
-_print _len BLQ
 _store VC_M _macro C _end
-_rule 95 _pattern _word < _cap C _rep _notword _word > _end _word > _end VC_M
-_store VQ_M _macro Q _end
-_rule 95 _quote _word { _bind Q _word } _end VQ_M
+_activate _rule 95 _pattern _word < _cap C _rep _notword _word > _end _word > _end VC_M
 _store A <  a  b  >
-_store B {  a  b  }
 _print A
 _print _len A
-_print B
-_print _len B
 _store LC_M _macro _store LINEC C _end
-_rule 95 _unit _pattern _word // _cap C _rep _notword EOL _end _end LC_M
-_store LQ_M _macro _store LINEQ Q _end
-_rule 95 _unit _quote _word ## _bind Q EOL _end LQ_M
+_activate _rule 95 _pattern _word // _cap C _rep _notword EOL _end _end LC_M
 // one  two // three
-## one  two // three
 _print LINEC
 _print _len LINEC
-_print LINEQ
-_print _len LINEQ
 _store AFTER 7
 _print AFTER

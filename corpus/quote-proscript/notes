@@ -9,6 +9,9 @@ und wirft ihn weg. Ein Kommentar ist damit ein AUSDRUCK: er steht als eigene Uni
 nichts) oder als Operand (`k = /* … */` bindet nil), nicht als beliebiger Text mitten in der
 Zeile — das bleibt `;`.
 
+Seit T-062 ist `/* … */` Trivia (`_lexskip`), kein Ausdruck mehr: `k = /* … */ 7` bindet 7, ein
+Kommentar steht ueberall, wo ein Token beginnen darf. Der String ist eine lexikalische Regel.
+
 Ausserdem: `print " direkt "` beweist, dass ein Literal durch einen Prelude-Slot passt. Dafuer
 ist `PRINT` auf `nil` statt `value` deklariert — `value` coerciert auf ein Skalar (§6.2) und
 wiese jede Sequenz ab. Sonst ist das Literal eine gewoehnliche Sequenz: `_len` = 10,

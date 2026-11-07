@@ -29,6 +29,9 @@ type lexel =
   | LRep of lexel list
   | LAlt of lexel list list
   | LCap of string * lexel list
+  | LTill of lexel list              (* up to the first position where the sub-pattern matches; not consumed *)
+  | LBol                             (* zero-width: at a line start *)
+  | LEol                             (* zero-width: before a newline or at the text end *)
 (* A place: a key plus an index path into the sequences it holds; a bare key is the empty path. *)
 type place = { key : string; path : int list }
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
@@ -71,21 +74,19 @@ type opcode =
      coercion of ADR 0042. *)
   | Get
   | Cast of numcast
-  (* Install a grammar rule (§7); [right] is folded into the opcode so the arity table stays a
+  (* Build a grammar rule value (§7); [right] is folded into the opcode so the arity table stays a
      single lookup. *)
   | Rule | Ruleright
-  (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
-  | Unrule
-  (* Pattern atoms and rules (ADR 0129–0138): `_chars S` / `_notchars S` / `_notword W` / `_cap X P`
-     build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_lexmatch R TEXT`
-     matches a rule against a whole text. *)
-  | Chars | Notchars | Notword | Cap | Lexrule | Lexsplit | Lexmatch
-  (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
-     a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
-  | Unitmark
+  (* Install / withdraw a rule value, or a list of them, in the current grammar. *)
+  | Activate
+  | Deactivate
+  (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
+     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
+     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
+  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
-  | Pattern | Opt | Rep | Alt | Quote
+  | Pattern | Opt | Rep | Alt
   (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
      node yielding its name as a key. *)
   | Mkslot
@@ -117,7 +118,7 @@ and macro = {
   toks : tok list;                   (* raw, unevaluated body tokens *)
   mutable cap : grammar;
       (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
-         so [Build.install_rule] can tie a rule's private copy to a grammar holding that rule
+         so [Build.build_rule] can tie a rule's private copy to a grammar holding that rule
          (ADR 0113); nothing else writes it *)
   cache : (int, node * int) Hashtbl.t;
       (* position -> the unit parsed there under [cap] and its end position; shared by every copy
@@ -134,30 +135,31 @@ and ns = { kind : nskind; tbl : (string, value) Hashtbl.t }
 
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)
-   units up to the terminal behind the slot, wrapped the same way. [Defer] and [Body] always have
+   units up to the terminal behind the slot, wrapped the same way ([Body None]; [Body (Some g)] is
+   `_bindin`, the same slot read under grammar g plus its own rule). [Defer] and [Body] always have
    typ = TMacro. [Raw] (`_bindraw`) reads like [Plain] but binds without the deref, so a bare word
    arrives as its [Place]. See docs/architecture.md, "Parser". *)
-and bindmode = Plain | Defer | Body | Raw
+and bindmode = Plain | Defer | Body of grammar option | Raw
 
 (* [collect]: a `_collect` slot, which binds a sequence *)
 and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }
 
 (* The one pattern value (ADR 0136): layer-neutral elements, translated to [pelem]s at `_rule`
-   and to [lexel]s at `_lexrule`/`_lexsplit`. [unitlevel] is the `_unit` mark (ADR 0082); it rides
-   on the value because [Build.install_rule] reads role, head and unit-level-ness off the pattern. *)
-and pattern = { els : pel list; unitlevel : bool }
+   and to [lexel]s at `_lexrule`/`_lexsplit`. *)
+and pattern = { els : pel list }
 
 (* A layer-neutral pattern element, what `_pattern` and its kin build. *)
 and pel =
   | EStr of string
   | EChars of { cs : int list; neg : bool }
   | ENotword of string list          (* sorted, unique *)
+  | EGlued
   | ESlot of slot
   | EOpt of pel list
   | ERep of pel list
   | EAlt of pel list list
   | ECap of string * pel list
-  | EQuote of string * slot * string
+  | ETill of pel list
 
 and pelem =
   | PTerm of string
@@ -166,11 +168,8 @@ and pelem =
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
   | PAlt of pelem list list          (* choice between branches, chosen LL(1) by each branch's first token (T-044) *)
   | PNotword of string list          (* one token matching no terminal in the set; sorted, unique *)
+  | PGlued                           (* zero-width: the next token touches the previous one (ADR 0145) *)
   | PCap of string * pelem list      (* binds the source text of the tokens its sub-pattern matched *)
-  | PQuote of string * slot * string
-      (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
-         rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
-         terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
 
 (* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the
    active group of each head (Grammar.active), recomputed whenever the grammar changes. *)
@@ -183,12 +182,14 @@ and grammar = {
   lex : lexrule list;                (* lexical rules, youngest first *)
 }
 
-(* What `_rule`/`_lexrule`/`_lexsplit` yield and `_unrule` withdraws. *)
+(* What `_rule`/`_lexrule`/`_lexsplit` yield and `_activate`/`_deactivate` take. *)
 and rulev = Syntax of rule | Lexical of lexrule
 
-(* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [claims] marks a
-   `_lexsplit`, [lv] is its identity (the grammar version its install created). *)
-and lexrule = { lpat : lexel list; action : value; claims : bool; lv : gv }
+(* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [lkind] tells `_lexrule`
+   ([Chunk]) from `_lexsplit` ([Split], claims its positions) and `_lexskip` ([Skip], trivia);
+   [lv] is its identity (the grammar version its install created). *)
+and lexkind = Chunk | Split | Skip
+and lexrule = { lpat : lexel list; action : value; lkind : lexkind; lv : gv }
 
 (* The rule that chunked a token and the text of each capture ([None]: not taken). *)
 and lexhit = { lr : lexrule; caps : (string * string option) list }
@@ -206,10 +207,6 @@ and rule = {
   role : role;
   head : string;
   pattern : pelem list;
-  (* `_unit` (ADR 0082): this rule is a STATEMENT — it ends a unit, and it may begin one where a
-     completed parse left off (a comment behind a statement). Named apart from
-     [pattern.unitlevel] only because a label may not name two records. *)
-  is_unit : bool;
   (* the grammar version this rule's install created: unique per rule, so it is its identity *)
   rv : gv;
   macro : value;                   (* the macro VALUE, snapshot at install time (§3.2) *)

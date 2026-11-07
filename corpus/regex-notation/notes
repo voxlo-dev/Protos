@@ -1,7 +1,7 @@
 Acceptance for spec_regex-prs.md: `examples/regex.prs` loaded core-only (no ProScript). Each
 `regex … end` construct dumped as its pattern: characters and digits, escapes (`\.`, `\ `, `\d`,
 `\w`), classes (ranges, `^` negation, `-` at an edge, `\]`, `^` not first), `.`, `? * +`, groups
-with an empty alternative, nested named captures, `{NAME}` splicing, a multi-line expression.
-Then patterns installed with `_lexrule`/`_lexsplit` (created and `_unrule`d inside one macro) and
-probed with `_lexmatch`: captures per branch, `nil` for an untaken one, the text back when nothing
+with an empty alternative, nested named captures, `{NAME}` splicing, a multi-line expression, nested groups spanning lines (ADR 0147).
+Then patterns installed with `_lexrule`/`_lexsplit` (created and `_deactivate`d inside one macro) and
+probed with `_parse`: captures per branch, `nil` for an untaken one, the text back when nothing
 matches fully, and `\n` `\t` `\s+` against texts built with `_char`.

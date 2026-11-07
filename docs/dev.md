@@ -66,9 +66,9 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (308 cases) and the corpus gate (121 cases). The unit
+- Test: `dune test` — runs both the Alcotest unit suite (476 cases) and the corpus gate (141 cases). The unit
   suite is one executable: `test/test_protos.ml` only calls `Alcotest.run`; each suite lives in
-  `test/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`, `quote`,
+  `test/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`,
   `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/helpers.ml`.
   With nothing rebuilt, dune replays nothing and prints nothing — a cached red test stays
   invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
@@ -83,7 +83,7 @@
 
 `dune exec bin/main.exe -- --repl` starts an interactive
 read-eval-print loop. The dict, grammar and body-id counter persist across inputs (only the
-frame stack and unit cache reset each input); an `_end`-closed block (`_macro`/`_pattern`/`_opt`/`_rep`/`_quote`) spanning lines keeps
+frame stack and unit cache reset each input); an `_end`-closed block (`_macro`/`_pattern`/`_opt`/`_rep`/`_alt`) spanning lines keeps
 reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
 then `=> <result>` (the result register, suppressed when nil). Protos errors are reported and
 the session continues. The REPL starts **bare** — core only, no grammar (ADR 0058); to speak
@@ -132,9 +132,9 @@ Exit with Ctrl-D/Ctrl-Z.
 - **One unit per line, unless something is still open.** A unit is a maximal Pratt parse
   (ADR 0079): a line break ends it when the parse is complete and is skipped when it is not, so a
   case may spread one expression over several lines. A second op after a *complete* one on the
-  same line is still a trailing token — the exception is a `_unit`-marked rule, which is why a
-  trailing `/* … */` now parses (ADR 0082). **A core-only case has no comment rule at all**
-  (comments are ProScript rules, T-008), so put a core case's prose in its `notes`, not its `in.src`.
+  same line is still a trailing token (ADR 0150), and a comment is no unit: it is trivia the lexer drops
+  (ADR 0144). **A core-only case has no comment rule unless it installs a `_lexskip` one**
+  (ProScript's comments are `_lexskip` rules), so put a core case's prose in its `notes`, not its `in.src`.
   Inside a `{ }` block everything above applies unchanged — a body segments like the top level
   (ADR 0085). A `( … )` value slot does not: that is one expression, so two statements there still
   need `;`.

@@ -1,3 +1,4 @@
+BOL : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 

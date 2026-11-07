@@ -1,0 +1,8 @@
+Herkunft: Bugfix nach dem Sprint `unit-boundaries` (ADR 0087). Aufgefallen beim Durchgehen
+der Beispiele auf die neue Syntax: `examples/bubblesort.prs` lief nicht mehr.
+
+ADR 0087: das Ergebnisregister eines Rumpfes nimmt die letzte Unit, die einen Wert HAT --
+wie Frame 0 es immer schon gemacht hat. Ein Rumpf segmentiert wie das Top-Level, ein
+nachgestellter Kommentar ist dort Trivia, die Zeile behaelt ihren Wert. `print 1 and 1` ist die
+Probe auf den stillen Fall: AND_M endet auf `RES = not not run OPD   // kanonisieren`, der Zweig
+lieferte darum nil.

@@ -1,1 +1,1 @@
-T-040: after _unrule the rule's syntax is gone, so its leftover token is a ParseError.
+T-040: after _deactivate the rule's syntax is gone, so its leftover token is a ParseError.

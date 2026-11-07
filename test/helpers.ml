@@ -46,7 +46,7 @@ let expect_parse f =
 let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
 
 let mk ~prec ~right ~role ~head ~pattern : rule =
-  { prec; right; role; head; pattern; is_unit = false; rv = 0; macro = Nil }
+  { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Nil }
 
 (* a small prelude-like grammar for parser tests *)
 
@@ -69,11 +69,12 @@ let op_str = function
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
-  | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
-  | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Cap -> "_cap"
-  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Lexmatch -> "_lexmatch"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
-  | Unitmark -> "_unit" | Mkslot -> "_bind*"
+  | Rule -> "_rule" | Ruleright -> "_ruleright" | Activate -> "_activate" | Deactivate -> "_deactivate"
+  | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
+  | Till -> "_till" | Lexskip -> "_lexskip"
+  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
+  | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 
 let rec node_str = function
@@ -111,7 +112,7 @@ let g_tight =
 
 let operand s =
   let toks = Lex.tokenize s in
-  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0; unit_head = false } in
+  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0 } in
   let n = Parse.parse st Grammar.tightest in
   (node_str n, st.Parse.pos)
 
@@ -162,9 +163,9 @@ let mini_prelude =
 _store _get VAR VAL
 VAL
 _end"
-    ; "_ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
-    ; "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
-    ; "_rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
+    ; "_activate _ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_activate _rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
+    ; "_activate _rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
     ; ""
     ]
 
@@ -216,7 +217,7 @@ let lchars ?(neg = false) s = LChars { cs = scalars s; neg }
 (* a run of the class [s]: one character, then more *)
 let lrun s = [ lchars s; LRep [ lchars s ] ]
 
-let lrule ?(claims = false) ?(action = Nil) ?(lv = 0) lpat : lexrule = { lpat; action; claims; lv }
+let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = Grammar.tick ()) lpat : lexrule = { lpat; action; lkind = kind; lv }
 
 (* a macro value standing for "this rule has an action" where a test never runs it *)
 let dummy_macro =

@@ -9,7 +9,7 @@ open Helpers
 let gslot ?(mode = Plain) ?(collect = false) ?(typ = TNil) dst = PSlot { typ; dst; collect; mode }
 
 let grule ?(prec = 50) ?(role = Nud) head pattern : rule =
-  { prec; right = false; role; head; pattern; is_unit = false; rv = 0; macro = Nil }
+  { prec; right = false; role; head; pattern; rv = Grammar.tick (); macro = Nil }
 
 let t_same_shape () =
   let base = grule "f" [ PTerm "f"; gslot "A"; PTerm ")" ] in
@@ -36,12 +36,12 @@ let t_active () =
     (List.map (fun r -> r.prec) (Grammar.active [ a'; b; a ]));
   Alcotest.(check int) "empty" 0 (List.length (Grammar.active []))
 
-let t_install_stamps_rv () =
-  let g = Grammar.install Grammar.empty (grule "f" [ PTerm "f" ]) in
-  let g = Grammar.install g (grule "g" [ PTerm "g" ]) in
+let t_install_keeps_rv () =
+  let rf = grule "f" [ PTerm "f" ] and rg = grule "g" [ PTerm "g" ] in
+  let g = Grammar.install (Grammar.install Grammar.empty rf) rg in
   match (Grammar.find_nud g "f", Grammar.find_nud g "g") with
   | [ f ], [ g' ] ->
-      Alcotest.(check (pair int int)) "rv is the version the install created" (1, 2) (f.rv, g'.rv)
+      Alcotest.(check (pair int int)) "install keeps the rule's rv" (rf.rv, rg.rv) (f.rv, g'.rv)
   | _ -> Alcotest.fail "expected one rule per head"
 
 let t_shadow_and_join_in_grammar () =
@@ -53,7 +53,7 @@ let t_shadow_and_join_in_grammar () =
 
 (* --- conflicts: the younger rule wins, through `_rule` ------------------------ *)
 
-let rule_src ?(prec = 10) src = ignore (eb (Printf.sprintf "_rule %d %s M" prec src))
+let rule_src ?(prec = 10) src = ignore (eb (Printf.sprintf "_activate _rule %d %s M" prec src))
 
 let groups_fresh () = fresh (); ignore (eb "_store M _macro _end")
 
@@ -84,13 +84,16 @@ let t_group_redefinition_shadows () =
   | [ r ] -> Alcotest.(check int) "the younger rule is the group" 99 r.prec
   | l -> Alcotest.failf "expected one active rule, got %d" (List.length l)
 
-let t_install_rule_returns_stamped () =
+let t_build_rule_returns_stamped () =
   groups_fresh ();
-  let v = !Grammar.current.v in
-  let r =
-    Build.install_rule ~right:false ~prec:5 (eb "_pattern _word w _end") (eb "_store M2 _macro _end")
+  let g = !Grammar.current in
+  let build () =
+    Build.build_rule ~right:false ~prec:5 (eb "_pattern _word w _end") (eb "_store M2 _macro _end")
   in
-  Alcotest.(check int) "returned rule carries the new version" (v + 1) r.rv
+  let r1 = build () in
+  let r2 = build () in
+  Alcotest.(check bool) "each built rule has its own identity" true (r1.rv > 0 && r2.rv > r1.rv);
+  Alcotest.(check bool) "building installs nothing" true (!Grammar.current == g)
 
 let t_conflict_two_slot_rests () =
   younger_only "slot-led rests" "_pattern _word [ _bind A _end" "_pattern _word [ _binddefer B _end"
@@ -129,12 +132,9 @@ let t_divergence_anchors_shared_slot () =
   Alcotest.(check (list int)) "if beside if-else, each line picks its own" [ 6; 4; 6 ]
     (List.map chosen (units_with !Grammar.current "if 1 then 2 else 3\nif 1 then 2\nif 0 then 4\nelse 6"))
 
-let t_conflict_unit_marks () =
-  younger_only ~head:"u" "_unit" "_unit _pattern _word u _end" "_pattern _word u _word v _end"
-
 let t_conflict_same_terminal_two_elements () =
-  younger_only ~head:"q" "terminal vs quote" "_pattern _word q _word ' _end"
-    "_pattern _word q _quote _word ' _bind S _word ' _end _end"
+  younger_only ~head:"q" "terminal vs capture" "_pattern _word q _word ' _end"
+    "_pattern _word q _word ' _cap S _rep _notword _word ' _end _word ' _end"
 
 let t_conflict_older_returns_when_younger_gone () =
   (* the older rule is only shadowed: it stays in the history, so a grammar without the younger
@@ -246,7 +246,7 @@ let t_lockstep_precedence_veto () =
   rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
   rule_src ~prec:45 "_pattern _bindplace V _word [ _bind I _word ] _word = _bind X _end";
   rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
-  ignore (eb "_ruleright 10 _pattern _bindplace VAR _word = _bind VAL _end M");
+  ignore (eb "_activate _ruleright 10 _pattern _bindplace VAR _word = _bind VAL _end M");
   Alcotest.(check string) "the group folds by its maximum: the getter fits under +" "60 (+ x ([ a 1))"
     (gp "x + a [ 1 ]");
   (match gp "x + a [ 1 ] = 2" with
@@ -256,7 +256,7 @@ let t_lockstep_precedence_veto () =
   Alcotest.(check string) "under a looser context the setter is fine" "10 (= y ([ a 1 2))"
     (gp "y = a [ 1 ] = 2")
 
-(* --- rule values and _unrule ------------------------------------------------- *)
+(* --- rule values and _deactivate ------------------------------------------------- *)
 
 let t_remove_reveals_shadowed () =
   let a = grule ~prec:1 "f" [ PTerm "f" ] and b = grule ~prec:2 "f" [ PTerm "f" ] in
@@ -302,63 +302,131 @@ let t_remove_not_installed () =
 
 let t_rule_yields_rule () =
   groups_fresh ();
-  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
+  ignore (eb "_store R _activate _rule 10 _pattern _word zz _end M");
   (match memv "R" with
    | RuleV (Syntax r) ->
        Alcotest.(check string) "dump line" (Printf.sprintf "rule@v%d nud \"zz\"" r.rv) (Oracle.value_str (RuleV (Syntax r)))
    | v -> Alcotest.failf "expected a rule, got %s" (val_str v));
   Alcotest.(check string) "_typeof answers 8" "int:8" (val_str (eb "_typeof R"));
-  ignore (eb "_store R2 _ruleright 5 _pattern _bind A _word zz2 _bind B _end M");
+  ignore (eb "_store R2 _activate _ruleright 5 _pattern _bind A _word zz2 _bind B _end M");
   match memv "R2" with
   | RuleV (Syntax r) -> Alcotest.(check string) "led dump" (Printf.sprintf "rule@v%d led \"zz2\"" r.rv) (Oracle.value_str (RuleV (Syntax r)))
   | v -> Alcotest.failf "expected a rule, got %s" (val_str v)
 
-let t_unrule_removes () =
+let t_deactivate_removes () =
   groups_fresh ();
-  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
+  ignore (eb "_store R _activate _rule 10 _pattern _word zz _end M");
   Alcotest.(check int) "installed" 1 (List.length (Grammar.find_nud !Grammar.current "zz"));
-  Alcotest.(check string) "_unrule yields nil" "nil" (val_str (eb "_unrule R"));
+  (match eb "_deactivate R" with
+   | RuleV (Syntax _) -> ()
+   | v -> Alcotest.failf "_deactivate yields its operand, got %s" (val_str v));
   Alcotest.(check int) "gone" 0 (List.length (Grammar.find_nud !Grammar.current "zz"))
 
-let t_unrule_reveals_shadowed () =
+let t_deactivate_reveals_shadowed () =
   groups_fresh ();
-  ignore (eb "_store R1 _rule 1 _pattern _word zz _end M");
-  ignore (eb "_store R2 _rule 2 _pattern _word zz _end M");
-  ignore (eb "_unrule R2");
+  ignore (eb "_store R1 _activate _rule 1 _pattern _word zz _end M");
+  ignore (eb "_store R2 _activate _rule 2 _pattern _word zz _end M");
+  ignore (eb "_deactivate R2");
   Alcotest.(check (list int)) "the older rule is back" [ 1 ]
     (List.map (fun r -> r.prec) (Grammar.find_nud !Grammar.current "zz"))
 
-let t_unrule_twice_and_non_rule () =
+let t_deactivate_twice_and_non_rule () =
   groups_fresh ();
-  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
-  ignore (eb "_unrule R");
-  expect_run (fun () -> eb "_unrule R");
-  expect_run (fun () -> eb "_unrule 5");
-  expect_run (fun () -> eb "_unrule M")
+  ignore (eb "_store R _activate _rule 10 _pattern _word zz _end M");
+  ignore (eb "_deactivate R");
+  expect_run (fun () -> eb "_deactivate R");
+  expect_run (fun () -> eb "_deactivate 5");
+  expect_run (fun () -> eb "_deactivate M")
 
-let t_unrule_cap_keeps_rule () =
+let t_deactivate_cap_keeps_rule () =
   groups_fresh ();
   ignore (eb "_store M _macro _store HIT 1 _end");
-  ignore (eb "_store R _rule 10 _pattern _word zz _end M");
+  ignore (eb "_store R _activate _rule 10 _pattern _word zz _end M");
   ignore (eb "_store C _macro zz _end");
-  ignore (eb "_unrule R");
+  ignore (eb "_deactivate R");
   ignore (eb "_store HIT 0");
   ignore (eb "_exec C");
   Alcotest.(check string) "the macro's captured grammar still has the rule" "int:1" (val_str (memv "HIT"))
 
+(* --- _glued: rule groups branch on whether a token touches (ADR 0145, T-057) ---- *)
+
+(* the token groups of a host grammar, so `f(x)` splits as `f` `(` `x` `)` *)
+let glue_rules = [ lrule ~kind:Split [ lchars "()!~" ] ]
+
+let gg src =
+  match Parse.parse_expr !Grammar.current (Lex.tokenize ~rules:glue_rules src) with
+  | NRule (r, _) as n -> Printf.sprintf "%d %s" r.prec (node_str n)
+  | n -> node_str n
+
+let t_glued_joins_the_group () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _bind F _glued _word ( _bind A _word ) _end";
+  rule_src ~prec:2 "_pattern _bind F _word ( _bind A _word ) _end";
+  Alcotest.(check int) "rules differing only in _glued: one group" 2
+    (List.length (Grammar.find_led !Grammar.current "("));
+  Alcotest.(check (list string)) "a touching head takes the glued rule, a spaced one the plain"
+    [ "1 (( f x)"; "2 (( f x)" ] [ gg "f(x)"; gg "f (x)" ]
+
+let t_glued_before_a_slot () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word ~ _glued _bind V _end";
+  rule_src ~prec:2 "_pattern _word ~ _bind V _end";
+  Alcotest.(check (list string)) "the slot's first token decides" [ "1 (~ 7)"; "2 (~ 7)"; "1 (~ (~ 7))" ]
+    [ gg "~7"; gg "~ 7"; gg "~~7" ]
+
+let t_glued_falls_back_to_plain () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _glued _word ( _end";
+  rule_src ~prec:2 "_pattern _word h _bind X _end";
+  Alcotest.(check (list string)) "a touching token no glued branch takes goes to the plain ones"
+    [ "1 (h)"; "2 (h ~)"; "2 (h x)" ] [ gg "h("; gg "h~"; gg "h x" ];
+  Alcotest.(check string) "a spaced token asks the plain ones only" "2 (h ()" (gg "h (")
+
+let t_glued_conflicts_per_set () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _glued _bind X _end";
+  rule_src ~prec:2 "_pattern _word h _glued _binddefer X _end";
+  Alcotest.(check (list int)) "two slot-led glued rests conflict, the younger wins" [ 2 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud !Grammar.current "h"));
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _bind X _end";
+  rule_src ~prec:2 "_pattern _word h _glued _binddefer X _end";
+  Alcotest.(check (list int)) "a glued and a plain slot-led rest coexist" [ 2; 1 ]
+    (List.map (fun r -> r.prec) (Grammar.find_nud !Grammar.current "h"))
+
+let t_glued_led_head_does_not_fold_spaced () =
+  groups_fresh ();
+  rule_src ~prec:5 "_pattern _bind N _glued _word ! _end";
+  rule_src ~prec:9 "_pattern _word ( _bind A _word ) _end";
+  Alcotest.(check string) "a touching head folds" "5 (! 4)" (gg "4!");
+  (* the operand ends before the head: the head is left over, not a failed glued check *)
+  let error src =
+    match Parse.parse_expr !Grammar.current (Lex.tokenize ~rules:glue_rules src) with
+    | _ -> "parsed"
+    | exception ParseError m -> m
+  in
+  Alcotest.(check bool) "a spaced head is left over" true (contains_sub (error "4 !") "trailing token");
+  Alcotest.(check bool) "a head on the next line does not continue an open construct" true
+    (contains_sub (error "(4\n!)") "expected terminal \")\"")
+
+let t_glued_failing_in_a_chosen_rule () =
+  groups_fresh ();
+  rule_src ~prec:1 "_pattern _word h _bind X _glued _word ! _end";
+  Alcotest.(check string) "glued" "1 (h x)" (gg "h x!");
+  expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize ~rules:glue_rules "h x !"))
+
 let suite =
   [ Alcotest.test_case "same_shape" `Quick t_same_shape
   ; Alcotest.test_case "active: youngest per shape" `Quick t_active
-  ; Alcotest.test_case "install stamps rv" `Quick t_install_stamps_rv
+  ; Alcotest.test_case "install keeps rv" `Quick t_install_keeps_rv
   ; Alcotest.test_case "shadow and join in the grammar" `Quick t_shadow_and_join_in_grammar
   ; Alcotest.test_case "getter and setter join" `Quick t_group_getter_setter_joins
   ; Alcotest.test_case "a redefinition shadows" `Quick t_group_redefinition_shadows
-  ; Alcotest.test_case "install_rule returns the stamped rule" `Quick t_install_rule_returns_stamped
+  ; Alcotest.test_case "build_rule returns a stamped rule, installs nothing" `Quick t_build_rule_returns_stamped
   ; Alcotest.test_case "conflict, younger wins: two slot-led rests" `Quick t_conflict_two_slot_rests
   ; Alcotest.test_case "conflict, younger wins: _opt/_rep at divergence" `Quick t_conflict_opt_at_divergence
   ; Alcotest.test_case "conflict, younger wins: shared slot precedence" `Quick t_conflict_shared_slot_prec
   ; Alcotest.test_case "a divergence anchors the shared slot before it" `Quick t_divergence_anchors_shared_slot
-  ; Alcotest.test_case "conflict, younger wins: mixed _unit marks" `Quick t_conflict_unit_marks
   ; Alcotest.test_case "conflict, younger wins: one terminal, two elements" `Quick
       t_conflict_same_terminal_two_elements
   ; Alcotest.test_case "legal divergences" `Quick t_conflict_legal_divergences
@@ -376,8 +444,15 @@ let suite =
   ; Alcotest.test_case "remove: overload alternative only" `Quick t_remove_overload_alternative
   ; Alcotest.test_case "remove: not installed" `Quick t_remove_not_installed
   ; Alcotest.test_case "_rule yields a rule value" `Quick t_rule_yields_rule
-  ; Alcotest.test_case "_unrule removes" `Quick t_unrule_removes
-  ; Alcotest.test_case "_unrule reveals a shadowed rule" `Quick t_unrule_reveals_shadowed
-  ; Alcotest.test_case "_unrule twice / non-rule raises" `Quick t_unrule_twice_and_non_rule
-  ; Alcotest.test_case "_unrule: cap keeps the rule" `Quick t_unrule_cap_keeps_rule
+  ; Alcotest.test_case "_deactivate removes" `Quick t_deactivate_removes
+  ; Alcotest.test_case "_deactivate reveals a shadowed rule" `Quick t_deactivate_reveals_shadowed
+  ; Alcotest.test_case "_deactivate twice / non-rule raises" `Quick t_deactivate_twice_and_non_rule
+  ; Alcotest.test_case "_deactivate: cap keeps the rule" `Quick t_deactivate_cap_keeps_rule
+  ; Alcotest.test_case "_glued: rules differing only in it form one group" `Quick t_glued_joins_the_group
+  ; Alcotest.test_case "_glued: before a slot" `Quick t_glued_before_a_slot
+  ; Alcotest.test_case "_glued: a touching token falls back to plain branches" `Quick t_glued_falls_back_to_plain
+  ; Alcotest.test_case "_glued: conflicts judged per set" `Quick t_glued_conflicts_per_set
+  ; Alcotest.test_case "_glued: a glued-only led head does not fold spaced" `Quick
+      t_glued_led_head_does_not_fold_spaced
+  ; Alcotest.test_case "_glued: a failing check in a chosen rule" `Quick t_glued_failing_in_a_chosen_rule
   ]

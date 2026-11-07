@@ -1,6 +1,6 @@
 _store HASH_M _macro _print _add LACC LOP _end
 _store M _macro
-    _rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M
+    _activate _rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M
     3 # 4
 _end
 _exec M

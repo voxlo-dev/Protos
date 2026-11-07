@@ -1,0 +1,13 @@
+Acceptance for spec_bindin.md (T-045), package 2 blesses it. Core only. The host has a led rule `+`
+(ACC + OP = sum).
+`host … fin` is `_collect _bindbody`: the slot is read under the host grammar, which is what today's
+layered scope (`ebnf … end` / `regex … end` installing rules on top of the live grammar) gives, so
+the host `+` folds. `guest … fin` is `_collect _bindin GR`: only GR (the rule `nop`) plus the rule
+`guest` itself, so the host `+` does not fold.
+out.trace, in order:
+- `_len host 1 + 2 fin`: 1 (one expression, the sum)
+- `_len guest 1 + 2 fin`: 3 (the elements `1`, the place `+`, `2`)
+- `_nth host … 0`: 3
+- `_nth guest … 0`: 1
+- `_nth guest … 2`: 2
+Expected out.trace: 1 3 3 1 2

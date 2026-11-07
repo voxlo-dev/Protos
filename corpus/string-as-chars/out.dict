@@ -1,3 +1,4 @@
+BOL : string = 
 C : char = H
 CHARS_M : macro#1 cap=v0
 E : value = 0

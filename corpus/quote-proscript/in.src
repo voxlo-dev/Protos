@@ -4,7 +4,7 @@ _del PRS
 // String-Literale und `/* … */`-Kommentare kommen hier NICHT aus dem Fall selbst
 // (vgl. corpus/quote-literal), sondern aus der Prelude: `+prelude` genuegt, beide
 // Regeln stehen schon da. Weder `"` noch `/*` kennt der Interpreter — sie sind
-// gewoehnliche Terminals zweier `_quote`-Regeln.
+// lexikalische Regeln (String) und Trivia (Kommentar).
 
 // --- String-Literal: binden, drucken, messen
 s = "Hallo Welt"
@@ -24,8 +24,8 @@ print C
 // --- Kommentar als eigene Unit: das Makro wirft den Slot weg, Ergebnis nil
 /* eine ganze Zeile Kommentar */
 
-// --- Kommentar als Operand: rechts von `=` steht ein Ausdruck, der zu nil reduziert
-k = /* als Operand */
+// --- Kommentar als Trivia: mitten im Ausdruck, `k` bindet 7
+k = /* als Operand */ 7
 _print k
 
 // er verdraengt nichts: der umgebende Code laeuft unveraendert weiter

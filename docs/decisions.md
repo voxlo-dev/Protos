@@ -2,12 +2,24 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0141`**
+**Next decision: `0153`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0152** `_rule`/`_ruleright`/`_lexrule`/`_lexsplit`/`_lexskip` build inactive values; `_activate R` installs a rule or list, `_deactivate R` replaces `_unrule`; one clock stamps identity and versions; ProScript `rule`/`define` and the lexical sugars activate (T-065) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0151** `_unit` leaves the kernel with the ProScript `unit` prefix; a unit holds one expression, a leftover token is a trailing-token error (T-043, supersedes 0082, 0086) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0150** No unit-owning rule role: a section in another language is a `_bindin` slot, its command sequence a `_collect` list; brainfck moves onto `bf … end` (T-043, settles 0094's deferral) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0149** `_lexskip PAT` trivia is tried before token rules and never cut by a claim, ends a default run, lives in the next token's `sep` (separates for `_glued`), emits no `TNL`, and an unterminated match falls back to plain chunking; ProScript strings are exact text; EBNF's `quote` element goes (T-062) · `accepted` 2026-11-06 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0148** Lexical `_till P` (shortest run of any characters up to the first P, P not consumed), `BOL` and `EOL` as zero-width line anchors (dict defaults); regex `(?~P)`, `^`, `$`; the two-delimiter form is ProScript sugar (T-062) · `accepted` 2026-11-06 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0147** A slot-led `_rep` behind which a terminal must follow (closed anchor) iterates across a line end; behind an open anchor the newline still ends it (T-064) · `accepted` 2026-11-06 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0146** `_bindin G X` is a `_bindbody`-family slot (balance extent, re-chunked under G's lexical rules, parsed under G plus its own rule); plain binds a macro, `_collect` the list of raw-evaluated expressions; a grammar is a rule value or a list of them; `_parse` under a grammar yields that list and declines with S on a ParseError (T-045) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0145** `_glued` is a zero-width assertion before a terminal or a slot; plain rules mean spacing does not matter, an all-glued led head does not fold when spaced (T-057) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0144** Lexical rules get a trivia mode, a match discarded like whitespace; ProScript's comments become trivia rules, its strings and chars lexical rules (T-062) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0143** `_quote` leaves the kernel; ProScript offers a raw-text quote as an ordinary rule (T-062) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0142** `_parse L S` reads a string under a rule or grammar value and declines like `_lexmatch`, which it replaces (T-045) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
+- **0141** A grammar is a value; a slot `_bindin G X` parses its contents under exactly G, with no host rules (T-045) · `accepted` 2026-11-04 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0140** `regex.prs` parses `regex … end` under its own per-call `_lexsplit` and nud rules; quantifiers and `|` are macro values folded by type, `{NAME}` splices a stored pattern, whitespace is insignificant (T-059) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0139** Sugar candidates for T-036: `_chars`/`_notchars` and `_bindraw` stay kernel, `_quote` stays until T-062, `_opt` parses as `_alt P ε` but has stricter checks (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
 - **0138** `_cap X P` works in parse rules: X binds the exact span text (no edge `sep`), `""` when empty, `Nil` when untaken; none inside `_rep` (T-063) · `accepted` 2026-10-31 · [lexical-rules](../artefacts/lexical-rules/sprint-decisions.md)
@@ -62,11 +74,11 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
 - **0089** A grammar rule is a value: `_rule` yields it, `_unrule` removes exactly it; `_del` stays a dict operation (T-040) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0088** End of input counts as a line end: an `EOL` terminal and an `EOL`-closed quote match there without consuming (refines 0081/0084) · `accepted` 2026-10-07 · [core-hygiene](../artefacts/core-hygiene/sprint-decisions.md)
 - **0087** Eine wertlose Unit überschreibt das Ergebnisregister eines Rumpfes nicht; wie Frame 0 gewinnt die letzte Unit MIT Wert (re-motivates 0073) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
-- **0086** `_unit` heisst Statement: eine markierte Nud-Regel betritt `led_loop` nicht, ein Statement ist kein Operand (completes 0082) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0086** `_unit` heisst Statement: eine markierte Nud-Regel betritt `led_loop` nicht, ein Statement ist kein Operand (completes 0082) · `superseded by 0151` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0085** `_bindbody`: ein Slot, dessen Ausdehnung Units sind statt Präzedenz; `body_floor` trennt FOLLOW-Vererbung von „etwas ist offen" (T-001, completes 0080) · `accepted` 2026-08-22 · extent superseded by 0110 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0084** Ein Quote konsumiert einen schliessenden Zeilenumbruch nicht (T-008) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0083** Am Zeilenumbruch entscheiden drei Anwärter in fester Reihenfolge: Fortsetzung, erwartetes Terminal, EOL-Regel (T-002, refines 0079) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
-- **0082** `_unit` markiert eine Regel als Statement: Wrapper um den Pattern-Wert, nicht Kopf-Variante (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
+- **0082** `_unit` markiert eine Regel als Statement: Wrapper um den Pattern-Wert, nicht Kopf-Variante (T-002) · `superseded by 0151` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0081** Das Newline-Terminal ist `"\n"`, geschrieben als Dict-Default `EOL` (T-002) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0080** Blockdelimiter bleiben grammatikgetrieben; `_delim` wird nicht gebaut (T-001, closes 0028) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)
 - **0079** Die Unit-Grenze entsteht im Parser; EOL ist ein Default, kein Gesetz (T-002, closes 0028, supersedes the EOL half of 0021) · `accepted` 2026-08-22 · [unit-boundaries](../artefacts/unit-boundaries/sprint-decisions.md)

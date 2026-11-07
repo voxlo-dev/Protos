@@ -1,13 +1,13 @@
 _read PRS _word ../../examples/proscript.prs
 _exec PRS
 _del PRS
-// every level defines its own helper; the inner _unrule leaves the outer one installed
+// every level defines its own helper; the inner _deactivate leaves the outer one installed
 define depth N = {
     local H = define tag X = { X * 10 + N }
     local R = 0
     if N > 0 then { R = run depth ( N - 1 ) }
     local OWN = run tag 1
-    _unrule H
+    _deactivate H
     R + OWN
 }
 print run depth 2

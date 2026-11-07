@@ -1,13 +1,14 @@
 A : string = x
 B : string = x
+BOL : string = 
 C : string = x
 D : string = x++y
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-J : lexrule@v3 split [ _chars "+" _rep[ _chars "+" ] ]
-K : lexrule@v4 split [ _chars "+" ]
+J : lexrule@v5 split [ _chars "+" _rep[ _chars "+" ] ]
+K : lexrule@v7 split [ _chars "+" ]
 LOG : seq(nil) = [ 2 1 2 ]
 NIL : nil
 NIL_KEY : place = NIL

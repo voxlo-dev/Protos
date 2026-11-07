@@ -2,7 +2,7 @@
 
 Protos startet als Dictionary und 28 Kern-Instruktionen. Alles, was man *Syntax* nennen würde — Zuweisung,
 Arithmetik, Vergleich, `if`, `while`, `for`, Blöcke mit `local`, Funktionen, Listen-, String- und Char-Literale,
-sogar Kommentare — kommt aus `examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v6, rund 470 Zeilen), das seine Patterns in einer
+sogar Kommentare — kommt aus `examples/proscript.prs`, einem gewöhnlichen Protos-Programm (v6, rund 500 Zeilen), das seine Patterns in einer
 EBNF-Notation schreibt, die `examples/ebnf.prs` installiert, und seine Zahlenliterale aus `examples/numbers.prs`
 importiert, das sie in der Regex-Notation von `examples/regex.prs` schreibt. Dieses Dokument geht die vier Dateien der Reihe nach durch und erklärt, warum jede Schicht dort steht, wo sie steht.
 
@@ -16,7 +16,7 @@ _read PRS _word proscript.prs
 _exec PRS
 ```
 
-`_word <token>` macht das möglich, bevor irgendeine Grammatik existiert: `"…"` ist selbst eine Regel, die
+`_word <token>` macht das möglich, bevor irgendeine Grammatik existiert: `"…"` ist selbst eine lexikalische Regel, die
 weiter unten in genau dieser Datei installiert wird — der Loader kann sie also nicht benutzen, um seinen
 eigenen Pfad zu benennen. Der Pfad löst gegen das Verzeichnis der ladenden Datei auf (ADR 0099) — so
 schreibt ein Programm in `examples/` ihn, und so lädt ProScript seinerseits `ebnf.prs`.
@@ -28,9 +28,9 @@ Definitionsstelle). Ein Rumpf, der Oberflächensyntax benutzt, muss deshalb *nac
 diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung der Datei:
 
 ```
-_register → Kommentar-Regeln → EBNF laden → Token-Gruppen → rule … prec … run → Block `{ … }` → run
-                → delete → String → Char → Statement-Trenner `;` → unit → print/input/readfile/writefile
-                → Assign → local → Import → _typeof-Id-Aliase → typeof/tochar
+_register → Kommentar-Trivia → EBNF und Regex laden → Token-Gruppen → Char → String → rule … prec … run
+                → Block `{ … }` → run → delete → tokengroup/tokensingle → comment/quote → Statement-Trenner `;`
+                → print/input/readfile/writefile → Assign → local → Import → _typeof-Id-Aliase → typeof/tochar
                 → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → While
                 → if / if-else → _isneg → not → Vergleiche (danach _isneg weg) → Logik (and/or)
                 → Listen-Literal → Länge → Lesezugriff → numbers.prs (Zahlen, toint/tofloat)
@@ -74,11 +74,11 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | prec | Regeln |
 | --- | --- |
 | 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do`, `define` |
-| 95 | `/* … */`, `//`, `ebnf … end`, `unit`, `"…"`, `'…'`, `run` (und jede Funktion), `local`, `import`, `input`, `delete` |
+| 95 | `ebnf … end`, `regex … end`, `run` (und jede Funktion), `import`, `input`, `delete` |
 | 92 | `a[i]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
 | 90 | `( … )`, `{ … }`, `[ … ]` |
-| 85 | `lengthof`, `typeof`, `toint`, `tofloat`, `tochar`, `readfile` |
+| 85 | `lengthof`, `typeof`, `toint`, `tofloat`, `tochar`, `readfile`, `tokengroup`, `tokensingle`, `comment`, `quote` |
 | 81 / 80 | `~`, unäres `-`, `until`, `until … step` |
 | 73 | `<<`, `>>` |
 | 72 / 71 / 70 | `&`, `^`, `\|` |
@@ -88,11 +88,11 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | 40 | `print`, `writefile … to` |
 | 33 | `_isneg` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
-| 10 | `=`, `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` |
+| 10 | `=`, `local`, `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` |
 | 5 | `_register` |
 | 0 | `;` |
 
-Die Quote-Regeln (95) sind ein Sonderfall: es sind nud-Regeln, deren Head das führende Terminal ist und
+`ebnf … end` und `regex … end` (95) sind ein Sonderfall: es sind nud-Regeln, deren Head das führende Terminal ist und
 deren einziger Slot beidseitig von Terminals eingezäunt ist. Es gibt nichts, womit sie konkurrieren, die Zahl
 ist also **inert** — gemessen, nicht angenommen. 95 steht trotzdem da, weil es die Konvention für primäre
 Ausdrücke ist.
@@ -101,65 +101,52 @@ Ausdrücke ist.
 
 ```
 _store PROSCRIPT_RULES EMPTY_LIST
-_store PROSCRIPT_RULES _append PROSCRIPT_RULES _rule 5 _pattern _word _register _bind RULE _end
+_store PROSCRIPT_RULES _append PROSCRIPT_RULES _activate _rule 5 _pattern _word _register _bind RULE _end
 _macro
+    _activate RULE
     _store PROSCRIPT_RULES _append PROSCRIPT_RULES RULE
     RULE
 _end
 ```
 
-Ein `_rule` liefert die installierte Regel als Wert (konzept.md §3.1, ADR 0089). `_register` ist ein
-Präfix, das diesen Wert an `PROSCRIPT_RULES` anhängt und ihn unverändert weiterreicht — `R = _register _rule …`
-hält also dieselbe Regel. `_register` registriert sich selbst als erste; danach stehen nur noch die zwei
-Kommentar-Regeln ausdrücklich dahinter. Jede spätere Regel registriert die `rule … prec … run`-Schicht für
-sie (siehe unten). Unter ProScript ist `_register` ein reserviertes Wort.
+`_rule` baut eine Regel als Wert und installiert nichts; `_activate` installiert sie und liefert sie zurück
+(konzept.md §3.1, ADR 0089, 0152). `_register` ist ein Präfix, das den Wert aktiviert, an `PROSCRIPT_RULES`
+anhängt und unverändert weiterreicht — `R = _register _rule …` hält also dieselbe Regel. `_register`
+registriert sich selbst als erste; jede spätere Regel registriert die `rule … prec … run`-Schicht für sie
+(siehe unten), die Kommentar-Regeln und die Token-Gruppen schreiben `_register` ausdrücklich davor. Unter
+ProScript ist `_register` ein reserviertes Wort.
 
 Die Liste ist das, was `UNLOAD_PROSCRIPT` am Dateiende zurücknimmt.
 
 ## Kommentare kommen zuerst
 
 ```
-_register _rule 95 _unit _quote _word /* _bind COMMENT _word */ _end _macro _end
-_register _rule 95 _unit _quote _word // _bind COMMENT EOL _end _macro _end
+_register _lexskip _pattern _word /* _till _word */ _word */ _end
+_register _lexskip _pattern _word // _till EOL _end
 ```
 
-**Beide** Kommentarformen sind Regeln; im Interpreter steht keine. `/*`, `*/` und `//` sind gewöhnliche
-Terminals, die diese zwei Zeilen mitbringen, und `_quote` (konzept.md §3.4a) reicht der Regel die rohe Spanne
-zwischen ihren Delimitern. Das Makro ist das
-leere `_macro _end` — es wirft den Slot weg und reduziert zu nil, was einen Kommentar zu einem Ausdruck
-macht, der zu nichts auswertet.
+**Beide** Kommentarformen sind `_lexskip`-Regeln (ADR 0144, 0149); im Interpreter steht keine. Ein Treffer ist
+**Trivia**: der Lexer verwirft ihn wie Leerraum, sein Text landet im `sep` des nächsten Tokens. Kommentare sind
+damit keine Ausdrücke und keine Units, sondern Leerraum: sie dürfen überall stehen, wo ein Token beginnen darf —
+`//note`, `x = 1//c`, `a/**/b`, im Block wie in einem `( … )`. `x = 1 /* … \n … */ + 2` ist eine Unit, denn ein
+Zeilenumbruch in einem Trivia-Treffer beendet sie nicht.
 
-Der Zeilenkommentar schliesst auf **`EOL`** — dem vorbelegten Schlüssel, der den Zeilenumbruch hält
-(konzept.md §1.3a, ADR 0081). Das Eingabeende zählt als Zeilenende (ADR 0088), ein Kommentar in der
-letzten Zeile braucht also keinen Umbruch dahinter. Vor den Token-Gruppen ist ein Terminal ein
-Whitespace-Chunk, und `//` braucht dort das Leerzeichen dahinter; danach gehört `/` zur Operatorgruppe, und
-`//x` ist ein Kommentar.
+`_till P` (ADR 0148) ist das lexikalische Pattern-Element dazu: die kürzeste Zeichenfolge bis zur ersten Stelle,
+an der `P` passt, Zeilenumbrüche eingeschlossen, ohne `P` zu verbrauchen. `/* _till */ */` ist also Öffner,
+Zeichenfolge, Schließer. Der Zeilenkommentar schließt auf **`EOL`** — in einem lexikalischen Pattern ein
+nullbreiter Anker für das Zeilenende (der vorbelegte Schlüssel, konzept.md §1.3a, ADR 0081); der Umbruch selbst
+bleibt dem Tokenizer, der daraus wie gewohnt ein `TNL` macht. Das Eingabeende zählt als Zeilenende (ADR 0088),
+ein Kommentar in der letzten Zeile braucht also keinen Umbruch dahinter.
 
-**`_unit`** (ADR 0082) markiert beide Regeln als Statement: sie beenden eine Unit und dürfen eine
-beginnen. Darum darf ein Kommentar direkt hinter einem fertigen
-Statement stehen, ohne `;`. `X = 1 /* … */` ist zwei Units, kein Trailing-Token.
+Trivia wird an jedem Token-Anfang zuerst versucht, der längste Treffer gewinnt, und kein Claim schneidet ihn ab.
+Darum braucht `//` kein Leerzeichen dahinter, und die Token-Gruppen (unten) ändern daran nichts. Ein Kommentar
+trennt Tokens für `_glued` (`a/**/b` liegt nicht aneinander). Ein nicht abgeschlossener Kommentar (`/*` ohne
+`*/`) passt gar nicht: die Zeichen chunken, als gäbe es die Regel nicht, und der Parser meldet den Fehler — der
+Tokenizer bleibt total (konzept.md §1.3). `/* außen /* innen */` ist flach: das erste `*/` schließt.
 
-Das Pattern ist ein **nackter** `_quote` — kein `_pattern … _end`-Wrapper. `_rule <prec>` akzeptiert ein
-`_opt`/`_rep`/`_quote` direkt als sein ganzes Pattern (konzept.md §3.2); ein `_quote` installiert, weil sein
-öffnendes Terminal der Head ist, ein `_opt`/`_rep` allein könnte es nicht (kein Kopf-Terminal, ADR 0094).
-
-Die Kommentar-Regeln sind die einzigen ProScript-Regeln in Kern-Schreibweise, mit `_word`-Terminals
-(`_word /*` … `_word */`): sie stehen vor `ebnf.prs`, damit schon die Banner-Kommentare über dem EBNF-Import
-parsen.
-
-Die zwei Formen unterscheiden sich jetzt nur noch in ihrem Schluss-Delimiter, und beide sind **Ausdrücke**:
-erlaubt, wo ein Ausdruck stehen darf, und ihr Text *wird tokenisiert*. Darum kann der Tokenizer nicht
-scheitern: `0044)` in einem Kommentar ist ein Wort und kein Ladefehler (konzept.md §1.3).
-
-Seit `_bindbody` (ADR 0085) gilt das auch **innerhalb eines `{ … }`**: ein Block ist ein Rumpf, die
-Unit-Level-Policy greift darin. In einem `( … )` nicht — das ist ein Wert-Slot, dort trennt `;`.
-
-Genau daraus fielen zwei Nachzügler, beide an den Kommentarregeln aufgehängt. Erstens: ein `_unit`-Statement
-darf nicht zum linken Operanden werden, sonst faltet `/* … */ - 1` zu `nil - 1` statt anzuecken (ADR 0086).
-Zweitens: ein Kommentar liefert nichts, und ein Rumpf nimmt darum die letzte Unit, die einen Wert *hat*
-(ADR 0087, konzept.md §4.3) — vorher tötete das `// kanonisieren` am Ende von `AND_M`/`OR_M` still den
-Zweigwert, und `FOR_M`/`UNTIL_M` lieferten aus demselben Grund nil statt ihrer Sequenz. Ein nachgestellter
-Kommentar ist damit überall folgenlos, was er sein soll.
+Die zwei Regeln sind die einzigen ProScript-Regeln in Kern-Schreibweise, mit `_word`-Terminals (`_word /*` …
+`_word */`): sie stehen vor `ebnf.prs`, damit schon die Banner-Kommentare über dem EBNF-Import als Trivia
+verschwinden.
 
 ## EBNF laden
 
@@ -172,7 +159,7 @@ _del EBNF
 Bevor ProScript seine erste eigene Syntax-Regel schreibt, holt es sich eine Notation für Patterns:
 `examples/ebnf.prs`, ein eigenständiges Programm aus reinen Kern-Befehlen. Es lädt mit und ohne ProScript
 (`examples/ebnf-demo.prs` benutzt es ohne) und gehört nicht zum Interpreter (ADR 0098). Seine eigenen
-Kommentare (`; …`) sind eine Regel, die es am Anfang installiert und am Ende mit `_unrule` wieder zurücknimmt.
+Kommentare (`; …`) sind eine `_lexskip`-Regel, die es am Anfang aktiviert und am Ende mit `_deactivate` wieder zurücknimmt.
 
 ### Die Notation
 
@@ -195,10 +182,9 @@ Kommentare (`; …`) sind eine Regel, die es am Anfang installiert und am Ende m
 | `defer X` | `_binddefer X` | geparst, aber unausgewertet (konzept.md §3.4b) |
 | `body X` | `_bindbody X` | Folge von Units bis zum nächsten Terminal (konzept.md §3.4c) |
 | `collect X` | `_collect _bind X` | sammelt jeden Treffer in eine Liste |
-| `quote O X C` | `_quote O _bind X C _end` | rohe Spanne zwischen den Terminals `O` und `C` |
 
 `'x'` gibt es, damit ein Terminal `"` schreibbar ist: `'"'`. Die Slot-Sorten-Wörter (`place`, `raw`, `macro`,
-`quote`, …), `eol` und `|` sind innerhalb von `ebnf … end` reserviert.
+`char`, `defer`, `body`, `collect`), `eol` und `|` sind innerhalb von `ebnf … end` reserviert.
 
 Grenzen von `|`. Sie stammen aus dem Kern-`_alt` (konzept.md §3.4) und aus den Regeln für
 Wiederholungen:
@@ -212,11 +198,23 @@ Wiederholungen:
 
 ### Der Scope
 
-`ebnf` ist eine `_quote`-Regel bis zum Wort `end`: sie schneidet den Quelltext roh heraus, ohne ihn zu
-parsen. `EBNF_M` legt dann vierzehn Regeln für die Elemente oben über die laufende Grammatik, parst den Text
-in `ebnf_seq … ebnf_seq_end` geklammert mit `_exec` und nimmt alle vierzehn mit `_unrule` wieder zurück. `( )`, `[ ]`,
-`{ }` und `" "` bedeuten EBNF also **nur innerhalb** von `ebnf … end`; als jüngere Regeln überschatten sie dort
-ProScripts gleichnamige Regeln (konzept.md §3), ausserhalb gilt wieder die umgebende Grammatik.
+`ebnf` ist eine Regel mit einem `_bindin`-Slot bis zum Wort `end`:
+
+```
+_activate _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
+```
+
+Der Slot (konzept.md §3.4, ADR 0141/0146) findet sein Ende per Token-Bilanz über die Host-Tokens, ohne zu
+parsen, chunkt den Text unter den lexikalischen Regeln von `EB_G` allein neu und liest ihn unter `EB_G` plus der
+Regel `ebnf` selbst. `_collect` bindet die Liste der Werte, die seine Elemente auswerten; `EBNF_M` zerlegt sie
+an den `|`-Markern und faltet sie. `EB_G` ist eine Liste von sechzehn Werten, einmal gebaut: zwölf lexikalische
+Regeln (Klammern und `|` als Einzelzeichen, ein Wort als `_bind`-Slot, die Slot-Sorten-Wörter, die Terminale in
+`"…"` und `'…'`) und vier Syntax-Regeln (`( )`, `[ ]`, `{ }`, `eol`). Die Konstruktoren installieren nichts, es gibt
+weder ein Aufräumen noch eine Regel, die im Host lebte.
+
+`( )`, `[ ]`, `{ }` und `" "` bedeuten EBNF also **nur innerhalb** von `ebnf … end`, und zwar nicht als jüngere Regeln,
+die ProScripts gleichnamige überschatten, sondern weil dort nur `EB_G` gilt: eine Host-Regel kann im Slot nicht
+falten. Weil die eigene Regel zur Grammatik des Slots gehört, schachtelt `ebnf … end` in sich selbst.
 
 Getragen wird das von drei Kern-Eigenschaften der Pattern-Elemente: eine Liste spliced und ein Key-Wert ist
 ein Slot (ADR 0095), `_bind* _get X` benennt einen Slot erst zur Auswertungszeit (ADR 0096), und `_bindraw`
@@ -247,13 +245,15 @@ mehrere Zeilen laufen.
 | --- | --- | --- |
 | `c` (auch eine Ziffer) | `_word c` | das Zeichen |
 | `\c` | `_word c` | das Zeichen, auch ein Metazeichen oder `\ ` (Leerzeichen) |
-| `\n` `\t` `\r` | `_word …` | Zeilenende, Tab, Wagenrücklauf |
+| `\n` `\t` `\r` | `_chars …` | Zeilenende, Tab, Wagenrücklauf; `\n` verbraucht das Zeilenende, denn der String `"\n"` wäre der `EOL`-Anker |
 | `\d` `\w` `\s` | `_chars …` | Ziffer, Wortzeichen `[A-Za-z0-9_]`, Leerraum (Space, Tab, Zeilenende, Wagenrücklauf) |
 | `[a-z_]` | `_chars "…_abc…z"` | ein Zeichen der Klasse; Bereiche, Escapes, `-` am Rand und `^` nicht vorn sind wörtlich, `]` heißt `\]` |
 | `[^…]` | `_notchars "…"` | ein Nicht-Leerraum-Zeichen ausserhalb der Klasse |
 | `.` | `_notchars " "` | jedes Nicht-Leerraum-Zeichen |
 | `X?` `X*` `X+` | `_opt X _end`, `_rep X _end`, `X _rep X _end` | Quantor auf das Element davor |
+| `^` `$` | `BOL`, `EOL` | nullbreite Anker: Zeilenanfang, Zeilenende; `\^` und `\$` sind die Zeichen selbst |
 | `( … )` | — | Gruppe, spliced |
+| `(?~ P)` | `_till P` | alles bis vor das erste `P`, ohne `P` |
 | `a \| b c \|` | `_alt a \| b c \| ε _end` | Alternativen in Quellreihenfolge, ein leerer Zweig ist das leere Pattern |
 | `(?<NAME> …)` | `_cap NAME …` | Capture für die Aktion der Regel |
 | `{NAME}` | der Wert von `NAME` | ein gespeichertes Pattern, gelesen beim Aufruf von `regex` |
@@ -261,30 +261,34 @@ mehrere Zeilen laufen.
 Grenzen:
 - Ein benannter Teil unter `*` oder `+` ist der `_cap`-in-`_rep`-BuildError der Installation.
 - Ein Quantor ohne Element davor ist ein RunError.
-- Es gibt keine Rückreferenzen, kein Lookaround, keine Lazy-Quantoren, kein `{n,m}` und keine Anker:
+- Es gibt keine Rückreferenzen, kein Lookaround, keine Lazy-Quantoren, kein `{n,m}` und keine weiteren Anker:
   eine lexikalische Regel ist regulär, und sie matcht ohnehin ab einer Token-Position.
-- Das Wort `end` kann nicht im Ausdruck stehen. Ein fehlerhafter Ausdruck bricht den Lauf ab, und die
-  Regeln des Aufrufs bleiben dann installiert.
+- Ein freistehendes Wort `end` beendet den Ausdruck. Ein fehlerhafter Ausdruck bricht den Lauf ab.
 
 ### Der Scope
 
-`regex` ist eine `_quote`-Regel bis `end`, wie `ebnf`. `RX_M` klammert den Text als `( … )` und macht dabei aus
-jedem Zeilenende ein Leerzeichen. Für diesen einen Aufruf legt es dann über die laufende Grammatik:
+`regex` ist eine Regel mit `_bindin`-Slot bis `end`, wie `ebnf`:
+
+```
+_activate _rule 95 _pattern _word regex _collect _bindin RX_G RX_SRC _word end _end RX_M
+```
+
+Der Text wird unter `RX_G` allein gelesen. `RX_G` ist eine Liste von Werten, einmal gebaut:
 
 - zwei `_lexsplit`-Regeln (ADR 0132): jedes Nicht-Leerraum-Zeichen ist ein Token, und `\` mit dem Zeichen
   danach ist eines;
-- Nud-Regeln für `(`, `[`, `{`, `.`, `?`, `*`, `+` und `|`;
-- je eine Literal-Nud für jedes übrige ASCII-Satzzeichen. Als jüngere Regeln überschatten sie ProScripts
-  `-`, `"`, `!` und die anderen auf demselben Kopf.
+- Nud-Regeln für `(`, `[`, `{`, `.`, `?`, `*`, `+`, `|`, `^` und `$`;
+- je eine Literal-Nud für jedes übrige ASCII-Satzzeichen;
+- die Gruppe, und ein `)` ohne öffnende Klammer als Fehler.
 
-Dann `_exec`t es den Text und nimmt alle Regeln mit `_unrule` zurück, die jüngste zuerst. Die Splits sind die
-jüngsten claimenden Regeln und gewinnen jede Position. Das Neu-Chunken der treibenden Quellen beim
-Installieren und beim Zurücknehmen (ADR 0118) stellt deren Tokens wieder her.
+Weil nur `RX_G` gilt, überschatten diese Regeln nichts: ProScripts `-`, `"` und `!` kommen im Slot gar nicht vor.
+Die Splits sind die einzigen lexikalischen Regeln des Slots und gewinnen jede Position. Zeilenenden zwischen den
+Elementen überspringt `_collect`, ein Ausdruck darf also über mehrere Zeilen laufen.
 
 ### Die Faltung
 
-Ein `_rep`-Element ohne Terminal dahinter parst als genau ein Atom (ADR 0075). Darum faltet in einer Gruppe
-nie eine Led-Regel, und ProScripts Infix-`+` `*` `|` stören nicht. Jedes Atom wird zu einem Wert, und
+`RX_G` hält keine Led-Regel, jedes Element des Slots ist also ein Atom, und ProScripts Infix-`+` `*` `|` stören
+nicht. Jedes Atom wird zu einem Wert, und
 `RX_SEQ_M` liest die Werte der Gruppe nach `_typeof`, mit einer Liste von Makros je Typ-Id als Weiche (ADR 0140):
 
 - **Pattern:** ein Buchstabe (die Aktion des Zeichen-Splits), `.`, `[…]`, `( … )` oder `{NAME}`. Es wird das
@@ -294,6 +298,10 @@ nie eine Led-Regel, und ProScripts Infix-`+` `*` `|` stören nicht. Jedes Atom w
   mehrere (`\d`) werden `_chars S`.
 - **int:** eine Ziffer. Der Kern liest `digit+` als Zahl, auch unter den Splits.
 - **Makro:** die Quantoren und `|`. Es läuft und baut das offene Element um, oder es schliesst den Zweig.
+
+Eine Gruppe ist eine eigene Regel `( _rep _collect _bind RX_GX _end )`. Ihre Elemente sind beim Aufruf schon
+ausgewertet, innere Gruppen also schon gefaltet, und `RX_GRP_M` faltet die Liste mit demselben `RX_SEQ_M`.
+Weil `)` folgen muss, läuft eine Gruppe über Zeilenenden (ADR 0147).
 
 Eine Klasse liest ihren Rohtext mit einem Parse-`_cap` (ADR 0138), denn `(` oder `+` sind in ihr wörtlich.
 `RX_CLS_M` übergeht dann ungeschützten Leerraum, liest `^` vorn als Verneinung, löst Escapes auf und füllt
@@ -313,7 +321,7 @@ Die beiden Zeichenmengen liegen in Keys, weil `define` sein Pattern mit denselbe
 
 Ab hier trennen nicht nur Leerzeichen Tokens (konzept.md §1.3, ADR 0116): Operatorzeichen laufen zu einem Token
 zusammen (`<=`, `++`, `+=`, `//`), Satzzeichen sind je ein eigenes Token. `f(x)`, `ARR[CUR] = 1`, `"Hallo Welt"`
-und `a<=b` brauchen damit keine Leerzeichen. Beide Deklarationen sind Regelwerte, `_register` hängt sie an
+und `a<=b` brauchen damit keine Leerzeichen. Beide Deklarationen sind Regelwerte, `_register` aktiviert sie und hängt sie an
 `PROSCRIPT_RULES`, und `UNLOAD_PROSCRIPT` nimmt sie mit zurück.
 
 Die Gruppen stehen **nach** den Notations-Importen (ADR 0121): `ebnf.prs` und `regex.prs` sind in
@@ -321,9 +329,30 @@ Kern-Schreibweise ohne Gruppen geschrieben und zerfielen unter ihnen. Jede Zeile
 `"` und `'` als blosse Zeichen nennen. Ändert eine Unit die Gruppen, wird der ungelesene Rest dieser Datei neu
 gechunkt (ADR 0118); bereits gelesene Makro-Rümpfe behalten ihr Chunking.
 
-Ab hier schreibt ProScript seine Strings und Terminals ohne Polster: `"rule"`, der leere String `""`. Der
-`_quote` schneidet nur noch ein Leerzeichen ab, das das Chunking als Trenner brauchte (ADR 0119) — mit `"` als
-Einzelzeichen also keines, `" "` ist ein Space.
+Ab hier schreibt ProScript seine Terminals ohne Polster: `"rule"`, der leere String `""`.
+
+## Char- und String-Literal
+
+```
+_register _lexrule _pattern _word ' _cap TEXT _till _word ' _word ' _end _macro _char TEXT _end
+_register _lexrule _pattern _word " _cap TEXT _till _word " _word " _end _macro TEXT _end
+```
+
+Beide Literale sind lexikalische Regeln (ADR 0144), keine Parse-Regeln: der Lexer schneidet `"Hallo Welt"` als ein
+Token, `_cap TEXT _till …` fängt den Text zwischen den Begrenzern **exakt** — nichts wird beschnitten, jedes Zeichen
+ist erlaubt, Zeilenumbrüche eingeschlossen, es gibt keine Escapes (konzept.md §3.4a). `""` ist der leere String,
+`"a // b"` ein einziger String. Die Aktion läuft beim Parsen und liefert `TEXT`. Der Begrenzer `"` ist in der
+Quelle als Wort geschrieben, weil die Regel noch nicht existiert; `'"'` schreibt später ein Terminal `"`.
+
+Die Regeln stehen **nach** den Token-Gruppen, sonst schnitte `_lexsplit` die Begrenzer ab; das Char-Literal steht
+zuerst, damit die String-Zeile kein `'` enthält. Ein nicht abgeschlossenes `"` passt nicht: `print "offen` ist ein
+ParseError (ein Wort hinter dem `"`), der Tokenizer bleibt total. Da ein String ein Token ist, kippt ein `}` oder
+`end` darin weder einen `{ … }`-Block noch ein `ebnf … end`.
+
+`'x'` ist ein einzelnes Zeichen: derselbe Schnitt, dessen Inhalt `_char` zum char macht (konzept.md §2, ADR 0091).
+Ein Inhalt, der nicht genau ein Zeichen ist, ist ein RunError. Ein char ist kein int — `_typeof 'a'` ist 7 —,
+rechnet aber mit: `'a' + 1` ergibt `b`, weil bei gemischter Arithmetik der linke Operand die Form bestimmt
+(konzept.md §1.4).
 
 ## `rule … prec … run` — Regeln definieren
 
@@ -370,7 +399,7 @@ in der Aktivierung, die ihn ruft — als Regel-Rumpf also mit den Slots seiner R
 Slots für sich hat, schachteln alle Konstrukte dieser Datei frei, in sich selbst und ineinander.
 
 **Ein Block ist ein Rumpf, keine Klammer** (ADR 0085). In einem Rumpf hat der Zeilenumbruch nichts über sich,
-er beendet also die Unit — ein Statement pro Zeile, ohne `;`, und die Unit-Level-Policy greift darin genau wie
+er beendet also die Unit — ein Statement pro Zeile, ohne `;`, und die Segmentierung gilt darin genau wie
 auf Top-Level:
 
 ```
@@ -410,28 +439,21 @@ Das Gegenstück zur Zuweisung: `place`-Slot wie bei `=` (ein Platz mit Pfad ist 
 liefert den verdrängten alten Wert, also ist `delete x` zugleich ein letzter Lesezugriff. Ein `local` löscht
 es genauso — eine spätere Zuweisung an denselben Namen schreibt dann wieder in den äußeren Scope.
 
-## String-Literal
+## `tokengroup`, `tokensingle`, `comment`, `quote`
 
 ```
-rule ebnf quote '"' TEXT '"' end prec 95 run { TEXT }
+rule ebnf "tokengroup" S end prec 85 run { _activate _lexsplit _pattern _chars S _rep _chars S _end _end NIL }
+rule ebnf "tokensingle" S end prec 85 run { _activate _lexsplit _chars S NIL }
+rule ebnf "comment" O C end prec 85 run { _activate _lexskip _pattern O _till C C _end }
+rule ebnf "quote" O C end prec 85 run { _activate _lexrule _pattern O _cap TEXT _till C C _end _macro TEXT _end }
 ```
 
-Ein `quote`-Slot zwischen zwei `"`-Terminals: `"Hallo Welt"` reicht der Regel die rohe Spanne dazwischen
-verbatim als String. Das Terminal `"` ist als `'"'` geschrieben, weil es innerhalb von `"…"` nicht stehen kann.
-
-Die Regel steht erst **hinter** `=`: die Terminals in `ebnf … end` sind EBNF-Elemente, nicht ProScript-Strings,
-die Regeldefinitionen darüber brauchen sie also nicht. Gebraucht wird sie ab `import` und von jedem Programm.
-
-## Char-Literal
-
-```
-rule ebnf quote "'" TEXT "'" end prec 95 run { _char TEXT }
-```
-
-`'x'` ist ein einzelnes Zeichen: derselbe Quote wie beim String, dessen Inhalt `_char` zum char macht
-(konzept.md §2, ADR 0091). Ein Inhalt, der nicht genau ein Zeichen ist, ist ein RunError. Ein char ist
-kein int — `_typeof 'a'` ist 7 —, rechnet aber mit: `'a' + 1` ergibt `b`, weil bei gemischter
-Arithmetik der linke Operand die Form bestimmt (konzept.md §1.4).
+Lexikalische Regeln als Ausdruck, für Programme, die ihre eigene Lexik schreiben: `tokengroup "+-"` lässt die
+Zeichen zu einem Token zusammenlaufen, `tokensingle "()"` macht jedes zu einem eigenen, `comment "#" EOL` ist ein
+Kommentar-Paar wie oben (`C` darf `EOL` sein), `quote "<<" ">>"` ein String-Literal mit eigenen Begrenzern. Jede
+Regel aktiviert ihr Ergebnis und liefert es zurück; `H = comment ";" EOL` hält es also für ein spätes
+`_deactivate H`. Sie steht nicht in `PROSCRIPT_RULES`, `UNLOAD_PROSCRIPT` lässt sie stehen. Eine aktivierte
+lexikalische Regel chunkt den ungelesenen Rest der Datei neu (ADR 0118).
 
 ## Statement-Trenner `;`
 
@@ -452,16 +474,6 @@ trailing `;` verwirft den Wert von `a ; b`.
 
 **Wofür `;` da ist:** zwei Statements in *eine Zeile* schreiben — die eine Aufgabe, die kein Zeilenumbruch
 übernehmen kann. Und `( … )` ist ein gewöhnlicher Wert-Slot, kein Rumpf — dort trennt nur `;`.
-
-## Unit-Marke `unit`
-
-```
-rule ebnf "unit" PATTERN end prec 95 run { _unit PATTERN }
-```
-
-Ein Präfix auf einem Pattern-Wert: `rule unit ebnf … end prec … run …` markiert die neue Regel als Statement
-(ADR 0082) — sie beendet eine Unit und darf eine beginnen, wie die Kommentar-Regeln. ProScript selbst benutzt
-es nicht; es steht für Programme da, die eigene Statement-Regeln schreiben.
 
 ## `print` Expression
 
@@ -728,9 +740,9 @@ ISNEG_M = {
     }
     RES
 }
-ISNEG_RULE = _rule 33 ebnf "_isneg" VALUE end { run ISNEG_M }
+ISNEG_RULE = _activate _rule 33 ebnf "_isneg" VALUE end { run ISNEG_M }
 …
-_unrule ISNEG_RULE
+_deactivate ISNEG_RULE
 ```
 
 Die Einmal-Schleife als Kontrollstruktur (konzept.md §6.2): der Default `RES = false` deckt „Schleife startet
@@ -739,9 +751,9 @@ nie" (`VALUE >= 0`), der Rumpf — der `VALUE` sofort auf einen nicht-triggernde
 des `_whileneg` davor reduzieren.
 
 Die Regel ist **intern**: sie existiert nur, damit die Vergleiche `<`/`<=`/`>`/`>=` unten sie ohne
-Duplikation schreiben können. Sie ist deshalb mit der Core-Op `_rule` installiert statt mit `rule … run`, also
+Duplikation schreiben können. Sie ist deshalb mit den Core-Ops `_activate _rule` installiert statt mit `rule … run`, also
 nicht registriert; ihr Wert steht in `ISNEG_RULE`, und
-direkt nach den Vergleichen nimmt `_unrule ISNEG_RULE` sie zurück (konzept.md §3.1). Die Vergleichsrümpfe
+direkt nach den Vergleichen nimmt `_deactivate ISNEG_RULE` sie zurück (konzept.md §3.1). Die Vergleichsrümpfe
 haben die Grammatik zu ihrer Definitionszeit eingefroren und behalten `_isneg`; ein ProScript-Programm sieht
 die Regel nicht.
 
@@ -872,7 +884,7 @@ Parsen**, wenn das Token in Nud-Position steht, und einmal pro Text. `NUM_RADIX_
 `_float M E` (konzept.md §1.4). Läuft ein int über, liefert die Aktion den Rohtext zurück: sie lehnt ab, und das
 Token bleibt ein Wort. Eine Float-Mantisse ist bis `max_int` exakt; weitere Ziffern werden abgeschnitten, nicht
 gerundet. Die Aktion muss rein sein, denn ihr Ergebnis wird pro Text gemerkt. `NUMBER_PARSE_M` liest einen
-String mit derselben Regel über `_lexmatch`, nach Leerraum und Vorzeichen am Rand.
+String mit derselben Regel über `_parse` (konzept.md §3.4d), nach Leerraum und Vorzeichen am Rand.
 
 `toint`/`tofloat` stehen in derselben Datei, weil sie denselben Parser brauchen:
 
@@ -1046,12 +1058,11 @@ print run 3 max 7      // 7
 ```
 
 Eine Funktion ist eine Regel (ADR 0103/0106). `define <Pattern> = { <Rumpf> }` liest das Pattern roh über
-einen `quote`-Slot und den Rumpf als gewöhnlichen Block über einen `body`-Slot. Wörter mit Grossbuchstabe vorn
+einen `_cap`-Slot (`_rep _notword =`) und den Rumpf als gewöhnlichen Block über einen `body`-Slot. Wörter mit Grossbuchstabe vorn
 (`A`–`Z`) sind **Parameter**, alle anderen **Terminals**. `WORDS_M` zerlegt das Pattern in Tokens, so wie
-ein Aufruf gechunkt wird (ADR 0135): erst an Leerraum, dann jedes Wort per `_lexmatch` über `TOKEN_SPLIT` in
+ein Aufruf gechunkt wird (ADR 0135): erst an Leerraum, dann jedes Wort per `_parse` über `TOKEN_SPLIT` in
 Operator-Lauf, einzelnes Satzzeichen oder sonstigen Lauf. `define X plus(Y)` ergibt also `X` `plus` `(` `Y` `)`.
-`TOKEN_SPLIT` wird im selben Block angelegt und wieder entfernt — installiert chunkte es schon den
-Quelltext dahinter. Der Schnitt kennt nur ProScripts Gruppen, nicht eigene `tokengroup`-Regeln eines Programms
+`TOKEN_SPLIT` ist ein Wert und nie aktiv — aktiv chunkte es schon den Quelltext dahinter. Der Schnitt kennt nur ProScripts Gruppen, nicht eigene `tokengroup`-Regeln eines Programms
 und keine Zahlliterale wie `3.14`. `CALL_PATTERN_M` baut daraus die Elementliste der Aufrufregel — Parameter als `_bind _get WORD`, denn `_get`
 auf einem String liefert den Key dieses Namens. `DEFINE_M` installiert die Regel direkt auf dem Block:
 
@@ -1059,11 +1070,11 @@ auf einem String liefert den Key dieses Namens. `DEFINE_M` installiert die Regel
 DEFINE_M = {
     local SOURCE = PATTERN
     local ELEMENTS = run CALL_PATTERN_M
-    _rule 95 _pattern ELEMENTS _end _scope BODY
+    _activate _rule 95 _pattern ELEMENTS _end _scope BODY
 }
 ```
 
-Es entsteht kein Quelltext und kein Dict-Key, und `define` liefert die installierte Regel. **Rekursion** braucht
+Es entsteht kein Quelltext und kein Dict-Key, und `define` liefert die aktivierte Regel. **Rekursion** braucht
 nichts weiter: jeder Regel-Rumpf sieht seine eigene Regel (konzept.md §3.2, ADR 0113), `fac` parst also den
 Aufruf `run fac …` in seinem Rumpf. Sonst sieht der Rumpf die Grammatik der `define`-Zeile — eine später
 installierte Regel nicht.
@@ -1084,15 +1095,15 @@ eine Funktion definieren und ab der nächsten Zeile rufen:
 define sumto N = {
     local H = define tri K = { if K == 0 then { 0 } else { K + run tri (K - 1) } }
     local R = run tri N
-    _unrule H
+    _deactivate H
     R
 }
 ```
 
-Die Grammatik ist global (konzept.md §3.1, ADR 0109): ohne `_unrule` bliebe `tri` nach dem Lauf installiert. Das
-Aufräumen ist Handarbeit — ein RunError vor dem `_unrule` lässt die Regel stehen. Nach dem `_unrule` parsen die
+Die Grammatik ist global (konzept.md §3.1, ADR 0109): ohne `_deactivate` bliebe `tri` nach dem Lauf installiert. Das
+Aufräumen ist Handarbeit — ein RunError vor dem `_deactivate` lässt die Regel stehen. Nach dem `_deactivate` parsen die
 folgenden Zeilen keinen Aufruf von `tri` mehr. Rekursiert die äussere Funktion, definiert jede Ebene ihren Helfer
-neu und überschattet den der Ebene darüber; jedes `_unrule` entfernt nur die eigene Regel, die Ebene darüber
+neu und überschattet den der Ebene darüber; jedes `_deactivate` entfernt nur die eigene Regel, die Ebene darüber
 sieht danach wieder ihre. Die Zeilen nach einem `define` parsen bei jedem Lauf neu, ein Block ohne
 Grammatik-Änderung nur einmal (konzept.md §5.2).
 
@@ -1111,7 +1122,7 @@ sonst `run M`. Ruft ein Rumpf eine Funktion, die es nicht gibt, ist das ein Pars
 nicht an der `define`-Zeile.
 
 Die Schicht steht am Ende, weil `WORDS_M`, `TOKENS_M` und `CALL_PATTERN_M` `+=`, `for`, `while` und Vergleiche brauchen. `DEFINE_M`
-installiert mit `_rule`, nicht `_register` (ADR 0114): `PROSCRIPT_RULES` hält nur ProScripts eigene Syntax.
+aktiviert mit `_activate _rule`, nicht mit `_register` (ADR 0114): `PROSCRIPT_RULES` hält nur ProScripts eigene Syntax.
 
 ## Entladen: `UNLOAD_PROSCRIPT`
 
@@ -1120,19 +1131,20 @@ UNLOAD_PROSCRIPT = {
     _local IDX 0
     _local CNT _len PROSCRIPT_RULES
     _whilenot0 CNT _macro
-        _unrule _nth PROSCRIPT_RULES IDX
+        _deactivate _nth PROSCRIPT_RULES IDX
         _store IDX _add IDX 1
         _store CNT _sub CNT 1
     _end
 }
 ```
 
-`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` installierte Regel zurück, die Token-Gruppen und
+`_exec UNLOAD_PROSCRIPT` nimmt jede mit `_register` aktivierte Regel zurück, die Token-Gruppen und
 die Zahlenregel aus `numbers.prs` eingeschlossen; danach gilt wieder nur der Kern, Kommentare eingeschlossen. Mit
 `define` installierte Funktionen bleiben und laufen weiter auf ihrer eingefangenen Grammatik. Gedacht für ein
-Programm, das eine eigene Sprache auf einem Kopf installieren will, den ProScript belegt. Für die Token-Gruppen
-reicht Überschatten: `brainfck.prs` deklariert `tokensingle "+-<>.,[]"` als jüngere Gruppe und liest
-`+++[>+<-]` Zeichen für Zeichen (ADR 0121).
+Programm, das eine eigene Sprache auf einem Kopf installieren will, den ProScript belegt. Wo eine Sprache nur einen
+Abschnitt belegt, braucht es kein Entladen: `brainfck.prs` liest `bf … end` per `_bindin` unter einer eigenen
+Grammatik (`BF_G`, ein `_lexsplit` für `+-<>.,[]`, ein `_lexskip` für `;`-Kommentare und die Befehlsregeln als
+reine Werte), und der Host bleibt danach unverändert (ADR 0150).
 
 Die Schleife steht in **Kernsyntax**. Eine Entfernung erreicht jeden laufenden Rumpf (konzept.md §3.1) — ein
 ProScript-`for` verlöre mitten in der Schleife das `run` aus seinem eigenen `WHILE_M`-Frame. Kern-Ops hängen an
@@ -1160,17 +1172,13 @@ dürfen Terminals sein: ein Slot endet an seinem Anker, auch wenn er led ist (`d
 
 **Ein Kopf, viele Regeln — solange der Parser sie unterscheiden kann.** Regeln auf demselben Token
 koexistieren, wenn ein Token sie trennt (`if`, `[`, `run`). Eine neue Regel, die das nicht tut, überschattet die
-alte still, bis `_unrule` sie zurücknimmt. Eine Sprache, die einen ProScript-Kopf anders belegen will,
-entlädt ProScript besser vorher (`UNLOAD_PROSCRIPT`).
+alte still, bis `_deactivate` sie zurücknimmt. Eine Sprache, die einen ProScript-Kopf anders belegen will,
+liest ihren Abschnitt besser per `_bindin` oder entlädt ProScript vorher (`UNLOAD_PROSCRIPT`).
 
-**`ebnf … end` ist eine Zeile und kennt kein `end` im Inneren.** Der Scope fängt roh bis zum ersten Wort
-`end`, ein Terminal `"end"` beendet ihn also. Ein `{ … }` darf nur Terminals tragen oder iteriert nur auf seinem führenden Terminal
-(ADR 0097). Scheitert das Parsen mitten im Scope, bleiben seine vierzehn Regeln installiert.
+**`ebnf … end` endet am freistehenden Wort `end`.** Der Slot zählt Host-Tokens: `ebnf` hebt die Tiefe, `end`
+senkt sie, `ebnf … ebnf … end … end` schachtelt also; ein Terminal `"end"` ist ein String-Token und beendet nichts.
+In einem `ebnf`-Pattern darf ein `{ … }` nur Terminals tragen oder iteriert nur auf seinem führenden Terminal (ADR 0097).
 
 **Operatorzeichen laufen zusammen.** Benachbarte Zeichen der Operatorgruppe sind ein Token: `a<-b` ist `a`,
 `<-`, `b`, keine Subtraktion eines Negativen. Ein Leerzeichen trennt. Ein `*/` im Kommentartext beendet den
-Kommentar — Quotes schachteln nicht.
-
-**Ein `}` in einem String kippt den Block.** Der `body`-Slot zählt Tokens, ohne zu parsen (ADR 0110): ein
-`"}"` in einem `{ … }` schliesst den Block zu früh. Ein solcher String steht ausserhalb des Blocks in einem
-Key.
+Kommentar — `/* … */` schachtelt nicht.

@@ -1,9 +1,9 @@
-_store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
+_store cmt _activate _lexskip _pattern _word ; _till EOL _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
-; ebnf <elemente> end liefert ein Pattern; eine Zeile, kein `end` im Inneren
-; nacktes Wort = _bind-Slot, " x " oder ' x ' = Terminal, eol = Zeilenende
-; ( ) Gruppe, [ ] Option, { } Wiederholung, quote AUF SLOT ZU = Quote-Slot
+; ebnf <elemente> end liefert ein Pattern und schachtelt; der Inhalt wird unter EB_G gelesen (_bindin)
+; nacktes Wort = _bind-Slot, "x" oder ' x ' = Terminal, eol = Zeilenende
+; ( ) Gruppe, [ ] Option, { } Wiederholung
 ; place/raw/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
 
 ; Alternativen falten: A allein, sonst _alt ueber A und jede Teilfolge aus B
@@ -50,26 +50,6 @@ _store EB_FOLD_M _macro
     EB_FP
 _end
 
-; Terminal
-_store EB_STR_P _quote _word " _bind EB_T _word " _end
-_store EB_STR_M _macro EB_T _end
-_store EB_SQ_P _quote _word ' _bind EB_T _word ' _end
-_store EB_EOL_P _pattern _word eol _end
-_store EB_EOL_M _macro EOL _end
-
-; Quote: Oeffner, Slot, Schliesser
-_store EB_QUO_P _pattern _word quote _bindraw EB_QO _bindraw EB_QK _bindraw EB_QC _end
-_store EB_QUO_M _macro _quote EB_QO _bind _get EB_QK EB_QC _end _end
-
-; Elementfolge des ganzen Scopes, intern geklammert
-_store EB_SEQ_P _pattern _word ebnf_seq _rep _collect _bindraw EB_SEQ _end _rep _word | _rep _collect _bindraw EB_SEQB _end _end _word ebnf_seq_end _end
-_store EB_SEQ_M _macro
-    _store EB_FA EB_SEQ
-    _store EB_FB EB_SEQB
-    _store EB_FM 0
-    _exec EB_FOLD_M
-_end
-
 ; Gruppierung
 _store EB_GRP_P _pattern _word ( _rep _collect _bindraw EB_GRP _end _rep _word | _rep _collect _bindraw EB_GRPB _end _end _word ) _end
 _store EB_GRP_M _macro
@@ -97,75 +77,104 @@ _store EB_REP_M _macro
     _rep _exec EB_FOLD_M _end
 _end
 
-; Slot-Sorten: das Wort dahinter wird roh gelesen und benennt den Slot
-_store EB_KEY_P _pattern _word place _bindraw EB_K _end
-_store EB_KEY_M _macro _bindplace _get EB_K _end
-_store EB_RAW_P _pattern _word raw _bindraw EB_K _end
-_store EB_RAW_M _macro _bindraw _get EB_K _end
-_store EB_MAC_P _pattern _word macro _bindraw EB_K _end
-_store EB_MAC_M _macro _bindmacro _get EB_K _end
-_store EB_CHR_P _pattern _word char _bindraw EB_K _end
-_store EB_CHR_M _macro _bindchar _get EB_K _end
-_store EB_DEF_P _pattern _word defer _bindraw EB_K _end
-_store EB_DEF_M _macro _binddefer _get EB_K _end
-_store EB_BDY_P _pattern _word body _bindraw EB_K _end
-_store EB_BDY_M _macro _bindbody _get EB_K _end
-_store EB_COL_P _pattern _word collect _bindraw EB_K _end
-_store EB_COL_M _macro _collect _bind _get EB_K _end
+_store EB_EOL_P _pattern _word eol _end
+_store EB_EOL_M _macro EOL _end
 
-; String EB_B an EB_A anhaengen
-_store EB_CAT_M _macro
-    _store EB_I 0
-    _store EB_N _len EB_B
-    _whilenot0 EB_N _macro
-        _store EB_A _append EB_A _nth EB_B EB_I
-        _store EB_I _add EB_I 1
-        _store EB_N _sub EB_N 1
+; Alternativenfolge EB_TA in EB_FA (erste) oder EB_FB (weitere) ablegen
+_store EB_FLUSH_M _macro
+    _store EB_TX EB_TF
+    _whilenot0 EB_TX _macro
+        _store EB_TX 0
+        _store EB_FB _append EB_FB EB_TA
     _end
-    EB_A
+    _store EB_TX _sub 1 EB_TF
+    _whilenot0 EB_TX _macro
+        _store EB_TX 0
+        _store EB_FA EB_TA
+        _store EB_TF 1
+    _end
+    _store EB_TA EMPTY_LIST
 _end
 
-; Scope: EBNF-Regeln drueberlegen, Quelltext live parsen, Regeln zuruecknehmen
+; Scope: die Elementliste an `|` (Int-Marker, typeof 5) in Alternativen zerlegen und falten
 _store EBNF_M _macro
-    _store EB_R1 _rule 95 EB_STR_P EB_STR_M
-    _store EB_R2 _rule 90 EB_SEQ_P EB_SEQ_M
-    _store EB_R3 _rule 90 EB_GRP_P EB_GRP_M
-    _store EB_R4 _rule 90 EB_OPT_P EB_OPT_M
-    _store EB_R5 _rule 90 EB_REP_P EB_REP_M
-    _store EB_R6 _rule 95 EB_KEY_P EB_KEY_M
-    _store EB_R7 _rule 95 EB_MAC_P EB_MAC_M
-    _store EB_R8 _rule 95 EB_CHR_P EB_CHR_M
-    _store EB_R9 _rule 95 EB_DEF_P EB_DEF_M
-    _store EB_R10 _rule 95 EB_BDY_P EB_BDY_M
-    _store EB_R11 _rule 95 EB_COL_P EB_COL_M
-    _store EB_R12 _rule 95 EB_SQ_P EB_STR_M
-    _store EB_R13 _rule 95 EB_EOL_P EB_EOL_M
-    _store EB_R14 _rule 95 EB_QUO_P EB_QUO_M
-    _store EB_R15 _rule 95 EB_RAW_P EB_RAW_M
-    _store EB_A _append _word ebnf_seq _char 32
-    _store EB_B EB_SRC
-    _exec EB_CAT_M
-    _store EB_A _append EB_A _char 32
-    _store EB_B _word ebnf_seq_end
-    _exec EB_CAT_M
-    _store EB_RES _exec EB_A
-    _unrule EB_R1
-    _unrule EB_R2
-    _unrule EB_R3
-    _unrule EB_R4
-    _unrule EB_R5
-    _unrule EB_R6
-    _unrule EB_R7
-    _unrule EB_R8
-    _unrule EB_R9
-    _unrule EB_R10
-    _unrule EB_R11
-    _unrule EB_R12
-    _unrule EB_R13
-    _unrule EB_R14
-    _unrule EB_R15
-    EB_RES
+    _store EB_FA EMPTY_LIST
+    _store EB_FB EMPTY_LIST
+    _store EB_TA EMPTY_LIST
+    _store EB_TF 0
+    _store EB_TI 0
+    _store EB_TN _len EB_SRC
+    _whilenot0 EB_TN _macro
+        _store EB_TK _sub _typeof _nth EB_SRC EB_TI 5
+        _store EB_TM 1
+        _whilenot0 EB_TK _macro
+            _store EB_TK 0
+            _store EB_TM 0
+        _end
+        _store EB_TX EB_TM
+        _whilenot0 EB_TX _macro
+            _store EB_TX 0
+            _exec EB_FLUSH_M
+        _end
+        _store EB_TX _sub 1 EB_TM
+        _whilenot0 EB_TX _macro
+            _store EB_TX 0
+            _store EB_TA _append EB_TA _nth EB_SRC EB_TI
+        _end
+        _store EB_TI _add EB_TI 1
+        _store EB_TN _sub EB_TN 1
+    _end
+    _exec EB_FLUSH_M
+    _store EB_FM 0
+    _exec EB_FOLD_M
 _end
-_rule 95 _quote _word ebnf _bind EB_SRC _word end _end EBNF_M
 
-_unrule cmt
+; EB_G: lexikalische Regeln (Terminale, Einzelzeichen, `|`, Woerter, Slot-Sorten) und die Syntax-Elemente,
+; einmal als Werte gebaut; `|` ist der Int 124, ein Wort ein _bind-Slot (keine Places in der Liste)
+_store EB_BUILD_M _macro
+    _store EB_DQ _append EMPTY_STRING _char 34
+    _store EB_SQ _append EMPTY_STRING _char 39
+    _store EB_WS _append _append _append _append EMPTY_STRING _char 32 _char 9 _char 10 _char 13
+    _store EB_NOWORD _append _append _append _append _append _append _append _append _append EMPTY_STRING _char 34 _char 39 _char 40 _char 41 _char 91 _char 93 _char 123 _char 125 _char 124
+    _store EB_WORD _pattern _notchars EB_NOWORD _rep _notchars EB_NOWORD _end _end
+    _store EB_SEP _pattern _chars EB_WS _rep _chars EB_WS _end _end
+
+    _store EB_L1 _lexsplit _chars _word ()[]{} NIL
+    _store EB_L2 _lexsplit _chars _word | _macro _int 124 _end
+    _store EB_L3 _lexrule _pattern _cap EB_W EB_WORD _end _macro _bind _get EB_W _end
+    _store EB_L4 _lexrule _pattern _word place EB_SEP _cap EB_W EB_WORD _end _macro _bindplace _get EB_W _end
+    _store EB_L5 _lexrule _pattern _word raw EB_SEP _cap EB_W EB_WORD _end _macro _bindraw _get EB_W _end
+    _store EB_L6 _lexrule _pattern _word macro EB_SEP _cap EB_W EB_WORD _end _macro _bindmacro _get EB_W _end
+    _store EB_L7 _lexrule _pattern _word char EB_SEP _cap EB_W EB_WORD _end _macro _bindchar _get EB_W _end
+    _store EB_L8 _lexrule _pattern _word defer EB_SEP _cap EB_W EB_WORD _end _macro _binddefer _get EB_W _end
+    _store EB_L9 _lexrule _pattern _word body EB_SEP _cap EB_W EB_WORD _end _macro _bindbody _get EB_W _end
+    _store EB_L10 _lexrule _pattern _word collect EB_SEP _cap EB_W EB_WORD _end _macro _collect _bind _get EB_W _end
+    _store EB_L11 _lexrule _pattern _chars EB_DQ _rep _chars EB_WS _end _cap EB_T _pattern _notchars EB_DQ _rep _notchars EB_DQ _end _end _rep _chars EB_WS _end _chars EB_DQ _end _macro EB_T _end
+    _store EB_L12 _lexrule _pattern _chars EB_SQ _rep _chars EB_WS _end _cap EB_T _pattern _notchars EB_SQ _rep _notchars EB_SQ _end _end _rep _chars EB_WS _end _chars EB_SQ _end _macro EB_T _end
+
+    _store EB_R1 _rule 90 EB_GRP_P EB_GRP_M
+    _store EB_R2 _rule 90 EB_OPT_P EB_OPT_M
+    _store EB_R3 _rule 90 EB_REP_P EB_REP_M
+    _store EB_R4 _rule 95 EB_EOL_P EB_EOL_M
+
+    _store EB_G EMPTY_LIST
+    _store EB_G _append EB_G EB_L1
+    _store EB_G _append EB_G EB_L2
+    _store EB_G _append EB_G EB_L3
+    _store EB_G _append EB_G EB_L4
+    _store EB_G _append EB_G EB_L5
+    _store EB_G _append EB_G EB_L6
+    _store EB_G _append EB_G EB_L7
+    _store EB_G _append EB_G EB_L8
+    _store EB_G _append EB_G EB_L9
+    _store EB_G _append EB_G EB_L10
+    _store EB_G _append EB_G EB_L11
+    _store EB_G _append EB_G EB_L12
+    _store EB_G _append EB_G EB_R1
+    _store EB_G _append EB_G EB_R2
+    _store EB_G _append EB_G EB_R3
+    _store EB_G _append EB_G EB_R4
+_end
+_exec EB_BUILD_M
+_activate _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
+_deactivate cmt

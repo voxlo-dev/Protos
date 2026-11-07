@@ -1,5 +1,5 @@
 _store DOWN_M _macro _exec BODY_M _end
-_rule 5 _pattern _word down _bind N _end DOWN_M
+_activate _rule 5 _pattern _word down _bind N _end DOWN_M
 _store BODY_M _scope _macro
     _local GO N
     _print N

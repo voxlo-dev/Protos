@@ -1,0 +1,35 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-062: Kommentare sind Trivia, ueberall wo ein Token beginnen darf
+
+//note ohne Leerzeichen
+x = 1//c
+print x
+
+// zwei Blockkommentare in einer Zeile lassen x stehen
+/* a */ x /* b */ = 2
+print x
+
+// ein Blockkommentar ist flach: er endet am ersten Schluss
+/* aussen /* innen */ print 3
+
+// ein mehrzeiliger Blockkommentar beendet die Unit nicht
+y = 1 /* eine
+   ueber
+   mehrere Zeilen */ + 2
+print y
+
+// `//` im String ist kein Kommentar, `/*` ebensowenig
+print "a // b"
+print "a /* b"
+
+// Kommentare trennen: `a/**/b` ist nicht anliegend
+_activate _rule 92 _pattern _bind N _glued "++" _end { N * 100 }
+n = 5
+m = n++
+k = n/**/++
+print m
+print k
+
+a = 1 // Kommentar am Dateiende ohne Zeilenumbruch

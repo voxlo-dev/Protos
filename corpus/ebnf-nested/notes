@@ -1,0 +1,7 @@
+Acceptance for spec_bindin.md (T-045), package 4 blesses it. `ebnf.prs` loaded core-only.
+`ebnf … end` is a `_collect _bindin` slot whose extent is token balance, so the inner `ebnf … end`
+is read by the slot's own rule and its pattern splices into the outer one. The terminals are
+written unspaced (`"plus"`), which EBNF's own lexical rules allow.
+- PSUM = ACC "plus" "(" OP ")" at 60, so `3 plus ( 4 )` stores SUM = 7
+- PDEEP = "go" "a" "b" "c" (two levels deep), so `go a b c` stores DEEP = 1
+Expected out.trace: 7 1

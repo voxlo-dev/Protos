@@ -1,0 +1,13 @@
+_read RX _word ../../examples/regex.prs
+_exec RX
+_del RX
+
+_store BLK _activate _lexrule regex /\* (?~ \* / ) \* / end _macro _word BLOCK _end
+_print _parse BLK _word /* a */
+_print _parse BLK _word /*
+
+_store LN _activate _lexrule regex ^ (?<WORD> [a-z]+ ) $ end _macro WORD _end
+_print _parse LN _word abc
+
+_store LIT _activate _lexrule regex a\^b\$ end _macro _word LIT _end
+_print _parse LIT _word a^b$

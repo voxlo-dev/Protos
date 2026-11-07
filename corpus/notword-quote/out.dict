@@ -1,21 +1,15 @@
 A : string = a  b
 AFTER : value = 7
-B : string =  a  b 
 BC_M : macro#1 cap=v0
 BLK : string = first  line
    second line
-BLQ : string =  first  line
-   second line 
-BQ_M : macro#2 cap=v1
+BOL : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-LC_M : macro#5 cap=v4
+LC_M : macro#3 cap=v4
 LINEC : string = one  two // three
-LINEQ : string = one  two // three
-LQ_M : macro#6 cap=v5
 NIL : nil
 NIL_KEY : place = NIL
-VC_M : macro#3 cap=v2
-VQ_M : macro#4 cap=v3
+VC_M : macro#2 cap=v2

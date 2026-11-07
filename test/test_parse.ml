@@ -213,20 +213,19 @@ let t_eol_before_a_missing_operand () =
     (pe "1 +\n2");
   Alcotest.(check string) "and a prefix nud's operand too" "(- 3)" (pe "-\n3")
 
-(* A quote is content, not structure: the newline goes in verbatim (ADR 0079 removed the raise
-   that used to stand here). *)
+(* A `_cap` of `_notword` tokens is content, not structure: the newline goes in verbatim. *)
 
-let t_quote_spans_lines () =
+let t_cap_spans_lines () =
   let g_q =
     Grammar.install Grammar.empty
       (mk ~prec:95 ~right:false ~role:Nud ~head:"\""
-         ~pattern:[ PQuote ("\"", Build.mk_slot ~collect:false (TSeq TChar, Plain) "STR", "\"") ])
+         ~pattern:[ PTerm "\""; PCap ("STR", [ PRep [ PNotword [ "\"" ] ] ]); PTerm "\"" ])
   in
   match Parse.parse_expr g_q (Lex.tokenize "\" a\nb \"") with
   | NRule (_, [ BVal (_, NLit (VSeq (TChar, seq))) ]) ->
-      Alcotest.(check string) "the line break is part of the string" "a\nb"
+      Alcotest.(check string) "the line break is part of the capture" "a\nb"
         (string_of_seq seq)
-  | _ -> Alcotest.fail "expected a quote literal binding"
+  | _ -> Alcotest.fail "expected a capture binding"
 
 let t_operand_prec () =
   Alcotest.(check (pair string int)) "`_add A + B C` does not eat `A + B`" ("A", 1)
@@ -243,7 +242,7 @@ let t_operand_prec () =
     (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
 
 (* inline _macro operand → NBuild node, wrapper tokens and all (ADR 0010). Since P2 the pattern
-   heads (_pattern/_opt/_rep/_quote) no longer capture a raw slice this way — they read their
+   heads (_pattern/_opt/_rep/_alt) no longer capture a raw slice this way — they read their
    elements directly into an NCore (see the _rule/_macro node-shapes test below). *)
 
 let t_inline_nud () =
@@ -299,7 +298,7 @@ let t_bootstrap_assignment_is_gone () =
 (* --- `_bindbody` extent by token balance (ADR 0110) ------------------------------ *)
 
 (* `{ _bindbody B }` and `do _bindbody B EOL`, on top of the test grammar *)
-let body_slot = PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body }
+let body_slot = PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body None }
 
 let g_blk =
   Grammar.install
@@ -310,7 +309,7 @@ let g_blk =
 (* the tokens of the body one rule bound, and where the parser stopped *)
 let read_blk src =
   let toks = Lex.tokenize src in
-  let st = { Parse.toks; pos = 0; g = g_blk; pending = []; body_floor = 0; unit_head = false } in
+  let st = { Parse.toks; pos = 0; g = g_blk; pending = []; body_floor = 0 } in
   match Parse.parse st Grammar.loosest with
   | NRule (_, [ BVal (_, NBuild (body, _, _)) ]) -> (List.map tok_str body, st.Parse.pos)
   | _ -> Alcotest.fail "expected a rule with one body binding"
@@ -484,6 +483,105 @@ let t_cap_group_conflict_transparent () =
   let g = List.fold_left Grammar.install g_test [ rule [ cap "T" [ PTerm "a" ] ]; rule [ PTerm "b" ] ] in
   check_binds "a group diverges through a _cap's lead" [ "T=\"a\"" ] g "pick a"
 
+(* --- `_bindin`, `_collect` bodies, parse_seq / parse_text (T-045) --------------------- *)
+
+(* G: a nud `k X`, plus a lexical rule that splits `+` off a word; no `+` led rule *)
+let g_in =
+  Grammar.add_lex
+    (Grammar.install Grammar.empty (mk ~prec:50 ~right:false ~role:Nud ~head:"k" ~pattern:[ PTerm "k"; sl TNil "X" ]))
+    (lrule ~kind:Split [ lchars "+" ])
+
+let in_slot ?(collect = false) g = PSlot { typ = TMacro; dst = "B"; collect; mode = Body (Some g) }
+
+(* the host (g_test, with its `+`) plus `in … fin` and `do … fin` over G / the host *)
+let g_bi ?(collect = false) () =
+  Grammar.install
+    (Grammar.install g_test
+       (mk ~prec:90 ~right:false ~role:Nud ~head:"in" ~pattern:[ PTerm "in"; in_slot ~collect g_in; PTerm "fin" ]))
+    (mk ~prec:90 ~right:false ~role:Nud ~head:"do"
+       ~pattern:[ PTerm "do"; PSlot { typ = TMacro; dst = "B"; collect = true; mode = Body None }; PTerm "fin" ])
+
+let run_bi ?(collect = false) src =
+  let toks = Lex.tokenize src in
+  let st = { Parse.toks; pos = 0; g = g_bi ~collect (); pending = []; body_floor = 0 } in
+  let n = Parse.parse st Grammar.loosest in
+  (n, st.Parse.pos)
+
+let t_bindin_extent_by_balance () =
+  let _, pos = run_bi "in a in b fin c fin d" in
+  Alcotest.(check int) "the second fin closes it; the host never parses the contents" 7 pos;
+  let _, pos = run_bi "in a b fin c" in
+  Alcotest.(check int) "a plain slot" 4 pos
+
+let t_bindin_rechunk () =
+  match run_bi "in a+b fin" with
+  | NRule (_, [ BVal (_, NBuild (body, _, _)) ]), _ ->
+      Alcotest.(check (list string)) "the slice is tokenized again under G's lexical rules"
+        [ "_macro"; "a"; "+"; "b"; "_end" ] (List.map tok_str body)
+  | _ -> Alcotest.fail "expected a rule with one macro binding"
+
+let t_bindin_tokens_keep_lines () =
+  match run_bi "in\n a+b\n fin" with
+  | NRule (_, [ BVal (_, NBuild (body, _, _)) ]), _ ->
+      let words = List.filter (fun t -> match t.k with TWord ("a" | "+" | "b") -> true | _ -> false) body in
+      Alcotest.(check (list int)) "re-chunked tokens carry their real line" [ 2; 2; 2 ]
+        (List.map (fun t -> t.line) words)
+  | _ -> Alcotest.fail "expected a rule with one macro binding"
+
+let t_bindin_grammar_inside () =
+  match run_bi "in k 1 fin" with
+  | NRule (_, [ BVal (_, NBuild (_, cap, _)) ]), _ ->
+      Alcotest.(check int) "no host led rule" 0 (List.length (Grammar.find_led cap "+"));
+      Alcotest.(check int) "no host nud rule" 0 (List.length (Grammar.find_nud cap "-"));
+      Alcotest.(check int) "G's rule" 1 (List.length (Grammar.find_nud cap "k"));
+      Alcotest.(check int) "the rule that holds the slot, so it nests" 1 (List.length (Grammar.find_nud cap "in"));
+      Alcotest.(check int) "G's lexical rules" 1 (List.length cap.lex)
+  | _ -> Alcotest.fail "expected a rule with one macro binding"
+
+let t_bindin_collect_sequence () =
+  match run_bi ~collect:true "in k 1 k 2 fin" with
+  | NRule (_, [ BCollect (_, ns) ]), pos ->
+      Alcotest.(check (list string)) "maximal expressions in sequence" [ "(k 1)"; "(k 2)" ] (List.map node_str ns);
+      Alcotest.(check int) "the extent" 6 pos
+  | _ -> Alcotest.fail "expected a rule with one collect binding"
+
+let t_bindin_collect_no_host_rule () =
+  match run_bi ~collect:true "in k 1 + 2 fin" with
+  | NRule (_, [ BCollect (_, ns) ]), _ ->
+      Alcotest.(check (list string)) "the host + does not fold" [ "(k 1)"; "+"; "2" ] (List.map node_str ns)
+  | _ -> Alcotest.fail "expected a rule with one collect binding"
+
+let t_bindin_collect_nests () =
+  match run_bi ~collect:true "in k 1 in k 2 fin fin" with
+  | NRule (_, [ BCollect (_, ns) ]), pos ->
+      Alcotest.(check int) "two elements: k 1 and the inner in" 2 (List.length ns);
+      Alcotest.(check int) "extent by balance" 8 pos
+  | _ -> Alcotest.fail "expected a rule with one collect binding"
+
+let t_bindbody_collect () =
+  let toks = Lex.tokenize "do 1 + 2 3 fin" in
+  let st = { Parse.toks; pos = 0; g = g_bi (); pending = []; body_floor = 0 } in
+  match Parse.parse st Grammar.loosest with
+  | NRule (_, [ BCollect (_, ns) ]) ->
+      Alcotest.(check (list string)) "the host grammar folds" [ "(+ 1 2)"; "3" ] (List.map node_str ns)
+  | _ -> Alcotest.fail "expected a rule with one collect binding"
+
+let t_parse_seq () =
+  let seq s = List.map node_str (Parse.parse_seq g_test (Lex.tokenize s)) in
+  Alcotest.(check (list string)) "maximal expressions, newlines skipped" [ "(+ 1 2)"; "(* 3 4)" ] (seq "1 + 2\n\n3 * 4");
+  Alcotest.(check (list string)) "juxtaposed" [ "1"; "2"; "3" ] (seq "1 2 3");
+  Alcotest.(check (list string)) "empty" [] (seq "");
+  Alcotest.(check (list string)) "only newlines" [] (seq "\n\n");
+  expect_parse (fun () -> Parse.parse_seq g_test (Lex.tokenize "( 1"))
+
+let t_parse_text () =
+  let g = Grammar.add_lex g_test (lrule ~kind:Split [ lchars "+" ]) in
+  Alcotest.(check (list string)) "chunked under the grammar's lexical rules" [ "(+ 1 2)" ]
+    (List.map node_str (Parse.parse_text g "1+2"));
+  Alcotest.(check (list string)) "without a lexical rule the default chunker" [ "1+2" ]
+    (List.map node_str (Parse.parse_text g_test "1+2"));
+  expect_parse (fun () -> Parse.parse_text g_test "( 1")
+
 let suite =
   [ Alcotest.test_case "atoms" `Quick t_atoms
   ; Alcotest.test_case "precedence" `Quick t_precedence
@@ -515,7 +613,7 @@ let suite =
   ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
   ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
   ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand
-  ; Alcotest.test_case "a quote may span lines" `Quick t_quote_spans_lines
+  ; Alcotest.test_case "a capture may span lines" `Quick t_cap_spans_lines
   ; Alcotest.test_case "operand precedence (ADR 0075)" `Quick t_operand_prec
   ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
   ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard
@@ -542,4 +640,14 @@ let suite =
   ; Alcotest.test_case "_cap: around a slot, binding order" `Quick t_cap_around_slot_and_order
   ; Alcotest.test_case "_cap: around a rule head" `Quick t_cap_around_heads
   ; Alcotest.test_case "_cap: transparent to group divergence" `Quick t_cap_group_conflict_transparent
+  ; Alcotest.test_case "_bindin: extent by token balance" `Quick t_bindin_extent_by_balance
+  ; Alcotest.test_case "_bindin: re-chunk under G's lexical rules" `Quick t_bindin_rechunk
+  ; Alcotest.test_case "_bindin: re-chunked tokens keep their lines" `Quick t_bindin_tokens_keep_lines
+  ; Alcotest.test_case "_bindin: G plus the own rule, no host rule" `Quick t_bindin_grammar_inside
+  ; Alcotest.test_case "_collect _bindin: expressions in sequence" `Quick t_bindin_collect_sequence
+  ; Alcotest.test_case "_collect _bindin: a host led does not fold" `Quick t_bindin_collect_no_host_rule
+  ; Alcotest.test_case "_collect _bindin: nests through the own rule" `Quick t_bindin_collect_nests
+  ; Alcotest.test_case "_collect _bindbody: the host grammar" `Quick t_bindbody_collect
+  ; Alcotest.test_case "parse_seq: maximal expressions" `Quick t_parse_seq
+  ; Alcotest.test_case "parse_text: chunk, then parse_seq" `Quick t_parse_text
   ]

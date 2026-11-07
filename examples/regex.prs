@@ -1,9 +1,10 @@
-_store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
+_store cmt _activate _lexskip _pattern _word ; _till EOL _end
 
 ; Regex-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript, vor jeder Token-Gruppe
 ; regex <ausdruck> end liefert ein Pattern; kein `end` im Inneren, Leerraum (auch Zeilenende) zaehlt nicht
 ; c Zeichen, [a-z_] [^ ] Klasse, . jedes Zeichen, \c Escape (\n \t \r \d \w \s), ( ) Gruppe
-; (?<NAME> ) Capture, {NAME} gespeichertes Pattern, ? * + Quantoren, | trennt Alternativen
+; (?<NAME> ) Capture, (?~ P ) alles bis vor das erste P, {NAME} gespeichertes Pattern, ? * + Quantoren, | trennt Alternativen
+; ^ Zeilenanfang, $ Zeilenende (Anker, verbrauchen nichts); \^ und \$ sind die Zeichen selbst
 
 ; Zeichen, Klassen und die Escape-Tabelle
 _store RX_SP _append EMPTY_STRING _char 32
@@ -11,7 +12,7 @@ _store RX_BS _append EMPTY_STRING _char 92
 _store RX_DIGITS _word 0123456789
 _store RX_WORDC _word abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_
 _store RX_SPACES _append _append _append _append EMPTY_STRING _char 32 _char 13 _char 9 _char 10
-_store RX_PUNCT _word !"#$%&',-/:;<=>@^_`~
+_store RX_PUNCT _word !"#%&',-/:;<=>@_`~
 _store RX_ESC_K _word ntrdws
 _store RX_ESC_V EMPTY_LIST
 _store RX_ESC_V _append RX_ESC_V _append EMPTY_STRING _char 10
@@ -114,9 +115,32 @@ _setnth RX_ON 23 _macro
         _store RX_T 0
         _store RX_LAST _chars RX_E
     _end
+    ; "\n" als Zeichenklasse: die Zeichenkette "\n" ist der EOL-Anker, \n muss ein Zeichen verbrauchen
+    _store RX_Z 1
+    _store RX_T _sub _int _nth RX_E 0 10
+    _whilenot0 RX_T _macro
+        _store RX_T 0
+        _store RX_Z 0
+    _end
+    _whilenot0 RX_Z _macro
+        _store RX_Z 0
+        _store RX_LAST _chars RX_E
+    _end
 _end
 
-; Elementliste RX_L -> Pattern; mehrere Zweige werden ein _alt in Quellreihenfolge
+; Zweige RX_BR -> Pattern RX_P: mehrere werden ein _alt in Quellreihenfolge
+_store RX_FOLD_M _macro
+    _store RX_P _nth RX_BR 0
+    _store RX_AI 1
+    _store RX_AN _sub _len RX_BR 1
+    _whilenot0 RX_AN _macro
+        _store RX_P _alt RX_P _nth RX_BR RX_AI _end
+        _store RX_AI _add RX_AI 1
+        _store RX_AN _sub RX_AN 1
+    _end
+_end
+
+; Elementliste RX_L -> Pattern RX_P; eine Gruppe ist darin schon ein fertiges Pattern
 _store RX_SEQ_M _macro
     _store RX_BR EMPTY_LIST
     _store RX_O EMPTY_LIST
@@ -130,14 +154,7 @@ _store RX_SEQ_M _macro
         _store RX_N _sub RX_N 1
     _end
     _exec RX_Q_BAR
-    _store RX_P _nth RX_BR 0
-    _store RX_I 1
-    _store RX_N _sub _len RX_BR 1
-    _whilenot0 RX_N _macro
-        _store RX_P _alt RX_P _nth RX_BR RX_I _end
-        _store RX_I _add RX_I 1
-        _store RX_N _sub RX_N 1
-    _end
+    _exec RX_FOLD_M
     RX_P
 _end
 
@@ -300,25 +317,31 @@ _store RX_CLS_M _macro
         _store RX_J _add RX_J 1
         _store RX_N _sub RX_N 1
     _end
-    _store RX_G _chars RX_S
+    _store RX_GV _chars RX_S
     _whilenot0 RX_NEG _macro
         _store RX_NEG 0
-        _store RX_G _notchars RX_S
+        _store RX_GV _notchars RX_S
     _end
-    RX_G
+    RX_GV
 _end
 
-; Regeln, nur waehrend eines regex-Aufrufs installiert
-_store RX_GRP_P _pattern _word ( _opt _word ? _word < _cap RX_GN _pattern _rep _notword _word > _end _end _word > _end _rep _collect _bind RX_GE _end _word ) _end
+; Regeln und lexikalische Zerlegung
+; Gruppe: ihre Elemente RX_GX sind schon ausgewertet, innere Gruppen also schon gefaltet
+_store RX_GRP_P _pattern _word ( _opt _word ? _alt _pattern _word < _cap RX_GN _pattern _rep _notword _word > _end _end _word > _end _cap RX_TL _word ~ _end _end _rep _collect _bind RX_GX _end _word ) _end
 _store RX_GRP_M _macro
-    _store RX_L RX_GE
-    _store RX_G _exec RX_SEQ_M
+    _store RX_L RX_GX
+    _exec RX_SEQ_M
     _store RX_T _typeof RX_GN
     _whilenot0 RX_T _macro
         _store RX_T 0
-        _store RX_G _cap _get RX_GN RX_G
+        _store RX_P _cap _get RX_GN RX_P
     _end
-    RX_G
+    _store RX_T _typeof RX_TL
+    _whilenot0 RX_T _macro
+        _store RX_T 0
+        _store RX_P _till RX_P
+    _end
+    RX_P
 _end
 _store RX_CLS_P _pattern _word [ _cap RX_K _pattern _rep _notword _word ] _end _end _word ] _end
 _store RX_REF_P _pattern _word { _cap RX_GN _pattern _rep _notword _word } _end _end _word } _end
@@ -326,49 +349,38 @@ _store RX_REF_M _macro _get RX_GN _end
 _store RX_ANY_P _pattern _word . _end
 _store RX_ANY_M _macro _notchars RX_SP _end
 
-; Scope: Lexsplits und Regeln drueberlegen, ( Quelltext ) ausfuehren, alles juengste zuerst zuruecknehmen
-_store RX_M _macro
-    _store RX_RS EMPTY_LIST
-    _store RX_RS _append RX_RS _lexsplit RX_CHAR_P RX_CHAR_M
-    _store RX_RS _append RX_RS _lexsplit RX_ESC_P RX_ESC_M
+; RX_G: lexikalische Regeln und Syntax-Elemente, einmal als Werte gebaut (Place-freie Liste)
+_store RX_BUILD_M _macro
+    _store RX_G EMPTY_LIST
+    _store RX_G _append RX_G _lexsplit RX_CHAR_P RX_CHAR_M
+    _store RX_G _append RX_G _lexsplit RX_ESC_P RX_ESC_M
     _store RX_I 0
     _store RX_N _len RX_PUNCT
     _whilenot0 RX_N _macro
-        _store RX_RS _append RX_RS _rule 95 _cap RX_C _pattern _append EMPTY_STRING _nth RX_PUNCT RX_I _end _macro RX_C _end
+        _store RX_G _append RX_G _rule 95 _cap RX_C _pattern _append EMPTY_STRING _nth RX_PUNCT RX_I _end _macro RX_C _end
         _store RX_I _add RX_I 1
         _store RX_N _sub RX_N 1
     _end
-    _store RX_RS _append RX_RS _rule 95 RX_GRP_P RX_GRP_M
-    _store RX_RS _append RX_RS _rule 95 RX_CLS_P RX_CLS_M
-    _store RX_RS _append RX_RS _rule 95 RX_REF_P RX_REF_M
-    _store RX_RS _append RX_RS _rule 95 RX_ANY_P RX_ANY_M
-    _store RX_RS _append RX_RS _rule 95 _pattern _word ? _end _macro RX_Q_OPT _end
-    _store RX_RS _append RX_RS _rule 95 _pattern _word * _end _macro RX_Q_REP _end
-    _store RX_RS _append RX_RS _rule 95 _pattern _word + _end _macro RX_Q_ONE _end
-    _store RX_RS _append RX_RS _rule 95 _pattern _word | _end _macro RX_Q_BAR _end
-    _store RX_A _append _append EMPTY_STRING _char 40 _char 32
-    _store RX_I 0
-    _store RX_N _len RX_SRC
-    _whilenot0 RX_N _macro
-        _store RX_C1 _nth RX_SRC RX_I
-        _store RX_Z _sub _int RX_C1 32
-        _whileneg RX_Z _macro
-            _store RX_Z 0
-            _store RX_C1 _char 32
-        _end
-        _store RX_A _append RX_A RX_C1
-        _store RX_I _add RX_I 1
-        _store RX_N _sub RX_N 1
-    _end
-    _store RX_A _append _append RX_A _char 32 _char 41
-    _store RX_RES _exec RX_A
-    _store RX_I _len RX_RS
-    _whilenot0 RX_I _macro
-        _store RX_I _sub RX_I 1
-        _unrule _nth RX_RS RX_I
-    _end
-    RX_RES
+    _store RX_G _append RX_G _rule 95 RX_GRP_P RX_GRP_M
+    _store RX_G _append RX_G _rule 95 _pattern _word ) _end _macro _exec regex_group_unopened _end
+    _store RX_G _append RX_G _rule 95 _pattern _word ^ _end _macro _pattern BOL _end _end
+    _store RX_G _append RX_G _rule 95 _pattern _word $ _end _macro _pattern EOL _end _end
+    _store RX_G _append RX_G _rule 95 RX_CLS_P RX_CLS_M
+    _store RX_G _append RX_G _rule 95 RX_REF_P RX_REF_M
+    _store RX_G _append RX_G _rule 95 RX_ANY_P RX_ANY_M
+    _store RX_G _append RX_G _rule 95 _pattern _word ? _end _macro RX_Q_OPT _end
+    _store RX_G _append RX_G _rule 95 _pattern _word * _end _macro RX_Q_REP _end
+    _store RX_G _append RX_G _rule 95 _pattern _word + _end _macro RX_Q_ONE _end
+    _store RX_G _append RX_G _rule 95 _pattern _word | _end _macro RX_Q_BAR _end
 _end
-_rule 95 _quote _word regex _bind RX_SRC _word end _end RX_M
+_exec RX_BUILD_M
 
-_unrule cmt
+; Scope: die Elementliste aus dem Slot zum Pattern falten
+_store RX_M _macro
+    _store RX_L RX_SRC
+    _exec RX_SEQ_M
+    RX_P
+_end
+_activate _rule 95 _pattern _word regex _collect _bindin RX_G RX_SRC _word end _end RX_M
+
+_deactivate cmt

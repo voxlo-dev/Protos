@@ -1,4 +1,5 @@
-BODY_M : macro#2 cap=v1
+BODY_M : macro#2 cap=v2
+BOL : string = 
 DOWN_M : macro#1 cap=v0
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 

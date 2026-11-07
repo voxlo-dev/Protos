@@ -12,7 +12,7 @@ let t_bind_reads_before_writes () =
     (String.concat "
 "
        [ "A = 1"; "B = 2"
-       ; "_rule 60 _pattern _bind A _word <+> _bind B _end _macro"
+       ; "_activate _rule 60 _pattern _bind A _word <+> _bind B _end _macro"
        ; "    _print A"; "    _print B"
        ; "_end"
        ; "B <+> A" ]);
@@ -99,7 +99,7 @@ let t_node_str () =
     (Oracle.node_str
        (let s t = { typ = t; dst = "x"; collect = false; mode = Plain } in
         NRule
-          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false; rv = 0;
+          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; rv = 0;
               macro = Nil }
           , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
 
@@ -146,16 +146,15 @@ let t_dump_parse_lists_body_units () =
 (* --- oracle: lexical patterns and rules (ADR 0129) --------------------------- *)
 
 let t_lexical_dump () =
-  let r claims lv lpat = RuleV (Lexical { lpat; action = Nil; claims; lv }) in
+  let r lkind lv lpat = RuleV (Lexical { lpat; action = Nil; lkind; lv }) in
   Alcotest.(check string) "a claiming rule" "lexrule@v3 split [ _chars \"+-\" _rep[ _chars \"+-\" ] ]"
-    (Oracle.value_str (r true 3 (Helpers.lrun "+-")));
+    (Oracle.value_str (r Split 3 (Helpers.lrun "+-")));
   Alcotest.(check string) "a token-start rule, UTF-8 chars" "lexrule@v4 token [ _notchars \"(\xce\xbb\" ]"
-    (Oracle.value_str (r false 4 [ Helpers.lchars ~neg:true "(\xce\xbb" ]));
+    (Oracle.value_str (r Chunk 4 [ Helpers.lchars ~neg:true "(\xce\xbb" ]));
   Alcotest.(check string) "a pattern value of neutral elements"
     "pattern = [ _word 0x _alt[ _cap X[ _chars \"ab\" ] | _opt[ _word c ] ] ]"
     (Oracle.value_str
-       (Pat { unitlevel = false;
-              els = [ EStr "0x"; EAlt [ [ ECap ("X", [ EChars { cs = Helpers.scalars "ab"; neg = false } ]) ];
+       (Pat { els = [ EStr "0x"; EAlt [ [ ECap ("X", [ EChars { cs = Helpers.scalars "ab"; neg = false } ]) ];
                                       [ EOpt [ EStr "c" ] ] ] ] }))
 
 (* --- oracle: _notword and _cap in patterns (T-063) --------------------------------------------- *)
@@ -163,10 +162,9 @@ let t_lexical_dump () =
 let t_pel_dump () =
   let slot = { typ = TNil; dst = "S"; collect = false; mode = Plain } in
   Alcotest.(check string) "a stored pattern with every new element"
-    "pattern _unit = [ _word k _notword[ a b ] _notchars \"x\" _rep[ _word , _bind nil@S ] _cap Y[ _word z ] ]"
+    "pattern = [ _word k _notword[ a b ] _notchars \"x\" _rep[ _word , _bind nil@S ] _cap Y[ _word z ] ]"
     (Oracle.value_str
-       (Pat { unitlevel = true;
-              els = [ EStr "k"; ENotword [ "a"; "b" ]; EChars { cs = Helpers.scalars "x"; neg = true };
+       (Pat { els = [ EStr "k"; ENotword [ "a"; "b" ]; EChars { cs = Helpers.scalars "x"; neg = true };
                       ERep [ EStr ","; ESlot slot ]; ECap ("Y", [ EStr "z" ]) ] }))
 
 let t_parser_pattern_dump () =
@@ -178,6 +176,35 @@ let t_parser_pattern_dump () =
 
 let t_notword_opcode_name () =
   Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Oracle.opcode_str Notword)
+
+(* --- _bindin dump (T-045) ---------------------------------------------------------------- *)
+
+let t_bindin_dump () =
+  let g =
+    Grammar.add_lex
+      (Grammar.install (Grammar.install Grammar.empty (Helpers.mk ~prec:1 ~right:false ~role:Nud ~head:"a" ~pattern:[ PTerm "a" ]))
+         (Helpers.mk ~prec:1 ~right:false ~role:Nud ~head:"b" ~pattern:[ PTerm "b" ]))
+      (Helpers.lrule [ Helpers.lchars "+" ])
+  in
+  let s collect = PSlot { typ = TMacro; dst = "B"; collect; mode = Body (Some g) } in
+  Alcotest.(check string) "the grammar's rule count" "_bindin 3 macro@B" (Oracle.pelem_str (s false));
+  Alcotest.(check string) "_collect prefixed as usual" "_collect _bindin 3 macro@B" (Oracle.pelem_str (s true));
+  Alcotest.(check string) "_bindbody unchanged" "_bindbody macro@B"
+    (Oracle.pelem_str (PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body None }))
+
+let t_parse_opcode_names () =
+  Alcotest.(check string) "_parse" "_parse" (Oracle.opcode_str Parse);
+  Alcotest.(check string) "_bindin" "_bindin" (Oracle.opcode_str Bindin)
+
+(* --- oracle: _till, anchors, the trivia kind (T-062) ---------------------------------------- *)
+
+let t_till_anchor_dump () =
+  Alcotest.(check string) "_till, BOL and EOL in a lexical pattern"
+    "lexrule@v2 skip [ BOL _word // _till[ EOL ] ]"
+    (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
+  Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
+    (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
+  Alcotest.(check string) "opcode names" "_till _lexskip" (Oracle.opcode_str Till ^ " " ^ Oracle.opcode_str Lexskip)
 
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
@@ -198,4 +225,7 @@ let suite =
   ; Alcotest.test_case "_notword opcode name" `Quick t_notword_opcode_name
   ; Alcotest.test_case "parse_line: top level and body formats" `Quick t_parse_line_formats
   ; Alcotest.test_case "dump_parse lists body unit parses" `Quick t_dump_parse_lists_body_units
+  ; Alcotest.test_case "_bindin slot dump" `Quick t_bindin_dump
+  ; Alcotest.test_case "_parse/_bindin opcode names" `Quick t_parse_opcode_names
+  ; Alcotest.test_case "_till, anchors and the skip kind dump" `Quick t_till_anchor_dump
   ]

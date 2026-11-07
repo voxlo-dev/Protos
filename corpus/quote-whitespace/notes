@@ -1,34 +1,11 @@
-Herkunft: Spec 2 (`artefacts/sequences-types/spec_quote-prelude.md`, §2, Tabelle der
-Inhaltsregel), Paket 2.
+The text of a kernel string rule (`_lexrule _pattern _word " _cap STR _till _word " _word " _end STR_M`)
+is exact, so whitespace is kept as written; the trace shows each length beside the text.
 
-Der Fall nagelt die drei Whitespace-Faelle fest, an denen die Regel total wird:
-
-| Quelle    | roher Zwischenraum | Ergebnis |
+| Source | Result | Length |
 | --- | --- | --- |
-| `" a  b "` | `␣a␣␣b␣` | `a␣␣b` |
-| `"  a  "` | `␣␣a␣␣` | `␣a␣` |
-| `" "` | `␣` | leer |
+| `" a  b "` | `␣a␣␣b␣` | 6 |
+| `"  a  "` | `␣␣a␣␣` | 5 |
+| `" "` | `␣` | 1 |
+| `" 1.50 "` | `␣1.50␣` | 6 |
 
-Ohne das "hoechstens" waere `" "` kein leerer String, sondern ein Fehler — deshalb steht die
-Laenge jeweils mit im Trace: nur sie unterscheidet `"a  b"` von `"a b"` im Klartext-Dump.
-
-`" 1.50 "` ist der eigentliche Grund fuer ADR 0043: der Tokenstrom haelt `1.50` als `Flt 1.5`,
-`raw` haelt den Quelltext. Ohne `raw` stuende hier `1.5` (Laenge 3 statt 4).
-
-Kein `+prelude` — die `_quote`-Regel kommt aus dem Fall selbst (Prelude erst in Paket 3).
-
-trace: a  b, 4, " a ", 3, "", 0, 1.50, 4.
-
-P2 (ADR 0072): calculators no longer write back, so _len/_nth/_append results above are
-captured explicitly via _store.
-
-Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
-Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
-
-  Die Inhaltsregel (ADR 0044): Inhalt = Σ (sep ^ raw) ueber die inneren Tokens
-  + `sep` des Schluss-Delimiters, davon HOECHSTENS ein Whitespace vorn und hinten
-  weg. Der Abzug ist der Trenner, der die Delimiter erst zu eigenen Tokens macht.
-  innerer Doppel-Space bleibt erhalten: "a  b", Laenge 4
-  je ein Rand-Space ueberlebt: " a ", Laenge 3
-  "hoechstens", nicht "genau": ein einziges Space bedient beide Enden ⇒ leer
-  der Rohtext-Beweis: 1.50 und 1.5 sind derselbe Flt, aber verschiedener Text
+`" 1.50 "` shows a number-like text stays text: it is not read as `Flt 1.5`.

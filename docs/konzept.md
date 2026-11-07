@@ -60,15 +60,18 @@ lexikalische Schicht fasst vier trennbare Ebenen zusammen, jede mit einem Defaul
 
 Ohne jede Regel schneidet das Chunking an Whitespace: jeder Lauf aus Nicht-Whitespace ist ein Chunk. Alles
 Weitere — wo ein Token endet und woraus es besteht — ist **Grammatik**, eine reguläre Grammatik über Zeichen
-(ADR 0129). Insbesondere ist **Literalsyntax eine Grammatikfrage**: `"…"` kommt über das Pattern-Element
-`_quote` (§3.4a), nicht über den Lexer — `"` steht in keiner Zeile des Tokenizers. Dasselbe gilt für den
-**Kommentar**: `//` ist ein Terminal wie jedes andere, und ein Zeilenkommentar ist die Regel
-`_quote _word // _bind C EOL _end` (ProScript, §9).
+(ADR 0129). Insbesondere ist **Literalsyntax eine Grammatikfrage**: `"…"` ist eine lexikalische Regel
+(§3.4a), kein Fall des Tokenizers — `"` steht in keiner Zeile des Tokenizers. Dasselbe gilt für den
+**Kommentar**: ein Zeilenkommentar ist die Trivia-Regel `_lexskip _pattern _word // _till EOL _end`
+(ProScript, §9), deren Match der Lexer verwirft wie Whitespace (§3.4d).
 
-**Lexikalische Regeln** (ADR 0129, 0132). Ein Programm installiert sie mit `_lexrule` oder `_lexsplit`
-(§3.4d); ihr Pattern ist ein reguläres über Zeichen. An jeder Token-Start-Position konkurrieren:
+**Lexikalische Regeln** (ADR 0129, 0132). Ein Programm baut sie mit `_lexrule`, `_lexsplit` oder
+`_lexskip` (§3.4d) und installiert sie mit `_activate` (§3.1); ihr Pattern ist ein reguläres über Zeichen.
+An jeder Token-Start-Position werden zuerst die **Trivia-Regeln** (`_lexskip`) versucht: matcht eine, wird
+ihr Text verworfen und die Suche beginnt dahinter neu (ADR 0149). Danach konkurrieren:
 
-- der **Default-Chunk** — der Lauf aus Nicht-Whitespace bis zur ersten *beanspruchten* Position;
+- der **Default-Chunk** — der Lauf aus Nicht-Whitespace bis zur ersten *beanspruchten* Position oder zum
+  ersten Start eines Trivia-Matches;
 - jede `_lexrule` und jede `_lexsplit`, deren Pattern hier matcht.
 
 Der **längste Match gewinnt**, bei Gleichstand die jüngste Regel; der Default-Chunk zählt als ältester
@@ -77,14 +80,15 @@ Default-Lauf, und keine ältere Regel darf diese Position überdecken. Eine `_le
 Token-Start. Darum spaltet ProScripts Operator-Lauf (`_lexsplit`) `abc+d` in drei Tokens, während die
 Zahlenregel (`_lexrule`) `x3`, `2nd` und `3abc` nicht anrührt — der Default-Lauf ist dort länger als ihr
 Match. Und unter brainfcks jüngerem Einzelzeichen-Split bleibt `++` zwei Tokens `+` `+`: die jüngere
-Beanspruchung gewinnt gegen den älteren Lauf. Eine Regel ist eine Grammatik-Regel (§3.1): sie erzeugt
-Version *v+1*, liefert ihren Regelwert, und `_unrule` nimmt sie zurück. Mit ProScripts Regeln (§9) liest sich
+Beanspruchung gewinnt gegen den älteren Lauf. Eine lexikalische Regel ist eine Grammatik-Regel (§3.1): ihr
+Konstruktor liefert den Regelwert, `_activate` installiert ihn, `_deactivate` nimmt ihn zurück. Mit ProScripts Regeln (§9) liest sich
 `f(x)`, `ARR[CUR] = 1` oder `3.14` ohne Leerzeichen.
 
 **Whitespace nur explizit** (ADR 0130). `_notchars` matcht nie Whitespace; ein Pattern überquert ihn nur
 über ein `_chars`, das ein Whitespace-Zeichen ausdrücklich nennt. Der `raw` eines Tokens darf dann
 Whitespace enthalten, ein Zeilenumbruch darin zählt die Zeilen der folgenden Tokens weiter, und nur ein
-Umbruch *zwischen* Tokens ist ein `TNL`. Der `sep` eines Tokens bleibt reiner Whitespace.
+Umbruch *zwischen* Tokens ist ein `TNL`. Der `sep` eines Tokens hält den Whitespace und den Text der
+verworfenen Trivia-Matches davor (§3.4d).
 
 **Die Klassifikation** ist danach eine Zeile: ein Chunk ist genau dann eine Zahl, wenn er `digit+` ist und in
 einen int passt, sonst ein **Wort** — nie ein Fehler. Der Bootstrap braucht ganze Zahlen, bevor irgendeine
@@ -98,9 +102,10 @@ Abschnitts, im Code eingelöst: wo keine Regel matcht, bleibt der Default-Chunk,
 Fehlerfall.
 `LexError` bleibt in der Taxonomie (§10) stehen, ohne dass etwas es wirft.
 
-**Jedes Token trägt seinen Quelltext**: seinen exakten Rohtext, den Whitespace-Lauf unmittelbar davor, seine
-Zeile und eine Quellenbezeichnung. Ohne den Rohtext wäre `_quote` unmöglich — der Tokenizer vernichtet
-Whitespace, bevor irgendeine Grammatik existiert, `" a  b "` und `" a b "` wären für immer ununterscheidbar.
+**Jedes Token trägt seinen Quelltext**: seinen exakten Rohtext, den Separator unmittelbar davor, seine
+Zeile und eine Quellenbezeichnung. Ohne ihn wären `_cap` (§3.4) und das Neu-Chunken eines `_bindin`-Slots
+(§3.4e) unmöglich — der Tokenizer vernichtet Whitespace, bevor irgendeine Grammatik existiert, `a  b` und
+`a b` wären für immer ununterscheidbar.
 Bewusst am Token statt als Offset in eine Quellentabelle: der REPL tokenisiert pro Eingabe und Makro-Rümpfe
 werden erst beim Laufen geparst (§5.2) — ein Offset zeigte dann in einen weggeworfenen String. Am
 Token übersteht die Information jedes Herausschneiden eines Rumpfs; Fehlerpositionen überleben die
@@ -109,7 +114,8 @@ Tokenisierung.
 Die **gesamte** Quelle wird vorab tokenisiert, unter den lexikalischen Regeln, die beim Lesen gelten. Ändert
 eine Unit sie, wird der **ungelesene Rest** jedes getriebenen Quelltexts auf dem Stack neu gechunkt (ADR
 0118); was schon gelesen ist, auch ein erfasster Makro-Rumpf, behält sein Chunking. Ein `_exec`-getriebener
-String und jede REPL-Eingabe werden unter den Regeln tokenisiert, die gelten, wenn sie gelesen werden. Die
+String und jede REPL-Eingabe werden unter den Regeln tokenisiert, die gelten, wenn sie gelesen werden, ein
+`_bindin`-Slot unter denen seiner Grammatik (§3.4e). Die
 Unit-Grenzen bestimmt danach kein Pre-Scan, sondern der Parser selbst — siehe §1.3a.
 
 ### 1.3a Die Unit-Grenze — ein Default, kein Gesetz (ADR 0079)
@@ -130,15 +136,18 @@ Der **Default** ist Pythons implizite Zeilenfortsetzung, in zwei Hälften:
 Ein **Gate, das ablehnen darf** — ein slot-geführtes `_opt`, eine adjazente `_rep`-Iteration — schaut
 grundsätzlich *nicht* über den Umbruch: die FIRST-Menge eines Werts ist praktisch jedes Token, eine
 optionale Fortsetzung wäre also von der nächsten Unit nicht zu unterscheiden. Ein terminal-geführtes Gate
-darf es, weil sein FIRST genau ein Wort ist.
+darf es, weil sein FIRST genau ein Wort ist. Eine adjazente `_rep`, hinter der ein Terminal folgen *muss*
+(`( _rep _collect _bind X _end )`), darf es auch (ADR 0147): die Unit kann vor dem Terminal nicht enden, also
+steht auf der nächsten Zeile entweder es oder ein weiteres Element.
 
 Das **Newline-Terminal** ist das Zeichen selbst, geschrieben als der Dict-Default `EOL` (ADR 0081, §2).
 Ein Pattern schreibt es bar: `_pattern _bind STMT EOL _end`. Es braucht dafür keinen eigenen Kern-Nud —
 ein Pattern-Element ist eine Wertposition, ein barer Schlüssel derefiert also, und ein String-Element war
-immer schon ein Terminal. Und es ist **konstruktiv** kollisionsfrei statt per Konvention: Chunking trennt
-an Whitespace, also kann kein Chunk je einen Newline enthalten. Das **Eingabeende** zählt als Zeilenende:
-ein Pattern-Terminal `EOL` und ein mit `EOL` geschlossener Quote passen auch dort, ohne etwas zu
-konsumieren — ein Zeilenkommentar in der letzten Zeile (und jede REPL-Eingabe) braucht keinen Umbruch dahinter.
+immer schon ein Terminal. Und es ist **konstruktiv** kollisionsfrei statt per Konvention: der Default-Chunk
+trennt an Whitespace, also enthält er nie einen Newline. Das **Eingabeende** zählt als Zeilenende:
+ein Pattern-Terminal `EOL` passt auch dort, ohne etwas zu konsumieren, und der lexikalische `EOL`-Anker
+(§3.4d) hält am Textende — ein Zeilenkommentar in der letzten Zeile (und jede REPL-Eingabe) braucht keinen
+Umbruch dahinter.
 
 Diese Anwärter-Ordnung greift **nur, wenn über der Unit etwas offen ist**. Ist nichts offen, endet die
 Unit am Umbruch, ohne dass irgendeine Regel gefragt wird — `led_loop` steigt davor aus. Das ist der
@@ -158,24 +167,16 @@ Grammatik bestimmt sie über Präzedenz und über das, was jede Regel noch brauc
 von Delimitern. Die alte Liste fiel mit ADR 0079 aus `Lex`, und auf Grammatik-Ebene entstand keine neue.
 `;` etwa ist eine Led-Regel: sie *verbindet* zwei Ausdrücke zu einer Unit, `( 1 ; 2 )` ist ein Ausdruck in
 einem Wert-Slot. Ein `}` ist ein Terminal im Pattern der Blockregel und beendet den Slot, nicht die Unit.
-Und eine Kommentarregel endet eine Unit nicht, weil `/*` ein besonderes Token wäre, sondern weil sie
-`_unit`-markiert ist.
+Und ein Kommentar berührt die Unit-Grenze nicht: er ist Trivia (§3.4d) und erreicht den Parser gar nicht.
+Ein Umbruch *in* einem Blockkommentar ist kein `TNL`, `x = 1 /* … */ + 2` über zwei Zeilen bleibt eine Unit.
 
 Und was keiner davon brauchen kann, bleibt **liegen**: ein konsumierter Umbruch nähme die Grenze demjenigen
 weg, dem sie gehört.
 
-**`_unit` markiert eine Regel als Statement** (ADR 0082): sie beendet eine Unit *und* darf eine beginnen.
-Die zweite Hälfte ist die Unit-Level-Policy — eine Restposition nach einem fertigen Parse ist genau dann
-legal, wenn dort eine markierte Nud-Regel eröffnet. Deshalb darf ein Kommentar ohne Trenner hinter einem
-Statement stehen, während `print X Y` weiterhin ein Fehler ist statt still in zwei Units zu zerfallen.
-Die erste Hälfte ist wörtlich zu nehmen (ADR 0086): eine markierte Regel betritt den Led-Loop nicht. Ein
-Statement ist weder Fortsetzung noch Operand — sonst hielte die Marke nur, solange zufällig kein Operator
-folgt, und ein fertiges Statement würde in die nächste Rechnung gefaltet. Das macht keine Restposition legal,
-die es nicht ohnehin wäre: hinter einem markierten Statement muss wieder eine markierte Regel eröffnen, sonst
-ist es ein Trailing-Token.
-
-`_unit` ist ein Wrapper um den Pattern-*Wert*, kein Kopf-Schlüsselwort: `right` und „unit-level" sind
-orthogonal, und als Wrapper komponiert es mit `_pattern` genau wie mit `_quote`.
+**Eine Unit hält einen Ausdruck** (ADR 0151). Bleibt hinter einem fertigen Parse in derselben Zeile ein
+Token übrig, ist das ein Trailing-Token-ParseError — ausser es ist das Stop-Terminal des Rumpfs, in dem die
+Unit steht. `print X Y` zerfällt also nicht still in zwei Units. Eine dichte Folge von Ausdrücken ohne
+Trenner, etwa ein Abschnitt in einer anderen Sprache, ist ein `_collect _bindin`-Slot (§3.4e, ADR 0150).
 
 **Body-Ebene ist strukturell** (ADR 0085). „Über dieser Unit ist nichts offen" ist keine Näherung mehr:
 ein Rumpf parst Unit für Unit mit `Parse.parse_unit`, demselben Leser wie Frame 0 (§5.2), und in einer
@@ -213,8 +214,9 @@ Aktivierung
 _exec  <key>                        Makro: aktivieren (§5.3) · String: als Quelltext treiben (§6.5)
 
 Grammatik (§3.1)
-_unrule <regel>                     neue Grammatik-Version ohne diese Regel
-_lexmatch <regel> <string>          lexikalische Regel gegen den ganzen String (§3.4d)
+_activate   <regel|liste>           Regel(n) installieren, liefert den Operanden
+_deactivate <regel|liste>           Regel(n) zurücknehmen, liefert den Operanden
+_parse      <regel|liste> <string>  String unter einer Regel oder Grammatik lesen (§3.4e)
 
 IO
 _print <any>
@@ -223,7 +225,7 @@ _read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <ke
 _write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
 ```
 
-**27 Opcodes.** Jeder Key-Zugriff — Lesen, `_store`, `_del` und jeder Op mit Zielkey — löst über die
+**28 Opcodes.** Jeder Key-Zugriff — Lesen, `_store`, `_del` und jeder Op mit Zielkey — löst über die
 Namensräume des laufenden Frames auf, bevor er das Dict erreicht (§5.4). Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
 wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und
 eine Datei *ist* ein String, seit die Sequenz der Aggregattyp ist. Der Preis — keine großen Dateien, kein
@@ -268,8 +270,8 @@ direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über 
 weiß nichts mehr davon: sie ist der Parse selbst (§1.3a). Meta-Instruktionen variabler Länge
 (`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
 Folge für die Schreibweise: **eine Unit pro Zeile**, solange nichts offen ist — was hinter einem
-*vollständigen* Ausdruck in derselben Zeile steht, ist ein Trailing-Token, es sei denn dort eröffnet eine
-`_unit`-markierte Regel (§1.3a). Ein nachgestelltes `/* … */` ist damit erlaubt, ein zweiter Op nicht.
+*vollständigen* Ausdruck in derselben Zeile steht, ist ein Trailing-Token (§1.3a). Ein nachgestelltes
+`/* … */` ist erlaubt, weil ein Kommentar Trivia ist, ein zweiter Op nicht.
 
 **Arithmetik hat keine Typdimension** (ADR 0091). Alle acht Ops nehmen jede skalare Form; die Ergebnisform
 regelt eine Zeile: **float ist ansteckend, sonst entscheidet der linke Operand.**
@@ -343,12 +345,14 @@ genau das, was die Konstruktion braucht.
 **Jeder Typ ist ein gewöhnlicher Dict-Wert** — speicherbar, zuweisbar, löschbar. `MyMacro = _macro … _end`
 ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key, der es hält) aktivierbar.
 
-**Vorbelegte Schlüssel.** Der Interpreter legt genau fünf an, alle überschreibbar wie jeder andere Wert:
+**Vorbelegte Schlüssel.** Der Interpreter legt genau sechs an, alle überschreibbar wie jeder andere Wert:
 `NIL` (nil), `NIL_KEY` (der Place `NIL` mit leerem Pfad, für einen `_bindplace`-Slot), `EOL` — der String
-mit dem Zeilenumbruch, mit dem ein Pattern das Newline-Terminal schreibt (§1.3a, ADR 0081) — sowie
-`EMPTY_STRING` und `EMPTY_LIST`, die leere `listof char` und die leere `listof nil`, die der Kern sonst
-nicht buchstabieren kann (ADR 0092). Alle fünf sind gewöhnliche Werte an gewöhnlichen Namen, keine
-Schlüsselwörter: `_print EOL` druckt einen Umbruch. Eine installierte Regel hält ihr Terminal eingefroren,
+mit dem Zeilenumbruch, mit dem ein Pattern das Newline-Terminal schreibt (§1.3a, ADR 0081) und ein
+lexikalisches Pattern den Zeilenende-Anker —, `BOL` — ein einzeichiger String aus einem reservierten
+Codepoint, den kein Quelltext enthält, der Zeilenanfang-Anker lexikalischer Patterns (§3.4d, ADR 0148) —
+sowie `EMPTY_STRING` und `EMPTY_LIST`, die leere `listof char` und die leere `listof nil`, die der Kern sonst
+nicht buchstabieren kann (ADR 0092). Alle sechs sind gewöhnliche Werte an gewöhnlichen Namen, keine
+Schlüsselwörter: `_print EOL` druckt einen Umbruch. Eine Regel hält ihr Terminal ab ihrem Bau eingefroren,
 ein späteres `EOL = …` ändert also nur danach geschriebene Patterns.
 
 | Typ | Bemerkung |
@@ -361,7 +365,7 @@ ein späteres `EOL = …` ändert also nur danach geschriebene Patterns.
 | `macro` | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
 | `pattern` | first-class |
 | `terminal` / `nonterminal` | first-class |
-| `rule` | eine installierte Regel, wie `_rule` sie liefert (§3.1); kein Bind-Schlüsselwort, sie bindet über `_bind` |
+| `rule` | eine Regel, wie `_rule` oder `_lexrule` sie liefert, aktiv oder nicht (§3.1); kein Bind-Schlüsselwort, sie bindet über `_bind`. Eine Liste von Regeln ist ein Grammatik-Wert |
 
 `struct` ist **kein** Werttyp: ein Feld ist eine Grammatik-Regel Name → Index über einer Sequenz (§9), kein
 Wertkonstruktor.
@@ -401,10 +405,10 @@ weil eine solche Led-Regel nie falten könnte. Ein `0`-Boden schlösse willkürl
 jedem terminal-gefolgten Slot aus.
 
 **Anker-Terminals** (ADR 0126). Ein Slot endet vor dem nächsten Token, wenn es eines seiner Anker-Terminals
-ist — auch wenn dieses Token eine led-Regel hat. So ist `" local " _bindplace VAR " = " _bind VAL` eine Regel,
+ist — auch wenn dieses Token eine led-Regel hat. So ist `"local" _bindplace VAR "=" _bind VAL` eine Regel,
 obwohl `=` auch Zuweisung ist. Die Anker eines Slots sind:
 
-- das Terminal (oder der `_quote`-Öffner) direkt hinter ihm;
+- das Terminal direkt hinter ihm (durch ein `_glued` hindurch);
 - hinter ihm ein terminal-geführtes `_opt`: dessen Lead-Terminal plus die Anker dessen, was dem `_opt` folgt;
 - hinter ihm ein `_alt`: die Leads aller Zweige, mit leerem Zweig plus die Anker hinter dem `_alt`;
 - hinter einem `_rep`: was dem `_rep` folgt (transparent wie beim FOLLOW, §3.4);
@@ -442,11 +446,10 @@ Kern-eigene Zahl aus dem Präzedenz-Band eines Programms (ADR 0058).
 in jeder Variante korrekt, und reiner Kern-Code komponiert klammerfrei (`_append ARR _nth ARR CUR 0`). Was
 nicht ohne Klammern geht, ist ein Oberflächen-led-Operator in Operandenposition: `_append ARR ( ARR [ CUR ] ) 0`.
 
-**Jede Regel hat ein Kopf-Terminal** (ADR 0094). Eine nud-Regel beginnt mit einem Terminal oder einem
-`_quote` (dessen öffnendes Terminal der Kopf ist), eine led-Regel mit einem Slot und dann einem Terminal.
-Ein `_opt`/`_rep`-geführtes Pattern hat keinen Kopf und ist ein BuildError, der sagt, wie das Konstrukt
-stattdessen zu schreiben ist: jedes Token als eigene `_unit`-Regel, oder ein Kopf-Terminal vor einem
-`_bindbody`.
+**Jede Regel hat ein Kopf-Terminal** (ADR 0094). Eine nud-Regel beginnt mit einem Terminal, eine led-Regel
+mit einem Slot und dann einem Terminal. Ein `_opt`/`_rep`-geführtes Pattern hat keinen Kopf und ist ein
+BuildError, der sagt, wie das Konstrukt stattdessen zu schreiben ist: ein Kopf-Terminal vor einem
+`_bindbody` oder `_bindin` (ADR 0151).
 
 **Regeln mit gleichem Kopf bilden eine Gruppe** (ADR 0093). Regeln mit demselben Kopf und derselben Rolle
 bestehen nebeneinander, solange ihre Patterns sich unterscheiden. Der Parser geht ihre Patterns im
@@ -458,8 +461,11 @@ Pattern-Ende. Das hält die Grammatik LL(1); `if … then { … }` und `if … t
 - **Gleiche Form ist Neudefinition:** die jüngere Regel überschattet die ältere. Sie überschattet ebenso
   jede ältere Regel, von der der Parser sie nicht unterscheiden kann — zwei Slot-geführte Reste, ein
   `_opt`/`_rep` an der Gabelung, ein Terminal, das zwei verschiedene Elemente beginnt, ein geteilter Slot
-  mit verschiedener Slot-Präzedenz, unterschiedliche `_unit`-Marken. Nimmt `_unrule` die jüngere zurück,
-  gelten die älteren wieder.
+  mit verschiedener Slot-Präzedenz. Nimmt `_deactivate` die jüngere zurück, gelten die älteren wieder.
+- **Regeln, die sich nur im `_glued` unterscheiden, sind eine Gruppe** (ADR 0145). Wo sie auseinandergehen,
+  wählt ein angeklebtes nächstes Token zuerst unter den `_glued`-Zweigen und fällt sonst auf die übrigen
+  zurück; ein abgesetztes wählt nur unter den übrigen. Konflikte gelten je innerhalb beider Mengen, ein
+  `_glued`- und ein gewöhnlicher Zweig kollidieren nie.
 - **Eine led-Gruppe faltet mit ihrer höchsten Präzedenz.** Bindet die tatsächlich gewählte Regel lockerer,
   als der Kontext verlangt, ist das ein ParseError, kein stilles Umparsen.
 
@@ -467,32 +473,52 @@ Pattern-Ende. Das hält die Grammatik LL(1); `if … then { … }` und `if … t
 
 Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit
 Struktur-Sharing: eine Änderung erzeugt in O(log r) eine neue Version, die den unveränderten Teil mit der
-alten teilt; alte Versionen bleiben gültig, ein Snapshot kostet O(1). Jede `_rule`-Installation erzeugt
+alten teilt; alte Versionen bleiben gültig, ein Snapshot kostet O(1). Jedes `_activate` erzeugt
 Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache-Keys von §8.
 
-**Eine Regel ist ein Wert** (ADR 0089). `_rule`/`_ruleright` liefern die installierte Regel, `R = _rule …`
-hält sie also fest; der Dump zeigt sie als `rule@v<n> <nud|led> "<kopf>"`. `_unrule R` erzeugt Version
-*v+1* ohne genau diese Regel und liefert `nil` — eine Grammatik-Op, kein Dict-Effekt; `_del` bleibt eine
-reine Dict-Operation. Eine Regel, die nicht in der aktuellen Grammatik steht, oder ein Wert, der keine Regel
-ist, ist ein RunError. Eine Regel ist eine **Syntax-Regel** oder eine **lexikalische Regel** (§1.3, §3.4d);
-beide installieren, versionieren und fallen mit `_unrule` gleich.
+**Eine Regel ist ein Wert** (ADR 0089, 0152). Die Konstruktoren `_rule`/`_ruleright` (§3.2) und
+`_lexrule`/`_lexsplit`/`_lexskip` (§3.4d) bauen eine **inaktive** Regel und liefern sie, `R = _rule …` hält
+sie also fest; ein Defekt in Pattern oder Makro ist schon dort ein BuildError. Ihre Identität bekommt sie beim
+Bau, aus derselben Uhr, die die Grammatik-Versionen zählt; der Dump zeigt sie als
+`rule@v<n> <nud|led> "<kopf>"` bzw. `lexrule@v<n> <token|split|skip> [ … ]`. Eine Regel ist eine
+**Syntax-Regel** oder eine **lexikalische Regel** (§1.3, §3.4d); beide aktivieren, versionieren und fallen
+gleich.
 
-**Eine Änderung ist global** (ADR 0109, 0112). `_rule`/`_unrule` schreiben die eine Grammatik, und
-dieselbe Änderung erreicht jeden Rumpf, der gerade auf dem Stack läuft — den ändernden selbst und alle seine
-Aufrufer —, jeweils ab seiner nächsten Unit (§5.2). Eine Entfernung trifft damit auch Aufrufer, die die
-Regel in späteren Units noch brauchen. Ein Makro, das nicht läuft, behält seine Capture (§5.1): jede spätere
-Aktivierung beginnt wieder bei ihr. Einen Grammatik-Scope gibt es nicht; wer eine Regel nur für eine Weile
-will, nimmt sie mit `_unrule` selbst zurück.
+- **`_activate R`** — R ist eine Regel oder eine Liste von Regeln. Installiert jede in Listenreihenfolge und
+  liefert R. Eine schon aktive Regel ist ein RunError, geprüft für den ganzen Operanden, bevor irgendetwas
+  installiert.
+- **`_deactivate R`** — erzeugt eine Version ohne genau diese Regel(n) und liefert R; eine Grammatik-Op,
+  kein Dict-Effekt, `_del` bleibt eine reine Dict-Operation. Eine Regel, die nicht in der aktuellen
+  Grammatik steht, ist ein RunError. Eine deaktivierte Regel lässt sich mit derselben Identität wieder
+  aktivieren.
+
+Ein Wert, der keine Regel ist, ist für beide ein RunError. In der lebenden Grammatik ist eine Regel so alt
+wie ihre Aktivierung: die zuletzt aktivierte überschattet.
+
+**Eine Grammatik ist ein Wert** (ADR 0141, 0146): eine Regel oder eine flache Liste von Regeln, aktiv oder
+nicht; jedes andere Element ist ein RunError. Die Op, die sie nimmt (`_bindin`, `_parse`, §3.4e), baut daraus
+eine Grammatik, als wären genau diese Regeln installiert: innerhalb der Liste überschattet die zuletzt
+gebaute (die mit der höchsten Identität), unabhängig von der Listenposition, und die Gruppen-Aktivität (§3)
+ergibt sich wie bei einer echten Installation. Einen Snapshot der lebenden Grammatik als Wert gibt es nicht.
+
+**Eine Änderung ist global** (ADR 0109, 0112). `_activate`/`_deactivate` schreiben die eine lebende
+Grammatik, und dieselbe Änderung erreicht jeden Rumpf, der gerade auf dem Stack läuft — den ändernden selbst
+und alle seine Aufrufer —, jeweils ab seiner nächsten Unit (§5.2). Eine Entfernung trifft damit auch
+Aufrufer, die die Regel in späteren Units noch brauchen. Ein Makro, das nicht läuft, behält seine Capture
+(§5.1): jede spätere Aktivierung beginnt wieder bei ihr. Die lebende Grammatik hat keinen Scope; wer eine
+Regel nur für eine Weile will, nimmt sie mit `_deactivate` selbst zurück. Den Scope trägt der Slot: ein
+`_bindin`-Slot parst seinen Inhalt unter einem Grammatik-Wert, ohne die lebende Grammatik zu berühren
+(§3.4e).
 
 **Gruppen erreichen keinen Rumpf-Parse** (ADR 0122). Eine Gruppenänderung trifft nur die lebende Grammatik:
 sie steuert keinen Parse, sondern das Chunking des ungelesenen Texts (§1.3), also bleiben die
 Rumpf-Captures und ihre Caches gültig.
 
-### 3.2 Regel-Installation captured den Makro-*Wert*
+### 3.2 Der Regel-Bau captured den Makro-*Wert*
 
-`_rule <prec> <pattern> <macro>` löst das Makro-Argument **zur Installationszeit** auf und legt den Wert in die
-Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden des Namens ändert installierte
-Regeln nicht; wer die Regel ändern will, installiert neu. Hielte die Regel nur den Namen, würde jede
+`_rule <prec> <pattern> <macro>` löst das Makro-Argument **beim Bau der Regel** auf und legt den Wert in die
+Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden des Namens ändert gebaute
+Regeln nicht; wer die Regel ändern will, baut und aktiviert eine neue. Hielte die Regel nur den Namen, würde jede
 Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version
 deterministisch (§7.1) und das Caching (§8) bräche.
 
@@ -500,13 +526,12 @@ deterministisch (§7.1) und das Caching (§8) bräche.
 deren Capture die des Makros **plus die Regel selbst** ist — nicht die aktuelle Grammatik, eine anderswo
 später installierte Regel bleibt also unsichtbar. Der Rumpf parst damit Aufrufe der eigenen Regel in jeder
 Tiefe, und Rekursion braucht keine Vorabdeklaration. Die Kehrseite: eine ältere Regel desselben Kopfes
-erreicht der Rumpf über Oberflächensyntax nicht mehr — dafür nimmt er ein Kern-Op oder ein vor der
-Installation definiertes Makro. Ein Rumpf, der den eigenen Kopf versehentlich benutzt, rekursiert bis ans
+erreicht der Rumpf über Oberflächensyntax nicht mehr — dafür nimmt er ein Kern-Op oder ein vor dem
+Regel-Bau definiertes Makro. Ein Rumpf, der den eigenen Kopf versehentlich benutzt, rekursiert bis ans
 Tiefenlimit.
 
-`<pattern>` ist entweder `_pattern … _end`, oder — Zucker — direkt ein nackter `_opt`/`_rep`/`_quote`, wenn das
-ganze Pattern aus genau diesem einen Element besteht. Ein nackter `_quote` installiert, weil sein öffnendes
-Terminal der Head ist; ein nackter `_opt`/`_rep` hat kein Kopf-Terminal (§3) und installiert nicht.
+`<pattern>` ist ein Pattern-Wert (§3.4), meist `_pattern … _end`; ein nackter `_opt`/`_rep` hat kein
+Kopf-Terminal (§3) und ist ein BuildError.
 
 ### 3.3 Die Bind-Keyword trägt den Sort (ADR 0065)
 
@@ -522,6 +547,7 @@ verschiedene Sorts tragen.
 | `_bindchar X` | `char` | nein | wertartig; `coerce` nimmt einen char, ein int im Skalarbereich wird zum char |
 | `_binddefer X` | `macro` | ja | geparst, aber unausgewertet (§3.4b) |
 | `_bindbody X` | `macro` | ja | Folge von Units, Ausdehnung per Token-Bilanz (§3.4c) |
+| `_bindin G X` | `macro` | ja | wie `_bindbody`, der Inhalt aber neu gechunkt und geparst unter der Grammatik G (§3.4e) |
 | `_bindraw X` | `nil` | nein | liest wie `_bind`, bindet aber ohne Koerzierung: ein nacktes Wort kommt als sein Place an, ein Wert als er selbst |
 
 ```
@@ -536,31 +562,32 @@ Dict mehr und keinen Deklarations-Fehler: der Sort ist vollständig lokal zur Pa
   Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt** (`PTerm`), aber
   sein Produzent ist seit ADR 0077 nicht mehr auf `_word` beschränkt: ein Pattern-Rumpf ist eine Folge von
   Operanden wie jeder andere auch, und ein Operand-*Wert* entscheidet über das Pelem — ein String wird
-  `PTerm`, ein `NT` wird `PSlot`, ein `Pat` spliced. `_pattern " foo " _end` installiert damit eine Regel mit
-  Head `"foo"`, weil die installierte `"`-Regel einen String liefert wie jeder andere Wertproduzent.
+  `PTerm`, ein `NT` wird `PSlot`, ein `Pat` spliced. `_pattern "foo" _end` baut damit eine Regel mit
+  Head `foo`, weil ProScripts `"`-Regel einen String liefert wie jeder andere Wertproduzent.
 
 ### 3.4 Sub-Patterns (`_opt`/`_rep`/`_alt`/`_collect`)
 
-**Ein Pattern-Wert für beide Schichten** (ADR 0136). `_pattern`, `_opt`, `_rep`, `_alt`, `_quote`, `_cap`,
-`_notword`, `_chars` und `_notchars` liefern alle einen Pattern-Wert (`_typeof` 3); ein Pattern oder eine Liste
-von Patterns spliced in jedes andere. Erst die Installation entscheidet die Schicht: `_rule`/`_ruleright`
-übersetzen es in Parser-Elemente, `_lexrule`/`_lexsplit` in lexikalische (§3.4d), und jede lehnt mit einem
-`BuildError` ab, was ihre Schicht nicht kennt — `_chars`/`_notchars` unter `_rule`; ein Slot, `_quote`,
-`_notword` oder eine `_unit`-Marke unter `_lexrule`/`_lexsplit`. Auch jede FOLLOW-, Gate-, `_rep`- und
-`_alt`-Prüfung unten läuft bei der Installation; schichtneutrale Fehler meldet schon der Builder.
+**Ein Pattern-Wert für beide Schichten** (ADR 0136). `_pattern`, `_opt`, `_rep`, `_alt`, `_cap`, `_notword`,
+`_glued`, `_chars`, `_notchars` und `_till` liefern alle einen Pattern-Wert (`_typeof` 3); ein Pattern oder eine
+Liste von Patterns spliced in jedes andere. Erst der Regel-Konstruktor entscheidet die Schicht:
+`_rule`/`_ruleright` übersetzen es in Parser-Elemente, `_lexrule`/`_lexsplit`/`_lexskip` in lexikalische
+(§3.4d), und jeder lehnt mit einem `BuildError` ab, was seine Schicht nicht kennt — `_chars`/`_notchars`/`_till`
+und `BOL` unter `_rule`; ein Slot, `_notword` oder `_glued` unter `_lexrule`/`_lexsplit`/`_lexskip`. Auch jede
+FOLLOW-, Gate-, `_rep`- und `_alt`-Prüfung unten läuft beim Regel-Bau; schichtneutrale Fehler meldet schon der
+Builder.
 
 Drei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das hielte `[`/`]`
 als Oberflächen-Terminals nicht frei). Ihr Gate ist das **FOLLOW** (`Grammar.follow_of`, ADR 0066/0127), eine
 *Menge* von Terminals. Hinter einem Sub-Pattern enthält sie:
 
-- ein folgendes Terminal oder einen `_quote`-Öffner;
+- ein folgendes Terminal (durch ein `_glued` hindurch);
 - die Zweig-Leads eines folgenden `_alt`, plus das FOLLOW hinter ihm, wenn es einen leeren Zweig hat;
 - durch einen `_rep` hindurch: seine Leads (wenn terminal-geführt) plus was dem `_rep` folgt;
 - am Pattern-Ende: das FOLLOW der einschließenden Regel/Slot-Stelle; fehlt es (Unit-Ende), heißt das Gate
   schlicht "Unit nicht erschöpft".
 
 Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das FOLLOW unentscheidbar — ein
-`BuildError` bei Regel-Installation. Das FOLLOW vererbt sich über die Slot-Grenze aus der einschließenden Regel.
+`BuildError` beim Regel-Bau. Das FOLLOW vererbt sich über die Slot-Grenze aus der einschließenden Regel.
 
 - **`_opt … _end`** — optionales Sub-Pattern (LL(1), kein Backtracking). Ein terminal-geführtes Sub-Pattern
   (`_opt _word <term> … _end`) gated **positiv**: steht `<term>` als nächstes Token an, wird normal gematcht.
@@ -582,7 +609,7 @@ Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das
 
   Erlaubt sind terminal-geführte Zweige mit verschiedenen Leads, höchstens ein slot-geführter und höchstens
   ein leerer. Zwei Zweige mit demselben Lead, zwei slot-geführte, zwei leere und ein von
-  `_opt`/`_rep`/`_alt`/`_quote` geführter Zweig sind ein `BuildError`, ein `_bindbody` im `_alt` auch.
+  `_opt`/`_rep`/`_alt`/`_glued` geführter Zweig sind ein `BuildError`, ein `_bindbody`/`_bindin` im `_alt` auch.
   Die Slots nicht genommener Zweige binden `Nil` bzw. die leere Sequenz. **Ein abwesender Slot überschreibt
   nie einen anwesenden desselben `dst`** im selben Match: `"a" X | "b" X` bindet `X` aus dem genommenen Zweig
   (das gilt auch für `_opt`); zwei anwesende skalare Slots — der letzte gewinnt. In einer Regelgruppe ist
@@ -621,19 +648,30 @@ Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das
   ersten Token, das nicht in W liegt. Leads, FOLLOW und Anker sind damit Mengen der Form *nur W* oder
   *alles ausser W*; die Gruppen-Konfliktprüfung wendet dieselben Regeln an. Als erstes Element einer Regel ist
   es ein `BuildError` (kein Kopf-Terminal).
+- **`_glued`** (ADR 0131, 0145) — nullär, konsumiert nichts. Hält genau dann, wenn das nächste Token und das
+  davor keine Zeilenenden sind und der `sep` des nächsten leer ist; ein Trivia-Match dazwischen trennt also
+  (`a/**/b` ist nicht angeklebt). Es steht vor einem Terminal, einem `_notword` oder einem Slot; vor einem Slot
+  prüft es dessen erstes Token, gleich welche Regel es dann parst — so unterscheiden sich `-x` und `- x`,
+  `f(x)` und `f (x)`. Anker, FOLLOW und Leads lesen durch es hindurch. Ein `BuildError` ist es als erstes oder
+  letztes Element (nach dem Einebnen von `_cap`s, bei einer led-Regel auch direkt nach dem führenden Slot),
+  doppelt, vor einem `_opt`/`_rep`/`_alt`, vor dem Newline-Terminal und in einer lexikalischen Regel. Der Kopf
+  einer led-Regel darf angeklebt sein: `X _glued "++"` hat den Kopf `++`. Eine led-Gruppe, deren Regeln alle
+  ihren Kopf ankleben, faltet nicht, wenn der Kopf abgesetzt oder auf der nächsten Zeile steht — der Operand
+  endet dort, als hätte der Kopf keine led-Regel. Scheitert ein `_glued` in einer schon gewählten Regel, ist
+  das ein ParseError, der das bewachte Element nennt.
 - **`_cap X P`** (ADR 0133, 0138) — X ist ein Key, P ein Element (`_pattern … _end` für mehrere). X bindet
   den exakten Quelltext der Tokens, die P matchte: vom `raw` des ersten bis zum `raw` des letzten, mit den
   `sep`s dazwischen, ohne Rand-Whitespace; ein Zeilenumbruch trägt `"\n"` bei. Matchte P nichts, bindet X `""`,
   liegt der `_cap` in einem nicht genommenen `_opt`/`_alt`-Zweig, `Nil`. In den Bindings steht der Cap vor
   den Slots in P. Ein `_cap` in einem `_rep` ist ein `BuildError`. Der Kopf einer nud-Regel darf in einem
-  `_cap` liegen, der führende Slot einer led-Regel nicht. `O _cap X _rep _notword C _end _end C` liest
-  dieselbe Token-Spanne wie ein `_quote`, nur ohne dessen Randregel (§3.4a).
+  `_cap` liegen, der führende Slot einer led-Regel nicht. `O _cap X _rep _notword C _end _end C` bindet den
+  Quelltext zwischen O und dem ersten C, Token für Token; auf Zeichen-Ebene leistet das `_till` (§3.4d).
 - **`_collect` auch außerhalb eines `_rep`** ist erlaubt: an einer skalaren Pattern-Stelle bindet ein
   vorhandener `_collect`-Slot eine Ein-Element-Sequenz (typischerweise innerhalb eines `_opt`, wo "abwesend"
   dann die leere Sequenz bindet statt `Nil`). Mehrere Bindings, die denselben `dst` teilen, **konkatenieren in
   Pattern-Reihenfolge** statt dass die letzte gewinnt — das macht z. B. eine optionale führende Sequenz plus
   eine `_rep`-Fortsetzung auf einem Slot ausdrückbar. Ein `dst`, der sowohl von einem `_collect`- als auch von
-  einem skalaren Slot gebunden wird, ist ein `BuildError` bei Regel-Installation.
+  einem skalaren Slot gebunden wird, ist ein `BuildError` beim Regel-Bau.
 
 Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`- oder `_alt`-Zweig und jede `_rep`-Iteration
 evaluieren und binden erst beim nachfolgenden `eval`. Da ein Match nun variable Arität pro Regel hat (0 Kinder
@@ -642,52 +680,37 @@ bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum eine **binding**-Lis
 `BCollect` (ein `_collect`-Slot, present oder abwesend → `eval` bindet die coerced Elementliste als Sequenz,
 leer wenn abwesend).
 
-### 3.4a Quotierte Slots (`_quote`) — Literalsyntax ist Grammatik
+### 3.4a Literalsyntax ist Grammatik (ADR 0143, 0144)
 
-Das dritte Sub-Pattern-Konstrukt, wieder `_end`-geschlossen. Es bindet **einen string-Slot** mit dem exakten
-Quelltext zwischen zwei Delimitern, die **aus der Grammatik kommen** — kein Zeichen ist im Interpreter
-vorbelegt:
+Strings und Kommentare sind **lexikalische Regeln** (§3.4d) mit Delimitern, die **aus der Grammatik kommen** —
+kein Zeichen ist im Interpreter vorbelegt, und der Kern kennt kein Quote-Konstrukt. ProScripts String:
 
 ```
-STR_M = _macro STR _end
-_rule 95 _quote _word " _bind STR _word " _end   STR_M
+_activate _lexrule _pattern _word " _cap TEXT _till _word " _word " _end _macro TEXT _end
 ```
 
-Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, kein weiteres Sub-Pattern
-darin, nicht innerhalb `_opt`/`_rep`. Der Slot ist strukturell eine Zeichen-Sequenz (`listof char`, ADR 0065) — keine
-vorherige Deklaration nötig, das war reine Zeremonie. Ein `_quote`
-als Kopf einer led-Regel gibt es nicht; das öffnende Terminal wird der Head.
+Ein String-Literal ist ein Token, das die Regel schneidet; ihre Aktion liefert den Capture als String, und
+das Wort wird zum Literal wie eine Zahl auch, kein ausgewerteter Ausdruck — der Match bleibt
+seiteneffektfrei (§4.1). Ein char-Literal (`'a'`) ist dieselbe Regel mit `_char` in der Aktion.
 
-**Inhaltsregel** (ADR 0119): der exakte Quelltext zwischen den Delimitern, abzüglich **höchstens eines**
-Whitespace-Zeichens an jedem Ende — und nur dort, wo das Chunking ihn als Trenner brauchte: wo die Zeichen
-beiderseits davon sonst zu einem Token verschmölzen. Das sind das Randzeichen des Delimiters und das des
-Inhalts, bei reinem Whitespace-Inhalt das des anderen Delimiters. „Verschmelzen" heisst: das Chunking (§1.3)
-unter den lexikalischen Regeln, die beim Parsen des Quotes gelten, schnitte die beiden Zeichen nicht
-auseinander.
+**Inhaltsregel** (ADR 0149): der exakte Text zwischen den Delimitern — kein Trimmen, jedes Zeichen,
+Zeilenumbrüche eingeschlossen. `""` ist der leere String, `" a  b "` behält beide Ränder, und `"a // b"` ist
+ein String, weil ein Trivia-Start keinen Regel-Match schneidet (§3.4d).
 
-| Quelle | ohne Regeln | `"` als Einzelzeichen-Split |
-| --- | --- | --- |
-| `" a  b "` | `a␣␣b` | `␣a␣␣b␣` |
-| `"Hallo Welt"` | — (kein Delimiter-Token) | `Hallo␣Welt` |
-| `" "` | der leere String | ein Space |
-
-„Höchstens", nicht „genau": ohne Gruppen bedient bei `" "` ein einziges Space beide Enden, und erst dadurch
-ist die Regel total.
-
-Das Ergebnis ist ein **Literal** wie eine Zahl auch, kein ausgewerteter Ausdruck — der Match bleibt
-seiteneffektfrei (§4.1). Damit ist auch der **Kommentar** eine gewöhnliche Regel, deren Makro seinen Slot
-wegwirft.
-
-**Wo der Scan endet:** am **ersten** Schluss-Token, für jedes Delimiter-Paar (LL(1), kein Backtracking).
-`" a " b "` endet nach `a`, `/* a /* b */ c */` nach `b`. Fehlt der Schluss, ist das ein ParseError.
+**Wo der Text endet:** vor dem **ersten** Schluss-Delimiter (`_till`, §3.4d). `"a" b"` endet nach `a`,
+`/* a /* b */ c */` nach `b`. Fehlt der Schluss, matcht die Regel nicht, die Zeichen chunken wie ohne sie,
+und der Parser meldet den Fehler am `"` — der Tokenizer bleibt total.
 
 **Kein Escaping.** Wer ein `"` im Text braucht, definiert einen zweiten Delimiter-Satz (`""" … """`) — eine
-ProScript-Zeile; Escaping ist in dieser Sprache eine Grammatikfrage. Ein Quote darf **Zeilen überspannen**
-(ADR 0079: kein Segmenter schneidet die Unit vor dem Parser ab) und ein reserviertes Kernwort im Text kippt keine
-Bilanz. Der Zeilenumbruch steht verbatim im Ergebnis — und `EOL` darf sogar das *schliessende* Terminal
-sein, was den Zeilenkommentar überhaupt erst ausdrückbar macht (§1.3). Einen so geschlossenen Quote
-**konsumiert** den Umbruch nicht (ADR 0084): ein Newline ist eine Grenze, kein Delimiter, den der Text
-besitzt — verschluckt gehörte das erste Token der Folgezeile noch zum Kommentar.
+ProScript-Zeile (`quote O C`, §9); Escaping ist in dieser Sprache eine Grammatikfrage. Ein Literal darf
+**Zeilen überspannen**; der Umbruch steht verbatim im Ergebnis, und sein Token zählt die Zeilen der
+folgenden weiter (§1.3).
+
+Der **Kommentar** ist eine Trivia-Regel (`_lexskip`, §3.4d): `_pattern _word // _till EOL _end` und
+`_pattern _word /* _till _word */ _word */ _end`. Er gilt überall, wo ein Token beginnen darf — `//note`,
+`x = 1//c` und `a/**/b` sind Kommentare. Der Zeilenkommentar endet am `EOL`-*Anker* und **konsumiert** den
+Umbruch nicht (ADR 0084): ein Newline ist eine Grenze, kein Delimiter, den der Text besitzt — verschluckt
+gehörte das erste Token der Folgezeile noch zum Kommentar.
 
 ### 3.4b Aufgeschobene Slots (`_binddefer`)
 
@@ -733,35 +756,55 @@ entscheidet also weiter, *ob* und *wie oft* er läuft.
 Beim Lesen wird der Inhalt **nicht** geparst — er parst Unit für Unit, wenn der Block läuft (§5.2), und
 darf deshalb Syntax benutzen, die erst weiter oben im selben Rumpf entsteht. Ein Parse-Fehler im Block
 meldet sich bei seiner ersten Aktivierung, nachdem die Units davor gelaufen sind; ein nie aktivierter Block
-meldet keinen. Grenze: ein Stop-Terminal in einem String im Block (`" } "`) kippt die Bilanz.
+meldet keinen. Die Bilanz zählt die Tokens, wie der Host sie schneidet: ein String-Literal ist ein Token
+(§3.4a), ein `}` darin zählt also nicht. Mit `_collect` bindet der Slot statt des Makros die Liste der Werte
+seines Inhalts (§3.4e).
 
 ```
-_rule 90 _pattern " { " _bindbody BLOCK_M " } " _end   _macro BLOCK_M _end
+_activate _rule 90 _pattern _word { _bindbody BLOCK_M _word } _end   _macro BLOCK_M _end
 ```
 
 Das ist ProScripts `{ … }`. Der Unterschied zum `_binddefer` davor ist die **Ebene**: in einem Rumpf
-schliesst der Zeilenumbruch die Unit (§1.3a), ein Block nimmt also ein Statement pro Zeile ohne `;`, die
-Unit-Level-Policy greift darin, und `- 1` auf eigener Zeile ist eine eigene Unit statt einer Subtraktion —
-alles drei genau wie auf Top-Level, was vorher nicht so war.
+schliesst der Zeilenumbruch die Unit (§1.3a), ein Block nimmt also ein Statement pro Zeile ohne `;`, und
+`- 1` auf eigener Zeile ist eine eigene Unit statt einer Subtraktion — beides genau wie auf Top-Level.
 
 Ein Rumpf ist trotzdem ein Slot: sein Stop-Terminal wird an ein verschachteltes abschliessendes `_opt`
 vererbt wie jede andere FOLLOW auch.
 
-### 3.4d Lexikalische Regeln (`_lexrule`/`_lexsplit`)
+### 3.4d Lexikalische Regeln (`_lexrule`/`_lexsplit`/`_lexskip`)
 
 ```
-_lexrule  <pattern> <makro|NIL>     konkurriert am Token-Start (§1.3)
+_lexrule  <pattern> <makro|NIL>     Token-Regel, konkurriert am Token-Start (§1.3)
 _lexsplit <pattern> <makro|NIL>     beansprucht zusätzlich jede Position, an der es matcht
-_lexmatch <regel> <string>          die Regel gegen den ganzen String
+_lexskip  <pattern>                 Trivia-Regel: ihr Match wird verworfen wie Whitespace
 ```
 
 Das Pattern ist ein reguläres über Zeichen (ADR 0129, 0132): `_chars S` (ein Zeichen aus S), `_notchars S`
-(ein Nicht-Whitespace-Zeichen ausserhalb S), ein String als Zeichenfolge, `_opt`/`_rep`/`_alt` und `_cap`.
+(ein Nicht-Whitespace-Zeichen ausserhalb S), ein String als Zeichenfolge, `_opt`/`_rep`/`_alt`, `_cap` und:
+
+- **`_till P`** (ADR 0148) — der kürzeste Lauf beliebiger Zeichen (Whitespace und `\n` eingeschlossen) bis
+  zur ersten Position, an der P matcht; P selbst wird nicht konsumiert. Gibt es keine, stirbt der Pfad.
+  `_till` darf leer matchen. `O _till C C` liest also von O bis zum ersten C.
+- **Zeilen-Anker** (ADR 0148) — der einzeichige String `EOL` ist ein nullbreiter Zeilenende-Anker: er hält vor
+  einem `\n` oder am Textende. Ein längerer String mit `\n` bleibt eine Zeichenfolge. `BOL` (§2) ist sein
+  Gegenstück, ein nullbreiter Zeilenanfang-Anker: am Textanfang, wo der Tokenizer weiss, dass dort eine Zeile
+  beginnt, oder direkt nach einem `\n`. In den Text wird nichts eingefügt, `raw`, `sep`, `_cap` und Positionen
+  sehen ihn nie.
+
 Gematcht wird ohne Backtracking über Positionsmengen; pro Endposition gewinnt der erste Pfad — `_opt` nimmt
-lieber, `_rep` ist gierig, `_alt` bevorzugt den ersten Zweig. Beide Ops liefern den Regelwert, `_unrule`
-nimmt ihn zurück. Ein `BuildError` bei der Installation sind: ein leerer `_chars`/`_notchars`-String, ein
-`_cap` in einem `_rep`, ein `_rep`, dessen Rumpf leer matchen kann, ein Pattern, das nur leer matchen kann,
-und jedes Element der Syntax-Schicht (§3.4).
+lieber, `_rep` ist gierig, `_alt` bevorzugt den ersten Zweig. Alle drei Ops liefern den inaktiven Regelwert
+(§3.1). Ein `BuildError` beim Bau sind: ein leerer `_chars`/`_notchars`-String, ein `_cap` in einem `_rep` oder
+in einem `_till`-P, ein `_rep`, dessen Rumpf leer matchen kann, ein Pattern, das nur leer matchen kann, und
+jedes Element der Syntax-Schicht (§3.4).
+
+**Trivia** (ADR 0144, 0149). Eine `_lexskip`-Regel hat keine Aktion. An einem Token-Start wird sie vor jeder
+Token-Regel versucht — der längste Trivia-Match gewinnt, bei Gleichstand der jüngste —, und keine
+Beanspruchung schneidet sie. Ihre Startpositionen beenden einen Default-Lauf wie eine beanspruchte Position,
+schneiden aber keinen Regel-Match: `"a // b"` bleibt ein String. Der gematchte Text landet im `sep` des
+nächsten Tokens; er trennt also für `_glued`, und `_cap` und das Neu-Chunken (§3.4e) geben ihn wieder. Ein
+Trivia-Match erzeugt kein `TNL`: ein `\n` darin beendet keine Unit, zählt aber die Zeilen weiter. Endet die
+Regel am `EOL`-Anker, bleibt der Umbruch dem Tokenizer, der sein `TNL` wie sonst ausgibt. Findet P keinen
+Schluss, matcht die Regel nicht, die Zeichen chunken wie ohne sie, und der Parser meldet den Fehler.
 
 **Captures** (ADR 0133). `_cap X P` bindet X an den Text, den P matchte — möglicherweise leer, `Nil` in einem
 nicht genommenen `_opt`- oder `_alt`-Zweig. Ein abwesender Capture überschreibt nie einen anwesenden
@@ -775,9 +818,52 @@ wird pro Regel und Text gemerkt, ein Literal in einer Schleife wird also einmal 
 eine Aktion ist rein, sie rechnet nur aus ihren Captures und hat keine Effekte. Eine Regel ohne Aktion
 (`NIL`) schneidet nur.
 
-**`_lexmatch R TEXT`** matcht R gegen den ganzen TEXT und liefert den Wert der Aktion — oder TEXT, wenn es
-keinen vollen Match gibt, die Aktion ablehnt oder R keine hat. So liest ProScript Zahlen aus Strings
+Einen String gegen eine einzelne Token-Regel liest `_parse` (§3.4e). So liest ProScript Zahlen aus Strings
 (`toint`/`tofloat`) mit derselben Regel, die Literale liest (§9).
+
+### 3.4e Slots unter einer anderen Grammatik (`_bindin`, `_parse`)
+
+`_bindin G X` (ADR 0141, 0146) bindet einen Slot, dessen Inhalt unter dem Grammatik-Wert G (§3.1) gelesen
+wird. G ist ein Operand, ausgewertet beim Bau des Patterns, X ein Name wie bei `_bind`. `_bindin` und
+`_bindbody` sind **ein** Slot-Modus und unterscheiden sich nur in der Grammatik; der Slot steht unter
+denselben Regeln: ein Terminal vor und hinter ihm, nicht in `_opt`/`_rep`/`_alt`, nicht als führender Slot
+einer led-Regel.
+
+- **Ausdehnung** — die Token-Bilanz von §3.4c, über die **Host**-Tokens. Sie hängt nie davon ab, wie der
+  Inhalt parst: `ebnf … ebnf … end … end` endet am zweiten `end`.
+- **Neu-Chunken** — der Text des Slices (`sep` und `raw` jedes Tokens) wird unter den lexikalischen Regeln von
+  G neu tokenisiert, nur unter ihnen; ohne solche Regeln unter dem Default-Chunking. Die Tokens behalten ihre
+  echte Zeile und Quelle, Fehler zeigen in die Datei.
+- **Grammatik im Slot** — G plus die Regel, deren Pattern den Slot hält (in einem geteilten Gruppen-Präfix:
+  die Kandidaten), das Gegenstück zu §3.2. So schachtelt eine Teilsprache in sich selbst, ohne dass G die Regel
+  hält, die G hält. Keine Host-Regel gilt darin, ein Host-Operator faltet also nicht hinein.
+- **Bindung** — einfach ein Makro über den neu gechunkten Tokens, mit der Grammatik im Slot als Capture,
+  geparst, wenn es läuft.
+- **`_collect`-Bindung** (für `_bindin` und `_bindbody`) — der Inhalt parst schon beim äusseren Parse als
+  Folge von Ausdrücken: jeder ein maximaler Parse beim `loosest` floor, der nächste beginnt, wo der vorige
+  endete, Zeilenumbrüche dazwischen werden übersprungen. Beim Binden wird jeder der Reihe nach ausgewertet,
+  ohne Deref (wie `_bindraw`), und X bindet die Liste, leer bei leerem Inhalt.
+- **Regelgruppen** — zwei Regeln, die sich einen `_bindin`-Slot teilen, kollidieren, ausser sie teilen
+  dasselbe G (physisch dieselbe Liste) und dasselbe FOLLOW des Slots.
+
+Ein **Abschnitt in einer anderen Sprache** ist damit ein `_bindin`-Slot mit Kopf und Schluss-Terminal
+(ADR 0150), eine dichte Folge von Befehlen die `_collect`-Liste seiner Grammatik. Grenze: der Slice ist zuerst
+unter dem Host gechunkt, Host-Trivia gilt also auch darin — ein `/*` in `regex … end` öffnet einen
+Kommentar bis zum nächsten `*/` und kann das `end` verschlucken. Ein Kommentar im Slot ist nur dann einer, wenn G eine Trivia-Regel trägt.
+
+**`_parse L S`** (ADR 0142, 0146) liest einen String, der erst zur Laufzeit existiert:
+
+- L eine **lexikalische Regel**: matcht L gegen ganz S und liefert den Wert der Aktion — oder S, wenn es
+  keinen vollen Match gibt, die Aktion ablehnt oder L keine hat.
+- L eine **Syntax-Regel oder eine Liste**: S wird unter den lexikalischen Regeln der Grammatik gechunkt, unter
+  genau dieser Grammatik geparst (ohne eigene Regel, kein Slot hält einen String) und ausgewertet wie der
+  Inhalt eines `_collect _bindin`-Slots; das Ergebnis ist die Liste. Ein ParseError liefert S als String, ein
+  RunError beim Auswerten bricht durch.
+- jedes andere L ist ein RunError.
+
+`_exec` auf einem String (§6.5) treibt dagegen ein lebendes verschachteltes Top-Level unter der aktuellen
+Grammatik, Unit für Unit. `_parse` und ein `_collect _bindin`-Slot parsen alles vorab unter einer festen
+Grammatik: eine Grammatik-Änderung durch einen der Werte erreicht keinen der anderen.
 
 ### 3.5 Inline `_macro`/`_pattern` als Operand
 
@@ -836,17 +922,14 @@ Datei, der REPL, ein `_exec` auf einem String, §6.5) — führt ein Result-Regi
 
 Die Regel hatte ursprünglich einen anderen Zweck: sie schützte davor, dass die reinen Effekt-Instruktionen
 (`_store`, `_del`, …) das Register mit `nil` klobbern. Seit sie selbst einen Wert liefern (§1.4, ADR 0072)
-greift dieser Schutz ins Leere, und ADR 0073 nahm sie aus dem Makro-Frame heraus — Frame 0 behielt sie, weil
-dort Kommentarzeilen (sie reduzieren zu `nil`) mit bedeutungstragenden gemischt stehen und sonst jede
-`/* … */`-Zeile das zuletzt sichtbare Ergebnis verdeckt hätte. Eine `_rule`-Zeile hat einen Wert, die Regel
-(§3.1), und zählt wie jede andere.
+greift dieser Schutz ins Leere. Was die Regel heute trägt, ist die wertlose Unit — eine Schleife (§6.1), ein
+`_exec` auf `nil` —, die mit bedeutungstragenden gemischt steht und sonst das zuletzt sichtbare Ergebnis
+verdeckte. Ein Kommentar ist Trivia (§3.4d) und bildet gar keine Unit. Eine `_rule`-Zeile hat einen Wert,
+die Regel (§3.1), und zählt wie jede andere.
 
-Genau dieses Argument gilt seit `_bindbody` (§3.4c) auch im Rumpf: ein `{ … }` segmentiert wie das
-Top-Level, ein nachgestellter Kommentar ist dort also eine eigene, wertlose Unit. Deshalb führt ADR 0087 den
-Skip im Makro-Frame wieder ein — nicht als Rückschritt hinter 0073, sondern mit dessen Begründung: er ist
-kein Schild für Effekt-Ops mehr, sondern die Regel, die eine wertlose Unit überall stehen lässt. Die letzte
-Asymmetrie zwischen Frame 0 und Rumpf fällt damit; die Frage „was liefert dieses Makro?" bleibt eine Frage
-an die letzte *bedeutungstragende* Zeile.
+Ein `{ … }` segmentiert wie das Top-Level (§3.4c), also gilt der Skip im Makro-Frame wie in Frame 0
+(ADR 0087): er ist kein Schild für Effekt-Ops, sondern die Regel, die eine wertlose Unit überall stehen
+lässt. Die Frage „was liefert dieses Makro?" bleibt eine Frage an die letzte *bedeutungstragende* Zeile.
 
 Beide Varianten bleiben dynamisch: es wird nicht statisch das textuell letzte Element geraten, sondern zur
 Laufzeit der tatsächlich letzte (Makro-Frame) bzw. tatsächlich letzte nicht-nil (Top-Level) Wert genommen.
@@ -891,7 +974,7 @@ Fassung („eine Regel liefert nie einen Place") stimmt, wie das Beispiel zeigt.
 **Der statische Guard urteilt daher nur über zwei Knotenformen:** ein Literal (dessen Sort auf der Hand liegt)
 und einen Inline-Build (dessen führendes Schlüsselwort ihn festlegt, §7c). Die überhaupt erreichbaren
 Slot-Sorten sind genau die der Bind-Schlüsselwörter — `nil` · `place` · `macro` · `char` — plus
-`listof …` aus `_collect`/`_quote`. `pattern`, `nt` und `rule` sind reine **Wert**-Tags: kein Slot trägt sie.
+`listof …` aus `_collect`. `pattern`, `nt` und `rule` sind reine **Wert**-Tags: kein Slot trägt sie.
 
 ---
 
@@ -927,7 +1010,7 @@ nächsten Zeile rufbar, und ein Parse-Fehler in Unit *n* meldet sich, nachdem di
 Gecacht wird pro Makro-Wert und Position (ADR 0112) — die **Wert-Identität**, nicht der Name, denn Namen sind
 umbindbar. In den Cache kommt nur, was ohne eigene Änderung geparst wurde: ein Rumpf, der die Grammatik nie
 ändert, parst einmal und läuft danach auf dem Cache. Units nach einer Änderung parsen bei jeder Aktivierung
-neu; nimmt `_unrule` die Änderung zurück, bedient der Cache die folgenden Units wieder. Weil die Capture im Wert
+neu; nimmt `_deactivate` die Änderung zurück, bedient der Cache die folgenden Units wieder. Weil die Capture im Wert
 eingefroren ist, invalidiert der Cache **nie**.
 
 ### 5.3 Aktivierung
@@ -1077,7 +1160,7 @@ sobald der Key etwas anderes hält.
 Eine einzelne Regel ist eine CF-Produktion; eine eingefrorene Version eine (per Pratt deterministisch
 disambiguierte) CFG; das Gesamtsystem eine adaptive Grammatik. Der Parse bleibt **rein syntaktisch** — nackte
 Identifier werden zu Places ohne Dict-Lookup (§4.4), Typen sind Bind-Guards, Regel-Makros sind zur
-Installationszeit gecaptured (§3.2). Also: Parse-Erfolg hängt pro Version *nicht* am Laufzeit-Dict; nur
+beim Regel-Bau gecaptured (§3.2). Also: Parse-Erfolg hängt pro Version *nicht* am Laufzeit-Dict; nur
 *welche* Version gilt, ist Laufzeiteffekt.
 
 ### 7.2 Wand-Trivialität
@@ -1134,24 +1217,28 @@ Zuweisung in `print` braucht also Klammern: `print (d[0] = 5)`. `_typeof`-Id 1 h
 
 `ebnf.prs` bietet `|` für Alternativen in einer Sequenz, einer Gruppe `( )`, einer Option `[ ]` und einer
 Wiederholung `{ }` (ADR 0127); eine Sequenz bindet enger als `|`, Wiederholungen nesten, und `|` ist innerhalb
-`ebnf … end` reserviert. Seine Slot-Sorten heissen `place X` und `raw X`.
+`ebnf … end` reserviert. Seine Slot-Sorten heissen `place X` und `raw X`. `ebnf … end` ist die Regel
+`ebnf _collect _bindin EB_G EB_SRC end` (ADR 0146): der Inhalt parst nur unter EBNFs eigener Grammatik
+`EB_G`, kein Host-Operator faltet darin, und `ebnf` schachtelt in sich selbst. Terminal-Strings, Klammern
+und `|` sind lexikalische Regeln von `EB_G`, `"x"` und `" x "` gelten also gleich, mit oder ohne ProScript.
 
 Eine **Funktion** ist eine Regel
 (ADR 0103/0106): `define <Pattern> = { <Rumpf> }` installiert eine nud im Kopf `run`, deren Parameter (Wörter
 mit Grossbuchstabe vorn) ihre Slots sind und deren übrige Wörter Terminals; gerufen wird mit
-`run <Pattern-Instanz>`, etwa `run 3 max 7`. `define` installiert die Regel direkt auf dem Rumpf-Block und
-liefert sie; einen Dict-Key legt es nicht an. Der Rumpf sieht die Grammatik der `define`-Zeile plus die eigene
+`run <Pattern-Instanz>`, etwa `run 3 max 7`. `define` baut die Regel direkt auf dem Rumpf-Block, aktiviert
+sie und liefert sie; einen Dict-Key legt es nicht an. Der Rumpf sieht die Grammatik der `define`-Zeile plus die eigene
 Regel (§3.2) und darf sich damit selbst rufen. Gegenseitige Rekursion läuft über gespeicherte Blöcke
 (`A_M = { … run B_M … }`), denn `run KEY` liest den Key erst beim Aufruf.
 
 Ein `define` im Rumpf einer Funktion installiert eine **lokale Hilfsfunktion**: die folgenden Units rufen sie
-(§5.2), sie darf rekursieren, und `_unrule` auf der gelieferten Regel nimmt sie zurück. Das Aufräumen ist
+(§5.2), sie darf rekursieren, und `_deactivate` auf der gelieferten Regel nimmt sie zurück. Das Aufräumen ist
 Handarbeit (§3.1) — ein RunError davor lässt die Regel stehen. Rekursiert die äussere Funktion, überschattet
-jede Ebene ihren Helfer, und jedes `_unrule` entfernt nur die Regel der eigenen Ebene. `UNLOAD_PROSCRIPT`
-entfernt nur ProScripts eigene Regeln; mit `define` installierte Funktionen bleiben.
+jede Ebene ihren Helfer, und jedes `_deactivate` entfernt nur die Regel der eigenen Ebene. `rule … run …`
+aktiviert seine Regel und trägt sie in `PROSCRIPT_RULES` ein; `UNLOAD_PROSCRIPT` deaktiviert genau diese
+Liste, mit `define` gebaute Funktionen bleiben.
 
 `define` zerlegt sein Pattern so, wie ein Aufruf gechunkt wird (ADR 0135): an Whitespace und unter
-ProScripts eigenen Zeichengruppen, über `_lexmatch`. `define X plus(Y) = …` und `define a<b = …` sind damit
+ProScripts eigenen Zeichengruppen, über `_parse` mit einer nie aktiven Token-Regel. `define X plus(Y) = …` und `define a<b = …` sind damit
 rufbar; ein an Satzzeichen geklebter Parameter wird Terminal, Slot, Terminal.
 
 Nach `ebnf.prs` lädt ProScript **`regex.prs`** (ADR 0140): `regex <ausdruck> end` liefert einen Pattern-Wert
@@ -1164,23 +1251,35 @@ für `_lexrule`/`_lexsplit` — und für `_rule`, wo kein Zeichen-Element vorkom
 - `X?` `X*` `X+` quantifizieren das vorige Element; `( … )` gruppiert, `A|B` ist ein `_alt` in
   Quellreihenfolge.
 - `(?<NAME> …)` ist `_cap NAME …`, `{NAME}` spliced das unter NAME gespeicherte Pattern.
+- `(?~P)` ist `_till P` („alles vor dem ersten P"), `^` ist `BOL`, `$` ist `EOL`; die Zeichen selbst heissen
+  ausserhalb einer Klasse `\^` und `\$`.
 
-Die Grenzen sind die von `ebnf … end`: das Wort `end` kommt darin nicht vor, und `regex.prs` muss vor jeder
-Zeichengruppe gelesen sein.
+Wie `ebnf … end` ist `regex … end` ein `_collect _bindin`-Slot unter der eigenen Grammatik `RX_G`; eine Gruppe
+`( … )` ist eine Regel und darf Zeilen überspannen (ADR 0147). Die Grenzen sind die von `ebnf … end`: das Wort
+`end` kommt darin nicht vor, und `regex.prs` muss vor jeder Zeichengruppe gelesen sein.
 
 ProScript deklariert danach seine **Zeichengruppen** (ADR 0121, 0134) als `_lexsplit`-Regeln:
-`+-*/=%&|<>!^~` als Lauf, `"'.()[]{},;:` als Einzelzeichen. Strings und Terminals sind damit ungepolstert
+`+-*/=%&|<>!^~` als Lauf, `"'.()[]{},;:` als Einzelzeichen. Strings und Terminals sind ungepolstert
 geschrieben (`"rule"`, `""`), und `UNLOAD_PROSCRIPT` nimmt die Gruppen mit den Regeln zurück. Für eigene
-Gruppen bietet ProScript `tokengroup S` und `tokensingle S`, die den Regelwert liefern. Ein Programm, das
-ProScripts Gruppen nicht will, überschattet sie mit einer jüngeren — `brainfck.prs` deklariert
-`tokensingle "+-<>.,[]"` und schreibt `+++[>+<-]`.
+Gruppen bietet ProScript `tokengroup S` und `tokensingle S`, die ihre Regel aktivieren und liefern. Ein
+Programm, das ProScripts Gruppen nicht will, überschattet sie mit einer jüngeren — oder liest seinen Abschnitt
+unter eigener Grammatik: `brainfck.prs` schreibt `bf … end`, einen `_collect _bindin`-Slot, dessen `BF_G`
+einen Einzelzeichen-Split, eine Kommentarregel und reine `_rule`-Werte hält, und der Host ist nach dem Block
+unverändert (ADR 0150).
+
+ProScripts **Strings, chars und Kommentare** sind lexikalische Regeln (§3.4a, ADR 0144): `"…"` und `'…'`
+lesen den exakten Text bis zum ersten Schluss-Delimiter, `// … EOL` und `/* … */` sind Trivia. Für eigene
+Delimiter bietet ProScript `comment O C` (→ `_lexskip _pattern O _till C C _end`) und `quote O C`
+(→ `_lexrule _pattern O _cap TEXT _till C C _end _macro TEXT _end`), die ihre Regel aktivieren und liefern;
+`EOL` als C funktioniert über den Anker. Wie `tokengroup`/`tokensingle` tragen sie sich nicht in
+`PROSCRIPT_RULES` ein, `UNLOAD_PROSCRIPT` lässt sie stehen.
 
 ProScript importiert **`numbers.prs`**: eine `_lexrule`, in `regex … end` geschrieben, mit drei Zweigen —
 hex `0x`, binär `0b` und dezimal mit optionalem Bruch und Exponent, jeweils mit `_`-Trennern — und einer
 Aktion, die die Captures faltet. `3.14`, `1e-5`, `10e6`, `0xFF`, `0b1010` und `1_000` lesen sich als Zahlen.
 Ein Wort, das keine gültige Zahl ist (`2nd`, `1O`), und ein überlaufender int bleiben Wörter. Eine
 Float-Mantisse ist bis `max_int` exakt, weitere Ziffern werden abgeschnitten, nicht gerundet.
-`toint`/`tofloat` lesen über dieselbe Regel (`_lexmatch`) einen String mit optionalem Vorzeichen und
+`toint`/`tofloat` lesen über dieselbe Regel (`_parse`) einen String mit optionalem Vorzeichen und
 umgebendem Whitespace (`toint "-42"`, `tofloat " 1.5 "`); ist er keine Zahl, ist das ein RunError. `<<`/`>>` sind die Shifts (`_lshift`/`_rshift`), bei Präzedenz 73, eins über `&`.
 
 Die vollständige, geführte Referenz — jede Schicht in Quellreihenfolge, mit der Begründung, die die Quelle

@@ -1,3 +1,4 @@
+BOL : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
@@ -6,5 +7,5 @@ NIL : nil
 NIL_KEY : place = NIL
 PLUS_M : macro#1 cap=v0
 RESULT : value = 30
-TIMES_M : macro#3 cap=v1
-USER_M : macro#2 cap=v1
+TIMES_M : macro#3 cap=v2
+USER_M : macro#2 cap=v2

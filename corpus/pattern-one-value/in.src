@@ -15,22 +15,22 @@ _print _typeof S
 _print _typeof T
 _print _typeof U
 _print _typeof V
-_rule 95 _unit P M1
+_activate _rule 95 P M1
 + -
 +
-_lexrule P NIL
-_rule 95 _unit _pattern _word +- _end M2
+_activate _lexrule P NIL
+_activate _rule 95 _pattern _word +- _end M2
 +-
 + -
 _print LOG
 _store L EMPTY_LIST
 _store L _append L _chars _word <
 _store L _append L _chars _word >
-_rule 95 _unit _pattern _word < _word > _end M1
+_activate _rule 95 _pattern _word < _word > _end M1
 < >
-_lexrule _pattern L _end NIL
+_activate _lexrule _pattern L _end NIL
 _store LOG EMPTY_LIST
-_rule 95 _unit _pattern _word <> _end M2
+_activate _rule 95 _pattern _word <> _end M2
 < >
 <>
 _print LOG

@@ -58,6 +58,8 @@ let run_source ?dir ~name flags src =
   | ParseError m -> `Err ("ParseError", m)
   | BuildError m -> `Err ("BuildError", m)
   | RunError m -> `Err ("RunError", m)
+  (* an unfinished stub or an interpreter bug: one case fails, not the whole run *)
+  | Failure m -> `Err ("InternalError", m)
 
 (* --- single-file mode ------------------------------------------------------ *)
 

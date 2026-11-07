@@ -1,14 +1,15 @@
-C : char = H
+BOL : string = 
+C : char =  
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-L : string = λ
-LC : char = λ
-LN : value = 1
-N : value = 5
+L : string =  λ 
+LC : char =  
+LN : value = 3
+N : value = 7
 NIL : nil
 NIL_KEY : place = NIL
-S : string = Hallo
+S : string =  Hallo 
 STR_M : macro#1 cap=v0
-T : string = Hallo!
+T : string =  Hallo !

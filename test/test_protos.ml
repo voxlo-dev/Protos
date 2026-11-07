@@ -7,6 +7,5 @@ let () =
     ; ("groups", Test_groups.suite)
     ; ("frame", Test_frame.suite)
     ; ("eval", Test_eval.suite)
-    ; ("quote", Test_quote.suite)
     ; ("oracle", Test_oracle.suite)
     ]

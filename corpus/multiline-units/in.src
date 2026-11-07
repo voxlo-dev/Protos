@@ -16,7 +16,7 @@ B = 9
 print B
 
 // 3. Ein Kommentar darf direkt hinter einem Statement stehen, ohne `;` --
-//    das ist die Unit-Level-Policy: `_unit` markiert die Kommentarregel
+//    er ist Trivia, keine zweite Unit
 C = 7 /* kein Trenner noetig */
 print C
 
@@ -45,7 +45,7 @@ zeilen"
 print S
 print lengthof S
 
-// 7. Der Zeilenkommentar ist selbst nur eine Regel (T-008): _quote, das auf EOL schliesst,
-//    und _unit-markiert, also auch er hinter einem fertigen Statement
+// 7. Der Zeilenkommentar ist selbst nur eine Regel (T-008): ein `_lexskip` bis EOL,
+//    also steht auch er hinter einem fertigen Statement
 E = 42 // kein Trenner noetig
 print E
