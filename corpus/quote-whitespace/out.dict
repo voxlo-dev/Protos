@@ -2,6 +2,7 @@ A : string = a  b
 AN : value = 4
 B : string =  a 
 BN : value = 3
+BOL : string = 
 E : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 

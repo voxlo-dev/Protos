@@ -174,13 +174,18 @@ let span_text (toks : tok array) first last =
 (* The tokens of [slice] chunked again under [rules] alone, from the text (sep ^ raw) as
    [Eval.rechunk_rest] does: the first token's line and source carry on, so errors still point
    into the file. *)
-let rechunk (rules : lexrule list) (slice : tok array) : tok array =
+let rechunk ?(bol = true) (rules : lexrule list) (slice : tok array) : tok array =
   if Array.length slice = 0 then slice
   else begin
     let b = Buffer.create 64 in
     Array.iter (fun t -> Buffer.add_string b t.sep; Buffer.add_string b t.raw) slice;
-    Lex.tokenize ~src:slice.(0).src ~line:slice.(0).line ~rules (Buffer.contents b)
+    Lex.tokenize ~src:slice.(0).src ~line:slice.(0).line ~bol ~rules (Buffer.contents b)
   end
+
+(* Whether token [i] of [toks] starts a line: it opens its stream or follows a [TNL]. What is
+   known is all there is: a trivia newline inside a sep is not seen. *)
+let starts_line (toks : tok array) (i : int) : bool =
+  i <= 0 || (match toks.(i - 1).k with TNL -> true | TWord _ | TNum _ -> false)
 
 (* The precedence a led group folds by: its highest (an empty group never folds). *)
 let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) min_int group
@@ -592,7 +597,13 @@ and step ?anchor ?own st r el rest ~rep ~outer =
         | None -> (st.g, slice)
         | Some g ->
             let own = match own with Some l -> l | None -> [ r ] in
-            (Grammar.with_rules g own, rechunk g.lex slice)
+            let bol =
+              let rec at i = if i >= Array.length st.toks then true
+                else if Array.length slice > 0 && st.toks.(i) == slice.(0) then starts_line st.toks i
+                else at (i + 1) in
+              at 0
+            in
+            (Grammar.with_rules g own, rechunk ~bol g.lex slice)
       in
       if slot.collect then [ BCollect (slot, parse_seq g toks) ]
       else begin

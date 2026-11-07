@@ -1,5 +1,6 @@
 AFTER : value = 1
 BEEP : value = 1
+BOL : string = 
 EB : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript

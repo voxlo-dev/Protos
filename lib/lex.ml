@@ -16,7 +16,8 @@ let is_end_opener = function
 
 (* The tokenizer knows whitespace and the extent of a chunk; every character class and literal form
    is a lexical rule (ADR 0129/0132), comments too (T-008).
-   INVARIANT (relied on by [Parse.quote_literal]): a token's [sep] is whitespace only. *)
+   INVARIANT (relied on by [Parse.quote_literal]): a token's [sep] is whitespace and trivia text
+   (T-062); it goes with `_quote`. *)
 
 let is_digit c = c >= '0' && c <= '9'
 
@@ -57,7 +58,6 @@ let dedupe (sts : state list) : state list =
    the captures of its preferred path (`_opt` takes, `_rep` greedy, `_alt` first branch; a capture
    not taken is [None]). A position-set simulation, no backtracking (ADR 0133). *)
 let matches ?(bol = true) (pat : lexel list) (text : string) (start : int) : (int * (string * string option) list) list =
-  ignore bol;
   let n = String.length text in
   let rec step_all (els : lexel list) (sts : state list) : state list =
     match els with [] -> sts | e :: rest -> step_all rest (dedupe (step e sts))
@@ -95,9 +95,19 @@ let matches ?(bol = true) (pat : lexel list) (text : string) (start : int) : (in
             grow [ st ] [ st ])
           sts
     | LAlt bs -> List.concat_map (fun b -> step_all b sts) bs
-    | LTill _ -> failwith "not implemented: LTill"
-    | LBol -> failwith "not implemented: LBol"
-    | LEol -> failwith "not implemented: LEol"
+    | LTill sub ->
+        (* first position q >= p where [sub] matches (zero-width ends included); q is the end *)
+        List.filter_map
+          (fun ((p0, c) : state) ->
+            let rec scan q =
+              if step_all sub [ (q, c) ] <> [] then Some (q, c)
+              else if q >= n then None
+              else scan (q + snd (decode text q))
+            in
+            scan p0)
+          sts
+    | LBol -> List.filter (fun ((p, _) : state) -> if p = 0 then bol else text.[p - 1] = '\n') sts
+    | LEol -> List.filter (fun ((p, _) : state) -> p >= n || text.[p] = '\n') sts
     | LCap (name, sub) ->
         List.concat_map
           (fun ((p, c) : state) ->
@@ -119,10 +129,9 @@ let matches ?(bol = true) (pat : lexel list) (text : string) (start : int) : (in
    against older rules and the default run. Without [rules] every non-whitespace run is one
    chunk. Total. *)
 let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string) : tok array =
-  ignore bol;
-  if List.exists (fun r -> r.lkind = Skip) rules then failwith "not implemented: trivia pass";
   let n = String.length text in
-  let rules = Array.of_list rules in
+  let trivia = List.filter (fun r -> r.lkind = Skip) rules in
+  let rules = Array.of_list (List.filter (fun r -> r.lkind <> Skip) rules) in
   let nr = Array.length rules in
   let claim_memo = Hashtbl.create 16 in
   (* whether claiming rule [j] matches at [p] *)
@@ -130,10 +139,26 @@ let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string)
     match Hashtbl.find_opt claim_memo (j, p) with
     | Some b -> b
     | None ->
-        let b = rules.(j).lkind = Split && matches rules.(j).lpat text p <> [] in
+        let b = rules.(j).lkind = Split && matches ~bol rules.(j).lpat text p <> [] in
         Hashtbl.add claim_memo (j, p) b; b
   in
   let any_claim p = let rec go j = j < nr && (claims_at j p || go (j + 1)) in go 0 in
+  (* end of the longest trivia match at [p], tried before every token rule and cut by no claim *)
+  let trivia_memo = Hashtbl.create 16 in
+  let trivia_at p =
+    match Hashtbl.find_opt trivia_memo p with
+    | Some e -> e
+    | None ->
+        let e =
+          List.fold_left
+            (fun acc r ->
+              match List.rev (matches ~bol r.lpat text p) with
+              | (e, _) :: _ when (match acc with Some a -> e > a | None -> true) -> Some e
+              | _ -> acc)
+            None trivia
+        in
+        Hashtbl.add trivia_memo p e; e
+  in
   let out = ref [] in
   let ws = Buffer.create 8 in (* whitespace seen since the last emitted token → its [sep] *)
   let line = ref line in
@@ -148,6 +173,12 @@ let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string)
 " !line None; incr line; incr i
     end else if is_space c then begin
       Buffer.add_char ws c; incr i
+    end else if trivia_at !i <> None then begin
+      let e = Option.get (trivia_at !i) in
+      let t = String.sub text !i (e - !i) in
+      Buffer.add_string ws t;
+      String.iter (fun ch -> if ch = '\n' then incr line) t;
+      i := e
     end else begin
       let s = !i in
       (* default run: up to whitespace or the first claimed position past [s] *)
@@ -157,14 +188,14 @@ let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string)
         while not !stop && !j < n && not (is_space text.[!j]) do
           let _, len = decode text !j in
           j := !j + len;
-          if !j < n && not (is_space text.[!j]) && any_claim !j then stop := true
+          if !j < n && not (is_space text.[!j]) && (any_claim !j || trivia_at !j <> None) then stop := true
         done;
         if any_claim s then s else min !j n
       in
       (* best rule candidate: (end, index, caps); longest, then youngest *)
       let best = ref None in
       for r = 0 to nr - 1 do
-        let ms = matches rules.(r).lpat text s in
+        let ms = matches ~bol rules.(r).lpat text s in
         if ms <> [] then begin
           let maxe = fst (List.nth ms (List.length ms - 1)) in
           let cut =

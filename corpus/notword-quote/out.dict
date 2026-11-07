@@ -6,6 +6,7 @@ BLK : string = first  line
    second line
 BLQ : string =  first  line
    second line 
+BOL : string = 
 BQ_M : macro#2 cap=v1
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 

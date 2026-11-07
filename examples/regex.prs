@@ -114,6 +114,17 @@ _setnth RX_ON 23 _macro
         _store RX_T 0
         _store RX_LAST _chars RX_E
     _end
+    ; "\n" als Zeichenklasse: die Zeichenkette "\n" ist der EOL-Anker, \n muss ein Zeichen verbrauchen
+    _store RX_Z 1
+    _store RX_T _sub _int _nth RX_E 0 10
+    _whilenot0 RX_T _macro
+        _store RX_T 0
+        _store RX_Z 0
+    _end
+    _whilenot0 RX_Z _macro
+        _store RX_Z 0
+        _store RX_LAST _chars RX_E
+    _end
 _end
 
 ; Zweige RX_BR -> Pattern RX_P: mehrere werden ein _alt in Quellreihenfolge

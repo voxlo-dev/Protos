@@ -299,7 +299,7 @@ let bol_string = "\002"
 
 let pelems_of (els : pel list) : pelem list =
   let rec tr = function
-    | EStr t when t = bol_string -> failwith "not implemented: BOL is lexical only"
+    | EStr t when t = bol_string -> raise (BuildError "BOL is lexical only: use it under _lexrule, not _rule")
     | EStr t -> PTerm t
     | EChars _ -> raise (BuildError "_chars/_notchars are lexical: use them under _lexrule, not _rule")
     | ENotword ws -> PNotword ws
@@ -414,7 +414,9 @@ let check_lex (pat : lexel list) : unit =
     | LChars { cs = []; _ } -> raise (BuildError "_chars/_notchars take at least one character")
     | LChars _ | LSeq _ | LBol | LEol -> ()
     | LOpt sub | LCap (_, sub) -> List.iter el sub
-    | LTill _ -> failwith "not implemented: check_lex LTill"
+    | LTill sub ->
+        if lex_has_cap sub then raise (BuildError "a _cap cannot sit inside _till");
+        List.iter el sub
     | LAlt bs -> List.iter (List.iter el) bs
     | LRep sub ->
         if lex_has_cap sub then raise (BuildError "a _cap cannot sit inside _rep");
@@ -428,9 +430,10 @@ let check_lex (pat : lexel list) : unit =
    character sequence, a slot, `_quote` or `_notword` is rejected, and [check_lex] runs. *)
 let lexels_of (els : pel list) : lexel list =
   let rec tr = function
-    | EStr t when t = bol_string -> failwith "not implemented: BOL as LBol"
+    | EStr t when t = bol_string -> LBol
+    | EStr "\n" -> LEol
     | EStr t -> LSeq t
-    | ETill _ -> failwith "not implemented: _till as LTill"
+    | ETill sub -> LTill (List.map tr sub)
     | EChars { cs; neg } -> LChars { cs; neg }
     | ESlot _ -> raise (BuildError "a slot cannot sit in a lexical rule: it matches characters, not tokens")
     | EQuote _ -> raise (BuildError "_quote cannot sit in a lexical rule")

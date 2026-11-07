@@ -79,9 +79,9 @@ let rec lexel_str = function
   | LRep ls -> Printf.sprintf "_rep[ %s ]" (lex_str ls)
   | LAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map lex_str bs))
   | LCap (x, ls) -> Printf.sprintf "_cap %s[ %s ]" x (lex_str ls)
-  | LTill _ -> failwith "not implemented: oracle _till"
-  | LBol -> failwith "not implemented: oracle BOL"
-  | LEol -> failwith "not implemented: oracle EOL"
+  | LTill ls -> Printf.sprintf "_till[ %s ]" (lex_str ls)
+  | LBol -> "BOL"
+  | LEol -> "EOL"
 and lex_str ls = String.concat " " (List.map lexel_str ls)
 
 (* A stored pattern value: the layer-neutral elements, in the spelling of [pelem_str] and
@@ -96,7 +96,7 @@ let rec pel_str = function
   | ERep ps -> Printf.sprintf "_rep[ %s ]" (pels_str ps)
   | EAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pels_str bs))
   | ECap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pels_str ps)
-  | ETill _ -> failwith "not implemented: oracle _till"
+  | ETill ps -> Printf.sprintf "_till[ %s ]" (pels_str ps)
   | EQuote (o, s, c) -> pelem_str (PQuote (o, s, c))
 and pels_str ps = String.concat " " (List.map pel_str ps)
 

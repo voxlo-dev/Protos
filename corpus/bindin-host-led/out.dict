@@ -1,4 +1,5 @@
 ADD_M : macro#1 cap=v0
+BOL : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 

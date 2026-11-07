@@ -1,3 +1,4 @@
+BOL : string = 
 C : char = !
 D : char = !
 EMPTY_LIST : seq(nil) = [  ]

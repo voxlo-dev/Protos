@@ -1,3 +1,4 @@
+BOL : string = 
 DEEP : value = 1
 EB : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
 

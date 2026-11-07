@@ -48,8 +48,8 @@ let deref1 k =
   match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
 
 (* Text tokenized under the lexical rules in force now. *)
-let tokenize_live ?src ?line text =
-  Lex.tokenize ?src ?line ~rules:!Grammar.current.lex text
+let tokenize_live ?src ?line ?bol text =
+  Lex.tokenize ?src ?line ?bol ~rules:!Grammar.current.lex text
 
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
@@ -613,7 +613,10 @@ and eval_pattern op args =
           pat [ ENotword (List.sort_uniq String.compare words) ]
       | _ -> raise (RunError "_notword takes one string or list of strings"))
   | Glued -> pat [ EGlued ]
-  | Till -> failwith "not implemented: _till"
+  | Till -> (
+      match args with
+      | [ p ] -> pat [ ETill (pel_of_value (value_of p)) ]
+      | _ -> raise (BuildError "_till expects one element"))
   | Cap -> (
       match args with
       (* `_cap X P`: X names the capture as `_store` names its target *)
@@ -640,8 +643,14 @@ and eval_pattern op args =
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
    yield the rule. No propagation: a lexical rule steers no parse of a running body. *)
 and eval_lexrule ~kind args =
-  match args with
-  | [ pat_n; macro_n ] ->
+  (* a trivia rule takes a pattern only, the others a pattern and a macro or NIL *)
+  let operands = match kind, args with
+    | Skip, [ p ] -> Some (p, None)
+    | (Chunk | Split), [ p; m ] -> Some (p, Some m)
+    | (Chunk | Split | Skip), _ -> None
+  in
+  match operands with
+  | Some (pat_n, macro_n) ->
       let lpat =
         match value_of pat_n with
         | Pat { unitlevel = true; _ } -> raise (BuildError "_lexrule/_lexsplit take no _unit-marked pattern")
@@ -649,13 +658,14 @@ and eval_lexrule ~kind args =
         | v -> raise (RunError (Printf.sprintf "_lexrule/_lexsplit: expected a pattern, got a %s" (sort_name v)))
       in
       let action =
-        match value_of macro_n with
-        | Nil -> Nil
-        | v -> unsite_v (coerce TMacro v)
+        match Option.map value_of macro_n with
+        | None -> Nil
+        | Some Nil -> Nil
+        | Some v -> unsite_v (coerce TMacro v)
       in
       Grammar.current := Grammar.add_lex !Grammar.current { lpat; action; lkind = kind; lv = 0 };
       RuleV (Lexical (List.hd !Grammar.current.lex))
-  | _ -> raise (RunError "_lexrule/_lexsplit take a pattern and a macro")
+  | None -> raise (RunError "_lexrule/_lexsplit take a pattern and a macro, _lexskip a pattern")
 
 (* An action runs through the rule-activation machinery, one binding per capture: the text, or
    Nil for a capture not taken (ADR 0133). *)
@@ -813,7 +823,7 @@ and eval_core op args =
      steers no parse) *)
   | Lexrule -> eval_lexrule ~kind:Chunk args
   | Lexsplit -> eval_lexrule ~kind:Split args
-  | Lexskip -> failwith "not implemented: _lexskip"
+  | Lexskip -> eval_lexrule ~kind:Skip args
   (* `_bindin G X`: the slot X, read under the grammar the rules of G form *)
   | Bindin -> (
       match args with
@@ -950,7 +960,7 @@ and rechunk_rest (f0 : frame) : unit =
       Buffer.add_string buf b.btoks.(i).sep;
       Buffer.add_string buf b.btoks.(i).raw
     done;
-    let rest = tokenize_live ~src:first.src ~line:first.line (Buffer.contents buf) in
+    let rest = tokenize_live ~src:first.src ~line:first.line ~bol:(Parse.starts_line b.btoks b.pos) (Buffer.contents buf) in
     b.btoks <- Array.append (Array.sub b.btoks 0 b.pos) rest
   end
 
@@ -1026,6 +1036,8 @@ let preload_defaults () =
   (* The newline terminal (ADR 0081): as a pattern element it becomes [PTerm "\n"], a head no
      chunk can spell. Overridable like [NIL]. *)
   store "EOL" (seq_of_string "\n");
+  (* The line-start anchor of lexical patterns: a one-character string no source text holds. *)
+  store "BOL" (seq_of_string Build.bol_string);
   (* The two empty sequences, which hand-written core has no other way to spell. *)
   store "EMPTY_STRING" (VSeq (TChar, empty_seq));
   store "EMPTY_LIST" (VSeq (TNil, empty_seq))

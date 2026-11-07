@@ -1,5 +1,6 @@
 A : string = x
 B : string = x
+BOL : string = 
 C : string = x
 D : string = x++y
 EMPTY_LIST : seq(nil) = [  ]
