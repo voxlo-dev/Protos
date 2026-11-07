@@ -15,7 +15,7 @@ rule unit ebnf "," end prec 3 run { ARR[CUR] = _int _input }
 
 rule unit ebnf "[" body INNER "]" end prec 2 run { while ARR[CUR] != 0 do INNER }
 
-rule unit ebnf quote ";" CMT eol end prec 95 run { }
+comment ";" EOL
 
  ; run UNLOAD_PROSCRIPT
  ; ab hier ist jedes BF-Zeichen ein eigenes Token

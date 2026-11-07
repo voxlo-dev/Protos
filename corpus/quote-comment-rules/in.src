@@ -1,0 +1,17 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+// T-062: `comment O C` und `quote O C` sind Begrenzerpaare statt `_quote`-Tripel
+
+comment "#" EOL
+a = 1 # Zeilenkommentar
+print a
+
+comment "<!--" "-->"
+b = 2 <!-- Blockkommentar --> + 1
+print b
+
+quote "<<" ">>"
+s = <<ein Text mit  Leerzeichen>>
+print s
+print lengthof s

@@ -1,0 +1,1 @@
+T-062 package 3: `//` and `/* */` are trivia rules (`_lexskip`), live anywhere a token may start. Flat block comments, multi-line comment inside one unit, `//` inside a string, `a/**/b` not glued, comment at EOF without newline.

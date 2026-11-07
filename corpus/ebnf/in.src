@@ -21,17 +21,6 @@ _rule 90 PBEEP _macro _store BEEP 1 _end
 beep ! ! !
 _print BEEP
 
-_store PQUOTE ebnf quote " <s " S " s> " end
-_rule 95 PQUOTE _macro _store QS S _end
-<s hallo welt s>
-_print QS
-
-_store PDQ ebnf quote ' " ' DQ ' " ' end
-_store PCMT ebnf quote " ## " C eol end
-_rule 95 _unit PCMT _macro _end
-_store AFTER 1 ## ein Kommentar bis zum Zeilenende
-_print AFTER
-
 _store PALT ebnf " a " ( " b " | " c " X ) end
 _store MA _macro _print X _end
 _rule 90 PALT MA

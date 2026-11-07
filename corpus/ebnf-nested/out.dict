@@ -1,11 +1,11 @@
 BOL : string = 
 DEEP : value = 1
-EB : string = _store cmt _rule 95 _unit _quote _word ; _bind CMT EOL _end _macro _end
+EB : string = _store cmt _lexskip _pattern _word ; _till EOL _end
 
 ; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
 ; ebnf <elemente> end liefert ein Pattern und schachtelt; der Inhalt wird unter EB_G gelesen (_bindin)
 ; nacktes Wort = _bind-Slot, "x" oder ' x ' = Terminal, eol = Zeilenende
-; ( ) Gruppe, [ ] Option, { } Wiederholung, quote AUF SLOT ZU = Quote-Slot
+; ( ) Gruppe, [ ] Option, { } Wiederholung
 ; place/raw/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
 
 ; Alternativen falten: A allein, sonst _alt ueber A und jede Teilfolge aus B
@@ -79,9 +79,6 @@ _store EB_REP_M _macro
     _rep _exec EB_FOLD_M _end
 _end
 
-; Quote: Oeffner, Slot (ein _bind-Slot aus dem Wort), Schliesser
-_store EB_QUO_P _pattern _word quote _bindraw EB_QO _bindraw EB_QK _bindraw EB_QC _end
-_store EB_QUO_M _macro _quote EB_QO EB_QK EB_QC _end _end
 _store EB_EOL_P _pattern _word eol _end
 _store EB_EOL_M _macro EOL _end
 
@@ -161,7 +158,6 @@ _store EB_BUILD_M _macro
     _store EB_R2 _rule 90 EB_OPT_P EB_OPT_M
     _store EB_R3 _rule 90 EB_REP_P EB_REP_M
     _store EB_R4 _rule 95 EB_EOL_P EB_EOL_M
-    _store EB_R5 _rule 95 EB_QUO_P EB_QUO_M
 
     _store EB_G EMPTY_LIST
     _store EB_G _append EB_G EB_L1
@@ -180,7 +176,6 @@ _store EB_BUILD_M _macro
     _store EB_G _append EB_G EB_R2
     _store EB_G _append EB_G EB_R3
     _store EB_G _append EB_G EB_R4
-    _store EB_G _append EB_G EB_R5
 
     _unrule EB_L1
     _unrule EB_L2
@@ -198,26 +193,25 @@ _store EB_BUILD_M _macro
     _unrule EB_R2
     _unrule EB_R3
     _unrule EB_R4
-    _unrule EB_R5
 _end
 _exec EB_BUILD_M
 _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
+_unrule cmt
 
-
-EBNF_M : macro#9 cap=v1
-EB_BUILD_M : macro#10 cap=v1
+EBNF_M : macro#7 cap=v1
+EB_BUILD_M : macro#8 cap=v1
 EB_DQ : string = "
-EB_EOL_M : macro#7 cap=v1
+EB_EOL_M : macro#5 cap=v1
 EB_EOL_P : pattern = [ _word eol ]
 EB_FA : seq(nil) = [ go pattern = [ _word a _word b _word c ] ]
 EB_FB : seq(nil) = [  ]
 EB_FC : value = 1
 EB_FI : value = 0
 EB_FL : value = 0
-EB_FLUSH_M : macro#8 cap=v1
+EB_FLUSH_M : macro#6 cap=v1
 EB_FM : value = 0
 EB_FN : value = 0
-EB_FOLD_M : macro#2 cap=v1
+EB_FOLD_M : macro#1 cap=v1
 EB_FP : pattern = [ _word go _word a _word b _word c ]
 EB_FT : value = 0
 EB_G : seq(nil) = [ lexrule@v2 split [ _chars "()[]{}" ] lexrule@v3 split [ _chars "|" ] lexrule@v4 token [ _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v5 token [ _word place _chars "	
@@ -238,8 +232,8 @@ EB_G : seq(nil) = [ lexrule@v2 split [ _chars "()[]{}" ] lexrule@v3 split [ _cha
  " ] _cap EB_T[ _notchars """ _rep[ _notchars """ ] ] _rep[ _chars "	
  " ] _chars """ ] lexrule@v13 token [ _chars "'" _rep[ _chars "	
  " ] _cap EB_T[ _notchars "'" _rep[ _notchars "'" ] ] _rep[ _chars "	
- " ] _chars "'" ] rule@v14 nud "(" rule@v15 nud "[" rule@v16 nud "{" rule@v17 nud "eol" rule@v18 nud "quote" ]
-EB_GRP_M : macro#3 cap=v1
+ " ] _chars "'" ] rule@v14 nud "(" rule@v15 nud "[" rule@v16 nud "{" rule@v17 nud "eol" ]
+EB_GRP_M : macro#2 cap=v1
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_GRPB ] ] _word ) ]
 EB_L1 : lexrule@v2 split [ _chars "()[]{}" ]
 EB_L10 : lexrule@v11 token [ _word collect _chars "	
@@ -272,16 +266,13 @@ EB_L9 : lexrule@v10 token [ _word body _chars "
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
 EB_NOWORD : string = "'()[]{}|
-EB_OPT_M : macro#4 cap=v1
+EB_OPT_M : macro#3 cap=v1
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _rep[ _word | _rep[ _collect _bindraw nil@EB_OPTB ] ] _word ] ]
-EB_QUO_M : macro#6 cap=v1
-EB_QUO_P : pattern = [ _word quote _bindraw nil@EB_QO _bindraw nil@EB_QK _bindraw nil@EB_QC ]
 EB_R1 : rule@v14 nud "("
 EB_R2 : rule@v15 nud "["
 EB_R3 : rule@v16 nud "{"
 EB_R4 : rule@v17 nud "eol"
-EB_R5 : rule@v18 nud "quote"
-EB_REP_M : macro#5 cap=v1
+EB_REP_M : macro#4 cap=v1
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_REPB ] ] _word } ]
 EB_SEP : pattern = [ _chars "	
  " _rep[ _chars "	
@@ -306,4 +297,4 @@ NIL_KEY : place = NIL
 PDEEP : pattern = [ _word go _word a _word b _word c ]
 PSUM : pattern = [ _bind nil@ACC _word plus _word ( _bind nil@OP _word ) ]
 SUM : value = 7
-cmt : rule@v1 nud ";"
+cmt : lexrule@v1 skip [ _word ; _till[ EOL ] ]
