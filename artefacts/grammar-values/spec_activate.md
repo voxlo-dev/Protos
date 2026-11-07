@@ -1,6 +1,6 @@
 # Spec — Rule constructors build values, `_activate`/`_deactivate` install
 
-Date: 2026-11-07 · Status: approved · Tickets: `T-065`
+Date: 2026-11-07 · Status: done · Tickets: `T-065`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -86,29 +86,38 @@ for `rv`/`lv`, and every activate or deactivate takes one for the new `g.v`. So 
 1. **Kernel** — Components `lib/*`, plus the unit tests migrated and extended · ticket: `T-065` ·
    files: `lib/grammar.ml`, `lib/build.ml`, `lib/eval.ml`, `lib/types.ml`, `lib/parse.ml`,
    `lib/oracle.ml`, `test/*.ml`
-   - [ ] constructors install nothing (`Grammar.current` unchanged by `_rule`/`_lexrule`/…)
-   - [ ] `_activate`/`_deactivate` per the Behaviour delta, rule and list, with their RunErrors
-   - [ ] `dune build` clean. The unit suite is green, with tests that installed via `_rule` now
+   - [x] constructors install nothing (`Grammar.current` unchanged by `_rule`/`_lexrule`/…)
+   - [x] `_activate`/`_deactivate` per the Behaviour delta, rule and list, with their RunErrors
+   - [x] `dune build` clean. The unit suite is green, with tests that installed via `_rule` now
      calling `_activate _rule …` (an `_activate` operand is one nud atom, and `_rule` is one)
-   - [ ] the corpus may be red (examples not migrated yet)
+   - [x] the corpus may be red (examples not migrated yet)
 2. **ProScript and examples** — `examples/proscript.prs` (`_register`, the bootstrap line 2 rule,
    `define`, `UNLOAD_PROSCRIPT`, `comment`/`quote`/`tokengroup`/`tokensingle`, every `_unrule`),
    `ebnf.prs`, `regex.prs`, `numbers.prs`, `brainfck.prs`, the other examples · ticket: `T-065`
-   - [ ] every example prints what it printed before; `ebnf.prs`/`regex.prs` hold no `_unrule`/
+   - [x] every example prints what it printed before; `ebnf.prs`/`regex.prs` hold no `_unrule`/
      `_deactivate` sweep over their own building rules (a rule live only during loading, like
      `cmt`, is activated and deactivated explicitly)
-   - [ ] `brainfck.prs`: no `_unrule` lines, `BF_G` from pure values, and `X = 1`, `X += 2`,
+   - [x] `brainfck.prs`: no `_unrule` lines, `BF_G` from pure values, and `X = 1`, `X += 2`,
      `print X` after the block prints 3
 3. **Corpus** — migrate `corpus/*/in.src` (`_activate` where a rule was meant to install,
    `_deactivate` for `_unrule`), notes that name `_unrule`, the `brainfck` host line; rebless per
    `docs/dev.md` · ticket: `T-065`
-   - [ ] `dune test` green (unit + corpus 141/141)
-   - [ ] no new or deleted file under `corpus/` except as stated; `git diff --name-only corpus/ |
+   - [x] `dune test` green (unit + corpus 141/141)
+   - [x] no new or deleted file under `corpus/` except as stated; `git diff --name-only corpus/ |
      grep out.trace` lists only `brainfck`
 
 ## Acceptance criteria
 
-- [ ] a grammar value is built from constructor values without installing anything
-- [ ] `_activate`/`_deactivate` install and withdraw a rule or a list; `_unrule` is gone
-- [ ] brainfck leaves the host grammar exactly as before the block
-- [ ] `dune test` green, every example runs unchanged
+- [x] a grammar value is built from constructor values without installing anything
+- [x] `_activate`/`_deactivate` install and withdraw a rule or a list; `_unrule` is gone
+- [x] brainfck leaves the host grammar exactly as before the block
+- [x] `dune test` green, every example runs unchanged
+
+## Deviations in the run
+
+- `_activate`/`_deactivate` errors for a non-rule operand reuse `Build.rules_of_value`'s text
+  ("a grammar is a rule or a list of rules, got a …"), without an op prefix.
+- Test helpers draw `rv`/`lv` from the clock; tests that asserted `v+1` arithmetic check a fresh
+  version instead.
+- Corpus cases that only collect rules for `_bindin`/`_parse` (`bindin-host-led`, `bindin-slot`,
+  `parse-op`) hold pure values now; the `import-*` `lib.prs` fixtures activate.
