@@ -232,3 +232,25 @@ body's own stop terminal. The head-terminal BuildError (ADR 0094) names `_bindbo
 Rejected: keeping `_unit` as ProScript. It is a contract with the parser about where a unit
 ends, and a rule cannot express it. Also rejected: keeping it for `T-036` to cut. With no
 consumer left, it would only carry dead parser state into the kernel cut.
+
+## 0152 — Rule constructors build values; `_activate` and `_deactivate` install and withdraw
+
+- **Ticket:** `T-065`
+
+A grammar value (ADR 0146) is a list of rules, but every constructor installed its rule at once.
+Building one meant creating each rule and `_unrule`ing it on the next line, and the rule was live
+in the host in between. In brainfck a live `[` took over the list literal, and a forgotten
+`tokensingle` broke the host after the `bf` block.
+
+Decided: `_rule`, `_ruleright`, `_lexrule`, `_lexsplit` and `_lexskip` build an inactive value.
+`_activate R` installs a rule or a list and yields it, and activating an active rule is a
+RunError. `_deactivate R` replaces `_unrule`. Identity (`rv`/`lv`) is stamped at construction from
+one clock that also numbers grammar versions. Live age is activation order, a grammar value's age
+is creation order. ProScript's `rule` and `define` activate, and `comment`/`quote`/`tokengroup`/
+`tokensingle` activate without registering.
+
+Rejected: a separate non-installing constructor beside `_rule`. That gives two ways to make a
+rule, and install-by-default would keep the leak as the easy path. Also rejected: a ProScript
+`grammar { … }` block over `rule`. Registration in `PROSCRIPT_RULES` would leave stale entries,
+and rule values have no equality to remove them by (the ADR 0114 problem). Also rejected:
+ProScript `activate`/`deactivate` words. The four lexical sugars keep activating on their own.

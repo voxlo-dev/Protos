@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0152`**
+**Next decision: `0153`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0152** `_rule`/`_ruleright`/`_lexrule`/`_lexsplit`/`_lexskip` build inactive values; `_activate R` installs a rule or list, `_deactivate R` replaces `_unrule`; one clock stamps identity and versions; ProScript `rule`/`define` and the lexical sugars activate (T-065) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0151** `_unit` leaves the kernel with the ProScript `unit` prefix; a unit holds one expression, a leftover token is a trailing-token error (T-043, supersedes 0082, 0086) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0150** No unit-owning rule role: a section in another language is a `_bindin` slot, its command sequence a `_collect` list; brainfck moves onto `bf … end` (T-043, settles 0094's deferral) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0149** `_lexskip PAT` trivia is tried before token rules and never cut by a claim, ends a default run, lives in the next token's `sep` (separates for `_glued`), emits no `TNL`, and an unterminated match falls back to plain chunking; ProScript strings are exact text; EBNF's `quote` element goes (T-062) · `accepted` 2026-11-06 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)

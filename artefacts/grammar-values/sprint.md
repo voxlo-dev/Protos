@@ -81,6 +81,7 @@ What shall change:
 - [0149](sprint-decisions.md#0149--trivia-rules-are-tried-first-live-in-sep-and-never-fail-the-tokenizer) Trivia rules are tried first, live in `sep`, and never fail the tokenizer; strings are exact text (`T-062`)
 - [0150](sprint-decisions.md#0150--no-unit-role-a-section-in-another-language-is-a-_bindin-slot) No unit role: a section in another language is a `_bindin` slot (`T-043`)
 - [0151](sprint-decisions.md#0151--_unit-leaves-the-kernel) `_unit` leaves the kernel (`T-043`)
+- [0152](sprint-decisions.md#0152--rule-constructors-build-values-_activate-and-_deactivate-install-and-withdraw) Rule constructors build values; `_activate`/`_deactivate` install and withdraw (`T-065`)
 
 ---
 
@@ -93,3 +94,4 @@ What shall change:
 - [`T-064`](../../backlog/T-064-slot-led-rep-across-newline.md) A slot-led `_rep` inside closed delimiters stops at a line end — `( _rep _collect _bind X _end )` stops at a newline although `)` must still follow, so a group cannot span lines; `regex.prs` folds groups by hand to get around it · to test
 - [`T-062`](../../backlog/T-062-strings-comments-lexical.md) Strings and comments as lexical rules — ProScript's strings and comments are `_quote` rules at parse level with known quirks (`//` needs a space, `/* */` ends via tokens); with lexical rules crossing whitespace explicitly (ADR 0130) they could be regular rules — decide the move and what `_quote` is for afterwards · to test · [spec](spec_lexical_literals.md)
 - [`T-043`](../../backlog/T-043-unit-rule-role.md) A rule role that owns a whole unit — A third role beside nud/led, tried at the start of every unit before the Pratt loop, so a headless pattern like `_rep _collect _binddefer LINE _end` can receive a whole line as one list — deferred by ADR 0094 until a program needs it · to test · [spec](spec_unit_out.md)
+- [`T-065`](../../backlog/T-065-grammar-without-install.md) Building a grammar value without installing its rules — `_rule` installs at once, so a grammar for `_bindin` is built rule by rule with an `_unrule` behind each, and the rule is live in the host meanwhile · active · [spec](spec_activate.md)
