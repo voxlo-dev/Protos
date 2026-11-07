@@ -195,3 +195,40 @@ are the exact text between their delimiters, with no trimming. EBNF's `quote` el
 Rejected: dropping trivia text entirely. `rechunk` would lose it, and `a/**/b` would be glued.
 Also rejected: a `TNL` per newline inside a comment, which would split a unit at a comment.
 Also rejected: keeping `_quote`'s one-space trim. It was a workaround for token-level quoting.
+
+## 0150 — No unit role: a section in another language is a `_bindin` slot
+
+- **Ticket:** `T-043`
+
+ADR 0094 deferred a third rule role, tried at the start of every unit, until a program needs it.
+The case it was meant for is switching a program section into another language. `_bindin` (ADR
+0146) already does that, and does it better. The section has a head and a closing terminal, it
+parses under its own grammar only, it nests, and no global mode has to be left again. `_collect
+_bindin` gives the rule the whole sequence of expressions as a list to count, reorder or
+compile. A probe ran `examples/brainfck.prs` as `bf … end` this way, with the host unchanged
+before and after the block.
+
+Decided: no unit role. A section in another language is a `_bindin` slot. `brainfck.prs` moves
+onto it and compiles each command to a macro.
+
+Rejected: the unit role. It still has no consumer. A line without any marker, read as a list,
+is the one thing `_bindin` cannot give, and no program asks for it. Leaving the mode,
+arbitration between unit rules and their relation to body level would all need answers for that
+one case. Also rejected: an end-of-file close for `_bindin`. One closing token is cheap.
+
+## 0151 — `_unit` leaves the kernel
+
+- **Ticket:** `T-043`
+
+`_unit` (ADR 0082/0086) marked a rule as a statement. Another unit could follow it on the same
+line, and it never folded into a led. Its consumers were comment rules, which are trivia since
+ADR 0149, and brainfck's per-token rules, which move into a `_bindin` section (ADR 0150).
+There, `_collect` reads a dense sequence of expressions with no statement mark.
+
+Decided: `_unit` goes from the kernel and the ProScript `unit` prefix goes with it. A unit holds
+one expression. A leftover token on the line is a trailing-token ParseError unless it is the
+body's own stop terminal. The head-terminal BuildError (ADR 0094) names `_bindbody`/`_bindin`.
+
+Rejected: keeping `_unit` as ProScript. It is a contract with the parser about where a unit
+ends, and a rule cannot express it. Also rejected: keeping it for `T-036` to cut. With no
+consumer left, it would only carry dead parser state into the kernel cut.
