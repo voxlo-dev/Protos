@@ -1,5 +1,5 @@
 _store STR_M _macro STR _end
-_lexrule _pattern _word " _cap STR _till _word " _word " _end STR_M
+_activate _lexrule _pattern _word " _cap STR _till _word " _word " _end STR_M
 
 _store A " a  b "
 _print A

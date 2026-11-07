@@ -1,5 +1,5 @@
 BOL : string = 
-CAP : macro#3 cap=v3
+CAP : macro#3 cap=v5
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
@@ -7,8 +7,8 @@ EOL : string =
 NIL : nil
 NIL_KEY : place = NIL
 R1 : rule@v1 nud "zz"
-R2 : rule@v2 nud "zz"
-RA : rule@v5 nud "yy"
-RB : rule@v6 nud "yy"
+R2 : rule@v3 nud "zz"
+RA : rule@v7 nud "yy"
+RB : rule@v9 nud "yy"
 SET1 : macro#1 cap=v0
 SET2 : macro#2 cap=v0

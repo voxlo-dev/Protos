@@ -3,6 +3,6 @@ the rest is eaten by a led on `+` (logs 1) or `++` (logs 2) that takes the line 
 records how each line chunked.
 - A = x: `+` is a joining group, `++` one token.
 - B = x: the younger single group wins, `+` `+` `y`.
-- C = x: `_unrule K` uncovers the joining group again.
+- C = x: `_deactivate K` uncovers the joining group again.
 - D = x++y: with both withdrawn, `+` is a word character as without declarations.
 The dict also shows the two group values (J, K).

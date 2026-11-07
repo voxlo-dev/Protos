@@ -1,2 +1,2 @@
 _store M _macro _end
-_rule 1 _opt _bind A _end M
+_activate _rule 1 _opt _bind A _end M

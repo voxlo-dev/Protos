@@ -1,17 +1,17 @@
 _store LOG EMPTY_LIST
 _store SHOW_M _macro _store LOG _append LOG X _end
-_rule 95 _pattern _word show _cap X _alt _word none _notword _word none _end _end SHOW_M
+_activate _rule 95 _pattern _word show _cap X _alt _word none _notword _word none _end _end SHOW_M
 show none
 show 12
 show abc
 _print LOG
 _store PLUS_M _macro _add L R _end
-_rule 50 _pattern _bind L _word plus _bind R _end PLUS_M
+_activate _rule 50 _pattern _bind L _word plus _bind R _end PLUS_M
 _store TAKE_M _macro
 _store GOT V
 _store REST X
 _end
-_rule 95 _pattern _word take _bind V _cap X _notword _word plus _word end _end TAKE_M
+_activate _rule 95 _pattern _word take _bind V _cap X _notword _word plus _word end _end TAKE_M
 take 1 plus 2 plus 4 x end
 _print GOT
 _print REST

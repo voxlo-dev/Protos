@@ -5,7 +5,7 @@ _del PRS
 define sumto N = {
     local H = define tri K = { if K == 0 then { 0 } else { K + run tri ( K - 1 ) } }
     local R = run tri N
-    _unrule H
+    _deactivate H
     R
 }
 print run sumto 4

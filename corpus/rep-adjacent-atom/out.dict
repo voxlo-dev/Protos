@@ -6,6 +6,6 @@ EOL : string =
 NIL : nil
 NIL_KEY : place = NIL
 OUT : seq(nil) = [  ]
-RUN : macro#3 cap=v2
+RUN : macro#3 cap=v4
 SUB_M : macro#1 cap=v0
-TICK : macro#2 cap=v1
+TICK : macro#2 cap=v2

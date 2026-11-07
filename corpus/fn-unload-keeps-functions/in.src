@@ -6,7 +6,7 @@ define twice N = { N * 2 }
 define wrap N = {
     local H = define inc K = { K + 1 }
     local R = run inc N
-    _unrule H
+    _deactivate H
     R
 }
 print run wrap 1

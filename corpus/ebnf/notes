@@ -3,5 +3,5 @@ Acceptance for spec_ebnf-patterns.md: `examples/ebnf.prs` loaded core-only (no P
 terminal, `( )` group, `[ ]` `_opt`, `{ }` `_rep` (terminal-only too), `defer`/`macro`/`collect`
 slot sorts, `' … '` terminals — and the built patterns install
 as rules (SUM = 7, list lengths 0 and 3, BEEP = 1).
-After each scope the EBNF rules are `_unrule`d again (`examples/ebnf-demo.prs` shows ProScript's
+After each scope the EBNF rules are `_deactivate`d again (`examples/ebnf-demo.prs` shows ProScript's
 brackets working after a scope).

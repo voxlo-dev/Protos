@@ -1,5 +1,5 @@
 _store SUM_M _macro _store LIST E _end
-_rule 90 _pattern _word sum _rep _collect _bind E _end _end SUM_M
+_activate _rule 90 _pattern _word sum _rep _collect _bind E _end _end SUM_M
 sum
 _print LIST
 sum 1 2 3

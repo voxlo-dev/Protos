@@ -1,5 +1,5 @@
 T-026 (`artefacts/core-expressions/spec_meta-as-expressions.md`, P3 / ADR 0074): pins the
-acceptance form itself — `_rule <prec> _pattern … _end { … }` installs and fires with the macro
+acceptance form itself — `_rule <prec> _pattern … _end { … }` installs (via `_activate`) and fires with the macro
 body written inline, which is what `examples/brainfck.prs` now does for all six of its rules
 instead of naming an intermediate macro per rule.
 

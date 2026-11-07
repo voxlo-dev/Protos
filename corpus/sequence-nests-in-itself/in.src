@@ -2,7 +2,7 @@ _store LIST_M _macro
     _store OUT L
     L
 _end
-_rule 90 _pattern _word [ _opt _collect _bind L _end _rep _word , _collect _bind L _end _word ] _end LIST_M
+_activate _rule 90 _pattern _word [ _opt _collect _bind L _end _rep _word , _collect _bind L _end _word ] _end LIST_M
 [ 1 , [ 2 , 3 ] , 4 ]
 _print OUT
 _store N OUT

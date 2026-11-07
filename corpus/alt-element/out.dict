@@ -4,9 +4,9 @@ EMPTY_STRING : string =
 EOL : string = 
 
 M1 : macro#1 cap=v0
-M2 : macro#2 cap=v1
-M3 : macro#3 cap=v2
-M4 : macro#4 cap=v3
-M5 : macro#5 cap=v4
+M2 : macro#2 cap=v2
+M3 : macro#3 cap=v4
+M4 : macro#4 cap=v6
+M5 : macro#5 cap=v8
 NIL : nil
 NIL_KEY : place = NIL

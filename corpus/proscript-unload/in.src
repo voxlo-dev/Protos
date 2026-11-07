@@ -8,8 +8,8 @@ SIGN_M = { if SG < 0 then { print - 1 } else { print 1 } }
 
 run UNLOAD_PROSCRIPT
 
-_rule 10 _pattern _word twice _bind TW _end TWICE_M
-_rule 10 _pattern _word sign _bind SG _end SIGN_M
+_activate _rule 10 _pattern _word twice _bind TW _end TWICE_M
+_activate _rule 10 _pattern _word sign _bind SG _end SIGN_M
 
 twice 21
 sign _sub 0 4
