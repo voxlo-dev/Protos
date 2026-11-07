@@ -190,7 +190,7 @@ prec 85 run { _lexsplit _pattern _chars S _rep _chars S _end _end NIL }
 rule ebnf "tokensingle" S end
 prec 85 run { _lexsplit _chars S NIL }
 
-/* --- `comment O C` und `quote O C`: Begrenzerpaar statt `_quote`-Tripel --- */
+/* --- `comment O C` und `quote O C`: Begrenzerpaar --- */
 // Ergebnis ist die Regel selbst; sie steht nicht in PROSCRIPT_RULES, UNLOAD_PROSCRIPT laesst sie stehen
 rule ebnf "comment" O C end
 prec 85 run { _lexskip _pattern O _till C C _end }
