@@ -311,10 +311,10 @@ let pelems_of (els : pel list) : pelem list =
   check_body_slots ~top:true pels;
   pels
 
-(* Install a grammar rule (§7) from operand values [Eval.eval_rule] has already evaluated and
+(* Build a grammar rule (§7) from operand values [Eval.eval_rule] has already evaluated and
    coerced: derive nud/led and the head from the pattern's first elements, and return the rule
-   as stored. *)
-let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
+   with its identity and self-sight cap. Installs nothing. *)
+let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let { els } =
     match pattern_val with
     | Pat p -> p
@@ -357,13 +357,9 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
     | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a macro")
   in
-  let r = { prec; right; role; head; pattern; rv = 0; macro = Macro own } in
-  let g = !Grammar.current in
-  Grammar.current := Grammar.install g r;
-  let stamped = Grammar.stamp g r in
-  own.cap <- Grammar.add_at own.cap stamped ~v:stamped.rv;
-  Frame.propagate (GAdd stamped) ~v:!Grammar.current.v;
-  stamped
+  let r = { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Macro own } in
+  own.cap <- Grammar.add_at own.cap r ~v:r.rv;
+  r
 
 (* --- lexical patterns (ADR 0129/0133) ---------------------------------------- *)
 

@@ -74,13 +74,14 @@ type opcode =
      coercion of ADR 0042. *)
   | Get
   | Cast of numcast
-  (* Install a grammar rule (§7); [right] is folded into the opcode so the arity table stays a
+  (* Build a grammar rule value (§7); [right] is folded into the opcode so the arity table stays a
      single lookup. *)
   | Rule | Ruleright
-  (* Remove the rule a rule value names from the current grammar (`_unrule <expr>`). *)
-  | Unrule
+  (* Install / withdraw a rule value, or a list of them, in the current grammar. *)
+  | Activate
+  | Deactivate
   (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
-     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_parse L TEXT`
+     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
      parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
   | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
@@ -117,7 +118,7 @@ and macro = {
   toks : tok list;                   (* raw, unevaluated body tokens *)
   mutable cap : grammar;
       (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
-         so [Build.install_rule] can tie a rule's private copy to a grammar holding that rule
+         so [Build.build_rule] can tie a rule's private copy to a grammar holding that rule
          (ADR 0113); nothing else writes it *)
   cache : (int, node * int) Hashtbl.t;
       (* position -> the unit parsed there under [cap] and its end position; shared by every copy
@@ -181,7 +182,7 @@ and grammar = {
   lex : lexrule list;                (* lexical rules, youngest first *)
 }
 
-(* What `_rule`/`_lexrule`/`_lexsplit` yield and `_unrule` withdraws. *)
+(* What `_rule`/`_lexrule`/`_lexsplit` yield and `_activate`/`_deactivate` take. *)
 and rulev = Syntax of rule | Lexical of lexrule
 
 (* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [lkind] tells `_lexrule`

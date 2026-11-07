@@ -216,7 +216,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -240,7 +240,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -397,7 +397,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt
+    | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt
     | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -621,7 +621,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_cap expects a key and one element"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
@@ -646,8 +646,7 @@ and eval_lexrule ~kind args =
         | Some Nil -> Nil
         | Some v -> unsite_v (coerce TMacro v)
       in
-      Grammar.current := Grammar.add_lex !Grammar.current { lpat; action; lkind = kind; lv = 0 };
-      RuleV (Lexical (List.hd !Grammar.current.lex))
+      RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick () })
   | None -> raise (RunError "_lexrule/_lexsplit take a pattern and a macro, _lexskip a pattern")
 
 (* An action runs through the rule-activation machinery, one binding per capture: the text, or
@@ -666,8 +665,8 @@ and run_lex_action (r : lexrule) caps text =
   eval_node (NRule (rule, bs))
 
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
-   and macro (a sort mismatch is a RunError), and install via [Build.install_rule] — at eval time,
-   so the rule is visible from the next unit on. *)
+   and macro (a sort mismatch is a RunError), and build via [Build.build_rule]. The rule is a value;
+   `_activate` makes it visible. *)
 and eval_rule ~right args =
   match args with
   | [ prec_n; pattern_n; macro_n ] ->
@@ -679,7 +678,7 @@ and eval_rule ~right args =
       in
       let pattern_v = coerce TPattern (eval_node pattern_n) in
       let macro_v = unsite_v (coerce TMacro (eval_node macro_n)) in
-      RuleV (Syntax (Build.install_rule ~right ~prec pattern_v macro_v))
+      RuleV (Syntax (Build.build_rule ~right ~prec pattern_v macro_v))
   | _ -> raise (RunError "_rule/_ruleright takes three operands")
 
 and eval_core op args =
@@ -770,29 +769,49 @@ and eval_core op args =
       | _ -> raise (RunError "_get takes one operand"))
   | Rule -> eval_rule ~right:false args
   | Ruleright -> eval_rule ~right:true args
-  | Unrule -> (
+  | Activate -> (
       match args with
-      | [ n ] -> (
-          match value_of n with
-          | RuleV (Syntax r) -> (
-              match Grammar.remove !Grammar.current r with
-              | Some g ->
-                  Grammar.current := g;
-                  Frame.propagate (GRemove r) ~v:g.v;
-                  Nil
-              | None ->
-                  raise (RunError (Printf.sprintf "_unrule: rule@v%d is not in the current grammar" r.rv)))
-          | RuleV (Lexical t) -> (
-              match Grammar.remove_lex !Grammar.current t with
-              | Some g -> Grammar.current := g; Nil
-              | None ->
-                  raise (RunError (Printf.sprintf "_unrule: lexical rule@v%d is not in the current grammar" t.lv)))
-          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
-              raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
-      | _ -> raise (RunError "_unrule takes one rule"))
+      | [ n ] ->
+          let operand = value_of n in
+          let rules = Build.rules_of_value operand in
+          (* the check runs for the whole operand before anything installs *)
+          List.iter
+            (fun rv ->
+              if Grammar.is_active !Grammar.current rv then
+                raise (RunError (Printf.sprintf "_activate: %s is already active" (match rv with Syntax r -> Printf.sprintf "rule@v%d" r.rv | Lexical l -> Printf.sprintf "lexical rule@v%d" l.lv))))
+            rules;
+          List.iter
+            (function
+              | Syntax r ->
+                  Grammar.current := Grammar.install !Grammar.current r;
+                  Frame.propagate (GAdd r) ~v:!Grammar.current.v
+              | Lexical l -> Grammar.current := Grammar.add_lex !Grammar.current l)
+            rules;
+          operand
+      | _ -> raise (RunError "_activate takes one rule or a list of rules"))
+  | Deactivate -> (
+      match args with
+      | [ n ] ->
+          let operand = value_of n in
+          List.iter
+            (function
+              | Syntax r -> (
+                  match Grammar.remove !Grammar.current r with
+                  | Some g ->
+                      Grammar.current := g;
+                      Frame.propagate (GRemove r) ~v:g.v
+                  | None ->
+                      raise (RunError (Printf.sprintf "_deactivate: rule@v%d is not in the current grammar" r.rv)))
+              | Lexical t -> (
+                  match Grammar.remove_lex !Grammar.current t with
+                  | Some g -> Grammar.current := g
+                  | None ->
+                      raise (RunError (Printf.sprintf "_deactivate: lexical rule@v%d is not in the current grammar" t.lv))))
+            (Build.rules_of_value operand);
+          operand
+      | _ -> raise (RunError "_deactivate takes one rule or a list of rules"))
   | Chars | Notchars | Notword | Glued | Cap | Till | Pattern | Opt | Rep | Alt -> eval_pattern op args
-  (* installed on [Grammar.current] and yielding the rule value (no propagation: a lexical rule
-     steers no parse) *)
+  (* yielding the rule value; installing it is `_activate`'s *)
   | Lexrule -> eval_lexrule ~kind:Chunk args
   | Lexsplit -> eval_lexrule ~kind:Split args
   | Lexskip -> eval_lexrule ~kind:Skip args
@@ -1033,6 +1052,7 @@ let reset () =
   Hashtbl.reset literal_memo;
   Build.reset ();
   Grammar.current := Grammar.empty;
+  Grammar.reset_clock ();
   Frame.reset ();
   printed := [];
   parse_log := []

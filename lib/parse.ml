@@ -38,7 +38,7 @@ let core_ops =
     ("_exec", Exec, 1); ("_print", Print, 1); ("_input", Input, 0);
     ("_read", Read, 2); ("_write", Write, 2);
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
-    ("_typeof", Typeof, 1); ("_unrule", Unrule, 1);
+    ("_typeof", Typeof, 1); ("_activate", Activate, 1); ("_deactivate", Deactivate, 1);
     ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_notword", Notword, 1); ("_glued", Glued, 0); ("_cap", Cap, 2); ("_till", Till, 1); ("_lexskip", Lexskip, 1);
     ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_parse", Parse, 2);
     ("_get", Get, 1);

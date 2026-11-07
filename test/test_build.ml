@@ -31,9 +31,9 @@ let t_nt_snapshot_and_install () =
   fresh ();
   ignore (eb "_store ADD_M _macro _add ACC 1 _end");
   let before = !Grammar.current in
-  ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M");
+  ignore (eb "_activate _rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M");
   let after = !Grammar.current in
-  Alcotest.(check int) "install bumps version" (before.v + 1) after.v;
+  Alcotest.(check bool) "install takes a fresh version" true (after.v > before.v);
   Alcotest.(check int) "led rule for + installed" 1 (List.length (Grammar.find_led after "+"));
   match Grammar.find_led after "+" with
   | { pattern = PSlot s :: _; _ } :: _ ->
@@ -43,18 +43,18 @@ let t_nt_snapshot_and_install () =
 let t_capture_grammar () =
   fresh ();
   ignore (eb "_store M1 _macro _add ACC OP _end");
-  ignore (eb "_rule 60 _pattern _bind ACC _word + _bind OP _end M1");
+  ignore (eb "_activate _rule 60 _pattern _bind ACC _word + _bind OP _end M1");
   ignore (eb "_store M2 _macro _add ACC OP _end");
   let capv k = match find k with Macro m -> m.cap.v | _ -> -99 in
   Alcotest.(check int) "M1 captured the pre-rule grammar (v0)" 0 (capv "M1");
-  Alcotest.(check int) "M2 captured the post-rule grammar (v1)" 1 (capv "M2")
+  Alcotest.(check int) "M2 captured the post-rule grammar" !Grammar.current.v (capv "M2")
 
 (* build_pattern parses an `_opt [ … ]` sub-pattern into a POpt pelem. *)
 
 let install_opt_rule () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M")
+  ignore (eb "_activate _rule 10 _pattern _word mark _bind A _opt _word plus _bind B _end _end NOOP_M")
 
 let t_opt_build () =
   install_opt_rule ();
@@ -71,28 +71,28 @@ let t_opt_gating () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   (* slot-led, FOLLOW = end-of-unit (outer = None) — decidable, builds *)
-  ignore (eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _end NOOP_M");
+  ignore (eb "_activate _rule 10 _pattern _word mark _bind A _opt _bind B _end _end NOOP_M");
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   (* slot-led, FOLLOW = a trailing terminal — decidable, builds *)
-  ignore (eb "_rule 10 _pattern _word mark _bind A _opt _bind B _end _word ! _end NOOP_M");
+  ignore (eb "_activate _rule 10 _pattern _word mark _bind A _opt _bind B _end _word ! _end NOOP_M");
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   (* a bare slot directly follows the _opt in the enclosing pattern — undecidable FOLLOW *)
   expect_build (fun () ->
-      eb "_rule 10 _pattern _word mark _opt _bind A _end _bind B _end NOOP_M");
+      eb "_activate _rule 10 _pattern _word mark _opt _bind A _end _bind B _end NOOP_M");
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   (* two adjacent _opt's — the first one's FOLLOW is the second _opt itself, undecidable *)
   expect_build (fun () ->
-      eb "_rule 10 _pattern _word mark _opt _bind A _end _opt _bind B _end _end NOOP_M")
+      eb "_activate _rule 10 _pattern _word mark _opt _bind A _end _opt _bind B _end _end NOOP_M")
 
 (* build_pattern parses a `_rep _collect _bind … _end` into a PRep with a collect slot. *)
 
 let t_rep_build () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _end _word ] _end NOOP_M");
   match Grammar.find_nud !Grammar.current "[" with
   | { pattern; _ } :: _ -> (
       match List.find_opt (function PRep _ -> true | _ -> false) pattern with
@@ -104,23 +104,23 @@ let t_rep_gating () =
   let setup () = fresh (); ignore (eb "_store NOOP_M _macro _end") in
   (* _collect outside _rep is legal since P2 (spec_follow-gate.md delta 5) — scalar-position *)
   setup ();
-  ignore (eb "_rule 90 _pattern _word x _collect _bind E _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word x _collect _bind E _end NOOP_M");
   (* plain _bind inside _rep *)
   setup ();
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _bind E _end _word ] _end NOOP_M");
+  expect_build (fun () -> eb "_activate _rule 90 _pattern _word [ _rep _bind E _end _word ] _end NOOP_M");
   (* a _rep may now end a pattern (spec_follow-gate.md): its stop is end-of-unit *)
   setup ();
-  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _end _end NOOP_M");
   (* two adjacent slot-led _rep's — no gate exists between them, stays a BuildError *)
   setup ();
   expect_build (fun () ->
-      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
+      eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
   (* an _opt with a terminal-only body IS allowed inside _rep (optional separator, e.g. comma) *)
   setup ();
-  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _end _end _word ] _end NOOP_M");
   (* an _opt with collect slots is admitted inside _rep: each iteration appends what was present *)
   setup ();
-  ignore (eb "_rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _collect _bind E _end _end _word ] _end NOOP_M")
+  ignore (eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _opt _word , _collect _bind E _end _end _word ] _end NOOP_M")
 
 (* P2 (spec_follow-gate.md delta 6): a `dst` bound by both a collect slot and a scalar slot in the
    same pattern is undecidable at the binder and rejected at build time (check_dst_sorts). Two
@@ -130,23 +130,23 @@ let t_collect_scalar_dst_mix_is_build_error () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   expect_build (fun () ->
-      eb "_rule 90 _pattern _word tag _collect _bind X _word mid _bind X _end NOOP_M");
+      eb "_activate _rule 90 _pattern _word tag _collect _bind X _word mid _bind X _end NOOP_M");
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   (* order reversed: scalar first, collect second — still rejected *)
   expect_build (fun () ->
-      eb "_rule 90 _pattern _word tag _bind X _word mid _collect _bind X _end NOOP_M");
+      eb "_activate _rule 90 _pattern _word tag _bind X _word mid _collect _bind X _end NOOP_M");
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   (* two collect slots on one dst: fine, that is the feature (concatenation, tested at eval level) *)
-  ignore (eb "_rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end NOOP_M")
+  ignore (eb "_activate _rule 90 _pattern _word tag _collect _bind X _word mid _collect _bind X _end NOOP_M")
 
 (* `_binddefer` always yields TMacro (deferred), regardless of anything the key currently holds. *)
 
 let t_ntdefer_build () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 30 _pattern _word lazily _binddefer D _end NOOP_M");
+  ignore (eb "_activate _rule 30 _pattern _word lazily _binddefer D _end NOOP_M");
   match Grammar.find_nud !Grammar.current "lazily" with
   | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
       Alcotest.(check bool) "slot is deferred" true (s.mode = Defer);
@@ -157,10 +157,10 @@ let t_ntdefer_gating () =
   let setup () = fresh (); ignore (eb "_store NOOP_M _macro _end") in
   (* a led rule's lead slot is parsed before the rule is known — its extent is unrecoverable *)
   setup ();
-  expect_build (fun () -> eb "_rule 30 _pattern _binddefer D _word zz _end NOOP_M");
+  expect_build (fun () -> eb "_activate _rule 30 _pattern _binddefer D _word zz _end NOOP_M");
   (* deferring inside _rep would break walk_rep's flat one-value-per-iteration contract *)
   setup ();
-  expect_build (fun () -> eb "_rule 30 _pattern _word qq _rep _binddefer D _end _word ww _end NOOP_M")
+  expect_build (fun () -> eb "_activate _rule 30 _pattern _word qq _rep _binddefer D _end _word ww _end NOOP_M")
 
 (* ADR 0065: all five _bind* keywords are standalone build values, matching _bind (which already
    did this). Reuses bind_kw_typ/mk_slot, so this pins the (typ, defer) table once for the value
@@ -189,8 +189,8 @@ let t_bindkw_standalone_values () =
 let t_same_key_different_sorts_in_different_rules () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 90 _pattern _word askey _bindplace K _end NOOP_M");
-  ignore (eb "_rule 90 _pattern _word asmacro _bindmacro K _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word askey _bindplace K _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word asmacro _bindmacro K _end NOOP_M");
   let typ_at head =
     match Grammar.find_nud !Grammar.current head with
     | { pattern = [ PTerm _; PSlot s ]; _ } :: _ -> s.typ
@@ -205,12 +205,12 @@ let t_same_key_different_sorts_in_different_rules () =
 let t_rep_without_collect_slot () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M");
-  expect_build (fun () -> eb "_rule 90 _pattern _word [ _rep _end _word ] _end NOOP_M")
+  ignore (eb "_activate _rule 90 _pattern _word [ _rep _word , _end _word ] _end NOOP_M");
+  expect_build (fun () -> eb "_activate _rule 90 _pattern _word [ _rep _end _word ] _end NOOP_M")
 
 (* --- _alt (T-044) ------------------------------------------------------------- *)
 
-let alt_rule body = "_rule 90 _pattern _word k " ^ body ^ " _end NOOP_M"
+let alt_rule body = "_activate _rule 90 _pattern _word k " ^ body ^ " _end NOOP_M"
 
 let alt_setup () = fresh (); ignore (eb "_store NOOP_M _macro _end")
 
@@ -259,23 +259,23 @@ let t_alt_follow_checks () =
 let t_rep_admits_alt_and_collect_opt () =
   alt_setup ();
   ignore
-    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
+    (eb "_activate _rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
          _pattern _word b _collect _bind F _end _end _end _word ] _end NOOP_M");
   alt_setup ();
   ignore
-    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
+    (eb "_activate _rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _collect _bind E _end \
          _pattern _word b _collect _bind F _end _end _end _end NOOP_M");
   (* a nested _rep in an _alt branch inside a _rep is admitted (T-044, nested _rep) *)
   alt_setup ();
   ignore
-    (eb "_rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _rep _collect _bind E _end _end \
+    (eb "_activate _rule 90 _pattern _word [ _rep _word , _alt _pattern _word a _rep _collect _bind E _end _end \
          _word b _end _end _word ] _end NOOP_M")
 
 (* --- nested _rep (T-044) ---------------------------------------------------- *)
 
 let t_nested_rep_admitted () =
   alt_setup ();
-  ignore (eb "_rule 90 _pattern _word [ _rep _word , _rep _collect _bind E _end _end _word ] _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word [ _rep _word , _rep _collect _bind E _end _end _word ] _end NOOP_M");
   (match Grammar.find_nud !Grammar.current "[" with
    | { pattern = [ PTerm "["; PRep [ PTerm ","; PRep [ PSlot s ] ]; PTerm "]" ]; _ } :: _ ->
        Alcotest.(check bool) "the inner _rep holds a collect slot" true s.collect
@@ -283,36 +283,36 @@ let t_nested_rep_admitted () =
   (* the ebnf group shape: a slot-led _rep, then a terminal-led one holding a nested _rep *)
   alt_setup ();
   ignore
-    (eb "_rule 90 _pattern _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B \
+    (eb "_activate _rule 90 _pattern _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B \
          _end _end _word ) _end NOOP_M");
   (* inside an _opt in a _rep body *)
   alt_setup ();
   ignore
-    (eb "_rule 90 _pattern _word [ _rep _word , _opt _word ; _rep _collect _bind E _end _end _end \
+    (eb "_activate _rule 90 _pattern _word [ _rep _word , _opt _word ; _rep _collect _bind E _end _end _end \
          _word ] _end NOOP_M")
 
 let t_nested_rep_plain_slot_is_still_rejected () =
   alt_setup ();
   expect_build (fun () ->
-      eb "_rule 90 _pattern _word [ _rep _word , _rep _bind E _end _end _word ] _end NOOP_M")
+      eb "_activate _rule 90 _pattern _word [ _rep _word , _rep _bind E _end _end _word ] _end NOOP_M")
 
 let t_rep_behind_rep () =
   alt_setup ();
   ignore
-    (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _word | _collect _bind F _end \
+    (eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _end _rep _word | _collect _bind F _end \
          _word ] _end NOOP_M");
   alt_setup ();
   ignore
-    (eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _word ; _end \
+    (eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _word ; _end \
          _collect _bind F _end _word ] _end NOOP_M");
   (* the second _rep slot-led: still no gate *)
   alt_setup ();
   expect_build (fun () ->
-      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
+      eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _end _rep _collect _bind F _end _word ] _end NOOP_M");
   (* led by an _alt with a slot-led branch: gated like a slot-led body *)
   alt_setup ();
   expect_build (fun () ->
-      eb "_rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _collect _bind F _end \
+      eb "_activate _rule 90 _pattern _word [ _rep _collect _bind E _end _rep _alt _word | _collect _bind F _end \
           _end _word ] _end NOOP_M")
 
 (* ADR 0065's `_type` deletion: no meta head reads that word anymore, so a program using it fails
@@ -344,9 +344,9 @@ let t_pattern_string_element_is_terminal () =
     (Eval.tokenize_live
        (String.concat "\n"
           [ "_store STR_M _macro STR _end"
-          ; "_lexrule _pattern _word \" _cap STR _till _word \" _word \" _end STR_M"
+          ; "_activate _lexrule _pattern _word \" _cap STR _till _word \" _word \" _end STR_M"
           ; "_store FOO_M _macro _store OK 1 _end"
-          ; "_rule 90 _pattern \"foo\" _end FOO_M"
+          ; "_activate _rule 90 _pattern \"foo\" _end FOO_M"
           ; "" ]));
   (match Grammar.find_nud !Grammar.current "foo" with
    | { pattern = [ PTerm "foo" ]; _ } :: _ -> ()
@@ -362,7 +362,7 @@ let t_pattern_element_splices_named_pattern () =
   fresh ();
   ignore (eb "_store FRAG _pattern _word x _end");
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 90 _pattern _word pre FRAG _word post _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word pre FRAG _word post _end NOOP_M");
   match Grammar.find_nud !Grammar.current "pre" with
   | { pattern; _ } :: _ ->
       Alcotest.(check (list string)) "FRAG's one PTerm splices in between the two literal _word's"
@@ -377,8 +377,8 @@ let t_pattern_element_splices_named_pattern () =
 let t_bare_element_rule_installs () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 95 _cap X _word foo NOOP_M");
-  ignore (eb "_rule 95 _pattern _cap X _word bar _end NOOP_M");
+  ignore (eb "_activate _rule 95 _cap X _word foo NOOP_M");
+  ignore (eb "_activate _rule 95 _pattern _cap X _word bar _end NOOP_M");
   let single h =
     match Grammar.find_nud !Grammar.current h with
     | { pattern = [ PCap ("X", [ PTerm t ]) ]; _ } :: _ -> String.equal t h
@@ -394,7 +394,7 @@ let t_bare_rep_rule_names_missing_head () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   let msg =
-    try ignore (eb "_rule 1 _rep _collect _binddefer LINE _end   NOOP_M"); "no error was raised"
+    try ignore (eb "_activate _rule 1 _rep _collect _binddefer LINE _end   NOOP_M"); "no error was raised"
     with BuildError m -> m
   in
   Alcotest.(check bool) ("states the head-terminal law: " ^ msg) true
@@ -404,7 +404,7 @@ let t_bare_opt_rule_names_missing_head () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
   let msg =
-    try ignore (eb "_rule 1 _opt _bind A _end   NOOP_M"); "no error was raised"
+    try ignore (eb "_activate _rule 1 _opt _bind A _end   NOOP_M"); "no error was raised"
     with BuildError m -> m
   in
   Alcotest.(check bool) ("states the head-terminal law: " ^ msg) true
@@ -449,7 +449,7 @@ let t_eol_terminal_matches_only_a_newline () =
   fresh ();
   Eval.preload_defaults ();
   ignore (eb "_store M _macro _end");
-  ignore (eb "_rule 0 _pattern _word done EOL _end M");
+  ignore (eb "_activate _rule 0 _pattern _word done EOL _end M");
   (* the rule fires on a real line break *)
   ignore (Parse.parse_expr !Grammar.current (Lex.tokenize "done\n"));
   (* and cannot be reached by writing the word — `\n` is not a possible chunk, so the closest a
@@ -465,10 +465,10 @@ let t_one_expression_per_unit () =
   ignore (eb "_store M _macro _end");
   ignore (eb "_store ADD_M _macro _add ACC 1 _end");
   ignore (eb "_store TEN_M _macro 10 _end");
-  ignore (eb "_rule 95 _pattern _word # _end M");
-  ignore (eb "_rule 40 _pattern _word shout _bind X _end M");
-  ignore (eb "_rule 60 _pattern _bind ACC _word + _end ADD_M");
-  ignore (eb "_rule 3 _pattern _word @ _end TEN_M");
+  ignore (eb "_activate _rule 95 _pattern _word # _end M");
+  ignore (eb "_activate _rule 40 _pattern _word shout _bind X _end M");
+  ignore (eb "_activate _rule 60 _pattern _bind ACC _word + _end ADD_M");
+  ignore (eb "_activate _rule 3 _pattern _word @ _end TEN_M");
   expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 #") 0);
   expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 shout 2") 0);
   Alcotest.(check string) "a nud is an operand" "int:11" (val_str (eb "@ +"))
@@ -487,14 +487,14 @@ let t_bindbody_slot_and_guards () =
    | NT s -> Alcotest.(check bool) "_bindbody -> TMacro, body-read" true (s.typ = TMacro && s.mode = Body None)
    | v -> Alcotest.failf "not an NT: %s" (val_str v));
   (* no terminal after it: nothing would end the body *)
-  expect_build (fun () -> eb "_rule 30 _pattern _word blk _bindbody B _end NOOP_M");
+  expect_build (fun () -> eb "_activate _rule 30 _pattern _word blk _bindbody B _end NOOP_M");
   (* inside _opt/_rep the FOLLOW is not fixed *)
   expect_build (fun () ->
-      eb "_rule 30 _pattern _word blk _opt _bindbody B _word zz _end _end NOOP_M");
+      eb "_activate _rule 30 _pattern _word blk _opt _bindbody B _word zz _end _end NOOP_M");
   (* a led rule's lead slot is already parsed before the rule is known *)
-  expect_build (fun () -> eb "_rule 30 _pattern _bindbody B _word zz _end NOOP_M");
+  expect_build (fun () -> eb "_activate _rule 30 _pattern _bindbody B _word zz _end NOOP_M");
   (* the well-formed shape installs *)
-  ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end NOOP_M")
+  ignore (eb "_activate _rule 90 _pattern _word blk _bindbody B _word endblk _end NOOP_M")
 
 (* The payoff: inside a body a newline closes the unit, because nothing above it is open. The
    same source read through a `_binddefer` slot is ONE expression and fails. *)
@@ -503,9 +503,9 @@ let bodyrule_prelude =
   String.concat "\n"
     [ "_store NOOP_M _macro _end"
     ; "_store SEQ_M _macro _store d _add ACC OP _end"
-    ; "_rule 61 _pattern _bind ACC _word * _bind OP _end SEQ_M"
+    ; "_activate _rule 61 _pattern _bind ACC _word * _bind OP _end SEQ_M"
     ; "_store RUN_M _macro _exec B _end"
-    ; "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M"
+    ; "_activate _rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M"
     ; ""
     ]
 
@@ -546,9 +546,9 @@ let t_bindbody_one_expression_per_unit () =
   fresh ();
   Eval.preload_defaults ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 95 _pattern _word # _end NOOP_M");
+  ignore (eb "_activate _rule 95 _pattern _word # _end NOOP_M");
   ignore (eb "_store RUN_M _macro _exec B _end");
-  ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M");
+  ignore (eb "_activate _rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M");
   ignore (eb "blk\n_store e 1\n#\nendblk");
   Alcotest.(check string) "one unit per line runs" "int:1" (val_str (find "e"));
   expect_parse (fun () -> eb "blk\n_store e 1 #\nendblk");
@@ -672,23 +672,23 @@ let t_lexels_of_rejects () =
   bad "a _rep body that can match empty" [ ERep [ EOpt [ EStr "a" ] ] ];
   bad "a pattern that can only match empty" [ EStr "" ]
 
-(* The role and head of an installed rule are read through a leading `_cap` (ADR 0138). *)
-let t_install_rule_head_through_cap () =
+(* The role and head of a built rule are read through a leading `_cap` (ADR 0138). *)
+let t_build_rule_head_through_cap () =
   fresh ();
-  let install els = Build.install_rule ~right:false ~prec:10 (pat els) dummy_macro in
-  let r = install [ ECap ("X", [ EStr "kw" ]); ESlot (sl "A") ] in
+  let build els = Build.build_rule ~right:false ~prec:10 (pat els) dummy_macro in
+  let r = build [ ECap ("X", [ EStr "kw" ]); ESlot (sl "A") ] in
   Alcotest.(check bool) "a nud rule's head may lie inside a _cap" true (r.role = Nud && r.head = "kw");
-  let r = install [ ESlot (sl "A"); ECap ("X", [ EStr "+" ]); ESlot (sl "B") ] in
+  let r = build [ ESlot (sl "A"); ECap ("X", [ EStr "+" ]); ESlot (sl "B") ] in
   Alcotest.(check bool) "a led rule's head may lie inside a _cap" true (r.role = Led && r.head = "+");
   expect_build_named "a led rule's leading slot inside a _cap" (fun () ->
-      install [ ECap ("X", [ ESlot (sl "A") ]); EStr "-"; ESlot (sl "B") ])
+      build [ ECap ("X", [ ESlot (sl "A") ]); EStr "-"; ESlot (sl "B") ])
 
-let t_install_rule_needs_head () =
+let t_build_rule_needs_head () =
   fresh ();
-  let install els = Build.install_rule ~right:false ~prec:10 (pat els) dummy_macro in
-  expect_build_named "a _notword cannot head a rule" (fun () -> install [ ENotword [ "a" ]; EStr "x" ]);
-  expect_build_named "a layer error surfaces at install, not at the builder" (fun () ->
-      install [ EStr "k"; EChars { cs = [ 97 ]; neg = false } ])
+  let build els = Build.build_rule ~right:false ~prec:10 (pat els) dummy_macro in
+  expect_build_named "a _notword cannot head a rule" (fun () -> build [ ENotword [ "a" ]; EStr "x" ]);
+  expect_build_named "a layer error surfaces at build, not at the builder" (fun () ->
+      build [ EStr "k"; EChars { cs = [ 97 ]; neg = false } ])
 
 (* Where `_glued` may stand (ADR 0145): before a token it can see, with a token before it. *)
 let t_pelems_of_glued_checks () =
@@ -714,9 +714,9 @@ let t_pelems_of_glued_checks () =
   bad "before the newline terminal" [ EStr "m"; EGlued; EStr "\n" ];
   expect_build_named "in a lexical rule" (fun () -> Build.lexels_of [ EStr "a"; EGlued; EStr "b" ])
 
-let t_install_rule_glued_head () =
+let t_build_rule_glued_head () =
   fresh ();
-  let r = Build.install_rule ~right:false ~prec:10 (pat [ ESlot (sl "A"); EGlued; EStr "++" ]) dummy_macro in
+  let r = Build.build_rule ~right:false ~prec:10 (pat [ ESlot (sl "A"); EGlued; EStr "++" ]) dummy_macro in
   Alcotest.(check bool) "a led head glued to its leading slot" true (r.role = Led && r.head = "++")
 
 (* --- _bindin / _bindbody placement and grammar values (T-045) ------------------------ *)
@@ -739,7 +739,7 @@ let t_body_members_placement () =
         [ EStr "m"; EAlt [ [ ESlot (slot ~collect:false "B"); EStr "z" ]; [ EStr "y" ] ] ];
       expect_build_named (nm ^ " as a led's leading slot") (fun () ->
           fresh ();
-          Build.install_rule ~right:false ~prec:10
+          Build.build_rule ~right:false ~prec:10
             (Pat { els = [ ESlot (slot ~collect:false "A"); EStr "+"; EStr "e" ] })
             dummy_macro))
     [ ("_bindbody", fun ~collect d -> bb ~collect d); ("_bindin", fun ~collect d -> bi ~collect d) ]
@@ -786,8 +786,8 @@ let t_lexels_of_till_rejects () =
       Build.lexels_of [ ETill [ EStr "a" ] ])
 
 let t_pelems_of_rejects_lexical_only () =
-  expect_build_named "_till in a _rule pattern" (fun () -> Build.pelems_of [ EStr "a"; ETill [ EStr "b" ] ]);
-  expect_build_named "the BOL string in a _rule pattern" (fun () -> Build.pelems_of [ EStr bol_str; EStr "a" ])
+  expect_build_named "_till in a _activate _rule pattern" (fun () -> Build.pelems_of [ EStr "a"; ETill [ EStr "b" ] ]);
+  expect_build_named "the BOL string in a _activate _rule pattern" (fun () -> Build.pelems_of [ EStr bol_str; EStr "a" ])
 
 let suite =
   [ Alcotest.test_case "store" `Quick t_build_store
@@ -856,10 +856,10 @@ let suite =
   ; Alcotest.test_case "pelems_of: the _cap checks" `Quick t_pelems_of_cap_checks
   ; Alcotest.test_case "lexels_of translates every neutral element" `Quick t_lexels_of_translates
   ; Alcotest.test_case "lexels_of rejects slots and _notword" `Quick t_lexels_of_rejects
-  ; Alcotest.test_case "install_rule: head and role through a _cap" `Quick t_install_rule_head_through_cap
-  ; Alcotest.test_case "install_rule: _notword head, layer error at install" `Quick t_install_rule_needs_head
+  ; Alcotest.test_case "build_rule: head and role through a _cap" `Quick t_build_rule_head_through_cap
+  ; Alcotest.test_case "build_rule: _notword head, layer error at install" `Quick t_build_rule_needs_head
   ; Alcotest.test_case "pelems_of: _glued placement" `Quick t_pelems_of_glued_checks
-  ; Alcotest.test_case "install_rule: a glued led head" `Quick t_install_rule_glued_head
+  ; Alcotest.test_case "build_rule: a glued led head" `Quick t_build_rule_glued_head
   ; Alcotest.test_case "_bindbody/_bindin: placement, _collect admitted" `Quick t_body_members_placement
   ; Alcotest.test_case "rules_of_value: a rule or a flat list of rules" `Quick t_rules_of_value
   ; Alcotest.test_case "rules_of_value: anything else is a RunError" `Quick t_rules_of_value_rejects

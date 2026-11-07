@@ -46,7 +46,7 @@ let expect_parse f =
 let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
 
 let mk ~prec ~right ~role ~head ~pattern : rule =
-  { prec; right; role; head; pattern; rv = 0; macro = Nil }
+  { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Nil }
 
 (* a small prelude-like grammar for parser tests *)
 
@@ -69,7 +69,7 @@ let op_str = function
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
   | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
-  | Rule -> "_rule" | Ruleright -> "_ruleright" | Unrule -> "_unrule"
+  | Rule -> "_rule" | Ruleright -> "_ruleright" | Activate -> "_activate" | Deactivate -> "_deactivate"
   | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
   | Till -> "_till" | Lexskip -> "_lexskip"
   | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
@@ -163,9 +163,9 @@ let mini_prelude =
 _store _get VAR VAL
 VAL
 _end"
-    ; "_ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
-    ; "_rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
-    ; "_rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
+    ; "_activate _ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_activate _rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
+    ; "_activate _rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
     ; ""
     ]
 
@@ -217,7 +217,7 @@ let lchars ?(neg = false) s = LChars { cs = scalars s; neg }
 (* a run of the class [s]: one character, then more *)
 let lrun s = [ lchars s; LRep [ lchars s ] ]
 
-let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = 0) lpat : lexrule = { lpat; action; lkind = kind; lv }
+let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = Grammar.tick ()) lpat : lexrule = { lpat; action; lkind = kind; lv }
 
 (* a macro value standing for "this rule has an action" where a test never runs it *)
 let dummy_macro =

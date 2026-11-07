@@ -12,7 +12,7 @@ let t_bind_reads_before_writes () =
     (String.concat "
 "
        [ "A = 1"; "B = 2"
-       ; "_rule 60 _pattern _bind A _word <+> _bind B _end _macro"
+       ; "_activate _rule 60 _pattern _bind A _word <+> _bind B _end _macro"
        ; "    _print A"; "    _print B"
        ; "_end"
        ; "B <+> A" ]);

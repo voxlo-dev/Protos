@@ -377,8 +377,11 @@ let active (rules : rule list) : rule list =
        [] rules)
 
 
-(* The rule as it is stored by [install] into grammar [g]: stamped with the version it creates. *)
-let stamp (g : grammar) (r : rule) : rule = { r with rv = g.v + 1 }
+(* The one monotonic clock: a rule's identity ([rv]/[lv]) and every grammar version come from it,
+   so no two differ by accident. Reset with the dictionary. *)
+let clock = ref 0
+let tick () : int = incr clock; !clock
+let reset_clock () = clock := 0
 
 (* Insert an already-stamped rule (it keeps its [rv]) and set the grammar's version to [v]. The
    per-head list keeps every rule ever installed, youngest first, so removing a younger rule can
@@ -407,11 +410,21 @@ let remove_at (g : grammar) (r : rule) ~(v : gv) : grammar option =
   | Nud -> Option.map (fun (nud, nud_act) -> { g with v; nud; nud_act }) (drop g.nud g.nud_act)
   | Led -> Option.map (fun (led, led_act) -> { g with v; led; led_act }) (drop g.led g.led_act)
 
-(* Install a rule, yielding version v+1. *)
-let install (g : grammar) (r : rule) : grammar = add_at g (stamp g r) ~v:(g.v + 1)
+(* Install a rule, keeping its identity, at a fresh version. *)
+let install (g : grammar) (r : rule) : grammar = add_at g r ~v:(tick ())
 
-(* Remove the rule stamped [r.rv], yielding version v+1; [None] when no such rule is installed. *)
-let remove (g : grammar) (r : rule) : grammar option = remove_at g r ~v:(g.v + 1)
+(* Remove the rule stamped [r.rv] at a fresh version; [None] when no such rule is installed. *)
+let remove (g : grammar) (r : rule) : grammar option = remove_at g r ~v:(tick ())
+
+(* Whether the rule (by identity) is installed in [g]. *)
+let is_active (g : grammar) (rv : rulev) : bool =
+  match rv with
+  | Syntax r ->
+      let all = match r.role with Nud -> g.nud | Led -> g.led in
+      (match StrMap.find_opt r.head all with
+       | Some l -> List.exists (fun x -> x.rv = r.rv) l
+       | None -> false)
+  | Lexical l -> List.exists (fun x -> x.lv = l.lv) g.lex
 
 let find_nud (g : grammar) (head : string) : rule list =
   match StrMap.find_opt head g.nud_act with Some l -> l | None -> []
@@ -421,15 +434,13 @@ let find_led (g : grammar) (head : string) : rule list =
 
 (* --- lexical rules (ADR 0129) ------------------------------------------------ *)
 
-(* Add a lexical rule, stamping its [lv] with the version it creates, like [install]; the rule
-   becomes the youngest. *)
-let add_lex (g : grammar) (r : lexrule) : grammar =
-  { g with v = g.v + 1; lex = { r with lv = g.v + 1 } :: g.lex }
+(* Add a lexical rule, keeping its [lv], at a fresh version; the rule becomes the youngest. *)
+let add_lex (g : grammar) (r : lexrule) : grammar = { g with v = tick (); lex = r :: g.lex }
 
-(* Withdraw the lexical rule stamped [r.lv], yielding version v+1; [None] when it is not held. *)
+(* Withdraw the lexical rule stamped [r.lv] at a fresh version; [None] when it is not held. *)
 let remove_lex (g : grammar) (r : lexrule) : grammar option =
   if List.exists (fun x -> x.lv = r.lv) g.lex then
-    Some { g with v = g.v + 1; lex = List.filter (fun x -> x.lv <> r.lv) g.lex }
+    Some { g with v = tick (); lex = List.filter (fun x -> x.lv <> r.lv) g.lex }
   else None
 
 (* --- grammar values (ADR 0141/0146) ------------------------------------------ *)
