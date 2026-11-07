@@ -9,7 +9,7 @@ open Helpers
 let gslot ?(mode = Plain) ?(collect = false) ?(typ = TNil) dst = PSlot { typ; dst; collect; mode }
 
 let grule ?(prec = 50) ?(role = Nud) head pattern : rule =
-  { prec; right = false; role; head; pattern; is_unit = false; rv = 0; macro = Nil }
+  { prec; right = false; role; head; pattern; rv = 0; macro = Nil }
 
 let t_same_shape () =
   let base = grule "f" [ PTerm "f"; gslot "A"; PTerm ")" ] in
@@ -128,9 +128,6 @@ let t_divergence_anchors_shared_slot () =
   in
   Alcotest.(check (list int)) "if beside if-else, each line picks its own" [ 6; 4; 6 ]
     (List.map chosen (units_with !Grammar.current "if 1 then 2 else 3\nif 1 then 2\nif 0 then 4\nelse 6"))
-
-let t_conflict_unit_marks () =
-  younger_only ~head:"u" "_unit" "_unit _pattern _word u _end" "_pattern _word u _word v _end"
 
 let t_conflict_same_terminal_two_elements () =
   younger_only ~head:"q" "terminal vs capture" "_pattern _word q _word ' _end"
@@ -425,7 +422,6 @@ let suite =
   ; Alcotest.test_case "conflict, younger wins: _opt/_rep at divergence" `Quick t_conflict_opt_at_divergence
   ; Alcotest.test_case "conflict, younger wins: shared slot precedence" `Quick t_conflict_shared_slot_prec
   ; Alcotest.test_case "a divergence anchors the shared slot before it" `Quick t_divergence_anchors_shared_slot
-  ; Alcotest.test_case "conflict, younger wins: mixed _unit marks" `Quick t_conflict_unit_marks
   ; Alcotest.test_case "conflict, younger wins: one terminal, two elements" `Quick
       t_conflict_same_terminal_two_elements
   ; Alcotest.test_case "legal divergences" `Quick t_conflict_legal_divergences

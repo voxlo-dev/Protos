@@ -315,7 +315,7 @@ let pelems_of (els : pel list) : pelem list =
    coerced: derive nud/led and the head from the pattern's first elements, and return the rule
    as stored. *)
 let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
-  let { els; unitlevel } =
+  let { els } =
     match pattern_val with
     | Pat p -> p
     | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
@@ -345,7 +345,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
     | (PRep _ | POpt _ | PAlt _ | PNotword _ | PGlued) :: _ ->
         raise
           (BuildError
-             "a rule needs a head terminal: give each token its own _unit rule, or put a head terminal before a _bindbody")
+             "a rule needs a head terminal: put one before a _bindbody or a _bindin")
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
   (* Self-sight (ADR 0113): the rule runs a private copy whose grammar is its cap plus the rule
@@ -357,7 +357,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
     | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a macro")
   in
-  let r = { prec; right; role; head; pattern; is_unit = unitlevel; rv = 0; macro = Macro own } in
+  let r = { prec; right; role; head; pattern; rv = 0; macro = Macro own } in
   let g = !Grammar.current in
   Grammar.current := Grammar.install g r;
   let stamped = Grammar.stamp g r in

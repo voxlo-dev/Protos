@@ -216,7 +216,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -240,7 +240,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -398,7 +398,7 @@ and seq_op op args =
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt
-    | Unitmark | Mkslot | Scope | Local), _ ->
+    | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -550,10 +550,7 @@ and pel_of_value = function
   | VSeq (_, s) -> List.concat_map (fun (_, v) -> pel_of_value v) (IntMap.bindings s.elems)
   | NT slot -> [ ESlot slot ]
   | Place p -> [ ESlot (Build.mk_slot ~collect:false (TNil, Plain) (bare_key p)) ]
-  (* a spliced mark would mean nothing; refused rather than dropped (ADR 0082) *)
-  | Pat { unitlevel = true; _ } ->
-      raise (BuildError "a _unit-marked pattern cannot be spliced into another pattern")
-  | Pat { els; unitlevel = false } -> els
+  | Pat { els } -> els
   | Nil | Val _ | Macro _ | RuleV _ ->
       raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
 
@@ -568,7 +565,7 @@ and pels_of_nodes nodes =
    [pel]s, flatten `_alt`, and run the layer-neutral checks only; the layer's own checks run when
    the pattern is installed. *)
 and eval_pattern op args =
-  let pat els = Pat { els; unitlevel = false } in
+  let pat els = Pat { els } in
   match op with
   | Pattern -> pat (pels_of_nodes args)
   | Opt -> pat [ EOpt (pels_of_nodes args) ]
@@ -624,7 +621,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_cap expects a key and one element"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
@@ -640,8 +637,7 @@ and eval_lexrule ~kind args =
   | Some (pat_n, macro_n) ->
       let lpat =
         match value_of pat_n with
-        | Pat { unitlevel = true; _ } -> raise (BuildError "_lexrule/_lexsplit take no _unit-marked pattern")
-        | Pat { els; unitlevel = false } -> Build.lexels_of els
+        | Pat { els } -> Build.lexels_of els
         | v -> raise (RunError (Printf.sprintf "_lexrule/_lexsplit: expected a pattern, got a %s" (sort_name v)))
       in
       let action =
@@ -665,7 +661,7 @@ and run_lex_action (r : lexrule) caps text =
         | n, None -> BNil (slot n))
       caps
   in
-  let rule = { prec = 0; right = false; role = Nud; head = text; pattern = []; is_unit = false;
+  let rule = { prec = 0; right = false; role = Nud; head = text; pattern = [];
                rv = r.lv; macro = r.action } in
   eval_node (NRule (rule, bs))
 
@@ -708,9 +704,6 @@ and eval_core op args =
       match args with
       | [ v ] -> Val (Int (type_id (value_of v)))
       | _ -> raise (RunError "_typeof needs a value"))
-  (* `_unit <pattern>` (ADR 0082): mark, nothing more. The operand is an ordinary value
-     position, so `_unit MYPAT` marks a stored pattern just as `_unit _pattern … _end` marks a
-     literal one. *)
   (* `_bind* _get X`: the template carries sort, mode and collect, the operand the name *)
   | Mkslot -> (
       match args with
@@ -720,14 +713,6 @@ and eval_core op args =
           | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
               raise (RunError "a slot name must be a key"))
       | _ -> raise (RunError "_bind* _get expects a key"))
-  | Unitmark -> (
-      match args with
-      | [ a ] -> (
-          match value_of a with
-          | Pat p -> Pat { p with unitlevel = true }
-          | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
-              raise (RunError "_unit marks a pattern"))
-      | _ -> raise (RunError "_unit takes one pattern"))
   | Scope -> (
       match args with
       | [ a ] -> (

@@ -8,8 +8,8 @@ Regeln — und (2) ist die Probe darauf, dass die schliessende Haelfte wirklich 
 ist im Prelude sowohl Praefix (prec 80) als auch Infix (prec 60), also verraet das Ergebnis
 sofort, welche der beiden Lesarten gewonnen hat.
 
-(3) ist die Unit-Level-Policy: eine Restposition nach einem fertigen Parse ist genau dann legal,
-wenn dort eine `_unit`-markierte Nud-Regel eroeffnet (ADR 0082). `print X Y` bleibt ein Fehler.
+(3) ein Kommentar hinter einem Statement ist Trivia (ADR 0149), keine zweite Unit. Eine Unit
+haelt genau einen Ausdruck (ADR 0151): `print X Y` bleibt ein Fehler.
 
 (4) ist der Fall, den `_bindbody` traegt (ADR 0085). Der Slot liest UNITS bis zu seinem `}`, statt
 einen Ausdruck bis zu einer Praezedenzgrenze; innerhalb einer solchen Unit ist ueber dem Umbruch

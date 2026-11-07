@@ -15,7 +15,6 @@ type pstate = {
   g : grammar;
   mutable pending : Grammar.anchor list;  (* every slot being parsed, innermost first *)
   mutable body_floor : int;       (* depth of [pending] when the current unit began (ADR 0085) *)
-  mutable unit_head : bool;       (* the nud just taken came from a `_unit` rule (ADR 0086) *)
 }
 
 (* Where a [walk] sits relative to a `_rep`, which decides two unrelated things: whether a
@@ -211,14 +210,7 @@ let operator_name (r : rule) =
    whose precedence exceeds [min_prec]. Top-level starts at [Grammar.loosest] so the loosest
    operators (the statement separator `:`, prec 0) still bind. *)
 let rec parse st min_prec =
-  st.unit_head <- false;
-  let left = nud st in
-  let stmt = st.unit_head in
-  st.unit_head <- false;
-  (* A `_unit`-marked rule declares itself a STATEMENT, and a statement is not an operand
-     (ADR 0086). Folding it into a led would consume the value the mark says nothing consumes —
-     and would make the mark hold only as long as no operator happens to follow. *)
-  if stmt then left else led_loop st min_prec left
+  led_loop st min_prec (nud st)
 
 and led_loop st min_prec left =
   match peek st with
@@ -266,10 +258,7 @@ and nud st =
   match peek st with
   | Some TNL -> (
       match Grammar.find_nud st.g nl_head with
-      | r :: _ as group ->
-          let n = apply_nud st group in
-          st.unit_head <- r.is_unit;
-          n
+      | _ :: _ as group -> apply_nud st group
       | [] -> raise (ParseError "internal: [skip_nl] above rules this out"))
   | Some (TNum n) -> advance st; NLit (Val n)
   (* An `_end` in operand position closes nothing: [capture_build] and [parse_pattern_block]
@@ -320,9 +309,8 @@ and nud st =
             raise (ParseError "_collect must be followed by a _bind* keyword")
       in
       slot_literal st ~collect:true (read_collect ()) "_collect"
-  (* `_unit`, `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
+  (* `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
      no installed rule can shadow how a rule is written. Each operand is one nud atom (ADR 0075). *)
-  | Some (TWord "_unit") -> advance st; NCore (Unitmark, [ parse st Grammar.tightest ])
   | Some (TWord ("_rule" | "_ruleright" as w)) ->
       let op = if String.equal w "_rule" then Rule else Ruleright in
       advance st;
@@ -340,10 +328,7 @@ and nud st =
       NCore (op, List.rev !ops)
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
-      | r :: _ as group ->
-          let n = apply_nud st group in
-          st.unit_head <- r.is_unit;
-          n
+      | _ :: _ as group -> apply_nud st group
       | [] -> let t = st.toks.(st.pos) in advance st; literal_or_key t w)
   | None -> raise (ParseError "unexpected end of expression unit")
 
@@ -725,7 +710,7 @@ and wrap_body g slice =
 (* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest
    precedence, newlines between them skipped (what a `_collect` body's contents are). *)
 and parse_seq (g : grammar) (toks : tok array) : node list =
-  let st = { toks; pos = 0; g; pending = []; body_floor = 0; unit_head = false } in
+  let st = { toks; pos = 0; g; pending = []; body_floor = 0 } in
   let out = ref [] in
   skip_nl st;
   while st.pos < Array.length toks do
@@ -755,8 +740,8 @@ and is_whole_macro slice =
 (* Read ONE unit on body level: [body_floor] is raised to the current [pending], so a newline has
    nothing open above it and closes the unit (ADR 0079/0083). Shared by [parse_unit] and
    [read_body], so a body and a source file segment by one rule. A leftover token is legal only
-   where a `_unit` rule opens or the body's own terminal stands (ADR 0082); anything else is a
-   trailing-token error, so `print X Y` never silently becomes two units. *)
+   where the body's own terminal stands; anything else is a trailing-token error, so `print X Y`
+   never silently becomes two units (ADR 0151). *)
 and body_unit st ~stop =
   let saved = st.body_floor in
   st.body_floor <- List.length st.pending;
@@ -765,8 +750,6 @@ and body_unit st ~stop =
   (match peek st with
    | None | Some TNL -> ()
    | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) -> ()
-   | Some (TWord w) when (match Grammar.find_nud st.g w with r :: _ -> r.is_unit | [] -> false)
-     -> ()
    | Some (TWord _ | TNum _) ->
        raise
          (ParseError
@@ -999,7 +982,7 @@ let parse_unit (g : grammar) (toks : tok array) (pos : int) : (node * int) optio
   while !i < n && (match toks.(!i).k with TNL -> true | TWord _ | TNum _ -> false) do incr i done;
   if !i >= n then None
   else begin
-    let st = { toks; pos = !i; g; pending = []; body_floor = 0; unit_head = false } in
+    let st = { toks; pos = !i; g; pending = []; body_floor = 0 } in
     (* [stop:None] — frame 0's body is the whole stream, so nothing but the end ends it.
        [node] in its own [let]: tuple element order is unspecified in OCaml, and [st.pos] read
        first would report the position BEFORE the parse (docs/dev.md, OCaml gotchas). *)

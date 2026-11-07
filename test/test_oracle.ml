@@ -99,7 +99,7 @@ let t_node_str () =
     (Oracle.node_str
        (let s t = { typ = t; dst = "x"; collect = false; mode = Plain } in
         NRule
-          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; is_unit = false; rv = 0;
+          ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; rv = 0;
               macro = Nil }
           , [ BVal (s TNil, NLit (Val (Int 3))); BVal (s TNil, NKey "a") ] )))
 
@@ -154,8 +154,7 @@ let t_lexical_dump () =
   Alcotest.(check string) "a pattern value of neutral elements"
     "pattern = [ _word 0x _alt[ _cap X[ _chars \"ab\" ] | _opt[ _word c ] ] ]"
     (Oracle.value_str
-       (Pat { unitlevel = false;
-              els = [ EStr "0x"; EAlt [ [ ECap ("X", [ EChars { cs = Helpers.scalars "ab"; neg = false } ]) ];
+       (Pat { els = [ EStr "0x"; EAlt [ [ ECap ("X", [ EChars { cs = Helpers.scalars "ab"; neg = false } ]) ];
                                       [ EOpt [ EStr "c" ] ] ] ] }))
 
 (* --- oracle: _notword and _cap in patterns (T-063) --------------------------------------------- *)
@@ -163,10 +162,9 @@ let t_lexical_dump () =
 let t_pel_dump () =
   let slot = { typ = TNil; dst = "S"; collect = false; mode = Plain } in
   Alcotest.(check string) "a stored pattern with every new element"
-    "pattern _unit = [ _word k _notword[ a b ] _notchars \"x\" _rep[ _word , _bind nil@S ] _cap Y[ _word z ] ]"
+    "pattern = [ _word k _notword[ a b ] _notchars \"x\" _rep[ _word , _bind nil@S ] _cap Y[ _word z ] ]"
     (Oracle.value_str
-       (Pat { unitlevel = true;
-              els = [ EStr "k"; ENotword [ "a"; "b" ]; EChars { cs = Helpers.scalars "x"; neg = true };
+       (Pat { els = [ EStr "k"; ENotword [ "a"; "b" ]; EChars { cs = Helpers.scalars "x"; neg = true };
                       ERep [ EStr ","; ESlot slot ]; ECap ("Y", [ EStr "z" ]) ] }))
 
 let t_parser_pattern_dump () =
@@ -205,7 +203,7 @@ let t_till_anchor_dump () =
     "lexrule@v2 skip [ BOL _word // _till[ EOL ] ]"
     (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
   Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
-    (Oracle.value_str (Pat { unitlevel = false; els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
+    (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
   Alcotest.(check string) "opcode names" "_till _lexskip" (Oracle.opcode_str Till ^ " " ^ Oracle.opcode_str Lexskip)
 
 let suite =

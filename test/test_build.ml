@@ -421,7 +421,7 @@ let t_terminal_is_a_string () =
       Alcotest.(check string) "a terminal carries its own name" "moin" (Types.string_of_seq s)
   | v -> Alcotest.failf "_word should build a string, got %s" (val_str v)
 
-(* --- EOL as a writable terminal, and `_unit` (ADR 0081/0082) --------------- *)
+(* --- EOL as a writable terminal (ADR 0081), one expression per unit (ADR 0151) --- *)
 
 (* The dict default is the only thing `EOL` is: an ordinary string. The pattern path needs no
    code for it — an element is a value position, so a bare key derefs, and a string element has
@@ -437,7 +437,7 @@ let t_eol_is_a_dict_default () =
   (* and it is writable in a pattern before any rule exists — no string rule needed to spell it *)
   ignore (eb "_store P _pattern _word ! EOL _end");
   match find "P" with
-  | Pat { els = [ EStr "!"; EStr nl ]; unitlevel = false } ->
+  | Pat { els = [ EStr "!"; EStr nl ] } ->
       Alcotest.(check string) "the second element is the newline terminal" "\n" nl
   | v -> Alcotest.fail ("expected a two-terminal pattern, got " ^ val_str v)
 
@@ -456,74 +456,22 @@ let t_eol_terminal_matches_only_a_newline () =
      program can come is a different terminal, which simply does not match *)
   expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize "done n"))
 
-(* `_unit` is a wrapper over a pattern VALUE, so it composes with whatever produced that value —
-   `_pattern` and `_opt` alike (ADR 0082). *)
+(* One expression per unit (ADR 0151): a leftover token is a trailing-token error, whether it
+   heads a rule or not, and a nud followed by a led head folds into it. *)
 
-let t_unit_marks_a_pattern () =
-  fresh ();
-  Eval.preload_defaults ();
-  ignore (eb "_store P _unit _pattern _word ! _end");
-  (match find "P" with
-   | Pat { unitlevel = true; _ } -> ()
-   | v -> Alcotest.fail ("expected a marked pattern, got " ^ val_str v));
-  ignore (eb "_store Q _unit _opt _word x _end");
-  match find "Q" with
-  | Pat { els = [ EOpt _ ]; unitlevel = true } -> ()
-  | v -> Alcotest.fail ("expected a marked _opt pattern, got " ^ val_str v)
-
-(* Splicing a marked pattern into another would leave the mark with nothing to mean, so it is
-   refused rather than dropped (ADR 0082). *)
-
-let t_unit_pattern_cannot_be_spliced () =
-  fresh ();
-  Eval.preload_defaults ();
-  ignore (eb "_store P _unit _pattern _word ! _end");
-  expect_build (fun () -> eb "_store Q _pattern P _word ? _end");
-  (* the unmarked one splices as it always did *)
-  ignore (eb "_store R _pattern _word ! _end");
-  ignore (eb "_store S _pattern R _word ? _end");
-  match find "S" with
-  | Pat { els = [ EStr "!"; EStr "?" ]; _ } -> ()
-  | v -> Alcotest.fail ("expected the spliced pattern, got " ^ val_str v)
-
-(* The unit-level policy (ADR 0082): a leftover position is legal exactly where a marked nud
-   rule opens. That is the whole difference between a comment behind a statement and a typo. *)
-
-let t_unit_level_policy () =
+let t_one_expression_per_unit () =
   fresh ();
   Eval.preload_defaults ();
   ignore (eb "_store M _macro _end");
-  ignore (eb "_rule 95 _unit _pattern _word # _end M");
-  ignore (eb "_rule 40 _pattern _word shout _bind X _end M");
-  let toks = Lex.tokenize "shout 1 #" in
-  (match Parse.parse_unit !Grammar.current toks 0 with
-   | Some (_, endp) ->
-       Alcotest.(check bool) "the statement ends where the marked rule begins" true (endp < Array.length toks)
-   | None -> Alcotest.fail "expected a unit");
-  (* and the negative half is untouched: an unmarked head is still a trailing token *)
-  expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 shout 2") 0)
-
-(* The other half of the mark (ADR 0086): a statement is not an operand either. Without this the
-   mark holds only as long as no led happens to follow — `#` below would become the left side of
-   `+` and the second unit would vanish into an addition. *)
-
-let t_unit_marked_rule_is_not_an_operand () =
-  fresh ();
-  Eval.preload_defaults ();
-  ignore (eb "_store HASH_M _macro _store hit 1 _end");
-  ignore (eb "_store PLUS_M _macro _store plus 1 _end");
-  ignore (eb "_store TEN_M _macro 10 _end");
   ignore (eb "_store ADD_M _macro _add ACC 1 _end");
-  (* exactly brainfck's shape over ProScript: `+` is a statement head AND a binary operator *)
-  ignore (eb "_rule 3 _unit _pattern _word # _end HASH_M");
-  ignore (eb "_rule 3 _unit _pattern _word + _end PLUS_M");
+  ignore (eb "_store TEN_M _macro 10 _end");
+  ignore (eb "_rule 95 _pattern _word # _end M");
+  ignore (eb "_rule 40 _pattern _word shout _bind X _end M");
   ignore (eb "_rule 60 _pattern _bind ACC _word + _end ADD_M");
   ignore (eb "_rule 3 _pattern _word @ _end TEN_M");
-  Eval.run_toplevel (Lex.tokenize "# +\n");
-  Alcotest.(check string) "the marked head ran as its own statement" "int:1" (val_str (find "hit"));
-  Alcotest.(check string) "and so did the marked head behind it" "int:1" (val_str (find "plus"));
-  (* the control: an UNMARKED nud in the same position is still an operand and folds *)
-  Alcotest.(check string) "an unmarked head still feeds the led" "int:11" (val_str (eb "@ +"))
+  expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 #") 0);
+  expect_parse (fun () -> Parse.parse_unit !Grammar.current (Lex.tokenize "shout 1 shout 2") 0);
+  Alcotest.(check string) "a nud is an operand" "int:11" (val_str (eb "@ +"))
 
 (* --- `_bindbody` (ADR 0085) ------------------------------------------------ *)
 
@@ -592,20 +540,18 @@ let t_nil_unit_does_not_clobber_the_result () =
   ignore (eb "_store N _macro _exec NIL _end");
   Alcotest.(check string) "a body with no value at all is nil" "nil" (val_str (eb "_exec N"))
 
-(* The unit-level policy applies inside a body too, both halves. A block is parsed when it runs
-   (ADR 0110), so both halves are checked on activation. *)
+(* One expression per unit inside a body too, checked on activation (ADR 0110, 0151). *)
 
-let t_bindbody_unit_level_policy () =
+let t_bindbody_one_expression_per_unit () =
   fresh ();
   Eval.preload_defaults ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 95 _unit _pattern _word # _end NOOP_M");
+  ignore (eb "_rule 95 _pattern _word # _end NOOP_M");
   ignore (eb "_store RUN_M _macro _exec B _end");
   ignore (eb "_rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M");
-  (* a marked rule may open behind a finished statement, inside the body *)
-  ignore (eb "blk\n_store e 1 #\nendblk");
-  Alcotest.(check string) "the statement before the marked rule ran" "int:1" (val_str (find "e"));
-  (* an unmarked one may not — it is a trailing token, not a second unit *)
+  ignore (eb "blk\n_store e 1\n#\nendblk");
+  Alcotest.(check string) "one unit per line runs" "int:1" (val_str (find "e"));
+  expect_parse (fun () -> eb "blk\n_store e 1 #\nendblk");
   expect_parse (fun () -> eb "blk\n_store e 1 _store f 2\nendblk")
 
 (* --- build: lexical patterns (ADR 0129/0133) --------------------------------- *)
@@ -632,7 +578,7 @@ let t_check_lex_rejects () =
 
 let sl ?(collect = false) ?(mode = Plain) ?(typ = TNil) dst : slot = { typ; dst; collect; mode }
 
-let pat els = Pat { els; unitlevel = false }
+let pat els = Pat { els }
 
 let t_pelems_of_translates () =
   Alcotest.(check bool) "every neutral element becomes its parser counterpart" true
@@ -794,7 +740,7 @@ let t_body_members_placement () =
       expect_build_named (nm ^ " as a led's leading slot") (fun () ->
           fresh ();
           Build.install_rule ~right:false ~prec:10
-            (Pat { els = [ ESlot (slot ~collect:false "A"); EStr "+"; EStr "e" ]; unitlevel = false })
+            (Pat { els = [ ESlot (slot ~collect:false "A"); EStr "+"; EStr "e" ] })
             dummy_macro))
     [ ("_bindbody", fun ~collect d -> bb ~collect d); ("_bindin", fun ~collect d -> bi ~collect d) ]
 
@@ -804,7 +750,7 @@ let seq_of vs =
   VSeq (TRule, { len = List.length vs; elems = List.fold_left (fun (i, m) v -> (i + 1, IntMap.add i v m)) (0, IntMap.empty) vs |> snd })
 
 let t_rules_of_value () =
-  let r n = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; is_unit = false; rv = n; macro = Nil } in
+  let r n = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; rv = n; macro = Nil } in
   let l n = { lpat = []; action = Nil; lkind = Chunk; lv = n } in
   Alcotest.(check (list int)) "one rule value" [ 4 ] (rule_ids (Build.rules_of_value (RuleV (Syntax (r 4)))));
   Alcotest.(check (list int)) "one lexical rule value" [ 6 ] (rule_ids (Build.rules_of_value (RuleV (Lexical (l 6)))));
@@ -815,7 +761,7 @@ let t_rules_of_value () =
   Alcotest.(check (list int)) "the empty list" [] (rule_ids (Build.rules_of_value (seq_of [])))
 
 let t_rules_of_value_rejects () =
-  let r = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; is_unit = false; rv = 1; macro = Nil } in
+  let r = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; rv = 1; macro = Nil } in
   List.iter
     (fun (nm, v) -> expect_run_msg "" (fun () -> Build.rules_of_value v) |> fun () -> ignore nm)
     [ ("nil", Nil); ("a number", Val (Int 1)); ("a macro", dummy_macro);
@@ -879,20 +825,15 @@ let suite =
   ; Alcotest.test_case "EOL is an ordinary dict default" `Quick t_eol_is_a_dict_default
   ; Alcotest.test_case "the EOL terminal matches only a newline" `Quick
       t_eol_terminal_matches_only_a_newline
-  ; Alcotest.test_case "_unit marks a pattern (_pattern and _opt)" `Quick t_unit_marks_a_pattern
-  ; Alcotest.test_case "a _unit pattern cannot be spliced" `Quick t_unit_pattern_cannot_be_spliced
-  ; Alcotest.test_case "unit-level policy: marked head may follow a statement" `Quick
-      t_unit_level_policy
-  ; Alcotest.test_case "_unit: a statement is not a led's left operand" `Quick
-      t_unit_marked_rule_is_not_an_operand
+  ; Alcotest.test_case "one expression per unit" `Quick t_one_expression_per_unit
   ; Alcotest.test_case "_bindbody: keyword and install guards" `Quick t_bindbody_slot_and_guards
   ; Alcotest.test_case "_bindbody reads units, not one expression" `Quick t_bindbody_reads_units
   ; Alcotest.test_case "_bindbody is body level, and still inherits its FOLLOW" `Quick
       t_bindbody_is_body_level_not_open
   ; Alcotest.test_case "a nil unit does not clobber the result register" `Quick
       t_nil_unit_does_not_clobber_the_result
-  ; Alcotest.test_case "_bindbody: the unit-level policy applies inside" `Quick
-      t_bindbody_unit_level_policy
+  ; Alcotest.test_case "_bindbody: one expression per unit inside" `Quick
+      t_bindbody_one_expression_per_unit
   ; Alcotest.test_case "nested _rep is admitted" `Quick t_nested_rep_admitted
   ; Alcotest.test_case "nested _rep: a plain slot is still rejected" `Quick
       t_nested_rep_plain_slot_is_still_rejected

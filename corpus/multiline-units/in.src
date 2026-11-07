@@ -16,7 +16,7 @@ B = 9
 print B
 
 // 3. Ein Kommentar darf direkt hinter einem Statement stehen, ohne `;` --
-//    das ist die Unit-Level-Policy: `_unit` markiert die Kommentarregel
+//    er ist Trivia, keine zweite Unit
 C = 7 /* kein Trenner noetig */
 print C
 

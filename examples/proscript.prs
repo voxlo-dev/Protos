@@ -76,10 +76,6 @@ prec 85 run { _lexrule _pattern O _cap TEXT _till C C _end _macro TEXT _end }
 rule ebnf FIRST ";" [REST] end
 prec 0 assoc right run { REST }
 
-/* --- Unit-Marke: `rule unit ebnf … end` darf hinter einem fertigen Statement stehen --- */
-rule ebnf "unit" PATTERN end
-prec 95 run { _unit PATTERN }
-
 /* --- IO --- */
 rule ebnf "print" VALUE end
 prec 40 run { _print VALUE }

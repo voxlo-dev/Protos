@@ -83,9 +83,6 @@ type opcode =
      `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_parse L TEXT`
      parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
   | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
-  (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
-     a head variant, so it stays orthogonal to [right] and composes with `_pattern`. *)
-  | Unitmark
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
   | Pattern | Opt | Rep | Alt
@@ -147,9 +144,8 @@ and bindmode = Plain | Defer | Body of grammar option | Raw
 and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }
 
 (* The one pattern value (ADR 0136): layer-neutral elements, translated to [pelem]s at `_rule`
-   and to [lexel]s at `_lexrule`/`_lexsplit`. [unitlevel] is the `_unit` mark (ADR 0082); it rides
-   on the value because [Build.install_rule] reads role, head and unit-level-ness off the pattern. *)
-and pattern = { els : pel list; unitlevel : bool }
+   and to [lexel]s at `_lexrule`/`_lexsplit`. *)
+and pattern = { els : pel list }
 
 (* A layer-neutral pattern element, what `_pattern` and its kin build. *)
 and pel =
@@ -210,10 +206,6 @@ and rule = {
   role : role;
   head : string;
   pattern : pelem list;
-  (* `_unit` (ADR 0082): this rule is a STATEMENT — it ends a unit, and it may begin one where a
-     completed parse left off (a comment behind a statement). Named apart from
-     [pattern.unitlevel] only because a label may not name two records. *)
-  is_unit : bool;
   (* the grammar version this rule's install created: unique per rule, so it is its identity *)
   rv : gv;
   macro : value;                   (* the macro VALUE, snapshot at install time (§3.2) *)

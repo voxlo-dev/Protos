@@ -135,7 +135,7 @@ let t_type_id_leaves () =
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
-  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = []; unitlevel = false }));
+  Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = [] }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
@@ -1751,7 +1751,7 @@ let single_of s = Printf.sprintf "_lexsplit _chars ' %s ' NIL" s
 (* The neutral elements a stored pattern holds (ADR 0136). *)
 let pel_of k =
   match find k with
-  | Pat { els; unitlevel = false } -> els
+  | Pat { els } -> els
   | v -> Alcotest.failf "%s is not an unmarked pattern (%s)" k (val_str v)
 
 let echars ?(neg = false) s = EChars { cs = scalars s; neg }
@@ -1857,8 +1857,6 @@ let t_layer_errors_at_install () =
   List.iter
     (fun src -> expect_build_named src (fun () -> run_live ("SP = _pattern _word k _bind X _end\n" ^ src)))
     [ "_lexrule SP NIL"; "_lexsplit SP NIL"
-    ; "_lexrule _unit _pattern _word a _end NIL"
-    ; "_lexsplit _unit _pattern _word a _end NIL"
     ; "_lexrule _pattern _word a _notword _word b _end NIL"
     ; "_lexrule _rep _cap X _chars ' a ' _end NIL"
     ; "_lexrule _rep _opt _chars ' a ' _end _end NIL"
@@ -1875,17 +1873,9 @@ let t_layer_neutral_errors_at_builder () =
     [ "_chars EMPTY_STRING"
     ; "_notchars EMPTY_STRING"
     ; "_notword EMPTY_LIST"
-    ; "_alt _word a _end"
-    ; "P = _unit _pattern _word a _end\n_pattern P _word b _end" ];
+    ; "_alt _word a _end" ];
   expect_run (fun () -> run_live "_notword 5");
   expect_run (fun () -> run_live "_chars 5")
-
-let t_unit_marks_any_pattern () =
-  run_live "U = _unit _chars ' a '\nV = _unit _pattern _word a _end";
-  (match find "U" with
-   | Pat { els = [ EChars _ ]; unitlevel = true } -> ()
-   | v -> Alcotest.failf "U is not a marked _chars pattern (%s)" (val_str v));
-  match find "V" with Pat { unitlevel = true; _ } -> () | v -> Alcotest.failf "V: %s" (val_str v)
 
 let t_notword_and_cap_values () =
   run_live
@@ -1905,9 +1895,9 @@ let t_notword_and_cap_values () =
 
 let t_tpattern_accepts_every_pattern () =
   let pats =
-    [ Pat { els = [ EStr "a" ]; unitlevel = false }
-    ; Pat { els = [ EChars { cs = [ 97 ]; neg = false } ]; unitlevel = false }
-    ; Pat { els = [ ENotword [ "a" ] ]; unitlevel = true } ]
+    [ Pat { els = [ EStr "a" ] }
+    ; Pat { els = [ EChars { cs = [ 97 ]; neg = false } ] }
+    ; Pat { els = [ ENotword [ "a" ] ] } ]
   in
   List.iter
     (fun p ->
@@ -2170,9 +2160,6 @@ let t_lexskip_unrule () =
   run_live (ls_src ^ "\n_unrule S");
   Alcotest.(check int) "_unrule withdraws a trivia rule" 0 (List.length !Grammar.current.lex)
 
-let t_lexskip_rejects_unit_pattern () =
-  expect_build (fun () -> run_live "S = _lexskip _unit _pattern _word x _end")
-
 let t_lexskip_in_parse_grammar () =
   run_live
     (ps_src
@@ -2357,7 +2344,6 @@ let suite =
       t_one_pattern_both_layers
   ; Alcotest.test_case "layer errors are raised at _rule/_lexrule/_lexsplit" `Quick t_layer_errors_at_install
   ; Alcotest.test_case "layer-neutral errors stay at the builder" `Quick t_layer_neutral_errors_at_builder
-  ; Alcotest.test_case "_unit marks any pattern" `Quick t_unit_marks_any_pattern
   ; Alcotest.test_case "_notword and _cap build neutral elements" `Quick t_notword_and_cap_values
   ; Alcotest.test_case "a TPattern slot accepts every pattern" `Quick t_tpattern_accepts_every_pattern
   ; Alcotest.test_case "lexical rules: a bad operand is a RunError" `Quick t_lexical_run_errors
@@ -2388,6 +2374,5 @@ let suite =
   ; Alcotest.test_case "BOL is a dict default" `Quick t_bol_default
   ; Alcotest.test_case "_lexskip installs a Skip rule" `Quick t_lexskip_op
   ; Alcotest.test_case "_lexskip: _unrule" `Quick t_lexskip_unrule
-  ; Alcotest.test_case "_lexskip: no _unit pattern" `Quick t_lexskip_rejects_unit_pattern
   ; Alcotest.test_case "_lexskip: trivia in a _parse grammar" `Quick t_lexskip_in_parse_grammar
   ]

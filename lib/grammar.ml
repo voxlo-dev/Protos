@@ -365,8 +365,7 @@ let conflicts (a : rule) (b : rule) : bool =
   in
   a.role = b.role
   && String.equal a.head b.head
-  && ((a.role = Nud && a.is_unit <> b.is_unit)
-      || (try walk [ (a, body a); (b, body b) ]; false with Conflict -> true))
+  && (try walk [ (a, body a); (b, body b) ]; false with Conflict -> true)
 
 (* The rules of a youngest-first list that are in force: walking from the youngest, a rule stays
    unless a younger active rule has its shape or cannot be told apart from it. *)

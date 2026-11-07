@@ -46,7 +46,7 @@ let expect_parse f =
 let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
 
 let mk ~prec ~right ~role ~head ~pattern : rule =
-  { prec; right; role; head; pattern; is_unit = false; rv = 0; macro = Nil }
+  { prec; right; role; head; pattern; rv = 0; macro = Nil }
 
 (* a small prelude-like grammar for parser tests *)
 
@@ -74,7 +74,7 @@ let op_str = function
   | Till -> "_till" | Lexskip -> "_lexskip"
   | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
-  | Unitmark -> "_unit" | Mkslot -> "_bind*"
+  | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 
 let rec node_str = function
@@ -112,7 +112,7 @@ let g_tight =
 
 let operand s =
   let toks = Lex.tokenize s in
-  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0; unit_head = false } in
+  let st = { Parse.toks; pos = 0; g = g_tight; pending = []; body_floor = 0 } in
   let n = Parse.parse st Grammar.tightest in
   (node_str n, st.Parse.pos)
 

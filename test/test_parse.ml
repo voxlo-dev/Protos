@@ -309,7 +309,7 @@ let g_blk =
 (* the tokens of the body one rule bound, and where the parser stopped *)
 let read_blk src =
   let toks = Lex.tokenize src in
-  let st = { Parse.toks; pos = 0; g = g_blk; pending = []; body_floor = 0; unit_head = false } in
+  let st = { Parse.toks; pos = 0; g = g_blk; pending = []; body_floor = 0 } in
   match Parse.parse st Grammar.loosest with
   | NRule (_, [ BVal (_, NBuild (body, _, _)) ]) -> (List.map tok_str body, st.Parse.pos)
   | _ -> Alcotest.fail "expected a rule with one body binding"
@@ -503,7 +503,7 @@ let g_bi ?(collect = false) () =
 
 let run_bi ?(collect = false) src =
   let toks = Lex.tokenize src in
-  let st = { Parse.toks; pos = 0; g = g_bi ~collect (); pending = []; body_floor = 0; unit_head = false } in
+  let st = { Parse.toks; pos = 0; g = g_bi ~collect (); pending = []; body_floor = 0 } in
   let n = Parse.parse st Grammar.loosest in
   (n, st.Parse.pos)
 
@@ -560,7 +560,7 @@ let t_bindin_collect_nests () =
 
 let t_bindbody_collect () =
   let toks = Lex.tokenize "do 1 + 2 3 fin" in
-  let st = { Parse.toks; pos = 0; g = g_bi (); pending = []; body_floor = 0; unit_head = false } in
+  let st = { Parse.toks; pos = 0; g = g_bi (); pending = []; body_floor = 0 } in
   match Parse.parse st Grammar.loosest with
   | NRule (_, [ BCollect (_, ns) ]) ->
       Alcotest.(check (list string)) "the host grammar folds" [ "(+ 1 2)"; "3" ] (List.map node_str ns)

@@ -6,7 +6,7 @@ open Types
 (* --- grammar: install, lookup, slot precedence ----------------------------- *)
 
 let mk_rule ?(prec = 50) ?(right = false) ~role ~head () : rule =
-  { prec; right; role; head; pattern = [ PTerm head ]; is_unit = false; rv = 0; macro = Nil }
+  { prec; right; role; head; pattern = [ PTerm head ]; rv = 0; macro = Nil }
 
 let t_install_bumps_version () =
   Alcotest.(check int) "empty is v0" 0 Grammar.empty.v;

@@ -108,7 +108,7 @@ let rec value_str = function
   | Place p -> Printf.sprintf "place = %s" (place_str p)
   | NT s -> Printf.sprintf "nt = %s" (slot_str s)
   | Pat p ->
-      Printf.sprintf "pattern%s = [ %s ]" (if p.unitlevel then " _unit" else "") (pels_str p.els)
+      Printf.sprintf "pattern = [ %s ]" (pels_str p.els)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | RuleV (Syntax r) ->
       Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
@@ -168,7 +168,6 @@ let opcode_str = function
   | Till -> "_till" | Lexskip -> "_lexskip"
   | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
-  | Unitmark -> "_unit"
   | Mkslot -> "_bind*"
   | Scope -> "_scope"
   | Local -> "_local"
