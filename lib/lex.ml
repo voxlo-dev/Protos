@@ -10,14 +10,13 @@ open Types
    ([Parse.capture_build], [Parse.is_whole_macro], the REPL). Not a delimiter table (ADR 0080):
    the core's reserved words, which may be lexical. *)
 let is_end_opener = function
-  | "_macro" | "_pattern" | "_opt" | "_rep" | "_alt" | "_quote" -> true
+  | "_macro" | "_pattern" | "_opt" | "_rep" | "_alt" -> true
   | _ -> false
 
 
 (* The tokenizer knows whitespace and the extent of a chunk; every character class and literal form
    is a lexical rule (ADR 0129/0132), comments too (T-008).
-   INVARIANT (relied on by [Parse.quote_literal]): a token's [sep] is whitespace and trivia text
-   (T-062); it goes with `_quote`. *)
+   A token's [sep] is whitespace and trivia text (T-062). *)
 
 let is_digit c = c >= '0' && c <= '9'
 

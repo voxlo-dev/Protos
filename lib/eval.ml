@@ -217,7 +217,7 @@ let arith_name = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark
-  | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local -> "arithmetic"
+  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -241,7 +241,7 @@ let apply_arith op x y =
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark
-  | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local ->
+  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- loop conditions (decisions 0024–0027) --------------------------------- *)
@@ -397,7 +397,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt | Quote
+    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt
     | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -622,19 +622,6 @@ and eval_pattern op args =
       (* `_cap X P`: X names the capture as `_store` names its target *)
       | [ t; p ] -> pat [ ECap (bare_key (target_of t), pel_of_value (value_of p)) ]
       | _ -> raise (BuildError "_cap expects a key and one element"))
-  | Quote -> (
-      match args with
-      | [ a; b; c ] ->
-          let mismatch () =
-            raise (BuildError "_quote expects _word <opening> _bind <key> _word <closing>")
-          in
-          let opening = match value_of a with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
-          let slot = match value_of b with NT s -> s | _ -> mismatch () in
-          let closing = match value_of c with VSeq (TChar, s) -> string_of_seq s | _ -> mismatch () in
-          (* the slot is structurally TSeq TChar regardless of which _bind* keyword produced it
-             (ADR 0044) — nothing to declare, nothing to check *)
-          pat [ EQuote (opening, { slot with typ = TSeq TChar }, closing) ]
-      | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
   | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark | Mkslot | Scope | Local ->
@@ -818,7 +805,7 @@ and eval_core op args =
           | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
-  | Chars | Notchars | Notword | Glued | Cap | Till | Pattern | Opt | Rep | Alt | Quote -> eval_pattern op args
+  | Chars | Notchars | Notword | Glued | Cap | Till | Pattern | Opt | Rep | Alt -> eval_pattern op args
   (* installed on [Grammar.current] and yielding the rule value (no propagation: a lexical rule
      steers no parse) *)
   | Lexrule -> eval_lexrule ~kind:Chunk args

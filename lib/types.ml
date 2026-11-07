@@ -84,11 +84,11 @@ type opcode =
      parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
   | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
-     a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
+     a head variant, so it stays orthogonal to [right] and composes with `_pattern`. *)
   | Unitmark
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
-  | Pattern | Opt | Rep | Alt | Quote
+  | Pattern | Opt | Rep | Alt
   (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
      node yielding its name as a key. *)
   | Mkslot
@@ -163,7 +163,6 @@ and pel =
   | EAlt of pel list list
   | ECap of string * pel list
   | ETill of pel list
-  | EQuote of string * slot * string
 
 and pelem =
   | PTerm of string
@@ -174,10 +173,6 @@ and pelem =
   | PNotword of string list          (* one token matching no terminal in the set; sorted, unique *)
   | PGlued                           (* zero-width: the next token touches the previous one (ADR 0145) *)
   | PCap of string * pelem list      (* binds the source text of the tokens its sub-pattern matched *)
-  | PQuote of string * slot * string
-      (* verbatim-text literal (ADR 0044): opening terminal, slot, closing terminal. A triple
-         rather than a [pelem list] so the gating — exactly one slot, terminal-led AND
-         terminal-followed — is structurally impossible to violate instead of runtime-checked. *)
 
 (* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the
    active group of each head (Grammar.active), recomputed whenever the grammar changes. *)

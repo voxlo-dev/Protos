@@ -1,16 +1,16 @@
-A : string = a  b
-AN : value = 4
-B : string =  a 
-BN : value = 3
+A : string =  a  b 
+AN : value = 6
+B : string =   a  
+BN : value = 5
 BOL : string = 
-E : string = 
+E : string =  
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
-EN : value = 0
+EN : value = 1
 EOL : string = 
 
-F : string = 1.50
-FN : value = 4
+F : string =  1.50 
+FN : value = 6
 NIL : nil
 NIL_KEY : place = NIL
 STR_M : macro#1 cap=v0

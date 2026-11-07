@@ -1,29 +1,8 @@
-Herkunft: Spec 2 (`artefacts/sequences-types/spec_quote-prelude.md`, §2), Paket 2 — der erste
-Fall, in dem ein String NICHT aus Codepoints zusammengesetzt wird (vgl. corpus/string-as-chars).
+A string literal is a kernel lexical rule: `_lexrule _pattern _word " _cap STR _till _word " _word " _end STR_M`
+(T-062). The text between the quotes is exact, edge spaces included, so `" Hallo "` has length 7 and
+`_nth … 0` is the space (32). The result is an ordinary `TSeq TChar`: `_len`, `_nth`, `_append` apply,
+and value semantics hold (S is unchanged after `_append`).
 
-Festgenagelt wird: `_quote _word " _bind STR _word " _end` ist eine gewoehnliche nud-Regel, deren Head
-das oeffnende Terminal ist. Das Ergebnis ist ein `TSeq TChar` wie jedes andere — `_len`,
-`_nth`, `_append` gelten unveraendert, `_nth … 0` liefert 72 (den Codepoint H), nicht "H", und
-die Wertsemantik gilt genauso (S bleibt nach `_append` unveraendert).
+`λ` (U+03BB) shows the content is decoded as UTF-8, not per byte: `" λ "` has length 3.
 
-`λ` (U+03BB) beweist, dass der Inhalt als UTF-8 dekodiert wird und nicht byteweise: `_len` ist
-1, nicht 2, und `_nth … 0` ist 955.
-
-Kein `+prelude`: die Prelude bringt (noch) keine `_quote`-Regel mit — das ist Paket 3. Der Fall
-installiert seine eigene.
-
-trace: Hallo, 5, 72, Hallo!, Hallo, lambda, 1, 955.
-
-P2 (ADR 0072): calculators no longer write back, so _len/_nth/_append results above are
-captured explicitly via _store.
-
-Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
-Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
-
-  `_quote` macht String-Literale zu Grammatik statt zu Lexer-Wissen (ADR 0044):
-  `"` kommt in keiner Zeile von lib/lex.ml vor — es ist hier ein ganz gewoehnliches
-  Terminal, das diese Regel selbst mitbringt.
-  P2 (ADR 0072): calculators no longer write back, every result below is an explicit _store.
-  ein Literal ist eine ganz gewoehnliche Sequenz — dieselben vier Ops
-  `_nth` liefert einen int-Codepoint, kein Zeichen: 72 = H
-  jenseits von ASCII: die UTF-8-Dekodierung ist nicht auf ein Byte pro Zeichen fixiert
+No `+prelude`: the case installs its own rule.

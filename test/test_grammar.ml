@@ -66,9 +66,6 @@ let check_tset msg expected actual = Alcotest.check tset_t msg expected actual
 
 let t_follow_of_decidable () =
   check_tset "terminal ⇒ itself" (only [ "+" ]) (Grammar.follow_of ~outer:none [ PTerm "+"; a_slot ]);
-  check_tset "_quote ⇒ its opener" (only [ "\"" ])
-    (Grammar.follow_of ~outer:none
-       [ PQuote ("\"", { typ = TSeq TChar; dst = "Q"; collect = false; mode = Plain }, "\"") ]);
   check_tset "_rep is transparent ⇒ recurse into what follows it" (only [ ";" ])
     (Grammar.follow_of ~outer:none [ PRep [ a_slot ]; PTerm ";" ]);
   check_tset "a _rep at the tail ⇒ outer" (only [ "$" ])

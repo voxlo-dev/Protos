@@ -72,9 +72,7 @@ let t_span_number_raw () =
   Alcotest.(check (list string)) "…while both classify to the same Int"
     [ "7"; "7" ] (toks_str (Lex.tokenize "007 7"))
 
-(* The [sep] invariant [Parse.quote_literal] rests on: a token's separator is whitespace and
-   nothing else. It used to need defending against the `//` branch; since T-008 nothing is
-   skipped at all, so it holds by construction — and the comment words carry their own spans. *)
+(* A token's separator is whitespace and nothing else; comment words carry their own spans. *)
 
 let t_span_is_whitespace_only () =
   Alcotest.(check (list string)) "every sep is whitespace, comment text included"

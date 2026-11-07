@@ -1,6 +1,6 @@
 _store LOG EMPTY_LIST
-_rule 95 _unit _quote _word + _bind REST EOL _end _macro _store LOG _append LOG 1 _end
-_rule 95 _unit _quote _word ++ _bind REST EOL _end _macro _store LOG _append LOG 2 _end
+_rule 95 _unit _pattern _word + _rep _notword EOL _end _end _macro _store LOG _append LOG 1 _end
+_rule 95 _unit _pattern _word ++ _rep _notword EOL _end _end _macro _store LOG _append LOG 2 _end
 _store J _lexsplit _pattern _chars _word + _rep _chars _word + _end _end NIL
 _store A _word x++y
 _store K _lexsplit _chars _word + NIL

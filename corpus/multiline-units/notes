@@ -23,7 +23,5 @@ ist mit `_bindbody` ueberfluessig geworden. Dass `EOL` als Terminal schreibbar i
 haelt jetzt der Unit-Test `the EOL terminal matches only a newline` fest.
 
 (7) schliesst den Kreis: `//` ist seit T-008 kein Zweig im Tokenizer mehr, sondern
-`_quote _word // _bind LCMT EOL _end` im Prelude. Der Zeilenkommentar existiert nur, weil beides
-zusammenkommt — ein Quote darf die Zeile ueberspannen (also darf EOL sein Terminal sein), und ein
-Terminal ist ein Whitespace-Chunk (also braucht `//` das Leerzeichen dahinter).
+ein `_lexskip` bis EOL im Prelude.
 

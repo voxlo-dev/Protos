@@ -214,7 +214,7 @@ let t_collect_binddefer_distinct_per_iteration () =
   | v -> Alcotest.failf "BODIES should be a sequence of macros, got %s" (val_str v)
 
 (* P2 (T-007, ADR 0077): the pattern operand's elements are read one nud atom at a time at parse
-   time ([Parse.parse_pattern_block]) — `_rep`/`_opt`/`_quote` are themselves nuds, so each reads
+   time ([Parse.parse_pattern_block]) — `_rep`/`_opt`/`_alt` are themselves nuds, so each reads
    through its OWN `_end` regardless of what its content turns out to mean. The semantic checks
    (here: `_collect` must be followed by a `_bind*` keyword) only run once every element has been
    evaluated, at `_rule`'s eval — so the source still needs its own closing `_end` for the
@@ -1735,8 +1735,8 @@ let tg_prelude =
   mini_prelude
   ^ String.concat "\n"
       [ "_store STR_M _macro STR _end"
-      ; "_rule 95 _quote _word { _bind STR _word } _end STR_M"
-      ; "_rule 95 _quote _word ' _bind STR _word ' _end STR_M"
+      ; "_rule 95 _pattern _word { _cap STR _rep _notword _word } _end _word } _end STR_M"
+      ; "_rule 95 _pattern _word ' _cap STR _rep _notword _word ' _end _word ' _end STR_M"
       ; "" ]
 
 let run_live extra =
@@ -1805,8 +1805,7 @@ let t_typeof_is_3_for_every_builder () =
   List.iter
     (fun src -> Alcotest.(check string) src "int:3" (val_str (eb ("_typeof " ^ src))))
     [ "_pattern _word a _end"; "_opt _word a _end"; "_rep _word a _end"; "_alt _word a _word b _end"
-    ; "_chars ' a '"; "_notchars ' a '"; "_notword _word a"; "_cap X _word a"
-    ; "_quote _word q _bind Q _word q _end" ]
+    ; "_chars ' a '"; "_notchars ' a '"; "_notword _word a"; "_cap X _word a" ]
 
 let t_syntactic_patterns_unchanged () =
   run_live "P = _pattern _word ab _bind X _end\nQ = _rep _word a _end";
@@ -1858,7 +1857,6 @@ let t_layer_errors_at_install () =
   List.iter
     (fun src -> expect_build_named src (fun () -> run_live ("SP = _pattern _word k _bind X _end\n" ^ src)))
     [ "_lexrule SP NIL"; "_lexsplit SP NIL"
-    ; "_lexrule _pattern _word a _quote _word ' _bind S _word ' _end _end NIL"
     ; "_lexrule _unit _pattern _word a _end NIL"
     ; "_lexsplit _unit _pattern _word a _end NIL"
     ; "_lexrule _pattern _word a _notword _word b _end NIL"
@@ -1878,7 +1876,6 @@ let t_layer_neutral_errors_at_builder () =
     ; "_notchars EMPTY_STRING"
     ; "_notword EMPTY_LIST"
     ; "_alt _word a _end"
-    ; "_quote _word ' _word x _word ' _end"
     ; "P = _unit _pattern _word a _end\n_pattern P _word b _end" ];
   expect_run (fun () -> run_live "_notword 5");
   expect_run (fun () -> run_live "_chars 5")

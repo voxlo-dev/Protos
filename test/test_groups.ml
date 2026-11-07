@@ -133,8 +133,8 @@ let t_conflict_unit_marks () =
   younger_only ~head:"u" "_unit" "_unit _pattern _word u _end" "_pattern _word u _word v _end"
 
 let t_conflict_same_terminal_two_elements () =
-  younger_only ~head:"q" "terminal vs quote" "_pattern _word q _word ' _end"
-    "_pattern _word q _quote _word ' _bind S _word ' _end _end"
+  younger_only ~head:"q" "terminal vs capture" "_pattern _word q _word ' _end"
+    "_pattern _word q _word ' _cap S _rep _notword _word ' _end _word ' _end"
 
 let t_conflict_older_returns_when_younger_gone () =
   (* the older rule is only shadowed: it stays in the history, so a grammar without the younger

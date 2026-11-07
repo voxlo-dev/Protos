@@ -61,7 +61,6 @@ let rec pelem_str = function
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
   | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
-  | PQuote (o, s, c) -> Printf.sprintf "_quote[ _word %s _bind %s _word %s ]" o (slot_str s) c
   | PNotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
   | PGlued -> "_glued"
   | PCap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pat_str ps)
@@ -97,7 +96,6 @@ let rec pel_str = function
   | EAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pels_str bs))
   | ECap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pels_str ps)
   | ETill ps -> Printf.sprintf "_till[ %s ]" (pels_str ps)
-  | EQuote (o, s, c) -> pelem_str (PQuote (o, s, c))
 and pels_str ps = String.concat " " (List.map pel_str ps)
 
 (* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
@@ -169,7 +167,7 @@ let opcode_str = function
   | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
   | Till -> "_till" | Lexskip -> "_lexskip"
   | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
   | Unitmark -> "_unit"
   | Mkslot -> "_bind*"
   | Scope -> "_scope"

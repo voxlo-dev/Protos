@@ -73,7 +73,7 @@ let op_str = function
   | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
   | Till -> "_till" | Lexskip -> "_lexskip"
   | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt" | Quote -> "_quote"
+  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
   | Unitmark -> "_unit" | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
 

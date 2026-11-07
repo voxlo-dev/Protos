@@ -238,8 +238,7 @@ let t_alt_rejections () =
   bad "_alt _pattern _end _pattern _end _end";
   bad "_alt _word a _pattern _opt _word b _end _word c _end _end";
   bad "_alt _word a _pattern _rep _word b _end _word c _end _end";
-  bad "_alt _word a _pattern _alt _word b _word c _end _word d _end _end";
-  bad "_alt _word a _quote _word q _bind Q _word q _end _end"
+  bad "_alt _word a _pattern _alt _word b _word c _end _word d _end _end"
 
 let t_alt_body_slot () =
   alt_setup ();
@@ -331,33 +330,24 @@ let t_type_no_longer_a_meta_head () =
   Alcotest.(check bool) ("rejects the old declaration: " ^ msg) true
     (not (contains_sub msg "no error was raised"))
 
-(* delta 5: a _quote slot key needs no prior declaration anywhere — its type is the structural
-   fact [TSeq TChar], not something a registry has to know in advance. *)
-
-let t_quote_slot_needs_no_declaration () =
-  fresh ();
-  ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 95 _pattern _quote _word \" _bind NEVER_DECLARED _word \" _end _end NOOP_M");
-  match Grammar.find_nud !Grammar.current "\"" with
-  | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
-      Alcotest.(check bool) "quote slot key installed with no prior declaration" true
-        (s.dst = "NEVER_DECLARED" && s.typ = TSeq TChar)
-  | _ -> Alcotest.fail "quote rule not installed"
-
 (* T-007 (P2, ADR 0077): a pattern element is an expression now, so a bare STRING VALUE can serve
    as the head terminal — not just `_word <token>`. `pel_of_value` turns any string-valued
-   element into a [PTerm] of its text, so an installed quote rule's result works exactly the same
-   way `_word` always did. This is what `_pattern " foo " _end` needs to install a rule headed
+   element into a [PTerm] of its text, so a string rule's result works exactly the same way
+   `_word` always did. This is what `_pattern " foo " _end` needs to install a rule headed
    "foo": the string rule's macro must actually YIELD the bound text (`{ STR }`, ADR 0073's "a
    macro returns its last unit's value") — an empty macro body would bind STR as a side effect but
    return Nil, and the pattern element would see that Nil, not the string. *)
 
 let t_pattern_string_element_is_terminal () =
   fresh ();
-  ignore (eb "_store STR_M _macro STR _end");
-  ignore (eb "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end STR_M");
-  ignore (eb "_store FOO_M _macro _store OK 1 _end");
-  ignore (eb "_rule 90 _pattern \" foo \" _end FOO_M");
+  Eval.run_toplevel
+    (Eval.tokenize_live
+       (String.concat "\n"
+          [ "_store STR_M _macro STR _end"
+          ; "_lexrule _pattern _word \" _cap STR _till _word \" _word \" _end STR_M"
+          ; "_store FOO_M _macro _store OK 1 _end"
+          ; "_rule 90 _pattern \"foo\" _end FOO_M"
+          ; "" ]));
   (match Grammar.find_nud !Grammar.current "foo" with
    | { pattern = [ PTerm "foo" ]; _ } :: _ -> ()
    | _ -> Alcotest.fail "expected a nud rule headed foo with a one-element PTerm pattern");
@@ -380,33 +370,22 @@ let t_pattern_element_splices_named_pattern () =
         (List.map (function PTerm t -> t | _ -> "?") pattern)
   | [] -> Alcotest.fail "pre rule not installed"
 
-(* P4 (spec_follow-gate.md, T-022): `_rule <prec>` may take a bare `_opt`/`_rep`/`_quote` in
-   place of `_pattern … _end` — the wrapper carries no information when the whole pattern is one
-   element. A bare `_quote` is terminal-led by construction (its opener is the head) and installs
-   exactly like the same `_quote` written inside `_pattern … _end`. *)
+(* P4 (spec_follow-gate.md, T-022): `_rule <prec>` may take a bare element in place of
+   `_pattern … _end` — the wrapper carries no information when the whole pattern is one element.
+   It installs exactly like the same element written inside `_pattern … _end`. *)
 
-let t_bare_quote_rule_installs () =
+let t_bare_element_rule_installs () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 95 _quote _word \" _bind STR _word \" _end   NOOP_M");
-  match Grammar.find_nud !Grammar.current "\"" with
-  | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
-      Alcotest.(check bool) "bare _quote installs with a one-element pattern" true
-        (s.dst = "STR" && s.typ = TSeq TChar)
-  | _ -> Alcotest.fail "bare _quote rule not installed"
-
-(* Regression: `_pattern … _end` wrapping the same `_quote` still builds identically — the P4
-   sugar is an alternative, not a replacement. *)
-
-let t_wrapped_quote_rule_unaffected () =
-  fresh ();
-  ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_rule 95 _pattern _quote _word \" _bind STR _word \" _end _end   NOOP_M");
-  match Grammar.find_nud !Grammar.current "\"" with
-  | { pattern = [ PQuote (_, s, _) ]; _ } :: _ ->
-      Alcotest.(check bool) "_pattern … _end wrapper is unaffected by the P4 sugar" true
-        (s.dst = "STR" && s.typ = TSeq TChar)
-  | _ -> Alcotest.fail "wrapped _quote rule not installed"
+  ignore (eb "_rule 95 _cap X _word foo NOOP_M");
+  ignore (eb "_rule 95 _pattern _cap X _word bar _end NOOP_M");
+  let single h =
+    match Grammar.find_nud !Grammar.current h with
+    | { pattern = [ PCap ("X", [ PTerm t ]) ]; _ } :: _ -> String.equal t h
+    | _ -> false
+  in
+  Alcotest.(check bool) "bare and wrapped element install the same one-element pattern" true
+    (single "foo" && single "bar")
 
 (* A bare `_rep`/`_opt` has no head terminal — rules are keyed by head, so it is a BuildError whose
    message states that law, not the generic "need a leading terminal" catch-all. *)
@@ -478,7 +457,7 @@ let t_eol_terminal_matches_only_a_newline () =
   expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize "done n"))
 
 (* `_unit` is a wrapper over a pattern VALUE, so it composes with whatever produced that value —
-   `_pattern` and `_quote` alike (ADR 0082). *)
+   `_pattern` and `_opt` alike (ADR 0082). *)
 
 let t_unit_marks_a_pattern () =
   fresh ();
@@ -487,10 +466,10 @@ let t_unit_marks_a_pattern () =
   (match find "P" with
    | Pat { unitlevel = true; _ } -> ()
    | v -> Alcotest.fail ("expected a marked pattern, got " ^ val_str v));
-  ignore (eb "_store Q _unit _quote _word /* _bind C _word */ _end");
+  ignore (eb "_store Q _unit _opt _word x _end");
   match find "Q" with
-  | Pat { els = [ EQuote _ ]; unitlevel = true } -> ()
-  | v -> Alcotest.fail ("expected a marked quote pattern, got " ^ val_str v)
+  | Pat { els = [ EOpt _ ]; unitlevel = true } -> ()
+  | v -> Alcotest.fail ("expected a marked _opt pattern, got " ^ val_str v)
 
 (* Splicing a marked pattern into another would leave the mark with nothing to mean, so it is
    refused rather than dropped (ADR 0082). *)
@@ -652,7 +631,6 @@ let t_check_lex_rejects () =
 (* --- build: pelems_of / lexels_of (ADR 0136, T-063) ------------------------------------- *)
 
 let sl ?(collect = false) ?(mode = Plain) ?(typ = TNil) dst : slot = { typ; dst; collect; mode }
-let qslot = sl ~typ:(TSeq TChar) "Q"
 
 let pat els = Pat { els; unitlevel = false }
 
@@ -662,11 +640,11 @@ let t_pelems_of_translates () =
        [ EStr "k"; ESlot (sl "S"); EOpt [ EStr "a"; ESlot (sl "T") ]; EStr "z";
          ERep [ EStr ","; ESlot (sl ~collect:true "L") ]; EStr "y";
          EAlt [ [ EStr "p" ]; [ EStr "q"; ESlot (sl "U") ] ]; EStr "x";
-         ENotword [ "a"; "b" ]; ECap ("C", [ EStr "c" ]); EQuote ("'", qslot, "'") ]
+         ENotword [ "a"; "b" ]; ECap ("C", [ EStr "c" ]) ]
      = [ PTerm "k"; PSlot (sl "S"); POpt [ PTerm "a"; PSlot (sl "T") ]; PTerm "z";
          PRep [ PTerm ","; PSlot (sl ~collect:true "L") ]; PTerm "y";
          PAlt [ [ PTerm "p" ]; [ PTerm "q"; PSlot (sl "U") ] ]; PTerm "x";
-         PNotword [ "a"; "b" ]; PCap ("C", [ PTerm "c" ]); PQuote ("'", qslot, "'") ])
+         PNotword [ "a"; "b" ]; PCap ("C", [ PTerm "c" ]) ])
 
 (* Every parser check that ran at `_pattern` now runs at translation. *)
 let t_pelems_of_moved_checks () =
@@ -684,9 +662,6 @@ let t_pelems_of_moved_checks () =
   bad "a plain slot inside _rep" [ EStr "m"; ERep [ ESlot (sl "E") ]; EStr "e" ];
   bad "a _rep body consuming nothing" [ EStr "m"; ERep []; EStr "e" ];
   bad "an _opt led by an _alt" [ EStr "m"; EOpt [ EAlt [ [ EStr "a" ]; [ EStr "b" ] ] ] ];
-  bad "_quote inside _opt" [ EStr "m"; EOpt [ EQuote ("'", qslot, "'") ] ];
-  bad "_quote inside _rep" [ EStr "m"; ERep [ EQuote ("'", qslot, "'") ] ];
-  bad "_quote inside _alt" [ EStr "m"; EAlt [ [ EQuote ("'", qslot, "'") ]; [ EStr "b" ] ] ];
   bad "an _alt branch led by _opt" [ EStr "m"; EAlt [ [ EOpt [ EStr "a" ] ]; [ EStr "b" ] ] ];
   bad "two _alt branches share a lead" [ EStr "m"; EAlt [ [ EStr "a" ]; [ EStr "a"; EStr "b" ] ] ];
   bad "two slot-led _alt branches" [ EStr "m"; EAlt [ [ ESlot (sl "A") ]; [ ESlot (sl "B") ] ] ];
@@ -744,7 +719,6 @@ let t_lexels_of_rejects () =
   let bad name els = expect_build_named name (fun () -> Build.lexels_of els) in
   bad "a slot" [ EStr "a"; ESlot (sl "X") ];
   bad "a slot inside an _opt" [ EOpt [ ESlot (sl "X") ] ];
-  bad "a _quote" [ EQuote ("'", qslot, "'") ];
   bad "a _notword" [ EStr "a"; ENotword [ "b" ] ];
   bad "a _notword inside _rep" [ ERep [ ENotword [ "b" ] ] ];
   bad "an empty class" [ EChars { cs = []; neg = false } ];
@@ -777,7 +751,6 @@ let t_pelems_of_glued_checks () =
   ok [ EStr "m"; EGlued; EStr "("; ESlot (sl "A") ];
   ok [ EStr "m"; EGlued; ESlot (sl "A") ];
   ok [ EStr "m"; EGlued; ENotword [ "a" ] ];
-  ok [ EStr "m"; EGlued; EQuote ("'", qslot, "'") ];
   ok [ EStr "m"; EGlued; ECap ("X", [ EStr "(" ]) ];
   ok [ EStr "m"; EOpt [ EStr "("; EGlued; ESlot (sl "A") ]; EStr ")" ];
   ok [ ESlot (sl "A"); EGlued; EStr "++" ];
@@ -893,14 +866,12 @@ let suite =
   ; Alcotest.test_case "a _rep needs a slot or a terminal, not a collect slot" `Quick
       t_rep_without_collect_slot
   ; Alcotest.test_case "_type is no longer a meta head" `Quick t_type_no_longer_a_meta_head
-  ; Alcotest.test_case "_quote slot needs no declaration" `Quick t_quote_slot_needs_no_declaration
   ; Alcotest.test_case "a string-valued pattern element is a terminal (T-007)" `Quick
       t_pattern_string_element_is_terminal
   ; Alcotest.test_case "a pattern-valued element splices" `Quick
       t_pattern_element_splices_named_pattern
-  ; Alcotest.test_case "bare _quote rule installs (P4)" `Quick t_bare_quote_rule_installs
-  ; Alcotest.test_case "_pattern-wrapped _quote rule unaffected by P4" `Quick
-      t_wrapped_quote_rule_unaffected
+  ; Alcotest.test_case "a bare element rule installs like the wrapped one (P4)" `Quick
+      t_bare_element_rule_installs
   ; Alcotest.test_case "bare _rep rule states the head-terminal law" `Quick
       t_bare_rep_rule_names_missing_head
   ; Alcotest.test_case "bare _opt rule states the head-terminal law" `Quick
@@ -908,7 +879,7 @@ let suite =
   ; Alcotest.test_case "EOL is an ordinary dict default" `Quick t_eol_is_a_dict_default
   ; Alcotest.test_case "the EOL terminal matches only a newline" `Quick
       t_eol_terminal_matches_only_a_newline
-  ; Alcotest.test_case "_unit marks a pattern (_pattern and _quote)" `Quick t_unit_marks_a_pattern
+  ; Alcotest.test_case "_unit marks a pattern (_pattern and _opt)" `Quick t_unit_marks_a_pattern
   ; Alcotest.test_case "a _unit pattern cannot be spliced" `Quick t_unit_pattern_cannot_be_spliced
   ; Alcotest.test_case "unit-level policy: marked head may follow a statement" `Quick
       t_unit_level_policy
@@ -943,7 +914,7 @@ let suite =
   ; Alcotest.test_case "pelems_of: the _notword gate and _alt checks" `Quick t_pelems_of_notword_checks
   ; Alcotest.test_case "pelems_of: the _cap checks" `Quick t_pelems_of_cap_checks
   ; Alcotest.test_case "lexels_of translates every neutral element" `Quick t_lexels_of_translates
-  ; Alcotest.test_case "lexels_of rejects slots, _quote and _notword" `Quick t_lexels_of_rejects
+  ; Alcotest.test_case "lexels_of rejects slots and _notword" `Quick t_lexels_of_rejects
   ; Alcotest.test_case "install_rule: head and role through a _cap" `Quick t_install_rule_head_through_cap
   ; Alcotest.test_case "install_rule: _notword head, layer error at install" `Quick t_install_rule_needs_head
   ; Alcotest.test_case "pelems_of: _glued placement" `Quick t_pelems_of_glued_checks

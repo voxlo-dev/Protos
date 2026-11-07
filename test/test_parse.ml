@@ -213,20 +213,19 @@ let t_eol_before_a_missing_operand () =
     (pe "1 +\n2");
   Alcotest.(check string) "and a prefix nud's operand too" "(- 3)" (pe "-\n3")
 
-(* A quote is content, not structure: the newline goes in verbatim (ADR 0079 removed the raise
-   that used to stand here). *)
+(* A `_cap` of `_notword` tokens is content, not structure: the newline goes in verbatim. *)
 
-let t_quote_spans_lines () =
+let t_cap_spans_lines () =
   let g_q =
     Grammar.install Grammar.empty
       (mk ~prec:95 ~right:false ~role:Nud ~head:"\""
-         ~pattern:[ PQuote ("\"", Build.mk_slot ~collect:false (TSeq TChar, Plain) "STR", "\"") ])
+         ~pattern:[ PTerm "\""; PCap ("STR", [ PRep [ PNotword [ "\"" ] ] ]); PTerm "\"" ])
   in
   match Parse.parse_expr g_q (Lex.tokenize "\" a\nb \"") with
   | NRule (_, [ BVal (_, NLit (VSeq (TChar, seq))) ]) ->
-      Alcotest.(check string) "the line break is part of the string" "a\nb"
+      Alcotest.(check string) "the line break is part of the capture" "a\nb"
         (string_of_seq seq)
-  | _ -> Alcotest.fail "expected a quote literal binding"
+  | _ -> Alcotest.fail "expected a capture binding"
 
 let t_operand_prec () =
   Alcotest.(check (pair string int)) "`_add A + B C` does not eat `A + B`" ("A", 1)
@@ -243,7 +242,7 @@ let t_operand_prec () =
     (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
 
 (* inline _macro operand → NBuild node, wrapper tokens and all (ADR 0010). Since P2 the pattern
-   heads (_pattern/_opt/_rep/_quote) no longer capture a raw slice this way — they read their
+   heads (_pattern/_opt/_rep/_alt) no longer capture a raw slice this way — they read their
    elements directly into an NCore (see the _rule/_macro node-shapes test below). *)
 
 let t_inline_nud () =
@@ -614,7 +613,7 @@ let suite =
   ; Alcotest.test_case "EOL is skipped inside an open construct" `Quick t_eol_inside_an_open_construct
   ; Alcotest.test_case "EOL closes a finished expression" `Quick t_eol_closes_a_finished_expression
   ; Alcotest.test_case "EOL before a missing operand" `Quick t_eol_before_a_missing_operand
-  ; Alcotest.test_case "a quote may span lines" `Quick t_quote_spans_lines
+  ; Alcotest.test_case "a capture may span lines" `Quick t_cap_spans_lines
   ; Alcotest.test_case "operand precedence (ADR 0075)" `Quick t_operand_prec
   ; Alcotest.test_case "inline macro nud (NBuild)" `Quick t_inline_nud
   ; Alcotest.test_case "inline macro guard" `Quick t_inline_guard

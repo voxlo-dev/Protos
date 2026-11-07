@@ -5,8 +5,8 @@ EOL : string =
 
 NIL : nil
 NIL_KEY : place = NIL
-S : string = _end
+S : string =  _end 
 STR_M : macro#1 cap=v0
-Z : string = zwei
-zeilen
-ZN : value = 11
+Z : string =  zwei
+zeilen 
+ZN : value = 13
