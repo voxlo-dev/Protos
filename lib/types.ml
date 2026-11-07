@@ -29,6 +29,9 @@ type lexel =
   | LRep of lexel list
   | LAlt of lexel list list
   | LCap of string * lexel list
+  | LTill of lexel list              (* up to the first position where the sub-pattern matches; not consumed *)
+  | LBol                             (* zero-width: at a line start *)
+  | LEol                             (* zero-width: before a newline or at the text end *)
 (* A place: a key plus an index path into the sequences it holds; a bare key is the empty path. *)
 type place = { key : string; path : int list }
 type body_id = int                     (* unique per _macro construction; 0 = top-level *)
@@ -79,7 +82,7 @@ type opcode =
   (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
      `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` install a rule; `_parse L TEXT`
      parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
-  | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin
+  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   (* Mark a pattern value as unit-level (`_unit`, ADR 0082): a wrapper over a pattern rather than
      a head variant, so it stays orthogonal to [right] and composes with `_quote`. *)
   | Unitmark
@@ -159,6 +162,7 @@ and pel =
   | ERep of pel list
   | EAlt of pel list list
   | ECap of string * pel list
+  | ETill of pel list
   | EQuote of string * slot * string
 
 and pelem =
@@ -189,9 +193,11 @@ and grammar = {
 (* What `_rule`/`_lexrule`/`_lexsplit` yield and `_unrule` withdraws. *)
 and rulev = Syntax of rule | Lexical of lexrule
 
-(* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [claims] marks a
-   `_lexsplit`, [lv] is its identity (the grammar version its install created). *)
-and lexrule = { lpat : lexel list; action : value; claims : bool; lv : gv }
+(* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [lkind] tells `_lexrule`
+   ([Chunk]) from `_lexsplit` ([Split], claims its positions) and `_lexskip` ([Skip], trivia);
+   [lv] is its identity (the grammar version its install created). *)
+and lexkind = Chunk | Split | Skip
+and lexrule = { lpat : lexel list; action : value; lkind : lexkind; lv : gv }
 
 (* The rule that chunked a token and the text of each capture ([None]: not taken). *)
 and lexhit = { lr : lexrule; caps : (string * string option) list }

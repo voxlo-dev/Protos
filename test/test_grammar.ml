@@ -355,7 +355,7 @@ let t_install_remove_unchanged () =
 
 (* --- grammar: lexical rules (ADR 0129) --------------------------------------- *)
 
-let lx ?(claims = false) s : lexrule = Helpers.lrule ~claims (Helpers.lrun s)
+let lx ?(kind = Chunk) s : lexrule = Helpers.lrule ~kind (Helpers.lrun s)
 
 let t_add_lex_stamps_and_bumps () =
   let g1 = Grammar.install Grammar.empty (mk_rule ~role:Led ~head:"+" ()) in
@@ -364,9 +364,9 @@ let t_add_lex_stamps_and_bumps () =
   (match g2.lex with
    | [ r ] -> Alcotest.(check int) "lv is the version it created" 2 r.lv
    | _ -> Alcotest.fail "expected one lexical rule");
-  let g3 = Grammar.add_lex g2 (lx ~claims:true "()") in
+  let g3 = Grammar.add_lex g2 (lx ~kind:Split "()") in
   Alcotest.(check (list int)) "youngest first" [ 3; 2 ] (List.map (fun r -> r.lv) g3.lex);
-  Alcotest.(check bool) "the claim flag is kept" true (List.hd g3.lex).claims;
+  Alcotest.(check bool) "the claim flag is kept" true ((List.hd g3.lex).lkind = Split);
   Alcotest.(check int) "syntactic rules are untouched" 1 (List.length (Grammar.find_led g3 "+"))
 
 let t_remove_lex () =
@@ -382,7 +382,7 @@ let t_remove_lex () =
 let t_remove_lex_uncovers_older () =
   let g1 = Grammar.add_lex Grammar.empty (lx "+-") in
   let older = List.hd g1.lex in
-  let g2 = Grammar.add_lex g1 (lx ~claims:true "-") in
+  let g2 = Grammar.add_lex g1 (lx ~kind:Split "-") in
   Alcotest.(check (list string)) "the younger claiming rule owns the `-`" [ "+"; "-" ]
     (Array.to_list (Lex.tokenize ~rules:g2.lex "+-") |> List.map (fun t -> t.raw));
   match Grammar.remove_lex g2 (List.hd g2.lex) with

@@ -42,7 +42,8 @@ let decode text i =
   (Uchar.to_int (Uchar.utf_decode_uchar d), Uchar.utf_decode_length d)
 
 let rec cap_names acc = function
-  | LChars _ | LSeq _ -> acc
+  | LChars _ | LSeq _ | LBol | LEol -> acc
+  | LTill l -> List.fold_left cap_names acc l
   | LOpt l | LRep l -> List.fold_left cap_names acc l
   | LAlt bs -> List.fold_left (List.fold_left cap_names) acc bs
   | LCap (n, l) -> List.fold_left cap_names (if List.mem n acc then acc else acc @ [ n ]) l
@@ -55,7 +56,8 @@ let dedupe (sts : state list) : state list =
 (* Every end > [start] at which pattern [pat] can match [text] from [start], ascending, each with
    the captures of its preferred path (`_opt` takes, `_rep` greedy, `_alt` first branch; a capture
    not taken is [None]). A position-set simulation, no backtracking (ADR 0133). *)
-let matches (pat : lexel list) (text : string) (start : int) : (int * (string * string option) list) list =
+let matches ?(bol = true) (pat : lexel list) (text : string) (start : int) : (int * (string * string option) list) list =
+  ignore bol;
   let n = String.length text in
   let rec step_all (els : lexel list) (sts : state list) : state list =
     match els with [] -> sts | e :: rest -> step_all rest (dedupe (step e sts))
@@ -93,6 +95,9 @@ let matches (pat : lexel list) (text : string) (start : int) : (int * (string * 
             grow [ st ] [ st ])
           sts
     | LAlt bs -> List.concat_map (fun b -> step_all b sts) bs
+    | LTill _ -> failwith "not implemented: LTill"
+    | LBol -> failwith "not implemented: LBol"
+    | LEol -> failwith "not implemented: LEol"
     | LCap (name, sub) ->
         List.concat_map
           (fun ((p, c) : state) ->
@@ -113,7 +118,9 @@ let matches (pat : lexel list) (text : string) (start : int) : (int * (string * 
    non-whitespace characters is the oldest candidate, and a claiming rule owns its positions
    against older rules and the default run. Without [rules] every non-whitespace run is one
    chunk. Total. *)
-let tokenize ?(src = "") ?(line = 1) ?(rules = []) (text : string) : tok array =
+let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string) : tok array =
+  ignore bol;
+  if List.exists (fun r -> r.lkind = Skip) rules then failwith "not implemented: trivia pass";
   let n = String.length text in
   let rules = Array.of_list rules in
   let nr = Array.length rules in
@@ -123,7 +130,7 @@ let tokenize ?(src = "") ?(line = 1) ?(rules = []) (text : string) : tok array =
     match Hashtbl.find_opt claim_memo (j, p) with
     | Some b -> b
     | None ->
-        let b = rules.(j).claims && matches rules.(j).lpat text p <> [] in
+        let b = rules.(j).lkind = Split && matches rules.(j).lpat text p <> [] in
         Hashtbl.add claim_memo (j, p) b; b
   in
   let any_claim p = let rec go j = j < nr && (claims_at j p || go (j + 1)) in go 0 in

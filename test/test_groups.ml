@@ -349,7 +349,7 @@ let t_unrule_cap_keeps_rule () =
 (* --- _glued: rule groups branch on whether a token touches (ADR 0145, T-057) ---- *)
 
 (* the token groups of a host grammar, so `f(x)` splits as `f` `(` `x` `)` *)
-let glue_rules = [ lrule ~claims:true [ lchars "()!~" ] ]
+let glue_rules = [ lrule ~kind:Split [ lchars "()!~" ] ]
 
 let gg src =
   match Parse.parse_expr !Grammar.current (Lex.tokenize ~rules:glue_rules src) with

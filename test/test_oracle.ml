@@ -146,11 +146,11 @@ let t_dump_parse_lists_body_units () =
 (* --- oracle: lexical patterns and rules (ADR 0129) --------------------------- *)
 
 let t_lexical_dump () =
-  let r claims lv lpat = RuleV (Lexical { lpat; action = Nil; claims; lv }) in
+  let r lkind lv lpat = RuleV (Lexical { lpat; action = Nil; lkind; lv }) in
   Alcotest.(check string) "a claiming rule" "lexrule@v3 split [ _chars \"+-\" _rep[ _chars \"+-\" ] ]"
-    (Oracle.value_str (r true 3 (Helpers.lrun "+-")));
+    (Oracle.value_str (r Split 3 (Helpers.lrun "+-")));
   Alcotest.(check string) "a token-start rule, UTF-8 chars" "lexrule@v4 token [ _notchars \"(\xce\xbb\" ]"
-    (Oracle.value_str (r false 4 [ Helpers.lchars ~neg:true "(\xce\xbb" ]));
+    (Oracle.value_str (r Chunk 4 [ Helpers.lchars ~neg:true "(\xce\xbb" ]));
   Alcotest.(check string) "a pattern value of neutral elements"
     "pattern = [ _word 0x _alt[ _cap X[ _chars \"ab\" ] | _opt[ _word c ] ] ]"
     (Oracle.value_str
@@ -198,6 +198,16 @@ let t_parse_opcode_names () =
   Alcotest.(check string) "_parse" "_parse" (Oracle.opcode_str Parse);
   Alcotest.(check string) "_bindin" "_bindin" (Oracle.opcode_str Bindin)
 
+(* --- oracle: _till, anchors, the trivia kind (T-062) ---------------------------------------- *)
+
+let t_till_anchor_dump () =
+  Alcotest.(check string) "_till, BOL and EOL in a lexical pattern"
+    "lexrule@v2 skip [ BOL _word // _till[ EOL ] ]"
+    (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
+  Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
+    (Oracle.value_str (Pat { unitlevel = false; els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
+  Alcotest.(check string) "opcode names" "_till _lexskip" (Oracle.opcode_str Till ^ " " ^ Oracle.opcode_str Lexskip)
+
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
   ; Alcotest.test_case "place formatting" `Quick t_place_formatting
@@ -219,4 +229,5 @@ let suite =
   ; Alcotest.test_case "dump_parse lists body unit parses" `Quick t_dump_parse_lists_body_units
   ; Alcotest.test_case "_bindin slot dump" `Quick t_bindin_dump
   ; Alcotest.test_case "_parse/_bindin opcode names" `Quick t_parse_opcode_names
+  ; Alcotest.test_case "_till, anchors and the skip kind dump" `Quick t_till_anchor_dump
   ]

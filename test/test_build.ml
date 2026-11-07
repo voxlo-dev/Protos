@@ -832,7 +832,7 @@ let seq_of vs =
 
 let t_rules_of_value () =
   let r n = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; is_unit = false; rv = n; macro = Nil } in
-  let l n = { lpat = []; action = Nil; claims = false; lv = n } in
+  let l n = { lpat = []; action = Nil; lkind = Chunk; lv = n } in
   Alcotest.(check (list int)) "one rule value" [ 4 ] (rule_ids (Build.rules_of_value (RuleV (Syntax (r 4)))));
   Alcotest.(check (list int)) "one lexical rule value" [ 6 ] (rule_ids (Build.rules_of_value (RuleV (Lexical (l 6)))));
   Alcotest.(check (list int)) "a list, in order" [ 4; 6; 2 ]
@@ -847,6 +847,28 @@ let t_rules_of_value_rejects () =
     (fun (nm, v) -> expect_run_msg "" (fun () -> Build.rules_of_value v) |> fun () -> ignore nm)
     [ ("nil", Nil); ("a number", Val (Int 1)); ("a macro", dummy_macro);
       ("a list holding a non-rule", seq_of [ RuleV (Syntax r); Val (Int 1) ]) ]
+
+(* --- build: _till and the line anchors in patterns (T-062) -------------------------------- *)
+
+let bol_str = "\002"
+
+let t_lexels_of_till_anchors () =
+  Alcotest.(check bool) "_till, the EOL string and the BOL string translate" true
+    (Build.lexels_of [ EStr "//"; ETill [ EStr "\n" ] ] = [ LSeq "//"; LTill [ LEol ] ]);
+  Alcotest.(check bool) "the BOL string is the line-start anchor" true
+    (Build.lexels_of [ EStr bol_str; EStr "a" ] = [ LBol; LSeq "a" ]);
+  Alcotest.(check bool) "a longer string with a newline stays a sequence" true
+    (Build.lexels_of [ EStr "a\nb" ] = [ LSeq "a\nb" ])
+
+let t_lexels_of_till_rejects () =
+  expect_build_named "a _cap inside _till" (fun () ->
+      Build.lexels_of [ EStr "/*"; ETill [ ECap ("X", [ EStr "*/" ]) ]; EStr "*/" ]);
+  expect_build_named "_till as the only element is nullable: only-empty pattern" (fun () ->
+      Build.lexels_of [ ETill [ EStr "a" ] ])
+
+let t_pelems_of_rejects_lexical_only () =
+  expect_build_named "_till in a _rule pattern" (fun () -> Build.pelems_of [ EStr "a"; ETill [ EStr "b" ] ]);
+  expect_build_named "the BOL string in a _rule pattern" (fun () -> Build.pelems_of [ EStr bol_str; EStr "a" ])
 
 let suite =
   [ Alcotest.test_case "store" `Quick t_build_store
@@ -929,4 +951,7 @@ let suite =
   ; Alcotest.test_case "_bindbody/_bindin: placement, _collect admitted" `Quick t_body_members_placement
   ; Alcotest.test_case "rules_of_value: a rule or a flat list of rules" `Quick t_rules_of_value
   ; Alcotest.test_case "rules_of_value: anything else is a RunError" `Quick t_rules_of_value_rejects
+  ; Alcotest.test_case "lexels_of: _till and the line anchors" `Quick t_lexels_of_till_anchors
+  ; Alcotest.test_case "lexels_of: _cap in _till, only-empty" `Quick t_lexels_of_till_rejects
+  ; Alcotest.test_case "pelems_of: _till and BOL are lexical only" `Quick t_pelems_of_rejects_lexical_only
   ]

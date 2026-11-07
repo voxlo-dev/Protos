@@ -490,7 +490,7 @@ let t_cap_group_conflict_transparent () =
 let g_in =
   Grammar.add_lex
     (Grammar.install Grammar.empty (mk ~prec:50 ~right:false ~role:Nud ~head:"k" ~pattern:[ PTerm "k"; sl TNil "X" ]))
-    (lrule ~claims:true [ lchars "+" ])
+    (lrule ~kind:Split [ lchars "+" ])
 
 let in_slot ?(collect = false) g = PSlot { typ = TMacro; dst = "B"; collect; mode = Body (Some g) }
 
@@ -576,7 +576,7 @@ let t_parse_seq () =
   expect_parse (fun () -> Parse.parse_seq g_test (Lex.tokenize "( 1"))
 
 let t_parse_text () =
-  let g = Grammar.add_lex g_test (lrule ~claims:true [ lchars "+" ]) in
+  let g = Grammar.add_lex g_test (lrule ~kind:Split [ lchars "+" ]) in
   Alcotest.(check (list string)) "chunked under the grammar's lexical rules" [ "(+ 1 2)" ]
     (List.map node_str (Parse.parse_text g "1+2"));
   Alcotest.(check (list string)) "without a lexical rule the default chunker" [ "1+2" ]

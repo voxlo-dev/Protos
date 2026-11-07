@@ -216,7 +216,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark
   | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -240,7 +240,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin | Unitmark
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark
   | Pattern | Opt | Rep | Alt | Quote | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -397,7 +397,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Lexrule | Lexsplit | Parse | Bindin | Pattern | Opt | Rep | Alt | Quote
+    | Rule | Ruleright | Unrule | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt | Quote
     | Unitmark | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -613,6 +613,7 @@ and eval_pattern op args =
           pat [ ENotword (List.sort_uniq String.compare words) ]
       | _ -> raise (RunError "_notword takes one string or list of strings"))
   | Glued -> pat [ EGlued ]
+  | Till -> failwith "not implemented: _till"
   | Cap -> (
       match args with
       (* `_cap X P`: X names the capture as `_store` names its target *)
@@ -633,12 +634,12 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_quote expects exactly three elements"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Parse | Bindin | Unitmark | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Unrule | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Unitmark | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
    yield the rule. No propagation: a lexical rule steers no parse of a running body. *)
-and eval_lexrule ~claims args =
+and eval_lexrule ~kind args =
   match args with
   | [ pat_n; macro_n ] ->
       let lpat =
@@ -652,7 +653,7 @@ and eval_lexrule ~claims args =
         | Nil -> Nil
         | v -> unsite_v (coerce TMacro v)
       in
-      Grammar.current := Grammar.add_lex !Grammar.current { lpat; action; claims; lv = 0 };
+      Grammar.current := Grammar.add_lex !Grammar.current { lpat; action; lkind = kind; lv = 0 };
       RuleV (Lexical (List.hd !Grammar.current.lex))
   | _ -> raise (RunError "_lexrule/_lexsplit take a pattern and a macro")
 
@@ -807,11 +808,12 @@ and eval_core op args =
           | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _ as v ->
               raise (RunError (Printf.sprintf "_unrule: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_unrule takes one rule"))
-  | Chars | Notchars | Notword | Glued | Cap | Pattern | Opt | Rep | Alt | Quote -> eval_pattern op args
+  | Chars | Notchars | Notword | Glued | Cap | Till | Pattern | Opt | Rep | Alt | Quote -> eval_pattern op args
   (* installed on [Grammar.current] and yielding the rule value (no propagation: a lexical rule
      steers no parse) *)
-  | Lexrule -> eval_lexrule ~claims:false args
-  | Lexsplit -> eval_lexrule ~claims:true args
+  | Lexrule -> eval_lexrule ~kind:Chunk args
+  | Lexsplit -> eval_lexrule ~kind:Split args
+  | Lexskip -> failwith "not implemented: _lexskip"
   (* `_bindin G X`: the slot X, read under the grammar the rules of G form *)
   | Bindin -> (
       match args with

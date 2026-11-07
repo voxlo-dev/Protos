@@ -123,7 +123,7 @@ let quoted_under groups src =
   List.iter
     (fun (chars, single) ->
       let lpat = if single then [ lchars chars ] else lrun chars in
-      Grammar.current := Grammar.add_lex !Grammar.current (lrule ~claims:true lpat))
+      Grammar.current := Grammar.add_lex !Grammar.current (lrule ~kind:Split lpat))
     groups;
   Eval.run_toplevel (Eval.tokenize_live (quote_prelude ^ "_store STR " ^ src));
   text_of "STR"

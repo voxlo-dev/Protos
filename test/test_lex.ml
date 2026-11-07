@@ -275,7 +275,7 @@ let t_matches_preference () =
 
 let group_rules groups =
   List.mapi
-    (fun i (cs, single) -> lrule ~claims:true ~lv:(i + 1) (if single then [ lchars cs ] else lrun cs))
+    (fun i (cs, single) -> lrule ~kind:Split ~lv:(i + 1) (if single then [ lchars cs ] else lrun cs))
     groups
 
 let chunk groups s = ks (Lex.tokenize ~rules:(group_rules groups) s)
@@ -370,7 +370,7 @@ let t_hit_carries_captures () =
   Alcotest.(check (list string)) "and the chunk is the whole run" [ "#abc"; "#abcd" ] (ks ts)
 
 let t_claim_beats_older_rule_match () =
-  let older = lrule ~lv:1 [ LSeq "a+b" ] and plus = lrule ~claims:true ~lv:2 [ lchars "+" ] in
+  let older = lrule ~lv:1 [ LSeq "a+b" ] and plus = lrule ~kind:Split ~lv:2 [ lchars "+" ] in
   Alcotest.(check (list string)) "an older rule may not cover a younger claimed position"
     [ "a"; "+"; "b" ] (ks (Lex.tokenize ~rules:[ plus; older ] "a+b"));
   Alcotest.(check (list string)) "a younger non-claiming rule may"
@@ -426,6 +426,98 @@ let t_line_start () =
   Alcotest.(check (list int)) "the first line number is ?line" [ 5; 5; 6 ]
     (Array.to_list ts |> List.map (fun t -> t.line))
 
+(* --- lex: _till, line anchors, trivia rules (T-062) ------------------------------------ *)
+
+let till_block = [ LSeq "/*"; LTill [ LSeq "*/" ]; LSeq "*/" ]
+let till_line = [ LSeq "//"; LTill [ LEol ] ]
+
+let t_till_first_occurrence () =
+  Alcotest.(check (list int)) "stops at the first */, not the last" [ 7 ]
+    (ends (Lex.matches till_block "/* a */ x /* b */" 0));
+  Alcotest.(check (list int)) "crosses a newline" [ 9 ]
+    (ends (Lex.matches till_block "/* a\nb */" 0));
+  Alcotest.(check (list int)) "P is not consumed" [ 2 ]
+    (ends (Lex.matches [ LSeq "a"; LTill [ LSeq "c" ] ] "abc" 0))
+
+let t_till_no_p () =
+  Alcotest.(check (list int)) "no P ahead: the path dies" [] (ends (Lex.matches till_block "/* a" 0));
+  Alcotest.(check (list int)) "P at once: till is nullable" [ 1 ]
+    (ends (Lex.matches [ LSeq "a"; LTill [ LSeq "b" ] ] "ab" 0))
+
+let t_leol () =
+  Alcotest.(check (list int)) "holds before a newline" [ 1 ] (ends (Lex.matches [ LSeq "a"; LEol ] "a\nb" 0));
+  Alcotest.(check (list int)) "holds at the text end" [ 1 ] (ends (Lex.matches [ LSeq "a"; LEol ] "a" 0));
+  Alcotest.(check (list int)) "does not hold mid-line" [] (ends (Lex.matches [ LSeq "a"; LEol ] "ab" 0));
+  Alcotest.(check (list int)) "a line comment ends before its newline" [ 5 ]
+    (ends (Lex.matches till_line "// hi\nx" 0));
+  Alcotest.(check (list int)) "…or at the text end" [ 5 ] (ends (Lex.matches till_line "// hi" 0))
+
+let t_lbol () =
+  Alcotest.(check (list int)) "holds at position 0" [ 1 ] (ends (Lex.matches [ LBol; LSeq "a" ] "a" 0));
+  Alcotest.(check (list int)) "holds after a newline" [ 3 ] (ends (Lex.matches [ LBol; LSeq "a" ] "x\na" 2));
+  Alcotest.(check (list int)) "not after indentation" [] (ends (Lex.matches [ LBol; LSeq "a" ] "  a" 2));
+  Alcotest.(check (list int)) "not mid-line" [] (ends (Lex.matches [ LBol; LSeq "a" ] "xa" 1));
+  Alcotest.(check (list int)) "~bol:false: position 0 is no line start" []
+    (ends (Lex.matches ~bol:false [ LBol; LSeq "a" ] "a" 0));
+  Alcotest.(check (list int)) "~bol:false still anchors after a newline" [ 3 ]
+    (ends (Lex.matches ~bol:false [ LBol; LSeq "a" ] "x\na" 2))
+
+let skip_block = lrule ~kind:Skip till_block
+let skip_line = lrule ~kind:Skip till_line
+
+let t_trivia_discarded_in_sep () =
+  let ts = Lex.tokenize ~rules:[ skip_block ] "a /* c */ b" in
+  Alcotest.(check (list string)) "the trivia is no token" [ "a"; "b" ] (ks ts);
+  Alcotest.(check string) "its text lands in the next token's sep" " /* c */ " ts.(1).sep;
+  let g = Lex.tokenize ~rules:[ skip_block ] "a/**/b" in
+  Alcotest.(check (list string)) "trivia between touching words" [ "a"; "b" ] (ks g);
+  Alcotest.(check string) "sep is the trivia text" "/**/" g.(1).sep
+
+let t_trivia_lines () =
+  let ts = Lex.tokenize ~rules:[ skip_block ] "a /* x\ny */ b\nc" in
+  Alcotest.(check (list string)) "no TNL inside the trivia" [ "a"; "b"; "\n"; "c" ] (ks ts);
+  Alcotest.(check (list int)) "the line counter advances over it" [ 1; 2; 2; 3 ]
+    (Array.to_list ts |> List.map (fun t -> t.line))
+
+let t_trivia_eol_keeps_tnl () =
+  Alcotest.(check (list string)) "a trivia rule ending at EOL leaves the newline to TNL"
+    [ "a"; "\n"; "b" ] (ks (Lex.tokenize ~rules:[ skip_line ] "a // c\nb"));
+  Alcotest.(check (list string)) "a comment at the text end" [ "a" ]
+    (ks (Lex.tokenize ~rules:[ skip_line ] "a //c"))
+
+let t_trivia_first () =
+  let longer = lrule [ LSeq "/*a*/xyz" ] in
+  Alcotest.(check (list string)) "trivia wins over a longer token rule" [ "xyz" ]
+    (ks (Lex.tokenize ~rules:[ longer; skip_block ] "/*a*/xyz"))
+
+let t_trivia_not_cut_by_claim () =
+  let star = lrule ~kind:Split ~lv:3 [ lchars "*" ] in
+  Alcotest.(check (list string)) "a younger claim does not cut the trivia" [ "x" ]
+    (ks (Lex.tokenize ~rules:[ star; skip_block ] "/* a * b */ x"))
+
+let t_trivia_ends_default_run () =
+  let ts = Lex.tokenize ~rules:[ skip_block ] "ab/*c*/d" in
+  Alcotest.(check (list string)) "a trivia start ends the default run" [ "ab"; "d" ] (ks ts);
+  Alcotest.(check string) "…and the trivia is the next sep" "/*c*/" ts.(1).sep
+
+let t_trivia_does_not_cut_rule () =
+  let str = lrule [ LSeq "\""; LTill [ LSeq "\"" ]; LSeq "\"" ] in
+  Alcotest.(check (list string)) "// inside a string rule's match stays in it" [ "\"a // b\""; "x" ]
+    (ks (Lex.tokenize ~rules:[ str; skip_line ] "\"a // b\" x"))
+
+let t_trivia_unterminated () =
+  Alcotest.(check (list string)) "an unterminated comment does not match: plain chunks"
+    [ "a"; "/*"; "b" ] (ks (Lex.tokenize ~rules:[ skip_block ] "a /* b"))
+
+let t_tokenize_bol () =
+  let hash = lrule ~kind:Split [ LBol; LSeq "#" ] in
+  Alcotest.(check (list string)) "default: position 0 is a line start" [ "#"; "x" ]
+    (ks (Lex.tokenize ~rules:[ hash ] "#x"));
+  Alcotest.(check (list string)) "~bol:false: it is not" [ "#x" ]
+    (ks (Lex.tokenize ~bol:false ~rules:[ hash ] "#x"));
+  Alcotest.(check (list string)) "after a newline BOL holds either way" [ "a"; "\n"; "#"; "x" ]
+    (ks (Lex.tokenize ~bol:false ~rules:[ hash ] "a\n#x"))
+
 let suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
   ; Alcotest.test_case "integer overflow falls back to a word" `Quick t_overflow_is_a_word
@@ -477,4 +569,17 @@ let suite =
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (inline macro block)" `Quick t_loop_core_arity
   ; Alcotest.test_case "core keyword table round-trips through opcode_str" `Quick t_core_ops_round_trip
   ; Alcotest.test_case "_whilenot0/_whileneg core arity (key operand)" `Quick t_loop_key_operand
+  ; Alcotest.test_case "matches: _till stops at the first occurrence" `Quick t_till_first_occurrence
+  ; Alcotest.test_case "matches: _till without P, nullable" `Quick t_till_no_p
+  ; Alcotest.test_case "matches: EOL anchor" `Quick t_leol
+  ; Alcotest.test_case "matches: BOL anchor" `Quick t_lbol
+  ; Alcotest.test_case "trivia: discarded, text in sep" `Quick t_trivia_discarded_in_sep
+  ; Alcotest.test_case "trivia: lines counted, no TNL inside" `Quick t_trivia_lines
+  ; Alcotest.test_case "trivia: an EOL-ended one leaves TNL" `Quick t_trivia_eol_keeps_tnl
+  ; Alcotest.test_case "trivia: tried before token rules" `Quick t_trivia_first
+  ; Alcotest.test_case "trivia: not cut by a younger claim" `Quick t_trivia_not_cut_by_claim
+  ; Alcotest.test_case "trivia: a start ends a default run" `Quick t_trivia_ends_default_run
+  ; Alcotest.test_case "trivia: does not cut a rule's match" `Quick t_trivia_does_not_cut_rule
+  ; Alcotest.test_case "trivia: unterminated falls back" `Quick t_trivia_unterminated
+  ; Alcotest.test_case "tokenize ~bol" `Quick t_tokenize_bol
   ]

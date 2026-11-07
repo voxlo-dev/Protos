@@ -294,8 +294,12 @@ let rec check_glued ~lead pels =
 (* Translate a pattern's neutral elements for `_rule` (ADR 0136): the parser checks that ran at
    `_pattern` (opt/rep/alt/quote placement, FOLLOW, dst sorts, body slots), the `_notword` and `_cap`
    checks, and the rejection of `_chars`/`_notchars`. *)
+(* The reserved one-character string `BOL` holds: a line-start anchor in a lexical pattern. *)
+let bol_string = "\002"
+
 let pelems_of (els : pel list) : pelem list =
   let rec tr = function
+    | EStr t when t = bol_string -> failwith "not implemented: BOL is lexical only"
     | EStr t -> PTerm t
     | EChars _ -> raise (BuildError "_chars/_notchars are lexical: use them under _lexrule, not _rule")
     | ENotword ws -> PNotword ws
@@ -306,6 +310,7 @@ let pelems_of (els : pel list) : pelem list =
     | EAlt bs -> PAlt (List.map (List.map tr) bs)
     | ECap (x, sub) -> PCap (x, List.map tr sub)
     | EQuote (o, s, c) -> PQuote (o, s, c)
+    | ETill _ -> raise (BuildError "_till is lexical only: use it under _lexrule/_lexskip")
   in
   let pels = List.map tr els in
   check_blocks pels;
@@ -381,6 +386,7 @@ let install_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
 let rec lex_nullable els = List.for_all lexel_nullable els
 and lexel_nullable = function
   | LChars _ -> false
+  | LBol | LEol | LTill _ -> true
   | LSeq s -> s = ""
   | LOpt _ | LRep _ -> true
   | LAlt bs -> List.exists lex_nullable bs
@@ -389,6 +395,7 @@ and lexel_nullable = function
 let rec lex_nonempty els = List.exists lexel_nonempty els
 and lexel_nonempty = function
   | LChars _ -> true
+  | LBol | LEol | LTill _ -> false
   | LSeq s -> s <> ""
   | LOpt sub | LRep sub | LCap (_, sub) -> lex_nonempty sub
   | LAlt bs -> List.exists lex_nonempty bs
@@ -396,8 +403,8 @@ and lexel_nonempty = function
 let rec lex_has_cap els = List.exists lexel_has_cap els
 and lexel_has_cap = function
   | LCap _ -> true
-  | LChars _ | LSeq _ -> false
-  | LOpt sub | LRep sub -> lex_has_cap sub
+  | LChars _ | LSeq _ | LBol | LEol -> false
+  | LOpt sub | LRep sub | LTill sub -> lex_has_cap sub
   | LAlt bs -> List.exists lex_has_cap bs
 
 (* The shape checks of a lexical pattern (ADR 0133): a [BuildError] on an empty class, a `_cap`
@@ -405,8 +412,9 @@ and lexel_has_cap = function
 let check_lex (pat : lexel list) : unit =
   let rec el = function
     | LChars { cs = []; _ } -> raise (BuildError "_chars/_notchars take at least one character")
-    | LChars _ | LSeq _ -> ()
+    | LChars _ | LSeq _ | LBol | LEol -> ()
     | LOpt sub | LCap (_, sub) -> List.iter el sub
+    | LTill _ -> failwith "not implemented: check_lex LTill"
     | LAlt bs -> List.iter (List.iter el) bs
     | LRep sub ->
         if lex_has_cap sub then raise (BuildError "a _cap cannot sit inside _rep");
@@ -420,7 +428,9 @@ let check_lex (pat : lexel list) : unit =
    character sequence, a slot, `_quote` or `_notword` is rejected, and [check_lex] runs. *)
 let lexels_of (els : pel list) : lexel list =
   let rec tr = function
+    | EStr t when t = bol_string -> failwith "not implemented: BOL as LBol"
     | EStr t -> LSeq t
+    | ETill _ -> failwith "not implemented: _till as LTill"
     | EChars { cs; neg } -> LChars { cs; neg }
     | ESlot _ -> raise (BuildError "a slot cannot sit in a lexical rule: it matches characters, not tokens")
     | EQuote _ -> raise (BuildError "_quote cannot sit in a lexical rule")

@@ -1763,7 +1763,7 @@ let rule_of k = match find k with RuleV (Syntax r) -> r | v -> Alcotest.failf "%
 let t_lexsplit_ops () =
   run_live (Printf.sprintf "G = %s\nS = %s" (run_of "+-") (single_of "()"));
   let g = lexrule_of "G" and s = lexrule_of "S" in
-  Alcotest.(check bool) "_lexsplit claims" true (g.claims && s.claims);
+  Alcotest.(check bool) "_lexsplit claims" true (g.lkind = Split && s.lkind = Split);
   Alcotest.(check bool) "a run is a class and its _rep" true
     (g.lpat = lrun "+-");
   Alcotest.(check bool) "a single is one class" true (s.lpat = [ lchars "()" ]);
@@ -1775,7 +1775,7 @@ let t_lexsplit_ops () =
 
 let t_lexrule_does_not_claim () =
   run_live "R = _lexrule _chars ' a ' NIL";
-  Alcotest.(check bool) "_lexrule competes at a token start only" false (lexrule_of "R").claims
+  Alcotest.(check bool) "_lexrule competes at a token start only" true ((lexrule_of "R").lkind = Chunk)
 
 (* One pattern value (ADR 0136): every builder yields a [Pat] of neutral elements. *)
 let t_pattern_values () =
@@ -2144,6 +2144,45 @@ let t_parse_errors () =
       run_live (ps_src ^ "DIV = _rule 50 _pattern _word dv _bind V _end _macro _div V 0 _end\n_unrule DIV\nX = _parse DIV ' dv 1 '"));
   expect_run (fun () -> run_live (ps_src ^ "L = _append _append EMPTY_LIST ITEM 5\nX = _parse L ' item 1 '"))
 
+(* --- _till, _lexskip, BOL (T-062) ---------------------------------------------------------- *)
+
+let t_till_op () =
+  run_live "T = _pattern _word a _till _word b _end";
+  Alcotest.(check bool) "_till yields a neutral element holding its operand" true
+    (pel_of "T" = [ EStr "a"; ETill [ EStr "b" ] ])
+
+let t_bol_default () =
+  Eval.reset ();
+  Eval.preload_defaults ();
+  Alcotest.(check string) "BOL holds U+0002 as a one-character string" "\002"
+    (match Hashtbl.find_opt Build.mem "BOL" with
+     | Some (VSeq (TChar, s)) -> string_of_seq s
+     | _ -> "not a string")
+
+let ls_src = "S = _lexskip _pattern _word /* _till _word */ _word */ _end"
+
+let t_lexskip_op () =
+  run_live ls_src;
+  let s = lexrule_of "S" in
+  Alcotest.(check bool) "kind Skip" true (s.lkind = Skip);
+  Alcotest.(check bool) "no action" true (s.action = Nil);
+  Alcotest.(check bool) "the pattern as lexels" true (s.lpat = [ LSeq "/*"; LTill [ LSeq "*/" ]; LSeq "*/" ]);
+  Alcotest.(check int) "installed on the live grammar" 1 (List.length !Grammar.current.lex)
+
+let t_lexskip_unrule () =
+  run_live (ls_src ^ "\n_unrule S");
+  Alcotest.(check int) "_unrule withdraws a trivia rule" 0 (List.length !Grammar.current.lex)
+
+let t_lexskip_rejects_unit_pattern () =
+  expect_build (fun () -> run_live "S = _lexskip _unit _pattern _word x _end")
+
+let t_lexskip_in_parse_grammar () =
+  run_live
+    (ps_src
+     ^ String.concat "\n" [ ls_src; "_unrule S"; "GL = _append _append EMPTY_LIST ITEM S"; "" ]
+     ^ "L = _parse GL ' item 1 /* c */ item 2 '");
+  Alcotest.(check int) "the grammar's trivia rule is discarded while parsing" 2 (seq_elems "L").len
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -2348,4 +2387,10 @@ let suite =
   ; Alcotest.test_case "_parse: a list of rules" `Quick t_parse_list_of_rules
   ; Alcotest.test_case "_parse: elements are raw" `Quick t_parse_raw_elements
   ; Alcotest.test_case "_parse: RunError cases" `Quick t_parse_errors
+  ; Alcotest.test_case "_till builds a neutral element" `Quick t_till_op
+  ; Alcotest.test_case "BOL is a dict default" `Quick t_bol_default
+  ; Alcotest.test_case "_lexskip installs a Skip rule" `Quick t_lexskip_op
+  ; Alcotest.test_case "_lexskip: _unrule" `Quick t_lexskip_unrule
+  ; Alcotest.test_case "_lexskip: no _unit pattern" `Quick t_lexskip_rejects_unit_pattern
+  ; Alcotest.test_case "_lexskip: trivia in a _parse grammar" `Quick t_lexskip_in_parse_grammar
   ]
