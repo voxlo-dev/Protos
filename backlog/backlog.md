@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-066`**
+**Next ticket: `T-068`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -21,7 +21,7 @@ convention comes after.
 | 1 | `pattern-elements` | `T-044`, `T-014`, `T-048` | what a pattern and a slot can express — `_alt`, places, where a slot ends; one bug surface (`build.ml`, lockstep, ADR 0093) |
 | 2 | `lexical-rules` | `T-058`, `T-060`, `T-063`, `T-059` | the level below the token: lexical rules replace the chunker, `_lead` goes, groups become sugar (ADR 0129–0131); `T-060` is the same chunking question in `define` |
 | 3 | `grammar-values` | `T-045`, `T-043`, `T-062`, `T-057` | reading a section under another language — grammar as a value, `_parse`, the unit role, strings and comments as lexical rules; whether grammars are values and what `_quote` is for are kernel questions |
-| 4 | `minimal-kernel` | `T-036`, `T-017` | the kernel decision; errors as values / `_try` and non-local exit are one question; picks `T-037` or `T-038`, the other closes |
+| 4 | `minimal-kernel` | `T-017`, `T-066`, `T-067`, `T-036` | the kernel decision; errors as values / `_try` and non-local exit are one question; picks `T-037` or `T-038`, the other closes |
 | 5 | `kernel-*` | `T-037` *or* `T-038` | the build, likely several sprints, cut by `T-036` |
 | 6 | `base-layer` | `T-053`, `T-042` | language-neutral layer on the new kernel; the warning channel lands with its error layer |
 | 7 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types — both hang on the calling convention |
@@ -33,8 +33,6 @@ convention comes after.
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, deliberately apart from the base layer · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
 - [`T-053`](T-053-base-layer.md) A base layer below ProScript — Control helpers, Set/Map, named rulesets, modules and a comment builder, loaded before any language and surviving its unload · feature · low · L · depends on `T-036`
-- [`T-017`](T-017-non-local-exit.md) Non-local exit has no replacement — `return`/`break` across frame boundaries went away with the labels; the one-shot-loop idiom covers it at the cost of readability, and errors are raised by `_exec`ing an undefined key · decision · low
-- [`T-036`](T-036-minimal-kernel.md) A minimal kernel: two instructions, a quote, and primitives as dict values — Shrink the interpreter's fixed language to `_store`/`_exec` plus quotation, move every other core op into dict-bound primitives and everything with a policy into Protos code — and decide which layer model carries it: four layers (`T-037`) or three (`T-038`) · decision · low · L · depends on `T-030`, `T-034`
 - [`T-037`](T-037-four-layer-model.md) Four-layer model — Implement the minimal kernel with four layers — an OCaml kernel of `_store`/`_exec`/`_raw`, a native primitive library bound in the dict (literal builders included), the `core.prs` bootstrap, and programs; layers 1–3 ship, layer 4 is user code · feature · low · L · depends on `T-036`
 - [`T-038`](T-038-three-layer-model.md) Three-layer model — Implement the minimal kernel with three layers — `_macro` stays syntax beside `_store`/`_exec`/`_raw`, the kernel carries a closed list of δ-rules as dict defaults, and everything else moves into `core.prs`; layers 1–2 ship, layer 3 is user code · feature · low · L · depends on `T-036`
 

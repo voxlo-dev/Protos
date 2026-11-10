@@ -6,7 +6,7 @@
 - **Category:** decision
 - **Importance:** low
 - **Effort:** L
-- **Depends on:** `T-030`, `T-034` — and in practice most of the backlog; this is the last step, not the next one
+- **Depends on:** `T-017`, `T-066`, `T-067`
 
 ## Why
 
@@ -38,7 +38,9 @@ have parameters (`T-030`).
 
 ## What
 
-Decide whether Protos adopts this kernel, and with which layer model:
+Decide whether Protos adopts this kernel, and with which layer model. Under ADR 0153, size is one
+criterion alongside usability and understandability: an op stays or splits when that gives it a
+single clear purpose, even at the cost of a larger kernel.
 
 - **`T-037` — four layers:** kernel (`_store`/`_exec`/`_raw`) · native primitive library incl.
   the literal builders (`_macro` = raw + a builder) · `core.prs` · programs.
