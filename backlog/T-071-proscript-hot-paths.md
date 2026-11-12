@@ -1,38 +1,45 @@
-# T-071 — ProScript's hot paths on `_if` and `_sign`
+# T-071 — An optimised ProScript written in core Protos
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200, because type dispatch and branching ride one-shot loops; rewrite those paths once the kernel has `_if` and `_sign`
+- **Summary:** A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself
 - **Category:** refactor
-- **Importance:** medium
-- **Effort:** M
-- **Depends on:** `T-037` or `T-038` (the build that ships ADR 0155)
+- **Importance:** high
+- **Effort:** L
+- **Depends on:** `T-076`
 
 ## Why
 
-The same bubblesort needs 3.6x the activations it needed in August (231 per inner iteration
-against 64). The cost is in `proscript.prs`:
+The interpreter is not usable at its present speed, and most of the cost is in `proscript.prs`:
+the same bubblesort needs 431 activations per inner iteration.
 
 - `+` joins sequences too, so `PLUS_M` tests `typeof A >= T_SEQ` and branches. `>=` is
   `not _isneg`, `not` is an `if … else`, an `if` is a one-shot `while`, and `while` is `WHILE_M`
   over `_whilenot0`. `EQUAL_M` pays the same several times.
-- `if` goes through the `while` *rule* with a deferred condition, two `local`s and two block
-  literals.
+- Every rule body is a `{ }` block, which opens a scope per activation, and reaches `_local` and
+  `_exec` through the `local` and `run` rules.
 - `START until LIMIT` builds its list with `RANGE += START++`, one `PLUS_M` per element.
-- `define` splits its pattern text character by character in ProScript: 7,543 activations for a
-  three-word pattern.
+- `define` splits its pattern text character by character: 7,543 activations for three words.
+- Loading costs 0.23 s (36,550 activations), since ProScript loads `ebnf.prs`, `regex.prs` and
+  `numbers.prs` and writes its own rules in their notation.
 
-ADR 0155 gives the kernel a conditional and a sign test, which removes the reason for the
-one-shot idiom. The ADR already says `ISNEG_M` and that idiom disappear from ProScript.
+`proscript.prs` is written to show the language growing its own surface, layer by layer. That
+goal and speed pull apart, so they get one source each.
 
 ## What
 
-- `if`, `not`, the comparisons, `and`/`or`, `PLUS_M`, `EQUAL_M`, `until` and `define` rewritten on
-  `_if`/`_sign`, with the type switch of `+` and `==` costing a few activations, not dozens.
-- The price list of `perf-diagnosis.md` re-measured, and bubblesort's activations per inner
-  iteration at or below the August figure of 64.
-- Surface behaviour unchanged; the corpus stays green.
+- A second ProScript source, hand-written on core ops: each rule on `_if`/`_sign`, raw `_macro`
+  bodies where no scope is needed, `_local`/`_exec` directly, `until` and `define` without
+  `PLUS_M`. Same surface, same behaviour.
+- The corpus runs green against it. `proscript.prs` stays loadable and keeps its own smoke test,
+  maintained as a demo.
+- Estimated from the price list, to be measured: 15–20 activations per bubblesort inner iteration
+  (about 30x fewer), and a load near the August figure of 0.03 s.
+- The price list of `perf-diagnosis.md` re-measured for it.
+
+Open: whether the optimised source still loads the EBNF and regex notations for user programs, or
+offers them as imports; which of the two `docs/proscript.md` explains.
 
 ## Links
 
-`artefacts/minimal-kernel/perf-diagnosis.md` (Factor 1), `T-068`, ADR 0155.
+`artefacts/minimal-kernel/perf-diagnosis.md` (Factor 1), `T-068`, `T-076`, ADR 0155, ADR 0058.

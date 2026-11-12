@@ -91,7 +91,10 @@ What moves up into Protos regardless of model. Mechanism stays down, policy goes
   session. `perf-diagnosis.md` prices the move: an activation costs ~0.5–0.7 µs, a policy written
   in Protos pays one per rule it uses, and ProScript's type dispatch already makes `a + b` 88
   activations. The budget has to say which baseline figure the build must hold, given that
-  `T-069` and `T-071` shift it independently of the model.
+  `T-069` and `T-071` shift it independently of the model. A minimal kernel is faster than today
+  only if a native body behind a rule is applied without a frame (`a - b` then costs no
+  activation instead of one). It is slower if arguments travel through `_store` plus `_exec`, or
+  if a per-bind policy such as a sort check becomes Protos code.
 
 Natural first cut, either model: the pure calculators (arithmetic, `_len`, `_nth`, `_append`,
 `_typeof`, the casts) as dict primitives. Preparatory refactorings valid under both: `T-072`,
