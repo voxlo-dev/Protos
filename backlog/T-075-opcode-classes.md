@@ -6,7 +6,7 @@
 - **Category:** refactor
 - **Importance:** low
 - **Effort:** M
-- **Depends on:** `T-036` (pointless if primitives become dict values and the opcode type goes)
+- **Depends on:** `T-038` (pointless if its spec drops the opcode type)
 
 ## Why
 

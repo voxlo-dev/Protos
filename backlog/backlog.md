@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-078`**
+**Next ticket: `T-079`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -19,28 +19,28 @@ then build the kernel; what builds on its layer model or calling convention come
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 4 | `minimal-kernel` (running) | `T-017`, `T-066`, `T-067`, `T-068`, `T-036` | the kernel decision; picks `T-037` or `T-038`, the other closes, and sets the performance budget |
+| 4 | `minimal-kernel` (running) | `T-017`, `T-066`, `T-067`, `T-068`, `T-036` | the kernel decision: three layers (`T-038`), `T-037` closed, the August speed as budget (ADR 0156–0160) |
 | 5 | `usable-speed` | `T-069`, `T-076`, `T-071`, `T-070` | the measured costs, none of which waits for the kernel: key resolution, the two ops ADR 0155 already decided, a ProScript written on them, and the lifetime of a rule a function activates. Ends with a new baseline |
-| 6 | `kernel-prep` | `T-072`, `T-073`, `T-074` | behaviour-neutral refactorings valid under both models: targets as places is the precondition of the calling convention, bare body slices the code shape of a macro value, one slot builder a smaller parser |
-| 7 | `kernel-*` | `T-037` *or* `T-038`, `T-075` if an opcode type survives | the build, likely several sprints, cut by `T-036`; ships `_catch`/`_throw` (ADR 0154) and the purpose splits `T-036` accepts |
+| 6 | `kernel-prep` | `T-072`, `T-073`, `T-074`, `T-078` | `_glued` decided before the build, and behaviour-neutral refactorings: targets as places is the precondition of the calling convention, bare body slices the code shape of a macro value, one slot builder a smaller parser |
+| 7 | `kernel-*` | `T-038`, `T-075` if an opcode type survives | the build, likely several sprints: δ-rules without a frame, `_catch`/`_throw` (ADR 0154), the purpose splits of ADR 0158, policy into `core.prs` |
 | 8 | `base-layer` | `T-053`, `T-042` | language-neutral layer on the new kernel; the warning channel lands with its error layer |
 | 9 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 10 | `libraries` | `T-055` | ProScript libraries on top of base layer and lambdas |
 | 11 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
 
-Unscheduled: `T-077` (compiled bodies), only if the budget is missed after sprint 7.
+Unscheduled: `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7.
 
 ## Draft
 
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, deliberately apart from the base layer · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
 - [`T-053`](T-053-base-layer.md) A base layer below ProScript — Control helpers, Set/Map, named rulesets, modules and a comment builder, loaded before any language and surviving its unload · feature · low · L · depends on `T-036`
-- [`T-037`](T-037-four-layer-model.md) Four-layer model — Implement the minimal kernel with four layers — an OCaml kernel of `_store`/`_exec`/`_raw`, a native primitive library bound in the dict (literal builders included), the `core.prs` bootstrap, and programs; layers 1–3 ship, layer 4 is user code · feature · low · L · depends on `T-036`
-- [`T-038`](T-038-three-layer-model.md) Three-layer model — Implement the minimal kernel with three layers — `_macro` stays syntax beside `_store`/`_exec`/`_raw`, the kernel carries a closed list of δ-rules as dict defaults, and everything else moves into `core.prs`; layers 1–2 ship, layer 3 is user code · feature · low · L · depends on `T-036`
 - [`T-077`](T-077-compiled-bodies.md) Compiled bodies: inline trivial rule bodies, resolve slots ahead of time — If the interpreter is still too slow after `T-069`, `T-071` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index · feature · low · XL · depends on the kernel build, `T-071`
 
 ## Backlog
 
+- [`T-038`](T-038-three-layer-model.md) Three-layer kernel — Build the kernel `T-036` chose: `_macro` stays syntax, every fixed-arity op becomes a δ-rule with a native body applied without a frame, the purpose splits of ADR 0158 land, `_catch`/`_throw` ship, and policy moves into `core.prs` · feature · high · XL · depends on `T-072`, `T-073`, `T-074`, `T-071`
+- [`T-078`](T-078-glued.md) Does `_glued` stay? — No bootstrap user, six corpus uses, ~95 lines of parser; decide whether ProScript uses it (`a[i]` against `[list]`) or it leaves the kernel · decision · low · S
 - [`T-069`](T-069-namespace-lookup-cost.md) Key resolution rehashes the key for every namespace — Every key access probes each namespace of the env with its own hash of the key and then hashes again to read; a spike without the rehash ran 27–30 % faster · refactor · medium · S
 - [`T-070`](T-070-rule-lifetime.md) Does a rule activated inside a function end with it? — `_activate` is global and permanent, so a `define` nested in a function leaks its rule and adds a shadowing copy on every call; decide whether an activation made inside a scope ends with it · decision · medium · M
 - [`T-072`](T-072-targets-are-places.md) An effect op's target is whatever evaluates to a place — `_store`, `_del`, `_local`, `_read`, `_setnth` and `_cap` read their target off the shape of the operand node; make the target an evaluated place, so an op needs only values · refactor · medium · M

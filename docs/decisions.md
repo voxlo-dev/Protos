@@ -2,12 +2,17 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0156`**
+**Next decision: `0161`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0160** The kernel build is held to the August speed: bubblesort n=200, August program shape, ≈0.47 s on the ProScript programs load, both builds re-measured in one session; a miss schedules `T-077` (T-036) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0159** The module map splits the δ-set out of `eval.ml`, the dict defaults out of `build.ml` and value formatting out of `oracle.ml` (into `core.prs`, a fallback printer stays); names and cut are the build spec's (T-036) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0158** Purpose splits: `_exec M` only activates, `_eval TEXT NAME` drives text, `_read P` yields text; `_parse` failure throws; `_setnth` and `NIL_KEY` go; `_len` of a non-sequence is a RunError; pattern blocks stay variadic; `_glued` open (T-036, T-078) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0157** A primitive is a rule with sorted slots and a native body, reduced without an activation; targets are evaluated places (T-036, T-072) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0156** Three layers: kernel with `_macro` as syntax and no `_raw`, a closed δ-set (native when inexpressible or on a hot path: `_if`/`_while`/`_sign`/`_catch`/`_throw`, slot sort checks), `core.prs` for policy, programs (T-036, T-038; T-037 closed) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0155** The loop ops split by purpose: `_whilenot0` becomes `_while K M`, `_if V T E` branches on a value, `_sign X` replaces `_whileneg`; `if` no longer rides a one-shot loop (T-017, supersedes 0026) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0154** Non-local exit is one dynamic mechanism, `_catch T M` / `_throw T V` with tags as values; kernel errors throw `[KIND, MESSAGE, WHERE]` to the dict default `ERROR`; `return`/`break`/`try` are ProScript policy over fresh per-activation tags; a throw pops the frames it leaves (T-017, supersedes 0027, 0032) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0153** Kernel ops are judged by purpose, not only by count: minimality is weighed against usability and understandability, each op has one clear purpose · `accepted` 2026-11-10 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)

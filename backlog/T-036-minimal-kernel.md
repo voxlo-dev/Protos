@@ -7,6 +7,7 @@
 - **Importance:** low
 - **Effort:** L
 - **Depends on:** `T-017`, `T-066`, `T-067`
+- **Settled:** ADR 0156–0160 — three layers (`T-038`), `T-037` closed
 
 ## Why
 

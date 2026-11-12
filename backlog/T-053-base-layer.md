@@ -42,6 +42,6 @@ split.
 
 ## Links
 
-- `T-036` (layer question, incl. "where comments live"), `T-037` / `T-038`
+- `T-036` (layer question, incl. "where comments live"), `T-038`
 - `T-056` — token groups are rule values, so they fall under the ruleset manager too
 - `T-039`, `T-058` — number literals as grammar, and their declarative form

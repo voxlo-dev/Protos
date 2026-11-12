@@ -76,3 +76,95 @@ exit would cost every `while` a `_catch` and a fresh tag. The middle cut was cho
 
 Every op now does one thing: repeat, branch, compare, exit. The names are the working names;
 `T-036` places them.
+
+## 0156 — Three layers: `_macro` stays syntax, a closed δ-set, everything else in `core.prs`
+
+- **Ticket:** `T-036`, `T-037` closed, `T-038` rewritten
+
+Two layer models were weighed. `T-037` made `_raw … _end` the one quote and built `_macro`,
+slots and strings as native builders over it, in a library layer of its own. The review found
+that `_raw` would have one consumer: strings are lexical rules, and a pattern block reads
+evaluated elements. A raw value form would add a value sort and a type id for that builder,
+and "code as a value a program computes on" is not a v1.0 goal. So the model is `T-038`'s:
+
+1. **Kernel (OCaml):** the reader (Pratt loop, matcher with its shape checks, lexical chunker,
+   `digit+`, both slot extent modes), the special forms with a reading rule of their own
+   (`_macro … _end`, `_word`, the pattern blocks, the slot builders), and a **closed δ-set** of
+   native primitives bound in the dict like `EOL`. There is no `_raw`.
+2. **`core.prs`:** every policy: formatting, `try`/`assert`, the REPL, the corpus runner, dumps,
+   import search.
+3. **Programs:** ProScript and above.
+
+**δ-set membership:** an op is native when Protos cannot express it (I/O, reflection, grammar
+mutation, unwinding, re-entry into the evaluator) **or** when Protos code would sit on a hot
+path. The set is generous on hot paths on purpose: a policy in Protos pays one activation per
+rule it uses (`perf-diagnosis.md`). Therefore:
+
+- `_if`, `_while`, `_sign`, `_catch` and `_throw` (ADR 0154, 0155) are δ-rules. There is no
+  tail-call option that would move `_while` up.
+- **Slot sort checks stay native in the matcher.** `T-036`'s table moved them up as checker
+  macros; a per-bind check in Protos is a per-bind activation.
+
+The δ-set is written down in `konzept.md` as the complete list when the kernel is built.
+`T-070` (rule lifetime) stays its own decision; the kernel must not preclude scoped activation.
+
+## 0157 — A primitive is a rule with a native body, applied without a frame
+
+- **Ticket:** `T-036`
+
+A core op already behaves as a nud rule at `Grammar.tightest` with sorted slots. That becomes
+the convention: a δ-rule is a rule whose slots carry sorts (place or value, as `_bindplace`
+against `_bind`) and whose body is native. Its reduction runs the body **without an activation**:
+no frame, no namespace, as `NCore` does today. `a - b` then costs no activation instead of one.
+
+Rejected: a native body with a frame (every primitive use would cost ~0.5–0.7 µs more than
+today) and the assembler style (`_store` into argument keys, then `_exec`), which multiplies core
+ops per operation.
+
+Precondition: an effect op's target is whatever evaluates to a place (`T-072`), so no op reads
+its operand's node shape.
+
+## 0158 — Purpose splits and drops for the kernel build
+
+- **Ticket:** `T-036`
+
+From the review's findings (`kernel-review.md` §3), measured against ADR 0153:
+
+- **F1+F2 taken.** `_exec M` activates a macro and ignores Nil, nothing else. `_eval TEXT NAME`
+  drives a text as the stream `NAME`. `_read P` yields the file's text, like `_input`; import is
+  `_eval (_read P) P`. The `origin` table, `exec_named`, the node inspection in `_exec` and the
+  second duty of `Build.set_mem` go.
+- **F3, failure channel only.** `_parse` keeps both meanings (match a lexical rule, parse under a
+  grammar) but a failure throws (ADR 0154) instead of returning its input, so "no match" and
+  "matched and yielded the text" become distinct. No new word.
+- **F4 taken.** `_setnth` goes once targets are places (`T-072`); `regex.prs` writes
+  `_store (_nth X I) V`.
+- **F9 taken.** `_len` of anything that is neither a scalar nor a sequence is a RunError.
+- **F10 taken.** The dict default `NIL_KEY` goes.
+- **F7 rejected.** The pattern blocks stay variadic `_end` forms: `core.prs` grows under ADR 0156
+  and must stay readable, and core has no list notation.
+- **F11 open.** Whether `_glued` stays is `T-078`.
+
+Net word count: 63 after ADR 0154/0155, +1 `_eval`, −1 `_setnth`, so 63.
+
+## 0159 — The module map splits primitives, dict and formatting
+
+- **Ticket:** `T-036`
+
+`eval.ml` holds the evaluator, the driver, every op and file I/O; `build.ml` holds the dict;
+`oracle.ml` formats every `_print`. Under ADR 0156 these come apart: the δ-set in a module of its
+own, the dict defaults in a module of their own, and value formatting leaves the kernel except
+for a fallback printer for an uncaught error and the δ-rule that writes text; the rest goes to
+`core.prs`. Module names and the exact cut are the build spec's (`T-038`), recorded in
+`docs/architecture.md` when built.
+
+## 0160 — The kernel build is held to the August speed
+
+- **Ticket:** `T-036`
+
+`perf-diagnosis.md` measured bubblesort n=200 in the August program shape at 0.468 s on the
+August build (`efc1938`) and 3.610 s now, LEOSLAPTOP. The kernel build (`T-038`) must bring that
+program, on the ProScript programs load (`T-071`), to the August figure, both builds re-measured
+in one session with `bench/bench.py`'s run-to-run band. The rejected alternative was to hold
+only the baseline sprint 5 ends with. If the build misses the figure, `T-077` (compiled bodies)
+is scheduled next.

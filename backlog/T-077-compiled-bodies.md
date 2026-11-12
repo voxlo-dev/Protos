@@ -6,7 +6,7 @@
 - **Category:** feature
 - **Importance:** low
 - **Effort:** XL
-- **Depends on:** the kernel build (`T-037` or `T-038`), `T-071`
+- **Depends on:** the kernel build (`T-038`), `T-071`
 
 ## Why
 
@@ -22,7 +22,7 @@ change must invalidate what was compiled.
 
 ## What
 
-Draft. To be shaped only if the performance budget `T-036` sets is missed after the kernel build:
+Draft. To be shaped only if the performance budget of ADR 0160 is missed after the kernel build:
 which of the two steps, what invalidates compiled code, and what the fallback costs.
 
 ## Links

@@ -57,6 +57,11 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - [0153](sprint-decisions.md#0153--kernel-ops-are-judged-by-purpose-not-only-by-count) Kernel ops are judged by purpose, not only by count: minimality is weighed against usability and understandability
 - [0154](sprint-decisions.md#0154--non-local-exit-is-one-dynamic-mechanism-with-tags-as-values) Non-local exit is one dynamic mechanism, `_catch T M` / `_throw T V`; kernel errors throw `[KIND, MESSAGE, WHERE]` to `ERROR`; `return`/`break`/`try` use fresh tags in ProScript
 - [0155](sprint-decisions.md#0155--the-loop-ops-split-by-purpose) The loop ops split by purpose: `_while K M`, `_if V T E`, `_sign X`
+- [0156](sprint-decisions.md#0156--three-layers-_macro-stays-syntax-a-closed-δ-set-everything-else-in-coreprs) Three layers: `_macro` stays syntax, no `_raw`, a closed δ-set generous on hot paths, policy in `core.prs`
+- [0157](sprint-decisions.md#0157--a-primitive-is-a-rule-with-a-native-body-applied-without-a-frame) A primitive is a rule with a native body, applied without a frame
+- [0158](sprint-decisions.md#0158--purpose-splits-and-drops-for-the-kernel-build) Purpose splits and drops: `_eval`, `_read P`, `_parse` throws, no `_setnth`/`NIL_KEY`, strict `_len`
+- [0159](sprint-decisions.md#0159--the-module-map-splits-primitives-dict-and-formatting) The module map splits primitives, dict and formatting
+- [0160](sprint-decisions.md#0160--the-kernel-build-is-held-to-the-august-speed) The kernel build is held to the August speed
 
 ---
 
@@ -68,4 +73,4 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - [`T-066`](../../backlog/T-066-kernel-inventory.md) Kernel review: inventory, purpose and refactoring potential — Review every core op and hard-coded parser keyword: irreducible, mechanism or policy, whether its purpose is single and clear, and where refactoring shrinks or clarifies the kernel; bring `T-036` up to date with sprints 1–3 and `T-017` · to test
 - [`T-067`](../../backlog/T-067-perf-baseline.md) A reproducible performance baseline — A committed, one-command benchmark (bubblesort plus load time and a parse-heavy case) with its run-to-run band, measured on `main` before the kernel moves · to test
 - [`T-068`](../../backlog/T-068-perf-regression.md) Find where the interpreter lost 4x since August — The same bubblesort program runs ~4x slower than in August, and the function form adds ~60 % on top; find the commits and mechanisms that cost it · to test
-- [`T-036`](../../backlog/T-036-minimal-kernel.md) A minimal kernel: two instructions, a quote, and primitives as dict values — Decide the kernel the v1.0 build is cut for: which of the parser's 60 words stay syntax, which become dict-bound primitives and which become Protos code, under which calling convention, and with which layer model, four layers (`T-037`) or three (`T-038`) · open
+- [`T-036`](../../backlog/T-036-minimal-kernel.md) A minimal kernel: two instructions, a quote, and primitives as dict values — Decide the kernel the v1.0 build is cut for: which of the parser's 60 words stay syntax, which become dict-bound primitives and which become Protos code, under which calling convention, and with which layer model, four layers (`T-037`) or three (`T-038`) · done

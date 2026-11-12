@@ -20,7 +20,7 @@ keeps the interpreter unusable for several sprints.
 - `_if V T E` and `_sign X` with the semantics of ADR 0155, as entries of the present op table.
 - `_whilenot0` renamed `_while`; `_whileneg` removed once nothing uses it.
 - Konzept §1.4, §6.1 and §6.2 describe the three ops.
-- If `T-036` later binds them as primitives, they move with every other op.
+- They become δ-rules with every other op in the kernel build (`T-038`, ADR 0156).
 
 ## Links
 
