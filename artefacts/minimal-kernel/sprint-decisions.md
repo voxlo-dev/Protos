@@ -168,3 +168,55 @@ program, on the ProScript programs load (`T-071`), to the August figure, both bu
 in one session with `bench/bench.py`'s run-to-run band. The rejected alternative was to hold
 only the baseline sprint 5 ends with. If the build misses the figure, `T-077` (compiled bodies)
 is scheduled next.
+
+## 0161 — The interpreter holds values and the first rule's syntax; `core.prs` gives every op its rule
+
+- **Ticket:** `T-036`, amends 0156 and 0157
+
+ADR 0156 left the δ-set's rules with the kernel: every fixed-arity op a rule the interpreter
+installs. That still puts 45 ops and their precedence into OCaml. Taken one step further, the
+interpreter supplies **values** and only the syntax needed to write the first rule:
+
+- **Interpreter syntax** is what the reader needs before any rule exists: the quote
+  `__macro__ … __end__`, `__word__`, the pattern blocks, the slot builders (`__bind*__`,
+  `__collect__`, `__bindin__`), and `__rule__`, `__ruleright__`, `__activate__`. About 18 words.
+- **Every op the review classed M** is a **native macro**, a new value form the interpreter
+  pre-fills in the dict (`__ADD__`, `__STORE__`, `__IF__`, `__CATCH__`, …), alongside the
+  constants (`__NIL__`, `__EOL__`, `__ERROR__`, …). A native macro is meaningful only as a rule body;
+  activated without one it is a RunError. Its `_typeof` id is the build spec's.
+- **`core.prs` installs one rule per native macro** (`_add`, `_store`, `_if`, …), and, where it
+  reads well, rules over the interpreter syntax (`_rule`, `_pattern`, `_bind`, `_macro`). The
+  **precedence leaves the interpreter**: `core.prs` states it once as a constant. It has to be the
+  tightest, so that an operand stays one atom (`_add a b * c` must not take `b * c`).
+- ADR 0157 holds unchanged: a rule whose body is a native macro reduces without an activation,
+  its slot values passed in order. Slot names are documentation, never argument keys.
+
+**Naming convention:**
+
+| form | meaning |
+| --- | --- |
+| `__name__`, lower case | interpreter syntax |
+| `__NAME__`, upper case | a dict value the interpreter pre-fills |
+| `_name` | a rule or key of the Protos kernel layer |
+| no leading `_` | programs and libraries |
+
+Upper and lower case differ because a syntax word would shadow a key of the same name. The
+interpreter pre-fills `__` names only; `NIL`, `EOL`, `ERROR` and the rest are `core.prs` aliases.
+
+**The kernel layer splits into three, loaded in this order; a file imports only below itself:**
+
+1. **`core.prs`:** the op rules, the precedence constant, the aliases, minimal loading
+   (`_eval (_read P) P`).
+2. **coreutils** (`T-053`): `quote`, `comment`, `import` with a module manager, a ruleset manager
+   (replacing `_register` and `PROSCRIPT_RULES`), Set/Map, value formatting, REPL, corpus runner,
+   dumps. It sits below the notations so their rules load as modules and comments exist for them.
+3. **Notations:** `ebnf.prs`, `regex.prs`, `numbers.prs`. `numbers.prs` is ProScript today and
+   is rewritten in kernel-layer code.
+
+**Programs** sit above: ProScript (`T-071`), the libraries Math, String, Collections (`T-055`),
+DSLs. "Only downward" is a convention while the dict is global; the module manager may enforce it.
+
+Since the corpus and every `.prs` file keep writing `_add`, the rename touches the bootstrap and
+the OCaml tests, not the corpus. Open for the build spec: whether `_macro` as a `core.prs` rule
+keeps a macro literal built once per site with its parse cache (a spike; if not, `__macro__` stays
+visible), and that errors from a native macro name the `core.prs` rule, not `__ADD__`.

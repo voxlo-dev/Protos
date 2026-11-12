@@ -62,6 +62,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - [0158](sprint-decisions.md#0158--purpose-splits-and-drops-for-the-kernel-build) Purpose splits and drops: `_eval`, `_read P`, `_parse` throws, no `_setnth`/`NIL_KEY`, strict `_len`
 - [0159](sprint-decisions.md#0159--the-module-map-splits-primitives-dict-and-formatting) The module map splits primitives, dict and formatting
 - [0160](sprint-decisions.md#0160--the-kernel-build-is-held-to-the-august-speed) The kernel build is held to the August speed
+- [0161](sprint-decisions.md#0161--the-interpreter-holds-values-and-the-first-rules-syntax-coreprs-gives-every-op-its-rule) The interpreter holds values and the first rule's syntax; `core.prs` gives every op its rule; naming and the kernel sublayers
 
 ---
 

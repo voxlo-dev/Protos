@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0161`**
+**Next decision: `0162`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0161** The interpreter holds native macros (`__ADD__`) and the ~18 syntax words needed for the first rule (`__rule__`); `core.prs` installs every op as a rule and owns precedence; naming `__name__` syntax · `__NAME__` pre-filled value · `_name` kernel layer · no `_` programs; kernel layer = `core.prs` → coreutils (T-053) → ebnf/regex/numbers, imports only downward (T-036, amends 0156, 0157) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0160** The kernel build is held to the August speed: bubblesort n=200, August program shape, ≈0.47 s on the ProScript programs load, both builds re-measured in one session; a miss schedules `T-077` (T-036) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0159** The module map splits the δ-set out of `eval.ml`, the dict defaults out of `build.ml` and value formatting out of `oracle.ml` (into `core.prs`, a fallback printer stays); names and cut are the build spec's (T-036) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0158** Purpose splits: `_exec M` only activates, `_eval TEXT NAME` drives text, `_read P` yields text; `_parse` failure throws; `_setnth` and `NIL_KEY` go; `_len` of a non-sequence is a RunError; pattern blocks stay variadic; `_glued` open (T-036, T-078) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)

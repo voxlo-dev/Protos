@@ -29,10 +29,13 @@ ProScript programs.
 - The split rule between language and library is written down: what stays in `proscript.prs`, what
   is a library.
 
+The libraries sit in the programs layer of ADR 0161: no leading `_` in their names, imports only
+downward (ProScript, coreutils).
+
 Open: the exact function list per library, the call syntax a library function gets (`run …` or its
 own head), and whether a library may install rules at all.
 
 ## Links
 
-`examples/proscript.prs` (`UNTIL_M`, `UNTIL_STEP_M`), `docs/proscript.md`. Related: `T-053` (base
-layer, module manager), `T-050` (lambdas for `map`/`filter`), `T-049` (ProScript surface).
+`examples/proscript.prs` (`UNTIL_M`, `UNTIL_STEP_M`), `docs/proscript.md`. Related: `T-053`
+(coreutils, module manager), `T-050` (lambdas for `map`/`filter`), `T-049` (ProScript surface).
