@@ -55,6 +55,8 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 ## Decisions
 
 - [0153](sprint-decisions.md#0153--kernel-ops-are-judged-by-purpose-not-only-by-count) Kernel ops are judged by purpose, not only by count: minimality is weighed against usability and understandability
+- [0154](sprint-decisions.md#0154--non-local-exit-is-one-dynamic-mechanism-with-tags-as-values) Non-local exit is one dynamic mechanism, `_catch T M` / `_throw T V`; kernel errors throw `[KIND, MESSAGE, WHERE]` to `ERROR`; `return`/`break`/`try` use fresh tags in ProScript
+- [0155](sprint-decisions.md#0155--the-loop-ops-split-by-purpose) The loop ops split by purpose: `_while K M`, `_if V T E`, `_sign X`
 
 ---
 
@@ -62,7 +64,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 
 ### Tickets
 
-- [`T-017`](../../backlog/T-017-non-local-exit.md) Non-local exit and catchable errors: one mechanism or three — Decide the semantics of `return`, `break` and a catchable error across frame boundaries — whether they are one mechanism, what an error value carries, and how unwinding meets the frame stack; where the mechanism lives is `T-036`'s call · open
+- [`T-017`](../../backlog/T-017-non-local-exit.md) Non-local exit and catchable errors: one mechanism or three — Decide the semantics of `return`, `break` and a catchable error across frame boundaries — whether they are one mechanism, what an error value carries, and how unwinding meets the frame stack; where the mechanism lives is `T-036`'s call · done
 - [`T-066`](../../backlog/T-066-kernel-inventory.md) Kernel review: inventory, purpose and refactoring potential — Review every core op and hard-coded parser keyword: irreducible, mechanism or policy, whether its purpose is single and clear, and where refactoring shrinks or clarifies the kernel; bring `T-036` up to date with sprints 1–3 and `T-017` · open
 - [`T-067`](../../backlog/T-067-perf-baseline.md) A reproducible performance baseline — A committed, one-command benchmark (bubblesort plus load time and a parse-heavy case) with its run-to-run band, measured on `main` before the kernel moves · open
 - [`T-036`](../../backlog/T-036-minimal-kernel.md) A minimal kernel: two instructions, a quote, and primitives as dict values — Shrink the interpreter's fixed language to `_store`/`_exec` plus quotation, move every other core op into dict-bound primitives and everything with a policy into Protos code — and decide which layer model carries it: four layers (`T-037`) or three (`T-038`) · open
