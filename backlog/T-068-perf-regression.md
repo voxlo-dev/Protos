@@ -30,3 +30,5 @@ also grows faster than n log n: 1000 → 3000 elements took 30 s → 276 s.
 ## Links
 
 `T-067`, `T-036`, `artefacts/perf-bubblesort.md`, `artefacts/minimal-kernel/perf-baseline.md`.
+Result: `artefacts/minimal-kernel/perf-diagnosis.md`, found by counting and by an A/B against the
+August build, not by a per-commit bisect. Its fixes are `T-069`, `T-070` and `T-071`.
