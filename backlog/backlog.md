@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-079`**
+**Next ticket: `T-080`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -28,7 +28,7 @@ then build the kernel; what builds on its layer model or calling convention come
 | 10 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 | 11 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
 
-Unscheduled: `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7.
+Unscheduled: `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
 
 ## Draft
 
@@ -36,6 +36,7 @@ Unscheduled: `T-077` (compiled bodies), only if the August figure (ADR 0160) is 
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
 - [`T-053`](T-053-base-layer.md) coreutils — The kernel's second sublayer (ADR 0161): quote, comment, import with a module manager, a ruleset manager, Set/Map, formatting, REPL, corpus runner; `numbers.prs` rewritten into the notation layer · feature · low · L · depends on `T-038`
 - [`T-077`](T-077-compiled-bodies.md) Compiled bodies: inline trivial rule bodies, resolve slots ahead of time — If the interpreter is still too slow after `T-069`, `T-071` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index · feature · low · XL · depends on the kernel build, `T-071`
+- [`T-079`](T-079-bootstrap-word.md) `__bootstrap__` as the interpreter's only grammar — Replace the ~18 syntax words of ADR 0161 by `__bootstrap__ KEYWORD NATIVE`, the native carrying its own pattern; the reader forms become native macros · decision · low · S · depends on `T-038`
 
 ## Backlog
 

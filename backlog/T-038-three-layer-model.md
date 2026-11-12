@@ -61,4 +61,4 @@ kernel, the Protos-side corpus the layers above (bless per package).
 ## Links
 
 ADR 0154–0161. `artefacts/minimal-kernel/kernel-review.md`, `perf-diagnosis.md`. Prep: `T-072`,
-`T-073`, `T-074`. Related: `T-070`, `T-075`, `T-077`, `T-078`.
+`T-073`, `T-074`. Related: `T-070`, `T-075`, `T-077`, `T-078`, `T-079`.
