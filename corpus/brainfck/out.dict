@@ -193,18 +193,19 @@ rule ebnf "delete" place _NAME end
 prec 95 run { _del _get _NAME }
 
 /* --- Lexikalische Regeln: Zeichengruppen als Wert --- */
+//Roher Rumpf, kein Block: eine Aktivierung lebt so lange wie der innerste Scope (ADR 0163), hier der des Aufrufers
 rule ebnf "tokengroup" S end
-prec 85 run { _activate _lexsplit _pattern _chars S _rep _chars S _end _end NIL }
+prec 85 run _macro _activate _lexsplit _pattern _chars S _rep _chars S _end _end NIL _end
 
 rule ebnf "tokensingle" S end
-prec 85 run { _activate _lexsplit _chars S NIL }
+prec 85 run _macro _activate _lexsplit _chars S NIL _end
 
 /* --- `comment O C` und `quote O C`: Begrenzerpaar --- */
 // Ergebnis ist die Regel selbst; sie steht nicht in PROSCRIPT_RULES, UNLOAD_PROSCRIPT laesst sie stehen
 rule ebnf "comment" O C end
-prec 85 run { _activate _lexskip _pattern O _till C C _end }
+prec 85 run _macro _activate _lexskip _pattern O _till C C _end _end
 rule ebnf "quote" O C end
-prec 85 run { _activate _lexrule _pattern O _cap TEXT _till C C _end _macro TEXT _end }
+prec 85 run _macro _activate _lexrule _pattern O _cap TEXT _till C C _end _macro TEXT _end _end
 
 /* --- Statement-Trenner `;` --- */
 rule ebnf FIRST ";" [REST] end
@@ -587,14 +588,15 @@ CALL_PATTERN_M = {
     ELEMENTS
 }
 
+//baut die Regel; aktiviert wird im rohen Rumpf von define, also im Scope des Aufrufers (ADR 0163)
 DEFINE_M = {
     local SOURCE = PATTERN
     local ELEMENTS = run CALL_PATTERN_M
-    _activate _rule 95 _pattern ELEMENTS _end _scope BODY
+    _rule 95 _pattern ELEMENTS _end _scope BODY
 }
 _register _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end
 _macro
-    _exec DEFINE_M
+    _activate _exec DEFINE_M
 _end
 
 /* --- Entladen: nimmt jede ProScript-Regel zurueck --- */
