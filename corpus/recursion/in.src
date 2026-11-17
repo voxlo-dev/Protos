@@ -3,7 +3,7 @@ _activate _rule 5 _pattern _word down _bind N _end DOWN_M
 _store BODY_M _scope _macro
     _local GO N
     _print N
-    _whilenot0 GO _macro
+    _while GO _macro
         _store GO 0
         down _sub N 1
     _end

@@ -215,7 +215,7 @@ let shift op a n =
 let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
+  | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
 
@@ -239,15 +239,15 @@ let apply_arith op x y =
   | Xor -> int_binop ( lxor ) x y
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
+  | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
-(* --- loop conditions (decisions 0024–0027) --------------------------------- *)
+(* --- truth and sign (ADR 0155) ---------------------------------------------- *)
 
 let num_is_nonzero = function Int 0 | Chr 0 -> false | Int _ | Chr _ -> true | Flt f -> f <> 0.0
-let num_is_neg = function Int i | Chr i -> i < 0 | Flt f -> f < 0.0
+let num_sign = function Int i | Chr i -> compare i 0 | Flt f -> compare f 0.0
 
 (* --- namespaces (ADR 0101) -------------------------------------------------- *)
 
@@ -396,7 +396,7 @@ and seq_op op args =
       VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
-    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
+    | While | If | Sign | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt
     | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
@@ -510,14 +510,13 @@ and eval_unit = function
   | NSeq _ as n -> eval_node n
   | NBuild _ as n -> eval_node n
 
-(* `_whilenot0 K M` / `_whileneg K M`: re-test the condition key before every iteration and run one
-   full macro activation per iteration — the same path as `_exec`, so the depth limit and the
-   result-register semantics are unchanged. `break` is writing K from inside the body (ADR 0024).
-   The instruction itself yields Nil. *)
-and do_while cond args =
+(* `_while K M`: re-test the key before every iteration and run one full macro activation per
+   iteration — the same path as `_exec`, so the depth limit and the result-register semantics are
+   unchanged. `break` is writing K from inside the body (ADR 0024). Yields Nil. *)
+and do_while args =
   let test k =
     match value_of k with
-    | Val n -> cond n
+    | Val n -> num_is_nonzero n
     | _ -> raise (RunError "a loop condition must be a numeric key")
   in
   match args with
@@ -525,6 +524,24 @@ and do_while cond args =
       while test k do ignore (exec [ m ]) done;
       Nil
   | _ -> raise (RunError "a loop takes a condition key and a macro")
+
+(* `_if V T E` (ADR 0155): activate T when the number V is non-zero, else E, through [exec] like a
+   loop body; yields the branch's result, Nil for a `NIL` branch. *)
+and do_if args =
+  match args with
+  | [ v; t; e ] -> (
+      match value_of v with
+      | Val n -> exec [ (if num_is_nonzero n then t else e) ]
+      | _ -> raise (RunError "_if: the condition must be a number"))
+  | _ -> raise (RunError "_if takes a condition and two branches")
+
+and do_sign args =
+  match args with
+  | [ x ] -> (
+      match value_of x with
+      | Val n -> Val (Int (num_sign n))
+      | _ -> raise (RunError "_sign: expected a number"))
+  | _ -> raise (RunError "_sign takes one operand")
 
 (* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Every [Sys_error]
    becomes a RunError naming the path. *)
@@ -619,7 +636,7 @@ and eval_pattern op args =
       (* `_cap X P`: X names the capture as `_store` names its target *)
       | [ t; p ] -> pat [ ECap (bare_key (target_of t), pel_of_value (value_of p)) ]
       | _ -> raise (BuildError "_cap expects a key and one element"))
-  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | While | If | Sign
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
   | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
@@ -726,8 +743,9 @@ and eval_core op args =
           let vv = unsite_v (value_of v) in
           declare_local (bare_key (target_of t)) vv
       | _ -> raise (RunError "_local needs a target and a value"))
-  | Whilenz -> do_while num_is_nonzero args
-  | Whilelz -> do_while num_is_neg args
+  | While -> do_while args
+  | If -> do_if args
+  | Sign -> do_sign args
   | Exec -> exec args
   | Print -> (
       match args with

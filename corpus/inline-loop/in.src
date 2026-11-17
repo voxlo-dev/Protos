@@ -5,7 +5,7 @@ _store N 3
 _store SUM 0
 _store M 0
 _store M _sub M 4
-_whileneg M _macro
+_while M _macro
     STEP = _macro _store SUM _add SUM N _end
     _exec STEP
     _store N _sub N 1

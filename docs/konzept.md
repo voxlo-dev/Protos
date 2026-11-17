@@ -207,8 +207,9 @@ _setnth <seq> <i> <any>             neue Sequenz mit i ersetzt
 _append <seq> <any>                 neue Sequenz, ein Element länger
 
 Kontrollfluss (strukturiert, §6)
-_whilenot0 <key> <makro>            wiederhole makro solange key != 0
-_whileneg  <key> <makro>            wiederhole makro solange key <  0
+_while <key> <makro>                wiederhole makro solange key != 0
+_if    <wert> <makro> <makro|NIL>   aktiviere das erste Makro bei wert != 0, sonst das zweite
+_sign  <zahl>                       -1, 0 oder 1
 
 Aktivierung
 _exec  <key>                        Makro: aktivieren (§5.3) · String: als Quelltext treiben (§6.5)
@@ -335,7 +336,7 @@ Operanden-Auflösung gibt (ADR 0071). Realisiert den `place`-Typ (§2).
 
 ### 1.5 Turing-Vollständigkeit
 
-Über eine 2-Counter-Minsky-Maschine: zwei Dict-Keys, `_add`/`_sub`, `_whilenot0`. Eine Zähler-Schleife ist
+Über eine 2-Counter-Minsky-Maschine: zwei Dict-Keys, `_add`/`_sub`, `_while`. Eine Zähler-Schleife ist
 genau das, was die Konstruktion braucht.
 
 ---
@@ -1075,33 +1076,38 @@ die einen vom Aufrufer genannten Key schreiben, deshalb ein `_` voran (`docs/pro
 
 ## 6. Kontrollfluss
 
-### 6.1 Zwei strukturierte Schleifen, sonst nichts
+### 6.1 Wiederholen, verzweigen, vergleichen
 
-Der gesamte Kontrollfluss ruht auf zwei Kern-Instruktionen fester Arität:
+Der gesamte Kontrollfluss ruht auf drei Kern-Instruktionen fester Arität, jede mit genau einer Aufgabe
+(ADR 0155):
 
 ```
-_whilenot0 <key> <makro>      ; wiederhole, solange key != 0
-_whileneg  <key> <makro>      ; wiederhole, solange key <  0
+_while <key> <makro>                ; wiederhole, solange key != 0
+_if    <wert> <makro> <makro|NIL>   ; verzweige: wert != 0 → erstes Makro, sonst zweites
+_sign  <zahl>                       ; vergleiche: -1, 0 oder 1
 ```
 
-Die Bedingung ist ein **Key**, kein Makro: sie wird vor jeder Iteration neu aus dem Dict gelesen — der Rumpf
-schreibt sie, das gibt `break` gratis. Eine Iteration ist **genau eine Makro-Aktivierung**, also derselbe Pfad
-wie `_exec` (Frame-Push/Pop, Tiefenlimit, Ergebnis-Register, §5.3). Die Instruktion selbst reduziert zu `nil`.
-Null Iterationen sind der Normalfall, wenn der Key die Bedingung schon beim Eintritt verletzt.
+Bei `_while` ist die Bedingung ein **Key**, kein Makro: sie wird vor jeder Iteration neu aus dem Dict gelesen —
+der Rumpf schreibt sie, das gibt `break` gratis (§6.2). Eine Iteration ist **genau eine Makro-Aktivierung**,
+also derselbe Pfad wie `_exec` (Frame-Push/Pop, Tiefenlimit, Ergebnis-Register, §5.3). Die Instruktion selbst
+reduziert zu `nil`. Null Iterationen sind der Normalfall, wenn der Key schon beim Eintritt 0 ist.
 
-Die Polarität ist positiv: `_whilenot0` liest wie `while key`, nicht invers. Das spart in der
-Oberflächenschicht an jeder Bedingungs-Auswertung eine Negation.
+`_if` nimmt einen **Wert**, keinen Key: wahr ist jede Zahl ungleich 0, ein Nicht-Zahlwert ist ein RunError.
+Der gewählte Zweig läuft als eine Aktivierung über denselben Pfad; sein Ergebnis ist das der Instruktion, ein
+`NIL`-Zweig ergibt `nil`. `_sign` macht aus jeder Zahl ein Vorzeichen — die Vergleiche der Oberflächenschicht
+stehen darauf, und eine eigene Schleife für „solange negativ" braucht der Kern damit nicht.
 
-### 6.2 `break` und die Einmal-Schleife
+Die Polarität ist positiv: `_while` und `_if` lesen wie `while key` und `if wert`, nicht invers. Das spart in
+der Oberflächenschicht an jeder Bedingungs-Auswertung eine Negation.
 
-Es gibt kein `break`-Konstrukt — der Rumpf schreibt einfach den Bedingungs-Key. Aus derselben Mechanik fällt
-die **Einmal-Schleife** ab: setzt die erste Rumpfzeile den Key auf einen die Bedingung verletzenden Wert, läuft
-der Rumpf genau einmal. Das ist die Bedingung als Kontrollstruktur — und damit die Basis, auf der ProScript
-`if`/`else`, die Bool-Primitive und die short-circuit-Logik baut (§9). Eine eigene `_ifz`-Instruktion braucht
-der Kern deshalb nicht: alles, was die Oberflächenschicht bauen kann, gehört nicht in den Kern.
+### 6.2 `break` und Rekursion
 
-Auch Rekursion mit Abbruchbedingung ist so ausdrückbar: der rekursive `_exec` sitzt im Rumpf einer
-Einmal-Schleife, deren Key die Abbruchbedingung trägt.
+Es gibt kein `break`-Konstrukt — der Rumpf von `_while` schreibt einfach den Bedingungs-Key, und die Schleife
+endet vor der nächsten Iteration. Eine Bedingung braucht dafür keine Schleife: ProScripts `if`/`else`, die
+Bool-Primitive und die short-circuit-Logik (§9) stehen auf `_if`.
+
+Rekursion mit Abbruchbedingung sitzt ebenso in einem Zweig: der rekursive `_exec` steht im ersten Makro eines
+`_if`, dessen Wert die Abbruchbedingung trägt.
 
 ### 6.3 Kein nicht-lokaler Ausstieg
 
@@ -1202,8 +1208,8 @@ Programm lädt es selbst (`_read` + `_exec`, §1.4), der Interpreter kennt keine
 startet bar — nur Kern.
 
 Jede „Syntax" ist eine `_rule`-Regel über den Kern-Mechanismen dieses Papiers: `if`/`while` sind
-Einmal-/echte Schleifen (§6.2), nicht Kern-Konstrukte; `struct`-Felder sind Regeln Name → Index; Iteration ist
-eine Zählschleife über den Sequenz-Ops — dieselbe Bewegung wie bei `if`. Der Kern liefert das komponierbare
+Regeln über `_if`/`_while` (§6.1), nicht Kern-Konstrukte; `struct`-Felder sind Regeln Name → Index; Iteration ist
+eine Zählschleife über den Sequenz-Ops. Der Kern liefert das komponierbare
 Primitiv, die Oberflächenschicht den Komfort.
 
 Ein `{ … }` ist ein `_scope`-Makro, `local x = v` deklariert darin — eine Regel

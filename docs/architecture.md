@@ -392,8 +392,9 @@ other write so the name can never go stale.
    starting at the macro's `cap`, parse and run its units one at a time exactly like frame 0
    (cached per position while the frame has made no grammar change), pop, propagate the frame's
    result register.
-5. `_whilenot0`/`_whileneg` re-test their condition key and run one full activation per
-   iteration — control flow never leaves the frame it started in (ADR 0024–0027).
+5. `_while` re-tests its condition key and runs one full activation per iteration; `_if` runs one
+   activation for the chosen branch — control flow never leaves the frame it started in
+   (ADR 0024–0027, 0155).
 
 ## Boundaries & cross-cutting
 

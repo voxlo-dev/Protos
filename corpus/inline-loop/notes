@@ -1,5 +1,5 @@
 build-once/Warm-Cache (ADR 0010), now over an `AMacro` loop body instead of a backward jump:
-`_whileneg`'s inline `_macro … _end` operand is built once (memoised `value option ref`, set
+`_while`'s inline `_macro … _end` operand is built once (memoised `value option ref`, set
 at parse time) and reactivated 4 times via `_exec`/frame push-pop. `STEP` is itself an inline
 `_macro` assigned inside that same body — parsed once, so it carries one stable macro identity
 across all 4 iterations even though the `STEP = _macro …` unit textually re-executes each time.

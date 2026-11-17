@@ -192,7 +192,7 @@ false = 0
 /* --- While Schleife --- */
 WHILE_M = {
     local GO_ON = run COND
-    _whilenot0 GO_ON {
+    _while GO_ON {
         run BODY
         GO_ON = run COND
    }
@@ -201,43 +201,10 @@ rule ebnf "while" defer COND "do" macro BODY end
 prec 100 run WHILE_M
 
 /* --- If / If - else (zwei Ueberladungen von `if`) --- */
-//while als Einmal-Schalter: der Rumpf laeuft genau einmal, wenn die Bedingung != 0 ist
-IF_M = {
-    local RES = NIL        //Default; Bedingung falsch -> Nil
-    while COND do {        //Trigger genau wenn Bedingung != 0 (wahr)
-        COND = false       //break
-        RES = run THEN_BODY
-    }
-    RES
-}
 rule ebnf "if" COND "then" macro THEN_BODY end
-prec 100 run IF_M
-IF_ELSE_M = {
-    local RES = NIL
-    local RUN_ELSE = true       //Default; if-Zweig laeuft nicht -> else noetig
-    if COND then {
-        RUN_ELSE = false
-        RES = run THEN_BODY
-    }
-    if RUN_ELSE then {          //else-Zweig; nur falls if-Zweig nicht lief
-        RES = run ELSE_BODY
-    }
-    RES
-}
+prec 100 run { _if COND THEN_BODY NIL }
 rule ebnf "if" COND "then" macro THEN_BODY "else" macro ELSE_BODY end
-prec 100 run IF_ELSE_M
-
-/* --- _isneg helper (einziger _whileneg user)-- */
-ISNEG_M = {
-    local RES = false        //Default; VALUE >= 0 (Schleife laeuft nicht an)
-    _whileneg VALUE {           //Trigger genau wenn VALUE < 0
-        VALUE = 0               //break; null ist nicht < 0 , haelt _whileneg nicht mehr an
-        RES = true
-    }
-    RES
-}
-//intern: nur fuer die Vergleiche aktiv, danach wieder zurueckgenommen
-ISNEG_RULE = _activate _rule 33 ebnf "_isneg" VALUE end { run ISNEG_M }
+prec 100 run { _if COND THEN_BODY ELSE_BODY }
 
 rule ebnf "not" VALUE end
 prec 32 run { if VALUE then { false } else { true } }
@@ -250,19 +217,18 @@ prec 50 run { not (0 + A - B) }
 rule ebnf A "!=" B end
 prec 50 run { not not (0 + A - B) } //kanonisieren
 
+//`_rshift _sign X 1`: -1 bleibt -1, 0 und 1 werden 0
 rule ebnf A "<" B end
-prec 50 run { _isneg (0 + A - B) }
+prec 50 run { _and (_rshift (_sign (0 + A - B)) 1) 1 }
 
 rule ebnf A ">=" B end
-prec 50 run { not _isneg (0 + A - B) }
+prec 50 run { _add (_rshift (_sign (0 + A - B)) 1) 1 }
 
 rule ebnf A "<=" B end
-prec 50 run { not _isneg (0 + B - A) }
+prec 50 run { _add (_rshift (_sign (0 + B - A)) 1) 1 }
 
 rule ebnf A ">" B end
-prec 50 run { _isneg (0 + B - A) }
-
-_deactivate ISNEG_RULE
+prec 50 run { _and (_rshift (_sign (0 + B - A)) 1) 1 }
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {
@@ -495,7 +461,7 @@ _end
 UNLOAD_PROSCRIPT = {
     _local IDX 0
     _local CNT _len PROSCRIPT_RULES
-    _whilenot0 CNT _macro
+    _while CNT _macro
         _deactivate _nth PROSCRIPT_RULES IDX
         _store IDX _add IDX 1
         _store CNT _sub CNT 1

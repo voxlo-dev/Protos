@@ -64,7 +64,7 @@ type opcode =
   | Store | Delete
   | Add | Sub | Mul | Div | Mod
   | And | Or | Xor | Shl | Shr     (* `_lshift`/`_rshift`: shift right is arithmetic *)
-  | Whilenz | Whilelz             (* `_whilenot0`/`_whileneg <key> <macro>` (ADR 0024–0027) *)
+  | While | If | Sign            (* `_while K M`, `_if V T E`, `_sign X` (ADR 0155) *)
   | Exec
   | Print | Input                 (* stdout / one line of stdin *)
   | Read | Write                  (* whole-file I/O (ADR 0051) *)
