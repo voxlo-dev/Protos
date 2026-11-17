@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0163`**
+**Next decision: `0164`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0163** An activation lives as long as the innermost scope open when it is made, like `_local`; closing the scope (or unwinding through it) withdraws it, frame 0 stays global; install updates a head's active group incrementally (T-070, supersedes 0109) · `accepted` 2026-11-17 · [usable-speed](../artefacts/usable-speed/sprint-decisions.md)
 - **0162** The kernel build is measured on the then-current `proscript.prs` (bubblesort n=200, August shape, ≈0.47 s); `T-071` follows `T-049`; `T-038` and `T-077` no longer depend on it (amends 0160) · `accepted` 2026-11-17 · [usable-speed](../artefacts/usable-speed/sprint-decisions.md)
 - **0161** The interpreter holds native macros (`__ADD__`) and the ~18 syntax words needed for the first rule (`__rule__`); `core.prs` installs every op as a rule and owns precedence; naming `__name__` syntax · `__NAME__` pre-filled value · `_name` kernel layer · no `_` programs; kernel layer = `core.prs` → coreutils (T-053) → ebnf/regex/numbers, imports only downward (T-036, amends 0156, 0157) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0160** The kernel build is held to the August speed: bubblesort n=200, August program shape, ≈0.47 s on the ProScript programs load, both builds re-measured in one session; a miss schedules `T-077` (T-036) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
@@ -61,7 +62,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
 - **0112** Frame grammars by propagation of each global change to every frame on the stack; the body cache holds only units parsed under an empty delta (T-004) · `accepted` 2026-10-20 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0111** A core primitive recaptures a macro onto the current grammar; `define` installs the rule, then recaptures the body (T-051, refines 0103) · `superseded by 0113` 2026-10-20 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0110** A `_bindbody` slot finds its end by a token balance of its delimiters, never by a parse (T-004, revisits 0085) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
-- **0109** Grammar changes stay global; a local function is removed explicitly with `_unrule`, with no grammar scope (T-052) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
+- **0109** Grammar changes stay global; a local function is removed explicitly with `_unrule`, with no grammar scope (T-052) · `superseded by 0163` 2026-11-17 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0108** A body parses unit by unit under its `cap` plus the grammar changes of its own activation (T-004, revisits 0031) · `accepted` 2026-10-18 · [live-bodies](../artefacts/live-bodies/sprint-decisions.md)
 - **0107** `_quote` nests when its delimiters differ and its closer is not the line end (T-032, revisits konzept §3.4a) · `accepted` 2026-10-17 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
 - **0106** ProScript stays keyword-led; a function is a mixfix `define <pattern> = <body>`, every call goes through `run` (T-032, refines 0103) · `accepted` 2026-10-17 · [activation-scope](../artefacts/activation-scope/sprint-decisions.md)
