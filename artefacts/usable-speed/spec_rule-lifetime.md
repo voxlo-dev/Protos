@@ -1,6 +1,6 @@
 # Spec — Rule lifetime: an activation ends with its scope
 
-Date: 2026-11-17 · Status: approved · Tickets: `T-070`
+Date: 2026-11-17 · Status: done · Tickets: `T-070`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -100,28 +100,30 @@ Against the sprint's **§3.1 Activation is global** (ADR 0109, 0112):
    · ticket: `T-070` · files: `lib/types.ml` (`ns`), `lib/frame.ml` (`ns_make`),
    `lib/grammar.ml` (`add_at`, `remove_at`), `lib/eval.ml` (`Activate`, `Deactivate`, `activate`),
    `test/test_grammar.ml`, `test/test_eval.ml`
-   - [ ] `add_at` no longer calls `active` when the new rule shadows nothing or only same-shape
+   - [x] `add_at` no longer calls `active` when the new rule shadows nothing or only same-shape
          rules; tests show its group equals `active` over the history in all three test shapes
-   - [ ] a rule activated inside a scoped macro is gone after the macro returns and after it
+   - [x] a rule activated inside a scoped macro is gone after the macro returns and after it
          raises; the older same-shape rule is in force again; a rule activated at frame 0 stays
-   - [ ] `_deactivate` inside the scope and the close do not double-remove or raise
+   - [x] `_deactivate` inside the scope and the close do not double-remove or raise
 2. **ProScript definers and corpus** — Components `examples/proscript.prs` · ticket: `T-070` ·
    files: `examples/proscript.prs` (lines of `tokengroup`…`quote`, `DEFINE_M`, the `define`
    rule), `corpus/` (new cases, bless per package), `examples/quicksort.prs`, `bench/bench.py`
-   - [ ] the whole corpus is green; every changed `out.*` is explained by the new lifetime
-   - [ ] new cases: a helper defined in a function body is not callable after the call returns;
+   - [x] the whole corpus is green; every changed `out.*` is explained by the new lifetime
+   - [x] new cases: a helper defined in a function body is not callable after the call returns;
          a define in a top-level `if … then { … }` block is gone after the block; a top-level
          define stays
-   - [ ] nested and hoisted quicksort timed in one session at n=100 and n=1000: the
-         nested/hoisted factor no longer grows with n (recorded in the run's report)
+   - [x] nested and hoisted quicksort timed in one session at n=100 and n=1000: the
+         nested/hoisted factor no longer grows with n — measured 2026-11-17, ProScript load
+         (0.23 s) subtracted: before 19x / 15x / 27x at n=100/300/1000, after 10x / 8.8x / 8.7x;
+         nested n=1000 9.8 s → 3.3 s
 
 ## Acceptance criteria
 
-- [ ] An activation made inside a scope is withdrawn when that scope closes, also on an error
-- [ ] Withdrawal brings back the rule it shadowed; frame 0 and `import` stay global
-- [ ] Installing a rule that re-defines a shape does not walk the head's history
-- [ ] A re-run `define` in a function body leaves the head's history at its size before the call
-- [ ] `dune test` green (unit + corpus)
+- [x] An activation made inside a scope is withdrawn when that scope closes, also on an error
+- [x] Withdrawal brings back the rule it shadowed; frame 0 and `import` stay global
+- [x] Installing a rule that re-defines a shape does not walk the head's history
+- [x] A re-run `define` in a function body leaves the head's history at its size before the call
+- [x] `dune test` green (unit + corpus)
 
 ## Open questions
 
