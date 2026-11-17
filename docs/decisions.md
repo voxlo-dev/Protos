@@ -2,12 +2,21 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0153`**
+**Next decision: `0162`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0161** The interpreter holds native macros (`__ADD__`) and the ~18 syntax words needed for the first rule (`__rule__`); `core.prs` installs every op as a rule and owns precedence; naming `__name__` syntax · `__NAME__` pre-filled value · `_name` kernel layer · no `_` programs; kernel layer = `core.prs` → coreutils (T-053) → ebnf/regex/numbers, imports only downward (T-036, amends 0156, 0157) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0160** The kernel build is held to the August speed: bubblesort n=200, August program shape, ≈0.47 s on the ProScript programs load, both builds re-measured in one session; a miss schedules `T-077` (T-036) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0159** The module map splits the δ-set out of `eval.ml`, the dict defaults out of `build.ml` and value formatting out of `oracle.ml` (into `core.prs`, a fallback printer stays); names and cut are the build spec's (T-036) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0158** Purpose splits: `_exec M` only activates, `_eval TEXT NAME` drives text, `_read P` yields text; `_parse` failure throws; `_setnth` and `NIL_KEY` go; `_len` of a non-sequence is a RunError; pattern blocks stay variadic; `_glued` open (T-036, T-078) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0157** A primitive is a rule with sorted slots and a native body, reduced without an activation; targets are evaluated places (T-036, T-072) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0156** Three layers: kernel with `_macro` as syntax and no `_raw`, a closed δ-set (native when inexpressible or on a hot path: `_if`/`_while`/`_sign`/`_catch`/`_throw`, slot sort checks), `core.prs` for policy, programs (T-036, T-038; T-037 closed) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0155** The loop ops split by purpose: `_whilenot0` becomes `_while K M`, `_if V T E` branches on a value, `_sign X` replaces `_whileneg`; `if` no longer rides a one-shot loop (T-017, supersedes 0026) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0154** Non-local exit is one dynamic mechanism, `_catch T M` / `_throw T V` with tags as values; kernel errors throw `[KIND, MESSAGE, WHERE]` to the dict default `ERROR`; `return`/`break`/`try` are ProScript policy over fresh per-activation tags; a throw pops the frames it leaves (T-017, supersedes 0027, 0032) · `accepted` 2026-11-12 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
+- **0153** Kernel ops are judged by purpose, not only by count: minimality is weighed against usability and understandability, each op has one clear purpose · `accepted` 2026-11-10 · [minimal-kernel](../artefacts/minimal-kernel/sprint-decisions.md)
 - **0152** `_rule`/`_ruleright`/`_lexrule`/`_lexsplit`/`_lexskip` build inactive values; `_activate R` installs a rule or list, `_deactivate R` replaces `_unrule`; one clock stamps identity and versions; ProScript `rule`/`define` and the lexical sugars activate (T-065) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0151** `_unit` leaves the kernel with the ProScript `unit` prefix; a unit holds one expression, a leftover token is a trailing-token error (T-043, supersedes 0082, 0086) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
 - **0150** No unit-owning rule role: a section in another language is a `_bindin` slot, its command sequence a `_collect` list; brainfck moves onto `bf … end` (T-043, settles 0094's deferral) · `accepted` 2026-11-07 · [grammar-values](../artefacts/grammar-values/sprint-decisions.md)
@@ -128,13 +137,13 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
 - **0035** Arithmetic loses its type dimension · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0034** Real `int`/`float`/`string` in the interpreter · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0033** Top-level segmentation is a pull cursor (realises the top-level half of 0028) · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0032** The frame stack pays for itself as the `RunError` context; no pop on the error path · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
+- **0032** The frame stack pays for itself as the `RunError` context; no pop on the error path · `superseded by 0154` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0031** An inline macro's `cap` is its parse-time grammar, not its build-time grammar · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0030** The top-level unit cache is dead code and is removed · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0029** A core operand may be an inline `_macro … _end` (`AMacro`) · `accepted`, superseded by 0071 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0028** Removing forward jumps unlocks lazy segmentation (follow-up sprint) · `proposed` 2026-07-27 · superseded by 0079/0080 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0027** Non-local exit is dropped without replacement; `break` comes from the condition key · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0026** `if` stays derivable: no `_ifz`/`_ifnz` core instruction · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
+- **0027** Non-local exit is dropped without replacement; `break` comes from the condition key · `superseded by 0154` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
+- **0026** `if` stays derivable: no `_ifz`/`_ifnz` core instruction · `superseded by 0155` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0025** Loop polarity is positive: `_whilenz` / `_whilelz` · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0024** The loop condition is a key, not a macro · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0023** Quirk 3 is only half-solved: core ops are units, expressions are not (supersedes 0012) · `superseded by 0071` 2026-07-26 · [patterns-inline](../artefacts/patterns-inline/sprint-decisions.md)

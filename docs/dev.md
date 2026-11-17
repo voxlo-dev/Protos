@@ -152,6 +152,21 @@ Exit with Ctrl-D/Ctrl-Z.
   it and dumps the string). Any prelude edit reflects straight into this expected file — bless it
   alongside, don't hand-patch it.
 
+### Benchmark
+
+- Run: `python bench/bench.py` (builds first; `--no-build`, `-r N` runs per case, `-c CASE`
+  repeatable). Prints a Markdown table: median, min, max and band (max−min over median) per case.
+  A full run takes about 3 minutes.
+- Cases: `load` (ProScript alone), `bubblesort`, `quicksort`, `matrix_mul` (frozen copies of the
+  `examples/` bodies, so editing an example never moves the numbers) and `parse` (distinct
+  assignment lines, each parsed once: segmentation and rule matching rather than arithmetic).
+  Data comes from seed 42; every run's output is checked against a Python reference, so a
+  broken program shows `FAILED`, not a fast time.
+- Generated programs land in `.temp/bench/` and stay there for re-running one by hand.
+- **Compare only runs from the same session on the same machine**, both sides built fresh. A
+  number recorded on another day measures the environment as much as the code. Differences
+  inside the band (≈2–7 %) are noise.
+
 ## OCaml gotchas
 
 - **Argument evaluation order is unspecified — never rely on it for side-effecting reads.**

@@ -17,7 +17,8 @@ fixed in the interpreter. A program can name a type only as a `_typeof` id, and:
 - **Objects do not exist** — no record with named fields and behaviour bound to it; with lambdas
   (`T-050`) the behaviour half becomes expressible, the type half stays missing.
 - **Slot sorts are not extensible.** A rule can demand `key`, `macro`, `char`, but not "a point".
-  `T-036` already plans slot sorts as checker macros, which is where user types would plug in.
+  The built-in sort checks stay native in the matcher (ADR 0156); how a user type hooks in beside
+  them is this ticket's question.
 
 A self-extending language should let a program grow its type system the way it grows its syntax.
 
