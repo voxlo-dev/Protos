@@ -417,6 +417,28 @@ and arith op args =
           raise (RunError (Printf.sprintf "%s: %s and %s" (arith_name op) (sort_name x) (sort_name y))))
   | _ -> raise (RunError "an arithmetic op takes exactly two operands")
 
+(* Take a rule out of the live grammar and every frame on the stack; false when it is not
+   installed. `_deactivate` and a scope's close share it (ADR 0163). *)
+and withdraw (rv : rulev) : bool =
+  match rv with
+  | Syntax r -> (
+      match Grammar.remove !Grammar.current r with
+      | Some g ->
+          Grammar.current := g;
+          Frame.propagate (GRemove r) ~v:g.v;
+          true
+      | None -> false)
+  | Lexical t -> (
+      match Grammar.remove_lex !Grammar.current t with
+      | Some g -> Grammar.current := g; true
+      | None -> false)
+
+(* Close a scope: withdraw the rules activated in it that are still installed, youngest first. *)
+and close_scope (n : ns) =
+  let rules = n.rules in
+  n.rules <- [];
+  List.iter (fun rv -> ignore (withdraw rv)) rules
+
 (* Activation (§5.3): push, run the body, pop, return the result register.
    Deliberately no pop on the error path: an error aborts the whole run (nothing between here and
    [run_source] catches one), and the *intact* stack is exactly what [drive_frame0] formats into
@@ -437,7 +459,11 @@ and activate ?(mode = Exec_run) macro =
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
   let f = { fid = macro.id; body; dline; fsrc = ""; env; result = Nil } in
   Frame.push f;
-  run f;
+  (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
+  if macro.scoped then (
+    let n = List.hd env in
+    match run f with () -> close_scope n | exception e -> close_scope n; raise e)
+  else run f;
   (* Lifetime rule: a place with a path into a namespace this activation closes (its rule
      activation or its `_scope`) is read through while that namespace is still in view. *)
   let closing =
@@ -809,6 +835,10 @@ and eval_core op args =
                   Frame.propagate (GAdd r) ~v:!Grammar.current.v
               | Lexical l -> Grammar.current := Grammar.add_lex !Grammar.current l)
             rules;
+          (* the innermost scope owns the activation and withdraws it on close (ADR 0163) *)
+          (match Frame.innermost_scope () with
+           | Some n -> n.rules <- List.rev_append rules n.rules
+           | None -> ());
           operand
       | _ -> raise (RunError "_activate takes one rule or a list of rules"))
   | Deactivate -> (
@@ -816,19 +846,14 @@ and eval_core op args =
       | [ n ] ->
           let operand = value_of n in
           List.iter
-            (function
-              | Syntax r -> (
-                  match Grammar.remove !Grammar.current r with
-                  | Some g ->
-                      Grammar.current := g;
-                      Frame.propagate (GRemove r) ~v:g.v
-                  | None ->
-                      raise (RunError (Printf.sprintf "_deactivate: rule@v%d is not in the current grammar" r.rv)))
-              | Lexical t -> (
-                  match Grammar.remove_lex !Grammar.current t with
-                  | Some g -> Grammar.current := g
-                  | None ->
-                      raise (RunError (Printf.sprintf "_deactivate: lexical rule@v%d is not in the current grammar" t.lv))))
+            (fun rv ->
+              if not (withdraw rv) then
+                raise
+                  (RunError
+                     (match rv with
+                      | Syntax r -> Printf.sprintf "_deactivate: rule@v%d is not in the current grammar" r.rv
+                      | Lexical t ->
+                          Printf.sprintf "_deactivate: lexical rule@v%d is not in the current grammar" t.lv)))
             (Build.rules_of_value operand);
           operand
       | _ -> raise (RunError "_deactivate takes one rule or a list of rules"))

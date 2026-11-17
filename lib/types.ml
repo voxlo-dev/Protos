@@ -130,10 +130,11 @@ and macro = {
 (* A namespace of bindings (ADR 0101): [Act] holds a rule activation's slots, [Scope] the locals
    of a block. A frame's env lists them innermost first. Bindings are a short list compared by
    string equality, not a hash table: a namespace holds a handful of keys and the env is walked on
-   every access (T-069). *)
+   every access (T-069). A [Scope] also holds the rules activated while it was innermost,
+   youngest first: its close withdraws them (ADR 0163). *)
 and nskind = Act | Scope
 
-and ns = { kind : nskind; mutable vars : cell list }
+and ns = { kind : nskind; mutable vars : cell list; mutable rules : rulev list }
 
 and cell = { cname : string; mutable cval : value }
 

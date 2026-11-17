@@ -32,7 +32,7 @@ let rec cell_in (k : string) : cell list -> cell option = function
   | [] -> None
   | c :: rest -> if String.equal c.cname k then Some c else cell_in k rest
 
-let ns_make (kind : nskind) : ns = { kind; vars = [] }
+let ns_make (kind : nskind) : ns = { kind; vars = []; rules = [] }
 
 (* Bind the key in the namespace, overwriting a binding it already holds. *)
 let ns_set (n : ns) (k : string) (v : value) : unit =

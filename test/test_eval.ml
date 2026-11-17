@@ -2265,6 +2265,60 @@ let t_deactivate_list () =
   Alcotest.(check int) "the syntax rule is withdrawn" 0 (nud_count "zq");
   Alcotest.(check int) "the lexical rule is withdrawn" 0 (List.length !Grammar.current.lex)
 
+(* --- activation lifetime (ADR 0163) ------------------------------------------ *)
+
+let lines l = String.concat "
+" (l @ [ "" ])
+
+(* A rule activated in a scope serves the scope's later units and is gone once it closes; the
+   rule it shadowed is in force again. *)
+let t_scoped_activation_withdrawn () =
+  run_live
+    (lines
+       [ "_activate " ^ zq_rule 1
+       ; "_store F _scope _macro"
+       ; "    _activate " ^ zq_rule 7
+       ; "    _store IN zq"
+       ; "_end"
+       ; "_exec F"
+       ; "_store OUT zq" ]);
+  Alcotest.(check string) "the scope's later unit sees its rule" "int:7" (val_str (memv "IN"));
+  Alcotest.(check string) "after the close the shadowed rule is back" "int:1" (val_str (memv "OUT"));
+  Alcotest.(check int) "one rule on the head" 1 (nud_count "zq")
+
+(* An error unwinding through the scope withdraws its rules too. *)
+let t_scoped_activation_withdrawn_on_error () =
+  (try
+     run_live
+       (lines [ "_store F _scope _macro"; "    _activate " ^ zq_rule 7; "    _activate 5"; "_end"; "_exec F" ])
+   with RunError _ -> ());
+  Alcotest.(check int) "withdrawn by the unwind" 0 (nud_count "zq")
+
+(* A `_deactivate` before the close is legal, and the close does not withdraw twice. *)
+let t_scoped_deactivate_before_close () =
+  run_live
+    (lines
+       [ "_store F _scope _macro"; "    _store R _activate " ^ zq_rule 7; "    _deactivate R"; "_end"; "_exec F";
+         "_store V 1" ]);
+  Alcotest.(check string) "the run went on" "int:1" (val_str (memv "V"));
+  Alcotest.(check int) "nothing left" 0 (nud_count "zq")
+
+(* With no scope open the activation is global: at frame 0, and from a raw macro run there. *)
+let t_unscoped_activation_global () =
+  run_live
+    (lines [ "_store F _macro"; "    _activate " ^ zq_rule 7; "_end"; "_exec F"; "_store V zq" ]);
+  Alcotest.(check string) "a raw macro at top level installs for good" "int:7" (val_str (memv "V"));
+  Alcotest.(check int) "still active" 1 (nud_count "zq")
+
+(* A raw macro run inside a scope installs into that scope, skipping its own activation. *)
+let t_raw_definer_installs_for_caller () =
+  run_live
+    (lines
+       [ "_store D _macro"; "    _activate " ^ zq_rule 7; "_end"; "_store F _scope _macro"; "    _exec D";
+         "    _store IN zq"; "_end"; "_exec F" ]);
+  Alcotest.(check string) "the caller's scope sees it" "int:7" (val_str (memv "IN"));
+  Alcotest.(check int) "gone with the caller's scope" 0 (nud_count "zq")
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -2481,5 +2535,10 @@ let suite =
   ; Alcotest.test_case "_activate: re-activation" `Quick t_reactivation
   ; Alcotest.test_case "_activate: activation order is age" `Quick t_activation_order_is_age
   ; Alcotest.test_case "_deactivate: a list of rules" `Quick t_deactivate_list
+  ; Alcotest.test_case "lifetime: withdrawn when the scope closes" `Quick t_scoped_activation_withdrawn
+  ; Alcotest.test_case "lifetime: withdrawn when an error unwinds" `Quick t_scoped_activation_withdrawn_on_error
+  ; Alcotest.test_case "lifetime: _deactivate before the close" `Quick t_scoped_deactivate_before_close
+  ; Alcotest.test_case "lifetime: global with no scope open" `Quick t_unscoped_activation_global
+  ; Alcotest.test_case "lifetime: a raw definer installs for its caller" `Quick t_raw_definer_installs_for_caller
   ; Alcotest.test_case "_lexskip: trivia in a _parse grammar" `Quick t_lexskip_in_parse_grammar
   ]

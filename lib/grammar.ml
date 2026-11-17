@@ -383,27 +383,45 @@ let clock = ref 0
 let tick () : int = incr clock; !clock
 let reset_clock () = clock := 0
 
+(* The head's active group once [r] is installed as its youngest rule, derived from the group
+   before ([act]) without walking the history ([full]) where that is exact: [r] shadows nothing,
+   or only rules of its own shape, which shadowed exactly what [r] now does (ADR 0163). Any other
+   shadowing can revive a rule only an evicted one held back, so it takes the full walk. *)
+let active_after_add (r : rule) (act : rule list) (full : rule list) : rule list =
+  let shadowed k = same_shape r k || conflicts r k in
+  match List.partition shadowed act with
+  | [], _ -> r :: act
+  | evicted, kept when List.for_all (same_shape r) evicted -> r :: kept
+  | _ :: _, _ -> active full
+
 (* Insert an already-stamped rule (it keeps its [rv]) and set the grammar's version to [v]. The
-   per-head list keeps every rule ever installed, youngest first, so removing a younger rule can
-   bring older ones back; the active group of the head is recomputed here, not on lookup. *)
+   per-head list keeps every rule installed and not withdrawn, youngest first, so removing a
+   younger rule can bring older ones back; the active group of the head is kept here, not on
+   lookup. *)
 let add_at (g : grammar) (r : rule) ~(v : gv) : grammar =
   let add all act =
     let existing = match StrMap.find_opt r.head all with Some l -> l | None -> [] in
+    let group = match StrMap.find_opt r.head act with Some l -> l | None -> [] in
     let full = r :: existing in
-    (StrMap.add r.head full all, StrMap.add r.head (active full) act)
+    (StrMap.add r.head full all, StrMap.add r.head (active_after_add r group full) act)
   in
   match r.role with
   | Nud -> let nud, nud_act = add g.nud g.nud_act in { g with v; nud; nud_act }
   | Led -> let led, led_act = add g.led g.led_act in { g with v; led; led_act }
 
 (* Remove the rule stamped [r.rv] from the history of its head and role, setting the version to
-   [v], and recompute that head's active group; [None] when no such rule is held. *)
+   [v]; [None] when no such rule is held. A rule outside the active group shadows nothing, so the
+   group is recomputed only when the rule was in it. *)
 let remove_at (g : grammar) (r : rule) ~(v : gv) : grammar option =
   let drop all act =
     match StrMap.find_opt r.head all with
     | Some l when List.exists (fun x -> x.rv = r.rv) l ->
         let rest = List.filter (fun x -> x.rv <> r.rv) l in
-        Some (StrMap.add r.head rest all, StrMap.add r.head (active rest) act)
+        let group = match StrMap.find_opt r.head act with Some l -> l | None -> [] in
+        let group' =
+          if List.exists (fun x -> x.rv = r.rv) group then active rest else group
+        in
+        Some (StrMap.add r.head rest all, StrMap.add r.head group' act)
     | Some _ | None -> None
   in
   match r.role with
