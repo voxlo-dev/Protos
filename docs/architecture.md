@@ -115,8 +115,10 @@ other write so the name can never go stale.
   A grammar keeps two maps per role: `nud`/`led` hold every rule ever installed per head, youngest
   first, and `nud_act`/`led_act` cache each head's active group (`active`: walking from the
   youngest, a rule stays unless a younger active rule has its shape or `conflicts` with it). The
-  cache is recomputed for the one head `install`/`remove` touches, never on lookup — which is also
-  what lets removing a younger rule bring the older ones back. A rule's `rv` is the clock value taken when `_rule` built it, unique per rule and
+  cache changes only for the one head `install`/`remove` touches, never on lookup. An install
+  updates the previous group (`active_after_add`) when the new rule shadows nothing or only rules
+  of its own shape, and walks the head's history otherwise; removing an inactive rule keeps the
+  group. A removal of an active rule recomputes it, which is what brings older rules back. A rule's `rv` is the clock value taken when `_rule` built it, unique per rule and
   therefore its identity: installing keeps it, so a withdrawn rule can be activated again.
 - **Depends on:** `types.ml`.
 - **Notes:** two pure functions here are shared vocabulary rather than grammar state, and they
@@ -273,7 +275,10 @@ other write so the name can never go stale.
 - **Depends on:** `types.ml`.
 - **Notes:** a namespace is `{ kind : Act | Scope; vars }` (ADR 0101), `vars` a short list of
   mutable cells compared by string equality — no hashing, since the env is walked on every key
-  access and a namespace holds a handful of keys. `Eval.activate` builds a
+  access and a namespace holds a handful of keys. A `Scope` also records the rules activated while
+  it is the innermost scope (`rules`); closing it, normally or by an error unwinding through it,
+  withdraws those still installed (ADR 0163). With no scope open an activation is global.
+  `Eval.activate` builds a
   frame's `env`: a rule body gets a fresh `Act` table of its slots in front of the caller's env, a
   macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
   a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by

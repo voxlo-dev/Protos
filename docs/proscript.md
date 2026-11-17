@@ -1064,18 +1064,17 @@ eine Funktion definieren und ab der nächsten Zeile rufen:
 
 ```
 define sumto N = {
-    local H = define tri K = { if K == 0 then { 0 } else { K + run tri (K - 1) } }
-    local R = run tri N
-    _deactivate H
-    R
+    define tri K = { if K == 0 then { 0 } else { K + run tri (K - 1) } }
+    run tri N
 }
 ```
 
-Die Grammatik ist global (konzept.md §3.1, ADR 0109): ohne `_deactivate` bliebe `tri` nach dem Lauf installiert. Das
-Aufräumen ist Handarbeit — ein RunError vor dem `_deactivate` lässt die Regel stehen. Nach dem `_deactivate` parsen die
-folgenden Zeilen keinen Aufruf von `tri` mehr. Rekursiert die äussere Funktion, definiert jede Ebene ihren Helfer
-neu und überschattet den der Ebene darüber; jedes `_deactivate` entfernt nur die eigene Regel, die Ebene darüber
-sieht danach wieder ihre. Die Zeilen nach einem `define` parsen bei jedem Lauf neu, ein Block ohne
+Ein `define` in einem Block gilt bis zu dessen Ende (konzept.md §3.1, ADR 0163) — in einem Funktionsrumpf, einem
+Schleifenrumpf oder `if … then { … }`, auch auf Top-Level; nur ein `define` direkt auf Top-Level bleibt. Endet der
+Block, regulär oder durch einen Fehler, ist `tri` wieder weg. Rekursiert die äussere Funktion, definiert jede
+Ebene ihren Helfer neu und überschattet den der Ebene darüber; ihr Ende nimmt nur die eigene Regel zurück, die
+Ebene darüber sieht danach wieder ihre. Die Definierer, die für ihren Aufrufer installieren (`tokengroup`,
+`tokensingle`, `comment`, `quote`), haben deshalb einen rohen `_macro`-Rumpf statt eines Blocks. Die Zeilen nach einem `define` parsen bei jedem Lauf neu, ein Block ohne
 Grammatik-Änderung nur einmal (konzept.md §5.2).
 
 **Gegenseitige Rekursion** läuft über gespeicherte Blöcke statt über `define` (ADR 0115): `run KEY` liest den

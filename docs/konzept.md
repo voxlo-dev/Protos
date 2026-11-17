@@ -502,14 +502,20 @@ eine Grammatik, als wären genau diese Regeln installiert: innerhalb der Liste �
 gebaute (die mit der höchsten Identität), unabhängig von der Listenposition, und die Gruppen-Aktivität (§3)
 ergibt sich wie bei einer echten Installation. Einen Snapshot der lebenden Grammatik als Wert gibt es nicht.
 
-**Eine Änderung ist global** (ADR 0109, 0112). `_activate`/`_deactivate` schreiben die eine lebende
+**Eine Änderung ist global** (ADR 0112). `_activate`/`_deactivate` schreiben die eine lebende
 Grammatik, und dieselbe Änderung erreicht jeden Rumpf, der gerade auf dem Stack läuft — den ändernden selbst
 und alle seine Aufrufer —, jeweils ab seiner nächsten Unit (§5.2). Eine Entfernung trifft damit auch
 Aufrufer, die die Regel in späteren Units noch brauchen. Ein Makro, das nicht läuft, behält seine Capture
-(§5.1): jede spätere Aktivierung beginnt wieder bei ihr. Die lebende Grammatik hat keinen Scope; wer eine
-Regel nur für eine Weile will, nimmt sie mit `_deactivate` selbst zurück. Den Scope trägt der Slot: ein
-`_bindin`-Slot parst seinen Inhalt unter einem Grammatik-Wert, ohne die lebende Grammatik zu berühren
-(§3.4e).
+(§5.1): jede spätere Aktivierung beginnt wieder bei ihr.
+
+**Eine Aktivierung lebt so lange wie ihr Scope** (ADR 0163): der innerste Scope, der beim `_activate` offen
+ist — derselbe, in den `_local` deklariert, Slot-Namensräume übersprungen (§5.4). Schliesst er, regulär oder
+weil ein Fehler durch ihn hindurch abwickelt, wird jede seiner noch installierten Regeln zurückgenommen wie
+mit `_deactivate`, und eine ältere Regel, die sie überschattet hat, gilt wieder. Ohne offenen Scope (Frame
+0, ein per `_exec` auf Text getriebener Top-Level, also jedes `import`) ist eine Aktivierung dauerhaft.
+`_deactivate` vor dem Schliessen bleibt erlaubt; ein Regelwert, der den Scope verlässt, bleibt ein Wert und
+lässt sich wieder aktivieren. Einen zweiten Scope trägt der Slot: ein `_bindin`-Slot parst seinen Inhalt
+unter einem Grammatik-Wert, ohne die lebende Grammatik zu berühren (§3.4e).
 
 **Gruppen erreichen keinen Rumpf-Parse** (ADR 0122). Eine Gruppenänderung trifft nur die lebende Grammatik:
 sie steuert keinen Parse, sondern das Chunking des ungelesenen Texts (§1.3), also bleiben die
