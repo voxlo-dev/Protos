@@ -12,14 +12,13 @@ elsewhere" section.
 ## Roadmap to v1.0
 
 The tickets on this board are the v1.0 scope: no new feature tickets until it ships (bugs and
-refinements still welcome). Sprints 1–4 (`pattern-elements`, `lexical-rules`, `grammar-values`,
-`minimal-kernel`) are shipped; the kernel is decided (ADR 0153–0161). Rule of the order from here:
-make the interpreter usable with what is already decided, clear the ground with refactorings,
-then build the kernel; what builds on its layer model or calling convention comes after.
+refinements still welcome). Sprints 1–5 (`pattern-elements`, `lexical-rules`, `grammar-values`,
+`minimal-kernel`, `usable-speed`) are shipped; the kernel is decided (ADR 0153–0161). Rule of the
+order from here: clear the ground with refactorings, then build the kernel; what builds on its
+layer model or calling convention comes after.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 5 | `usable-speed` | `T-069`, `T-076`, `T-070` | the measured costs, none of which waits for the kernel: key resolution, the two ops ADR 0155 already decided, and the lifetime of a rule a function activates. Ends with a new baseline |
 | 6 | `kernel-prep` | `T-072`, `T-073`, `T-074`, `T-078` | `_glued` decided before the build, and behaviour-neutral refactorings: targets as places is the precondition of the calling convention, bare body slices the code shape of a macro value, one slot builder a smaller parser |
 | 7 | `kernel-*` | `T-038`, `T-075` if an opcode type survives | the build, likely several sprints: native macros and `core.prs` op rules without a frame, `_catch`/`_throw` (ADR 0154), the purpose splits of ADR 0158, policy into `core.prs` |
 | 8 | `coreutils` | `T-053`, `T-042` | the kernel's language-neutral sublayer (ADR 0161) and the notations; the warning channel lands with its error layer |
