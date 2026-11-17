@@ -32,14 +32,14 @@ _register → Kommentar-Trivia → EBNF und Regex laden → Token-Gruppen → Ch
                 → Block `{ … }` → run → delete → tokengroup/tokensingle → comment/quote → Statement-Trenner `;`
                 → print/input/readfile/writefile → Assign → local → Import → _typeof-Id-Aliase → typeof/tochar
                 → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → While
-                → if / if-else → not → Vergleiche → Logik (and/or)
+                → if / if-else → _is0/_less0 → not → Vergleiche (danach _is0/_less0 weg) → Logik (and/or)
                 → Listen-Literal → Länge → Lesezugriff → numbers.prs (Zahlen, toint/tofloat)
                 → for → `+` auf Sequenzen → `==`/`!=` auf Sequenzen → Verbundzuweisung → until → Funktionen
                 → UNLOAD_PROSCRIPT
 ```
 
-Jede Schicht darf nur benutzen, was schon über ihr steht. `not` darf `if … else` schreiben, weil
-`if` bereits installiert ist; `UNTIL_M` darf `while … do` schreiben, weil `while` es ist. Verschiebt
+Jede Schicht darf nur benutzen, was schon über ihr steht. `<` darf `_less0` schreiben, weil die
+`_less0`-Regel bereits installiert ist; `UNTIL_M` darf `while … do` schreiben, weil `while` es ist. Verschiebt
 man einen Block nach oben, hört er auf zu funktionieren — nicht mit einem Syntaxfehler, sondern indem er
 still eine Grammatik einfriert, der die benötigte Regel fehlt.
 
@@ -86,6 +86,7 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | 50 | `==` `!=` `<` `>` `<=` `>=` (`==`/`!=` elementweise auf Sequenzen) |
 | 45 | `a[i] = v` |
 | 40 | `print`, `writefile … to` |
+| 33 | `_is0`, `_less0` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
 | 10 | `=`, `local`, `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` |
 | 5 | `_register` |
@@ -663,7 +664,7 @@ false = 0
 ```
 
 Nur die zwei Konstanten; die Logik, die `true`/`false` beim Testen produziert, gehört den
-Regeln `not` und den Vergleichen weiter unten — hierher gehört nur das Vokabular, das jede von ihnen bereits als Default
+Regeln `_is0`/`_less0` weiter unten — hierher gehört nur das Vokabular, das jede von ihnen bereits als Default
 braucht.
 
 ## While-Schleife
@@ -704,29 +705,49 @@ zweite, sonst endet die erste. Der geteilte Rumpf-Slot `THEN_BODY` ist dabei ver
 terminal-geführten `[ … ]`. `else` darf auf der nächsten Zeile stehen, weil ein Terminal über den Umbruch
 gesehen werden darf (konzept.md §1.3a).
 
+## `_is0`/`_less0`-Helfer
+
+```
+IS0_RULE = _activate _rule 33 ebnf "_is0" VALUE end { _xor (_and (_sign VALUE) 1) 1 }
+LESS0_RULE = _activate _rule 33 ebnf "_less0" VALUE end { _and (_rshift (_sign VALUE) 1) 1 }
+…
+_deactivate IS0_RULE
+_deactivate LESS0_RULE
+```
+
+Beide stehen ohne Verzweigung auf `_sign` (konzept.md §6.1), das `-1`, `0` oder `1` liefert: `_and … 1` ist
+`1` genau für `±1`, also „ungleich null", und `_xor … 1` kehrt das um; `_rshift … 1` lässt nur `-1` stehen.
+Beide liefern schon kanonisch `0`/`1`. Ein Nicht-Zahlwert ist über `_sign` ein RunError.
+
+Die Regeln sind **intern**: sie existieren nur, damit `not` und die Vergleiche unten die Formeln ohne
+Duplikation schreiben können. Sie sind deshalb mit den Core-Ops `_activate _rule` installiert statt mit
+`rule … run`, also nicht registriert; ihre Werte stehen in `IS0_RULE`/`LESS0_RULE`, und direkt nach den
+Vergleichen nimmt `_deactivate` sie zurück (konzept.md §3.1). Die Rümpfe darunter haben die Grammatik zu ihrer
+Definitionszeit eingefroren und behalten beide; ein ProScript-Programm sieht sie nicht. Jede Benutzung kostet
+eine Regel-Aktivierung — die Formeln direkt in die Rümpfe zu schreiben ist um wenige Prozent schneller, aber
+nicht mehr lesbar.
+
 ## `not`-Regel
 
 ```
-rule ebnf "not" VALUE end prec 32 run { if VALUE then { false } else { true } }
+rule ebnf "not" VALUE end prec 32 run { _is0 VALUE }
 ```
 
-Ein einziger Ausdruck über `if`/`else`, das den Wert seines Zweigs liefert.
+`not` ist „Wert ist null". Wie bei `if` ist ein Nicht-Zahlwert ein RunError.
 
 ## Vergleichs-Regeln
 
 ```
-rule ebnf A "==" B end prec 50 run { not (0 + A - B) }
-rule ebnf A "!=" B end prec 50 run { not not (0 + A - B) }
-rule ebnf A "<"  B end prec 50 run { _and (_rshift (_sign (0 + A - B)) 1) 1 }
-rule ebnf A ">=" B end prec 50 run { _add (_rshift (_sign (0 + A - B)) 1) 1 }
-rule ebnf A "<=" B end prec 50 run { _add (_rshift (_sign (0 + B - A)) 1) 1 }
-rule ebnf A ">"  B end prec 50 run { _and (_rshift (_sign (0 + B - A)) 1) 1 }
+rule ebnf A "==" B end prec 50 run { _is0 (0 + A - B) }
+rule ebnf A "!=" B end prec 50 run { _xor (_is0 (0 + A - B)) 1 }
+rule ebnf A "<"  B end prec 50 run { _less0 (0 + A - B) }
+rule ebnf A ">=" B end prec 50 run { _xor (_less0 (0 + A - B)) 1 }
+rule ebnf A "<=" B end prec 50 run { _xor (_less0 (0 + B - A)) 1 }
+rule ebnf A ">"  B end prec 50 run { _less0 (0 + B - A) }
 ```
 
-Alle sechs sind ein einziger Ausdruck über der bereits installierten Arithmetik. `==` ist „Differenz ist
-null" über `not`, `!=` dessen doppelte Negation (kanonisiert nonzero auf `1`). Die vier Ordnungen stehen ohne
-Verzweigung auf `_sign` (konzept.md §6.1): `_rshift … 1` lässt `-1` stehen und macht `0`/`1` zu `0`, also ist
-`_and … 1` „Differenz ist negativ" und `_add … 1` dessen Negation — beides schon kanonisch `0`/`1`.
+Alle sechs sind ein einziger Ausdruck über den beiden Helfern und der bereits installierten Arithmetik.
+`==` ist „Differenz ist null", `<` „Differenz ist negativ"; `!=` und `>=` kehren sie mit `_xor … 1` um.
 
 **`0 +` vorn** macht die Differenz zum int, wenn links ein char steht: bei gemischter Arithmetik bestimmt der
 linke Operand die Form (konzept.md §1.4, ADR 0091), `'a' - 'b'` wäre also ein negativer char und damit ein

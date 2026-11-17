@@ -206,29 +206,37 @@ prec 100 run { _if COND THEN_BODY NIL }
 rule ebnf "if" COND "then" macro THEN_BODY "else" macro ELSE_BODY end
 prec 100 run { _if COND THEN_BODY ELSE_BODY }
 
+/* --- _is0/_less0-Helfer --- */
+//intern: nur fuer not und die Vergleiche aktiv, danach wieder zurueckgenommen
+//`_sign X` ist -1/0/1: `_and S 1` = ungleich null, `_rshift S 1` laesst nur -1 stehen
+IS0_RULE = _activate _rule 33 ebnf "_is0" VALUE end { _xor (_and (_sign VALUE) 1) 1 }
+LESS0_RULE = _activate _rule 33 ebnf "_less0" VALUE end { _and (_rshift (_sign VALUE) 1) 1 }
+
 rule ebnf "not" VALUE end
-prec 32 run { if VALUE then { false } else { true } }
+prec 32 run { _is0 VALUE }
 
 /* --- Vergleichs-Regeln --- */
 //`0 +` macht einen Char links zum Int: char - char < 0 waere ein RunError (ADR 0091)
 rule ebnf A "==" B end
-prec 50 run { not (0 + A - B) }
+prec 50 run { _is0 (0 + A - B) }
 
 rule ebnf A "!=" B end
-prec 50 run { not not (0 + A - B) } //kanonisieren
+prec 50 run { _xor (_is0 (0 + A - B)) 1 }
 
-//`_rshift _sign X 1`: -1 bleibt -1, 0 und 1 werden 0
 rule ebnf A "<" B end
-prec 50 run { _and (_rshift (_sign (0 + A - B)) 1) 1 }
+prec 50 run { _less0 (0 + A - B) }
 
 rule ebnf A ">=" B end
-prec 50 run { _add (_rshift (_sign (0 + A - B)) 1) 1 }
+prec 50 run { _xor (_less0 (0 + A - B)) 1 }
 
 rule ebnf A "<=" B end
-prec 50 run { _add (_rshift (_sign (0 + B - A)) 1) 1 }
+prec 50 run { _xor (_less0 (0 + B - A)) 1 }
 
 rule ebnf A ">" B end
-prec 50 run { _and (_rshift (_sign (0 + B - A)) 1) 1 }
+prec 50 run { _less0 (0 + B - A) }
+
+_deactivate IS0_RULE
+_deactivate LESS0_RULE
 
 /* --- Logik; Makros (kanonisierend, SHORT-CIRCUIT) --- */
 AND_M = {
