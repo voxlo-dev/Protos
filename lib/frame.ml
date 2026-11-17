@@ -27,8 +27,30 @@ let pop () =
 (* The namespaces in view of the running frame, innermost first; [] at frame 0 or with no frame. *)
 let env () = match !stack with f :: _ -> f.env | [] -> []
 
+(* A namespace's binding for the key, if any. *)
+let rec cell_in (k : string) : cell list -> cell option = function
+  | [] -> None
+  | c :: rest -> if String.equal c.cname k then Some c else cell_in k rest
+
+let ns_make (kind : nskind) : ns = { kind; vars = []; rules = [] }
+
+(* Bind the key in the namespace, overwriting a binding it already holds. *)
+let ns_set (n : ns) (k : string) (v : value) : unit =
+  match cell_in k n.vars with Some c -> c.cval <- v | None -> n.vars <- { cname = k; cval = v } :: n.vars
+
+let ns_remove (n : ns) (k : string) : unit =
+  n.vars <- List.filter (fun c -> not (String.equal c.cname k)) n.vars
+
+(* The innermost binding of the key in the env, if any — one pass, read and written in place. *)
+let find_cell (k : string) : cell option =
+  let rec go = function
+    | [] -> None
+    | n :: rest -> ( match cell_in k n.vars with Some _ as c -> c | None -> go rest)
+  in
+  go (env ())
+
 (* The innermost namespace of the env that holds the key, if any. *)
-let find_ns (k : string) : ns option = List.find_opt (fun n -> Hashtbl.mem n.tbl k) (env ())
+let find_ns (k : string) : ns option = List.find_opt (fun n -> cell_in k n.vars <> None) (env ())
 
 (* The innermost [Scope] of the env, skipping [Act] namespaces. *)
 let innermost_scope () : ns option =

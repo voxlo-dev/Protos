@@ -269,9 +269,11 @@ let t_core_op_shapes () =
   Alcotest.(check string) "store simple" "(_store ACC 0)" (pe "_store ACC 0");
   Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (pe "_store _get VAR VAL");
   Alcotest.(check string) "operand cast" "(_div (_float A 0) 2)" (pe "_div _float A 0 2");
-  Alcotest.(check string) "loop, key operand" "(_whilenot0 ACC LOOP_M)" (pe "_whilenot0 ACC LOOP_M");
-  Alcotest.(check string) "loop, inline macro operand" "(_whileneg ACC <_macro>)"
-    (pe "_whileneg ACC _macro _sub ACC 1 _end");
+  Alcotest.(check string) "loop, key operand" "(_while ACC LOOP_M)" (pe "_while ACC LOOP_M");
+  Alcotest.(check string) "loop, inline macro operand" "(_while ACC <_macro>)"
+    (pe "_while ACC _macro _sub ACC 1 _end");
+  Alcotest.(check string) "if, three operands" "(_if C <_macro> NIL)" (pe "_if C _macro 1 _end NIL");
+  Alcotest.(check string) "sign" "(_sign (_sub A B))" (pe "_sign _sub A B");
   Alcotest.(check string) "exec" "(_exec ISZERO_M)" (pe "_exec ISZERO_M");
   (* nesting is free — a nud is entered regardless of min_prec (ADR 0075) *)
   Alcotest.(check string) "a core op nests without brackets" "(_store K (_add A B))"

@@ -484,8 +484,59 @@ let t_bindin_group_conflict () =
   Alcotest.(check int) "the same G and the same FOLLOW: both rules stay" 2 (active_with g g);
   Alcotest.(check int) "different G: the body-slot conflict, the younger shadows" 1 (active_with g h)
 
+(* --- incremental active group (ADR 0163) ------------------------------------- *)
+
+(* After every step of a seeded run of installs and removals over one head, the kept active group
+   equals [Grammar.active] over the head's whole history: the incremental update is exact. The
+   pool mixes distinct terminals (no shadowing), repeated shapes, slot-led tails that conflict
+   across shapes, and a `_notword` tail that conflicts with `a` where a slot-led one does not —
+   the case where an evicted rule held back one that revives. *)
+let t_incremental_active_matches_full_walk () =
+  let slot d = PSlot { typ = TNil; dst = d; collect = false; mode = Plain } in
+  let shapes =
+    [| [ PTerm "k"; PTerm "a" ]; [ PTerm "k"; PTerm "b" ]; [ PTerm "k"; slot "X"; PTerm "e" ];
+       [ PTerm "k"; slot "Y" ]; [ PTerm "k"; PTerm "a"; slot "Z" ]; [ PTerm "k"; slot "X"; PTerm "f" ];
+       [ PTerm "k"; PNotword [ "b" ] ] |]
+  in
+  let rvs l = List.map (fun (r : rule) -> r.rv) l in
+  let check g step =
+    let hist = match StrMap.find_opt "k" g.nud with Some l -> l | None -> [] in
+    Alcotest.(check (list int)) (Printf.sprintf "step %d" step) (rvs (Grammar.active hist))
+      (rvs (Grammar.find_nud g "k"))
+  in
+  let st = Random.State.make [| 70 |] in
+  let g = ref Grammar.empty and installed = ref [] in
+  for step = 1 to 400 do
+    (match !installed with
+     | _ :: _ when Random.State.int st 3 = 0 ->
+         let r = List.nth !installed (Random.State.int st (List.length !installed)) in
+         installed := List.filter (fun (x : rule) -> x.rv <> r.rv) !installed;
+         g := Option.get (Grammar.remove !g r)
+     | _ ->
+         let pattern = shapes.(Random.State.int st (Array.length shapes)) in
+         let r = stamped ~rv:(Grammar.tick ()) ~head:"k" ~pattern () in
+         installed := r :: !installed;
+         g := Grammar.install !g r);
+    check !g step
+  done
+
+(* Re-installing one shape keeps the group at one rule of it, and removing the youngest brings the
+   one it shadowed back. *)
+let t_same_shape_reinstall_and_revival () =
+  let r1 = stamped ~rv:(Grammar.tick ()) ~head:"q" () in
+  let r2 = stamped ~rv:(Grammar.tick ()) ~head:"q" () in
+  let g = Grammar.install (Grammar.install Grammar.empty r1) r2 in
+  Alcotest.(check (list int)) "the younger shadows" [ r2.rv ] (heads_rv g "q");
+  let g = Option.get (Grammar.remove g r2) in
+  Alcotest.(check (list int)) "the older is back" [ r1.rv ] (heads_rv g "q");
+  let g = Grammar.install g r2 in
+  let g' = Option.get (Grammar.remove g r1) in
+  Alcotest.(check (list int)) "removing a shadowed rule keeps the group" [ r2.rv ] (heads_rv g' "q")
+
 let suite =
   [ Alcotest.test_case "add_at keeps rv, sets v" `Quick t_add_at_keeps_rv_sets_v
+  ; Alcotest.test_case "incremental active group equals the full walk" `Quick t_incremental_active_matches_full_walk
+  ; Alcotest.test_case "same-shape reinstall and revival" `Quick t_same_shape_reinstall_and_revival
   ; Alcotest.test_case "remove_at sets v" `Quick t_remove_at_sets_v
   ; Alcotest.test_case "remove_at matches by rv" `Quick t_remove_at_matches_rv
   ; Alcotest.test_case "install/remove unchanged" `Quick t_install_remove_unchanged

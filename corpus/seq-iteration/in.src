@@ -2,7 +2,7 @@ _read PRS _word ../../examples/proscript.prs
 _exec PRS
 _del PRS
 // Iteration ist eine PRELUDE-Regel, kein Opcode: `for … in … do` ist eine
-// Zaehlschleife aus `_whilenot0` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
+// Zaehlschleife aus `_while` + `_len` + `_nth` (dieselbe Bewegung wie ADR 0026
 // fuer `if`). Der Kern bleibt bei 21 Instruktionen.
 
 // `[ … ]` IST ein Ausdruck mit einem Wert (es reduziert zu seinem ITEMS-Slot),

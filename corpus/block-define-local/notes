@@ -1,0 +1,1 @@
+T-070 (ADR 0163): any block is a scope, also `if … then { … }` at top level; the function defined in it is gone after the block.

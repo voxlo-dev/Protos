@@ -145,31 +145,30 @@ let t_expr_rule_one_unit () =
 let t_two_core_ops_one_line () =
   expect_parse (fun () -> units_of "_add ACC OP _sub ACC OP")
 
-(* _whilenot0/_whileneg are arity-2 like the branches they replaced (decisions 0024-0027); their
+(* `_while` is arity-2 like the branches it replaced (decisions 0024-0027, 0155); its
    second operand is usually an inline `_macro … _end`, which the parse must carry whole. *)
 
 let t_loop_core_arity () =
   Alcotest.(check int) "spans the whole inline macro block" 1
-    (List.length (units_of "_whilenot0 K _macro _sub K 1 _end"))
+    (List.length (units_of "_while K _macro _sub K 1 _end"))
 
 let t_loop_key_operand () =
   Alcotest.(check int) "key-operand form (no inline block)" 1
-    (List.length (units_of "_whileneg K M"))
+    (List.length (units_of "_while K M"))
 
-(* ADR 0055: `_whilenot0` is the first core name carrying a digit. Classification reads the FIRST
-   character of a chunk (konzept §1.3) and that is `_`, so the digit never reaches the number
-   path — this test is the standing answer to "does that lex?". *)
+(* ADR 0055: a `_` word may carry a digit. Classification reads the FIRST character of a chunk
+   (konzept §1.3) and that is `_`, so the digit never reaches the number path. *)
 
-let t_digit_in_a_core_name () =
-  Alcotest.(check (list string)) "a digit inside a core name is part of the word"
-    [ "_whilenot0"; "K"; "M" ] (toks_str (Lex.tokenize "_whilenot0 K M"))
+let t_digit_in_an_underscore_word () =
+  Alcotest.(check (list string)) "a digit inside a `_` word is part of the word"
+    [ "_x0"; "K"; "M" ] (toks_str (Lex.tokenize "_x0 K M"))
 
 (* The old names are gone, not aliased: nothing answers to them any more. *)
 
 let t_old_names_are_not_core_ops () =
   List.iter
     (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_op w = None))
-    [ "_delete"; "_whilenz"; "_whilelz"; "_nt"; "_t" ]
+    [ "_delete"; "_whilenz"; "_whilelz"; "_whilenot0"; "_whileneg"; "_nt"; "_t" ]
 
 (* One table, two directions: every core keyword names the opcode the dumps print it as. *)
 
@@ -520,7 +519,7 @@ let suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
   ; Alcotest.test_case "integer overflow falls back to a word" `Quick t_overflow_is_a_word
   ; Alcotest.test_case "a stray _end is reported at itself" `Quick t_stray_end_is_located
-  ; Alcotest.test_case "a core name may contain a digit" `Quick t_digit_in_a_core_name
+  ; Alcotest.test_case "a `_` word may contain a digit" `Quick t_digit_in_an_underscore_word
   ; Alcotest.test_case "the old core names are gone" `Quick t_old_names_are_not_core_ops
   ; Alcotest.test_case "newline token" `Quick t_newline_tokens
   ; Alcotest.test_case "matches: classes and offsets" `Quick t_matches_class
@@ -564,9 +563,9 @@ let suite =
   ; Alcotest.test_case "multiline macro keeps TNL" `Quick t_multiline_macro_keeps_tnl
   ; Alcotest.test_case "expr rule one unit" `Quick t_expr_rule_one_unit
   ; Alcotest.test_case "two core ops on one line are one unit" `Quick t_two_core_ops_one_line
-  ; Alcotest.test_case "_whilenot0/_whileneg core arity (inline macro block)" `Quick t_loop_core_arity
+  ; Alcotest.test_case "_while core arity (inline macro block)" `Quick t_loop_core_arity
   ; Alcotest.test_case "core keyword table round-trips through opcode_str" `Quick t_core_ops_round_trip
-  ; Alcotest.test_case "_whilenot0/_whileneg core arity (key operand)" `Quick t_loop_key_operand
+  ; Alcotest.test_case "_while core arity (key operand)" `Quick t_loop_key_operand
   ; Alcotest.test_case "matches: _till stops at the first occurrence" `Quick t_till_first_occurrence
   ; Alcotest.test_case "matches: _till without P, nullable" `Quick t_till_no_p
   ; Alcotest.test_case "matches: EOL anchor" `Quick t_leol

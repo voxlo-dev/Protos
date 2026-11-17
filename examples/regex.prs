@@ -27,14 +27,14 @@ _store RX_LOOK_M _macro
     _store RX_LV _append EMPTY_STRING RX_LC
     _store RX_LI 0
     _store RX_LN _len RX_ESC_K
-    _whilenot0 RX_LN _macro
+    _while RX_LN _macro
         _store RX_LD _sub _int RX_LC _int _nth RX_ESC_K RX_LI
         _store RX_LE 1
-        _whilenot0 RX_LD _macro
+        _while RX_LD _macro
             _store RX_LD 0
             _store RX_LE 0
         _end
-        _whilenot0 RX_LE _macro
+        _while RX_LE _macro
             _store RX_LE 0
             _store RX_LV _nth RX_ESC_V RX_LI
         _end
@@ -57,11 +57,11 @@ _end
 _store RX_QCHK_M _macro
     _store RX_T 1
     _store RX_Z _typeof RX_LAST
-    _whilenot0 RX_Z _macro
+    _while RX_Z _macro
         _store RX_Z 0
         _store RX_T 0
     _end
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _exec regex_quantifier_without_element
     _end
 _end
@@ -79,7 +79,7 @@ _store RX_Q_ONE _macro
 _end
 _store RX_FLUSH_M _macro
     _store RX_T _typeof RX_LAST
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _store RX_T 0
         _store RX_O _append RX_O RX_LAST
         _store RX_LAST NIL
@@ -94,7 +94,7 @@ _end
 ; Element RX_E nach _typeof: 2 Makro (Quantor, |), 3 Pattern, 5 Ziffer, 23 Zeichenmenge
 _store RX_ON EMPTY_LIST
 _store RX_I 24
-_whilenot0 RX_I _macro
+_while RX_I _macro
     _store RX_ON _append RX_ON _macro _exec regex_element_unknown _end
     _store RX_I _sub RX_I 1
 _end
@@ -111,18 +111,18 @@ _setnth RX_ON 23 _macro
     _exec RX_FLUSH_M
     _store RX_T _sub _len RX_E 1
     _store RX_LAST _pattern RX_E _end
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _store RX_T 0
         _store RX_LAST _chars RX_E
     _end
     ; "\n" als Zeichenklasse: die Zeichenkette "\n" ist der EOL-Anker, \n muss ein Zeichen verbrauchen
     _store RX_Z 1
     _store RX_T _sub _int _nth RX_E 0 10
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _store RX_T 0
         _store RX_Z 0
     _end
-    _whilenot0 RX_Z _macro
+    _while RX_Z _macro
         _store RX_Z 0
         _store RX_LAST _chars RX_E
     _end
@@ -133,7 +133,7 @@ _store RX_FOLD_M _macro
     _store RX_P _nth RX_BR 0
     _store RX_AI 1
     _store RX_AN _sub _len RX_BR 1
-    _whilenot0 RX_AN _macro
+    _while RX_AN _macro
         _store RX_P _alt RX_P _nth RX_BR RX_AI _end
         _store RX_AI _add RX_AI 1
         _store RX_AN _sub RX_AN 1
@@ -147,7 +147,7 @@ _store RX_SEQ_M _macro
     _store RX_LAST NIL
     _store RX_I 0
     _store RX_N _len RX_L
-    _whilenot0 RX_N _macro
+    _while RX_N _macro
         _store RX_E _nth RX_L RX_I
         _exec _nth RX_ON _typeof RX_E
         _store RX_I _add RX_I 1
@@ -163,15 +163,15 @@ _store RX_RAW_M _macro
     _store RX_IS 0
     _store RX_T _sub _typeof RX_X 7
     _store RX_Z 1
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _store RX_T 0
         _store RX_Z 0
     _end
-    _whilenot0 RX_Z _macro
+    _while RX_Z _macro
         _store RX_Z 0
         _store RX_T _sub _int RX_X RX_Y
         _store RX_IS 1
-        _whilenot0 RX_T _macro
+        _while RX_T _macro
             _store RX_T 0
             _store RX_IS 0
         _end
@@ -182,16 +182,16 @@ _end
 _store RX_ONE_M _macro
     _store RX_CH RX_X
     _store RX_T _sub _typeof RX_X 7
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _store RX_T 0
         _store RX_CH NIL
         _store RX_Z _sub _len RX_X 1
         _store RX_W 1
-        _whilenot0 RX_Z _macro
+        _while RX_Z _macro
             _store RX_Z 0
             _store RX_W 0
         _end
-        _whilenot0 RX_W _macro
+        _while RX_W _macro
             _store RX_W 0
             _store RX_CH _nth RX_X 0
         _end
@@ -204,29 +204,24 @@ _store RX_CLS_M _macro
     _store RX_U EMPTY_LIST
     _store RX_I 0
     _store RX_N _len RX_K
-    _whilenot0 RX_N _macro
+    _while RX_N _macro
         _store RX_C1 _nth RX_K RX_I
-        _store RX_F1 1
-        _store RX_Z _sub _int RX_C1 33
-        _whileneg RX_Z _macro
-            _store RX_Z 0
-            _store RX_F1 0
-        _end
-        _whilenot0 RX_F1 _macro
+        _store RX_F1 _add _rshift _sign _sub _int RX_C1 33 1 1
+        _while RX_F1 _macro
             _store RX_F1 0
             _store RX_F2 0
             _store RX_Z _sub _int RX_C1 92
-            _whilenot0 RX_Z _macro
+            _while RX_Z _macro
                 _store RX_Z 0
                 _store RX_F2 1
             _end
-            _whilenot0 RX_F2 _macro
+            _while RX_F2 _macro
                 _store RX_F2 0
                 _store RX_U _append RX_U RX_C1
                 _store RX_C1 NIL
             _end
             _store RX_F2 _typeof RX_C1
-            _whilenot0 RX_F2 _macro
+            _while RX_F2 _macro
                 _store RX_F2 0
                 _store RX_I _add RX_I 1
                 _store RX_N _sub RX_N 1
@@ -240,7 +235,7 @@ _store RX_CLS_M _macro
     ; ^ als erste Einheit verneint
     _store RX_NEG 0
     _store RX_F1 _len RX_U
-    _whilenot0 RX_F1 _macro
+    _while RX_F1 _macro
         _store RX_F1 0
         _store RX_X _nth RX_U 0
         _store RX_Y 94
@@ -252,18 +247,18 @@ _store RX_CLS_M _macro
     _store RX_PREV NIL
     _store RX_J RX_NEG
     _store RX_N _sub _len RX_U RX_NEG
-    _whilenot0 RX_N _macro
+    _while RX_N _macro
         _store RX_X _nth RX_U RX_J
         _store RX_Y 45
         _exec RX_RAW_M
         _store RX_RNG 0
-        _whilenot0 RX_IS _macro
+        _while RX_IS _macro
             _store RX_IS 0
             _store RX_F1 _typeof RX_PREV
-            _whilenot0 RX_F1 _macro
+            _while RX_F1 _macro
                 _store RX_F1 0
                 _store RX_F2 _sub RX_N 1
-                _whilenot0 RX_F2 _macro
+                _while RX_F2 _macro
                     _store RX_F2 0
                     _store RX_X _nth RX_U _add RX_J 1
                     _exec RX_ONE_M
@@ -271,18 +266,18 @@ _store RX_CLS_M _macro
                 _end
             _end
         _end
-        _whilenot0 RX_RNG _macro
+        _while RX_RNG _macro
             _store RX_RNG 0
             _store RX_R _add _int RX_PREV 1
             _store RX_Z _sub _int RX_CH _int RX_PREV
-            _whileneg RX_Z _macro
+            _if _and _rshift _sign RX_Z 1 1 _macro
                 _exec regex_class_range_reversed
-            _end
-            _store RX_Z _sub RX_R _add _int RX_CH 1
-            _whileneg RX_Z _macro
+            _end NIL
+            _store RX_Z _sub _add _int RX_CH 1 RX_R
+            _while RX_Z _macro
                 _store RX_S _append RX_S _char RX_R
                 _store RX_R _add RX_R 1
-                _store RX_Z _add RX_Z 1
+                _store RX_Z _sub RX_Z 1
             _end
             _store RX_J _add RX_J 1
             _store RX_N _sub RX_N 1
@@ -290,15 +285,15 @@ _store RX_CLS_M _macro
             _store RX_X NIL
         _end
         _store RX_F1 _typeof RX_X
-        _whilenot0 RX_F1 _macro
+        _while RX_F1 _macro
             _store RX_F1 0
             _store RX_X _nth RX_U RX_J
             _store RX_F2 _sub _typeof RX_X 7
-            _whilenot0 RX_F2 _macro
+            _while RX_F2 _macro
                 _store RX_F2 0
                 _store RX_I 0
                 _store RX_Z _len RX_X
-                _whilenot0 RX_Z _macro
+                _while RX_Z _macro
                     _store RX_S _append RX_S _nth RX_X RX_I
                     _store RX_I _add RX_I 1
                     _store RX_Z _sub RX_Z 1
@@ -306,7 +301,7 @@ _store RX_CLS_M _macro
                 _store RX_X NIL
             _end
             _store RX_F2 _typeof RX_X
-            _whilenot0 RX_F2 _macro
+            _while RX_F2 _macro
                 _store RX_F2 0
                 _store RX_S _append RX_S RX_X
             _end
@@ -318,7 +313,7 @@ _store RX_CLS_M _macro
         _store RX_N _sub RX_N 1
     _end
     _store RX_GV _chars RX_S
-    _whilenot0 RX_NEG _macro
+    _while RX_NEG _macro
         _store RX_NEG 0
         _store RX_GV _notchars RX_S
     _end
@@ -332,12 +327,12 @@ _store RX_GRP_M _macro
     _store RX_L RX_GX
     _exec RX_SEQ_M
     _store RX_T _typeof RX_GN
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _store RX_T 0
         _store RX_P _cap _get RX_GN RX_P
     _end
     _store RX_T _typeof RX_TL
-    _whilenot0 RX_T _macro
+    _while RX_T _macro
         _store RX_T 0
         _store RX_P _till RX_P
     _end
@@ -356,7 +351,7 @@ _store RX_BUILD_M _macro
     _store RX_G _append RX_G _lexsplit RX_ESC_P RX_ESC_M
     _store RX_I 0
     _store RX_N _len RX_PUNCT
-    _whilenot0 RX_N _macro
+    _while RX_N _macro
         _store RX_G _append RX_G _rule 95 _cap RX_C _pattern _append EMPTY_STRING _nth RX_PUNCT RX_I _end _macro RX_C _end
         _store RX_I _add RX_I 1
         _store RX_N _sub RX_N 1

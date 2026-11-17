@@ -44,9 +44,9 @@ let t_context_names_src () =
 (* --- environment: env, find_ns, innermost_scope (ADR 0101) ------------------ *)
 
 let mk_ns kind kvs =
-  let tbl = Hashtbl.create 4 in
-  List.iter (fun (k, v) -> Hashtbl.replace tbl k v) kvs;
-  { kind; tbl }
+  let n = Frame.ns_make kind in
+  List.iter (fun (k, v) -> Frame.ns_set n k v) kvs;
+  n
 
 let t_env_is_the_top_frames () =
   Frame.reset ();

@@ -32,21 +32,21 @@ _register → Kommentar-Trivia → EBNF und Regex laden → Token-Gruppen → Ch
                 → Block `{ … }` → run → delete → tokengroup/tokensingle → comment/quote → Statement-Trenner `;`
                 → print/input/readfile/writefile → Assign → local → Import → _typeof-Id-Aliase → typeof/tochar
                 → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → While
-                → if / if-else → _isneg → not → Vergleiche (danach _isneg weg) → Logik (and/or)
+                → if / if-else → _is0/_less0 → not → Vergleiche (danach _is0/_less0 weg) → Logik (and/or)
                 → Listen-Literal → Länge → Lesezugriff → numbers.prs (Zahlen, toint/tofloat)
                 → for → `+` auf Sequenzen → `==`/`!=` auf Sequenzen → Verbundzuweisung → until → Funktionen
                 → UNLOAD_PROSCRIPT
 ```
 
-Jede Schicht darf nur benutzen, was schon über ihr steht. `<=` darf `_isneg` schreiben, weil die
-`_isneg`-Regel bereits installiert ist; `UNTIL_M` darf `while … do` schreiben, weil `while` es ist. Verschiebt
+Jede Schicht darf nur benutzen, was schon über ihr steht. `<` darf `_less0` schreiben, weil die
+`_less0`-Regel bereits installiert ist; `UNTIL_M` darf `while … do` schreiben, weil `while` es ist. Verschiebt
 man einen Block nach oben, hört er auf zu funktionieren — nicht mit einem Syntaxfehler, sondern indem er
 still eine Grammatik einfriert, der die benötigte Regel fehlt.
 
 Ein Pattern-Rumpf ist ein Ausdruck (ADR 0074), eine Regel schreibt ihn also direkt als `run { … }`. Ein
 eigener Name (`WHILE_M`, `FOR_M`, …) steht nur dort, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
-`if`/`else`, `_isneg`, `and`/`or`, `for`, `+` und `==` auf Sequenzen, `+=`, `until`, `define`.
-Arithmetik, Vergleiche, `not`, `print`, `import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind
+`and`/`or`, `for`, `+` und `==` auf Sequenzen, `+=`, `until`, `define`.
+Arithmetik, `if`/`else`, Vergleiche, `not`, `print`, `import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind
 mehrzeilige `{ … }`-Blöcke; nur zwei Regeln bleiben beim nackten `_macro … _end`: die Blockregel selbst, die
 `{ … }` erst installiert, und `local`, dessen Deklaration ein Block verschlucken würde.
 
@@ -86,7 +86,7 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | 50 | `==` `!=` `<` `>` `<=` `>=` (`==`/`!=` elementweise auf Sequenzen) |
 | 45 | `a[i] = v` |
 | 40 | `print`, `writefile … to` |
-| 33 | `_isneg` |
+| 33 | `_is0`, `_less0` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
 | 10 | `=`, `local`, `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` |
 | 5 | `_register` |
@@ -663,16 +663,16 @@ true = 1
 false = 0
 ```
 
-Nur die zwei Konstanten; die Einmal-Schleifen-Logik, die `true`/`false` beim Testen produziert, gehört den
-Regeln `_isneg`/`not` weiter unten — hierher gehört nur das Vokabular, das jede von ihnen bereits als Default
+Nur die zwei Konstanten; die Logik, die `true`/`false` beim Testen produziert, gehört den
+Regeln `_is0`/`_less0` weiter unten — hierher gehört nur das Vokabular, das jede von ihnen bereits als Default
 braucht.
 
-## While-Schleife (einziger `_whilenot0`-Nutzer)
+## While-Schleife
 
 ```
 WHILE_M = {
     local GO_ON = run COND
-    _whilenot0 GO_ON {
+    _while GO_ON {
         run BODY
         GO_ON = run COND
     }
@@ -680,45 +680,24 @@ WHILE_M = {
 rule ebnf "while" defer COND "do" macro BODY end prec 100 run WHILE_M
 ```
 
-Es gibt keine Verzweigungs-Instruktion; `while` ist eine strukturierte Schleife über der einzigen
-Kern-Primitive dafür, `_whilenot0` (konzept.md §6.1/§6.2). `COND` ist ein `defer`-Slot: die Bedingung wird als
+`while` ist eine strukturierte Schleife über der Kern-Primitive `_while` (konzept.md §6.1/§6.2). `COND` ist ein `defer`-Slot: die Bedingung wird als
 Makro eingefroren und **pro Iteration** neu über `run` aktiviert, statt einmalig ausgewertet zu werden.
-`_whilenot0` braucht einen Key, keinen Ausdruck, also hält der `local GO_ON` das Ergebnis.
+`_while` braucht einen Key, keinen Ausdruck, also hält der `local GO_ON` das Ergebnis.
 
 Bedingung und Rumpf laufen an ihrer Aufrufstelle (ADR 0104): `while i < n do { … }` liest das `i` des
-Aufrufers und schreibt dorthin, nicht in `WHILE_M`. Jede spätere Schleife der Datei — `if`, `for`, `until`,
+Aufrufers und schreibt dorthin, nicht in `WHILE_M`. Jede spätere Schleife der Datei — `for`, `until`,
 `EQUAL_M` — baut auf `while` auf.
 
 ## If / If-else — zwei Überladungen von `if`
 
 ```
-IF_M = {
-    local RES = NIL
-    while COND do {
-        COND = false
-        RES = run THEN_BODY
-    }
-    RES
-}
-IF_ELSE_M = {
-    local RES = NIL
-    local RUN_ELSE = true
-    if COND then {
-        RUN_ELSE = false
-        RES = run THEN_BODY
-    }
-    if RUN_ELSE then {
-        RES = run ELSE_BODY
-    }
-    RES
-}
-rule ebnf "if" COND "then" macro THEN_BODY end prec 100 run IF_M
-rule ebnf "if" COND "then" macro THEN_BODY "else" macro ELSE_BODY end prec 100 run IF_ELSE_M
+rule ebnf "if" COND "then" macro THEN_BODY end prec 100 run { _if COND THEN_BODY NIL }
+rule ebnf "if" COND "then" macro THEN_BODY "else" macro ELSE_BODY end prec 100 run { _if COND THEN_BODY ELSE_BODY }
 ```
 
-`if` ist `while` als **Einmal-Schalter** (konzept.md §6.2): der Rumpf setzt `IF_M`s eigenen Slot `COND` auf
-`false` und läuft damit genau einmal, wenn die Bedingung wahr war. `IF_ELSE_M` steht schon auf `if` und
-merkt sich in `RUN_ELSE`, ob der erste Zweig lief.
+Beide stehen direkt auf der Kern-Verzweigung `_if` (konzept.md §6.1): `COND` ist ein Wert, die Zweige sind
+Makros, die an ihrer Aufrufstelle laufen wie bei `while`. `_if` liefert den Wert des gewählten Zweigs; ein
+`if` ohne `else`, dessen Bedingung falsch ist, liefert über den `NIL`-Zweig `nil`.
 
 Zwei Regeln auf demselben Kopf `if`: sie bilden eine Gruppe (konzept.md §3, ADR 0093). Bis `then … ` sind
 ihre Patterns gleich und werden einmal geparst; dahinter entscheidet ein Token — steht `else`, gilt die
@@ -726,65 +705,57 @@ zweite, sonst endet die erste. Der geteilte Rumpf-Slot `THEN_BODY` ist dabei ver
 terminal-geführten `[ … ]`. `else` darf auf der nächsten Zeile stehen, weil ein Terminal über den Umbruch
 gesehen werden darf (konzept.md §1.3a).
 
-Beide liefern den Wert des gewählten Zweigs in `RES`, als bewusste letzte Zeile — ohne sie reduzierte
-das Makro zum `nil` der Schleife davor. Ein `if` ohne `else`, dessen Bedingung falsch ist, liefert `nil`.
-
-## `_isneg`-Helfer (einziger `_whileneg`-Nutzer)
+## `_is0`/`_less0`-Helfer
 
 ```
-ISNEG_M = {
-    local RES = false
-    _whileneg VALUE {
-        VALUE = 0
-        RES = true
-    }
-    RES
-}
-ISNEG_RULE = _activate _rule 33 ebnf "_isneg" VALUE end { run ISNEG_M }
+IS0_RULE = _activate _rule 33 ebnf "_is0" VALUE end { _xor (_and (_sign VALUE) 1) 1 }
+LESS0_RULE = _activate _rule 33 ebnf "_less0" VALUE end { _and (_rshift (_sign VALUE) 1) 1 }
 …
-_deactivate ISNEG_RULE
+_deactivate IS0_RULE
+_deactivate LESS0_RULE
 ```
 
-Die Einmal-Schleife als Kontrollstruktur (konzept.md §6.2): der Default `RES = false` deckt „Schleife startet
-nie" (`VALUE >= 0`), der Rumpf — der `VALUE` sofort auf einen nicht-triggernden Wert setzt, also `break`t — deckt
-„Schleife startet einmal" ab. Die **letzte Zeile ist `RES`**, bewusst: ohne sie würde `ISNEG_M` zum `nil`
-des `_whileneg` davor reduzieren.
+Beide stehen ohne Verzweigung auf `_sign` (konzept.md §6.1), das `-1`, `0` oder `1` liefert: `_and … 1` ist
+`1` genau für `±1`, also „ungleich null", und `_xor … 1` kehrt das um; `_rshift … 1` lässt nur `-1` stehen.
+Beide liefern schon kanonisch `0`/`1`. Ein Nicht-Zahlwert oder NaN ist über `_sign` ein RunError.
 
-Die Regel ist **intern**: sie existiert nur, damit die Vergleiche `<`/`<=`/`>`/`>=` unten sie ohne
-Duplikation schreiben können. Sie ist deshalb mit den Core-Ops `_activate _rule` installiert statt mit `rule … run`, also
-nicht registriert; ihr Wert steht in `ISNEG_RULE`, und
-direkt nach den Vergleichen nimmt `_deactivate ISNEG_RULE` sie zurück (konzept.md §3.1). Die Vergleichsrümpfe
-haben die Grammatik zu ihrer Definitionszeit eingefroren und behalten `_isneg`; ein ProScript-Programm sieht
-die Regel nicht.
+Die Regeln sind **intern**: sie existieren nur, damit `not` und die Vergleiche unten die Formeln ohne
+Duplikation schreiben können. Sie sind deshalb mit den Core-Ops `_activate _rule` installiert statt mit
+`rule … run`, also nicht registriert; ihre Werte stehen in `IS0_RULE`/`LESS0_RULE`, und direkt nach den
+Vergleichen nimmt `_deactivate` sie zurück (konzept.md §3.1). Die Rümpfe darunter haben die Grammatik zu ihrer
+Definitionszeit eingefroren und behalten beide; ein ProScript-Programm sieht sie nicht. Jede Benutzung kostet
+eine Regel-Aktivierung — die Formeln direkt in die Rümpfe zu schreiben ist um wenige Prozent schneller, aber
+nicht mehr lesbar.
 
 ## `not`-Regel
 
 ```
-rule ebnf "not" VALUE end prec 32 run { if VALUE then { false } else { true } }
+rule ebnf "not" VALUE end prec 32 run { _is0 VALUE }
 ```
 
-Ein einziger Ausdruck über `if`/`else`, das den Wert seines Zweigs liefert.
+`not` ist „Wert ist null". Wie bei `if` ist ein Nicht-Zahlwert ein RunError.
 
 ## Vergleichs-Regeln
 
 ```
-rule ebnf A "==" B end prec 50 run { not (0 + A - B) }
-rule ebnf A "!=" B end prec 50 run { not not (0 + A - B) }
-rule ebnf A "<"  B end prec 50 run { _isneg (0 + A - B) }
-rule ebnf A ">=" B end prec 50 run { not _isneg (0 + A - B) }
-rule ebnf A "<=" B end prec 50 run { not _isneg (0 + B - A) }
-rule ebnf A ">"  B end prec 50 run { _isneg (0 + B - A) }
+rule ebnf A "==" B end prec 50 run { _is0 (0 + A - B) }
+rule ebnf A "!=" B end prec 50 run { not _is0 (0 + A - B) }
+rule ebnf A "<"  B end prec 50 run { _less0 (0 + A - B) }
+rule ebnf A ">=" B end prec 50 run { not _less0 (0 + A - B) }
+rule ebnf A "<=" B end prec 50 run { not _less0 (0 + B - A) }
+rule ebnf A ">"  B end prec 50 run { _less0 (0 + B - A) }
 ```
 
-Alle sechs sind ein einziger Ausdruck, komponiert aus `not`, `_isneg` und der bereits installierten
-Arithmetik. `==` ist „Differenz ist null", `!=` dessen
-doppelte Negation (kanonisiert nonzero auf `1`), `<` ist „Differenz ist negativ", `>=` dessen Negation.
+Alle sechs sind ein einziger Ausdruck über den beiden Helfern, `not` und der bereits installierten
+Arithmetik. `==` ist „Differenz ist null", `<` „Differenz ist negativ"; `!=` und `>=` kehren sie mit `not` um.
+`_xor … 1` täte dasselbe eine Aktivierung billiger, weil die Helfer schon `0`/`1` liefern — gemessen ein paar
+Prozent, für die Lesbarkeit liegen gelassen.
 
 **`0 +` vorn** macht die Differenz zum int, wenn links ein char steht: bei gemischter Arithmetik bestimmt der
 linke Operand die Form (konzept.md §1.4, ADR 0091), `'a' - 'b'` wäre also ein negativer char und damit ein
 RunError. So vergleicht `C >= '0'` char gegen char, wie `numbers.prs` es Zeichen für Zeichen tut.
 
-`<=`/`>` vertauschen die Operanden (`a <= b` ⇔ `b - a >= 0` ⇔ `not _isneg (b - a)`) statt mit einem `±1`-Trick
+`<=`/`>` vertauschen die Operanden (`a <= b` ⇔ `b - a >= 0`) statt mit einem `±1`-Trick
 zu arbeiten — float-sicher. `B - A` bindet die Slots `A`/`B` der Subtraktion über Kreuz aus genau diesen
 Keys; das ist sicher, weil ein Bind-Schritt alle Operanden liest, bevor er einen Slot schreibt (konzept.md §4.2).
 
@@ -1093,18 +1064,17 @@ eine Funktion definieren und ab der nächsten Zeile rufen:
 
 ```
 define sumto N = {
-    local H = define tri K = { if K == 0 then { 0 } else { K + run tri (K - 1) } }
-    local R = run tri N
-    _deactivate H
-    R
+    define tri K = { if K == 0 then { 0 } else { K + run tri (K - 1) } }
+    run tri N
 }
 ```
 
-Die Grammatik ist global (konzept.md §3.1, ADR 0109): ohne `_deactivate` bliebe `tri` nach dem Lauf installiert. Das
-Aufräumen ist Handarbeit — ein RunError vor dem `_deactivate` lässt die Regel stehen. Nach dem `_deactivate` parsen die
-folgenden Zeilen keinen Aufruf von `tri` mehr. Rekursiert die äussere Funktion, definiert jede Ebene ihren Helfer
-neu und überschattet den der Ebene darüber; jedes `_deactivate` entfernt nur die eigene Regel, die Ebene darüber
-sieht danach wieder ihre. Die Zeilen nach einem `define` parsen bei jedem Lauf neu, ein Block ohne
+Ein `define` in einem Block gilt bis zu dessen Ende (konzept.md §3.1, ADR 0163) — in einem Funktionsrumpf, einem
+Schleifenrumpf oder `if … then { … }`, auch auf Top-Level; nur ein `define` direkt auf Top-Level bleibt. Endet der
+Block, regulär oder durch einen Fehler, ist `tri` wieder weg. Rekursiert die äussere Funktion, definiert jede
+Ebene ihren Helfer neu und überschattet den der Ebene darüber; ihr Ende nimmt nur die eigene Regel zurück, die
+Ebene darüber sieht danach wieder ihre. Die Definierer, die für ihren Aufrufer installieren (`tokengroup`,
+`tokensingle`, `comment`, `quote`), haben deshalb einen rohen `_macro`-Rumpf statt eines Blocks. Die Zeilen nach einem `define` parsen bei jedem Lauf neu, ein Block ohne
 Grammatik-Änderung nur einmal (konzept.md §5.2).
 
 **Gegenseitige Rekursion** läuft über gespeicherte Blöcke statt über `define` (ADR 0115): `run KEY` liest den
@@ -1130,7 +1100,7 @@ aktiviert mit `_activate _rule`, nicht mit `_register` (ADR 0114): `PROSCRIPT_RU
 UNLOAD_PROSCRIPT = {
     _local IDX 0
     _local CNT _len PROSCRIPT_RULES
-    _whilenot0 CNT _macro
+    _while CNT _macro
         _deactivate _nth PROSCRIPT_RULES IDX
         _store IDX _add IDX 1
         _store CNT _sub CNT 1

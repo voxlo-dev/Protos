@@ -13,36 +13,36 @@ _store EB_FOLD_M _macro
     _store EB_FL _len EB_FB
     _store EB_FC 0
     _store EB_FT _len EB_FA
-    _whilenot0 EB_FT _macro
+    _while EB_FT _macro
         _store EB_FT 0
         _store EB_FC 1
     _end
     _store EB_FI 0
     _store EB_FN EB_FL
-    _whilenot0 EB_FN _macro
+    _while EB_FN _macro
         _store EB_FP _alt EB_FP _pattern _nth EB_FB EB_FI _end _end
         _store EB_FT _len _nth EB_FB EB_FI
-        _whilenot0 EB_FT _macro
+        _while EB_FT _macro
             _store EB_FT 0
             _store EB_FC _add EB_FC 1
         _end
         _store EB_FI _add EB_FI 1
         _store EB_FN _sub EB_FN 1
     _end
-    _whilenot0 EB_FM _macro
+    _while EB_FM _macro
         _store EB_FM 0
         _store EB_FQ 1
         _store EB_FJ EB_FL
-        _whilenot0 EB_FJ _macro
+        _while EB_FJ _macro
             _store EB_FJ 0
             _store EB_FQ 0
             _store EB_FG _sub EB_FC EB_FL
-            _whilenot0 EB_FG _macro
+            _while EB_FG _macro
                 _store EB_FG 0
                 _store EB_FP _alt EB_FP _pattern _end _end
             _end
         _end
-        _whilenot0 EB_FQ _macro
+        _while EB_FQ _macro
             _store EB_FQ 0
             _store EB_FP _opt EB_FP _end
         _end
@@ -83,12 +83,12 @@ _store EB_EOL_M _macro EOL _end
 ; Alternativenfolge EB_TA in EB_FA (erste) oder EB_FB (weitere) ablegen
 _store EB_FLUSH_M _macro
     _store EB_TX EB_TF
-    _whilenot0 EB_TX _macro
+    _while EB_TX _macro
         _store EB_TX 0
         _store EB_FB _append EB_FB EB_TA
     _end
     _store EB_TX _sub 1 EB_TF
-    _whilenot0 EB_TX _macro
+    _while EB_TX _macro
         _store EB_TX 0
         _store EB_FA EB_TA
         _store EB_TF 1
@@ -104,20 +104,20 @@ _store EBNF_M _macro
     _store EB_TF 0
     _store EB_TI 0
     _store EB_TN _len EB_SRC
-    _whilenot0 EB_TN _macro
+    _while EB_TN _macro
         _store EB_TK _sub _typeof _nth EB_SRC EB_TI 5
         _store EB_TM 1
-        _whilenot0 EB_TK _macro
+        _while EB_TK _macro
             _store EB_TK 0
             _store EB_TM 0
         _end
         _store EB_TX EB_TM
-        _whilenot0 EB_TX _macro
+        _while EB_TX _macro
             _store EB_TX 0
             _exec EB_FLUSH_M
         _end
         _store EB_TX _sub 1 EB_TM
-        _whilenot0 EB_TX _macro
+        _while EB_TX _macro
             _store EB_TX 0
             _store EB_TA _append EB_TA _nth EB_SRC EB_TI
         _end

@@ -64,7 +64,7 @@ type opcode =
   | Store | Delete
   | Add | Sub | Mul | Div | Mod
   | And | Or | Xor | Shl | Shr     (* `_lshift`/`_rshift`: shift right is arithmetic *)
-  | Whilenz | Whilelz             (* `_whilenot0`/`_whileneg <key> <macro>` (ADR 0024–0027) *)
+  | While | If | Sign            (* `_while K M`, `_if V T E`, `_sign X` (ADR 0155) *)
   | Exec
   | Print | Input                 (* stdout / one line of stdin *)
   | Read | Write                  (* whole-file I/O (ADR 0051) *)
@@ -128,10 +128,15 @@ and macro = {
 }
 
 (* A namespace of bindings (ADR 0101): [Act] holds a rule activation's slots, [Scope] the locals
-   of a block. A frame's env lists them innermost first. *)
+   of a block. A frame's env lists them innermost first. Bindings are a short list compared by
+   string equality, not a hash table: a namespace holds a handful of keys and the env is walked on
+   every access (T-069). A [Scope] also holds the rules activated while it was innermost,
+   youngest first: its close withdraws them (ADR 0163). *)
 and nskind = Act | Scope
 
-and ns = { kind : nskind; tbl : (string, value) Hashtbl.t }
+and ns = { kind : nskind; mutable vars : cell list; mutable rules : rulev list }
+
+and cell = { cname : string; mutable cval : value }
 
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)

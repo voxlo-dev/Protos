@@ -115,8 +115,10 @@ other write so the name can never go stale.
   A grammar keeps two maps per role: `nud`/`led` hold every rule ever installed per head, youngest
   first, and `nud_act`/`led_act` cache each head's active group (`active`: walking from the
   youngest, a rule stays unless a younger active rule has its shape or `conflicts` with it). The
-  cache is recomputed for the one head `install`/`remove` touches, never on lookup — which is also
-  what lets removing a younger rule bring the older ones back. A rule's `rv` is the clock value taken when `_rule` built it, unique per rule and
+  cache changes only for the one head `install`/`remove` touches, never on lookup. An install
+  updates the previous group (`active_after_add`) when the new rule shadows nothing or only rules
+  of its own shape, and walks the head's history otherwise; removing an inactive rule keeps the
+  group. A removal of an active rule recomputes it, which is what brings older rules back. A rule's `rv` is the clock value taken when `_rule` built it, unique per rule and
   therefore its identity: installing keeps it, so a withdrawn rule can be activated again.
 - **Depends on:** `types.ml`.
 - **Notes:** two pure functions here are shared vocabulary rather than grammar state, and they
@@ -265,12 +267,18 @@ other write so the name can never go stale.
   is identity + body + `env` + result register: no instruction pointer, no label table
   (ADR 0024–0027).
 - **Interface:** push/pop around every activation; a loop iteration is one. `env ()` is the top
-  frame's namespace list, innermost first (`[]` at frame 0); `find_ns` returns the innermost one
-  holding a key, `innermost_scope` the innermost `Scope`, skipping `Act`. `chain`/`context` render
+  frame's namespace list, innermost first (`[]` at frame 0); `find_cell` returns the innermost
+  binding of a key (read and written in place), `find_ns` the namespace holding it,
+  `ns_make`/`ns_set`/`ns_remove` build and edit one; `innermost_scope` the innermost `Scope`, skipping `Act`. `chain`/`context` render
   the live `body_id` stack for an error message; activation deliberately does *not* pop on the
   error path, so the chain is still intact where `eval.ml` formats it (ADR 0032).
 - **Depends on:** `types.ml`.
-- **Notes:** a namespace is `{ kind : Act | Scope; tbl }` (ADR 0101). `Eval.activate` builds a
+- **Notes:** a namespace is `{ kind : Act | Scope; vars }` (ADR 0101), `vars` a short list of
+  mutable cells compared by string equality — no hashing, since the env is walked on every key
+  access and a namespace holds a handful of keys. A `Scope` also records the rules activated while
+  it is the innermost scope (`rules`); closing it, normally or by an error unwinding through it,
+  withdraws those still installed (ADR 0163). With no scope open an activation is global.
+  `Eval.activate` builds a
   frame's `env`: a rule body gets a fresh `Act` table of its slots in front of the caller's env, a
   macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
   a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by
@@ -294,7 +302,7 @@ other write so the name can never go stale.
   (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY`, `EOL` (ADR 0081), `BOL` (the lexical line-start anchor, a reserved one-character string, ADR 0148) and `EMPTY_STRING`/`EMPTY_LIST`
   (ADR 0092), the keys a program may name before any grammar exists.
   **Key resolution** (ADR 0101): `lookup`/`store`/`del` — and through them `deref1` and every core
-  op with a target — ask `Frame.find_ns` first and fall back to the dict via `Build.set_mem`/
+  op with a target — ask `Frame.find_cell` (`del`: `find_ns`) first and fall back to the dict via `Build.set_mem`/
   `del_mem`, so a write lands in the namespace already holding the key, else in the dict.
   `declare_local` (`_local`) writes into `Frame.innermost_scope`, or the dict with none open. A
   macro bound through a macro/defer/body slot gets `site = Frame.env ()` in the coerce phase unless
@@ -389,8 +397,9 @@ other write so the name can never go stale.
    starting at the macro's `cap`, parse and run its units one at a time exactly like frame 0
    (cached per position while the frame has made no grammar change), pop, propagate the frame's
    result register.
-5. `_whilenot0`/`_whileneg` re-test their condition key and run one full activation per
-   iteration — control flow never leaves the frame it started in (ADR 0024–0027).
+5. `_while` re-tests its condition key and runs one full activation per iteration; `_if` runs one
+   activation for the chosen branch — control flow never leaves the frame it started in
+   (ADR 0024–0027, 0155).
 
 ## Boundaries & cross-cutting
 

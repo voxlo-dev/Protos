@@ -5,7 +5,7 @@ half climbs 0 1 2 3: a single shared `N` would print the deepest value every tim
 The rule macro DOWN_M only `_exec`s BODY_M, which is defined after the rule is installed so that its
 captured grammar already holds `down` (a macro parses its body under the grammar it was written
 under, ADR 0031; the body itself parses lazily at the first activation). BODY_M is scoped, so
-`GO` is a per-activation local: the one-shot `_whilenot0` (ADR 0027) recurses while N is not 0
+`GO` is a per-activation local: the one-shot `_while` (ADR 0027) recurses while N is not 0
 and `_store GO 0` ends it without touching `N`.
 
 out.dict is not blessed yet: the package that implements the namespaces blesses and reviews it.

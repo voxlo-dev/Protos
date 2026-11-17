@@ -501,12 +501,12 @@ let t_file_non_string_content_is_run_error () =
       Eval.store "CONTENT" (Val (Int 5)); (* not a string *)
       expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n"))))
 
-(* --- structured loops: _whilenot0/_whileneg (decisions 0024-0027) ------------- *)
+(* --- structured control: _while/_if/_sign (decisions 0024-0027, 0155) ---- *)
 
 let t_whilenz_zero_iterations () =
   run_src (String.concat "\n"
     [ "_store K 0"; "_store HITS 0"
-    ; "_whilenot0 K _macro _store HITS 1 _end"; "" ]);
+    ; "_while K _macro _store HITS 1 _end"; "" ]);
   Alcotest.(check string) "condition already false ⇒ body never runs"
     "int:0" (val_str (memv "HITS"))
 
@@ -515,7 +515,7 @@ let t_whilenz_zero_iterations () =
 let t_whilenz_n_iterations () =
   run_src (String.concat "\n"
     [ "_store K 4"; "_store COUNT 0"
-    ; "_whilenot0 K _macro"
+    ; "_while K _macro"
     ; "    _store COUNT _add COUNT 1"
     ; "    _store K _sub K 1"
     ; "_end"; "" ]);
@@ -525,7 +525,7 @@ let t_whilenz_n_iterations () =
 let t_whilenz_break () =
   run_src (String.concat "\n"
     [ "_store K 5"; "_store COUNT 0"
-    ; "_whilenot0 K _macro"
+    ; "_while K _macro"
     ; "    _store COUNT _add COUNT 1"
     ; "    K = 0"       (* break: writing the condition key stops the loop *)
     ; "_end"; "" ]);
@@ -535,10 +535,10 @@ let t_whilenz_break () =
 let t_nested_loops_independent () =
   run_src (String.concat "\n"
     [ "_store OUTER 3"; "_store OUTER_HITS 0"
-    ; "_whilenot0 OUTER _macro"
+    ; "_while OUTER _macro"
     ; "    _store OUTER_HITS _add OUTER_HITS 1"
     ; "    _store INNER 2"
-    ; "    _whilenot0 INNER _macro"
+    ; "    _while INNER _macro"
     ; "        _store INNER _sub INNER 1"
     ; "    _end"
     ; "    _store OUTER _sub OUTER 1"
@@ -546,26 +546,44 @@ let t_nested_loops_independent () =
   Alcotest.(check string) "the inner loop's own termination does not end the outer loop"
     "int:3" (val_str (memv "OUTER_HITS"))
 
-let t_whilelz_boundaries () =
-  run_src (String.concat "\n"
-    [ "_store ZP 0"; "_store ZHITS 0"
-    ; "_whileneg ZP _macro _store ZHITS 1 _end"
-    ; "_store PP 5"; "_store PHITS 0"
-    ; "_whileneg PP _macro _store PHITS 1 _end"
-    ; "_store NP 0"; "_store NP _sub NP 3"; "_store NHITS 0"
-      (* two core ops need two units since B4 — a unit boundary knows no arities any more *)
-    ; "_whileneg NP _macro
-_store NP _add NP 1
-_store NHITS _add NHITS 1
-_end"; "" ]);
-  Alcotest.(check string) "k = 0 does not trigger _whileneg" "int:0" (val_str (memv "ZHITS"));
-  Alcotest.(check string) "k > 0 does not trigger _whileneg" "int:0" (val_str (memv "PHITS"));
-  Alcotest.(check string) "k < 0 triggers _whileneg, once per unit toward 0" "int:3" (val_str (memv "NHITS"))
+(* `_if V T E` (ADR 0155): the branch runs as an activation and its result is the op's. *)
+let t_if_branches () =
+  run_src (String.concat "
+"
+    [ "_store A _if 2 _macro 10 _end _macro 20 _end"
+    ; "_store B _if 0 _macro 10 _end _macro 20 _end"
+    ; "_store C _if 0 _macro 10 _end NIL"
+    ; "_store D _if _sub 0 1 _macro _store HIT 1 _end NIL"; "" ]);
+  Alcotest.(check string) "non-zero runs T" "int:10" (val_str (memv "A"));
+  Alcotest.(check string) "zero runs E" "int:20" (val_str (memv "B"));
+  Alcotest.(check string) "a NIL branch yields Nil" "nil" (val_str (memv "C"));
+  Alcotest.(check string) "a negative value is true" "int:1" (val_str (memv "HIT"))
+
+let t_if_condition_not_numeric () =
+  expect_run (fun () -> run_src "_if NIL NIL NIL
+")
+
+let t_sign () =
+  run_src (String.concat "
+"
+    [ "_store N _sign _sub 0 7"; "_store Z _sign 0"; "_store P _sign 7"; "_store F _sign _float 5 _sub 0 1"; "" ]);
+  Alcotest.(check string) "negative" "int:-1" (val_str (memv "N"));
+  Alcotest.(check string) "zero" "int:0" (val_str (memv "Z"));
+  Alcotest.(check string) "positive" "int:1" (val_str (memv "P"));
+  Alcotest.(check string) "a float" "int:1" (val_str (memv "F"));
+  expect_run (fun () -> run_src "_sign NIL
+")
+  (* NaN via inf - inf: _float with an out-of-range exponent is infinity *)
+  ; run_src "_store INF _float 1 400
+_store NAN _sub INF INF
+"
+  ; expect_run (fun () -> run_src "_sign NAN
+")
 
 let t_loop_condition_not_numeric () =
   expect_run (fun () ->
       run_src (String.concat "\n"
-        [ "_store K NIL"; "_whilenot0 K _macro _end"; "" ]))
+        [ "_store K NIL"; "_while K _macro _end"; "" ]))
 
 (* Same identity check as [t_inline_build_once], but for a loop-body operand: the inline
    `_macro … _end` second operand of a loop op is built once (memoised) and reactivated, not
@@ -573,13 +591,13 @@ let t_loop_condition_not_numeric () =
    memoisation is the same machinery expression position always used, not a second one. *)
 
 let t_loop_body_build_once () =
-  match Parse.parse_expr Grammar.empty (Lex.tokenize "_whilenot0 K _macro _end") with
-  | NCore (Whilenz, [ _; (NBuild _ as m) ]) ->
+  match Parse.parse_expr Grammar.empty (Lex.tokenize "_while K _macro _end") with
+  | NCore (While, [ _; (NBuild _ as m) ]) ->
       let idof = function Macro mm -> mm.id | _ -> -1 in
       let id1 = idof (Eval.value_of m) in
       let id2 = idof (Eval.value_of m) in
       Alcotest.(check int) "same loop-body operand ⇒ same identity across reactivations" id1 id2
-  | _ -> Alcotest.fail "expected a _whilenot0 expression with an inline macro operand"
+  | _ -> Alcotest.fail "expected a _while expression with an inline macro operand"
 
 (* The REPL foundation: drive_frame0 evaluates a batch against persisting state and returns the
    result register; a later batch (no Eval.reset) sees the earlier dict. *)
@@ -1681,7 +1699,7 @@ let t_rule_body_calls_itself () =
   run_core (String.concat "
 "
     [ "_store CNT_M _macro"; "_store HITS _add HITS 1"; "_store K N"
-    ; "_whilenot0 K _macro"; "_store K 0"; "cnt _sub N 1"; "_end"; "_end"
+    ; "_while K _macro"; "_store K 0"; "cnt _sub N 1"; "_end"; "_end"
     ; "_store HITS 0"; "_activate _rule 10 _pattern _word cnt _bind N _end CNT_M"; "cnt 3"; "" ]);
   Alcotest.(check string) "the body recursed down to 0" "int:4" (val_str (memv "HITS"))
 
@@ -1951,7 +1969,7 @@ let t_lexrule_runs_once () =
     ; "_len T"
     ; "_end"
     ; "_store N 3"
-    ; "_whilenot0 N _macro"
+    ; "_while N _macro"
     ; "_store N _sub N 1"
     ; "_store L #ab"
     ; "_end"
@@ -2247,6 +2265,60 @@ let t_deactivate_list () =
   Alcotest.(check int) "the syntax rule is withdrawn" 0 (nud_count "zq");
   Alcotest.(check int) "the lexical rule is withdrawn" 0 (List.length !Grammar.current.lex)
 
+(* --- activation lifetime (ADR 0163) ------------------------------------------ *)
+
+let lines l = String.concat "
+" (l @ [ "" ])
+
+(* A rule activated in a scope serves the scope's later units and is gone once it closes; the
+   rule it shadowed is in force again. *)
+let t_scoped_activation_withdrawn () =
+  run_live
+    (lines
+       [ "_activate " ^ zq_rule 1
+       ; "_store F _scope _macro"
+       ; "    _activate " ^ zq_rule 7
+       ; "    _store IN zq"
+       ; "_end"
+       ; "_exec F"
+       ; "_store OUT zq" ]);
+  Alcotest.(check string) "the scope's later unit sees its rule" "int:7" (val_str (memv "IN"));
+  Alcotest.(check string) "after the close the shadowed rule is back" "int:1" (val_str (memv "OUT"));
+  Alcotest.(check int) "one rule on the head" 1 (nud_count "zq")
+
+(* An error unwinding through the scope withdraws its rules too. *)
+let t_scoped_activation_withdrawn_on_error () =
+  (try
+     run_live
+       (lines [ "_store F _scope _macro"; "    _activate " ^ zq_rule 7; "    _activate 5"; "_end"; "_exec F" ])
+   with RunError _ -> ());
+  Alcotest.(check int) "withdrawn by the unwind" 0 (nud_count "zq")
+
+(* A `_deactivate` before the close is legal, and the close does not withdraw twice. *)
+let t_scoped_deactivate_before_close () =
+  run_live
+    (lines
+       [ "_store F _scope _macro"; "    _store R _activate " ^ zq_rule 7; "    _deactivate R"; "_end"; "_exec F";
+         "_store V 1" ]);
+  Alcotest.(check string) "the run went on" "int:1" (val_str (memv "V"));
+  Alcotest.(check int) "nothing left" 0 (nud_count "zq")
+
+(* With no scope open the activation is global: at frame 0, and from a raw macro run there. *)
+let t_unscoped_activation_global () =
+  run_live
+    (lines [ "_store F _macro"; "    _activate " ^ zq_rule 7; "_end"; "_exec F"; "_store V zq" ]);
+  Alcotest.(check string) "a raw macro at top level installs for good" "int:7" (val_str (memv "V"));
+  Alcotest.(check int) "still active" 1 (nud_count "zq")
+
+(* A raw macro run inside a scope installs into that scope, skipping its own activation. *)
+let t_raw_definer_installs_for_caller () =
+  run_live
+    (lines
+       [ "_store D _macro"; "    _activate " ^ zq_rule 7; "_end"; "_store F _scope _macro"; "    _exec D";
+         "    _store IN zq"; "_end"; "_exec F" ]);
+  Alcotest.(check string) "the caller's scope sees it" "int:7" (val_str (memv "IN"));
+  Alcotest.(check int) "gone with the caller's scope" 0 (nud_count "zq")
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -2363,14 +2435,16 @@ let suite =
   ; Alcotest.test_case "_write with a non-string value is a RunError" `Quick
       t_file_non_string_content_is_run_error
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
-  ; Alcotest.test_case "recursion via one-shot _whilenot0" `Quick t_recursion
+  ; Alcotest.test_case "recursion via one-shot _while" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
   ; Alcotest.test_case "drive_frame0 persistence (REPL core)" `Quick t_drive_persistence
-  ; Alcotest.test_case "_whilenot0: 0 iterations" `Quick t_whilenz_zero_iterations
-  ; Alcotest.test_case "_whilenot0: n iterations" `Quick t_whilenz_n_iterations
-  ; Alcotest.test_case "_whilenot0: break via condition-key write" `Quick t_whilenz_break
+  ; Alcotest.test_case "_while: 0 iterations" `Quick t_whilenz_zero_iterations
+  ; Alcotest.test_case "_while: n iterations" `Quick t_whilenz_n_iterations
+  ; Alcotest.test_case "_while: break via condition-key write" `Quick t_whilenz_break
   ; Alcotest.test_case "nested loops: inner does not end outer" `Quick t_nested_loops_independent
-  ; Alcotest.test_case "_whileneg: boundaries at 0/negative/positive" `Quick t_whilelz_boundaries
+  ; Alcotest.test_case "_if: branch by value, result, NIL branch" `Quick t_if_branches
+  ; Alcotest.test_case "_if: non-numeric condition is a RunError" `Quick t_if_condition_not_numeric
+  ; Alcotest.test_case "_sign: -1/0/1, non-number and NaN are RunErrors" `Quick t_sign
   ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
   ; Alcotest.test_case "loop-body macro operand is build-once" `Quick t_loop_body_build_once
   ; Alcotest.test_case "a rule's slots are gone after its activation" `Quick t_slot_gone_after_activation
@@ -2461,5 +2535,10 @@ let suite =
   ; Alcotest.test_case "_activate: re-activation" `Quick t_reactivation
   ; Alcotest.test_case "_activate: activation order is age" `Quick t_activation_order_is_age
   ; Alcotest.test_case "_deactivate: a list of rules" `Quick t_deactivate_list
+  ; Alcotest.test_case "lifetime: withdrawn when the scope closes" `Quick t_scoped_activation_withdrawn
+  ; Alcotest.test_case "lifetime: withdrawn when an error unwinds" `Quick t_scoped_activation_withdrawn_on_error
+  ; Alcotest.test_case "lifetime: _deactivate before the close" `Quick t_scoped_deactivate_before_close
+  ; Alcotest.test_case "lifetime: global with no scope open" `Quick t_unscoped_activation_global
+  ; Alcotest.test_case "lifetime: a raw definer installs for its caller" `Quick t_raw_definer_installs_for_caller
   ; Alcotest.test_case "_lexskip: trivia in a _parse grammar" `Quick t_lexskip_in_parse_grammar
   ]

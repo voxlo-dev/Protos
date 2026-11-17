@@ -64,7 +64,7 @@ let op_str = function
   | Store -> "_store" | Delete -> "_del" | Add -> "_add"
   | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | Whilenz -> "_whilenot0" | Whilelz -> "_whileneg" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | While -> "_while" | If -> "_if" | Sign -> "_sign" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"
@@ -178,7 +178,7 @@ let memv k = match Hashtbl.find_opt Build.mem k with Some v -> v | None -> Nil
 
 let printed_ints () = List.rev_map (function Val (Int i) -> i | _ -> -999) !Eval.printed
 
-(* Recursion via a one-shot `_whilenot0` around the recursive `_exec` (ADR 0027): each frame's loop
+(* Recursion via a one-shot `_while` around the recursive `_exec` (ADR 0027): each frame's loop
    checks N once, and since N is shared global state, the deepest call drives it to 0 before any
    ancestor frame re-checks — so every frame's loop naturally runs exactly one iteration. *)
 
@@ -186,7 +186,7 @@ let countdown_whilenz =
   String.concat "\n"
     [ "_store N 3"
     ; "_store COUNT_M _macro"
-    ; "    _whilenot0 N _macro"
+    ; "    _while N _macro"
     ; "        _store N _sub N 1" (* calculators no longer write back (ADR 0072); store explicitly *)
     ; "        _print N"
     ; "        _exec COUNT_M"

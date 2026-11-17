@@ -10,13 +10,13 @@ let mem = Build.mem
 (* Every dict access resolves innermost-out over the running frame's namespaces, then the dict
    (ADR 0101). A write lands where the key lives, else in the dict. *)
 let lookup k =
-  match Frame.find_ns k with Some n -> Hashtbl.find_opt n.tbl k | None -> Hashtbl.find_opt mem k
+  match Frame.find_cell k with Some c -> Some c.cval | None -> Hashtbl.find_opt mem k
 
 let store k v =
-  match Frame.find_ns k with Some n -> Hashtbl.replace n.tbl k v | None -> Build.set_mem k v
+  match Frame.find_cell k with Some c -> c.cval <- v | None -> Build.set_mem k v
 
 let remove k =
-  match Frame.find_ns k with Some n -> Hashtbl.remove n.tbl k | None -> Build.del_mem k
+  match Frame.find_ns k with Some n -> Frame.ns_remove n k | None -> Build.del_mem k
 
 let is_nil = function Nil -> true | _ -> false
 
@@ -215,7 +215,7 @@ let shift op a n =
 let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
+  | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
 
@@ -239,15 +239,19 @@ let apply_arith op x y =
   | Xor -> int_binop ( lxor ) x y
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
-  | Store | Delete | Whilenz | Whilelz | Exec | Print | Input | Read | Write
+  | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
-(* --- loop conditions (decisions 0024–0027) --------------------------------- *)
+(* --- truth and sign (ADR 0155) ---------------------------------------------- *)
 
 let num_is_nonzero = function Int 0 | Chr 0 -> false | Int _ | Chr _ -> true | Flt f -> f <> 0.0
-let num_is_neg = function Int i | Chr i -> i < 0 | Flt f -> f < 0.0
+(* NaN has no sign: [compare] would call it negative, so it is an error instead *)
+let num_sign = function
+  | Int i | Chr i -> compare i 0
+  | Flt f when Float.is_nan f -> raise (RunError "_sign: NaN has no sign")
+  | Flt f -> compare f 0.0
 
 (* --- namespaces (ADR 0101) -------------------------------------------------- *)
 
@@ -258,7 +262,7 @@ type run_mode = Rule_body of ns | Exec_run
 (* Declare a key in the innermost scope (the dict with none open); yields the value. *)
 let declare_local (k : string) (v : value) : value =
   (match Frame.innermost_scope () with
-   | Some n -> Hashtbl.replace n.tbl k v
+   | Some n -> Frame.ns_set n k v
    | None -> Build.set_mem k v);
   v
 
@@ -340,12 +344,12 @@ let rec eval_node = function
                 None)
           resolved
       in
-      let act = { kind = Act; tbl = Hashtbl.create 8 } in
-      List.iter (fun (dst, v) -> Hashtbl.replace act.tbl dst v) scalars;
+      let act = Frame.ns_make Act in
+      List.iter (fun (dst, v) -> Frame.ns_set act dst v) scalars;
       List.iter
         (fun dst ->
           let typ, vs = Hashtbl.find collect_tbl dst in
-          Hashtbl.replace act.tbl dst (seq_of_list typ vs))
+          Frame.ns_set act dst (seq_of_list typ vs))
         (List.rev !collect_order);
       (match r.macro with
        | Macro m -> activate ~mode:(Rule_body act) m
@@ -396,7 +400,7 @@ and seq_op op args =
       VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
-    | Whilenz | Whilelz | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
+    | While | If | Sign | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt
     | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
@@ -413,6 +417,28 @@ and arith op args =
           raise (RunError (Printf.sprintf "%s: %s and %s" (arith_name op) (sort_name x) (sort_name y))))
   | _ -> raise (RunError "an arithmetic op takes exactly two operands")
 
+(* Take a rule out of the live grammar and every frame on the stack; false when it is not
+   installed. `_deactivate` and a scope's close share it (ADR 0163). *)
+and withdraw (rv : rulev) : bool =
+  match rv with
+  | Syntax r -> (
+      match Grammar.remove !Grammar.current r with
+      | Some g ->
+          Grammar.current := g;
+          Frame.propagate (GRemove r) ~v:g.v;
+          true
+      | None -> false)
+  | Lexical t -> (
+      match Grammar.remove_lex !Grammar.current t with
+      | Some g -> Grammar.current := g; true
+      | None -> false)
+
+(* Close a scope: withdraw the rules activated in it that are still installed, youngest first. *)
+and close_scope (n : ns) =
+  let rules = n.rules in
+  n.rules <- [];
+  List.iter (fun rv -> ignore (withdraw rv)) rules
+
 (* Activation (§5.3): push, run the body, pop, return the result register.
    Deliberately no pop on the error path: an error aborts the whole run (nothing between here and
    [run_source] catches one), and the *intact* stack is exactly what [drive_frame0] formats into
@@ -423,7 +449,7 @@ and activate ?(mode = Exec_run) macro =
     | Rule_body act -> act :: Frame.env ()
     | Exec_run -> (match macro.site with Some e -> e | None -> Frame.env ())
   in
-  let env = if macro.scoped then { kind = Scope; tbl = Hashtbl.create 8 } :: base else base in
+  let env = if macro.scoped then Frame.ns_make Scope :: base else base in
   let body =
     { btoks = Array.of_list macro.toks; pos = 0;
       gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
@@ -433,7 +459,11 @@ and activate ?(mode = Exec_run) macro =
   let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
   let f = { fid = macro.id; body; dline; fsrc = ""; env; result = Nil } in
   Frame.push f;
-  run f;
+  (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
+  if macro.scoped then (
+    let n = List.hd env in
+    match run f with () -> close_scope n | exception e -> close_scope n; raise e)
+  else run f;
   (* Lifetime rule: a place with a path into a namespace this activation closes (its rule
      activation or its `_scope`) is read through while that namespace is still in view. *)
   let closing =
@@ -510,14 +540,13 @@ and eval_unit = function
   | NSeq _ as n -> eval_node n
   | NBuild _ as n -> eval_node n
 
-(* `_whilenot0 K M` / `_whileneg K M`: re-test the condition key before every iteration and run one
-   full macro activation per iteration — the same path as `_exec`, so the depth limit and the
-   result-register semantics are unchanged. `break` is writing K from inside the body (ADR 0024).
-   The instruction itself yields Nil. *)
-and do_while cond args =
+(* `_while K M`: re-test the key before every iteration and run one full macro activation per
+   iteration — the same path as `_exec`, so the depth limit and the result-register semantics are
+   unchanged. `break` is writing K from inside the body (ADR 0024). Yields Nil. *)
+and do_while args =
   let test k =
     match value_of k with
-    | Val n -> cond n
+    | Val n -> num_is_nonzero n
     | _ -> raise (RunError "a loop condition must be a numeric key")
   in
   match args with
@@ -525,6 +554,24 @@ and do_while cond args =
       while test k do ignore (exec [ m ]) done;
       Nil
   | _ -> raise (RunError "a loop takes a condition key and a macro")
+
+(* `_if V T E` (ADR 0155): activate T when the number V is non-zero, else E, through [exec] like a
+   loop body; yields the branch's result, Nil for a `NIL` branch. *)
+and do_if args =
+  match args with
+  | [ v; t; e ] -> (
+      match value_of v with
+      | Val n -> exec [ (if num_is_nonzero n then t else e) ]
+      | _ -> raise (RunError "_if: the condition must be a number"))
+  | _ -> raise (RunError "_if takes a condition and two branches")
+
+and do_sign args =
+  match args with
+  | [ x ] -> (
+      match value_of x with
+      | Val n -> Val (Int (num_sign n))
+      | _ -> raise (RunError "_sign: expected a number"))
+  | _ -> raise (RunError "_sign takes one operand")
 
 (* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Every [Sys_error]
    becomes a RunError naming the path. *)
@@ -619,7 +666,7 @@ and eval_pattern op args =
       (* `_cap X P`: X names the capture as `_store` names its target *)
       | [ t; p ] -> pat [ ECap (bare_key (target_of t), pel_of_value (value_of p)) ]
       | _ -> raise (BuildError "_cap expects a key and one element"))
-  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | Whilenz | Whilelz
+  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | While | If | Sign
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
   | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
@@ -726,8 +773,9 @@ and eval_core op args =
           let vv = unsite_v (value_of v) in
           declare_local (bare_key (target_of t)) vv
       | _ -> raise (RunError "_local needs a target and a value"))
-  | Whilenz -> do_while num_is_nonzero args
-  | Whilelz -> do_while num_is_neg args
+  | While -> do_while args
+  | If -> do_if args
+  | Sign -> do_sign args
   | Exec -> exec args
   | Print -> (
       match args with
@@ -787,6 +835,10 @@ and eval_core op args =
                   Frame.propagate (GAdd r) ~v:!Grammar.current.v
               | Lexical l -> Grammar.current := Grammar.add_lex !Grammar.current l)
             rules;
+          (* the innermost scope owns the activation and withdraws it on close (ADR 0163) *)
+          (match Frame.innermost_scope () with
+           | Some n -> n.rules <- List.rev_append rules n.rules
+           | None -> ());
           operand
       | _ -> raise (RunError "_activate takes one rule or a list of rules"))
   | Deactivate -> (
@@ -794,19 +846,14 @@ and eval_core op args =
       | [ n ] ->
           let operand = value_of n in
           List.iter
-            (function
-              | Syntax r -> (
-                  match Grammar.remove !Grammar.current r with
-                  | Some g ->
-                      Grammar.current := g;
-                      Frame.propagate (GRemove r) ~v:g.v
-                  | None ->
-                      raise (RunError (Printf.sprintf "_deactivate: rule@v%d is not in the current grammar" r.rv)))
-              | Lexical t -> (
-                  match Grammar.remove_lex !Grammar.current t with
-                  | Some g -> Grammar.current := g
-                  | None ->
-                      raise (RunError (Printf.sprintf "_deactivate: lexical rule@v%d is not in the current grammar" t.lv))))
+            (fun rv ->
+              if not (withdraw rv) then
+                raise
+                  (RunError
+                     (match rv with
+                      | Syntax r -> Printf.sprintf "_deactivate: rule@v%d is not in the current grammar" r.rv
+                      | Lexical t ->
+                          Printf.sprintf "_deactivate: lexical rule@v%d is not in the current grammar" t.lv)))
             (Build.rules_of_value operand);
           operand
       | _ -> raise (RunError "_deactivate takes one rule or a list of rules"))
