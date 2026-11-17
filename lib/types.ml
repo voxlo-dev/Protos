@@ -128,10 +128,14 @@ and macro = {
 }
 
 (* A namespace of bindings (ADR 0101): [Act] holds a rule activation's slots, [Scope] the locals
-   of a block. A frame's env lists them innermost first. *)
+   of a block. A frame's env lists them innermost first. Bindings are a short list compared by
+   string equality, not a hash table: a namespace holds a handful of keys and the env is walked on
+   every access (T-069). *)
 and nskind = Act | Scope
 
-and ns = { kind : nskind; tbl : (string, value) Hashtbl.t }
+and ns = { kind : nskind; mutable vars : cell list }
+
+and cell = { cname : string; mutable cval : value }
 
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)

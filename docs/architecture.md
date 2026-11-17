@@ -265,12 +265,15 @@ other write so the name can never go stale.
   is identity + body + `env` + result register: no instruction pointer, no label table
   (ADR 0024–0027).
 - **Interface:** push/pop around every activation; a loop iteration is one. `env ()` is the top
-  frame's namespace list, innermost first (`[]` at frame 0); `find_ns` returns the innermost one
-  holding a key, `innermost_scope` the innermost `Scope`, skipping `Act`. `chain`/`context` render
+  frame's namespace list, innermost first (`[]` at frame 0); `find_cell` returns the innermost
+  binding of a key (read and written in place), `find_ns` the namespace holding it,
+  `ns_make`/`ns_set`/`ns_remove` build and edit one; `innermost_scope` the innermost `Scope`, skipping `Act`. `chain`/`context` render
   the live `body_id` stack for an error message; activation deliberately does *not* pop on the
   error path, so the chain is still intact where `eval.ml` formats it (ADR 0032).
 - **Depends on:** `types.ml`.
-- **Notes:** a namespace is `{ kind : Act | Scope; tbl }` (ADR 0101). `Eval.activate` builds a
+- **Notes:** a namespace is `{ kind : Act | Scope; vars }` (ADR 0101), `vars` a short list of
+  mutable cells compared by string equality — no hashing, since the env is walked on every key
+  access and a namespace holds a handful of keys. `Eval.activate` builds a
   frame's `env`: a rule body gets a fresh `Act` table of its slots in front of the caller's env, a
   macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
   a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by
@@ -294,7 +297,7 @@ other write so the name can never go stale.
   (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY`, `EOL` (ADR 0081), `BOL` (the lexical line-start anchor, a reserved one-character string, ADR 0148) and `EMPTY_STRING`/`EMPTY_LIST`
   (ADR 0092), the keys a program may name before any grammar exists.
   **Key resolution** (ADR 0101): `lookup`/`store`/`del` — and through them `deref1` and every core
-  op with a target — ask `Frame.find_ns` first and fall back to the dict via `Build.set_mem`/
+  op with a target — ask `Frame.find_cell` (`del`: `find_ns`) first and fall back to the dict via `Build.set_mem`/
   `del_mem`, so a write lands in the namespace already holding the key, else in the dict.
   `declare_local` (`_local`) writes into `Frame.innermost_scope`, or the dict with none open. A
   macro bound through a macro/defer/body slot gets `site = Frame.env ()` in the coerce phase unless

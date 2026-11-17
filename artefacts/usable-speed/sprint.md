@@ -63,6 +63,6 @@ build beyond L or one that needs the kernel becomes a ticket in `backlog.md` ins
 
 ### Tickets
 
-- [`T-069`](../../backlog/T-069-namespace-lookup-cost.md) Key resolution rehashes the key for every namespace — Every key access probes each namespace of the env with its own hash of the key and then hashes again to read; a spike without the rehash ran 27–30 % faster · open
+- [`T-069`](../../backlog/T-069-namespace-lookup-cost.md) Key resolution rehashes the key for every namespace — Every key access probes each namespace of the env with its own hash of the key and then hashes again to read; a spike without the rehash ran 27–30 % faster · to test
 - [`T-076`](../../backlog/T-076-if-and-sign-first.md) `_if` and `_sign` ahead of the kernel build — Ship the two ops ADR 0155 decided, `_if V T E` and `_sign X`, as ordinary core ops now, and stand ProScript's `if` on `_if` instead of a one-shot loop · open
 - [`T-070`](../../backlog/T-070-rule-lifetime.md) Does a rule activated inside a function end with it? — `_activate` is global and permanent, so a `define` nested in a function leaks its rule and adds a shadowing copy on every call; decide whether an activation made inside a scope ends with it, and build it · open

@@ -10,13 +10,13 @@ let mem = Build.mem
 (* Every dict access resolves innermost-out over the running frame's namespaces, then the dict
    (ADR 0101). A write lands where the key lives, else in the dict. *)
 let lookup k =
-  match Frame.find_ns k with Some n -> Hashtbl.find_opt n.tbl k | None -> Hashtbl.find_opt mem k
+  match Frame.find_cell k with Some c -> Some c.cval | None -> Hashtbl.find_opt mem k
 
 let store k v =
-  match Frame.find_ns k with Some n -> Hashtbl.replace n.tbl k v | None -> Build.set_mem k v
+  match Frame.find_cell k with Some c -> c.cval <- v | None -> Build.set_mem k v
 
 let remove k =
-  match Frame.find_ns k with Some n -> Hashtbl.remove n.tbl k | None -> Build.del_mem k
+  match Frame.find_ns k with Some n -> Frame.ns_remove n k | None -> Build.del_mem k
 
 let is_nil = function Nil -> true | _ -> false
 
@@ -258,7 +258,7 @@ type run_mode = Rule_body of ns | Exec_run
 (* Declare a key in the innermost scope (the dict with none open); yields the value. *)
 let declare_local (k : string) (v : value) : value =
   (match Frame.innermost_scope () with
-   | Some n -> Hashtbl.replace n.tbl k v
+   | Some n -> Frame.ns_set n k v
    | None -> Build.set_mem k v);
   v
 
@@ -340,12 +340,12 @@ let rec eval_node = function
                 None)
           resolved
       in
-      let act = { kind = Act; tbl = Hashtbl.create 8 } in
-      List.iter (fun (dst, v) -> Hashtbl.replace act.tbl dst v) scalars;
+      let act = Frame.ns_make Act in
+      List.iter (fun (dst, v) -> Frame.ns_set act dst v) scalars;
       List.iter
         (fun dst ->
           let typ, vs = Hashtbl.find collect_tbl dst in
-          Hashtbl.replace act.tbl dst (seq_of_list typ vs))
+          Frame.ns_set act dst (seq_of_list typ vs))
         (List.rev !collect_order);
       (match r.macro with
        | Macro m -> activate ~mode:(Rule_body act) m
@@ -423,7 +423,7 @@ and activate ?(mode = Exec_run) macro =
     | Rule_body act -> act :: Frame.env ()
     | Exec_run -> (match macro.site with Some e -> e | None -> Frame.env ())
   in
-  let env = if macro.scoped then { kind = Scope; tbl = Hashtbl.create 8 } :: base else base in
+  let env = if macro.scoped then Frame.ns_make Scope :: base else base in
   let body =
     { btoks = Array.of_list macro.toks; pos = 0;
       gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
