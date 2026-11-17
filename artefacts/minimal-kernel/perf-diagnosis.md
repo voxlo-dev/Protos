@@ -147,3 +147,6 @@ it is today.
 data on both builds. The counters (activations, cache hits, namespace probes, rules walked by
 `Grammar.active`) were `incr` lines in `Eval.activate`, `Eval.next_unit`, `Frame.find_ns` and
 `Grammar.active`, printed at exit.
+
+The spike scripts (program generators, `pricelist.py`, the `patch_ns.py` rehash spike) are in
+`perf-spike/` beside this file.
