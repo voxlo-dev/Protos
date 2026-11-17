@@ -17,8 +17,9 @@ the same bubblesort needs 431 activations per inner iteration.
   which `T-076` put on `_if`. `EQUAL_M` pays the same several times.
 - `not`, the comparisons and `if` already stand on `_if`/`_sign` (`T-076`). `not` and the six
   comparisons go through the internal helper rules `_is0`/`_less0`, one activation each; writing
-  the `_sign` formulas inline instead measured 1–7 % faster (bench.py,
-  2026-11-17), kept for readability in the demo source.
+  the `_sign` formulas inline instead measured 1–7 % faster, and `!=`/`>=`/`<=` negate through
+  `not` where `_xor … 1` measured another 1–7 % faster (bench.py, 2026-11-17); both kept for
+  readability in the demo source.
 - Every rule body is a `{ }` block, which opens a scope per activation, and reaches `_local` and
   `_exec` through the `local` and `run` rules.
 - `START until LIMIT` builds its list with `RANGE += START++`, one `PLUS_M` per element.
@@ -32,7 +33,8 @@ goal and speed pull apart, so they get one source each.
 ## What
 
 - A second ProScript source, hand-written on core ops: each rule on `_if`/`_sign` with the
-  `_is0`/`_less0` formulas inline rather than as helper rules, raw `_macro`
+  `_is0`/`_less0` formulas inline rather than as helper rules and `_xor … 1` for negating a
+  known `0`/`1`, raw `_macro`
   bodies where no scope is needed, `_local`/`_exec` directly, `until` and `define` without
   `PLUS_M`. Same surface, same behaviour.
 - The corpus runs green against it. `proscript.prs` stays loadable and keeps its own smoke test,

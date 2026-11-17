@@ -354,16 +354,16 @@ rule ebnf A "==" B end
 prec 50 run { _is0 (0 + A - B) }
 
 rule ebnf A "!=" B end
-prec 50 run { _xor (_is0 (0 + A - B)) 1 }
+prec 50 run { not _is0 (0 + A - B) }
 
 rule ebnf A "<" B end
 prec 50 run { _less0 (0 + A - B) }
 
 rule ebnf A ">=" B end
-prec 50 run { _xor (_less0 (0 + A - B)) 1 }
+prec 50 run { not _less0 (0 + A - B) }
 
 rule ebnf A "<=" B end
-prec 50 run { _xor (_less0 (0 + B - A)) 1 }
+prec 50 run { not _less0 (0 + B - A) }
 
 rule ebnf A ">" B end
 prec 50 run { _less0 (0 + B - A) }

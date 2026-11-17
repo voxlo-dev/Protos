@@ -247,7 +247,11 @@ let apply_arith op x y =
 (* --- truth and sign (ADR 0155) ---------------------------------------------- *)
 
 let num_is_nonzero = function Int 0 | Chr 0 -> false | Int _ | Chr _ -> true | Flt f -> f <> 0.0
-let num_sign = function Int i | Chr i -> compare i 0 | Flt f -> compare f 0.0
+(* NaN has no sign: [compare] would call it negative, so it is an error instead *)
+let num_sign = function
+  | Int i | Chr i -> compare i 0
+  | Flt f when Float.is_nan f -> raise (RunError "_sign: NaN has no sign")
+  | Flt f -> compare f 0.0
 
 (* --- namespaces (ADR 0101) -------------------------------------------------- *)
 

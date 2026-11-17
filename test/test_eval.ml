@@ -573,6 +573,12 @@ let t_sign () =
   Alcotest.(check string) "a float" "int:1" (val_str (memv "F"));
   expect_run (fun () -> run_src "_sign NIL
 ")
+  (* NaN via inf - inf: _float with an out-of-range exponent is infinity *)
+  ; run_src "_store INF _float 1 400
+_store NAN _sub INF INF
+"
+  ; expect_run (fun () -> run_src "_sign NAN
+")
 
 let t_loop_condition_not_numeric () =
   expect_run (fun () ->
@@ -2384,7 +2390,7 @@ let suite =
   ; Alcotest.test_case "nested loops: inner does not end outer" `Quick t_nested_loops_independent
   ; Alcotest.test_case "_if: branch by value, result, NIL branch" `Quick t_if_branches
   ; Alcotest.test_case "_if: non-numeric condition is a RunError" `Quick t_if_condition_not_numeric
-  ; Alcotest.test_case "_sign: -1/0/1, non-number is a RunError" `Quick t_sign
+  ; Alcotest.test_case "_sign: -1/0/1, non-number and NaN are RunErrors" `Quick t_sign
   ; Alcotest.test_case "loop condition must be numeric ⇒ RunError" `Quick t_loop_condition_not_numeric
   ; Alcotest.test_case "loop-body macro operand is build-once" `Quick t_loop_body_build_once
   ; Alcotest.test_case "a rule's slots are gone after its activation" `Quick t_slot_gone_after_activation

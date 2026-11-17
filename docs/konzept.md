@@ -1095,7 +1095,8 @@ reduziert zu `nil`. Null Iterationen sind der Normalfall, wenn der Key schon bei
 `_if` nimmt einen **Wert**, keinen Key: wahr ist jede Zahl ungleich 0, ein Nicht-Zahlwert ist ein RunError.
 Der gewählte Zweig läuft als eine Aktivierung über denselben Pfad; sein Ergebnis ist das der Instruktion, ein
 `NIL`-Zweig ergibt `nil`. `_sign` macht aus jeder Zahl ein Vorzeichen — die Vergleiche der Oberflächenschicht
-stehen darauf, und eine eigene Schleife für „solange negativ" braucht der Kern damit nicht.
+stehen darauf, und eine eigene Schleife für „solange negativ" braucht der Kern damit nicht. NaN hat kein
+Vorzeichen und ist bei `_sign` ein RunError.
 
 Die Polarität ist positiv: `_while` und `_if` lesen wie `while key` und `if wert`, nicht invers. Das spart in
 der Oberflächenschicht an jeder Bedingungs-Auswertung eine Negation.

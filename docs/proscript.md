@@ -717,7 +717,7 @@ _deactivate LESS0_RULE
 
 Beide stehen ohne Verzweigung auf `_sign` (konzept.md §6.1), das `-1`, `0` oder `1` liefert: `_and … 1` ist
 `1` genau für `±1`, also „ungleich null", und `_xor … 1` kehrt das um; `_rshift … 1` lässt nur `-1` stehen.
-Beide liefern schon kanonisch `0`/`1`. Ein Nicht-Zahlwert ist über `_sign` ein RunError.
+Beide liefern schon kanonisch `0`/`1`. Ein Nicht-Zahlwert oder NaN ist über `_sign` ein RunError.
 
 Die Regeln sind **intern**: sie existieren nur, damit `not` und die Vergleiche unten die Formeln ohne
 Duplikation schreiben können. Sie sind deshalb mit den Core-Ops `_activate _rule` installiert statt mit
@@ -739,15 +739,17 @@ rule ebnf "not" VALUE end prec 32 run { _is0 VALUE }
 
 ```
 rule ebnf A "==" B end prec 50 run { _is0 (0 + A - B) }
-rule ebnf A "!=" B end prec 50 run { _xor (_is0 (0 + A - B)) 1 }
+rule ebnf A "!=" B end prec 50 run { not _is0 (0 + A - B) }
 rule ebnf A "<"  B end prec 50 run { _less0 (0 + A - B) }
-rule ebnf A ">=" B end prec 50 run { _xor (_less0 (0 + A - B)) 1 }
-rule ebnf A "<=" B end prec 50 run { _xor (_less0 (0 + B - A)) 1 }
+rule ebnf A ">=" B end prec 50 run { not _less0 (0 + A - B) }
+rule ebnf A "<=" B end prec 50 run { not _less0 (0 + B - A) }
 rule ebnf A ">"  B end prec 50 run { _less0 (0 + B - A) }
 ```
 
-Alle sechs sind ein einziger Ausdruck über den beiden Helfern und der bereits installierten Arithmetik.
-`==` ist „Differenz ist null", `<` „Differenz ist negativ"; `!=` und `>=` kehren sie mit `_xor … 1` um.
+Alle sechs sind ein einziger Ausdruck über den beiden Helfern, `not` und der bereits installierten
+Arithmetik. `==` ist „Differenz ist null", `<` „Differenz ist negativ"; `!=` und `>=` kehren sie mit `not` um.
+`_xor … 1` täte dasselbe eine Aktivierung billiger, weil die Helfer schon `0`/`1` liefern — gemessen ein paar
+Prozent, für die Lesbarkeit liegen gelassen.
 
 **`0 +` vorn** macht die Differenz zum int, wenn links ein char steht: bei gemischter Arithmetik bestimmt der
 linke Operand die Form (konzept.md §1.4, ADR 0091), `'a' - 'b'` wäre also ein negativer char und damit ein
