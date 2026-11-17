@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** `_activate` is global and permanent, so a `define` nested in a function leaks its rule and adds a shadowing copy on every call; decide whether an activation made inside a scope ends with it
+- **Summary:** `_activate` is global and permanent, so a `define` nested in a function leaks its rule and adds a shadowing copy on every call; decide whether an activation made inside a scope ends with it, and build it
 - **Category:** decision
 - **Importance:** medium
 - **Effort:** M

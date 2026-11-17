@@ -2,11 +2,11 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** If the interpreter is still too slow after `T-069`, `T-071` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index
+- **Summary:** If the interpreter is still too slow after `T-069` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index
 - **Category:** feature
 - **Importance:** low
 - **Effort:** XL
-- **Depends on:** the kernel build (`T-038`), `T-071`
+- **Depends on:** the kernel build (`T-038`)
 
 ## Why
 

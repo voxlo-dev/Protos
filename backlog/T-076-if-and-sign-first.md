@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** Ship the two ops ADR 0155 decided, `_if V T E` and `_sign X`, as ordinary core ops now, so the optimised ProScript (`T-071`) does not wait for the whole kernel build
+- **Summary:** Ship the two ops ADR 0155 decided, `_if V T E` and `_sign X`, as ordinary core ops now, and stand ProScript's `if` on `_if` instead of a one-shot loop
 - **Category:** feature
 - **Importance:** high
 - **Effort:** S
@@ -19,9 +19,10 @@ keeps the interpreter unusable for several sprints.
 
 - `_if V T E` and `_sign X` with the semantics of ADR 0155, as entries of the present op table.
 - `_whilenot0` renamed `_while`; `_whileneg` removed once nothing uses it.
+- `proscript.prs` builds `if` on `_if` and its sign tests on `_sign`; the one-shot loop goes.
 - Konzept §1.4, §6.1 and §6.2 describe the three ops.
 - They become δ-rules with every other op in the kernel build (`T-038`, ADR 0156).
 
 ## Links
 
-ADR 0153, 0155. `T-071`, `artefacts/minimal-kernel/perf-diagnosis.md`.
+ADR 0153, 0155. `artefacts/minimal-kernel/perf-diagnosis.md`.

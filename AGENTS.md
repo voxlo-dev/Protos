@@ -76,4 +76,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`minimal-kernel` — `artefacts/minimal-kernel/sprint.md`.
+`usable-speed` — `artefacts/usable-speed/sprint.md`.

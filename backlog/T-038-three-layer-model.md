@@ -6,7 +6,7 @@
 - **Category:** feature
 - **Importance:** high
 - **Effort:** XL
-- **Depends on:** `T-072`, `T-073`, `T-074`, `T-071`
+- **Depends on:** `T-072`, `T-073`, `T-074`
 
 ## Why
 

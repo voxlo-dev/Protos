@@ -6,7 +6,7 @@
 - **Category:** refactor
 - **Importance:** high
 - **Effort:** L
-- **Depends on:** `T-076`
+- **Depends on:** `T-076`, `T-049` (written once the surface is complete, ADR 0162)
 
 ## Why
 
