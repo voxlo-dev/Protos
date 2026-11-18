@@ -450,12 +450,12 @@ and activate ?(mode = Exec_run) macro =
   in
   let env = if macro.scoped then Frame.ns_make Scope :: base else base in
   let body =
-    { btoks = Array.of_list macro.toks; pos = 0;
+    { btoks = macro.toks; pos = 0; (* shared: a body array is never written, only replaced *)
       gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
   in
-  (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
-     none and report 0, which the formatter then omits. *)
-  let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
+  (* Where the body was written: its first token's line. An empty body has none and reports 0,
+     which the formatter then omits. *)
+  let dline = if Array.length macro.toks > 0 then macro.toks.(0).line else 0 in
   let f = { fid = macro.id; body; dline; fsrc = ""; env; result = Nil } in
   Frame.push f;
   (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
@@ -991,13 +991,8 @@ and rechunk_rest (f0 : frame) : unit =
   let b = f0.body in
   let n = Array.length b.btoks in
   if b.pos < n then begin
-    let first = b.btoks.(b.pos) in
-    let buf = Buffer.create 256 in
-    for i = b.pos to n - 1 do
-      Buffer.add_string buf b.btoks.(i).sep;
-      Buffer.add_string buf b.btoks.(i).raw
-    done;
-    let rest = tokenize_live ~src:first.src ~line:first.line ~bol:(Parse.starts_line b.btoks b.pos) (Buffer.contents buf) in
+    let rest = Array.sub b.btoks b.pos (n - b.pos) in
+    let rest = Parse.rechunk ~bol:(Parse.starts_line b.btoks b.pos) !Grammar.current.lex rest in
     b.btoks <- Array.append (Array.sub b.btoks 0 b.pos) rest
   end
 

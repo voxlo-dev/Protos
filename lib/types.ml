@@ -115,7 +115,7 @@ and seq = { len : int; elems : value IntMap.t }
 
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
-  toks : tok list;                   (* raw, unevaluated body tokens *)
+  toks : tok array;                  (* raw, unevaluated body tokens, no wrapper *)
   mutable cap : grammar;
       (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
          so [Build.build_rule] can tie a rule's private copy to a grammar holding that rule
@@ -225,8 +225,8 @@ and node =
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
   | NSeq of node list                (* a nested `_rep`'s per-iteration sequence: its elements
                                         evaluate uncoerced, so raw keys stay keys (T-044) *)
-  | NBuild of tok list * grammar * value option ref
-      (* inline _macro/_pattern: raw slice + the grammar it was PARSED under, built once (§7c).
+  | NBuild of tok array * grammar * value option ref
+      (* inline _macro or body slice: the bare body + the grammar it was PARSED under, built once (§7c).
          The captured grammar becomes the built macro's [cap] (ADR 0031): the value is created
          once but its site runs many times, so "first eval" is not a nameable freeze point. *)
 
@@ -252,7 +252,7 @@ and body = { mutable btoks : tok array; mutable pos : int; gram : gsrc; owner : 
 (* A grammar change as [Frame.propagate] applies it to the frames' grammars. *)
 and gchange = GAdd of rule | GRemove of rule
 
-(* [dline]: the line the activated body was written on (0 = synthesised or top level), read only
+(* [dline]: the line the activated body was written on (0 = empty body or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
    carries "" — its tokens name their own source. *)
 and frame = {
@@ -260,10 +260,6 @@ and frame = {
   env : ns list;                     (* namespaces in view, innermost first *)
   mutable result : value;
 }
-
-(* A synthesised word token: the `_macro`/`_end` wrapper [Parse] puts around a deferred slot or a
-   body slot. *)
-let tw w = { k = TWord w; sep = " "; raw = w; line = 0; src = ""; hit = None }
 
 (* Point at a token in an error message: its source text, line, and (if known) source name. Exact
    inside a lazily-parsed macro body too, since its tokens still carry where they were lexed. *)

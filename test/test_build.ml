@@ -15,7 +15,7 @@ let t_build_macro () =
   match find "ADD_M" with
   | Macro m ->
       Alcotest.(check (list string)) "raw body tokens"
-        [ "_add"; "ACC"; "OP" ] (List.map tok_str m.toks);
+        [ "_add"; "ACC"; "OP" ] (List.map tok_str (Array.to_list m.toks));
       Alcotest.(check bool) "body parse deferred" true (Hashtbl.length m.cache = 0);
       Alcotest.(check bool) "no site, not scoped" true (m.site = None && not m.scoped)
   | _ -> Alcotest.fail "ADD_M should be a macro"

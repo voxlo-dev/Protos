@@ -185,9 +185,7 @@ let rec node_str = function
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
   | NSeq ns -> Printf.sprintf "(seq%s)" (String.concat "" (List.map (fun n -> " " ^ node_str n) ns))
-  | NBuild (toks, _, _) ->
-      let kind = match toks with { k = TWord w; _ } :: _ -> w | _ -> "?" in
-      Printf.sprintf "(build %s)" kind
+  | NBuild _ -> "(build _macro)"
 
 and binding_str = function
   | BVal (_, n) -> node_str n

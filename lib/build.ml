@@ -53,17 +53,11 @@ let rec pattern_has_slot = function
 
 (* --- value building + rule install ----------------------------------------- *)
 
-(* `_macro … _end`: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5,
-   §7c). [toks] is exactly the balanced span [Parse] captured, so stripping the wrapper is all
-   it takes; the body keeps its [TNL]s for the parse at first activation. *)
-let make_macro ~(cap : grammar) (toks : tok list) : value =
-  match toks with
-  | { k = TWord "_macro"; _ } :: _ ->
-      let arr = Array.of_list toks in
-      let body = Array.sub arr 1 (Array.length arr - 2) (* drop the `_macro` head, the `_end` tail *) in
-      Macro { id = fresh_body_id (); toks = Array.to_list body; cap;
-               cache = Hashtbl.create 8; site = None; scoped = false }
-  | _ -> raise (BuildError "inline meta value must begin with _macro")
+(* A macro body: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5,
+   §7c). [toks] is the bare body [Parse] captured; it keeps its [TNL]s for the parse at first
+   activation. *)
+let make_macro ~(cap : grammar) (toks : tok array) : value =
+  Macro { id = fresh_body_id (); toks; cap; cache = Hashtbl.create 8; site = None; scoped = false }
 
 (* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole

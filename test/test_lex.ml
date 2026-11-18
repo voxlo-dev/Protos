@@ -90,9 +90,6 @@ let t_tokenize_src () =
   let t' = (Lex.tokenize "a").(0) in
   Alcotest.(check string) "no ~src ⇒ synthetic/no source" "" t'.src
 
-let t_tw_src () =
-  Alcotest.(check string) "a synthesised token carries no source" "" (tw "_end").src
-
 (* --- lex: segmentation ----------------------------------------------------- *)
 
 let t_core_arity () =
@@ -554,7 +551,6 @@ let suite =
   ; Alcotest.test_case "span: sep is whitespace only" `Quick t_span_is_whitespace_only
   ; Alcotest.test_case "span: leading whitespace of the first token" `Quick t_span_leading_ws
   ; Alcotest.test_case "tokenize ~src stamps every token" `Quick t_tokenize_src
-  ; Alcotest.test_case "tw synthesises with no source" `Quick t_tw_src
   ; Alcotest.test_case "core arity" `Quick t_core_arity
   ; Alcotest.test_case "_get one arg" `Quick t_get_is_one_arg
   ; Alcotest.test_case "macro block arg" `Quick t_macro_block_arg

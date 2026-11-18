@@ -134,7 +134,7 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = [] }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
@@ -1042,7 +1042,7 @@ let t_defer_explicit_macro_passthrough () =
   run_defer "lazily _macro 42 _end";
   match memv "GOT_D" with
   | Macro m -> Alcotest.(check string) "no extra _macro wrapper" "num" (
-      match m.toks with [ { k = TNum _; _ } ] -> "num" | _ -> "wrapped")
+      match m.toks with [| { k = TNum _; _ } |] -> "num" | _ -> "wrapped")
   | v -> Alcotest.fail ("expected a macro, got " ^ val_str v)
 
 (* Inline `_macro` (P4): a bootstrap with `=` installed, so `M = _macro …` reaches the Pratt

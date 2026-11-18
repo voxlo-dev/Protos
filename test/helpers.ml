@@ -88,8 +88,7 @@ let rec node_str = function
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
   | NSeq ns -> "{" ^ String.concat " " (List.map node_str ns) ^ "}"
-  | NBuild (toks, _, _) ->
-      (match toks with { k = TWord w; _ } :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
+  | NBuild _ -> "<_macro>"
 
 and bnode_str = function
   | BVal (_, n) -> node_str n
@@ -221,7 +220,7 @@ let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = Grammar.tick ()) lpat : lexrule
 
 (* a macro value standing for "this rule has an action" where a test never runs it *)
 let dummy_macro =
-  Macro { id = 0; toks = []; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scoped = false }
+  Macro { id = 0; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scoped = false }
 
 (* the captures of a match, order-independent *)
 let sorted_caps caps = List.sort compare caps

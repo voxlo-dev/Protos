@@ -76,8 +76,7 @@ other write so the name can never go stale.
   not redundant for a number (`1.50` and `1.5` are one `Flt`). That is what lets `_cap`, a `_bindin`
   slice and `rechunk_rest` re-read a span as text — and it lives *on the token*, not as an offset, because a token slice outlives
   its source string (REPL per-input tokenisation, lazy macro-body parse). `Parse.peek` returns
-  `tkind option`; anything needing a span indexes the array directly. `line` (1-based, 0 =
-  synthesised) and `src` (ADR 0057) ride along for the same reason: `Lex.tokenize ~src` stamps
+  `tkind option`; anything needing a span indexes the array directly. `line` (1-based) and `src` (ADR 0057) ride along for the same reason: `Lex.tokenize ~src` stamps
   every token, so an error in a lazily-parsed body still names the line and file it was
   *written* in rather than the ones that activated it.
 
@@ -162,11 +161,11 @@ other write so the name can never go stale.
   is one Pratt parse over `parse(minPrec)` (ADR 0074).
   The nud for `_macro` captures an inline operand as `NBuild` (konzept §3.5, ADR 0010) — built once
   and memoised on first `eval_node` reach, not at parse time. An `_binddefer` slot reuses exactly
-  that: `walk` parses it normally, then re-wraps the consumed token slice as a synthetic inline
-  `_macro` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change.
+  that: `walk` parses it normally, then holds the consumed token slice as the body of an
+  `NBuild` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change.
   A `_bindbody` slot is the third of the same family and the one that is *not* a precedence
   question: `body_slice` scans a token balance — the terminal before the slot raises the depth, the
-  one behind it lowers it, that one at depth 0 ends the slot — without parsing, then wraps the same
+  one behind it lowers it, that one at depth 0 ends the slot — without parsing, then holds it the same
   way (ADR 0110). Its units parse later, when the block runs. `_bindin G X` is the same slot with a
   grammar (`Body (Some g)`, ADR 0141/0146): the extent is still the host token balance, but the slice is
   re-chunked under G's lexical rules alone (`rechunk`, from `sep ^ raw`, keeping lines) and read under G
@@ -235,8 +234,9 @@ other write so the name can never go stale.
   still needs raw tokens (`Macro`, via `make_macro`), the pattern's static shape checks shared by
   more than one caller, the sole source of a slot's sort, and building a grammar rule from
   already-evaluated values.
-- **Interface:** `make_macro` strips the `_macro … _end` wrapper `Parse.capture_build` already
-  captured. `build_rule ~right ~prec pattern_val
+- **Interface:** `make_macro` builds a macro from the bare body token array an `NBuild` holds —
+  `Parse.capture_build` drops the `_macro … _end` wrapper where it reads it, a deferred or body
+  slot holds its slice as is. An activation runs on that array, uncopied. `build_rule ~right ~prec pattern_val
   macro_val` derives a rule's `(role, head)` from the pattern's first elements — a head terminal is required
   (ADR 0094) — takes its identity from the clock and returns the rule; it installs nothing (ADR 0152), `_activate` does. The rule holds a private copy of the macro
   (same id, own cache) whose `cap` is extended by the rule itself, so the body sees its own rule

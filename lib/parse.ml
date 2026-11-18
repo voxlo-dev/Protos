@@ -332,8 +332,8 @@ and nud st =
       | [] -> let t = st.toks.(st.pos) in advance st; literal_or_key t w)
   | None -> raise (ParseError "unexpected end of expression unit")
 
-(* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice *including* the wrapper,
-   balancing `_end`. Nothing is built here — building allocates a body_id, so [eval_node] does it
+(* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice balancing `_end`, and
+   keep the body without the wrapper. Nothing is built here — building allocates a body_id, so [eval_node] does it
    once. [st.g] rides along as the built macro's [cap] (ADR 0031); snapshotting a persistent
    grammar is pure (§4.1). *)
 and capture_build st =
@@ -347,7 +347,7 @@ and capture_build st =
     | Some (TWord "_end") -> advance st; decr bal
     | Some _ -> advance st
   done;
-  NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), st.g, ref None)
+  NBuild (Array.sub st.toks (start + 1) (st.pos - start - 2), st.g, ref None)
 
 (* The name half of a `_bind*`/`_collect` literal: a plain word is the slot name, `_get X` leaves
    it to eval ([Mkslot]); [kw] only names the keyword in the error. *)
@@ -698,14 +698,14 @@ and body_slice st ~opener ~stop =
   while !last > !first && is_nl (!last - 1) do decr last done;
   Array.sub st.toks !first (!last - !first)
 
-(* A body slice wrapped as an inline `_macro ... _end` like a deferred slot (ADR 0085), parsed
-   under [g] when it runs, one unit at a time. *)
+(* A body slice as a macro body like a deferred slot's (ADR 0085), parsed under [g] when it
+   runs, one unit at a time. An explicit inline `_macro ... _end` as the whole body passes through
+   as itself, same as a deferred slot accepts both forms. *)
 and wrap_body g slice =
-  match Array.to_list slice with
-  (* an explicit inline `_macro ... _end` as the whole body passes through, same as a deferred
-     slot accepts both forms *)
-  | ({ k = TWord "_macro"; _ } :: _) as l when is_whole_macro slice -> NBuild (l, g, ref None)
-  | l -> NBuild ((tw "_macro" :: l) @ [ tw "_end" ], g, ref None)
+  let n = Array.length slice in
+  match (if n > 0 then Some slice.(0).k else None) with
+  | Some (TWord "_macro") when is_whole_macro slice -> NBuild (Array.sub slice 1 (n - 2), g, ref None)
+  | Some _ | None -> NBuild (slice, g, ref None)
 
 (* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest
    precedence, newlines between them skipped (what a `_collect` body's contents are). *)
@@ -720,8 +720,8 @@ and parse_seq (g : grammar) (toks : tok array) : node list =
   done;
   List.rev !out
 
-(* Is this slice exactly ONE `_macro … _end`, wrapper included? Only then may it pass through
-   unwrapped — `_macro … _end _macro … _end` is two units and needs its own wrapper. *)
+(* Is this slice exactly ONE `_macro … _end`, wrapper included? Only then does it pass through
+   as itself — `_macro … _end _macro … _end` is two units, a body of its own. *)
 and is_whole_macro slice =
   let n = Array.length slice in
   n >= 2
@@ -758,14 +758,13 @@ and body_unit st ~stop =
   node
 
 (* `_binddefer` (§4.5): the slot was parsed normally, so precedence decided its extent; the node
-   is discarded and the consumed slice re-wrapped as an inline `_macro … _end`, which the rule
-   macro `_exec`s when and as often as it likes. An explicit inline macro passes through. *)
+   is discarded and the consumed slice becomes a macro body, which the rule macro `_exec`s when
+   and as often as it likes. An explicit inline macro passes through. *)
 and defer_wrap st start node =
   match node with
-  | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
-  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ | NBuild _ ->
-      let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
-      NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
+  | NBuild _ -> node
+  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ ->
+      NBuild (Array.sub st.toks start (st.pos - start), st.g, ref None)
 
 (* An `_alt` (T-044): the branch the next token selects, in [diverge]'s order; absent branches
    bind as a skipped `_opt` does. Leads are read through leading caps. *)
@@ -963,15 +962,12 @@ and guard slot node =
       | TNil | TChar -> ()
       | TPlace | TMacro | TPattern | TNT | TRule | TSeq _ ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
-  | NBuild (toks, _, _) -> (
-      (* an [NBuild] is always an inline `_macro … _end` (§7c) *)
-      match toks with
-      | { k = TWord "_macro"; _ } :: _ -> (
-          match slot.typ with
-          | TMacro | TNil -> ()
-          | TPlace | TPattern | TNT | TRule | TChar | TSeq _ ->
-              raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
-      | _ -> raise (ParseError "inline build node must begin with _macro"))
+  | NBuild _ -> (
+      (* an [NBuild] is always a macro body (§7c) *)
+      match slot.typ with
+      | TMacro | TNil -> ()
+      | TPlace | TPattern | TNT | TRule | TChar | TSeq _ ->
+          raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
 
 (* Read ONE unit out of [toks] at [pos] — the entry point for the top-level driver and a macro
    body alike (ADR 0079): a unit is a maximal Pratt parse. Leading newlines are skipped; [None]
