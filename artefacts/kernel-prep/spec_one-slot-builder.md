@@ -1,6 +1,6 @@
 # Spec — One slot builder
 
-Date: 2026-11-18 · Status: draft · Tickets: `T-074`
+Date: 2026-11-18 · Status: done · Tickets: `T-074`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -104,21 +104,21 @@ evaluate their elements, so a slot built at eval reaches the rule build the way 
 1. **Slot sort axis (B1, B3)** — `slotsort`, `bindmode` without `Raw`, `stamp_site` on the sort
    · ticket: `T-074` · files: `lib/types.ml`, `lib/build.ml`, `lib/grammar.ml`, `lib/eval.ml`,
    `lib/parse.ml`, `lib/oracle.ml`, `test/*`
-   - [ ] `Raw` is no `bindmode`; every match on the sort is exhaustive, no `_` arm
-   - [ ] `_bind X`/`_bindraw X` parser-equal, each binding its own sort (test)
-   - [ ] an inline macro passed through `_bind` runs at its caller (test)
-   - [ ] unit tests and corpus green
+   - [x] `Raw` is no `bindmode`; every match on the sort is exhaustive, no `_` arm
+   - [x] `_bind X`/`_bindraw X` parser-equal, each binding its own sort (test)
+   - [x] an inline macro passed through `_bind` runs at its caller (test)
+   - [x] unit tests and corpus green
 2. **`_collect` as an op (R3, B2)** — opcode `Collect`, parser arms removed · ticket: `T-074` ·
    files: `lib/types.ml`, `lib/parse.ml`, `lib/eval.ml`, `lib/oracle.ml`, `test/*`
-   - [ ] `read_collect` and `collects_before_bindin` gone; `_collect`/`_bindin` have no parser arm
+   - [x] `read_collect` and `collects_before_bindin` gone; `_collect`/`_bindin` have no parser arm
          of their own beyond the core-op table and `bindin_literal`
-   - [ ] the special body arms in `coerce_slot`/`stamp_site`/`collect_tbl` gone
-   - [ ] `_collect _collect _bindbody X` and `_collect 5` are RunErrors (tests)
-   - [ ] unit tests and corpus green, `git status corpus/` clean
+   - [x] the special body arms in `coerce_slot`/`stamp_site`/`collect_tbl` gone
+   - [x] `_collect _collect _bindbody X` and `_collect 5` are RunErrors (tests)
+   - [x] unit tests and corpus green, `git status corpus/` clean
 
 ## Acceptance criteria
 
-- [ ] One path builds a slot: keyword + name (or `_get`), with `_collect` and `_bindin` ops over it
-- [ ] B1, B2, B3 hold as in the Behaviour delta, each pinned by a test
-- [ ] 485+ unit tests and the 144-case corpus green, no corpus file changed
-- [ ] `T-080` and `T-081` on the backlog
+- [x] One path builds a slot: keyword + name (or `_get`), with `_collect` and `_bindin` ops over it
+- [x] B1, B2, B3 hold as in the Behaviour delta, each pinned by a test
+- [x] 485+ unit tests and the 144-case corpus green, no corpus file changed
+- [x] `T-080` and `T-081` on the backlog

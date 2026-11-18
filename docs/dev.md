@@ -170,8 +170,8 @@ Exit with Ctrl-D/Ctrl-Z.
 ## OCaml gotchas
 
 - **Argument evaluation order is unspecified — never rely on it for side-effecting reads.**
-  `mk_slot ~collect:true (read_collect ()) (read_name st)` desynced the token cursor because
-  both arguments read off the same mutable cursor and OCaml is free to evaluate either first.
+  `f (read_sort st) (read_name st)` desyncs the token cursor because both arguments read off
+  the same mutable cursor and OCaml is free to evaluate either first.
   Bind each read to its own `let` in the intended order, then call the function with the
   already-evaluated values.
 
