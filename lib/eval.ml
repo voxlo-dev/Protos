@@ -153,12 +153,8 @@ let store_place (p : place) (v : value) : unit =
   | [] -> store p.key v
   | _ :: _ -> store p.key (put (deref1 p.key) p.path v)
 
-(* A slot's bind coercion; a [Raw] slot (`_bindraw`) skips it, so a bare word binds as its key. *)
-let coerce_slot (s : slot) value =
-  match s.mode with
-  | Raw -> value
-  | Body _ when s.collect -> value  (* a collected body's elements are raw, like `_bindraw` *)
-  | Plain | Defer | Body _ -> coerce s.typ value
+(* A slot's bind coercion; a [Raw] slot skips it, so a bare word binds as its key. *)
+let coerce_slot (s : slot) value = match s.sort with Raw -> value | Sort t -> coerce t value
 
 (* Read/Write path & content operands are strings, checked via the same bind guard as any
    other slot type (§6.2) instead of a second, parallel type check. *)
@@ -275,13 +271,13 @@ let unsite (m : macro) : macro = match m.site with None -> m | Some _ -> { m wit
 
 let unsite_v = function Macro m -> Macro (unsite m) | v -> v
 
-(* A macro bound through a macro, defer or body slot runs where it was written: it takes the
-   binding step's caller env as its site unless it already has one (ADR 0101 point 4, 0104). *)
-let stamp_site ?(collect = false) mode typ v =
-  match mode, typ, v with
-  | Body _, _, _ when collect -> v
-  | (Plain | Defer | Body _), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
-  | (Plain | Defer | Body _ | Raw), _, _ -> v
+(* A macro bound through any sorted slot runs where it was written: it takes the binding step's
+   caller env as its site unless it already has one (ADR 0101 point 4, 0104, 0164). A raw slot
+   binds the value as it is. *)
+let stamp_site sort v =
+  match sort, v with
+  | Sort _, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
+  | (Sort _ | Raw), _ -> v
 
 (* The place `_get` names: the place a value holds, or the empty-path place a string spells
    (ADR 0113), so a pattern or a store target can be built from words without source text. *)
@@ -331,7 +327,7 @@ let rec eval_node = function
       let scalars =
         List.filter_map
           (function
-            | `Val (s, v) -> Some (s.dst, stamp_site ~collect:s.collect s.mode s.typ (coerce_slot s v))
+            | `Val (s, v) -> Some (s.dst, stamp_site s.sort (coerce_slot s v))
             (* an absent slot never overwrites a present one of the same dst *)
             | `Nil s -> if List.mem s.dst present then None else Some (s.dst, Nil)
             | `Collect (s, vs) ->
@@ -340,11 +336,12 @@ let rec eval_node = function
                   | Some (typ, acc) -> (typ, acc)
                   | None ->
                       collect_order := s.dst :: !collect_order;
-                      (* a body's elements are raw values, so the list is untyped *)
-                      ((match s.mode with Body _ -> TNil | Plain | Defer | Raw -> s.typ), [])
+                      (* raw elements make an untyped list *)
+                      ((match s.sort with Raw -> TNil | Sort t -> t), [])
                 in
+                let sort = match s.sort with Raw -> Raw | Sort _ -> Sort typ in
                 Hashtbl.replace collect_tbl s.dst
-                  (typ, acc @ List.map (fun v -> stamp_site ~collect:s.collect s.mode typ (coerce_slot { s with typ } v)) vs);
+                  (typ, acc @ List.map (fun v -> stamp_site sort (coerce_slot { s with sort } v)) vs);
                 None)
           resolved
       in
@@ -595,7 +592,7 @@ and pel_of_value = function
   | VSeq (TChar, s) -> [ EStr (string_of_seq s) ]
   | VSeq (_, s) -> List.concat_map (fun (_, v) -> pel_of_value v) (IntMap.bindings s.elems)
   | NT slot -> [ ESlot slot ]
-  | Place p -> [ ESlot (Build.mk_slot ~collect:false (TNil, Plain) (bare_key p)) ]
+  | Place p -> [ ESlot (Build.mk_slot ~collect:false (Sort TNil, Plain) (bare_key p)) ]
   | Pat { els } -> els
   | Nil | Val _ | Macro _ | RuleV _ ->
       raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
@@ -698,7 +695,7 @@ and eval_lexrule ~kind args =
 (* An action runs through the rule-activation machinery, one binding per capture: the text, or
    Nil for a capture not taken (ADR 0133). *)
 and run_lex_action (r : lexrule) caps text =
-  let slot dst = { typ = TNil; dst; collect = false; mode = Plain } in
+  let slot dst = { sort = Sort TNil; dst; collect = false; mode = Plain } in
   let bs =
     List.map
       (function

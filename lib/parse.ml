@@ -187,7 +187,7 @@ let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) mi
    chosen, so no candidate's types may judge it; [reslot] re-judges it against the chosen rule. *)
 let rec erase_typ = function
   | PTerm _ as t -> t
-  | PSlot s -> PSlot { s with typ = TNil }
+  | PSlot s -> PSlot { s with sort = Sort TNil }
   | (PNotword _ | PGlued) as n -> n
   | PCap (x, sub) -> PCap (x, List.map erase_typ sub)
   | POpt sub -> POpt (List.map erase_typ sub)
@@ -301,7 +301,10 @@ and nud st =
       advance st;
       let rec read_collect () =
         match peek st with
-        | Some (TWord "_collect") -> advance st; let typ, mode = read_collect () in (TSeq typ, mode)
+        | Some (TWord "_collect") ->
+            advance st;
+            let sort, mode = read_collect () in
+            ((match sort with Sort t -> Sort (TSeq t) | Raw -> Raw), mode)
         | Some (TWord w) when Build.bind_kw_typ w <> None -> advance st; Option.get (Build.bind_kw_typ w)
         | Some (TWord w) ->
             raise (ParseError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
@@ -374,7 +377,7 @@ and collects_before_bindin st =
    yields the slot once G is evaluated ([Eval]'s [Bindin]); [typ] is the element sort. *)
 and bindin_literal st ~collect typ =
   let g = parse st Grammar.tightest in
-  NCore (Bindin, [ g; slot_literal st ~collect (typ, Body None) "_bindin" ])
+  NCore (Bindin, [ g; slot_literal st ~collect (Sort typ, Body None) "_bindin" ])
 
 (* `_pattern`/`_opt`/`_rep`/`_alt … _end` (ADR 0077): element operands up to `_end`, each one nud
    atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.
@@ -633,7 +636,7 @@ and step ?anchor ?own st r el rest ~rep ~outer =
       if pushed then st.pending <- List.tl st.pending;
       let node = match slot.mode with
         | Defer -> defer_wrap st start node
-        | Plain | Body _ | Raw -> node
+        | Plain | Body _ -> node
       in
       guard slot node;
       [ (match rep with
@@ -946,9 +949,9 @@ and guard slot node =
   (* a string literal (`_word x`) is statically a
      sequence of chars, so it binds where that type is wanted — nil or the matching string slot *)
   | NLit (VSeq (TChar, _)) -> (
-      match slot.typ with
-      | TNil | TSeq TChar -> ()
-      | TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
+      match slot.sort with
+      | Raw | Sort (TNil | TSeq TChar) -> ()
+      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _) ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
@@ -958,15 +961,15 @@ and guard slot node =
   | NCore _ -> ()
   | NLit _ -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
-      match slot.typ with
-      | TNil | TChar -> ()
-      | TPlace | TMacro | TPattern | TNT | TRule | TSeq _ ->
+      match slot.sort with
+      | Raw | Sort (TNil | TChar) -> ()
+      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild _ -> (
       (* an [NBuild] is always a macro body (§7c) *)
-      match slot.typ with
-      | TMacro | TNil -> ()
-      | TPlace | TPattern | TNT | TRule | TChar | TSeq _ ->
+      match slot.sort with
+      | Raw | Sort (TMacro | TNil) -> ()
+      | Sort (TPlace | TPattern | TNT | TRule | TChar | TSeq _) ->
           raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
 
 (* Read ONE unit out of [toks] at [pos] — the entry point for the top-level driver and a macro

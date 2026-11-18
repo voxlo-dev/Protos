@@ -19,9 +19,9 @@ let current : grammar ref = ref empty
    slot pair agrees in [mode] and [collect]; slot names and types steer nothing at parse time. *)
 let same_mode (a : bindmode) (b : bindmode) =
   match a, b with
-  | Plain, Plain | Defer, Defer | Raw, Raw | Body None, Body None -> true
+  | Plain, Plain | Defer, Defer | Body None, Body None -> true
   | Body (Some g), Body (Some h) -> g == h
-  | (Plain | Defer | Raw | Body _), _ -> false
+  | (Plain | Defer | Body _), _ -> false
 
 let same_slot (a : slot) (b : slot) = same_mode a.mode b.mode && a.collect = b.collect
 
@@ -35,7 +35,7 @@ let rec plain pels = match uncap pels with PGlued :: rest -> plain rest | pels -
 
 (* The binding a `_cap X` makes (ADR 0138): a scalar slot of any type, which is how the dst-sort
    check, the absent bindings and [Parse.reslot] see it. *)
-let cap_slot (x : string) : slot = { typ = TNil; dst = x; collect = false; mode = Plain }
+let cap_slot (x : string) : slot = { sort = Sort TNil; dst = x; collect = false; mode = Plain }
 
 (* A `_cap` compares by its sub-pattern only: like a slot name, the cap name steers nothing. *)
 let rec same_pelem a b =
@@ -296,7 +296,7 @@ let conflicts (a : rule) (b : rule) : bool =
   let check_slot (s : slot) group =
     match s.mode with
     | Body _ -> (match partition (tails group) with [] | [ _ ] -> () | _ :: _ :: _ -> raise Conflict)
-    | Plain | Defer | Raw ->
+    | Plain | Defer ->
         let next_is_term, _ =
           try shared_anchor ~end_is_term:false ~outer:tset_none ~enclosing:tset_none (tails group)
           with BuildError _ -> (false, no_anchor)

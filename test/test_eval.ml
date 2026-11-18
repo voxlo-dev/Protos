@@ -136,7 +136,7 @@ let t_type_id_leaves () =
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
   Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = [] }));
-  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
+  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { sort = Sort TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
 
@@ -1388,6 +1388,17 @@ raw X as C");
   Alcotest.(check string) "a value binds as itself" "string = str" (pat_str "B");
   Alcotest.(check string) "a bound key is not dereffed either" "place = X" (pat_str "C")
 
+(* ADR 0164: raw is a sort, not a mode, so `_bind X` and `_bindraw X` are parser-equal and two
+   rules differing only there share a group prefix, each binding its own sort. *)
+let t_bind_and_bindraw_share_a_prefix () =
+  run_core "_store K 7
+_activate _rule 51 _pattern _word twin _bind X _word a _end _macro _store OA X _end
+_activate _rule 51 _pattern _word twin _bindraw X _word b _end _macro _store OB X _end
+twin K a
+twin K b";
+  Alcotest.(check string) "the _bind rule derefs" "value = 7" (pat_str "OA");
+  Alcotest.(check string) "the _bindraw rule keeps the key" "place = K" (pat_str "OB")
+
 let t_sequence_and_key_elements () =
   run_core (raw_rule
     ^ "raw ACC as K
@@ -1566,6 +1577,23 @@ let t_site_kept_across_rebind () =
           ; "_end"
           ; "_exec M"; "" ]));
   Alcotest.(check (list int)) "the block wrote its call site's V, not wrap's slot" [ 2 ] (printed_ints ());
+  Alcotest.(check bool) "no V in the dict" false (in_dict "V")
+
+(* ADR 0164: the site follows the value, not the sort word — a block passed through a plain
+   `_bind` slot runs at its call site too, so the rule's own slot V does not catch the write. *)
+let t_bind_stamps_site () =
+  run_core
+    (String.concat "
+"
+       [ "_store RUN1_M _macro _exec B _end"
+       ; "_activate _rule 5 _pattern _word run1 _bind B _bind V _end RUN1_M"
+       ; "_store M _scope _macro"
+       ; "    _local V 1"
+       ; "    run1 _macro _store V 2 _end 0"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "the block wrote its call site's V" [ 2 ] (printed_ints ());
   Alcotest.(check bool) "no V in the dict" false (in_dict "V")
 
 (* `_store` forgets the site: the stored block is a named helper and runs wherever it is called. *)
@@ -2112,7 +2140,7 @@ let t_bindin_slot_value () =
   match find "PX" with
   | Pat { els = [ EStr "w"; ESlot s; EStr "fin" ]; _ } ->
       Alcotest.(check bool) "a macro slot of mode Body (Some g)" true
-        (s.typ = TMacro && (match s.mode with Body (Some _) -> true | Body None | Plain | Defer | Raw -> false))
+        (s.sort = Sort TMacro && (match s.mode with Body (Some _) -> true | Body None | Plain | Defer -> false))
   | _ -> Alcotest.fail "expected a pattern holding the slot"
 
 let t_bindin_plain_binds_macro () =
@@ -2341,6 +2369,8 @@ let t_raw_definer_installs_for_caller () =
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
+  ; Alcotest.test_case "_bind and _bindraw share a group prefix" `Quick t_bind_and_bindraw_share_a_prefix
+  ; Alcotest.test_case "a block through _bind runs at its call site" `Quick t_bind_stamps_site
   ; Alcotest.test_case "NSeq keeps raw keys raw" `Quick t_nseq_keeps_raw_keys
   ; Alcotest.test_case "NSeq: the empty sequence" `Quick t_nseq_empty
   ; Alcotest.test_case "nested collect binds a list of lists" `Quick t_nested_collect_binds_lists

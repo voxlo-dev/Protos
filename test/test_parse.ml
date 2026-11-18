@@ -79,7 +79,7 @@ let t_anchor_group () =
 
 (* --- _alt (T-044) ------------------------------------------------------------- *)
 
-let cs dst = PSlot { typ = TNil; dst; collect = true; mode = Plain }
+let cs dst = PSlot { sort = Sort TNil; dst; collect = true; mode = Plain }
 let alt_g pattern = Grammar.install g_test (mk ~prec:0 ~right:true ~role:Nud ~head:"pick" ~pattern:(PTerm "pick" :: pattern))
 
 let two_terms = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ PTerm "b"; sl TNil "B" ] ]
@@ -138,7 +138,7 @@ let t_alt_in_a_rep () =
 
 (* --- nested _rep (T-044) ------------------------------------------------------ *)
 
-let rawcs dst = PSlot { typ = TNil; dst; collect = true; mode = Raw }
+let rawcs dst = PSlot { sort = Raw; dst; collect = true; mode = Plain }
 
 let t_nested_rep_one_seq_per_iteration () =
   let g = alt_g [ PRep [ PTerm ","; PRep [ cs "E" ] ]; PTerm "end" ] in
@@ -300,7 +300,7 @@ let t_bootstrap_assignment_is_gone () =
 (* --- `_bindbody` extent by token balance (ADR 0110) ------------------------------ *)
 
 (* `{ _bindbody B }` and `do _bindbody B EOL`, on top of the test grammar *)
-let body_slot = PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body None }
+let body_slot = PSlot { sort = Sort TMacro; dst = "B"; collect = false; mode = Body None }
 
 let g_blk =
   Grammar.install
@@ -493,7 +493,8 @@ let g_in =
     (Grammar.install Grammar.empty (mk ~prec:50 ~right:false ~role:Nud ~head:"k" ~pattern:[ PTerm "k"; sl TNil "X" ]))
     (lrule ~kind:Split [ lchars "+" ])
 
-let in_slot ?(collect = false) g = PSlot { typ = TMacro; dst = "B"; collect; mode = Body (Some g) }
+let in_slot ?(collect = false) g =
+  PSlot { sort = (if collect then Raw else Sort TMacro); dst = "B"; collect; mode = Body (Some g) }
 
 (* the host (g_test, with its `+`) plus `in … fin` and `do … fin` over G / the host *)
 let g_bi ?(collect = false) () =
@@ -501,7 +502,7 @@ let g_bi ?(collect = false) () =
     (Grammar.install g_test
        (mk ~prec:90 ~right:false ~role:Nud ~head:"in" ~pattern:[ PTerm "in"; in_slot ~collect g_in; PTerm "fin" ]))
     (mk ~prec:90 ~right:false ~role:Nud ~head:"do"
-       ~pattern:[ PTerm "do"; PSlot { typ = TMacro; dst = "B"; collect = true; mode = Body None }; PTerm "fin" ])
+       ~pattern:[ PTerm "do"; PSlot { sort = Raw; dst = "B"; collect = true; mode = Body None }; PTerm "fin" ])
 
 let run_bi ?(collect = false) src =
   let toks = Lex.tokenize src in

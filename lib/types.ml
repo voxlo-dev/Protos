@@ -141,13 +141,16 @@ and cell = { cname : string; mutable cval : value }
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)
    units up to the terminal behind the slot, wrapped the same way ([Body None]; [Body (Some g)] is
-   `_bindin`, the same slot read under grammar g plus its own rule). [Defer] and [Body] always have
-   typ = TMacro. [Raw] (`_bindraw`) reads like [Plain] but binds without the deref, so a bare word
-   arrives as its [Place]. See docs/architecture.md, "Parser". *)
-and bindmode = Plain | Defer | Body of grammar option | Raw
+   `_bindin`, the same slot read under grammar g plus its own rule). The mode is extent only; how
+   the value binds is the [slotsort]. See docs/architecture.md, "Parser". *)
+and bindmode = Plain | Defer | Body of grammar option
+
+(* What a slot binds (ADR 0065, 0164): [Sort t] coerces to t (§4.4); [Raw] (`_bindraw`, a
+   collected body's elements) binds the value as it is, so a bare word arrives as its [Place]. *)
+and slotsort = Sort of ttag | Raw
 
 (* [collect]: a `_collect` slot, which binds a sequence *)
-and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }
+and slot = { sort : slotsort; dst : string; collect : bool; mode : bindmode }
 
 (* The one pattern value (ADR 0136): layer-neutral elements, translated to [pelem]s at `_rule`
    and to [lexel]s at `_lexrule`/`_lexsplit`. *)

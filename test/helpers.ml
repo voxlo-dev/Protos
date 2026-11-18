@@ -43,7 +43,7 @@ let expect_parse f =
 
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
 
-let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
+let sl typ dst = PSlot { sort = Sort typ; dst; collect = false; mode = Plain }
 
 let mk ~prec ~right ~role ~head ~pattern : rule =
   { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Nil }

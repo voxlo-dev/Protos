@@ -74,7 +74,7 @@ let t_slot_prec () =
 
 (* --- grammar: follow_of (spec_follow-gate.md) ------------------------------- *)
 
-let a_slot = PSlot { typ = TNil; dst = "S"; collect = false; mode = Plain }
+let a_slot = PSlot { sort = Sort TNil; dst = "S"; collect = false; mode = Plain }
 
 (* token sets (ADR 0137) *)
 let none = Grammar.tset_none
@@ -139,7 +139,7 @@ let t_shared_anchor () =
 
 (* --- grammar: _alt (T-044) ---------------------------------------------------- *)
 
-let term_slot t dst = [ PTerm t; PSlot { typ = TNil; dst; collect = false; mode = Plain } ]
+let term_slot t dst = [ PTerm t; PSlot { sort = Sort TNil; dst; collect = false; mode = Plain } ]
 let sorted l = List.sort_uniq String.compare l
 let check_set msg expected actual = check_tset msg (only (sorted expected)) actual
 
@@ -453,7 +453,7 @@ let t_of_rules_youngest_shadows () =
 
 let t_of_rules_group_activity () =
   (* a younger rule that cannot be told apart from an older one shadows it, exactly as installed *)
-  let sl_x = PSlot { typ = TNil; dst = "X"; collect = false; mode = Plain } in
+  let sl_x = PSlot { sort = Sort TNil; dst = "X"; collect = false; mode = Plain } in
   let old_r = stamped ~rv:2 ~head:"k" ~pattern:[ PTerm "k"; sl_x; PTerm "e" ] () in
   let new_r = stamped ~rv:4 ~head:"k" ~pattern:[ PTerm "k"; sl_x; PTerm "e" ] () in
   let other = stamped ~rv:3 ~head:"k" ~pattern:[ PTerm "k"; PTerm "z" ] () in
@@ -470,7 +470,7 @@ let t_with_rules_adds_and_keeps_rv () =
 
 let bindin_rule ~tail ~g head =
   stamped ~rv:0 ~head
-    ~pattern:[ PTerm head; PSlot { typ = TMacro; dst = "B"; collect = true; mode = Body (Some g) };
+    ~pattern:[ PTerm head; PSlot { sort = Raw; dst = "B"; collect = true; mode = Body (Some g) };
                PTerm "end"; PTerm tail ] ()
 
 let t_bindin_group_conflict () =
@@ -492,7 +492,7 @@ let t_bindin_group_conflict () =
    across shapes, and a `_notword` tail that conflicts with `a` where a slot-led one does not —
    the case where an evicted rule held back one that revives. *)
 let t_incremental_active_matches_full_walk () =
-  let slot d = PSlot { typ = TNil; dst = d; collect = false; mode = Plain } in
+  let slot d = PSlot { sort = Sort TNil; dst = d; collect = false; mode = Plain } in
   let shapes =
     [| [ PTerm "k"; PTerm "a" ]; [ PTerm "k"; PTerm "b" ]; [ PTerm "k"; slot "X"; PTerm "e" ];
        [ PTerm "k"; slot "Y" ]; [ PTerm "k"; PTerm "a"; slot "Z" ]; [ PTerm "k"; slot "X"; PTerm "f" ];

@@ -37,7 +37,7 @@ let t_nt_snapshot_and_install () =
   Alcotest.(check int) "led rule for + installed" 1 (List.length (Grammar.find_led after "+"));
   match Grammar.find_led after "+" with
   | { pattern = PSlot s :: _; _ } :: _ ->
-      Alcotest.(check bool) "ACC slot snapshotted as TNil" true (s.typ = TNil)
+      Alcotest.(check bool) "ACC slot snapshotted as TNil" true (s.sort = Sort TNil)
   | _ -> Alcotest.fail "expected a led rule with a leading slot"
 
 let t_capture_grammar () =
@@ -150,7 +150,7 @@ let t_ntdefer_build () =
   match Grammar.find_nud !Grammar.current "lazily" with
   | { pattern = [ PTerm _; PSlot s ]; _ } :: _ ->
       Alcotest.(check bool) "slot is deferred" true (s.mode = Defer);
-      Alcotest.(check bool) "deferred slot is macro-typed" true (s.typ = TMacro)
+      Alcotest.(check bool) "deferred slot is macro-typed" true (s.sort = Sort TMacro)
   | _ -> Alcotest.fail "lazily rule not installed with a deferred slot"
 
 let t_ntdefer_gating () =
@@ -167,21 +167,21 @@ let t_ntdefer_gating () =
    position rather than re-deriving it. *)
 
 let t_bindkw_place_replaces_key () =
-  Alcotest.(check bool) "_bindplace is a bind keyword" true (Build.bind_kw_typ "_bindplace" = Some (TPlace, Plain));
+  Alcotest.(check bool) "_bindplace is a bind keyword" true (Build.bind_kw_typ "_bindplace" = Some (Sort TPlace, Plain));
   Alcotest.(check bool) "_bindkey is gone" true (Build.bind_kw_typ "_bindkey" = None);
-  Alcotest.(check string) "the sort names back to _bindplace" "_bindplace" (Build.bind_kw_of (TPlace, Plain))
+  Alcotest.(check string) "the sort names back to _bindplace" "_bindplace" (Build.bind_kw_of (Sort TPlace, Plain))
 
 let t_bindkw_standalone_values () =
   fresh ();
   let typ_of s =
     ignore (eb s);
-    match find "X" with NT s -> (s.typ, s.mode) | v -> Alcotest.failf "not an NT: %s" (val_str v)
+    match find "X" with NT s -> (s.sort, s.mode) | v -> Alcotest.failf "not an NT: %s" (val_str v)
   in
-  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (TNil, Plain));
-  Alcotest.(check bool) "_bindplace -> TPlace, strict" true (typ_of "_store X _bindplace K" = (TPlace, Plain));
-  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (TMacro, Plain));
-  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (TChar, Plain));
-  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (TMacro, Defer))
+  Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (Sort TNil, Plain));
+  Alcotest.(check bool) "_bindplace -> TPlace, strict" true (typ_of "_store X _bindplace K" = (Sort TPlace, Plain));
+  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (Sort TMacro, Plain));
+  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (Sort TChar, Plain));
+  Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (Sort TMacro, Defer))
 
 (* ADR 0065's whole point: the sort lives on the keyword in the rule, not on the key — so the
    same key spells a different sort in two different rules with no registry to conflict. *)
@@ -193,11 +193,11 @@ let t_same_key_different_sorts_in_different_rules () =
   ignore (eb "_activate _rule 90 _pattern _word asmacro _bindmacro K _end NOOP_M");
   let typ_at head =
     match Grammar.find_nud !Grammar.current head with
-    | { pattern = [ PTerm _; PSlot s ]; _ } :: _ -> s.typ
+    | { pattern = [ PTerm _; PSlot s ]; _ } :: _ -> s.sort
     | _ -> Alcotest.failf "%s rule not installed with a trailing slot" head
   in
-  Alcotest.(check bool) "askey binds K as TPlace" true (typ_at "askey" = TPlace);
-  Alcotest.(check bool) "asmacro binds the same key K as TMacro" true (typ_at "asmacro" = TMacro)
+  Alcotest.(check bool) "askey binds K as TPlace" true (typ_at "askey" = Sort TPlace);
+  Alcotest.(check bool) "asmacro binds the same key K as TMacro" true (typ_at "asmacro" = Sort TMacro)
 
 (* Progress needs one consumed token per iteration: a terminal guarantees it as well as a slot, so
    a terminal-only _rep body installs; an empty body is the BuildError. *)
@@ -484,7 +484,7 @@ let t_bindbody_slot_and_guards () =
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_store X _bindbody K");
   (match find "X" with
-   | NT s -> Alcotest.(check bool) "_bindbody -> TMacro, body-read" true (s.typ = TMacro && s.mode = Body None)
+   | NT s -> Alcotest.(check bool) "_bindbody -> TMacro, body-read" true (s.sort = Sort TMacro && s.mode = Body None)
    | v -> Alcotest.failf "not an NT: %s" (val_str v));
   (* no terminal after it: nothing would end the body *)
   expect_build (fun () -> eb "_activate _rule 30 _pattern _word blk _bindbody B _end NOOP_M");
@@ -576,7 +576,7 @@ let t_check_lex_rejects () =
 
 (* --- build: pelems_of / lexels_of (ADR 0136, T-063) ------------------------------------- *)
 
-let sl ?(collect = false) ?(mode = Plain) ?(typ = TNil) dst : slot = { typ; dst; collect; mode }
+let sl ?(collect = false) ?(mode = Plain) ?(typ = TNil) dst : slot = { sort = Sort typ; dst; collect; mode }
 
 let pat els = Pat { els }
 

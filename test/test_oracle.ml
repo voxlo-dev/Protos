@@ -97,7 +97,7 @@ let t_node_str () =
   Alcotest.(check string) "lit/key/rule node dump"
     "(rule + (lit 3) (key a))"
     (Oracle.node_str
-       (let s t = { typ = t; dst = "x"; collect = false; mode = Plain } in
+       (let s t = { sort = Sort t; dst = "x"; collect = false; mode = Plain } in
         NRule
           ( { prec = 60; right = false; role = Led; head = "+"; pattern = []; rv = 0;
               macro = Nil }
@@ -160,7 +160,7 @@ let t_lexical_dump () =
 (* --- oracle: _notword and _cap in patterns (T-063) --------------------------------------------- *)
 
 let t_pel_dump () =
-  let slot = { typ = TNil; dst = "S"; collect = false; mode = Plain } in
+  let slot = { sort = Sort TNil; dst = "S"; collect = false; mode = Plain } in
   Alcotest.(check string) "a stored pattern with every new element"
     "pattern = [ _word k _notword[ a b ] _notchars \"x\" _rep[ _word , _bind nil@S ] _cap Y[ _word z ] ]"
     (Oracle.value_str
@@ -186,11 +186,11 @@ let t_bindin_dump () =
          (Helpers.mk ~prec:1 ~right:false ~role:Nud ~head:"b" ~pattern:[ PTerm "b" ]))
       (Helpers.lrule [ Helpers.lchars "+" ])
   in
-  let s collect = PSlot { typ = TMacro; dst = "B"; collect; mode = Body (Some g) } in
+  let s collect = PSlot { sort = (if collect then Raw else Sort TMacro); dst = "B"; collect; mode = Body (Some g) } in
   Alcotest.(check string) "the grammar's rule count" "_bindin 3 macro@B" (Oracle.pelem_str (s false));
-  Alcotest.(check string) "_collect prefixed as usual" "_collect _bindin 3 macro@B" (Oracle.pelem_str (s true));
+  Alcotest.(check string) "_collect prefixed, its elements raw" "_collect _bindin 3 nil@B" (Oracle.pelem_str (s true));
   Alcotest.(check string) "_bindbody unchanged" "_bindbody macro@B"
-    (Oracle.pelem_str (PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body None }))
+    (Oracle.pelem_str (PSlot { sort = Sort TMacro; dst = "B"; collect = false; mode = Body None }))
 
 let t_parse_opcode_names () =
   Alcotest.(check string) "_parse" "_parse" (Oracle.opcode_str Parse);

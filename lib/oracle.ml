@@ -47,7 +47,8 @@ let rec ttag_str = function
 (* A place prints as its key followed by one [i] per path step. *)
 let place_str (p : place) = p.key ^ String.concat "" (List.map (Printf.sprintf "[%d]") p.path)
 
-let slot_str s = Printf.sprintf "%s@%s" (ttag_str s.typ) s.dst
+(* A raw slot coerces nothing, so it prints as the unconstrained sort. *)
+let slot_str s = Printf.sprintf "%s@%s" (match s.sort with Sort t -> ttag_str t | Raw -> "nil") s.dst
 
 let rec pelem_str = function
   | PTerm t -> Printf.sprintf "_word %s" t
@@ -57,7 +58,7 @@ let rec pelem_str = function
         (count g.nud_act + count g.led_act + List.length g.lex) (slot_str s)
   | PSlot s ->
       Printf.sprintf "%s%s %s" (if s.collect then "_collect " else "")
-        (Build.bind_kw_of (s.typ, s.mode)) (slot_str s)
+        (Build.bind_kw_of (s.sort, s.mode)) (slot_str s)
   | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
   | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
   | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
