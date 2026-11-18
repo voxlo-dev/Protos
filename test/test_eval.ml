@@ -216,12 +216,12 @@ let t_collect_binddefer_distinct_per_iteration () =
 (* P2 (T-007, ADR 0077): the pattern operand's elements are read one nud atom at a time at parse
    time ([Parse.parse_pattern_block]) — `_rep`/`_opt`/`_alt` are themselves nuds, so each reads
    through its OWN `_end` regardless of what its content turns out to mean. The semantic checks
-   (here: `_collect` must be followed by a `_bind*` keyword) only run once every element has been
+   (here: `_collect` must be applied to a slot, ADR 0164) only run once every element has been
    evaluated, at `_rule`'s eval — so the source still needs its own closing `_end` for the
    `_pattern` wrapper (one for the `_rep`, one for the `_pattern` itself); a malformed element
    inside does not shortcut that. *)
 
-let t_collect_without_bind_kw_is_build_error () =
+let t_collect_of_a_non_slot_is_a_run_error () =
   Eval.reset ();
   Eval.preload_defaults ();
   let msg =
@@ -233,7 +233,7 @@ let t_collect_without_bind_kw_is_build_error () =
       "no error was raised"
     with LexError m | ParseError m | BuildError m | RunError m -> m
   in
-  Alcotest.(check bool) ("names the offending word: " ^ msg) true (contains_sub msg "_word")
+  Alcotest.(check bool) ("names what it got: " ^ msg) true (contains_sub msg "_collect expects a slot, got a string")
 
 (* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
 
@@ -2454,8 +2454,8 @@ let suite =
       t_typeof_bare_form_parses_and_evaluates
   ; Alcotest.test_case "_input's old 1-operand form is a ParseError" `Quick
       t_input_old_one_operand_form_is_error
-  ; Alcotest.test_case "_collect not followed by a _bind* keyword is a BuildError" `Quick
-      t_collect_without_bind_kw_is_build_error
+  ; Alcotest.test_case "_collect of a non-slot is a RunError" `Quick
+      t_collect_of_a_non_slot_is_a_run_error
   ; Alcotest.test_case "_collect _binddefer: each iteration binds a separately deferred macro" `Quick
       t_collect_binddefer_distinct_per_iteration
   ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence

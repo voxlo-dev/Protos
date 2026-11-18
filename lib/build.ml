@@ -42,10 +42,17 @@ let bind_kw_of (sort, mode) =
   in
   match List.find_opt (fun (_, sm) -> fits sm) bind_kws with Some (w, _) -> w | None -> "_bind*"
 
-(* A collected body binds each unit's value as it is (ADR 0164), whatever its keyword's sort. *)
-let mk_slot ~collect (sort, mode) k =
-  let sort = match mode with Body _ when collect -> Raw | Plain | Defer | Body _ -> sort in
-  { sort; dst = k; collect; mode }
+let mk_slot (sort, mode) k = { sort; dst = k; collect = false; mode }
+
+(* `_collect S` (ADR 0164): the first one makes S collect, each further one wraps the element sort
+   in one more sequence. A body slot collects once, binding each unit's value as it is. *)
+let collect_slot (s : slot) : slot =
+  match s.collect, s.mode, s.sort with
+  | false, Body _, (Sort _ | Raw) -> { s with collect = true; sort = Raw }
+  | true, Body _, (Sort _ | Raw) -> raise (RunError "_collect: a body slot collects once")
+  | false, (Plain | Defer), (Sort _ | Raw) -> { s with collect = true }
+  | true, (Plain | Defer), Sort t -> { s with sort = Sort (TSeq t) }
+  | true, (Plain | Defer), Raw -> s
 
 (* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)

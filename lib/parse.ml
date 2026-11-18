@@ -41,7 +41,7 @@ let core_ops =
     ("_typeof", Typeof, 1); ("_activate", Activate, 1); ("_deactivate", Deactivate, 1);
     ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_notword", Notword, 1); ("_glued", Glued, 0); ("_cap", Cap, 2); ("_till", Till, 1); ("_lexskip", Lexskip, 1);
     ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_parse", Parse, 2);
-    ("_get", Get, 1);
+    ("_get", Get, 1); ("_collect", Collect, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
@@ -287,31 +287,8 @@ and nud st =
      time by the key X holds. *)
   | Some (TWord w) when Build.bind_kw_typ w <> None ->
       advance st;
-      slot_literal st ~collect:false (Option.get (Build.bind_kw_typ w)) w
-  (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
-     `_collect` adds one more [TSeq] around the element sort. Still a literal — the whole slot is
-     known once the keyword chain and the name are read. *)
-  | Some (TWord "_bindin") -> advance st; bindin_literal st ~collect:false TMacro
-  | Some (TWord "_collect") when collects_before_bindin st <> None ->
-      let n = Option.get (collects_before_bindin st) in
-      st.pos <- st.pos + n + 1;
-      let rec wrap k t = if k = 0 then t else wrap (k - 1) (TSeq t) in
-      bindin_literal st ~collect:true (wrap (n - 1) TMacro)
-  | Some (TWord "_collect") ->
-      advance st;
-      let rec read_collect () =
-        match peek st with
-        | Some (TWord "_collect") ->
-            advance st;
-            let sort, mode = read_collect () in
-            ((match sort with Sort t -> Sort (TSeq t) | Raw -> Raw), mode)
-        | Some (TWord w) when Build.bind_kw_typ w <> None -> advance st; Option.get (Build.bind_kw_typ w)
-        | Some (TWord w) ->
-            raise (ParseError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
-        | Some (TNum _) | Some TNL | None ->
-            raise (ParseError "_collect must be followed by a _bind* keyword")
-      in
-      slot_literal st ~collect:true (read_collect ()) "_collect"
+      slot_literal st (Option.get (Build.bind_kw_typ w)) w
+  | Some (TWord "_bindin") -> advance st; bindin_literal st
   (* `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
      no installed rule can shadow how a rule is written. Each operand is one nud atom (ADR 0075). *)
   | Some (TWord ("_rule" | "_ruleright" as w)) ->
@@ -352,32 +329,21 @@ and capture_build st =
   done;
   NBuild (Array.sub st.toks (start + 1) (st.pos - start - 2), st.g, ref None)
 
-(* The name half of a `_bind*`/`_collect` literal: a plain word is the slot name, `_get X` leaves
-   it to eval ([Mkslot]); [kw] only names the keyword in the error. *)
-and slot_literal st ~collect sort kw =
+(* The name half of a `_bind*` literal: a plain word is the slot name, `_get X` leaves it to eval
+   ([Mkslot]); [kw] only names the keyword in the error. `_collect` and `_bindin` are ops over the
+   slot this yields (ADR 0164). *)
+and slot_literal st sort kw =
   match peek st with
   | Some (TWord "_get") ->
-      NCore (Mkslot, [ NLit (NT (Build.mk_slot ~collect sort "")); parse st Grammar.tightest ])
-  | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect sort name))
+      NCore (Mkslot, [ NLit (NT (Build.mk_slot sort "")); parse st Grammar.tightest ])
+  | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot sort name))
   | Some (TNum _) | Some TNL | None -> raise (ParseError (Printf.sprintf "%s expects one name" kw))
 
-(* How many `_collect`s stand directly before a `_bindin` at the cursor; [None] when the chain
-   ends in anything else. *)
-and collects_before_bindin st =
-  let rec go i =
-    if i >= Array.length st.toks then None
-    else match st.toks.(i).k with
-      | TWord "_collect" -> go (i + 1)
-      | TWord "_bindin" when i > st.pos -> Some (i - st.pos)
-      | TWord _ | TNum _ | TNL -> None
-  in
-  go st.pos
-
 (* `_bindin G X` after its keyword: G is one nud atom, X the slot name as in `_bind X`. The node
-   yields the slot once G is evaluated ([Eval]'s [Bindin]); [typ] is the element sort. *)
-and bindin_literal st ~collect typ =
+   yields the slot once G is evaluated ([Eval]'s [Bindin]). *)
+and bindin_literal st =
   let g = parse st Grammar.tightest in
-  NCore (Bindin, [ g; slot_literal st ~collect (Sort typ, Body None) "_bindin" ])
+  NCore (Bindin, [ g; slot_literal st (Sort TMacro, Body None) "_bindin" ])
 
 (* `_pattern`/`_opt`/`_rep`/`_alt … _end` (ADR 0077): element operands up to `_end`, each one nud
    atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.

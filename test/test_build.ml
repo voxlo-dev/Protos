@@ -183,6 +183,26 @@ let t_bindkw_standalone_values () =
   Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (Sort TChar, Plain));
   Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (Sort TMacro, Defer))
 
+(* ADR 0164: `_collect` is an op on a slot value — one sequence level per `_collect`, through a
+   `_get` name and around `_bindin` alike; a body slot collects once, its elements raw. *)
+let t_collect_is_an_op () =
+  fresh ();
+  Eval.preload_defaults ();
+  let slot_of s = ignore (eb ("_store X " ^ s)); match find "X" with NT s -> s | v -> Alcotest.failf "not an NT: %s" (val_str v) in
+  let s = slot_of "_collect _bind K" in
+  Alcotest.(check bool) "one level: collect, element sort as the keyword's" true (s.collect && s.sort = Sort TNil);
+  let s = slot_of "_collect _collect _bindchar K" in
+  Alcotest.(check bool) "two levels: one sequence around the element sort" true (s.collect && s.sort = Sort (TSeq TChar));
+  ignore (eb "_store N _word K");
+  let s = slot_of "_collect _bind _get N" in
+  Alcotest.(check bool) "a _get name collects the same" true (s.collect && s.dst = "K");
+  ignore (eb "_store G _rule 1 _pattern _word g _end _macro _end");
+  let s = slot_of "_collect _bindin G K" in
+  Alcotest.(check bool) "around _bindin: collect, raw, read under G" true
+    (s.collect && s.sort = Raw && (match s.mode with Body (Some _) -> true | Body None | Plain | Defer -> false));
+  expect_run_msg "collects once" (fun () -> eb "_store X _collect _collect _bindbody K");
+  expect_run_msg "_collect expects a slot, got a" (fun () -> eb "_store X _collect 5")
+
 (* ADR 0065's whole point: the sort lives on the keyword in the rule, not on the key — so the
    same key spells a different sort in two different rules with no registry to conflict. *)
 
@@ -861,6 +881,7 @@ let suite =
   ; Alcotest.test_case "pelems_of: _glued placement" `Quick t_pelems_of_glued_checks
   ; Alcotest.test_case "build_rule: a glued led head" `Quick t_build_rule_glued_head
   ; Alcotest.test_case "_bindbody/_bindin: placement, _collect admitted" `Quick t_body_members_placement
+  ; Alcotest.test_case "_collect is an op on a slot value" `Quick t_collect_is_an_op
   ; Alcotest.test_case "rules_of_value: a rule or a flat list of rules" `Quick t_rules_of_value
   ; Alcotest.test_case "rules_of_value: anything else is a RunError" `Quick t_rules_of_value_rejects
   ; Alcotest.test_case "lexels_of: _till and the line anchors" `Quick t_lexels_of_till_anchors

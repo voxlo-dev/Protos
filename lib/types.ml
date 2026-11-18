@@ -58,7 +58,7 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). `_word`/`_bind*`/`_collect` are not here: they are parse-time literals
+(* Core opcodes (§1.4). `_word` and `_bind*` are not here: they are parse-time literals
    (§7c). Arithmetic promotes on mixed int/float; forcing a type is the operand's job (ADR 0042). *)
 type opcode =
   | Store | Delete
@@ -82,8 +82,9 @@ type opcode =
   | Deactivate
   (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
      `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
-     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
-  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
+     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G,
+     `_collect S` the slot S collecting (ADR 0164). *)
+  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
   | Pattern | Opt | Rep | Alt
