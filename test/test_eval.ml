@@ -11,7 +11,7 @@ let t_coerce () =
   Alcotest.(check string) "TNil derefs a key to its value" "int:7" (val_str (Eval.coerce TNil (pk "x")));
   Alcotest.(check string) "TNil rvalue-derefs a key" "int:7" (val_str (Eval.coerce TNil (pk "x")));
   Alcotest.(check string) "TNil keeps a non-key raw" "int:5" (val_str (Eval.coerce TNil (Val (Int 5))));
-  expect_run_msg "expected a place" (fun () -> Eval.coerce TPlace (Val (Int 5)))
+  expect_run_msg "expected a place, got a int" (fun () -> Eval.coerce TPlace (Val (Int 5)))
 
 (* ADR 0064's other half: the guard let `1 + 1 = 5` through, so the lvalue check has to be the
    runtime one. Pins that the error moved rather than vanished. *)
@@ -134,9 +134,9 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = []; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = [] }));
-  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { typ = TNil; dst = "X"; collect = false; mode = Plain }));
+  Alcotest.(check int) "nt" 4 (Eval.type_id (NT { sort = Sort TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
 
@@ -216,12 +216,12 @@ let t_collect_binddefer_distinct_per_iteration () =
 (* P2 (T-007, ADR 0077): the pattern operand's elements are read one nud atom at a time at parse
    time ([Parse.parse_pattern_block]) — `_rep`/`_opt`/`_alt` are themselves nuds, so each reads
    through its OWN `_end` regardless of what its content turns out to mean. The semantic checks
-   (here: `_collect` must be followed by a `_bind*` keyword) only run once every element has been
+   (here: `_collect` must be applied to a slot, ADR 0164) only run once every element has been
    evaluated, at `_rule`'s eval — so the source still needs its own closing `_end` for the
    `_pattern` wrapper (one for the `_rep`, one for the `_pattern` itself); a malformed element
    inside does not shortcut that. *)
 
-let t_collect_without_bind_kw_is_build_error () =
+let t_collect_of_a_non_slot_is_a_run_error () =
   Eval.reset ();
   Eval.preload_defaults ();
   let msg =
@@ -233,7 +233,7 @@ let t_collect_without_bind_kw_is_build_error () =
       "no error was raised"
     with LexError m | ParseError m | BuildError m | RunError m -> m
   in
-  Alcotest.(check bool) ("names the offending word: " ^ msg) true (contains_sub msg "_word")
+  Alcotest.(check bool) ("names what it got: " ^ msg) true (contains_sub msg "_collect expects a slot, got a string")
 
 (* --- string = the char case of a sequence (ADR 0039) ----------------------- *)
 
@@ -909,6 +909,25 @@ let t_place_bare_key_ops () =
   expect_run_msg "expected a bare key" (fun () -> eb "_read _get P \"x.txt\"");
   expect_run_msg "expected a bare key" (fun () -> eb "_exec _get P")
 
+(* An effect op's target is whatever evaluates to a place (konzept §1.4): a computed place is
+   legal, `_setnth` evaluates its target once, and a non-place names its sort. *)
+let t_target_is_an_evaluated_place () =
+  run_rep
+    (String.concat "\n"
+       [ "_store S [ 10 20 30 ]"; "_store C 0"
+       ; "_store M _macro"; "    _store C _add C 1"; "    _get _word S"; "_end"
+       ; "_setnth _exec M 0 9"
+       ; "_store _exec _macro _get _word A _end 7"; "" ]);
+  Alcotest.(check int) "the target operand ran once" 1
+    (match memv "C" with Val (Int i) -> i | _ -> -1);
+  Alcotest.(check string) "_setnth wrote through the computed place" "seq(nil) = [ 9 20 30 ]"
+    (Oracle.value_str (memv "S"));
+  Alcotest.(check string) "_store wrote through the computed place" "int:7" (val_str (memv "A"));
+  Eval.store "A" (Val (Int 2));
+  expect_run_msg "expected a place, got a int" (fun () -> eb "_store 5 1");
+  expect_run_msg "expected a place, got a float" (fun () -> eb "_store _float A 0 1");
+  Alcotest.(check string) "a cast is no target, A untouched" "int:2" (val_str (memv "A"))
+
 (* `getl X` binds X raw, so SEQ holds a place and `_nth SEQ 1` extends it, as ProScript's getter does. *)
 let getl_rule = "_activate _rule 5 _pattern _word getl _bindraw SEQ _end _macro _nth SEQ 1 _end
 "
@@ -1023,7 +1042,7 @@ let t_defer_explicit_macro_passthrough () =
   run_defer "lazily _macro 42 _end";
   match memv "GOT_D" with
   | Macro m -> Alcotest.(check string) "no extra _macro wrapper" "num" (
-      match m.toks with [ { k = TNum _; _ } ] -> "num" | _ -> "wrapped")
+      match m.toks with [| { k = TNum _; _ } |] -> "num" | _ -> "wrapped")
   | v -> Alcotest.fail ("expected a macro, got " ^ val_str v)
 
 (* Inline `_macro` (P4): a bootstrap with `=` installed, so `M = _macro …` reaches the Pratt
@@ -1369,6 +1388,17 @@ raw X as C");
   Alcotest.(check string) "a value binds as itself" "string = str" (pat_str "B");
   Alcotest.(check string) "a bound key is not dereffed either" "place = X" (pat_str "C")
 
+(* ADR 0164: raw is a sort, not a mode, so `_bind X` and `_bindraw X` are parser-equal and two
+   rules differing only there share a group prefix, each binding its own sort. *)
+let t_bind_and_bindraw_share_a_prefix () =
+  run_core "_store K 7
+_activate _rule 51 _pattern _word twin _bind X _word a _end _macro _store OA X _end
+_activate _rule 51 _pattern _word twin _bindraw X _word b _end _macro _store OB X _end
+twin K a
+twin K b";
+  Alcotest.(check string) "the _bind rule derefs" "value = 7" (pat_str "OA");
+  Alcotest.(check string) "the _bindraw rule keeps the key" "place = K" (pat_str "OB")
+
 let t_sequence_and_key_elements () =
   run_core (raw_rule
     ^ "raw ACC as K
@@ -1547,6 +1577,23 @@ let t_site_kept_across_rebind () =
           ; "_end"
           ; "_exec M"; "" ]));
   Alcotest.(check (list int)) "the block wrote its call site's V, not wrap's slot" [ 2 ] (printed_ints ());
+  Alcotest.(check bool) "no V in the dict" false (in_dict "V")
+
+(* ADR 0164: the site follows the value, not the sort word — a block passed through a plain
+   `_bind` slot runs at its call site too, so the rule's own slot V does not catch the write. *)
+let t_bind_stamps_site () =
+  run_core
+    (String.concat "
+"
+       [ "_store RUN1_M _macro _exec B _end"
+       ; "_activate _rule 5 _pattern _word run1 _bind B _bind V _end RUN1_M"
+       ; "_store M _scope _macro"
+       ; "    _local V 1"
+       ; "    run1 _macro _store V 2 _end 0"
+       ; "    _print V"
+       ; "_end"
+       ; "_exec M"; "" ]);
+  Alcotest.(check (list int)) "the block wrote its call site's V" [ 2 ] (printed_ints ());
   Alcotest.(check bool) "no V in the dict" false (in_dict "V")
 
 (* `_store` forgets the site: the stored block is a named helper and runs wherever it is called. *)
@@ -2093,7 +2140,7 @@ let t_bindin_slot_value () =
   match find "PX" with
   | Pat { els = [ EStr "w"; ESlot s; EStr "fin" ]; _ } ->
       Alcotest.(check bool) "a macro slot of mode Body (Some g)" true
-        (s.typ = TMacro && (match s.mode with Body (Some _) -> true | Body None | Plain | Defer | Raw -> false))
+        (s.sort = Sort TMacro && (match s.mode with Body (Some _) -> true | Body None | Plain | Defer -> false))
   | _ -> Alcotest.fail "expected a pattern holding the slot"
 
 let t_bindin_plain_binds_macro () =
@@ -2322,6 +2369,8 @@ let t_raw_definer_installs_for_caller () =
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
+  ; Alcotest.test_case "_bind and _bindraw share a group prefix" `Quick t_bind_and_bindraw_share_a_prefix
+  ; Alcotest.test_case "a block through _bind runs at its call site" `Quick t_bind_stamps_site
   ; Alcotest.test_case "NSeq keeps raw keys raw" `Quick t_nseq_keeps_raw_keys
   ; Alcotest.test_case "NSeq: the empty sequence" `Quick t_nseq_empty
   ; Alcotest.test_case "nested collect binds a list of lists" `Quick t_nested_collect_binds_lists
@@ -2405,8 +2454,8 @@ let suite =
       t_typeof_bare_form_parses_and_evaluates
   ; Alcotest.test_case "_input's old 1-operand form is a ParseError" `Quick
       t_input_old_one_operand_form_is_error
-  ; Alcotest.test_case "_collect not followed by a _bind* keyword is a BuildError" `Quick
-      t_collect_without_bind_kw_is_build_error
+  ; Alcotest.test_case "_collect of a non-slot is a RunError" `Quick
+      t_collect_of_a_non_slot_is_a_run_error
   ; Alcotest.test_case "_collect _binddefer: each iteration binds a separately deferred macro" `Quick
       t_collect_binddefer_distinct_per_iteration
   ; Alcotest.test_case "string is the char case of a sequence" `Quick t_string_is_a_sequence
@@ -2484,6 +2533,7 @@ let suite =
   ; Alcotest.test_case "places: _store through a 2-level path" `Quick t_place_store_two
   ; Alcotest.test_case "places: range and sort errors per level" `Quick t_place_store_errors
   ; Alcotest.test_case "places: bare-key ops reject a path" `Quick t_place_bare_key_ops
+  ; Alcotest.test_case "places: an effect op's target is an evaluated place" `Quick t_target_is_an_evaluated_place
   ; Alcotest.test_case "places: a block-local place is read through on close" `Quick t_place_lifetime_local
   ; Alcotest.test_case "places: an outer place survives the close" `Quick t_place_lifetime_outer
   ; Alcotest.test_case "lexical rules: _lexsplit builds and installs a claiming rule" `Quick t_lexsplit_ops

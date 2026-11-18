@@ -79,7 +79,7 @@ let t_anchor_group () =
 
 (* --- _alt (T-044) ------------------------------------------------------------- *)
 
-let cs dst = PSlot { typ = TNil; dst; collect = true; mode = Plain }
+let cs dst = PSlot { sort = Sort TNil; dst; collect = true; mode = Plain }
 let alt_g pattern = Grammar.install g_test (mk ~prec:0 ~right:true ~role:Nud ~head:"pick" ~pattern:(PTerm "pick" :: pattern))
 
 let two_terms = PAlt [ [ PTerm "a"; sl TNil "A" ]; [ PTerm "b"; sl TNil "B" ] ]
@@ -138,7 +138,7 @@ let t_alt_in_a_rep () =
 
 (* --- nested _rep (T-044) ------------------------------------------------------ *)
 
-let rawcs dst = PSlot { typ = TNil; dst; collect = true; mode = Raw }
+let rawcs dst = PSlot { sort = Raw; dst; collect = true; mode = Plain }
 
 let t_nested_rep_one_seq_per_iteration () =
   let g = alt_g [ PRep [ PTerm ","; PRep [ cs "E" ] ]; PTerm "end" ] in
@@ -241,7 +241,7 @@ let t_operand_prec () =
   Alcotest.(check int) "one law, one constant" Grammar.tightest
     (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
 
-(* inline _macro operand → NBuild node, wrapper tokens and all (ADR 0010). Since P2 the pattern
+(* inline _macro operand → NBuild node holding the bare body (ADR 0010). Since P2 the pattern
    heads (_pattern/_opt/_rep/_alt) no longer capture a raw slice this way — they read their
    elements directly into an NCore (see the _rule/_macro node-shapes test below). *)
 
@@ -280,7 +280,7 @@ let t_core_op_shapes () =
     (pe "_store K _add A B")
 
 let t_rule_shape () =
-  Alcotest.(check string) "a top-level `_macro` block parses to NBuild, wrapper tokens and all"
+  Alcotest.(check string) "a top-level `_macro` block parses to NBuild"
     "<_macro>" (pe "_macro _add ACC OP _end");
   (* Since P2 (T-007, ADR 0077) the pattern operand is itself an NCore(Pattern, elems) — no more
      NBuild wrapper — so its dump reflects the one element (`_word +`, an [NLit] this local
@@ -300,7 +300,7 @@ let t_bootstrap_assignment_is_gone () =
 (* --- `_bindbody` extent by token balance (ADR 0110) ------------------------------ *)
 
 (* `{ _bindbody B }` and `do _bindbody B EOL`, on top of the test grammar *)
-let body_slot = PSlot { typ = TMacro; dst = "B"; collect = false; mode = Body None }
+let body_slot = PSlot { sort = Sort TMacro; dst = "B"; collect = false; mode = Body None }
 
 let g_blk =
   Grammar.install
@@ -313,13 +313,13 @@ let read_blk src =
   let toks = Lex.tokenize src in
   let st = { Parse.toks; pos = 0; g = g_blk; pending = []; body_floor = 0 } in
   match Parse.parse st Grammar.loosest with
-  | NRule (_, [ BVal (_, NBuild (body, _, _)) ]) -> (List.map tok_str body, st.Parse.pos)
+  | NRule (_, [ BVal (_, NBuild (body, _, _)) ]) -> (List.map tok_str (Array.to_list body), st.Parse.pos)
   | _ -> Alcotest.fail "expected a rule with one body binding"
 
 let t_body_nested_opener () =
   let body, pos = read_blk "{\n a\n { b }\n c\n}" in
   Alcotest.(check (list string)) "the inner block does not end the outer one"
-    [ "_macro"; "a"; "\\n"; "{"; "b"; "}"; "\\n"; "c"; "_end" ] body;
+    [ "a"; "\\n"; "{"; "b"; "}"; "\\n"; "c" ] body;
   Alcotest.(check int) "the outer stop is consumed" 11 pos
 
 let t_body_unterminated () =
@@ -330,13 +330,13 @@ let t_body_unterminated () =
 
 let t_body_newline_stop () =
   let body, pos = read_blk "do a\nnext" in
-  Alcotest.(check (list string)) "the body is the line" [ "_macro"; "a"; "_end" ] body;
+  Alcotest.(check (list string)) "the body is the line" [ "a" ] body;
   Alcotest.(check int) "the newline stop is the rule's own terminal" 3 pos
 
 let t_body_unknown_syntax_is_not_read () =
   let body, _ = read_blk "{ foo bar baz }" in
   Alcotest.(check (list string)) "no parse at read time"
-    [ "_macro"; "foo"; "bar"; "baz"; "_end" ] body
+    [ "foo"; "bar"; "baz" ] body
 
 let t_place_slot_guard () =
   let g = g_anchor [ local [] ] in
@@ -348,7 +348,7 @@ let t_place_slot_guard () =
 
 let t_body_whole_macro_passes_through () =
   let body, _ = read_blk "{ _macro a _end }" in
-  Alcotest.(check (list string)) "not wrapped a second time" [ "_macro"; "a"; "_end" ] body
+  Alcotest.(check (list string)) "the inline macro's own body" [ "a" ] body
 
 (* --- _notword (ADR 0137, T-063) ------------------------------------------------------- *)
 
@@ -493,7 +493,8 @@ let g_in =
     (Grammar.install Grammar.empty (mk ~prec:50 ~right:false ~role:Nud ~head:"k" ~pattern:[ PTerm "k"; sl TNil "X" ]))
     (lrule ~kind:Split [ lchars "+" ])
 
-let in_slot ?(collect = false) g = PSlot { typ = TMacro; dst = "B"; collect; mode = Body (Some g) }
+let in_slot ?(collect = false) g =
+  PSlot { sort = (if collect then Raw else Sort TMacro); dst = "B"; collect; mode = Body (Some g) }
 
 (* the host (g_test, with its `+`) plus `in … fin` and `do … fin` over G / the host *)
 let g_bi ?(collect = false) () =
@@ -501,7 +502,7 @@ let g_bi ?(collect = false) () =
     (Grammar.install g_test
        (mk ~prec:90 ~right:false ~role:Nud ~head:"in" ~pattern:[ PTerm "in"; in_slot ~collect g_in; PTerm "fin" ]))
     (mk ~prec:90 ~right:false ~role:Nud ~head:"do"
-       ~pattern:[ PTerm "do"; PSlot { typ = TMacro; dst = "B"; collect = true; mode = Body None }; PTerm "fin" ])
+       ~pattern:[ PTerm "do"; PSlot { sort = Raw; dst = "B"; collect = true; mode = Body None }; PTerm "fin" ])
 
 let run_bi ?(collect = false) src =
   let toks = Lex.tokenize src in
@@ -519,13 +520,13 @@ let t_bindin_rechunk () =
   match run_bi "in a+b fin" with
   | NRule (_, [ BVal (_, NBuild (body, _, _)) ]), _ ->
       Alcotest.(check (list string)) "the slice is tokenized again under G's lexical rules"
-        [ "_macro"; "a"; "+"; "b"; "_end" ] (List.map tok_str body)
+        [ "a"; "+"; "b" ] (List.map tok_str (Array.to_list body))
   | _ -> Alcotest.fail "expected a rule with one macro binding"
 
 let t_bindin_tokens_keep_lines () =
   match run_bi "in\n a+b\n fin" with
   | NRule (_, [ BVal (_, NBuild (body, _, _)) ]), _ ->
-      let words = List.filter (fun t -> match t.k with TWord ("a" | "+" | "b") -> true | _ -> false) body in
+      let words = List.filter (fun t -> match t.k with TWord ("a" | "+" | "b") -> true | _ -> false) (Array.to_list body) in
       Alcotest.(check (list int)) "re-chunked tokens carry their real line" [ 2; 2; 2 ]
         (List.map (fun t -> t.line) words)
   | _ -> Alcotest.fail "expected a rule with one macro binding"

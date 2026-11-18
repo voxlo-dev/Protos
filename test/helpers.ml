@@ -43,7 +43,7 @@ let expect_parse f =
 
 (* --- parse: Pratt + pattern match + dispatch ------------------------------- *)
 
-let sl typ dst = PSlot { typ; dst; collect = false; mode = Plain }
+let sl typ dst = PSlot { sort = Sort typ; dst; collect = false; mode = Plain }
 
 let mk ~prec ~right ~role ~head ~pattern : rule =
   { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Nil }
@@ -72,7 +72,7 @@ let op_str = function
   | Rule -> "_rule" | Ruleright -> "_ruleright" | Activate -> "_activate" | Deactivate -> "_deactivate"
   | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
   | Till -> "_till" | Lexskip -> "_lexskip"
-  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin"
+  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin" | Collect -> "_collect"
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
   | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
@@ -88,8 +88,7 @@ let rec node_str = function
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
   | NSeq ns -> "{" ^ String.concat " " (List.map node_str ns) ^ "}"
-  | NBuild (toks, _, _) ->
-      (match toks with { k = TWord w; _ } :: _ -> "<" ^ w ^ ">" | _ -> "<build?>")
+  | NBuild _ -> "<_macro>"
 
 and bnode_str = function
   | BVal (_, n) -> node_str n
@@ -221,7 +220,7 @@ let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = Grammar.tick ()) lpat : lexrule
 
 (* a macro value standing for "this rule has an action" where a test never runs it *)
 let dummy_macro =
-  Macro { id = 0; toks = []; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scoped = false }
+  Macro { id = 0; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scoped = false }
 
 (* the captures of a match, order-independent *)
 let sorted_caps caps = List.sort compare caps

@@ -6,7 +6,7 @@ open Helpers
 
 (* --- rule groups: shape, active group, install-time conflicts ---------------- *)
 
-let gslot ?(mode = Plain) ?(collect = false) ?(typ = TNil) dst = PSlot { typ; dst; collect; mode }
+let gslot ?(mode = Plain) ?(collect = false) ?(typ = TNil) dst = PSlot { sort = Sort typ; dst; collect; mode }
 
 let grule ?(prec = 50) ?(role = Nud) head pattern : rule =
   { prec; right = false; role; head; pattern; rv = Grammar.tick (); macro = Nil }

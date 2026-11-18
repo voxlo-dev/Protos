@@ -41,7 +41,7 @@ let core_ops =
     ("_typeof", Typeof, 1); ("_activate", Activate, 1); ("_deactivate", Deactivate, 1);
     ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_notword", Notword, 1); ("_glued", Glued, 0); ("_cap", Cap, 2); ("_till", Till, 1); ("_lexskip", Lexskip, 1);
     ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_parse", Parse, 2);
-    ("_get", Get, 1);
+    ("_get", Get, 1); ("_collect", Collect, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
     ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
@@ -187,7 +187,7 @@ let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) mi
    chosen, so no candidate's types may judge it; [reslot] re-judges it against the chosen rule. *)
 let rec erase_typ = function
   | PTerm _ as t -> t
-  | PSlot s -> PSlot { s with typ = TNil }
+  | PSlot s -> PSlot { s with sort = Sort TNil }
   | (PNotword _ | PGlued) as n -> n
   | PCap (x, sub) -> PCap (x, List.map erase_typ sub)
   | POpt sub -> POpt (List.map erase_typ sub)
@@ -287,28 +287,8 @@ and nud st =
      time by the key X holds. *)
   | Some (TWord w) when Build.bind_kw_typ w <> None ->
       advance st;
-      slot_literal st ~collect:false (Option.get (Build.bind_kw_typ w)) w
-  (* `_collect` nests around a `_bind*` keyword (ADR 0065/spec_follow-gate.md): each further
-     `_collect` adds one more [TSeq] around the element sort. Still a literal — the whole slot is
-     known once the keyword chain and the name are read. *)
-  | Some (TWord "_bindin") -> advance st; bindin_literal st ~collect:false TMacro
-  | Some (TWord "_collect") when collects_before_bindin st <> None ->
-      let n = Option.get (collects_before_bindin st) in
-      st.pos <- st.pos + n + 1;
-      let rec wrap k t = if k = 0 then t else wrap (k - 1) (TSeq t) in
-      bindin_literal st ~collect:true (wrap (n - 1) TMacro)
-  | Some (TWord "_collect") ->
-      advance st;
-      let rec read_collect () =
-        match peek st with
-        | Some (TWord "_collect") -> advance st; let typ, mode = read_collect () in (TSeq typ, mode)
-        | Some (TWord w) when Build.bind_kw_typ w <> None -> advance st; Option.get (Build.bind_kw_typ w)
-        | Some (TWord w) ->
-            raise (ParseError (Printf.sprintf "_collect must be followed by a _bind* keyword, not %s" w))
-        | Some (TNum _) | Some TNL | None ->
-            raise (ParseError "_collect must be followed by a _bind* keyword")
-      in
-      slot_literal st ~collect:true (read_collect ()) "_collect"
+      slot_literal st (Option.get (Build.bind_kw_typ w)) w
+  | Some (TWord "_bindin") -> advance st; bindin_literal st
   (* `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
      no installed rule can shadow how a rule is written. Each operand is one nud atom (ADR 0075). *)
   | Some (TWord ("_rule" | "_ruleright" as w)) ->
@@ -332,8 +312,8 @@ and nud st =
       | [] -> let t = st.toks.(st.pos) in advance st; literal_or_key t w)
   | None -> raise (ParseError "unexpected end of expression unit")
 
-(* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice *including* the wrapper,
-   balancing `_end`. Nothing is built here — building allocates a body_id, so [eval_node] does it
+(* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice balancing `_end`, and
+   keep the body without the wrapper. Nothing is built here — building allocates a body_id, so [eval_node] does it
    once. [st.g] rides along as the built macro's [cap] (ADR 0031); snapshotting a persistent
    grammar is pure (§4.1). *)
 and capture_build st =
@@ -347,34 +327,23 @@ and capture_build st =
     | Some (TWord "_end") -> advance st; decr bal
     | Some _ -> advance st
   done;
-  NBuild (Array.to_list (Array.sub st.toks start (st.pos - start)), st.g, ref None)
+  NBuild (Array.sub st.toks (start + 1) (st.pos - start - 2), st.g, ref None)
 
-(* The name half of a `_bind*`/`_collect` literal: a plain word is the slot name, `_get X` leaves
-   it to eval ([Mkslot]); [kw] only names the keyword in the error. *)
-and slot_literal st ~collect sort kw =
+(* The name half of a `_bind*` literal: a plain word is the slot name, `_get X` leaves it to eval
+   ([Mkslot]); [kw] only names the keyword in the error. `_collect` and `_bindin` are ops over the
+   slot this yields (ADR 0164). *)
+and slot_literal st sort kw =
   match peek st with
   | Some (TWord "_get") ->
-      NCore (Mkslot, [ NLit (NT (Build.mk_slot ~collect sort "")); parse st Grammar.tightest ])
-  | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot ~collect sort name))
+      NCore (Mkslot, [ NLit (NT (Build.mk_slot sort "")); parse st Grammar.tightest ])
+  | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot sort name))
   | Some (TNum _) | Some TNL | None -> raise (ParseError (Printf.sprintf "%s expects one name" kw))
 
-(* How many `_collect`s stand directly before a `_bindin` at the cursor; [None] when the chain
-   ends in anything else. *)
-and collects_before_bindin st =
-  let rec go i =
-    if i >= Array.length st.toks then None
-    else match st.toks.(i).k with
-      | TWord "_collect" -> go (i + 1)
-      | TWord "_bindin" when i > st.pos -> Some (i - st.pos)
-      | TWord _ | TNum _ | TNL -> None
-  in
-  go st.pos
-
 (* `_bindin G X` after its keyword: G is one nud atom, X the slot name as in `_bind X`. The node
-   yields the slot once G is evaluated ([Eval]'s [Bindin]); [typ] is the element sort. *)
-and bindin_literal st ~collect typ =
+   yields the slot once G is evaluated ([Eval]'s [Bindin]). *)
+and bindin_literal st =
   let g = parse st Grammar.tightest in
-  NCore (Bindin, [ g; slot_literal st ~collect (typ, Body None) "_bindin" ])
+  NCore (Bindin, [ g; slot_literal st (Sort TMacro, Body None) "_bindin" ])
 
 (* `_pattern`/`_opt`/`_rep`/`_alt … _end` (ADR 0077): element operands up to `_end`, each one nud
    atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.
@@ -633,7 +602,7 @@ and step ?anchor ?own st r el rest ~rep ~outer =
       if pushed then st.pending <- List.tl st.pending;
       let node = match slot.mode with
         | Defer -> defer_wrap st start node
-        | Plain | Body _ | Raw -> node
+        | Plain | Body _ -> node
       in
       guard slot node;
       [ (match rep with
@@ -698,14 +667,14 @@ and body_slice st ~opener ~stop =
   while !last > !first && is_nl (!last - 1) do decr last done;
   Array.sub st.toks !first (!last - !first)
 
-(* A body slice wrapped as an inline `_macro ... _end` like a deferred slot (ADR 0085), parsed
-   under [g] when it runs, one unit at a time. *)
+(* A body slice as a macro body like a deferred slot's (ADR 0085), parsed under [g] when it
+   runs, one unit at a time. An explicit inline `_macro ... _end` as the whole body passes through
+   as itself, same as a deferred slot accepts both forms. *)
 and wrap_body g slice =
-  match Array.to_list slice with
-  (* an explicit inline `_macro ... _end` as the whole body passes through, same as a deferred
-     slot accepts both forms *)
-  | ({ k = TWord "_macro"; _ } :: _) as l when is_whole_macro slice -> NBuild (l, g, ref None)
-  | l -> NBuild ((tw "_macro" :: l) @ [ tw "_end" ], g, ref None)
+  let n = Array.length slice in
+  match (if n > 0 then Some slice.(0).k else None) with
+  | Some (TWord "_macro") when is_whole_macro slice -> NBuild (Array.sub slice 1 (n - 2), g, ref None)
+  | Some _ | None -> NBuild (slice, g, ref None)
 
 (* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest
    precedence, newlines between them skipped (what a `_collect` body's contents are). *)
@@ -720,8 +689,8 @@ and parse_seq (g : grammar) (toks : tok array) : node list =
   done;
   List.rev !out
 
-(* Is this slice exactly ONE `_macro … _end`, wrapper included? Only then may it pass through
-   unwrapped — `_macro … _end _macro … _end` is two units and needs its own wrapper. *)
+(* Is this slice exactly ONE `_macro … _end`, wrapper included? Only then does it pass through
+   as itself — `_macro … _end _macro … _end` is two units, a body of its own. *)
 and is_whole_macro slice =
   let n = Array.length slice in
   n >= 2
@@ -758,14 +727,13 @@ and body_unit st ~stop =
   node
 
 (* `_binddefer` (§4.5): the slot was parsed normally, so precedence decided its extent; the node
-   is discarded and the consumed slice re-wrapped as an inline `_macro … _end`, which the rule
-   macro `_exec`s when and as often as it likes. An explicit inline macro passes through. *)
+   is discarded and the consumed slice becomes a macro body, which the rule macro `_exec`s when
+   and as often as it likes. An explicit inline macro passes through. *)
 and defer_wrap st start node =
   match node with
-  | NBuild ({ k = TWord "_macro"; _ } :: _, _, _) -> node
-  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ | NBuild _ ->
-      let slice = Array.to_list (Array.sub st.toks start (st.pos - start)) in
-      NBuild ((tw "_macro" :: slice) @ [ tw "_end" ], st.g, ref None)
+  | NBuild _ -> node
+  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ ->
+      NBuild (Array.sub st.toks start (st.pos - start), st.g, ref None)
 
 (* An `_alt` (T-044): the branch the next token selects, in [diverge]'s order; absent branches
    bind as a skipped `_opt` does. Leads are read through leading caps. *)
@@ -947,9 +915,9 @@ and guard slot node =
   (* a string literal (`_word x`) is statically a
      sequence of chars, so it binds where that type is wanted — nil or the matching string slot *)
   | NLit (VSeq (TChar, _)) -> (
-      match slot.typ with
-      | TNil | TSeq TChar -> ()
-      | TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
+      match slot.sort with
+      | Raw | Sort (TNil | TSeq TChar) -> ()
+      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _) ->
           raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
@@ -959,19 +927,16 @@ and guard slot node =
   | NCore _ -> ()
   | NLit _ -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
-      match slot.typ with
-      | TNil | TChar -> ()
-      | TPlace | TMacro | TPattern | TNT | TRule | TSeq _ ->
+      match slot.sort with
+      | Raw | Sort (TNil | TChar) -> ()
+      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
           raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
-  | NBuild (toks, _, _) -> (
-      (* an [NBuild] is always an inline `_macro … _end` (§7c) *)
-      match toks with
-      | { k = TWord "_macro"; _ } :: _ -> (
-          match slot.typ with
-          | TMacro | TNil -> ()
-          | TPlace | TPattern | TNT | TRule | TChar | TSeq _ ->
-              raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
-      | _ -> raise (ParseError "inline build node must begin with _macro"))
+  | NBuild _ -> (
+      (* an [NBuild] is always a macro body (§7c) *)
+      match slot.sort with
+      | Raw | Sort (TMacro | TNil) -> ()
+      | Sort (TPlace | TPattern | TNT | TRule | TChar | TSeq _) ->
+          raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
 
 (* Read ONE unit out of [toks] at [pos] — the entry point for the top-level driver and a macro
    body alike (ADR 0079): a unit is a maximal Pratt parse. Leading newlines are skipped; [None]

@@ -113,11 +113,21 @@ let read_place (p : place) : value =
 let bare_key (p : place) : string =
   match p.path with [] -> p.key | _ :: _ -> raise (RunError "expected a bare key")
 
+(* The sort of a value as an error message names it. *)
+let sort_name = function
+  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
+  | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
+  | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
+
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2).
    [TChar] additionally converts an int in the Unicode scalar range to a char. *)
 let coerce ttag value =
   match ttag with
-  | TPlace -> (match value with Place _ -> value | _ -> raise (RunError "expected a place"))
+  | TPlace -> (
+      match value with
+      | Place _ -> value
+      | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+          raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name value))))
   | TNil -> (match value with Place p -> read_place p (* rvalue default: read through, permissive *) | v -> v)
   | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check *)
@@ -143,12 +153,8 @@ let store_place (p : place) (v : value) : unit =
   | [] -> store p.key v
   | _ :: _ -> store p.key (put (deref1 p.key) p.path v)
 
-(* A slot's bind coercion; a [Raw] slot (`_bindraw`) skips it, so a bare word binds as its key. *)
-let coerce_slot (s : slot) value =
-  match s.mode with
-  | Raw -> value
-  | Body _ when s.collect -> value  (* a collected body's elements are raw, like `_bindraw` *)
-  | Plain | Defer | Body _ -> coerce s.typ value
+(* A slot's bind coercion; a [Raw] slot skips it, so a bare word binds as its key. *)
+let coerce_slot (s : slot) value = match s.sort with Raw -> value | Sort t -> coerce t value
 
 (* Read/Write path & content operands are strings, checked via the same bind guard as any
    other slot type (§6.2) instead of a second, parallel type check. *)
@@ -159,15 +165,9 @@ let as_text value =
 
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
-(* An operand is a node in one of two positions (ADR 0065/0071): value position is [value_of]
-   ([coerce TNil], one deref), target position is [target_of], which reads the key off the node
-   structurally. Both sit in the [let rec] chain below, next to [eval_node]. *)
-
-(* The sort of a value as an error message names it. *)
-let sort_name = function
-  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
-  | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
-  | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
+(* An operand is a node in one of two positions (ADR 0065/0071), both resolved by [coerce]: value
+   position is [value_of] ([coerce TNil], one deref), target position is [target_of] ([coerce TPlace],
+   no deref). Both sit in the [let rec] chain below, next to [eval_node]. *)
 
 (* --- sequences (ADR 0036–0038) --------------------------------------------- *)
 
@@ -216,7 +216,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -240,7 +240,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -271,13 +271,13 @@ let unsite (m : macro) : macro = match m.site with None -> m | Some _ -> { m wit
 
 let unsite_v = function Macro m -> Macro (unsite m) | v -> v
 
-(* A macro bound through a macro, defer or body slot runs where it was written: it takes the
-   binding step's caller env as its site unless it already has one (ADR 0101 point 4, 0104). *)
-let stamp_site ?(collect = false) mode typ v =
-  match mode, typ, v with
-  | Body _, _, _ when collect -> v
-  | (Plain | Defer | Body _), TMacro, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
-  | (Plain | Defer | Body _ | Raw), _, _ -> v
+(* A macro bound through any sorted slot runs where it was written: it takes the binding step's
+   caller env as its site unless it already has one (ADR 0101 point 4, 0104, 0164). A raw slot
+   binds the value as it is. *)
+let stamp_site sort v =
+  match sort, v with
+  | Sort _, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
+  | (Sort _ | Raw), _ -> v
 
 (* The place `_get` names: the place a value holds, or the empty-path place a string spells
    (ADR 0113), so a pattern or a store target can be built from words without source text. *)
@@ -327,7 +327,7 @@ let rec eval_node = function
       let scalars =
         List.filter_map
           (function
-            | `Val (s, v) -> Some (s.dst, stamp_site ~collect:s.collect s.mode s.typ (coerce_slot s v))
+            | `Val (s, v) -> Some (s.dst, stamp_site s.sort (coerce_slot s v))
             (* an absent slot never overwrites a present one of the same dst *)
             | `Nil s -> if List.mem s.dst present then None else Some (s.dst, Nil)
             | `Collect (s, vs) ->
@@ -336,11 +336,12 @@ let rec eval_node = function
                   | Some (typ, acc) -> (typ, acc)
                   | None ->
                       collect_order := s.dst :: !collect_order;
-                      (* a body's elements are raw values, so the list is untyped *)
-                      ((match s.mode with Body _ -> TNil | Plain | Defer | Raw -> s.typ), [])
+                      (* raw elements make an untyped list *)
+                      ((match s.sort with Raw -> TNil | Sort t -> t), [])
                 in
+                let sort = match s.sort with Raw -> Raw | Sort _ -> Sort typ in
                 Hashtbl.replace collect_tbl s.dst
-                  (typ, acc @ List.map (fun v -> stamp_site ~collect:s.collect s.mode typ (coerce_slot { s with typ } v)) vs);
+                  (typ, acc @ List.map (fun v -> stamp_site sort (coerce_slot { s with sort } v)) vs);
                 None)
           resolved
       in
@@ -357,18 +358,12 @@ let rec eval_node = function
 
 and value_of n = coerce TNil (eval_node n)
 
-(* Store target, read off the NODE before any evaluation: a bare key names itself, `_get X` the
-   place held in X, and a cast is transparent on its first operand (`_div _float A 0 2` writes into
-   A, ADR 0042/0125). *)
-and target_of = function
-  | NKey k -> { key = k; path = [] }
-  | NCore (Get, [ n ]) -> get_place (value_of n)
-  | NCore (Cast _, n :: _) -> target_of n
-  | NCore _ -> raise (RunError "a store target cannot be a core-op result")
-  | NLit _ -> raise (RunError "a store target cannot be a literal")
-  | NRule _ -> raise (RunError "a store target cannot be a rule expression")
-  | NBuild _ -> raise (RunError "a store target cannot be an inline macro")
-  | NSeq _ -> raise (RunError "a store target cannot be a sequence")
+(* An effect op's target (konzept §1.4): whatever the operand evaluates to, taken as a place
+   unread, as a `_bindplace` slot binds it (§4.4). *)
+and target_of n =
+  match coerce TPlace (eval_node n) with
+  | Place p -> p
+  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> assert false (* coerce TPlace checked *)
 
 (* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
    `_setnth` is the one effect op here — it mutates the named list and yields the OLD element it
@@ -389,11 +384,12 @@ and seq_op op args =
           in_range s i;
           IntMap.find i s.elems)
   | Setnth, [ a; b; c ] ->
-      let et, s = as_seq (value_of a) in
+      let p = target_of a in
+      let et, s = as_seq (read_place p) in
       let i = as_index (value_of b) in
       in_range s i;
       let old = IntMap.find i s.elems in
-      store_place (target_of a) (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
+      store_place p (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
       old
   | Append, [ a; b ] ->
       let et, s = as_seq (value_of a) in
@@ -401,7 +397,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | While | If | Sign | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Pattern | Opt | Rep | Alt
+    | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Pattern | Opt | Rep | Alt
     | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -451,12 +447,12 @@ and activate ?(mode = Exec_run) macro =
   in
   let env = if macro.scoped then Frame.ns_make Scope :: base else base in
   let body =
-    { btoks = Array.of_list macro.toks; pos = 0;
+    { btoks = macro.toks; pos = 0; (* shared: a body array is never written, only replaced *)
       gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
   in
-  (* Where the body was written: its first token's line. Synthesised bodies (defer_wrap) have
-     none and report 0, which the formatter then omits. *)
-  let dline = match macro.toks with t :: _ -> t.line | [] -> 0 in
+  (* Where the body was written: its first token's line. An empty body has none and reports 0,
+     which the formatter then omits. *)
+  let dline = if Array.length macro.toks > 0 then macro.toks.(0).line else 0 in
   let f = { fid = macro.id; body; dline; fsrc = ""; env; result = Nil } in
   Frame.push f;
   (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
@@ -596,7 +592,7 @@ and pel_of_value = function
   | VSeq (TChar, s) -> [ EStr (string_of_seq s) ]
   | VSeq (_, s) -> List.concat_map (fun (_, v) -> pel_of_value v) (IntMap.bindings s.elems)
   | NT slot -> [ ESlot slot ]
-  | Place p -> [ ESlot (Build.mk_slot ~collect:false (TNil, Plain) (bare_key p)) ]
+  | Place p -> [ ESlot (Build.mk_slot (Sort TNil, Plain) (bare_key p)) ]
   | Pat { els } -> els
   | Nil | Val _ | Macro _ | RuleV _ ->
       raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
@@ -668,7 +664,7 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_cap expects a key and one element"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | While | If | Sign
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Mkslot | Scope | Local ->
       raise (RunError "not a pattern opcode")
 
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
@@ -699,7 +695,7 @@ and eval_lexrule ~kind args =
 (* An action runs through the rule-activation machinery, one binding per capture: the text, or
    Nil for a capture not taken (ADR 0133). *)
 and run_lex_action (r : lexrule) caps text =
-  let slot dst = { typ = TNil; dst; collect = false; mode = Plain } in
+  let slot dst = { sort = Sort TNil; dst; collect = false; mode = Plain } in
   let bs =
     List.map
       (function
@@ -871,6 +867,14 @@ and eval_core op args =
           | NT s -> NT { s with mode = Body (Some (Grammar.of_rules rules)) }
           | Nil | Val _ | Place _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> raise (RunError "_bindin expects a slot name"))
       | _ -> raise (RunError "_bindin takes a grammar and a name"))
+  | Collect -> (
+      match args with
+      | [ n ] -> (
+          match eval_node n with
+          | NT s -> NT (Build.collect_slot s)
+          | (Nil | Val _ | Place _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v ->
+              raise (RunError (Printf.sprintf "_collect expects a slot, got a %s" (sort_name v))))
+      | _ -> raise (RunError "_collect takes one slot"))
   | Parse -> (
       match args with
       | [ r; t ] -> (
@@ -992,13 +996,8 @@ and rechunk_rest (f0 : frame) : unit =
   let b = f0.body in
   let n = Array.length b.btoks in
   if b.pos < n then begin
-    let first = b.btoks.(b.pos) in
-    let buf = Buffer.create 256 in
-    for i = b.pos to n - 1 do
-      Buffer.add_string buf b.btoks.(i).sep;
-      Buffer.add_string buf b.btoks.(i).raw
-    done;
-    let rest = tokenize_live ~src:first.src ~line:first.line ~bol:(Parse.starts_line b.btoks b.pos) (Buffer.contents buf) in
+    let rest = Array.sub b.btoks b.pos (n - b.pos) in
+    let rest = Parse.rechunk ~bol:(Parse.starts_line b.btoks b.pos) !Grammar.current.lex rest in
     b.btoks <- Array.append (Array.sub b.btoks 0 b.pos) rest
   end
 

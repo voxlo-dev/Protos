@@ -58,7 +58,7 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). `_word`/`_bind*`/`_collect` are not here: they are parse-time literals
+(* Core opcodes (§1.4). `_word` and `_bind*` are not here: they are parse-time literals
    (§7c). Arithmetic promotes on mixed int/float; forcing a type is the operand's job (ADR 0042). *)
 type opcode =
   | Store | Delete
@@ -82,8 +82,9 @@ type opcode =
   | Deactivate
   (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
      `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
-     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G. *)
-  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin
+     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G,
+     `_collect S` the slot S collecting (ADR 0164). *)
+  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
   | Pattern | Opt | Rep | Alt
@@ -115,7 +116,7 @@ and seq = { len : int; elems : value IntMap.t }
 
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
-  toks : tok list;                   (* raw, unevaluated body tokens *)
+  toks : tok array;                  (* raw, unevaluated body tokens, no wrapper *)
   mutable cap : grammar;
       (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
          so [Build.build_rule] can tie a rule's private copy to a grammar holding that rule
@@ -141,13 +142,16 @@ and cell = { cname : string; mutable cval : value }
 (* How a slot is read (ADR 0085): [Plain] one expression, evaluated at bind; [Defer]
    (`_binddefer`, §4.5) the same extent, wrapped as an inline macro instead; [Body] (`_bindbody`)
    units up to the terminal behind the slot, wrapped the same way ([Body None]; [Body (Some g)] is
-   `_bindin`, the same slot read under grammar g plus its own rule). [Defer] and [Body] always have
-   typ = TMacro. [Raw] (`_bindraw`) reads like [Plain] but binds without the deref, so a bare word
-   arrives as its [Place]. See docs/architecture.md, "Parser". *)
-and bindmode = Plain | Defer | Body of grammar option | Raw
+   `_bindin`, the same slot read under grammar g plus its own rule). The mode is extent only; how
+   the value binds is the [slotsort]. See docs/architecture.md, "Parser". *)
+and bindmode = Plain | Defer | Body of grammar option
+
+(* What a slot binds (ADR 0065, 0164): [Sort t] coerces to t (§4.4); [Raw] (`_bindraw`, a
+   collected body's elements) binds the value as it is, so a bare word arrives as its [Place]. *)
+and slotsort = Sort of ttag | Raw
 
 (* [collect]: a `_collect` slot, which binds a sequence *)
-and slot = { typ : ttag; dst : string; collect : bool; mode : bindmode }
+and slot = { sort : slotsort; dst : string; collect : bool; mode : bindmode }
 
 (* The one pattern value (ADR 0136): layer-neutral elements, translated to [pelem]s at `_rule`
    and to [lexel]s at `_lexrule`/`_lexsplit`. *)
@@ -225,8 +229,8 @@ and node =
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
   | NSeq of node list                (* a nested `_rep`'s per-iteration sequence: its elements
                                         evaluate uncoerced, so raw keys stay keys (T-044) *)
-  | NBuild of tok list * grammar * value option ref
-      (* inline _macro/_pattern: raw slice + the grammar it was PARSED under, built once (§7c).
+  | NBuild of tok array * grammar * value option ref
+      (* inline _macro or body slice: the bare body + the grammar it was PARSED under, built once (§7c).
          The captured grammar becomes the built macro's [cap] (ADR 0031): the value is created
          once but its site runs many times, so "first eval" is not a nameable freeze point. *)
 
@@ -252,7 +256,7 @@ and body = { mutable btoks : tok array; mutable pos : int; gram : gsrc; owner : 
 (* A grammar change as [Frame.propagate] applies it to the frames' grammars. *)
 and gchange = GAdd of rule | GRemove of rule
 
-(* [dline]: the line the activated body was written on (0 = synthesised or top level), read only
+(* [dline]: the line the activated body was written on (0 = empty body or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
    carries "" — its tokens name their own source. *)
 and frame = {
@@ -260,10 +264,6 @@ and frame = {
   env : ns list;                     (* namespaces in view, innermost first *)
   mutable result : value;
 }
-
-(* A synthesised word token: the `_macro`/`_end` wrapper [Parse] puts around a deferred slot or a
-   body slot. *)
-let tw w = { k = TWord w; sep = " "; raw = w; line = 0; src = ""; hit = None }
 
 (* Point at a token in an error message: its source text, line, and (if known) source name. Exact
    inside a lazily-parsed macro body too, since its tokens still carry where they were lexed. *)

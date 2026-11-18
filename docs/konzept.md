@@ -321,8 +321,11 @@ nichts, worunter dieser Eintrag stehen könnte (ADR 0078).
 Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos frei (ADR 0071) — die Grenze,
 die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
 mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss ein **Place** sein
-(ein Key plus Index-Pfad, §2), kein berechnetes Ergebnis — `_store _add 1 2 v` ist ein RunError, weil ein
-Ergebnis keine Zelle benennt. Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
+(ein Key plus Index-Pfad, §2). Der Ziel-Operand wird ausgewertet und ungelesen genommen, wie ein
+`_bindplace`-Slot ihn bindet (§4.4, ADR 0157): ein nackter Key, `_get X`, ein Regel-Ausdruck oder ein `_exec`,
+das einen Place liefert, sind Ziele; `_store _add 1 2 v` und `_store _float a 0 v` sind RunErrors
+(`expected a place, got a int`), weil ein Ergebnis keine Zelle benennt. Der Wert-Operand wird zuerst
+ausgewertet, dann das Ziel; `_setnth` wertet sein Ziel einmal aus und liest die Liste durch diesen Place. Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
 Write-Back von ADR 0078, den Pfad hinab); jede Ebene prüft Bereich und Element-Sort. `_del`, `_local`, ein
 `_bind* _get`-Slotname, der Key einer Schleifenbedingung und `_exec _get` brauchen einen leeren Pfad, sonst
 RunError `expected a bare key`.
@@ -546,7 +549,7 @@ Ein Slot-Sort ist eine Eigenschaft **der Regel, nicht des Keys** — er kommt au
 Slot-Stelle im Pattern, nicht aus einer globalen Deklaration. Derselbe Key kann in zwei Regeln zwei
 verschiedene Sorts tragen.
 
-| Keyword | `slot.typ` | defer | Bemerkung |
+| Keyword | Sort | defer | Bemerkung |
 | --- | --- | --- | --- |
 | `_bind X` | `nil` | nein | Default, ein Deref |
 | `_bindplace X` | `place` | nein | bindet einen Place ungelesen (lvalue, §4.4) |
@@ -555,7 +558,7 @@ verschiedene Sorts tragen.
 | `_binddefer X` | `macro` | ja | geparst, aber unausgewertet (§3.4b) |
 | `_bindbody X` | `macro` | ja | Folge von Units, Ausdehnung per Token-Bilanz (§3.4c) |
 | `_bindin G X` | `macro` | ja | wie `_bindbody`, der Inhalt aber neu gechunkt und geparst unter der Grammatik G (§3.4e) |
-| `_bindraw X` | `nil` | nein | liest wie `_bind`, bindet aber ohne Koerzierung: ein nacktes Wort kommt als sein Place an, ein Wert als er selbst |
+| `_bindraw X` | roh | nein | liest wie `_bind`, bindet aber ohne Koerzierung: ein nacktes Wort kommt als sein Place an, ein Wert als er selbst |
 
 ```
 _pattern _word ACC = _bind VAL _end
@@ -627,14 +630,15 @@ Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das
   aufeinanderfolgende `_rep`s sind erlaubt, wenn der zweite terminal-geführt ist oder von einem `_alt` mit nur
   terminal-geführten Zweigen; ein slot-geführter zweiter ist ein `BuildError` (kein Gate zwischen ihnen). Jeder
   `_collect`-Slot sammelt seinen Wert über die Iterationen zu einer Sequenz, deren Element-Sort die innere
-  Bind-Keyword bestimmt (0 Iterationen → leere Sequenz). `_collect` komponiert mit den Bind-Keywords aus §3.3
-  und **nestet**: `_collect _collect _bind X` sammelt eine `listof listof nil` — nur das äußerste `_collect`
+  Bind-Keyword bestimmt (0 Iterationen → leere Sequenz). `_collect S` ist ein Op auf einem Slot-Wert S
+  (ADR 0164), komponiert also mit jedem Bind-Keyword aus §3.3 und **nestet**: `_collect _collect _bind X` sammelt eine `listof listof nil` — nur das äußerste `_collect`
   markiert den Slot als Rep-Collect-Slot, jedes weitere fügt eine Sequenz-Ebene zum Element-Sort hinzu. Davon
   zu unterscheiden ist der **ungezwungene** Fall: ein einfaches `_collect _bind X` sammelt `listof nil`, und
   `nil` heißt *unbeschränkt* — ein Element darf selbst eine Sequenz sein. Eine Listen-Regel nestet damit in
   sich selbst (`[ 1 , [ 2 , 3 ] , 4 ]` hat Länge 3), ohne dass Rang irgendwo deklariert würde (ADR 0070) —
   Rang ist keine Eigenschaft, die diese Sprache kennt, sondern das Ergebnis dessen, was ein Slot über seine
-  Elemente *sagt*. Der Rumpf braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht
+  Elemente *sagt*. Auf einem Rumpf-Slot (`_bindbody`, `_bindin`) sammelt `_collect` genau einmal und
+  roh (§3.4e); ein zweites `_collect` dort ist ein RunError, ebenso `_collect` vor einem Nicht-Slot. Der Rumpf braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht
   Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindchar <key>` —
   `string` ist kein eigener Typwort, sondern genau dieses Muster.
 
@@ -723,7 +727,7 @@ gehörte das erste Token der Folgezeile noch zum Kommentar.
 
 `_binddefer <key>` bindet einen Slot **geparst, aber unausgewertet**: der Slot wird ganz normal geparst — die
 Präzedenz bestimmt also wie sonst seine Ausdehnung — aber statt des Ergebnisses bindet der Parser die
-konsumierte Token-Slice als synthetisches `_macro … _end`. Der Slot ist damit immer makro-typisiert, und das
+konsumierte Token-Slice als Makro-Body, wie ein `_macro … _end` um sie. Der Slot ist damit immer makro-typisiert, und das
 Regel-Makro entscheidet, **ob** und **wie oft** der Operand läuft. Ein bereits explizit geschriebenes
 `_macro … _end` wird unverändert durchgereicht — ein `_binddefer`-Slot nimmt also beide Schreibweisen.
 
@@ -948,7 +952,7 @@ leerem Pfad (kein Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). 
 **Bind**, typgesteuert:
 
 - Slot-Typ `place` (`_bindplace`) → bindet den Place **ungelesen** (lvalue). Alles andere ist ein RunError
-  `expected a place`.
+  `expected a place, got a <sort>`.
 - Slot-Typ `nil` (`_bind`, Default) → **liest den Place durch** beim Bind (Deref des Keys, dann Index entlang
   des Pfads), gelesen vor jedem Store desselben Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
   `nil` ist seit ADR 0065 der einzige derefende Skalar-Sort — der frühere separate `value`-Sort ist darin
@@ -1041,8 +1045,8 @@ Die Umgebung `env` hängt davon ab, **wie** das Makro läuft:
 
 Ist das Makro `_scope`-markiert, kommt obendrauf ein frischer Scope für seine `_local`s.
 
-Eine **Aufrufstelle** bekommt ein Makro, wenn es über einen Makro-, Defer- oder Rumpf-Slot gebunden wird
-(§3.4b/c): die Umgebung des Aufrufers in diesem Moment. Ein Makro behält seine erste Stelle, auch wenn es
+Eine **Aufrufstelle** bekommt ein Makro, wenn es über einen Slot gebunden wird, der nicht roh ist
+(§3.4b/c, ADR 0164): die Umgebung des Aufrufers in diesem Moment. Ein Makro behält seine erste Stelle, auch wenn es
 weitergereicht wird; `_store`, `_local` und `_rule` vergessen sie (ADR 0104). Ein gespeichertes Makro ist
 damit ein benannter Helfer, der in der Aktivierung läuft, die ihn ruft, und ein Regel-Rumpf läuft in seiner
 eigenen.
@@ -1310,7 +1314,7 @@ Tragende Strukturen der from-scratch-OCaml-Implementierung (Modul-Karte: `docs/a
   dessen Cursor die aktuelle Grammatik liest, mit leerer Umgebung.
 - **Parse-Cache**: `(Makro-Wert-Identität, Position) → Unit` (Version steckt im Wert), nur für Units ohne
   eigene Änderung. Einen Top-Level-Cache gibt es nicht — ohne Rückwärtssprünge wird keine Unit zweimal erreicht.
-- **Werte-ADT**: `Macro of tok list * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert).
+- **Werte-ADT**: `Macro of tok array * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert).
 
 Erschöpfendes ADT-Matching ist das tragende Argument für OCaml: die Element×Rolle×Typ-Kombinatorik durch Frames
 und Meta-Schicht macht fehlende Kombinationen zu Compile-Fehlern statt Laufzeitüberraschungen.

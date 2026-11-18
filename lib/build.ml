@@ -28,18 +28,31 @@ let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
 (* The sole source of a slot's sort and mode (ADR 0065): the binding keyword IS the sort. Shared
    by the scalar and the `_collect` path, where the keyword gives the *element* sort. *)
 let bind_kws =
-  [ ("_bind", (TNil, Plain)); ("_bindplace", (TPlace, Plain)); ("_bindmacro", (TMacro, Plain));
-    ("_bindchar", (TChar, Plain)); ("_binddefer", (TMacro, Defer)); ("_bindbody", (TMacro, Body None));
-    ("_bindraw", (TNil, Raw)) ]
+  [ ("_bind", (Sort TNil, Plain)); ("_bindplace", (Sort TPlace, Plain)); ("_bindmacro", (Sort TMacro, Plain));
+    ("_bindchar", (Sort TChar, Plain)); ("_binddefer", (Sort TMacro, Defer)); ("_bindbody", (Sort TMacro, Body None));
+    ("_bindraw", (Raw, Plain)) ]
 
 let bind_kw_typ w = List.assoc_opt w bind_kws
 
-(* The inverse, for messages and dumps. A nested `_collect` sort ([TSeq _]) has no keyword of its
-   own, hence the fallback. *)
-let bind_kw_of sort =
-  match List.find_opt (fun (_, (t, m)) -> t = fst sort && Grammar.same_mode m (snd sort)) bind_kws with Some (w, _) -> w | None -> "_bind*"
+(* The inverse, for messages and dumps. A body slot is named by its mode alone (a collected one
+   binds raw); a nested `_collect` sort ([TSeq _]) has no keyword of its own, hence the fallback. *)
+let bind_kw_of (sort, mode) =
+  let fits (s, m) =
+    Grammar.same_mode m mode && (match mode with Body _ -> true | Plain | Defer -> s = sort)
+  in
+  match List.find_opt (fun (_, sm) -> fits sm) bind_kws with Some (w, _) -> w | None -> "_bind*"
 
-let mk_slot ~collect (typ, mode) k = { typ; dst = k; collect; mode }
+let mk_slot (sort, mode) k = { sort; dst = k; collect = false; mode }
+
+(* `_collect S` (ADR 0164): the first one makes S collect, each further one wraps the element sort
+   in one more sequence. A body slot collects once, binding each unit's value as it is. *)
+let collect_slot (s : slot) : slot =
+  match s.collect, s.mode, s.sort with
+  | false, Body _, (Sort _ | Raw) -> { s with collect = true; sort = Raw }
+  | true, Body _, (Sort _ | Raw) -> raise (RunError "_collect: a body slot collects once")
+  | false, (Plain | Defer), (Sort _ | Raw) -> { s with collect = true }
+  | true, (Plain | Defer), Sort t -> { s with sort = Sort (TSeq t) }
+  | true, (Plain | Defer), Raw -> s
 
 (* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
    rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
@@ -53,17 +66,11 @@ let rec pattern_has_slot = function
 
 (* --- value building + rule install ----------------------------------------- *)
 
-(* `_macro … _end`: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5,
-   §7c). [toks] is exactly the balanced span [Parse] captured, so stripping the wrapper is all
-   it takes; the body keeps its [TNL]s for the parse at first activation. *)
-let make_macro ~(cap : grammar) (toks : tok list) : value =
-  match toks with
-  | { k = TWord "_macro"; _ } :: _ ->
-      let arr = Array.of_list toks in
-      let body = Array.sub arr 1 (Array.length arr - 2) (* drop the `_macro` head, the `_end` tail *) in
-      Macro { id = fresh_body_id (); toks = Array.to_list body; cap;
-               cache = Hashtbl.create 8; site = None; scoped = false }
-  | _ -> raise (BuildError "inline meta value must begin with _macro")
+(* A macro body: assign a fresh body_id, freeze the capture grammar, defer the body parse (§5,
+   §7c). [toks] is the bare body [Parse] captured; it keeps its [TNL]s for the parse at first
+   activation. *)
+let make_macro ~(cap : grammar) (toks : tok array) : value =
+  Macro { id = fresh_body_id (); toks; cap; cache = Hashtbl.create 8; site = None; scoped = false }
 
 (* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole
@@ -218,7 +225,7 @@ let rec check_body_slots ~top pels =
    collect slots. *)
 let rec check_rep_elem = function
   | PSlot s when not s.collect ->
-      let kw = bind_kw_of (s.typ, s.mode) in
+      let kw = bind_kw_of (s.sort, s.mode) in
       raise (BuildError (Printf.sprintf "a plain %s inside _rep must be _collect %s" kw kw))
   | PRep sub | POpt sub -> List.iter check_rep_elem sub
   | PAlt bs -> List.iter (List.iter check_rep_elem) bs
@@ -338,7 +345,7 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
         (match s.mode with
          | Defer -> raise (BuildError "a led rule's leading slot cannot be _binddefer")
          | Body _ -> raise (BuildError "a led rule's leading slot cannot be _bindbody/_bindin")
-         | Plain | Raw -> ());
+         | Plain -> ());
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt/_notword-led pattern has nothing to key on *)
     | PCap _ :: _ -> raise (BuildError "internal: [uncap] leaves no leading _cap")
