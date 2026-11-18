@@ -43,7 +43,7 @@ shadowing, symlink stubs).
 
 ```sh
 dune build
-dune test   # 429 unit tests + a 131-case acceptance corpus
+dune test   # 488 unit tests + a 144-case acceptance corpus
 ```
 
 ## Usage

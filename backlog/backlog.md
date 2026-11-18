@@ -12,14 +12,13 @@ elsewhere" section.
 ## Roadmap to v1.0
 
 The tickets on this board are the v1.0 scope: no new feature tickets until it ships (bugs and
-refinements still welcome). Sprints 1–5 (`pattern-elements`, `lexical-rules`, `grammar-values`,
-`minimal-kernel`, `usable-speed`) are shipped; the kernel is decided (ADR 0153–0161). Rule of the
+refinements still welcome). Sprints 1–6 (`pattern-elements`, `lexical-rules`, `grammar-values`,
+`minimal-kernel`, `usable-speed`, `kernel-prep`) are shipped; the kernel is decided (ADR 0153–0161). Rule of the
 order from here: clear the ground with refactorings, then build the kernel; what builds on its
 layer model or calling convention comes after.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 6 | `kernel-prep` | `T-072`, `T-073`, `T-074` | behaviour-neutral refactorings: targets as places is the precondition of the calling convention, bare body slices the code shape of a macro value, one slot builder a smaller parser |
 | 7 | `kernel-*` | `T-038`, `T-075` if an opcode type survives | the build, likely several sprints: native macros and `core.prs` op rules without a frame, `_catch`/`_throw` (ADR 0154), the purpose splits of ADR 0158, policy into `core.prs` |
 | 8 | `coreutils` | `T-053`, `T-042` | the kernel's language-neutral sublayer (ADR 0161) and the notations; the warning channel lands with its error layer |
 | 9 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
@@ -31,7 +30,7 @@ Unscheduled: `T-078` (`_glued`), decided before `T-038` builds; `T-077` (compile
 
 ## Draft
 
-- [`T-080`](T-080-typed-slots-dispatch.md) Typed slots and dispatch by slot sort — One word `_bindtype T X` carries a slot's sort as a type id, replacing `_bindplace`/`_bindmacro`/`_bindchar`; parser-equal rules differing only in slot sorts are chosen at bind time, so `int + int` reaches a native body without the `_typeof` cascade · feature · medium · L · depends on `T-074`, with `T-038`
+- [`T-080`](T-080-typed-slots-dispatch.md) Typed slots and dispatch by slot sort — One word `_bindtype T X` carries a slot's sort as a type id, replacing `_bindplace`/`_bindmacro`/`_bindchar`; parser-equal rules differing only in slot sorts are chosen at bind time, so `int + int` reaches a native body without the `_typeof` cascade · feature · medium · L · designed with `T-038`
 - [`T-081`](T-081-bindbody-into-bindin.md) `_bindbody` as `_bindin` under the live grammar — One slot mode differing only in grammar; merge the words once the kernel has a value for the live grammar · refactor · low · S · depends on `T-038`
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, in the programs layer (ADR 0161) · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
@@ -41,7 +40,7 @@ Unscheduled: `T-078` (`_glued`), decided before `T-038` builds; `T-077` (compile
 
 ## Backlog
 
-- [`T-038`](T-038-three-layer-model.md) Three-layer kernel — Build the kernel `T-036` chose: ~18 syntax words, every other op a native macro that `core.prs` gives a frameless rule, the purpose splits of ADR 0158 land, `_catch`/`_throw` ship, and policy moves into `core.prs` · feature · high · XL · depends on `T-072`, `T-073`, `T-074`
+- [`T-038`](T-038-three-layer-model.md) Three-layer kernel — Build the kernel `T-036` chose: ~18 syntax words, every other op a native macro that `core.prs` gives a frameless rule, the purpose splits of ADR 0158 land, `_catch`/`_throw` ship, and policy moves into `core.prs` · feature · high · XL · `T-078`
 - [`T-078`](T-078-glued.md) Does `_glued` stay? — No bootstrap user, six corpus uses, ~95 lines of parser; decide whether ProScript uses it (`a[i]` against `[list]`) or it leaves the kernel · decision · low · S
 - [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself · refactor · high · L · depends on `T-076`, `T-049`
 - [`T-075`](T-075-opcode-classes.md) Opcode classes as types, one op table — The flat `opcode` type forces four functions to list ~40 foreign opcodes as "not an X opcode" and ~25 arity errors that cannot occur; split it by op class and keep keyword, opcode and arity in one table · refactor · low · M · depends on `T-036`

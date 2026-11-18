@@ -171,8 +171,10 @@ other write so the name can never go stale.
   re-chunked under G's lexical rules alone (`rechunk`, from `sep ^ raw`, keeping lines) and read under G
   plus the rule(s) holding the slot — no host rule applies inside, and the sub-language nests in itself.
   `_collect` on a body or `_bindin` slot parses the contents at outer-parse time as expressions in
-  sequence (`parse_seq`) and binds the list of their values. `slot.mode : bindmode`
-  (`Plain | Defer | Body of grammar option | Raw`) is one field because the four are mutually exclusive. A core operand may itself be an inline
+  sequence (`parse_seq`) and binds the list of their values. A slot splits along two
+  axes (ADR 0164): `slot.sort : slotsort` (`Sort of ttag | Raw`, `Raw` skipping the coercion) is
+  what the value binds as, `slot.mode : bindmode` (`Plain | Defer | Body of grammar option`) its
+  extent — one field each because the cases on each axis are mutually exclusive. A core operand may itself be an inline
   `_macro … _end` — the loop ops' body form — an ordinary `NBuild` like any other (ADR 0071). `_word <token>` is a built-in nud
   producing a string `NLit`, so a terminal reads the same in every position (ADR 0056/0059); built
   in rather than installed as a rule, because the bootstrap loader must be able to name a path with
@@ -242,9 +244,12 @@ other write so the name can never go stale.
   (same id, own cache) whose `cap` is extended by the rule itself, so the body sees its own rule
   (ADR 0113) — the one place a macro's `cap` is written after construction. Its two operands
   arrive already evaluated and `coerce`d by `Eval.eval_core`'s Rule/Ruleright arm, so a sort
-  mismatch is a `RunError` raised there, not here. `bind_kw_typ` maps a binding keyword to its
-  slot sort **and its bind mode** (`Plain | Defer | Body | Raw`; `Raw` is `_bindraw`, which skips the coercion; `_bindin` is a `Body` slot with a grammar) and `mk_slot` builds the slot; `_collect`
-  composes with any of them by wrapping one `TSeq` per level. `check_body_slots` is the guard that
+  mismatch is a `RunError` raised there, not here. `bind_kws` maps a binding keyword to its
+  `(slotsort, bindmode)` pair (`_bindraw` is sort `Raw`; `_bindin` is a `Body` slot with a grammar),
+  `bind_kw_of` names a pair back for errors, and `mk_slot` builds the slot. `_collect` is not a
+  keyword but the core op `Collect` on a slot value (`Eval`): it marks the slot collecting, wraps
+  one `TSeq` per further level, and turns a body slot into a raw collecting one — so one path
+  builds every slot, literal or evaluated. `check_body_slots` is the guard that
   keeps `_bindbody`/`_bindin` honest: its extent is the terminal behind it, so that terminal must exist, it
   cannot be the lead slot of a led rule, and inside `_opt`/`_rep`/`_alt` there is no fixed one at all.
   `check_glued` places `_glued` (never first or last, twice in a row, or before an `_opt`/`_rep`/`_alt`).
