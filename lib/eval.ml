@@ -113,11 +113,21 @@ let read_place (p : place) : value =
 let bare_key (p : place) : string =
   match p.path with [] -> p.key | _ :: _ -> raise (RunError "expected a bare key")
 
+(* The sort of a value as an error message names it. *)
+let sort_name = function
+  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
+  | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
+  | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
+
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2).
    [TChar] additionally converts an int in the Unicode scalar range to a char. *)
 let coerce ttag value =
   match ttag with
-  | TPlace -> (match value with Place _ -> value | _ -> raise (RunError "expected a place"))
+  | TPlace -> (
+      match value with
+      | Place _ -> value
+      | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+          raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name value))))
   | TNil -> (match value with Place p -> read_place p (* rvalue default: read through, permissive *) | v -> v)
   | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check *)
@@ -159,15 +169,9 @@ let as_text value =
 
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
-(* An operand is a node in one of two positions (ADR 0065/0071): value position is [value_of]
-   ([coerce TNil], one deref), target position is [target_of], which reads the key off the node
-   structurally. Both sit in the [let rec] chain below, next to [eval_node]. *)
-
-(* The sort of a value as an error message names it. *)
-let sort_name = function
-  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
-  | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
-  | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
+(* An operand is a node in one of two positions (ADR 0065/0071), both resolved by [coerce]: value
+   position is [value_of] ([coerce TNil], one deref), target position is [target_of] ([coerce TPlace],
+   no deref). Both sit in the [let rec] chain below, next to [eval_node]. *)
 
 (* --- sequences (ADR 0036–0038) --------------------------------------------- *)
 
@@ -357,18 +361,12 @@ let rec eval_node = function
 
 and value_of n = coerce TNil (eval_node n)
 
-(* Store target, read off the NODE before any evaluation: a bare key names itself, `_get X` the
-   place held in X, and a cast is transparent on its first operand (`_div _float A 0 2` writes into
-   A, ADR 0042/0125). *)
-and target_of = function
-  | NKey k -> { key = k; path = [] }
-  | NCore (Get, [ n ]) -> get_place (value_of n)
-  | NCore (Cast _, n :: _) -> target_of n
-  | NCore _ -> raise (RunError "a store target cannot be a core-op result")
-  | NLit _ -> raise (RunError "a store target cannot be a literal")
-  | NRule _ -> raise (RunError "a store target cannot be a rule expression")
-  | NBuild _ -> raise (RunError "a store target cannot be an inline macro")
-  | NSeq _ -> raise (RunError "a store target cannot be a sequence")
+(* An effect op's target (konzept §1.4): whatever the operand evaluates to, taken as a place
+   unread, as a `_bindplace` slot binds it (§4.4). *)
+and target_of n =
+  match coerce TPlace (eval_node n) with
+  | Place p -> p
+  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> assert false (* coerce TPlace checked *)
 
 (* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
    `_setnth` is the one effect op here — it mutates the named list and yields the OLD element it
@@ -389,11 +387,12 @@ and seq_op op args =
           in_range s i;
           IntMap.find i s.elems)
   | Setnth, [ a; b; c ] ->
-      let et, s = as_seq (value_of a) in
+      let p = target_of a in
+      let et, s = as_seq (read_place p) in
       let i = as_index (value_of b) in
       in_range s i;
       let old = IntMap.find i s.elems in
-      store_place (target_of a) (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
+      store_place p (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
       old
   | Append, [ a; b ] ->
       let et, s = as_seq (value_of a) in

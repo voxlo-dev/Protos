@@ -321,8 +321,11 @@ nichts, worunter dieser Eintrag stehen könnte (ADR 0078).
 Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos frei (ADR 0071) — die Grenze,
 die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
 mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss ein **Place** sein
-(ein Key plus Index-Pfad, §2), kein berechnetes Ergebnis — `_store _add 1 2 v` ist ein RunError, weil ein
-Ergebnis keine Zelle benennt. Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
+(ein Key plus Index-Pfad, §2). Der Ziel-Operand wird ausgewertet und ungelesen genommen, wie ein
+`_bindplace`-Slot ihn bindet (§4.4, ADR 0157): ein nackter Key, `_get X`, ein Regel-Ausdruck oder ein `_exec`,
+das einen Place liefert, sind Ziele; `_store _add 1 2 v` und `_store _float a 0 v` sind RunErrors
+(`expected a place, got a int`), weil ein Ergebnis keine Zelle benennt. Der Wert-Operand wird zuerst
+ausgewertet, dann das Ziel; `_setnth` wertet sein Ziel einmal aus und liest die Liste durch diesen Place. Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
 Write-Back von ADR 0078, den Pfad hinab); jede Ebene prüft Bereich und Element-Sort. `_del`, `_local`, ein
 `_bind* _get`-Slotname, der Key einer Schleifenbedingung und `_exec _get` brauchen einen leeren Pfad, sonst
 RunError `expected a bare key`.
@@ -948,7 +951,7 @@ leerem Pfad (kein Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). 
 **Bind**, typgesteuert:
 
 - Slot-Typ `place` (`_bindplace`) → bindet den Place **ungelesen** (lvalue). Alles andere ist ein RunError
-  `expected a place`.
+  `expected a place, got a <sort>`.
 - Slot-Typ `nil` (`_bind`, Default) → **liest den Place durch** beim Bind (Deref des Keys, dann Index entlang
   des Pfads), gelesen vor jedem Store desselben Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
   `nil` ist seit ADR 0065 der einzige derefende Skalar-Sort — der frühere separate `value`-Sort ist darin

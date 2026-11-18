@@ -54,7 +54,7 @@ none yet
 
 | # | Tickets | Workflow | Strategy | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `T-072` | dynamic-workflow | — | — | — |
+| 1 | `T-072` | minimal-workflow | — | — | — |
 | 2 | `T-073` | minimal-workflow | — | — | — |
 | 3 | `T-074` | dynamic-workflow | — | — | — |
 
@@ -67,6 +67,6 @@ pin today's errors and decides each. Row 3's spec opens with the `_bind*` review
 
 ### Tickets
 
-- [`T-072`](../../backlog/T-072-targets-are-places.md) An effect op's target is whatever evaluates to a place — `_store`, `_del`, `_local`, `_read`, `_setnth` and `_cap` read their target off the shape of the operand node; make the target an evaluated place, so an op needs only values · open
+- [`T-072`](../../backlog/T-072-targets-are-places.md) An effect op's target is whatever evaluates to a place — `_store`, `_del`, `_local`, `_read`, `_setnth` and `_cap` read their target off the shape of the operand node; make the target an evaluated place, so an op needs only values · to test
 - [`T-073`](../../backlog/T-073-macro-body-slices.md) A macro body is a token array; `NBuild` holds the bare slice — A deferred or body slot wraps its slice in synthetic `_macro … _end` tokens that `make_macro` strips again, and a body is stored as a list every consumer converts to an array; hold the bare slice as an array throughout · open
 - [`T-074`](../../backlog/T-074-one-slot-builder.md) One path builds a slot — A slot value is built four ways (seven `_bind*` words, the `_collect` prefix, `_bindin`, the wordless `Mkslot`); make `_collect` an op on a slot value so the parser's lookahead cases go, and review the `_bind*` family for one clear purpose per word · open

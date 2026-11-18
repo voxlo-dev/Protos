@@ -11,7 +11,7 @@ let t_coerce () =
   Alcotest.(check string) "TNil derefs a key to its value" "int:7" (val_str (Eval.coerce TNil (pk "x")));
   Alcotest.(check string) "TNil rvalue-derefs a key" "int:7" (val_str (Eval.coerce TNil (pk "x")));
   Alcotest.(check string) "TNil keeps a non-key raw" "int:5" (val_str (Eval.coerce TNil (Val (Int 5))));
-  expect_run_msg "expected a place" (fun () -> Eval.coerce TPlace (Val (Int 5)))
+  expect_run_msg "expected a place, got a int" (fun () -> Eval.coerce TPlace (Val (Int 5)))
 
 (* ADR 0064's other half: the guard let `1 + 1 = 5` through, so the lvalue check has to be the
    runtime one. Pins that the error moved rather than vanished. *)
@@ -908,6 +908,25 @@ let t_place_bare_key_ops () =
   expect_run_msg "expected a bare key" (fun () -> eb "_local _get P 1");
   expect_run_msg "expected a bare key" (fun () -> eb "_read _get P \"x.txt\"");
   expect_run_msg "expected a bare key" (fun () -> eb "_exec _get P")
+
+(* An effect op's target is whatever evaluates to a place (konzept §1.4): a computed place is
+   legal, `_setnth` evaluates its target once, and a non-place names its sort. *)
+let t_target_is_an_evaluated_place () =
+  run_rep
+    (String.concat "\n"
+       [ "_store S [ 10 20 30 ]"; "_store C 0"
+       ; "_store M _macro"; "    _store C _add C 1"; "    _get _word S"; "_end"
+       ; "_setnth _exec M 0 9"
+       ; "_store _exec _macro _get _word A _end 7"; "" ]);
+  Alcotest.(check int) "the target operand ran once" 1
+    (match memv "C" with Val (Int i) -> i | _ -> -1);
+  Alcotest.(check string) "_setnth wrote through the computed place" "seq(nil) = [ 9 20 30 ]"
+    (Oracle.value_str (memv "S"));
+  Alcotest.(check string) "_store wrote through the computed place" "int:7" (val_str (memv "A"));
+  Eval.store "A" (Val (Int 2));
+  expect_run_msg "expected a place, got a int" (fun () -> eb "_store 5 1");
+  expect_run_msg "expected a place, got a float" (fun () -> eb "_store _float A 0 1");
+  Alcotest.(check string) "a cast is no target, A untouched" "int:2" (val_str (memv "A"))
 
 (* `getl X` binds X raw, so SEQ holds a place and `_nth SEQ 1` extends it, as ProScript's getter does. *)
 let getl_rule = "_activate _rule 5 _pattern _word getl _bindraw SEQ _end _macro _nth SEQ 1 _end
@@ -2484,6 +2503,7 @@ let suite =
   ; Alcotest.test_case "places: _store through a 2-level path" `Quick t_place_store_two
   ; Alcotest.test_case "places: range and sort errors per level" `Quick t_place_store_errors
   ; Alcotest.test_case "places: bare-key ops reject a path" `Quick t_place_bare_key_ops
+  ; Alcotest.test_case "places: an effect op's target is an evaluated place" `Quick t_target_is_an_evaluated_place
   ; Alcotest.test_case "places: a block-local place is read through on close" `Quick t_place_lifetime_local
   ; Alcotest.test_case "places: an outer place survives the close" `Quick t_place_lifetime_outer
   ; Alcotest.test_case "lexical rules: _lexsplit builds and installs a claiming rule" `Quick t_lexsplit_ops
