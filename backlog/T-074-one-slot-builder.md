@@ -2,10 +2,10 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** A slot value is built four ways (seven `_bind*` words, the `_collect` prefix, `_bindin`, the wordless `Mkslot`); make `_collect` an op on a slot value so the parser's lookahead cases go
+- **Summary:** A slot value is built four ways (seven `_bind*` words, the `_collect` prefix, `_bindin`, the wordless `Mkslot`); make `_collect` an op on a slot value so the parser's lookahead cases go, and review the `_bind*` family for one clear purpose per word
 - **Category:** refactor
 - **Importance:** low
-- **Effort:** M
+- **Effort:** L
 - **Depends on:** none
 
 ## Why
@@ -25,6 +25,12 @@ spread over four mechanisms, and two of the arms exist only to make the prefix c
 - A slot built at evaluation time is checked where a literal one is: the shape checks at rule
   build are unchanged.
 - The corpus stays green.
+- **The `_bind*` family is reviewed as a whole** (konzept §3.3): `_bind`, `_bindplace`,
+  `_bindmacro`, `_bindchar`, `_binddefer`, `_bindbody`, `_bindin`, `_bindraw`. Each one has one
+  purpose no other covers, they split along the same axes (sort, coercion, deferral, extent,
+  grammar), and they compose with `_collect` the same way. Overlaps, a word that is a
+  combination of two others, and inconsistent edge behaviour are settled in the spec: fixed
+  here when behaviour-neutral or a clear simplification, otherwise a ticket for the kernel build.
 
 ## Links
 

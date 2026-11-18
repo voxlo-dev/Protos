@@ -19,7 +19,7 @@ layer model or calling convention comes after.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 6 | `kernel-prep` | `T-072`, `T-073`, `T-074`, `T-078` | `_glued` decided before the build, and behaviour-neutral refactorings: targets as places is the precondition of the calling convention, bare body slices the code shape of a macro value, one slot builder a smaller parser |
+| 6 | `kernel-prep` | `T-072`, `T-073`, `T-074` | behaviour-neutral refactorings: targets as places is the precondition of the calling convention, bare body slices the code shape of a macro value, one slot builder a smaller parser |
 | 7 | `kernel-*` | `T-038`, `T-075` if an opcode type survives | the build, likely several sprints: native macros and `core.prs` op rules without a frame, `_catch`/`_throw` (ADR 0154), the purpose splits of ADR 0158, policy into `core.prs` |
 | 8 | `coreutils` | `T-053`, `T-042` | the kernel's language-neutral sublayer (ADR 0161) and the notations; the warning channel lands with its error layer |
 | 9 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
@@ -27,7 +27,7 @@ layer model or calling convention comes after.
 | 11 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
 | 12 | `fast-proscript` | `T-071` | the optimised ProScript, written once against the complete surface (ADR 0162) |
 
-Unscheduled: `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
+Unscheduled: `T-078` (`_glued`), decided before `T-038` builds; `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
 
 ## Draft
 
@@ -41,10 +41,7 @@ Unscheduled: `T-077` (compiled bodies), only if the August figure (ADR 0160) is 
 
 - [`T-038`](T-038-three-layer-model.md) Three-layer kernel — Build the kernel `T-036` chose: ~18 syntax words, every other op a native macro that `core.prs` gives a frameless rule, the purpose splits of ADR 0158 land, `_catch`/`_throw` ship, and policy moves into `core.prs` · feature · high · XL · depends on `T-072`, `T-073`, `T-074`
 - [`T-078`](T-078-glued.md) Does `_glued` stay? — No bootstrap user, six corpus uses, ~95 lines of parser; decide whether ProScript uses it (`a[i]` against `[list]`) or it leaves the kernel · decision · low · S
-- [`T-072`](T-072-targets-are-places.md) An effect op's target is whatever evaluates to a place — `_store`, `_del`, `_local`, `_read`, `_setnth` and `_cap` read their target off the shape of the operand node; make the target an evaluated place, so an op needs only values · refactor · medium · M
 - [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself · refactor · high · L · depends on `T-076`, `T-049`
-- [`T-073`](T-073-macro-body-slices.md) A macro body is a token array; `NBuild` holds the bare slice — A deferred or body slot wraps its slice in synthetic `_macro … _end` tokens that `make_macro` strips again, and a body is stored as a list every consumer converts to an array; hold the bare slice as an array throughout · refactor · low · M
-- [`T-074`](T-074-one-slot-builder.md) One path builds a slot — A slot value is built four ways (seven `_bind*` words, the `_collect` prefix, `_bindin`, the wordless `Mkslot`); make `_collect` an op on a slot value so the parser's lookahead cases go · refactor · low · M
 - [`T-075`](T-075-opcode-classes.md) Opcode classes as types, one op table — The flat `opcode` type forces four functions to list ~40 foreign opcodes as "not an X opcode" and ~25 arity errors that cannot occur; split it by op class and keep keyword, opcode and arity in one table · refactor · low · M · depends on `T-036`
 - [`T-050`](T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · depends on `T-032`
 - [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — Still missing: flexible `for` (`of`, bare count) and `switch` · feature · medium · L
