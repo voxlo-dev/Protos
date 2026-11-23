@@ -19,20 +19,19 @@ layer model or calling convention comes after.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 7 | `kernel-build` | `T-078`, `T-082`, `T-083`, `T-084`, `T-038` | the build: `_glued` out, `_catch`/`_throw` (ADR 0154), the purpose splits of ADR 0158, native macros reduced without a frame, `core.prs` op rules |
+| 7 | `kernel-build` | `T-078`, `T-082`, `T-083`, `T-084`, `T-038`, `T-087`, `T-086` | the build: `_glued` out, `_catch`/`_throw` (ADR 0154), the purpose splits of ADR 0158, native macros reduced without a frame, `core.prs` op rules |
 | 8 | `kernel-refine` | `T-080`, `T-081` | on the finished kernel: dispatch by slot sort, the last `_bind*` merge |
 | 9 | `coreutils` | `T-053`, `T-042` | the kernel's language-neutral sublayer (ADR 0161) and the notations; the warning channel lands with its error layer |
-| 10 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
-| 11 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
-| 12 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
-| 13 | `fast-proscript` | `T-071` | the optimised ProScript, written once against the complete surface (ADR 0162) |
+| 10 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build (0.775 s against 0.495 s); re-measured after `T-080`, shaped at its `open-sprint` |
+| 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
+| 12 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
+| 13 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
+| 14 | `fast-proscript` | `T-071` | the optimised ProScript, written once against the complete surface (ADR 0162) |
 
-Unscheduled: `T-085` (`_glued` back?) `T-086` (ProScript `return`) and `T-087` (element writes in core), after sprint 7; `T-077` (compiled bodies), due: the August figure (ADR 0160) is missed after the kernel build, 0.775 s against 0.495 s (2026-11-23), placement at the next `open-sprint`; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
+Unscheduled: `T-085` (`_glued` back?) after sprint 7; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
 
 ## Draft
 
-- [`T-087`](T-087-nth-place-in-core.md) Writing one list element in core — Core code cannot write one element of a list without a rule: `_nth` dereferences its operand, so `_store (_nth X I) V` fails; decide how a core-only `.prs` addresses an element as a place once `_nth` becomes a `core.prs` rule · decision · medium · S · depends on `T-038`
-- [`T-086`](T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · feature · medium · M · depends on `T-038`
 - [`T-085`](T-085-glued-return.md) Does `_glued` come back? — `_glued` left the kernel for the build in one revertible commit (ADR 0165); once the kernel stands, decide whether a surface need (`a[i]` against `f [list]`) brings it back, as a kernel word or through the lexical layer · decision · low · S · depends on `T-038`
 - [`T-080`](T-080-typed-slots-dispatch.md) Typed slots and dispatch by slot sort — One word `_bindtype T X` carries a slot's sort as a type id, replacing `_bindplace`/`_bindmacro`/`_bindchar`; parser-equal rules differing only in slot sorts are chosen at bind time, so `int + int` reaches a native body without the `_typeof` cascade · feature · medium · L · after `T-038`, room kept by `T-084`
 - [`T-081`](T-081-bindbody-into-bindin.md) `_bindbody` as `_bindin` under the live grammar — One slot mode differing only in grammar; merge the words once the kernel has a value for the live grammar · refactor · low · S · depends on `T-038`

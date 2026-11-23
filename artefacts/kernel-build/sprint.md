@@ -12,7 +12,7 @@ changes land first on today's op structure, so the restructure after them is beh
 and measured against a green corpus.
 
 **Acceptance signal:**
-- `T-078`, `T-082`, `T-083`, `T-084`, `T-038` shipped; unit tests and corpus green after each,
+- `T-078`, `T-082`, `T-083`, `T-084`, `T-038`, then `T-087` and `T-086` on the new kernel, shipped; unit tests and corpus green after each,
   every corpus change reviewed case by case, blessed per package.
 - `konzept.md` §1.4 lists the syntax words and native macros completely.
 - The budget of ADR 0160/0162: bubblesort n=200 (August shape, ProScript programs load) at the
@@ -25,7 +25,7 @@ and measured against a green corpus.
   for `T-080`.
 - **Whether `_glued` returns** (`T-085`) and **`__bootstrap__`** (`T-079`): after the build.
 - **coreutils** (`T-053`): formatting, the REPL and the corpus runner stay OCaml this sprint.
-- **The optimised ProScript** (`T-071`) and **compiled bodies** (`T-077`, unless the budget is missed).
+- **The optimised ProScript** (`T-071`) and **compiled bodies** (`T-077`): the budget was missed, it gets a sprint of its own after coreutils.
 
 ## Behaviour context
 
@@ -67,9 +67,11 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 | 3 | `T-083` | dynamic-workflow | core | delegated | [spec](spec_purpose-splits.md) |
 | 4 | `T-084` | dynamic-workflow | core | delegated | [spec](spec_native-macros.md) |
 | 5 | `T-038` | dynamic-workflow | core | delegated | [spec](spec_prelude.md) |
+| 6 | `T-087` | minimal-workflow | — | — | — |
+| 7 | `T-086` | dynamic-workflow | — | — | — |
 
 Row 1 is one commit with nothing else in it. Row 4's spec opens with the `_macro`-as-a-rule spike
-and decides whether the opcode type survives. Row 5 closes with the budget measurement.
+and decides whether the opcode type survives. Row 5 closes with the budget measurement. Rows 6–7 were pulled after it (re-plan 2026-11-23): `T-087` settles element places on the prelude's `_nth`, `T-086` completes ADR 0154.
 
 ---
 
@@ -82,3 +84,5 @@ and decides whether the opcode type survives. Row 5 closes with the budget measu
 - [`T-083`](../../backlog/T-083-purpose-splits.md) Purpose splits: `_exec`, `_eval`, `_read`, `_parse`, `_setnth`, `_len` — Land ADR 0158 on today's ops: `_exec M` only activates, `_eval TEXT NAME` drives text, `_read P` yields text and the `origin` table goes, `_parse` failure throws, `_setnth` and `NIL_KEY` go, `_len` of a non-sequence is a RunError · [spec](spec_purpose-splits.md) · to test
 - [`T-084`](../../backlog/T-084-native-macros.md) Native macros: a rule with a native body reduces without a frame — Add the native macro as a value form (`__NAME__`, pre-filled in the dict, meaningful only as a rule body); a rule whose body is one reduces without an activation (ADR 0157); the δ-set and the dict defaults leave `eval.ml` and `build.ml` for modules of their own (ADR 0159) · [spec](spec_native-macros.md) · to test
 - [`T-038`](../../backlog/T-038-three-layer-model.md) Three-layer kernel: `core.prs` over ~18 syntax words — Move the op set onto native macros: the parser keeps ~18 syntax words, `core.prs` gives every other op a frameless rule and owns precedence, interpreter words become `__name__`, the complete list goes into `konzept.md`, and the build meets the August budget · [spec](spec_prelude.md) · to test
+- [`T-087`](../../backlog/T-087-nth-place-in-core.md) Writing one list element in core — Core code cannot write one element of a list without a rule: `_nth` dereferences its operand, so `_store (_nth X I) V` fails; decide how a core-only `.prs` addresses an element as a place once `_nth` becomes a `core.prs` rule · open
+- [`T-086`](../../backlog/T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · open
