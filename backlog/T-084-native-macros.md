@@ -21,7 +21,8 @@ namespaces each). This ticket builds the mechanism; `T-038` then moves the op se
   parse cache? The answer shapes `T-038`.
 - A native macro value per δ-op: arithmetic, sequences, `__TYPEOF__`, casts, `__STORE__`,
   `__EXEC__`, `__EVAL__`, `__IF__`, `__WHILE__`, `__SIGN__`, `__CATCH__`, `__THROW__`, I/O,
-  grammar mutation, pattern atoms, the lexical-rule constructors, `__KEYS__`, `__STR__`.
+  grammar mutation, pattern atoms, the lexical-rule constructors. `__KEYS__` and `__STR__` moved
+  to `T-053` (ADR 0169).
 - A rule whose body is a native macro reduces without a frame; slot sort checks stay native in
   the matcher.
 - The module map gets the δ-set and the dict defaults as modules of their own; names fixed in

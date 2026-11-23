@@ -79,3 +79,24 @@ n=200 measured +2 % (1.147 s against 1.122 s).
   it. In core it does not, because `_nth` dereferences its operand, so only a rule slot hands it a
   place. `regex.prs` builds `RX_ON` in append order instead, and corpus cases write through a local
   `put` rule. How core addresses an element is `T-087`, settled with `T-038`.
+
+## 0169 — Native macros as prim records; `_macro` as a rule needs a wider body balance
+
+- **Ticket:** `T-084`; refines 0157, 0159, 0161
+
+- **The `opcode` type goes.** An op is a `prim` record: parser word, dict name, operand sorts
+  (value, place, raw) and `run : value list -> value`. `NCore` holds the record and a
+  native-bodied rule calls the same `run`, so an op's semantics live once, in `native.ml`. Keeping
+  `opcode` would have kept a 45-arm variant, a forward reference from `eval.ml` into the δ-set,
+  and `T-075`'s reason to exist. Exhaustiveness is lost only where nothing could be missed, since
+  each op is one table entry. `T-075` closes.
+- **A native body receives values,** each slot value coerced once more by the prim's operand sort.
+  `_while K M` reads M once and `_if` evaluates both branches. Both were node readers before. The
+  corpus measures the change.
+- **The dict defaults move to `defaults.ml`,** which pre-fills one `__NAME__` native per δ-op.
+  The dict dump hides them.
+- **Spike: `_macro` as a rule keeps build-once and its parse cache** (the slot's `NBuild` is
+  memoised in the cached `NRule`), **but a body slot balances only its own head.** A rule closing
+  on `_end` is cut by a nested `_pattern … _end`. `T-038` either widens the balance to every opener
+  closing on the same terminal or keeps `__macro__` visible.
+- **`__KEYS__` and `__STR__` move to `T-053`,** their only consumer.

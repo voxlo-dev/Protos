@@ -30,6 +30,8 @@ Written in kernel-layer code (`_name`), imported only from below (`core.prs`):
 - **Set and Map.**
 - **Tools:** value formatting (what `_print` streams, dispatching on `_typeof`), the REPL, the
   corpus runner and `--bless`, dumps.
+- **Natives it needs:** `__KEYS__` (the dict's keys, for dumps) and `__STR__` (a value as
+  text through the fallback printer, for formatting); moved here from `T-084` (ADR 0169).
 - **Notation layer:** `numbers.prs` rewritten in kernel-layer code, so a DSL gets `3.14` and
   `0xFF` without ProScript (reverses `T-039`'s "without `numbers.prs`, `3.14` is a word");
   `toint`/`tofloat` stay ProScript surface. Best after `T-058`. `ebnf.prs` and `regex.prs` move

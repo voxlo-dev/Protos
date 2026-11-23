@@ -30,6 +30,11 @@ complete list, and the interpreter holds only what the first rule needs.
 
 Formatting, the REPL and the corpus runner leave OCaml with coreutils (`T-053`), not here.
 
+**`_macro` as a rule (spike, ADR 0169):** a body-slot `NBuild` keeps build-once and its parse
+cache, but a body slot balances only its own head, so `_macro BODY _end` is cut by a nested
+`_pattern … _end`. Widen the balance to every opener closing on the same terminal, or keep
+`__macro__` visible.
+
 **Constraints:** a macro literal is built once per site and keeps its parse cache; a body parses
 under its captured grammar (ADR 0031, 0108); Alcotest and an OCaml gate test the kernel, the
 corpus the layers above (bless per package).
