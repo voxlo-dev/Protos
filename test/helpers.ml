@@ -126,6 +126,11 @@ let eb s = Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize s))
 
 let fresh () = Eval.reset (); boot ()
 
+(* The grammar of a fresh interpreter: the syntax inventory plus the prelude's rules and nothing a
+   program adds. Tests that assert how source segments or shapes use it in place of an empty
+   grammar, which has no op rules to parse with. *)
+let prelude_grammar () = fresh (); !Grammar.current
+
 let find k = Hashtbl.find Build.mem k
 
 let expect_build f =

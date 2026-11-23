@@ -6,7 +6,7 @@ open Helpers
 
 let toks_str (a : tok array) = Array.to_list a |> List.map tok_str
 
-let units_of s = units_with Grammar.empty s
+let units_of s = units_with (prelude_grammar ()) s
 
 (* --- lex: tokenizer -------------------------------------------------------- *)
 

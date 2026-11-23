@@ -42,11 +42,12 @@ let t_nt_snapshot_and_install () =
 
 let t_capture_grammar () =
   fresh ();
+  let v0 = !Grammar.current.v in
   ignore (eb "_store M1 _macro _add ACC OP _end");
   ignore (eb "_activate _rule 60 _pattern _bind ACC _word + _bind OP _end M1");
   ignore (eb "_store M2 _macro _add ACC OP _end");
   let capv k = match find k with Macro m -> m.cap.v | _ -> -99 in
-  Alcotest.(check int) "M1 captured the pre-rule grammar (v0)" 0 (capv "M1");
+  Alcotest.(check int) "M1 captured the pre-rule grammar (the prelude's)" v0 (capv "M1");
   Alcotest.(check int) "M2 captured the post-rule grammar" !Grammar.current.v (capv "M2")
 
 (* build_pattern parses an `_opt [ … ]` sub-pattern into a POpt pelem. *)

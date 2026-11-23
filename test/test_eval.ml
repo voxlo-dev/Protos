@@ -609,8 +609,8 @@ let t_loop_condition_not_numeric () =
    memoisation is the same machinery expression position always used, not a second one. *)
 
 let t_loop_body_build_once () =
-  match Parse.parse_expr Grammar.empty (Lex.tokenize "_while K _macro _end") with
-  | NCore ({ word = "_while"; _ }, [ _; (NBuild _ as m) ]) ->
+  match Parse.parse_expr (prelude_grammar ()) (Lex.tokenize "_while K _macro _end") with
+  | NRule ({ head = "_while"; _ }, [ _; BVal (_, (NBuild _ as m)) ]) ->
       let idof = function Macro mm -> mm.id | _ -> -1 in
       let id1 = idof (Eval.value_of m) in
       let id2 = idof (Eval.value_of m) in
@@ -865,7 +865,7 @@ let t_place_read_nested () =
   expect_run (fun () -> Eval.coerce TNil (pk ~path:[ 2 ] "M"))
 
 let t_place_nth_extends () =
-  Eval.reset ();
+  fresh ();
   Eval.store "M" (matrix ());
   (* a key HOLDING a place, as a raw-bound getter lead does *)
   Eval.store "A" (pk "M");
@@ -876,7 +876,7 @@ let t_place_nth_extends () =
     "place:M[9]" (val_str (eb "_nth A 9"))
 
 let t_place_nth_on_value () =
-  Eval.reset ();
+  fresh ();
   Eval.store "L" (ints [ 10; 20 ]);
   Alcotest.(check string) "a call result is a sequence value, so its element comes back as is" "int:30"
     (val_str (eb "_nth _append L 30 2"));
@@ -884,14 +884,14 @@ let t_place_nth_on_value () =
     (val_str (eb "_nth L 1"))
 
 let t_place_store_one () =
-  Eval.reset ();
+  fresh ();
   Eval.store "L" (ints [ 10; 20; 30 ]);
   Eval.store "P" (pk ~path:[ 1 ] "L");
   ignore (eb "_store _get P 99");
   Alcotest.(check (list string)) "L[1] replaced" [ "int:10"; "int:99"; "int:30" ] (int_seq (memv "L"))
 
 let t_place_store_two () =
-  Eval.reset ();
+  fresh ();
   let m = matrix () in
   Eval.store "M" m;
   let inner = Eval.coerce TNil (pk ~path:[ 1 ] "M") in
@@ -905,7 +905,7 @@ let t_place_store_two () =
     [ "int:3"; "int:4" ] (int_seq inner)
 
 let t_place_store_errors () =
-  Eval.reset ();
+  fresh ();
   Eval.store "M" (matrix ());
   Eval.store "S" (seq_of_string "abc");
   Eval.store "P" (pk ~path:[ 5 ] "M");
@@ -919,7 +919,7 @@ let t_place_store_errors () =
   Alcotest.(check string) "a failed write leaves the target alone" "string = abc" (Oracle.value_str (memv "S"))
 
 let t_place_bare_key_ops () =
-  Eval.reset ();
+  fresh ();
   Eval.store "L" (ints [ 1; 2 ]);
   Eval.store "P" (pk ~path:[ 0 ] "L");
   expect_run_msg "expected a bare key" (fun () -> eb "_del _get P");
@@ -1132,7 +1132,6 @@ let t_inline_build_once () =
 let t_inline_cap_is_parse_time () =
   Eval.reset ();
   boot ();
-  Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
       [ "_store NOOP_M _macro _end"
@@ -1160,7 +1159,6 @@ let t_inline_cap_is_parse_time () =
 let t_error_context_chain () =
   Eval.reset ();
   boot ();
-  Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
       [ "_store INNER _macro _add MISSING 1 _end"; "_store OUTER _macro _exec INNER _end"; "_exec OUTER"; "" ]
@@ -1198,7 +1196,6 @@ let t_error_context_chain () =
 let t_parse_error_points_into_lazy_body () =
   Eval.reset ();
   boot ();
-  Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
       [ "_store BAD _macro"; "  _store a 1"; "  _notacoreop a"; "  a"; "_end"; "_exec BAD"; "" ]
@@ -1215,7 +1212,6 @@ let t_parse_error_points_into_lazy_body () =
 let t_error_line_not_doubled () =
   Eval.reset ();
   boot ();
-  Grammar.current := Grammar.empty;
   let msg =
     try Eval.run_toplevel (Lex.tokenize "_store a 1\na b c\n"); "" with ParseError (m, _) -> m
   in
@@ -1234,7 +1230,6 @@ let t_error_line_not_doubled () =
 let t_error_names_src () =
   Eval.reset ();
   boot ();
-  Grammar.current := Grammar.empty;
   let msg =
     try Eval.run_toplevel ~src:"x.prs" (Lex.tokenize ~src:"x.prs" "a b c\n"); ""
     with ParseError (m, _) -> m
@@ -1250,7 +1245,6 @@ let t_error_names_src () =
 let t_error_no_src_unchanged () =
   Eval.reset ();
   boot ();
-  Grammar.current := Grammar.empty;
   let msg =
     try Eval.run_toplevel (Lex.tokenize "a b c\n"); "" with ParseError (m, _) -> m
   in
@@ -2906,6 +2900,95 @@ let t_prelude_rule_per_native () =
   Alcotest.(check bool) "_OP_PREC is stored once" true
     (match memv "_OP_PREC" with Val (Int n) -> n = max_int | _ -> false)
 
+(* --- loading the prelude (ADR 0170) ----------------------------------------------- *)
+
+let keys_stored () = Hashtbl.fold (fun k _ acc -> k :: acc) Build.mem []
+
+(* `Beside` is the copy dune puts next to the executable: after it the surface names and `_OP_PREC`
+   exist, and the interpreter's own parses stay out of the parse log. *)
+let t_prelude_beside () =
+  Alcotest.(check bool) "the copy sits beside the executable" true
+    (Sys.file_exists (Defaults.beside_binary ()));
+  Eval.reset ();
+  Eval.log_parses := true;
+  Fun.protect ~finally:(fun () -> Eval.log_parses := false) (fun () ->
+      Defaults.boot Defaults.Beside;
+      Alcotest.(check bool) "the logging switch is restored" true !Eval.log_parses);
+  Alcotest.(check bool) "_OP_PREC is a prelude key" true (Hashtbl.mem Build.mem "_OP_PREC");
+  Alcotest.(check string) "NIL aliases __NIL__" "nil" (val_str (memv "NIL"));
+  Alcotest.(check bool) "_store is a rule" true (Grammar.find_nud !Grammar.current "_store" <> []);
+  Alcotest.(check string) "the prelude's parses are not the program's" "" (Oracle.dump_parse ())
+
+(* `At path` replaces the beside copy: only that file's rules and keys exist. *)
+let t_prelude_explicit_path () =
+  with_tmp_path (fun path ->
+      let oc = open_out_bin path in
+      output_string oc
+        "__activate__ __rule__ 99 _pattern _word put _bindraw A _bindraw B _end __STORE__
+put MARK 7
+";
+      close_out oc;
+      Eval.reset ();
+      Defaults.boot (Defaults.At path);
+      Alcotest.(check string) "the given file ran" "int:7" (val_str (memv "MARK"));
+      Alcotest.(check bool) "the beside copy did not" false (Hashtbl.mem Build.mem "_OP_PREC");
+      Alcotest.(check bool) "its own rule is the grammar's" true
+        (Grammar.find_nud !Grammar.current "put" <> []))
+
+(* `Bare` is the syntax inventory alone: the `__` pre-fills, no rule and no plain name. *)
+let t_prelude_bare () =
+  Eval.reset ();
+  Defaults.boot Defaults.Bare;
+  Alcotest.(check bool) "the natives are pre-filled" true (Hashtbl.mem Build.mem "__ADD__");
+  Alcotest.(check bool) "so is __NIL__" true (Hashtbl.mem Build.mem "__NIL__");
+  Alcotest.(check bool) "no plain name" false
+    (List.exists (fun k -> k = "NIL" || k = "_OP_PREC") (keys_stored ()));
+  Alcotest.(check bool) "no op rule" true (Grammar.find_nud !Grammar.current "_store" = []);
+  expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize "_store X 1"))
+
+(* A missing or broken prelude is fatal, and its message names the file and the error class. *)
+let t_prelude_errors_are_fatal () =
+  let boot_msg src =
+    with_tmp_path (fun path ->
+        let oc = open_out_bin path in
+        output_string oc src;
+        close_out oc;
+        Eval.reset ();
+        match Defaults.boot (Defaults.At path) with
+        | () -> Alcotest.fail "expected Prelude_error"
+        | exception Defaults.Prelude_error m ->
+            Alcotest.(check bool) ("names the file: " ^ m) true (contains_sub m path);
+            m)
+  in
+  Alcotest.(check bool) "a stray _end is a ParseError" true
+    (contains_sub (boot_msg "_end
+") "ParseError");
+  Alcotest.(check bool) "a failing run is a RunError" true
+    (contains_sub (boot_msg "__activate__ UNDEFINED_KEY
+") "RunError");
+  let missing = fresh_tmp_path () in
+  Eval.reset ();
+  match Defaults.boot (Defaults.At missing) with
+  | () -> Alcotest.fail "expected Prelude_error"
+  | exception Defaults.Prelude_error m ->
+      Alcotest.(check bool) ("a missing file is named: " ^ m) true (contains_sub m "cannot read the prelude")
+
+(* The kernel gate: under `--bare` a program writes a rule with `__activate__ __rule__` over a
+   native and runs it. Nothing but the parser's own syntax words and the pre-filled natives exist,
+   so this is the smallest program that proves the kernel stands without the prelude. *)
+let t_kernel_gate_bare () =
+  Eval.reset ();
+  Defaults.boot Defaults.Bare;
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "
+"
+          [ "__activate__ __rule__ 99 _pattern _word store _bindraw A _bindraw B _end __STORE__"
+          ; "__activate__ __rule__ 99 _pattern _word plus _bindraw A _bindraw B _end __ADD__"
+          ; "store R plus 1 2"; "" ]));
+  Alcotest.(check string) "a rule over a native ran" "int:3" (val_str (memv "R"));
+  Alcotest.(check bool) "and nothing of the prelude is there" false (Hashtbl.mem Build.mem "_OP_PREC")
+
 let t_native_in_a_catch_tag () =
   Alcotest.(check bool) "a native equals itself" true
     (Eval.tag_equal (Native Native.op_add) (Native Native.op_add));
@@ -3184,4 +3267,9 @@ let suite =
   ; Alcotest.test_case "native: Defaults.preload fills every delta native" `Quick t_preload_fills_the_natives
   ; Alcotest.test_case "native: tag equality" `Quick t_native_in_a_catch_tag
   ; Alcotest.test_case "prelude: one rule per named native" `Quick t_prelude_rule_per_native
+  ; Alcotest.test_case "prelude: found beside the executable" `Quick t_prelude_beside
+  ; Alcotest.test_case "prelude: --prelude PATH replaces it" `Quick t_prelude_explicit_path
+  ; Alcotest.test_case "prelude: --bare is the syntax inventory" `Quick t_prelude_bare
+  ; Alcotest.test_case "prelude: a missing or broken one is fatal" `Quick t_prelude_errors_are_fatal
+  ; Alcotest.test_case "kernel gate: a rule over a native under --bare" `Quick t_kernel_gate_bare
   ]
