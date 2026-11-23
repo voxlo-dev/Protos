@@ -49,6 +49,9 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - **§4.4 Places, §1.4 `_nth`.** Today `_nth` dereferences its operand, so only a rule slot hands
   it a place. Shall change: `_nth` on a key yields the element's place, `_store _nth X I V`
   writes one element in core (ADR 0171, `T-087`).
+- **§6.3 `return`, §1.4 `_catching`.** Today a function leaves early only through a flag. Shall
+  change: `_catching K M` makes every activation of M a catch target with a fresh tag at K;
+  ProScript `return V` / bare `return` leave the innermost `define`d function (ADR 0172, `T-086`).
 - **§10 Interpreter — Strukturvorgaben.** The δ-set and the dict defaults get modules of their
   own (ADR 0159); names fixed in `T-084`'s spec.
 
@@ -90,4 +93,4 @@ and decides whether the opcode type survives. Row 5 closes with the budget measu
 - [`T-084`](../../backlog/T-084-native-macros.md) Native macros: a rule with a native body reduces without a frame — Add the native macro as a value form (`__NAME__`, pre-filled in the dict, meaningful only as a rule body); a rule whose body is one reduces without an activation (ADR 0157); the δ-set and the dict defaults leave `eval.ml` and `build.ml` for modules of their own (ADR 0159) · [spec](spec_native-macros.md) · to test
 - [`T-038`](../../backlog/T-038-three-layer-model.md) Three-layer kernel: `core.prs` over ~18 syntax words — Move the op set onto native macros: the parser keeps ~18 syntax words, `core.prs` gives every other op a frameless rule and owns precedence, interpreter words become `__name__`, the complete list goes into `konzept.md`, and the build meets the August budget · [spec](spec_prelude.md) · to test
 - [`T-087`](../../backlog/T-087-nth-place-in-core.md) Writing one list element in core — Core code cannot write one element of a list without a rule: `_nth` dereferences its operand, so `_store (_nth X I) V` fails; decide how a core-only `.prs` addresses an element as a place once `_nth` becomes a `core.prs` rule · to test
-- [`T-086`](../../backlog/T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · active
+- [`T-086`](../../backlog/T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · to test

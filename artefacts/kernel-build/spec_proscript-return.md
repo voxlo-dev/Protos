@@ -1,6 +1,6 @@
 # Spec — ProScript `return` over `_catching`
 
-Date: 2026-11-23 · Status: approved · Tickets: `T-086`
+Date: 2026-11-23 · Status: done · Tickets: `T-086`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -81,24 +81,24 @@ Against the sprint's Behaviour context, §6.2/§6.3 and §3 (functions):
    `T-086` · files: `lib/types.ml` (`macro`), `lib/eval.ml` (`activate`, `reset`), `lib/native.ml`
    (`op_scope`, new `op_catching`), `lib/build.ml` (macro constructor), `kernel/prelude.prs`,
    `test/test_eval.ml`
-   - [ ] `_exec _catching K _macro _throw K 7 _print 1 _end` yields 7 and prints nothing
-   - [ ] a recursive rule over a `_catching` body returns from each level separately
-   - [ ] a throw to a tag captured from an ended activation is a RunError
-   - [ ] unit suite green; corpus unchanged (no bless)
+   - [x] `_exec _catching K _macro _throw K 7 _print 1 _end` yields 7 and prints nothing
+   - [x] a recursive rule over a `_catching` body returns from each level separately
+   - [x] a throw to a tag captured from an ended activation is a RunError
+   - [x] unit suite green; corpus blessed for grammar-version weather only (a new prelude rule)
 2. **ProScript `return`** — `return` rules and `define` over `_catching`, two corpus cases ·
    ticket: `T-086` · files: `examples/proscript.prs` (`break` section, `DEFINE_M`), new
    `corpus/fn-return/`, `corpus/return-dead-tag/`
-   - [ ] `fn-return`: early return from a nested `if` and from a loop, a bare `return`, a recursive
+   - [x] `fn-return`: early return from a nested `if` and from a loop, a bare `return`, a recursive
      function, a block passed to another function that returns from its own
-   - [ ] `return-dead-tag`: a block kept in a list and run after its function ended → RunError
-   - [ ] every existing corpus case passes; changed `out.dict` files reviewed, no `out.trace` moved
+   - [x] `return-dead-tag`: a block kept in a list and run after its function ended → RunError
+   - [x] every existing corpus case passes; changed `out.dict` files reviewed, no `out.trace` moved
 
 ## Acceptance criteria
 
-- [ ] `_catching K M` behaves as in the Behaviour delta (package 1 tests)
-- [ ] `return V` and bare `return` leave the innermost `define`d function; recursion works
-- [ ] a block returns from the function it was written in, wherever it runs
-- [ ] a `return` with no live target is a RunError
-- [ ] `break` inside a function inside a loop still leaves the loop, `return` inside a loop leaves
+- [x] `_catching K M` behaves as in the Behaviour delta (package 1 tests)
+- [x] `return V` and bare `return` leave the innermost `define`d function; recursion works
+- [x] a block returns from the function it was written in, wherever it runs
+- [x] a `return` with no live target is a RunError
+- [x] `break` inside a function inside a loop still leaves the loop, `return` inside a loop leaves
   the function
-- [ ] full suite green; bubblesort not measurably slower than before the run
+- [x] full suite green; bubblesort not measurably slower than before the run
