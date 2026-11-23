@@ -2050,6 +2050,16 @@ let t_lexrule_captures_bind () =
 
 (* --- _parse (ADR 0133) ----------------------------------------------------- *)
 
+let text_of = function
+  | VSeq (TChar, s) -> string_of_seq s
+  | v -> Alcotest.failf "expected a string, got %s" (val_str v)
+
+(* The three strings of a caught kernel error [KIND, MESSAGE, WHERE]. *)
+let triple_of k =
+  match memv k with
+  | VSeq (_, s) when s.len = 3 -> List.map text_of (Eval.seq_list s)
+  | v -> Alcotest.failf "%s should be a [KIND, MESSAGE, WHERE] list, got %s" k (val_str v)
+
 let lm_setup =
   String.concat "\n"
     [ "D = _activate _lexrule _cap N _pattern _chars ' ab ' _rep _chars ' ab ' _end _end _macro _len N _end"
@@ -2069,14 +2079,41 @@ let text_k k = match memv k with VSeq (TChar, s) -> string_of_seq s | v -> val_s
 let t_parse () =
   run_live
     (lm_setup
-     ^ String.concat "\n"
-         [ "A = _parse D ' abba '"; "B = _parse D ' abx '"; "C = _parse NA ' ab '"
-         ; "E = _parse DEC ' ab '"; "F = _parse D ' '" ]);
+     ^ String.concat "
+"
+         [ "SELF = _activate _lexrule _cap N _pattern _chars ' ab ' _rep _chars ' ab ' _end _end _macro N _end"
+         ; "_deactivate SELF"
+         ; "A = _parse D ' abba '"; "C = _parse NA ' ab '"; "E = _parse DEC ' ab '"
+         ; "G = _parse SELF ' abba '" ]);
   Alcotest.(check string) "a full match yields the action's value" "int:4" (val_str (memv "A"));
-  Alcotest.(check string) "a prefix is no match: the text comes back" "abx" (text_k "B");
   Alcotest.(check string) "no action: the text comes back" "ab" (text_k "C");
   Alcotest.(check string) "a declining action: the text comes back" "ab" (text_k "E");
-  Alcotest.(check string) "empty text is no match" "" (text_k "F")
+  Alcotest.(check string) "an action yielding its own text is a match" "abba" (text_k "G")
+
+(* a pattern that does not cover all of S throws a ParseError to ERROR, which a catch can inspect *)
+let t_parse_no_match_throws () =
+  run_live
+    (lm_setup
+     ^ String.concat "
+"
+         [ "B = _catch ERROR _macro _parse D ' abx ' _end"
+         ; "F = _catch ERROR _macro _parse D ' ' _end" ]);
+  Alcotest.(check (list string)) "a prefix is no match"
+    [ "ParseError"; "_parse: no match for \"abx\"" ] (List.filteri (fun i _ -> i < 2) (triple_of "B"));
+  Alcotest.(check (list string)) "empty text is no match"
+    [ "ParseError"; "_parse: no match for \"\"" ] (List.filteri (fun i _ -> i < 2) (triple_of "F"));
+  expect_parse (fun () -> run_live (lm_setup ^ "X = _parse D ' abx '"))
+
+(* an error raised by the action itself is not turned into a no-match *)
+let t_parse_action_error_passes () =
+  run_live
+    (lm_setup
+     ^ String.concat "
+"
+         [ "BAD = _activate _lexrule _pattern _chars ' ab ' _end _macro _add 1 _word a _end"
+         ; "_deactivate BAD"
+         ; "R = _catch ERROR _macro _parse BAD ' a ' _end" ]);
+  Alcotest.(check string) "the action's RunError arrives as it is" "RunError" (List.hd (triple_of "R"))
 
 let t_parse_captures () =
   run_live
@@ -2171,12 +2208,12 @@ let t_bindin_not_a_grammar () =
   expect_run (fun () -> run_live "_activate _rule 40 _pattern _word w _bindin _macro _end B _word fin _end _macro _end")
 
 let t_parse_syntax_rule () =
-  run_live (ps_src ^ "L = _parse ITEM ' item 3 item 4 '\nE = _parse ITEM ' item '");
+  run_live (ps_src ^ "L = _parse ITEM ' item 3 item 4 '\nE = _catch ERROR _macro _parse ITEM ' item ' _end");
   let s = seq_elems "L" in
   Alcotest.(check int) "a list of the expression values" 2 s.len;
   Alcotest.(check string) "…evaluated" "int:8" (val_str (IntMap.find 1 s.elems));
-  Alcotest.(check string) "a ParseError declines with the text" "item"
-    (match memv "E" with VSeq (TChar, q) -> string_of_seq q | v -> val_str v)
+  Alcotest.(check string) "a ParseError throws to ERROR, caught and inspectable" "ParseError"
+    (List.hd (triple_of "E"))
 
 let t_parse_list_of_rules () =
   run_live
@@ -2386,16 +2423,6 @@ let error_of f =
   | exception BuildError m -> ("BuildError", m)
   | exception RunError m -> ("RunError", m)
   | exception Thrown _ -> ("Thrown", "")
-
-let text_of = function
-  | VSeq (TChar, s) -> string_of_seq s
-  | v -> Alcotest.failf "expected a string, got %s" (val_str v)
-
-(* The three strings of a caught kernel error [KIND, MESSAGE, WHERE]. *)
-let triple_of k =
-  match memv k with
-  | VSeq (_, s) when s.len = 3 -> List.map text_of (Eval.seq_list s)
-  | v -> Alcotest.failf "%s should be a [KIND, MESSAGE, WHERE] list, got %s" k (val_str v)
 
 let dict_has k = Hashtbl.mem Build.mem k
 
@@ -2894,6 +2921,8 @@ let suite =
   ; Alcotest.test_case "lexical rule: youngest wins, _deactivate gives back" `Quick t_lexrule_deactivate
   ; Alcotest.test_case "lexical rule: captures bind text or Nil" `Quick t_lexrule_captures_bind
   ; Alcotest.test_case "_parse(lex): full match, decline, no action" `Quick t_parse
+  ; Alcotest.test_case "_parse(lex): no match throws" `Quick t_parse_no_match_throws
+  ; Alcotest.test_case "_parse(lex): an action's error passes" `Quick t_parse_action_error_passes
   ; Alcotest.test_case "_parse: capture bindings" `Quick t_parse_captures
   ; Alcotest.test_case "lexical rules: an outer stream is re-chunked" `Quick t_rechunk_outer_stream
   ; Alcotest.test_case "lexical rules: a captured body keeps its chunking" `Quick
@@ -2906,7 +2935,7 @@ let suite =
   ; Alcotest.test_case "_collect _bindin: elements are raw" `Quick t_bindin_collect_is_raw
   ; Alcotest.test_case "_collect _bindin: nests through its own rule" `Quick t_bindin_collect_nests
   ; Alcotest.test_case "_bindin: G must be rules" `Quick t_bindin_not_a_grammar
-  ; Alcotest.test_case "_parse: a syntax rule, ParseError declines" `Quick t_parse_syntax_rule
+  ; Alcotest.test_case "_parse: a syntax rule, ParseError throws" `Quick t_parse_syntax_rule
   ; Alcotest.test_case "_parse: a list of rules" `Quick t_parse_list_of_rules
   ; Alcotest.test_case "_parse: elements are raw" `Quick t_parse_raw_elements
   ; Alcotest.test_case "_parse: RunError cases" `Quick t_parse_errors

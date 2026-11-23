@@ -2,7 +2,7 @@ _eval _read _word ../../examples/regex.prs _word ../../examples/regex.prs
 
 _store BLK _activate _lexrule regex /\* (?~ \* / ) \* / end _macro _word BLOCK _end
 _print _parse BLK _word /* a */
-_print _parse BLK _word /*
+_print _nth _catch ERROR _macro _parse BLK _word /* _end 1
 
 _store LN _activate _lexrule regex ^ (?<WORD> [a-z]+ ) $ end _macro WORD _end
 _print _parse LN _word abc

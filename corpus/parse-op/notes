@@ -2,12 +2,13 @@ Acceptance for spec_bindin.md (T-045), package 3 blesses it. ProScript loaded, a
 so no helper lexical rule chunks the lines behind it.
 out.trace, in order:
 - `_parse D "abba"`, D a lexical rule with an action (`_len N`): 4
-- `_parse D "abx"`, no match covers the text: the text, abx
+- `_parse D "abx"`, no match covers the text: a throw to ERROR, caught: ParseError, then the
+  message `_parse: no match for "abx"`
 - `_parse ND "ab"`, a lexical rule without an action: the text, ab
 - `_len _parse SR "item 3 item 4"`, SR a syntax rule (`item V` yields V*2): 2
 - `_nth … 1` of that list: 8
-- `_parse SR "item"`, the ParseError (no operand) declines with the text: item
+- `_parse SR "item"`, the ParseError (no operand) throws to ERROR, caught: ParseError
 - `_len _parse GL "item 1,item 2"`, GL = [SR, SP] with SP a `_lexsplit` of `,`: 3 (the elements
   `item 1` = 2, the place `,`, `item 2` = 4)
-Expected out.trace: 4 abx ab 2 8 item 3
+Expected out.trace: 4, ParseError, the no-match message, ab, 2, 8, ParseError, 3
 RunError for any other L (a number, a string) is covered by the unit tests, not here.

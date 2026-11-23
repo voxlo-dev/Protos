@@ -1110,12 +1110,10 @@ and eval_core op args =
           | RuleV (Lexical rule) -> parse_lexical rule (text ())
           | (RuleV (Syntax _) | VSeq _) as g ->
               (* under exactly G: the text is chunked by G's lexical rules and its units are the
-                 raw elements of a `_collect _bindin` slot; a ParseError declines with the text *)
+                 raw elements of a `_collect _bindin` slot; a ParseError propagates, so it
+                 becomes a throw to ERROR in the innermost frame (ADR 0166) *)
               let g = Grammar.of_rules (Build.rules_of_value g) in
-              let text = text () in
-              (match Parse.parse_text g text with
-               | ns -> seq_of_list TNil (List.map eval_node ns)
-               | exception ParseError _ -> seq_of_string text)
+              seq_of_list TNil (List.map eval_node (Parse.parse_text g (text ())))
           | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _) as v ->
               raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v))))
       | _ -> raise (RunError "_parse takes a rule and a text"))
@@ -1148,19 +1146,18 @@ and eval_core op args =
           | ToFloat, _ -> raise (RunError "internal: _float has its own arm"))
       | _ -> raise (RunError "_int/_char takes one operand"))
 
-(* `_parse L S` for a lexical rule: all of S one match yields the action's value, else S *)
+(* `_parse L S` for a lexical rule: a pattern covering all of S yields the action's value, or S
+   when there is no action or it yields Nil; anything else is a ParseError *)
 and parse_lexical rule text =
   match List.find_opt (fun (e, _) -> e = String.length text) (Lex.matches rule.lpat text 0) with
   | Some (_, caps) -> (
       match rule.action with
-      | Nil -> seq_of_string text
       | Macro _ -> (
           match run_lex_action rule caps text with
           | Nil -> seq_of_string text
-          | VSeq (TChar, sq) when String.equal (string_of_seq sq) text -> seq_of_string text
           | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> v)
-      | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
-  | None -> seq_of_string text
+      | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
+  | None -> raise (ParseError (Printf.sprintf "_parse: no match for \"%s\"" text, None))
 
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. Anything else, a string included, is an error: driving
