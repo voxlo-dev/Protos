@@ -27,7 +27,7 @@ layer model or calling convention comes after.
 | 12 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
 | 13 | `fast-proscript` | `T-071` | the optimised ProScript, written once against the complete surface (ADR 0162) |
 
-Unscheduled: `T-085` (`_glued` back?) `T-086` (ProScript `return`) and `T-087` (element writes in core), after sprint 7; `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
+Unscheduled: `T-085` (`_glued` back?) `T-086` (ProScript `return`) and `T-087` (element writes in core), after sprint 7; `T-077` (compiled bodies), due: the August figure (ADR 0160) is missed after the kernel build, 0.775 s against 0.495 s (2026-11-23), placement at the next `open-sprint`; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
 
 ## Draft
 
@@ -39,7 +39,7 @@ Unscheduled: `T-085` (`_glued` back?) `T-086` (ProScript `return`) and `T-087` (
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, in the programs layer (ADR 0161) · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
 - [`T-053`](T-053-base-layer.md) coreutils — The kernel's second sublayer (ADR 0161): quote, comment, import with a module manager, a ruleset manager, Set/Map, formatting, REPL, corpus runner; `numbers.prs` rewritten into the notation layer · feature · low · L · depends on `T-038`
-- [`T-077`](T-077-compiled-bodies.md) Compiled bodies: inline trivial rule bodies, resolve slots ahead of time — If the interpreter is still too slow after `T-069` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index · feature · low · XL · depends on the kernel build
+- [`T-077`](T-077-compiled-bodies.md) Compiled bodies: inline trivial rule bodies, resolve slots ahead of time — If the interpreter is still too slow after `T-069` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index · feature · high · XL · depends on the kernel build
 - [`T-079`](T-079-bootstrap-word.md) `__bootstrap__` as the interpreter's only grammar — Replace the ~18 syntax words of ADR 0161 by `__bootstrap__ KEYWORD NATIVE`, the native carrying its own pattern; the reader forms become native macros · decision · low · S · depends on `T-038`
 
 ## Backlog

@@ -128,3 +128,9 @@ n=200 measured +2 % (1.147 s against 1.122 s).
   2026-11-23 in one session: August `efc1938` 0.475 s (load 0.031 s), `f19e321` 0.764 s (load
   0.222 s). Two thirds of the gap is the ProScript load. The spec records it so the close
   measures against a known start.
+- **Settled while building:** a prelude rule's slots are `_bindraw`, since the native coerces each
+  value by its own operand sort and a `_bind` slot would deref twice. A native-bodied rule over
+  plain raw slots takes a fast path in `eval_node`; the generic `NRule` path cost ~40 % on
+  bubblesort. `_OP_PREC` is `max_int`. `_get` and `_collect` stay parser-built where the reader
+  needs them (`_bind _get X`, the collect slot). At the close the budget is missed by 1.56x
+  (0.775 s against August's 0.495 s), so `T-077` is scheduled.

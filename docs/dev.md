@@ -98,6 +98,10 @@ Exit with Ctrl-D/Ctrl-Z.
 - `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8). Body units
   are listed beside top-level ones; a body unit served from the cache is not a parse and is not listed.
 - `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
+- `--prelude PATH` — drive this file instead of the `prelude.prs` beside the binary; `--bare` drives none,
+  leaving the interpreter's syntax words and `__` pre-fills alone (konzept §1.4). dune copies
+  `kernel/prelude.prs` next to `bin/main.exe` and the test executables, so an edit needs a rebuild to take
+  effect. A prelude error is fatal: `prelude error: <path>: <Class>: <msg>`, exit 1.
 
 ### Corpus runner (spec §9)
 
@@ -112,8 +116,8 @@ Exit with Ctrl-D/Ctrl-Z.
     expecting exactly that — and the next run reports all-green. A modified `out.dict` is ordinary;
     a *new* or *deleted* file means the case changed class, which is a decision, never a side effect.
   - **Semantic level:** `git diff --name-only corpus/ | grep -v out.dict`. Empty means no program
-    output moved anywhere. This matters because `out.dict` is noisy by design — it dumps the
-    prelude's own scratch keys, so any edit to `examples/proscript.prs` drifts ~35 goldens on macro
+    output moved anywhere. This matters because `out.dict` is noisy by design — it dumps
+    ProScript's own scratch keys, so any edit to `examples/proscript.prs` drifts ~35 goldens on macro
     ids and residue keys with no behaviour change at all. `out.trace` is the gate; `out.dict` is
     mostly weather.
 - **Blessing one case:** `--bless` takes a whole corpus directory, so copy the case into a sibling
@@ -140,7 +144,7 @@ Exit with Ctrl-D/Ctrl-Z.
   need `;`.
 - A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
   `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
-  flags). The runner knows no prelude (ADR 0100): a case that speaks ProScript starts with
+  flags). The runner drives the prelude before every case like any run, and nothing else (ADR 0100, 0170): a case that speaks ProScript starts with
   `_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs` — the path
   resolves against the case (ADR 0099), and no key holds the source, so it stays out of `out.dict`. Comparison is CRLF-agnostic (Windows
   checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-

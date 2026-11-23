@@ -188,75 +188,112 @@ Token-Bilanz seines Slots (§3.4c).
 
 ### 1.4 Kern-Instruktionen
 
-```
-Dict
-_store  <place> <any>               place = wert; ein Pfad schreibt durch bis zum Key zurück
-_del    <key>                       löscht key
+Der Kern hat zwei Schichten (ADR 0161, 0170). Der **Interpreter** liest nur die Syntax, die eine erste
+Regel braucht, und belegt das Dict mit `__`-Namen vor. **`kernel/prelude.prs`**, die das Binary vor jedem
+Programm treibt, bindet daraus jeden Op `_name` als Regel über sein Native. Ein Programm schreibt `_store`,
+`_add`, … und sieht keinen Unterschied zu einem eingebauten Wort; es kann eine Prelude-Regel wie jede
+andere überschreiben oder `_deactivate`n.
 
-Namensraum (§5.4)
-_local  <key> <any>                 key im innersten Scope deklarieren, mit wert
+**Syntax des Interpreters — die vollständige Liste:**
+
+```
+Leseformen (ADR 0170: `_`-Schreibweise)
+_macro … _end                      Makro-Literal, roh gefangen bis zum balancierenden _end (§5.1)
+_pattern … _end  _opt … _end       Pattern-Blöcke, Elemente als Nud-Atome (§3.4)
+_rep … _end      _alt … _end
+_word <token>                      String-Literal aus genau einem Token
+_bind <name>  _bindplace  _bindmacro  _bindraw  _binddefer  _bindbody  _bindchar
+                                   Slot-Literal; der Name ist das nächste Token oder `_get X` (§3.3)
+_bindin <grammatik> <name>         Slot unter einer anderen Grammatik (§3.4e)
+_collect <slot>                    Sammel-Slot (§3.4)
+
+Die erste Regel (nur die Prelude benutzt sie)
+__rule__ <prec> <pattern> <rumpf>          inaktiver Regelwert, linksassoziativ
+__ruleright__ <prec> <pattern> <rumpf>     dasselbe, rechtsassoziativ
+__activate__ <regel|liste>                 installieren
+```
+
+**Vorbelegte Werte** (`__NAME__`, die Prelude legt die Aliase ohne `__` an): die Konstanten `__NIL__`,
+`__EOL__`, `__BOL__`, `__EMPTY_STRING__`, `__EMPTY_LIST__`, `__ERROR__` und ein **Native Macro** je Op
+unten. Ein Native ist ein Wert, der nur als Regelrumpf läuft (§5.3); der Dict-Dump blendet alle vorbelegten
+Werte aus.
+
+**Die Ops — Prelude-Regel `_name` über `__NAME__`, vollständig.** `<place>` wird ausgewertet und ungelesen
+genommen, jeder andere Operand einmal durchgelesen. Alle Regeln stehen auf `_OP_PREC`, der engsten
+Präzedenz, damit ein Operand genau ein Atom bleibt (`_add a b * c` nimmt nur `b`).
+
+```
+Dict und Namensraum (§5.4)
+_store  <place> <any>               place = wert; ein Pfad schreibt durch bis zum Key zurück
+_del    <place>                     löscht den Key, liefert den alten Wert
+_local  <place> <any>               Key im innersten Scope deklarieren, mit Wert
+_get    <any>                       ein Deref: der Place, den der Wert nennt
 _scope  <makro>                     Kopie des Makros, die pro Lauf einen frischen Scope öffnet
 
 Arithmetik (reduzierend, ergeben <value>)
 _add _sub _mul _div _mod _and _or _xor _lshift _rshift   (_rshift arithmetisch; Shift-Weite 0..62, sonst RunError)
+_int <zahl>   _char <zahl|string>   _float <zahl> <exponent>
 
-Sequenz (§2, wertliefernd wie Arithmetik)
-_len    <seq>                       Länge; auf einem Skalar 1
+Sequenz (§2)
+_len    <seq>                       Länge; ein Nicht-Sequenz-Wert ist ein RunError
 _nth    <seq> <i>                   Element i; auf einem Place: der um i verlängerte Place
-_setnth <seq> <i> <any>             neue Sequenz mit i ersetzt
 _append <seq> <any>                 neue Sequenz, ein Element länger
+_typeof <any>                       Typ-Id
 
-Kontrollfluss (strukturiert, §6)
-_while <key> <makro>                wiederhole makro solange key != 0
+Kontrollfluss (§6)
+_while <place> <makro>              wiederhole Makro solange der Key != 0
 _if    <wert> <makro> <makro|NIL>   aktiviere das erste Makro bei wert != 0, sonst das zweite
 _sign  <zahl>                       -1, 0 oder 1
+_catch <tag> <makro>                Makro aktivieren, ein _throw an tag endet hier (§6.3)
+_throw <tag> <any>                  nicht-lokaler Ausstieg zum innersten passenden _catch
 
-Aktivierung
-_exec  <key>                        Makro: aktivieren (§5.3) · String: als Quelltext treiben (§6.5)
+Aktivierung und Text (§6.5)
+_exec  <makro>                      Makro aktivieren (§5.3)
+_eval  <string> <pfad>              String als Quelltext treiben, Pfad als Name und Verzeichnis
 
-Grammatik (§3.1)
-_activate   <regel|liste>           Regel(n) installieren, liefert den Operanden
+Grammatik (§3.1, §3.4d, §3.4e)
+_rule  _ruleright  _activate        wie die Interpreter-Wörter oben
 _deactivate <regel|liste>           Regel(n) zurücknehmen, liefert den Operanden
-_parse      <regel|liste> <string>  String unter einer Regel oder Grammatik lesen (§3.4e)
+_chars _notchars <string>   _notword <wort>   _till <pattern>   _cap <place> <pattern>
+_lexrule  <pattern> <makro|NIL>   _lexsplit <pattern> <makro|NIL>   _lexskip <pattern>
+_parse      <regel|liste> <string>  String unter einer Regel oder Grammatik lesen
 
 IO
 _print <any>
-_input                               eine Zeile stdin, als String
-_read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <key>
-_write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
+_input                              eine Zeile stdin, als String
+_read  <pfad>                       ganze Datei unter <pfad>, als String
+_write <any> <pfad>                 String in die Datei unter <pfad>
 ```
 
-**28 Opcodes.** Jeder Key-Zugriff — Lesen, `_store`, `_del` und jeder Op mit Zielkey — löst über die
+**46 Natives.** `_OP_PREC` ist `max_int`, so dass keine Programmregel enger bindet. Jeder Key-Zugriff —
+Lesen, `_store`, `_del` und jeder Op mit Zielkey — löst über die
 Namensräume des laufenden Frames auf, bevor er das Dict erreicht (§5.4). Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
 wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und
 eine Datei *ist* ein String, seit die Sequenz der Aggregattyp ist. Der Preis — keine großen Dateien, kein
 zeilenweises Streamen — ist für einen Interpreter, dessen Dict eine Hashtable im Prozess ist, keiner.
 
 `<pfad>` ist ein **Key, der einen String hält**, oder die Operandenform `_word <token>` — nie ein
-`"…"`-Literal: Core-Operanden werden als rohe Tokens gelesen, und `"…"` ist eine Grammatikregel (§3.4a); der
-Kern weiß nicht, was ein Anführungszeichen ist. Ein relativer Pfad löst gegen das Verzeichnis der **Datei
-auf, deren Strom gerade getrieben wird** (ADR 0099): die laufende Quelldatei, ein per `_read` gelesener und
-`_exec`-getriebener Text die Datei, aus der er stammt. Eine Bibliothek lädt ihre Nachbarn damit unabhängig
-davon, von wo sie gestartet wird. Ohne Datei hinter dem Strom (REPL, ein String ohne Herkunft) gilt das
-Arbeitsverzeichnis. Maßgeblich ist der getriebene *Strom*, nicht der Ort eines Makros: ein Makro aus einer
-Bibliothek, das im Strom eines Programms läuft, löst gegen dessen Verzeichnis auf.
+`"…"`-Literal: `"…"` ist eine Grammatikregel (§3.4a), der Kern weiß nicht, was ein Anführungszeichen ist. Ein
+relativer Pfad löst gegen das Verzeichnis der **Datei auf, deren Strom gerade getrieben wird** (ADR 0099):
+die laufende Quelldatei, ein per `_eval` getriebener Text das Verzeichnis seines Pfads. Eine Bibliothek lädt
+ihre Nachbarn damit unabhängig davon, von wo sie gestartet wird. Ohne Datei hinter dem Strom (REPL) gilt das
+Arbeitsverzeichnis. Maßgeblich ist der getriebene *Strom*, nicht der Ort eines Makros.
 
-Genau dafür gibt es `_word`: ein Programm, das seine eigene Sprache lädt, läuft **bevor** irgendeine Grammatik
-existiert — es kann also keine Regel benutzen, um einen Pfad zu schreiben. Der Bootstrap ist damit zwei
-Zeilen, die nichts außer dem Kern brauchen:
+Genau dafür gibt es `_word`: ein Programm, das seine eigene Sprache lädt, läuft **bevor** irgendeine
+Grammatik über der Prelude existiert — es kann also keine Regel benutzen, um einen Pfad zu schreiben. Der
+Bootstrap ist damit eine Zeile, die nichts außer der Prelude braucht:
 
 ```
-_read PRS _word proscript.prs
-_exec PRS
+_eval _read _word proscript.prs _word proscript.prs
 ```
 
-**Kernbefehle schachteln** (ADR 0071, ersetzt das frühere Verbot). Ein Kern-Op ist ein **Nud im
-Pratt-Parser**, und ein Nud wird unabhängig von `min_prec` betreten — `_exec _read PRS _word <pfad>` ist
-damit eine gültige Zeile. Das alte Verbot ruhte darauf, dass die *Segmentierung* Aritäten zählte und
+**Kernbefehle schachteln** (ADR 0071, ersetzt das frühere Verbot). Ein Kern-Op ist eine **Nud-Regel**
+der Prelude, und ein Nud wird unabhängig von `min_prec` betreten — `_eval _read P P` ist damit eine gültige
+Zeile. Das alte Verbot ruhte darauf, dass die *Segmentierung* Aritäten zählte und
 Schachtelung sie rekursiv gemacht hätte; diese Buchhaltung gibt es nicht mehr, also fällt auch ihr Preis
 weg. `_get`, `_int`, `_float` sind keine „Operandenschlüsselwörter" mehr, sondern gewöhnliche Ops.
 
-Was bleibt, ist die **Weite** eines einzelnen Operanden: er parst als genau ein Nud-Atom (§3,
+Was bleibt, ist die **Weite** eines einzelnen Operanden: auf `_OP_PREC` parst er als genau ein Nud-Atom (§3,
 „Juxtaposition ⇒ Atom", ADR 0075). Kern-Code komponiert deshalb klammerfrei, ein Oberflächen-Operator in
 Operandenposition braucht `( )`.
 
@@ -305,18 +342,13 @@ einelementigen String.
 **Zwei Op-Klassen, seit ADR 0072/0078.** *Rechner* — `_add` `_sub` `_mul` `_div` `_mod` `_and` `_or` `_xor` `_lshift` `_rshift`
 `_len` `_nth` `_typeof` `_input` `_append` `_scope` — schreiben nirgendwo zurück: sie berechnen und liefern, jeder
 Operand bleibt unangetastet (`_len s` lässt `s` eine Sequenz, zweimal `_len s` liefert zweimal dieselbe Zahl).
-*Effekt-Ops* — `_store` `_local` `_del` `_setnth` `_write` `_print` `_read` — behalten ihr benanntes Ziel und
-liefern zusätzlich einen Wert: `_store`/`_local` den gespeicherten Wert, `_del`/`_setnth` den verdrängten **alten** Wert,
+*Effekt-Ops* — `_store` `_local` `_del` `_write` `_print` `_read` — wirken nach außen und
+liefern zusätzlich einen Wert: `_store`/`_local` den gespeicherten Wert, `_del` den verdrängten **alten** Wert,
 `_read`/`_input` den gelesenen Text, `_write` den geschriebenen Inhalt, `_print` den gedruckten Wert. Kein
 Effekt-Op liefert mehr `nil`.
 
-Die Klassengrenze ist Oberflächen-, nicht Implementierungssemantik: `_setnth` und `_append` bauen unter
-ADR 0037 beide eine frische Sequenz (Structure Sharing, §2), `_setnth` gilt trotzdem als Effekt-Op, weil es
-die *benannte* Liste am Zielkey ersetzt — die Oberfläche sieht eine Mutation. `_append` konstruiert dagegen
-eine neue, längere Sequenz und schreibt sie nirgendwo hin; wer das Ergebnis behalten will, weist es explizit
-zu (`s = _append s v`). `_read` bleibt aus einem eigenen Grund ein Effekt-Op: sein Zielkey ist der Schlüssel,
-unter dem `Build.origin` sich merkt, aus welcher Datei der Text stammt (§6.5) — ohne benannten Zielort gäbe es
-nichts, worunter dieser Eintrag stehen könnte (ADR 0078).
+`_append` konstruiert eine neue, längere Sequenz (Structure Sharing, §2, ADR 0037) und schreibt sie nirgendwo
+hin; wer das Ergebnis behalten will, weist es explizit zu (`s = _append s v`).
 
 Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos frei (ADR 0071) — die Grenze,
 die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
@@ -324,8 +356,8 @@ mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-
 (ein Key plus Index-Pfad, §2). Der Ziel-Operand wird ausgewertet und ungelesen genommen, wie ein
 `_bindplace`-Slot ihn bindet (§4.4, ADR 0157): ein nackter Key, `_get X`, ein Regel-Ausdruck oder ein `_exec`,
 das einen Place liefert, sind Ziele; `_store _add 1 2 v` und `_store _float a 0 v` sind RunErrors
-(`expected a place, got a int`), weil ein Ergebnis keine Zelle benennt. Der Wert-Operand wird zuerst
-ausgewertet, dann das Ziel; `_setnth` wertet sein Ziel einmal aus und liest die Liste durch diesen Place. Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
+(`expected a place, got a int`), weil ein Ergebnis keine Zelle benennt. Die Operanden werden von links
+nach rechts ausgewertet, das Ziel also vor dem Wert (ADR 0169). Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
 Write-Back von ADR 0078, den Pfad hinab); jede Ebene prüft Bereich und Element-Sort. `_del`, `_local`, ein
 `_bind* _get`-Slotname, der Key einer Schleifenbedingung und `_exec _get` brauchen einen leeren Pfad, sonst
 RunError `expected a bare key`.
@@ -364,7 +396,7 @@ ein späteres `EOL = …` ändert also nur danach geschriebene Patterns.
 | `nil` | Default; steht bei `_bind` für „beliebig" — umfasst auch int/float (kein eigener `value`-Typ, ADR 0065) |
 | `place` | ein Key plus Index-Pfad; nackte Identifier parsen als Place mit leerem Pfad (§4.4), `_nth` auf einem Place verlängert den Pfad, ohne zu lesen. In Wertposition liest er durch: Deref des Keys, dann Index entlang des Pfads |
 | `char` | eigene skalare Wertform neben int und float (ADR 0091): ein Unicode-Skalarwert. Ein `char`-Slot nimmt einen char oder einen int im Skalarbereich, den er zum char macht; als Sequenz-Index zählt sein Codepoint |
-| `listof <typ>` | element-typisierte Sequenz, parametrisch und rekursiv: `listof listof nil` ist schreibbar. Bau via `_rep`/`_collect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
+| `listof <typ>` | element-typisierte Sequenz, parametrisch und rekursiv: `listof listof nil` ist schreibbar. Bau via `_rep`/`_collect` (§3.4), Konsum via `_len`/`_nth`/`_append` (§1.4) |
 | `string` | kein eigener Typ, sondern **`listof char`**. Dieselben vier Ops; `_nth` liefert einen char, den `_print` als Text ausgibt |
 | `macro` | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
 | `pattern` | first-class |
@@ -378,7 +410,7 @@ Wertkonstruktor.
 Ergebnis-Register noch einen Slot-Bind (§4.2). Konkret gebraucht wird sie bei `_print`, das sonst `[72 105]`
 nicht von `"Hi"` unterscheiden könnte, und bei der leeren Sequenz, die sonst typlos wäre.
 
-**Wertsemantik:** `_setnth`/`_append` liefern eine **neue** Sequenz, die Eingabe bleibt unverändert. `a = b`
+**Wertsemantik:** `_append` liefert eine **neue** Sequenz, die Eingabe bleibt unverändert. `a = b`
 teilt keinen mutierbaren Zustand; eine Referenz ist ein `place`, kein Sequenz-Verhalten. Die Repräsentation ist
 eine persistente Map über `0 … len-1` — Structure-Sharing macht das billig und liegt vollständig hinter den
 vier Ops. Damit bleiben §1.1 („Programmzustand lebt im Dict") und §4.2 („Ergebnisse fließen als Werte")

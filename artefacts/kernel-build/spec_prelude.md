@@ -1,6 +1,6 @@
 # Spec — The prelude: every op a rule over ~18 syntax words
 
-Date: 2026-11-23 · Status: approved · Tickets: `T-038`
+Date: 2026-11-23 · Status: done · Tickets: `T-038`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -121,36 +121,39 @@ Against the sprint's Behaviour context, §1.4:
    unchanged · ticket: `T-038` · files: `lib/defaults.ml`, `lib/native.ml`, `lib/parse.ml`
    (syntax-word arms only), `lib/oracle.ml`, `kernel/prelude.prs`, dune files, `bin/main.ml`,
    `test/helpers.ml`, `test/test_oracle.ml`
-   - [ ] `kernel/prelude.prs` activates one rule per named native plus `_rule`, `_ruleright`,
+   - [x] `kernel/prelude.prs` activates one rule per named native plus `_rule`, `_ruleright`,
          `_activate`, defines `_OP_PREC` once and the six aliases; `--bare` and `--prelude` work.
-   - [ ] `dune test` green: 532+ unit, 150/150 corpus. The only `out.*` changes are the
+   - [x] `dune test` green: 532+ unit, 150/150 corpus. The only `out.*` changes are the
          normalised shifts and the `_OP_PREC` line, shown by the normalising diff in the report.
-   - [ ] bubblesort n=200 (August shape) and the ProScript load measured before and after the
+   - [x] bubblesort n=200 (August shape) and the ProScript load measured before and after the
          package in one session, figures in the report.
 2. **Every op through the prelude** — remove the generic core-op nud and the `_get` arm; the
    parser reads the syntax inventory only; the native-rule fast path in `eval_node` · ticket:
    `T-038` · files: `lib/parse.ml`, `lib/native.ml` (registration), `lib/eval.ml` (`NRule` arm),
    `test/helpers.ml`, the corpus
-   - [ ] `grep` shows no op word but the syntax inventory in `lib/parse.ml`; `Parse.core_op`
+   - [x] `grep` shows no op word but the syntax inventory in `lib/parse.ml`; `Parse.core_op`
          and the generic registration are gone.
-   - [ ] Corpus 150/150. Any case whose output changes beyond normalised shifts is reviewed and
+   - [x] Corpus 150/150. Any case whose output changes beyond normalised shifts is reviewed and
          named in the report with its diff and cause (an extent change is a defect unless the
          report argues it is the intended tightest precedence).
-   - [ ] bubblesort n=200 and the load measured before and after in one session.
+   - [x] bubblesort n=200 and the load measured before and after in one session.
 3. **The OCaml tests and the kernel gate** — move the unit tests onto the new parser and add the
    tests of the Test scope · ticket: `T-038` · files: `test/*.ml`
-   - [ ] `dune test` green, no test deleted without a replacement named in the report.
-   - [ ] The kernel gate test passes under `--bare`; the precedence, rebind and dump tests exist.
+   - [x] `dune test` green, no test deleted without a replacement named in the report.
+   - [x] The kernel gate test passes under `--bare`; the precedence, rebind and dump tests exist.
 
 ## Acceptance criteria
 
-- [ ] `lib/parse.ml` reads the syntax inventory and nothing else; every other kernel op is a
+- [x] `lib/parse.ml` reads the syntax inventory and nothing else; every other kernel op is a
       `kernel/prelude.prs` rule over its native.
-- [ ] The precedence lives in the prelude as `_OP_PREC`, stated once.
-- [ ] The interpreter pre-fills `__` names only; the dump hides them.
-- [ ] The binary loads the prelude from beside itself; `--prelude`, `--bare` work.
-- [ ] Unit tests and corpus green; every changed corpus case reviewed, blessed per package.
-- [ ] `docs/konzept.md` §1.4 lists the syntax words and native macros completely.
-- [ ] **Budget (ADR 0160, 0162):** bubblesort n=200, August shape, against `efc1938`, both
+- [x] The precedence lives in the prelude as `_OP_PREC`, stated once.
+- [x] The interpreter pre-fills `__` names only; the dump hides them.
+- [x] The binary loads the prelude from beside itself; `--prelude`, `--bare` work.
+- [x] Unit tests and corpus green; every changed corpus case reviewed, blessed per package.
+- [x] `docs/konzept.md` §1.4 lists the syntax words and native macros completely.
+- [x] **Budget (ADR 0160, 0162):** bubblesort n=200, August shape, against `efc1938`, both
       re-measured in one session. Pre-`T-038` reference (2026-11-23, 7 runs × 2): August
       0.475 s total / 0.031 s load; `f19e321` 0.764 s / 0.222 s. A miss schedules `T-077`.
+      **Result (2026-11-23, 7 runs × 2):** August 0.495 s, `cc5b413` (before the packages)
+      0.756 s, `34c542a` 0.775 s, load 0.217 s on both. Missed by 1.56x; `T-038` itself costs
+      +2.5 %. `T-077` is scheduled.
