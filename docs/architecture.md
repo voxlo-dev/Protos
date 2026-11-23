@@ -17,13 +17,15 @@ document is its home, not a frozen artefact.
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
 | `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
-| `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
+| `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs, the `prim` record a native macro and an `NCore` node carry + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): the lexical-rule matcher (`matches`, with `_till` and the `BOL`/`EOL` anchors) and the chunker over the rules a caller passes (ADR 0132, 0148), `_lexskip` trivia folded into `sep` (ADR 0149), `digit+` as the one number form (`classify_chunk`), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no grammar access — and it cannot fail | `tokenize` |
 | `lib/grammar.ml` | Persistent grammar map (nud/led, lexical rules), the rule clock (`tick`), rule install/withdraw (`install`/`remove`, `add_lex`/`remove_lex` for lexical ones), grammar values (`of_rules`, `with_rules`; ADR 0141/0146), slot precedence, token sets (`tset`: *only W* / *all but W*, ADR 0137), and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
 | `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), translating the one pattern value into a layer at installation (`pelems_of` for `_rule`, `lexels_of` + `check_lex` for `_lexrule`/`_lexsplit`, ADR 0136), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065), building a grammar rule value from evaluated values without installing it (`build_rule`, ADR 0152) and reading a grammar value as its rules (`rules_of_value`) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and the place its boundary is decided** (ADR 0079) | `parse_unit`, `parse_expr` |
 | `lib/frame.ml` | Frame stack, each frame's namespace env (ADR 0101), depth limit, `RunError` frame-chain context | — |
-| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
+| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, places, activation, the top-level driver; an `NCore` node and a rule with a native body resolve their operands by the prim's operand sorts and call its `run` — no op semantics of its own | — |
+| `lib/native.ml` | The δ-set (ADR 0157, 0159, 0169): every op as a `prim` record — parser word, dict name `__NAME__`, operand sorts (value · place · raw), `run` over values — including file I/O and the syntax-only prims (`_rule`, pattern blocks, slot builders); registers each word in the parser's table | `all` |
+| `lib/defaults.ml` | The dict defaults: `NIL`, `EOL`, `BOL`, `EMPTY_STRING`, `EMPTY_LIST`, `ERROR`, and one native macro per δ-op under its `__NAME__`; every entry point calls `preload` | `preload` |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
 | `examples/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, and `toint`/`tofloat` over it via `_parse`; imported by ProScript (ADR 0123, 0140) | — |
@@ -293,15 +295,19 @@ other write so the name can never go stale.
 ### Evaluator
 
 - **Status:** implemented
-- **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
-  instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
-  backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–8 per value form, a
-  sequence recursively as `16 + <element-id>`.
+- **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, activation and the
+  top-level driver (spec §6); the ops themselves are `native.ml`'s. `type_id : value -> int`
+  backs `_typeof` (ADR 0067): a leaf id 0–9 per value form (9 a native macro), a sequence
+  recursively as `16 + <element-id>`.
+- **Native macros** (ADR 0157, 0169): an `NCore` node and a rule whose body is a `Native` share one
+  calling convention — operands resolved by the prim's operand sorts, then `run`. Such a rule binds
+  its slots like any rule, coerces each slot value once more by the prim's operand sort and runs
+  the prim on them in order of first `dst`, with no frame and no namespace. A native anywhere else
+  (`_exec`, a macro slot, a lexical action) is a RunError.
 - **Interface:** `eval_node`, `coerce`; `emit` is where a `_print` goes — by default the `printed`
   log the trace reads, while a plain run and the REPL stream to stdout instead. A frame's result register carries the value of the last unit
   that *has* one — a nil unit leaves it alone, in a macro frame exactly as at frame 0
-  (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY`, `EOL` (ADR 0081), `BOL` (the lexical line-start anchor, a reserved one-character string, ADR 0148) and `EMPTY_STRING`/`EMPTY_LIST`
-  (ADR 0092), the keys a program may name before any grammar exists.
+  (ADR 0073/0087).
   **Key resolution** (ADR 0101): `lookup`/`store`/`del` — and through them `deref1` and every core
   op with a target — ask `Frame.find_cell` (`del`: `find_ns`) first and fall back to the dict via `Build.set_mem`/
   `del_mem`, so a write lands in the namespace already holding the key, else in the dict.

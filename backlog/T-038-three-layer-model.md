@@ -50,4 +50,4 @@ corpus the layers above (bless per package).
 ## Links
 
 ADR 0154–0162. `artefacts/minimal-kernel/kernel-review.md`, `perf-diagnosis.md`. Split into
-`T-082`, `T-083`, `T-084` and this ticket. Related: `T-075`, `T-077`, `T-079`, `T-080`, `T-081`, `T-085`.
+`T-082`, `T-083`, `T-084` and this ticket. Related: `T-077`, `T-079`, `T-080`, `T-081`, `T-085`.

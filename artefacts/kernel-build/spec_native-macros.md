@@ -1,6 +1,6 @@
 # Spec — Native macros: a rule with a native body reduces without a frame
 
-Date: 2026-11-23 · Status: approved · Tickets: `T-084`
+Date: 2026-11-23 · Status: done · Tickets: `T-084`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -56,7 +56,7 @@ prim). `operands` is `None` for a variadic one (the pattern blocks). `value` gai
 and `node` becomes `NCore of prim * node list`. An operand is resolved the way `eval_core`
 resolves it today. `OValue` is `value_of` (`coerce TNil`, one deref), `OPlace` is `target_of`
 (`coerce TPlace`), and `ORaw` is `eval_node`, the value as it is (`_bindin`/`_collect`/`_mkslot`
-operands, `_nth`'s first operand, which keeps a place as a place).
+operands).
 
 **`native.ml` holds the δ-set.** Every arm of today's `eval_core`, `seq_op`, `arith`,
 `eval_pattern`, `eval_lexrule`, `eval_rule`, `do_*`, `exec`, `eval_text_op`, `parse_lexical` and the
@@ -159,13 +159,13 @@ Against the sprint's Behaviour context, §1.4, §5.3 and §10:
    table · ticket: `T-084` · files: `lib/types.ml`, `lib/eval.ml` (`eval_core` and everything it
    dispatches to), `lib/parse.ml` (`core_ops`, the nud arms building `NCore`), `lib/oracle.ml`
    (`opcode_str`), `lib/dune`, `test/*.ml` (hand-built `NCore` nodes, `opcode` references)
-   - [ ] `opcode` and `numcast` are gone. `grep -n "eval_core\|seq_op\|eval_pattern" lib/eval.ml`
+   - [x] `opcode` and `numcast` are gone. `grep -n "eval_core\|seq_op\|eval_pattern" lib/eval.ml`
          finds no op semantics. Every op's `run` is in `lib/native.ml`.
-   - [ ] `dune build` is clean with no warnings, and no wildcard arm is added on `value`/`node`.
-   - [ ] `dune test` is green: 515 unit tests and 150/150 corpus. Any corpus case that changes is
+   - [x] `dune build` is clean with no warnings, and no wildcard arm is added on `value`/`node`.
+   - [x] `dune test` is green: 515 unit tests and 150/150 corpus. Any corpus case that changes is
          a `_while`/`_if` laziness case. It is reviewed and blessed in this package and named in
          the report with its diff. A change of any other kind is a defect, not a bless.
-   - [ ] bubblesort n=200 on the ProScript load (`docs/dev.md`, perf) is measured before and after
+   - [x] bubblesort n=200 on the ProScript load (`docs/dev.md`, perf) is measured before and after
          the package in one session, and both figures are in the report.
 2. **Native values, frame-free rules, `defaults.ml`** — pre-fill the natives, accept them as rule
    bodies and reduce them without an activation, and move the dict defaults · ticket: `T-084` ·
@@ -173,25 +173,25 @@ Against the sprint's Behaviour context, §1.4, §5.3 and §10:
    `type_id`, `sort_name`, `value_str`, `exec`'s arms), `lib/build.ml` (`build_rule`, `bol_string`),
    `lib/oracle.ml` (`dump_dict`), `bin/main.ml`, `test/test_eval.ml`, `test/test_build.ml`,
    `test/test_oracle.ml`
-   - [ ] `_activate _rule 0 _pattern _word plus _bind a _bind b _end __ADD__` then `plus 2 3`
+   - [x] `_activate _rule 0 _pattern _word plus _bind a _bind b _end __ADD__` then `plus 2 3`
          yields 5, with no frame pushed during the reduction (asserted in a test).
-   - [ ] A rule over `__STORE__` with a `_bindplace` target writes the key. With a `_bind` target
+   - [x] A rule over `__STORE__` with a `_bindplace` target writes the key. With a `_bind` target
          it is a RunError. A slot-count mismatch is a BuildError at `_rule`.
-   - [ ] `_exec __ADD__`, a native in a `_bindmacro` slot, and a native lexical action are
+   - [x] `_exec __ADD__`, a native in a `_bindmacro` slot, and a native lexical action are
          RunErrors. `_typeof __ADD__` is 9.
-   - [ ] `Defaults.preload` is the one preload, and `Eval.preload_defaults` is gone. The 44
+   - [x] `Defaults.preload` is the one preload, and `Eval.preload_defaults` is gone. The 44
          `__NAME__` keys exist after it. No `out.dict` changes.
-   - [ ] `dune test` green, with the new tests listed in the report.
+   - [x] `dune test` green, with the new tests listed in the report.
 
 ## Acceptance criteria
 
-- [ ] A native macro value exists per δ-op under `__NAME__` and runs only as a rule body.
-- [ ] A rule with a native body reduces without an activation (test), with its slot values in
+- [x] A native macro value exists per δ-op under `__NAME__` and runs only as a rule body.
+- [x] A rule with a native body reduces without an activation (test), with its slot values in
       pattern order, each coerced by the native's operand sort.
-- [ ] `lib/native.ml` holds every op's semantics and `lib/defaults.ml` the dict defaults. Both are
+- [x] `lib/native.ml` holds every op's semantics and `lib/defaults.ml` the dict defaults. Both are
       in `docs/architecture.md`'s module map.
-- [ ] The `opcode` type is gone and `T-075` is closed.
-- [ ] Unit tests and corpus are green. Every changed corpus case is reviewed and blessed per
+- [x] The `opcode` type is gone and `T-075` is closed.
+- [x] Unit tests and corpus are green. Every changed corpus case is reviewed and blessed per
       package.
-- [ ] bubblesort n=200 is not slower than before package 1, within noise, both builds measured in
+- [x] bubblesort n=200 is not slower than before package 1, within noise, both builds measured in
       one session.

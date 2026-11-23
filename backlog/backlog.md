@@ -20,7 +20,7 @@ layer model or calling convention comes after.
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
 | 7 | `kernel-build` | `T-078`, `T-082`, `T-083`, `T-084`, `T-038` | the build: `_glued` out, `_catch`/`_throw` (ADR 0154), the purpose splits of ADR 0158, native macros reduced without a frame, `core.prs` op rules |
-| 8 | `kernel-refine` | `T-080`, `T-081`, `T-075` if an opcode type survives | on the finished kernel: dispatch by slot sort, the last `_bind*` merge, the op table |
+| 8 | `kernel-refine` | `T-080`, `T-081` | on the finished kernel: dispatch by slot sort, the last `_bind*` merge |
 | 9 | `coreutils` | `T-053`, `T-042` | the kernel's language-neutral sublayer (ADR 0161) and the notations; the warning channel lands with its error layer |
 | 10 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 11 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
@@ -45,7 +45,6 @@ Unscheduled: `T-085` (`_glued` back?) `T-086` (ProScript `return`) and `T-087` (
 ## Backlog
 
 - [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself · refactor · high · L · depends on `T-076`, `T-049`
-- [`T-075`](T-075-opcode-classes.md) Opcode classes as types, one op table — The flat `opcode` type forces four functions to list ~40 foreign opcodes as "not an X opcode" and ~25 arity errors that cannot occur; split it by op class and keep keyword, opcode and arity in one table · refactor · low · M · depends on `T-036`
 - [`T-050`](T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · depends on `T-032`
 - [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — Still missing: flexible `for` (`of`, bare count) and `switch` · feature · medium · L
 - [`T-042`](T-042-shadowing-warning.md) Should shadowing a rule warn? — A younger rule silently shadows every older rule of its shape or that it conflicts with (ADR 0093); a warning needs a diagnostic channel the interpreter does not have · decision · low · S

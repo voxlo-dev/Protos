@@ -100,3 +100,8 @@ n=200 measured +2 % (1.147 s against 1.122 s).
   on `_end` is cut by a nested `_pattern … _end`. `T-038` either widens the balance to every opener
   closing on the same terminal or keeps `__macro__` visible.
 - **`__KEYS__` and `__STR__` move to `T-053`,** their only consumer.
+- **Settled while building:** operands resolve strictly left to right, so `_store`/`_local`
+  evaluate the target before the value; `_nth`'s first operand derefs (a value, not raw);
+  `_while K M` with a literal K is a RunError (`expected a place`). The eager `_while`/`_if`
+  operands shift macro ids in the dump and nothing else. A native-bodied rule costs ~2.5 % over
+  `NCore` on bubblesort; the build is still below its pre-`T-084` figure.
