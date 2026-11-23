@@ -214,9 +214,6 @@ WORDS_M : macro#178 cap=v205
 a : value = 1
 cmt : lexrule@v28 skip [ _word ; _till[ EOL ] ]
 false : value = 0
-k : value = 5
-m : value = 500
-n : value = 6
 true : value = 1
 x : value = 2
 y : value = 3

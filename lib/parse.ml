@@ -39,7 +39,7 @@ let core_ops =
     ("_read", Read, 2); ("_write", Write, 2);
     ("_len", Len, 1); ("_nth", Nth, 2); ("_setnth", Setnth, 3); ("_append", Append, 2);
     ("_typeof", Typeof, 1); ("_activate", Activate, 1); ("_deactivate", Deactivate, 1);
-    ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_notword", Notword, 1); ("_glued", Glued, 0); ("_cap", Cap, 2); ("_till", Till, 1); ("_lexskip", Lexskip, 1);
+    ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_notword", Notword, 1); ("_cap", Cap, 2); ("_till", Till, 1); ("_lexskip", Lexskip, 1);
     ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_parse", Parse, 2);
     ("_get", Get, 1); ("_collect", Collect, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
@@ -106,24 +106,6 @@ let notword_ahead st ws =
   | Some k -> not (List.exists (tok_is_term k) ws)
   | None -> false
 
-(* Does the next token touch the previous one (`_glued`, ADR 0145): both on one line, no
-   whitespace between them? *)
-let glued_ahead st =
-  st.pos > 0
-  && st.pos < Array.length st.toks
-  && st.toks.(st.pos).k <> TNL
-  && st.toks.(st.pos - 1).k <> TNL
-  && String.equal st.toks.(st.pos).sep ""
-
-(* A led rule whose head is glued to its leading slot; a group of only such rules folds only on a
-   touching head (ADR 0145). *)
-let glued_head (r : rule) =
-  match r.pattern with
-  | PSlot _ :: rest -> (match Grammar.uncap rest with PGlued :: _ -> true | _ -> false)
-  | _ -> false
-
-let folds_here st group = glued_ahead st || not (List.for_all glued_head group)
-
 (* Look PAST newlines without consuming them — for a terminal-led gate, whose one FIRST word on
    the next line can only be a continuation. A slot-led gate uses plain [peek] and stops at the
    newline: every token could start a value, the next unit included. Neither consumes it, so an
@@ -188,7 +170,7 @@ let group_prec (group : rule list) = List.fold_left (fun m r -> max m r.prec) mi
 let rec erase_typ = function
   | PTerm _ as t -> t
   | PSlot s -> PSlot { s with sort = Sort TNil }
-  | (PNotword _ | PGlued) as n -> n
+  | PNotword _ as n -> n
   | PCap (x, sub) -> PCap (x, List.map erase_typ sub)
   | POpt sub -> POpt (List.map erase_typ sub)
   | PRep sub -> PRep (List.map erase_typ sub)
@@ -198,7 +180,7 @@ let rec erase_typ = function
 let operator_name (r : rule) =
   let terms =
     List.filter_map
-      (function PTerm t -> Some t | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ | PGlued -> None)
+      (function PTerm t -> Some t | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> None)
       r.pattern
   in
   match (terms, List.rev terms) with
@@ -217,7 +199,7 @@ and led_loop st min_prec left =
   | Some (TWord w) when awaited st w -> left
   | Some (TWord w) -> (
       match Grammar.find_led st.g w with
-      | group when group_prec group > min_prec && folds_here st group ->
+      | group when group_prec group > min_prec ->
           led_loop st min_prec (apply_led st ~min_prec group left)
       | [] | _ :: _ -> left)
   (* Nothing open above this unit: the unit ends here — at top level and inside a `{ … }` body
@@ -228,11 +210,7 @@ and led_loop st min_prec left =
          across; the terminal an enclosing pattern awaits ends the fold; otherwise the newline
          dispatches on [nl_head] like any terminal (ADR 0081). A newline nothing can use is left
          in place for whichever enclosing construct it belongs to. *)
-      (* a head on the next line touches nothing, so an all-glued group never continues *)
-      let binds w =
-        let group = Grammar.find_led st.g w in
-        group_prec group > min_prec && not (List.for_all glued_head group)
-      in
+      let binds w = group_prec (Grammar.find_led st.g w) > min_prec in
       match peek_nl st with
       (* the terminal the innermost enclosing pattern is waiting for stands on the next line:
          the newline is layout between the two, and belongs to neither *)
@@ -416,7 +394,7 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
                 match el with
                 | PSlot _ ->
                     Some (Grammar.shared_anchor ~end_is_term:false ~outer:Grammar.tset_none ~enclosing:(inherited st) tails)
-                | PTerm _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ | PGlued -> None
+                | PTerm _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> None
               in
               let bs = step ?anchor ~own:(List.map fst cands) st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
               lockstep st ~veto tails (List.rev_append bs prefix))
@@ -430,41 +408,31 @@ and terminal_seen st t =
 
 (* The part of a diverging group that the next token selects: terminals first (seen across a
    newline), then the `_notword`-led part (on the very next token), then the slot-led rest under
-   [walk_opt]'s slot gate, then the pattern end. A touching token asks the `_glued` branches
-   first and falls back to the plain ones; any other token asks the plain ones only (ADR 0145). *)
+   [walk_opt]'s slot gate, then the pattern end. *)
 and diverge st (parts : Grammar.cand list list) =
   let branches =
     List.filter_map
       (function [] -> None | (_, rest) :: _ as part -> Some (Grammar.branch_of rest, part))
       parts
   in
-  let glued = List.filter_map (function Grammar.Glued br, part -> Some (br, part) | _ -> None) branches in
-  let plain = List.filter (function Grammar.Glued _, _ -> false | _ -> true) branches in
   let terminal_seen = terminal_seen st in
-  let select branches =
-    let find p = List.find_map (fun (br, part) -> if p br then Some part else None) branches in
-    let by_terminal = find (function Grammar.Starts t -> terminal_seen t | Ends | SlotLed | Gated | Excludes _ | Glued _ -> false) in
-    let by_notword = find (function Grammar.Excludes ws -> notword_ahead st ws | Ends | Starts _ | SlotLed | Gated | Glued _ -> false) in
-    let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:Grammar.tset_none | Ends | Starts _ | Gated | Excludes _ | Glued _ -> false) in
-    let at_end = find (function Grammar.Ends -> true | Starts _ | SlotLed | Gated | Excludes _ | Glued _ -> false) in
-    Option.join (List.find_opt Option.is_some [ by_terminal; by_notword; by_slot; at_end ])
-  in
-  match (if glued_ahead st then select glued else None) with
+  let find p = List.find_map (fun (br, part) -> if p br then Some part else None) branches in
+  let by_terminal = find (function Grammar.Starts t -> terminal_seen t | Ends | SlotLed | Gated | Excludes _ -> false) in
+  let by_notword = find (function Grammar.Excludes ws -> notword_ahead st ws | Ends | Starts _ | SlotLed | Gated -> false) in
+  let by_slot = find (function Grammar.SlotLed -> slot_gate st ~follow:Grammar.tset_none | Ends | Starts _ | Gated | Excludes _ -> false) in
+  let at_end = find (function Grammar.Ends -> true | Starts _ | SlotLed | Gated | Excludes _ -> false) in
+  match Option.join (List.find_opt Option.is_some [ by_terminal; by_notword; by_slot; at_end ]) with
   | Some part -> part
-  | None -> (
-      match select plain with
-      | Some part -> part
-      | None ->
-          let expected =
-            List.filter_map
-              (fun (br, _) ->
-                match br with
-                | Grammar.Starts t -> Some (Printf.sprintf "%S" t)
-                | Glued (Starts t) -> Some (Printf.sprintf "%S glued to the previous token" t)
-                | Ends | SlotLed | Gated | Excludes _ | Glued _ -> None)
-              branches
-          in
-          raise (ParseError ("expected " ^ String.concat " or " expected)))
+  | None ->
+      let expected =
+        List.filter_map
+          (fun (br, _) ->
+            match br with
+            | Grammar.Starts t -> Some (Printf.sprintf "%S" t)
+            | Ends | SlotLed | Gated | Excludes _ -> None)
+          branches
+      in
+      raise (ParseError ("expected " ^ String.concat " or " expected))
 
 (* Rebind the shared prefix's bindings to the chosen rule's own slots, position by position, and
    judge them by its types. *)
@@ -504,14 +472,6 @@ and walk ?(after = []) st r pels ~rep ~outer acc =
    shared by a rule group gets its [anchor] from the whole group ([Grammar.shared_anchor]). *)
 and step ?anchor ?own st r el rest ~rep ~outer =
   match el with
-  | PGlued ->
-      if glued_ahead st then []
-      else
-        raise
-          (ParseError
-             (match Grammar.plain rest with
-              | PTerm t :: _ -> Printf.sprintf "expected %S glued to the previous token" t
-              | _ -> "expected the next token glued to the previous one"))
   (* The newline terminal matches a [TNL] and nothing else (ADR 0081) — and must not be skipped
      over on the way, which is why the skip below is conditional. *)
   | PTerm t when String.equal t nl_head -> (
@@ -791,7 +751,6 @@ and walk_opt st r sub ~follow =
   | PAlt _ :: _ -> raise (ParseError "an _opt sub-pattern led by _alt is out of scope")
   | (POpt _ | PRep _) :: _ ->
       raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
-  | PGlued :: _ -> raise (ParseError "internal: _glued cannot lead an _opt")
   | PCap _ :: _ -> raise (ParseError "internal: [uncap] leaves no leading _cap")
   | [] -> absent_bindings sub
 
@@ -822,7 +781,7 @@ and opt_slots pels =
       | PSlot s -> [ s ]
       | POpt sub | PRep sub -> opt_slots sub
       | PAlt bs -> List.concat_map opt_slots bs
-      | PNotword _ | PGlued -> []
+      | PNotword _ -> []
       | PCap (x, sub) -> Grammar.cap_slot x :: opt_slots sub
       | PTerm _ -> [])
     pels
@@ -836,8 +795,6 @@ and takes_nl_first st pels =
   | PTerm t :: _ -> String.equal t nl_head
   | PNotword ws :: _ -> not (List.mem nl_head ws)
   | PSlot _ :: _ -> Grammar.find_nud st.g nl_head <> []
-  (* a glued token is never a newline *)
-  | PGlued :: _ -> false
   | (POpt sub | PRep sub) :: rest -> takes_nl_first st sub || takes_nl_first st rest
   | PAlt bs :: rest -> List.exists (takes_nl_first st) bs || takes_nl_first st rest
   | PCap _ :: _ -> raise (ParseError "internal: [uncap] leaves no leading _cap")

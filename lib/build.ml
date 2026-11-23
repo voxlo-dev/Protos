@@ -61,7 +61,7 @@ let rec pattern_has_slot = function
   | PAlt bs :: rest -> List.exists pattern_has_slot bs || pattern_has_slot rest
   | PSlot _ :: _ -> true
   | (POpt sub | PRep sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
-  | (PTerm _ | PNotword _ | PGlued) :: rest -> pattern_has_slot rest
+  | (PTerm _ | PNotword _) :: rest -> pattern_has_slot rest
   | PCap (_, sub) :: rest -> pattern_has_slot sub || pattern_has_slot rest
 
 (* --- value building + rule install ----------------------------------------- *)
@@ -87,7 +87,6 @@ let check_alt (branches : pelem list list) : unit =
     (function
       | (POpt _ | PRep _ | PAlt _) :: _ ->
           raise (BuildError "an _alt branch cannot be led by _opt, _rep or _alt")
-      | PGlued :: _ -> raise (BuildError "_glued cannot lead an _alt branch")
       | [] | (PTerm _ | PSlot _ | PNotword _ | PCap _) :: _ -> ())
     branches;
   let leads = List.filter_map (function PTerm t :: _ -> Some t | _ -> None) branches in
@@ -117,7 +116,7 @@ let rec has_gate = function
   | (POpt _ | PRep _) :: _ -> true
   | PAlt bs :: rest -> List.exists has_gate bs || has_gate rest
   | PCap (_, sub) :: rest -> has_gate sub || has_gate rest
-  | (PTerm _ | PSlot _ | PNotword _ | PGlued) :: rest -> has_gate rest
+  | (PTerm _ | PSlot _ | PNotword _) :: rest -> has_gate rest
 
 (* A `_notword W`-led gate decides on the very next token, so the FOLLOW behind it must lie in W
    (ADR 0137): a token of both would be ambiguous. *)
@@ -125,7 +124,7 @@ let check_notword_gate ~(follow : Grammar.tset) sub =
   match Grammar.uncap sub with
   | PNotword ws :: _ when not (Grammar.tset_disjoint (Grammar.Except ws) follow) ->
       raise (BuildError "the FOLLOW of a _notword-led _opt/_rep/_alt must lie in its _notword set")
-  | [] | (PTerm _ | PSlot _ | PNotword _ | POpt _ | PRep _ | PAlt _ | PCap _ | PGlued) :: _ -> ()
+  | [] | (PTerm _ | PSlot _ | PNotword _ | POpt _ | PRep _ | PAlt _ | PCap _) :: _ -> ()
 
 let rec check_follow ~(outer : Grammar.tset) = function
   | [] -> ()
@@ -152,7 +151,7 @@ let rec check_follow ~(outer : Grammar.tset) = function
       check_follow ~outer:sub_outer sub;
       check_follow ~outer rest
   | PCap (_, sub) :: rest -> check_follow ~outer (sub @ rest)
-  | (PTerm _ | PSlot _ | PNotword _ | PGlued) :: rest -> check_follow ~outer rest
+  | (PTerm _ | PSlot _ | PNotword _) :: rest -> check_follow ~outer rest
 
 (* Every slot reachable in a pattern, sub-patterns included (P2, spec_follow-gate.md §6); a `_cap`
    counts as a scalar slot. *)
@@ -162,7 +161,7 @@ and all_slots = function
   | PSlot s :: rest -> s :: all_slots rest
   | (POpt sub | PRep sub) :: rest -> all_slots sub @ all_slots rest
   | PCap (x, sub) :: rest -> (Grammar.cap_slot x :: all_slots sub) @ all_slots rest
-  | (PTerm _ | PNotword _ | PGlued) :: rest -> all_slots rest
+  | (PTerm _ | PNotword _) :: rest -> all_slots rest
 
 (* A `dst` bound by both a collect and a scalar slot is undecidable at the binder, which either
    concatenates or stores last, never both. Two collect slots (concatenation) or two scalar slots
@@ -209,7 +208,7 @@ let rec check_body_slots ~top pels =
         raise (BuildError "a _bindbody slot cannot sit inside _opt/_rep — its FOLLOW is not fixed");
       (match Grammar.uncap rest with
        | PTerm _ :: _ -> ()
-       | PNotword _ :: _ | PCap _ :: _ | PGlued :: _
+       | PNotword _ :: _ | PCap _ :: _
        | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | [] ->
            raise
              (BuildError
@@ -219,7 +218,7 @@ let rec check_body_slots ~top pels =
   | PAlt bs :: rest -> List.iter (check_body_slots ~top:false) bs; check_body_slots ~top rest
   | (POpt sub | PRep sub | PCap (_, sub)) :: rest ->
       check_body_slots ~top:false sub; check_body_slots ~top rest
-  | (PSlot _ | PTerm _ | PNotword _ | PGlued) :: rest -> check_body_slots ~top rest
+  | (PSlot _ | PTerm _ | PNotword _) :: rest -> check_body_slots ~top rest
 
 (* What a `_rep` body may hold: slots are `_collect`, and an `_opt`/`_alt`/`_rep` may carry
    collect slots. *)
@@ -230,7 +229,7 @@ let rec check_rep_elem = function
   | PRep sub | POpt sub -> List.iter check_rep_elem sub
   | PAlt bs -> List.iter (List.iter check_rep_elem) bs
   | PCap _ -> raise (BuildError "a _cap cannot sit inside _rep")
-  | PTerm _ | PSlot _ | PNotword _ | PGlued -> ()
+  | PTerm _ | PSlot _ | PNotword _ -> ()
 
 (* The placement checks of the `_opt`/`_rep`/`_alt` blocks anywhere in a translated pattern. *)
 let rec check_blocks pels = List.iter check_block pels
@@ -239,7 +238,7 @@ and check_block = function
   | POpt sub ->
       (match Grammar.uncap sub with
        | PAlt _ :: _ -> raise (BuildError "an _opt cannot be led by an _alt")
-       | [] | (PTerm _ | PSlot _ | POpt _ | PRep _ | PNotword _ | PCap _ | PGlued) :: _ -> ());
+       | [] | (PTerm _ | PSlot _ | POpt _ | PRep _ | PNotword _ | PCap _) :: _ -> ());
       check_blocks sub
   | PRep sub ->
       List.iter check_rep_elem sub;
@@ -251,7 +250,7 @@ and check_block = function
             let _, _, empty = Grammar.alt_leads bs in
             if empty then raise (BuildError "a _rep body led by an _alt cannot have an empty branch");
             true
-        | [] | (PSlot _ | PTerm _ | POpt _ | PRep _ | PNotword _ | PCap _ | PGlued) :: _ ->
+        | [] | (PSlot _ | PTerm _ | POpt _ | PRep _ | PNotword _ | PCap _) :: _ ->
             List.exists (function PSlot _ | PTerm _ | PNotword _ -> true | _ -> false) sub
       in
       if not consumes then raise (BuildError "_rep body must contain a _collect slot or a terminal");
@@ -260,33 +259,7 @@ and check_block = function
       check_alt bs;
       List.iter check_blocks bs
   | PCap (_, sub) -> check_blocks sub
-  | PTerm _ | PSlot _ | PNotword _ | PGlued -> ()
-
-(* Where `_glued` may stand (ADR 0145): right before a token it can see, i.e. a terminal other
-   than the newline, a `_notword` or a slot, with a token before it. [~lead]: this
-   list opens a pattern or a gated sub-pattern, so nothing of its own precedes its first element;
-   a led rule's leading slot is that token, so the top level checks its pattern behind it. *)
-let rec check_glued ~lead pels =
-  (match (lead, Grammar.uncap pels) with
-   | true, PGlued :: _ -> raise (BuildError "_glued needs a token before it: it cannot open a pattern, _opt, _rep or _alt")
-   | _ -> ());
-  let rec go = function
-    | [] -> ()
-    | PGlued :: rest ->
-        (match Grammar.uncap rest with
-         | PTerm "\n" :: _ -> raise (BuildError "_glued cannot stand before the newline terminal")
-         | (PTerm _ | PNotword _ | PSlot _) :: _ -> ()
-         | (POpt _ | PRep _ | PAlt _) :: _ -> raise (BuildError "_glued cannot stand before an _opt, _rep or _alt")
-         | PGlued :: _ -> raise (BuildError "_glued twice in a row")
-         | [] -> raise (BuildError "_glued needs a token after it: it cannot end a pattern")
-         | PCap _ :: _ -> raise (BuildError "internal: [uncap] leaves no leading _cap"));
-        go rest
-    | (POpt sub | PRep sub) :: rest -> check_glued ~lead:true sub; go rest
-    | PAlt bs :: rest -> List.iter (check_glued ~lead:true) bs; go rest
-    | PCap (_, sub) :: rest -> check_glued ~lead:false sub; go rest
-    | (PTerm _ | PSlot _ | PNotword _) :: rest -> go rest
-  in
-  go pels
+  | PTerm _ | PSlot _ | PNotword _ -> ()
 
 (* Translate a pattern's neutral elements for `_rule` (ADR 0136): the parser checks that ran at
    `_pattern` (opt/rep/alt placement, FOLLOW, dst sorts, body slots), the `_notword` and `_cap`
@@ -300,7 +273,6 @@ let pelems_of (els : pel list) : pelem list =
     | EStr t -> PTerm t
     | EChars _ -> raise (BuildError "_chars/_notchars are lexical: use them under _lexrule, not _rule")
     | ENotword ws -> PNotword ws
-    | EGlued -> PGlued
     | ESlot s -> PSlot s
     | EOpt sub -> POpt (List.map tr sub)
     | ERep sub -> PRep (List.map tr sub)
@@ -310,9 +282,6 @@ let pelems_of (els : pel list) : pelem list =
   in
   let pels = List.map tr els in
   check_blocks pels;
-  (match Grammar.uncap pels with
-   | PSlot _ :: rest -> check_glued ~lead:false rest
-   | _ -> check_glued ~lead:true pels);
   check_follow ~outer:Grammar.tset_none pels;
   check_dst_sorts pels;
   check_body_slots ~top:true pels;
@@ -334,11 +303,10 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   (match pattern with
    | PCap _ :: _ when (match Grammar.uncap pattern with PSlot _ :: _ -> true | _ -> false) ->
        raise (BuildError "a led rule's leading slot cannot sit inside a _cap")
-   | [] | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ | PGlued) :: _ -> ());
-  (* a led head may be glued to the leading slot (ADR 0145): the head is the terminal behind it *)
-  let unglued pels = match Grammar.uncap pels with PGlued :: rest -> Grammar.uncap rest | rest -> rest in
+   | [] | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _) :: _ -> ());
+  (* a led head is the terminal behind the leading slot, read through any cap *)
   let role, head =
-    match (match Grammar.uncap pattern with PSlot s :: rest -> PSlot s :: unglued rest | pels -> pels) with
+    match (match Grammar.uncap pattern with PSlot s :: rest -> PSlot s :: Grammar.uncap rest | pels -> pels) with
     | PTerm t :: _ -> (Nud, t)
     | PSlot s :: PTerm t :: _ ->
         (* a led rule's lead slot is parsed before the rule is known, so it cannot be deferred *)
@@ -349,7 +317,7 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
         (Led, t)
     (* rules are keyed by head terminal, so a _rep/_opt/_notword-led pattern has nothing to key on *)
     | PCap _ :: _ -> raise (BuildError "internal: [uncap] leaves no leading _cap")
-    | (PRep _ | POpt _ | PAlt _ | PNotword _ | PGlued) :: _ ->
+    | (PRep _ | POpt _ | PAlt _ | PNotword _) :: _ ->
         raise
           (BuildError
              "a rule needs a head terminal: put one before a _bindbody or a _bindin")
@@ -425,7 +393,6 @@ let lexels_of (els : pel list) : lexel list =
     | EChars { cs; neg } -> LChars { cs; neg }
     | ESlot _ -> raise (BuildError "a slot cannot sit in a lexical rule: it matches characters, not tokens")
     | ENotword _ -> raise (BuildError "_notword cannot sit in a lexical rule: use _notchars")
-    | EGlued -> raise (BuildError "_glued cannot sit in a lexical rule: it matches characters, which always touch")
     | EOpt sub -> LOpt (List.map tr sub)
     | ERep sub -> LRep (List.map tr sub)
     | EAlt bs -> LAlt (List.map (List.map tr) bs)

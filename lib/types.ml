@@ -80,11 +80,11 @@ type opcode =
   (* Install / withdraw a rule value, or a list of them, in the current grammar. *)
   | Activate
   | Deactivate
-  (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
-     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
+  (* Pattern atoms and rules (ADR 0129–0138): `_chars S` / `_notchars S` / `_notword W` /
+     `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
      parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G,
      `_collect S` the slot S collecting (ADR 0164). *)
-  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
+  | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
      evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
   | Pattern | Opt | Rep | Alt
@@ -162,7 +162,6 @@ and pel =
   | EStr of string
   | EChars of { cs : int list; neg : bool }
   | ENotword of string list          (* sorted, unique *)
-  | EGlued
   | ESlot of slot
   | EOpt of pel list
   | ERep of pel list
@@ -177,7 +176,6 @@ and pelem =
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
   | PAlt of pelem list list          (* choice between branches, chosen LL(1) by each branch's first token (T-044) *)
   | PNotword of string list          (* one token matching no terminal in the set; sorted, unique *)
-  | PGlued                           (* zero-width: the next token touches the previous one (ADR 0145) *)
   | PCap of string * pelem list      (* binds the source text of the tokens its sub-pattern matched *)
 
 (* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the

@@ -24,12 +24,4 @@ print y
 print "a // b"
 print "a /* b"
 
-// Kommentare trennen: `a/**/b` ist nicht anliegend
-_activate _rule 92 _pattern _bind N _glued "++" _end { N * 100 }
-n = 5
-m = n++
-k = n/**/++
-print m
-print k
-
 a = 1 // Kommentar am Dateiende ohne Zeilenumbruch

@@ -216,7 +216,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
 
 let apply_arith op x y =
@@ -240,7 +240,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
+  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
       raise (RunError "not an arithmetic opcode")
 
@@ -397,7 +397,7 @@ and seq_op op args =
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | While | If | Sign | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Pattern | Opt | Rep | Alt
+    | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Pattern | Opt | Rep | Alt
     | Mkslot | Scope | Local), _ ->
       raise (RunError "not a sequence opcode")
 
@@ -652,7 +652,6 @@ and eval_pattern op args =
           if words = [] then raise (BuildError "_notword takes at least one word");
           pat [ ENotword (List.sort_uniq String.compare words) ]
       | _ -> raise (RunError "_notword takes one string or list of strings"))
-  | Glued -> pat [ EGlued ]
   | Till -> (
       match args with
       | [ p ] -> pat [ ETill (pel_of_value (value_of p)) ]
@@ -853,7 +852,7 @@ and eval_core op args =
             (Build.rules_of_value operand);
           operand
       | _ -> raise (RunError "_deactivate takes one rule or a list of rules"))
-  | Chars | Notchars | Notword | Glued | Cap | Till | Pattern | Opt | Rep | Alt -> eval_pattern op args
+  | Chars | Notchars | Notword | Cap | Till | Pattern | Opt | Rep | Alt -> eval_pattern op args
   (* yielding the rule value; installing it is `_activate`'s *)
   | Lexrule -> eval_lexrule ~kind:Chunk args
   | Lexsplit -> eval_lexrule ~kind:Split args

@@ -412,7 +412,7 @@ jedem terminal-gefolgten Slot aus.
 ist — auch wenn dieses Token eine led-Regel hat. So ist `"local" _bindplace VAR "=" _bind VAL` eine Regel,
 obwohl `=` auch Zuweisung ist. Die Anker eines Slots sind:
 
-- das Terminal direkt hinter ihm (durch ein `_glued` hindurch);
+- das Terminal direkt hinter ihm;
 - hinter ihm ein terminal-geführtes `_opt`: dessen Lead-Terminal plus die Anker dessen, was dem `_opt` folgt;
 - hinter ihm ein `_alt`: die Leads aller Zweige, mit leerem Zweig plus die Anker hinter dem `_alt`;
 - hinter einem `_rep`: was dem `_rep` folgt (transparent wie beim FOLLOW, §3.4);
@@ -466,10 +466,6 @@ Pattern-Ende. Das hält die Grammatik LL(1); `if … then { … }` und `if … t
   jede ältere Regel, von der der Parser sie nicht unterscheiden kann — zwei Slot-geführte Reste, ein
   `_opt`/`_rep` an der Gabelung, ein Terminal, das zwei verschiedene Elemente beginnt, ein geteilter Slot
   mit verschiedener Slot-Präzedenz. Nimmt `_deactivate` die jüngere zurück, gelten die älteren wieder.
-- **Regeln, die sich nur im `_glued` unterscheiden, sind eine Gruppe** (ADR 0145). Wo sie auseinandergehen,
-  wählt ein angeklebtes nächstes Token zuerst unter den `_glued`-Zweigen und fällt sonst auf die übrigen
-  zurück; ein abgesetztes wählt nur unter den übrigen. Konflikte gelten je innerhalb beider Mengen, ein
-  `_glued`- und ein gewöhnlicher Zweig kollidieren nie.
 - **Eine led-Gruppe faltet mit ihrer höchsten Präzedenz.** Bindet die tatsächlich gewählte Regel lockerer,
   als der Kontext verlangt, ist das ein ParseError, kein stilles Umparsen.
 
@@ -578,11 +574,11 @@ Dict mehr und keinen Deklarations-Fehler: der Sort ist vollständig lokal zur Pa
 ### 3.4 Sub-Patterns (`_opt`/`_rep`/`_alt`/`_collect`)
 
 **Ein Pattern-Wert für beide Schichten** (ADR 0136). `_pattern`, `_opt`, `_rep`, `_alt`, `_cap`, `_notword`,
-`_glued`, `_chars`, `_notchars` und `_till` liefern alle einen Pattern-Wert (`_typeof` 3); ein Pattern oder eine
+`_chars`, `_notchars` und `_till` liefern alle einen Pattern-Wert (`_typeof` 3); ein Pattern oder eine
 Liste von Patterns spliced in jedes andere. Erst der Regel-Konstruktor entscheidet die Schicht:
 `_rule`/`_ruleright` übersetzen es in Parser-Elemente, `_lexrule`/`_lexsplit`/`_lexskip` in lexikalische
 (§3.4d), und jeder lehnt mit einem `BuildError` ab, was seine Schicht nicht kennt — `_chars`/`_notchars`/`_till`
-und `BOL` unter `_rule`; ein Slot, `_notword` oder `_glued` unter `_lexrule`/`_lexsplit`/`_lexskip`. Auch jede
+und `BOL` unter `_rule`; ein Slot oder `_notword` unter `_lexrule`/`_lexsplit`/`_lexskip`. Auch jede
 FOLLOW-, Gate-, `_rep`- und `_alt`-Prüfung unten läuft beim Regel-Bau; schichtneutrale Fehler meldet schon der
 Builder.
 
@@ -590,7 +586,7 @@ Drei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nich
 als Oberflächen-Terminals nicht frei). Ihr Gate ist das **FOLLOW** (`Grammar.follow_of`, ADR 0066/0127), eine
 *Menge* von Terminals. Hinter einem Sub-Pattern enthält sie:
 
-- ein folgendes Terminal (durch ein `_glued` hindurch);
+- ein folgendes Terminal;
 - die Zweig-Leads eines folgenden `_alt`, plus das FOLLOW hinter ihm, wenn es einen leeren Zweig hat;
 - durch einen `_rep` hindurch: seine Leads (wenn terminal-geführt) plus was dem `_rep` folgt;
 - am Pattern-Ende: das FOLLOW der einschließenden Regel/Slot-Stelle; fehlt es (Unit-Ende), heißt das Gate
@@ -619,7 +615,7 @@ Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das
 
   Erlaubt sind terminal-geführte Zweige mit verschiedenen Leads, höchstens ein slot-geführter und höchstens
   ein leerer. Zwei Zweige mit demselben Lead, zwei slot-geführte, zwei leere und ein von
-  `_opt`/`_rep`/`_alt`/`_glued` geführter Zweig sind ein `BuildError`, ein `_bindbody`/`_bindin` im `_alt` auch.
+  `_opt`/`_rep`/`_alt` geführter Zweig sind ein `BuildError`, ein `_bindbody`/`_bindin` im `_alt` auch.
   Die Slots nicht genommener Zweige binden `Nil` bzw. die leere Sequenz. **Ein abwesender Slot überschreibt
   nie einen anwesenden desselben `dst`** im selben Match: `"a" X | "b" X` bindet `X` aus dem genommenen Zweig
   (das gilt auch für `_opt`); zwei anwesende skalare Slots — der letzte gewinnt. In einer Regelgruppe ist
@@ -659,17 +655,6 @@ Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das
   ersten Token, das nicht in W liegt. Leads, FOLLOW und Anker sind damit Mengen der Form *nur W* oder
   *alles ausser W*; die Gruppen-Konfliktprüfung wendet dieselben Regeln an. Als erstes Element einer Regel ist
   es ein `BuildError` (kein Kopf-Terminal).
-- **`_glued`** (ADR 0131, 0145) — nullär, konsumiert nichts. Hält genau dann, wenn das nächste Token und das
-  davor keine Zeilenenden sind und der `sep` des nächsten leer ist; ein Trivia-Match dazwischen trennt also
-  (`a/**/b` ist nicht angeklebt). Es steht vor einem Terminal, einem `_notword` oder einem Slot; vor einem Slot
-  prüft es dessen erstes Token, gleich welche Regel es dann parst — so unterscheiden sich `-x` und `- x`,
-  `f(x)` und `f (x)`. Anker, FOLLOW und Leads lesen durch es hindurch. Ein `BuildError` ist es als erstes oder
-  letztes Element (nach dem Einebnen von `_cap`s, bei einer led-Regel auch direkt nach dem führenden Slot),
-  doppelt, vor einem `_opt`/`_rep`/`_alt`, vor dem Newline-Terminal und in einer lexikalischen Regel. Der Kopf
-  einer led-Regel darf angeklebt sein: `X _glued "++"` hat den Kopf `++`. Eine led-Gruppe, deren Regeln alle
-  ihren Kopf ankleben, faltet nicht, wenn der Kopf abgesetzt oder auf der nächsten Zeile steht — der Operand
-  endet dort, als hätte der Kopf keine led-Regel. Scheitert ein `_glued` in einer schon gewählten Regel, ist
-  das ein ParseError, der das bewachte Element nennt.
 - **`_cap X P`** (ADR 0133, 0138) — X ist ein Key, P ein Element (`_pattern … _end` für mehrere). X bindet
   den exakten Quelltext der Tokens, die P matchte: vom `raw` des ersten bis zum `raw` des letzten, mit den
   `sep`s dazwischen, ohne Rand-Whitespace; ein Zeilenumbruch trägt `"\n"` bei. Matchte P nichts, bindet X `""`,
@@ -812,7 +797,7 @@ jedes Element der Syntax-Schicht (§3.4).
 Token-Regel versucht — der längste Trivia-Match gewinnt, bei Gleichstand der jüngste —, und keine
 Beanspruchung schneidet sie. Ihre Startpositionen beenden einen Default-Lauf wie eine beanspruchte Position,
 schneiden aber keinen Regel-Match: `"a // b"` bleibt ein String. Der gematchte Text landet im `sep` des
-nächsten Tokens; er trennt also für `_glued`, und `_cap` und das Neu-Chunken (§3.4e) geben ihn wieder. Ein
+nächsten Tokens; `_cap` und das Neu-Chunken (§3.4e) geben ihn wieder. Ein
 Trivia-Match erzeugt kein `TNL`: ein `\n` darin beendet keine Unit, zählt aber die Zeilen weiter. Endet die
 Regel am `EOL`-Anker, bleibt der Umbruch dem Tokenizer, der sein `TNL` wie sonst ausgibt. Findet P keinen
 Schluss, matcht die Regel nicht, die Zeichen chunken wie ohne sie, und der Parser meldet den Fehler.

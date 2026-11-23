@@ -710,35 +710,6 @@ let t_build_rule_needs_head () =
   expect_build_named "a layer error surfaces at build, not at the builder" (fun () ->
       build [ EStr "k"; EChars { cs = [ 97 ]; neg = false } ])
 
-(* Where `_glued` may stand (ADR 0145): before a token it can see, with a token before it. *)
-let t_pelems_of_glued_checks () =
-  let ok els = ignore (Build.pelems_of els) in
-  let bad name els = expect_build_named name (fun () -> Build.pelems_of els) in
-  ok [ EStr "m"; EGlued; EStr "("; ESlot (sl "A") ];
-  ok [ EStr "m"; EGlued; ESlot (sl "A") ];
-  ok [ EStr "m"; EGlued; ENotword [ "a" ] ];
-  ok [ EStr "m"; EGlued; ECap ("X", [ EStr "(" ]) ];
-  ok [ EStr "m"; EOpt [ EStr "("; EGlued; ESlot (sl "A") ]; EStr ")" ];
-  ok [ ESlot (sl "A"); EGlued; EStr "++" ];
-  bad "first element" [ EGlued; EStr "m" ];
-  bad "first element through a _cap" [ ECap ("X", [ EGlued; EStr "m" ]) ];
-  bad "last element" [ EStr "m"; EGlued ];
-  bad "last behind a led's leading slot" [ ESlot (sl "A"); EGlued ];
-  bad "twice in a row" [ EStr "m"; EGlued; EGlued; EStr "(" ];
-  bad "before an _opt" [ EStr "m"; EGlued; EOpt [ EStr "a" ] ];
-  bad "before a _rep" [ EStr "m"; EGlued; ERep [ EStr "a" ] ];
-  bad "before an _alt" [ EStr "m"; EGlued; EAlt [ [ EStr "a" ]; [ EStr "b" ] ] ];
-  bad "leading an _opt" [ EStr "m"; EOpt [ EGlued; EStr "a" ] ];
-  bad "leading a _rep" [ EStr "m"; ERep [ EGlued; EStr "a" ] ];
-  bad "leading an _alt branch" [ EStr "m"; EAlt [ [ EGlued; EStr "a" ]; [ EStr "b" ] ] ];
-  bad "before the newline terminal" [ EStr "m"; EGlued; EStr "\n" ];
-  expect_build_named "in a lexical rule" (fun () -> Build.lexels_of [ EStr "a"; EGlued; EStr "b" ])
-
-let t_build_rule_glued_head () =
-  fresh ();
-  let r = Build.build_rule ~right:false ~prec:10 (pat [ ESlot (sl "A"); EGlued; EStr "++" ]) dummy_macro in
-  Alcotest.(check bool) "a led head glued to its leading slot" true (r.role = Led && r.head = "++")
-
 (* --- _bindin / _bindbody placement and grammar values (T-045) ------------------------ *)
 
 let bi ?(collect = false) dst = sl ~collect ~typ:TMacro ~mode:(Body (Some Grammar.empty)) dst
@@ -878,8 +849,6 @@ let suite =
   ; Alcotest.test_case "lexels_of rejects slots and _notword" `Quick t_lexels_of_rejects
   ; Alcotest.test_case "build_rule: head and role through a _cap" `Quick t_build_rule_head_through_cap
   ; Alcotest.test_case "build_rule: _notword head, layer error at install" `Quick t_build_rule_needs_head
-  ; Alcotest.test_case "pelems_of: _glued placement" `Quick t_pelems_of_glued_checks
-  ; Alcotest.test_case "build_rule: a glued led head" `Quick t_build_rule_glued_head
   ; Alcotest.test_case "_bindbody/_bindin: placement, _collect admitted" `Quick t_body_members_placement
   ; Alcotest.test_case "_collect is an op on a slot value" `Quick t_collect_is_an_op
   ; Alcotest.test_case "rules_of_value: a rule or a flat list of rules" `Quick t_rules_of_value

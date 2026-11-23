@@ -99,8 +99,7 @@ other write so the name can never go stale.
   rule awaits a terminal" from "something is open above me", ADR 0085; only a `closed` anchor holds
   the unit open). No rule is a statement (ADR 0150): a leftover token after a completed parse is a
   trailing-token `ParseError`, at top level and in a body alike. A slot-led `_rep` that a terminal
-  must follow runs across a line end (ADR 0147). A led group whose every rule glues its head
-  (`_glued`, ADR 0145) folds only on a touching head token (`glued_ahead`).
+  must follow runs across a line end (ADR 0147).
 
 ### Grammar
 
@@ -137,8 +136,7 @@ other write so the name can never go stale.
   slot-led rest. They conflict on two slot-led rests; an `_opt`/`_rep`/`_alt` where they differ; one
   terminal beginning two different elements; a shared slot with a different slot precedence in
   each rule, or a shared body slot where they diverge; a shared `_opt`/`_rep` (other than a
-  terminal-led `_opt`) with a different FOLLOW. Rules that differ only in a `_glued` form one group
-  (ADR 0131/0145): `conflicts` judges the glued branches and the plain ones as two separate sets.
+  terminal-led `_opt`) with a different FOLLOW.
   A shared `_bindin` slot conflicts unless both rules name the same grammar (physically) and the
   slot's FOLLOW.
   `partition`/`branch_of` are the classification the parser's lockstep walk uses too.
@@ -189,11 +187,10 @@ other write so the name can never go stale.
   elems)`; each `_alt` operand is one branch): each element parses at `Grammar.tightest` like any other operand, and its *value*
   decides the layer-neutral `pel` in `eval.ml` — a string becomes `EStr`, an `NT` becomes `ESlot`,
   a `Pat` splices in (so a named pattern fragment composes into the enclosing one).
-  `_chars`/`_notchars`/`_notword`/`_glued`/`_cap` build `pel`s the same way (`_till` too, lexical only). The one pattern value (ADR
+  `_chars`/`_notchars`/`_notword`/`_cap` build `pel`s the same way (`_till` too, lexical only). The one pattern value (ADR
   0136) becomes `pelem`s only at `_rule` (`Build.pelems_of`), which is where the syntactic checks
   run. `PNotword` matches one token outside its set; `PCap` binds `span_text` of the tokens its
-  sub-pattern matched (ADR 0138); `PGlued` is zero-width and holds when the next token touches the
-  previous one on the same line (`glued_ahead`, ADR 0145). Strings and chars are lexical rules, not
+  sub-pattern matched (ADR 0138). Strings and chars are lexical rules, not
   pattern elements (ADR 0143/0144): the lexer cuts the literal and the rule's action returns its text.
   **Lexical-rule actions** (ADR 0133): a `TWord` in nud position with no nud group of its own
   whose token carries a `hit` hands rule, captures and text to `literal_hook` (`literal_or_key`),
@@ -252,7 +249,6 @@ other write so the name can never go stale.
   builds every slot, literal or evaluated. `check_body_slots` is the guard that
   keeps `_bindbody`/`_bindin` honest: its extent is the terminal behind it, so that terminal must exist, it
   cannot be the lead slot of a led rule, and inside `_opt`/`_rep`/`_alt` there is no fixed one at all.
-  `check_glued` places `_glued` (never first or last, twice in a row, or before an `_opt`/`_rep`/`_alt`).
   `rules_of_value` reads a grammar value as a rule list. `set_mem` is the single funnel for every dict write.
 - **Depends on:** `types.ml`, `grammar.ml` (for `follow_of`).
 - **Notes:** this module is where a pattern is *validated*, and the only place a slot's sort comes

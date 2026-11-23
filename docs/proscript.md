@@ -139,8 +139,7 @@ bleibt dem Tokenizer, der daraus wie gewohnt ein `TNL` macht. Das Eingabeende z�
 ein Kommentar in der letzten Zeile braucht also keinen Umbruch dahinter.
 
 Trivia wird an jedem Token-Anfang zuerst versucht, der längste Treffer gewinnt, und kein Claim schneidet ihn ab.
-Darum braucht `//` kein Leerzeichen dahinter, und die Token-Gruppen (unten) ändern daran nichts. Ein Kommentar
-trennt Tokens für `_glued` (`a/**/b` liegt nicht aneinander). Ein nicht abgeschlossener Kommentar (`/*` ohne
+Darum braucht `//` kein Leerzeichen dahinter, und die Token-Gruppen (unten) ändern daran nichts. Ein nicht abgeschlossener Kommentar (`/*` ohne
 `*/`) passt gar nicht: die Zeichen chunken, als gäbe es die Regel nicht, und der Parser meldet den Fehler — der
 Tokenizer bleibt total (konzept.md §1.3). `/* außen /* innen */` ist flach: das erste `*/` schließt.
 
