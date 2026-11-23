@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0172`**
+**Next decision: `0173`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0172** ProScript `return` runs over a kernel op `_catching K M`: a macro flag like `_scope` that makes every activation a catch target with a fresh `"catch#N"` tag at K; lexical rule bodies and a recapture op were rejected (T-086, refines 0154, 0167) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0171** `_nth` resolves its sequence operand raw: on a key holding a sequence it yields the element's place, range-checked at once, so core writes one element as `_store _nth X I V`; a held place extends unread, a raw-key element is yielded as its key; `regex.prs` and the corpus drop the `put` workaround (T-087, refines 0128, 0168) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0170** The reader forms (`_macro … _end`, pattern blocks, `_word`, `_bind*`, `_bindin`, `_collect`) keep their `_` names, only `__rule__`/`__ruleright__`/`__activate__` are `__name__` syntax; the binary loads `kernel/prelude.prs` before every program (`--prelude`, `--bare`); the budget was missed before `T-038` (0.764 s vs 0.475 s) (T-038, amends 0100, 0161) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0169** Native macros are `prim` records (word, name, operand sorts, `run` over values); the `opcode` type goes and `T-075` closes; `native.ml` holds the δ-set, `defaults.ml` the dict defaults; `_macro` as a rule keeps its cache but needs a wider body balance (T-084, refines 0157, 0159, 0161) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)

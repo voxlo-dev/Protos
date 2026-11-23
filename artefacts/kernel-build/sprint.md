@@ -61,6 +61,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - [0169](sprint-decisions.md#0169--native-macros-as-prim-records-_macro-as-a-rule-needs-a-wider-body-balance) — native macros are `prim` records, `opcode` goes, `native.ml`/`defaults.ml`; `_macro` as a rule needs a wider body balance
 - [0170](sprint-decisions.md#0170--the-reader-forms-keep-_-names-the-binary-loads-kernelpreludeprs) — the reader forms keep `_` names, `__rule__`/`__ruleright__`/`__activate__` are the only `__name__` syntax; the binary loads `kernel/prelude.prs`
 - [0171](sprint-decisions.md#0171--_nth-on-a-key-yields-the-elements-place) — `_nth` on a key yields the element's place; core writes an element as `_store _nth X I V`
+- [0172](sprint-decisions.md#0172--proscript-return-over-_catching-k-m) — ProScript `return` over a kernel op `_catching K M`; lexical rule bodies rejected
 
 ## Pipeline
 
@@ -72,7 +73,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 | 4 | `T-084` | dynamic-workflow | core | delegated | [spec](spec_native-macros.md) |
 | 5 | `T-038` | dynamic-workflow | core | delegated | [spec](spec_prelude.md) |
 | 6 | `T-087` | minimal-workflow | — | — | — |
-| 7 | `T-086` | dynamic-workflow | — | — | — |
+| 7 | `T-086` | dynamic-workflow | core | inline | [spec](spec_proscript-return.md) |
 
 Row 1 is one commit with nothing else in it. Row 4's spec opens with the `_macro`-as-a-rule spike
 and decides whether the opcode type survives. Row 5 closes with the budget measurement. Rows 6–7 were pulled after it (re-plan 2026-11-23): `T-087` settles element places on the prelude's `_nth`, `T-086` completes ADR 0154.
@@ -89,4 +90,4 @@ and decides whether the opcode type survives. Row 5 closes with the budget measu
 - [`T-084`](../../backlog/T-084-native-macros.md) Native macros: a rule with a native body reduces without a frame — Add the native macro as a value form (`__NAME__`, pre-filled in the dict, meaningful only as a rule body); a rule whose body is one reduces without an activation (ADR 0157); the δ-set and the dict defaults leave `eval.ml` and `build.ml` for modules of their own (ADR 0159) · [spec](spec_native-macros.md) · to test
 - [`T-038`](../../backlog/T-038-three-layer-model.md) Three-layer kernel: `core.prs` over ~18 syntax words — Move the op set onto native macros: the parser keeps ~18 syntax words, `core.prs` gives every other op a frameless rule and owns precedence, interpreter words become `__name__`, the complete list goes into `konzept.md`, and the build meets the August budget · [spec](spec_prelude.md) · to test
 - [`T-087`](../../backlog/T-087-nth-place-in-core.md) Writing one list element in core — Core code cannot write one element of a list without a rule: `_nth` dereferences its operand, so `_store (_nth X I) V` fails; decide how a core-only `.prs` addresses an element as a place once `_nth` becomes a `core.prs` rule · to test
-- [`T-086`](../../backlog/T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · open
+- [`T-086`](../../backlog/T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · active

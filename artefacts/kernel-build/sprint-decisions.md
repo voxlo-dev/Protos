@@ -156,3 +156,27 @@ n=200 measured +2 % (1.147 s against 1.122 s).
   by index again; `sequence-core`, `string-as-chars` and `string-iteration` write with
   `_store _nth` instead of a local `put` rule. Cost: bubblesort and matrix_mul 3–6 % slower in one
   session, at the edge of the noise band.
+
+## 0172 — ProScript `return` over `_catching K M`
+
+- **Ticket:** `T-086`; refines 0154, 0167
+
+- **The obstacle is reach, not the catch.** A rule body runs in `Act :: caller env`, and `_rule`
+  drops the body's site, so a wrapper that `define` builds cannot reach its function's body at run
+  time. A body it did reach would still lack self-sight (0113), which covers the rule's own body
+  only.
+- **`_catching K M` puts the catch on the body itself.** Like `_scope M`, it yields a flagged copy:
+  every activation opens a scope, declares K with a fresh tag and catches throws to it. The flag
+  survives `build_rule`'s self-sight copy, so `define` passes `_catching RETURN_TAG BODY` and
+  recursion keeps working. `macro.scoped` becomes `Unscoped | Scoped | Catching of key`.
+- **Tags are kernel strings `"catch#N"`.** An int from a kernel counter would equal one of
+  ProScript's `NEXT_TAG` ints, and a `break` inside a function inside a loop would then be caught
+  as that function's `return`.
+- **Rejected: lexical rule bodies** (`_rule` keeps the site, a rule body runs in `Act :: site`).
+  Measured: corpus 54/150. ProScript's raw-body rules (`for`, `while`, `try`, `define`, `rule`)
+  declare their variables, tags and activations in the caller's scope on purpose (0104, 0163), and
+  the 25 compound-assignment rules built in a `for` loop withdrew with its scope. Recursion would
+  still need a recapture op. **Rejected: a recapture op** with per-`define` global body keys and a
+  wrapper built from source: two mechanisms for one job.
+- **`break` stays as it is.** Its tag belongs to the caller's scope, where the loop body runs, not
+  to an activation of its own.
