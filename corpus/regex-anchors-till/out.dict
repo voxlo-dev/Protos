@@ -53,7 +53,7 @@ RX_M : macro#34 cap=v94
 RX_N : value = 0
 RX_NEG : value = 0
 RX_O : seq(nil) = [  ]
-RX_ON : seq(nil) = [ macro#10 cap=v94 macro#10 cap=v94 macro#11 cap=v94 macro#12 cap=v94 macro#10 cap=v94 macro#13 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#10 cap=v94 macro#15 cap=v94 ]
+RX_ON : seq(nil) = [ macro#11 cap=v94 macro#11 cap=v94 macro#12 cap=v94 macro#13 cap=v94 macro#11 cap=v94 macro#14 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#11 cap=v94 macro#15 cap=v94 ]
 RX_ONE_M : macro#19 cap=v94
 RX_P : pattern = [ _word a _word ^ _word b _word $ ]
 RX_PREV : nil

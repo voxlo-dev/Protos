@@ -365,17 +365,17 @@ other write so the name can never go stale.
 - **Purpose:** the one aggregate value type — an element-typed, persistent sequence, of which
   `string` is the `char` case (ADR 0036–0039).
 - **Interface:** `VSeq of ttag * seq` where `seq = { len; elems : value IntMap.t }` keyed
-  `0 … len-1`. Four core ops in `eval.ml` (`_len`/`_nth`/`_setnth`/`_append`) read or build over
-  it; only `_setnth` writes into its first operand (a place, through `store_place`) — `_len`/`_nth`/`_append` are calculators
-  that compute and return without touching an operand (ADR 0072/0078). The representation lives
-  entirely behind all four, so swapping in an RRB trie later touches nothing else.
+  `0 … len-1`. Three prims in `native.ml` (`_len`/`_nth`/`_append`) read or build over it; they
+  are calculators that compute and return without touching an operand (ADR 0072/0078). `_nth` on
+  a key yields the element's place, so `_store` writes one element through `store_place` (ADR
+  0171). The representation lives behind these and `eval.ml`'s place reader and writer, so
+  swapping in an RRB trie later touches nothing else.
 - **Depends on:** `types.ml` (the `IntMap` and the recursive `ttag`), `eval.ml` (`coerce`, for
   the per-element type check).
 - **Notes:** the element tag rides on the *value*, not the slot — otherwise an empty sequence
-  would be typeless and `_print` could not tell a string from a list of numbers. `_setnth`/
-  `_append` both return a new sequence under the hood (structure sharing makes value semantics
-  cheap, ADR 0037) — but only `_setnth` writes it back into its named destination, since it
-  mutates the list it is given while `_append` constructs a longer one (ADR 0078).
+  would be typeless and `_print` could not tell a string from a list of numbers. An element write
+  and `_append` both build a new sequence (structure sharing makes value semantics cheap, ADR
+  0037); only the write stores it back under the place's key, `_append` just yields it.
   Only `oracle.ml` treats `TSeq TChar` specially, by decoding it to UTF-8.
 
 ### Oracle / corpus runner

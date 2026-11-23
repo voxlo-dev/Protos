@@ -338,7 +338,8 @@ let t_char_index () =
   fresh ();
   Eval.store "L" (seq_of_list TNil [ Val (Int 10); Val (Int 20); Val (Int 30) ]);
   Eval.store "I" (Val (Chr 1));
-  Alcotest.(check string) "a char indexes by its codepoint" "int:20" (val_str (eb "_nth L I"));
+  Alcotest.(check string) "a char indexes by its codepoint" "int:20"
+    (val_str (Eval.coerce TNil (eb "_nth L I")));
   Eval.store "I" (Val (Chr 3));
   expect_run (fun () -> eb "_nth L I")
 
@@ -880,8 +881,26 @@ let t_place_nth_on_value () =
   Eval.store "L" (ints [ 10; 20 ]);
   Alcotest.(check string) "a call result is a sequence value, so its element comes back as is" "int:30"
     (val_str (eb "_nth _append L 30 2"));
-  Alcotest.(check string) "a bare key holding a list is no place: the element, immediately" "int:20"
-    (val_str (eb "_nth L 1"))
+  Alcotest.(check string) "a key holding a list yields the element's place" "place:L[1]"
+    (val_str (eb "_nth L 1"));
+  expect_run (fun () -> eb "_nth L 2")
+
+(* ADR 0171: core writes one element as `_store _nth X I V`, no rule needed *)
+let t_place_nth_store () =
+  fresh ();
+  Eval.store "L" (ints [ 10; 20; 30 ]);
+  ignore (eb "_store _nth L 1 99");
+  Alcotest.(check (list string)) "L[1] written" [ "int:10"; "int:99"; "int:30" ] (int_seq (memv "L"));
+  Eval.store "M" (matrix ());
+  ignore (eb "_store _nth _nth M 1 0 7");
+  Alcotest.(check string) "a nested path writes the inner row" "int:7"
+    (val_str (Eval.coerce TNil (pk ~path:[ 1; 0 ] "M")));
+  ignore (eb "_store _nth _get _word L 0 5");
+  Alcotest.(check (list string)) "a _get operand is the same place" [ "int:5"; "int:99"; "int:30" ]
+    (int_seq (memv "L"));
+  Eval.store "K" (Val (Int 1));
+  Eval.store "R" (seq_of_list TNil [ pk "K" ]);
+  Alcotest.(check string) "a raw-key element is yielded as its key" "place:K" (val_str (eb "_nth R 0"))
 
 let t_place_store_one () =
   fresh ();
@@ -3160,7 +3179,8 @@ let suite =
   ; Alcotest.test_case "places: coerce reads a path" `Quick t_place_coerce_path
   ; Alcotest.test_case "places: read-through, nested" `Quick t_place_read_nested
   ; Alcotest.test_case "places: _nth extends a place" `Quick t_place_nth_extends
-  ; Alcotest.test_case "places: _nth on a sequence value still yields the element" `Quick t_place_nth_on_value
+  ; Alcotest.test_case "places: _nth on a value yields the element, on a key its place" `Quick t_place_nth_on_value
+  ; Alcotest.test_case "places: _store _nth writes one element" `Quick t_place_nth_store
   ; Alcotest.test_case "places: _store through a 1-level path" `Quick t_place_store_one
   ; Alcotest.test_case "places: _store through a 2-level path" `Quick t_place_store_two
   ; Alcotest.test_case "places: range and sort errors per level" `Quick t_place_store_errors

@@ -134,3 +134,25 @@ n=200 measured +2 % (1.147 s against 1.122 s).
   bubblesort. `_OP_PREC` is `max_int`. `_get` and `_collect` stay parser-built where the reader
   needs them (`_bind _get X`, the collect slot). At the close the budget is missed by 1.56x
   (0.775 s against August's 0.495 s), so `T-077` is scheduled.
+
+## 0171 — `_nth` on a key yields the element's place
+
+- **Ticket:** `T-087`; refines 0128, 0168
+
+- **`_nth`'s first operand is resolved raw.** On a key or place holding a sequence it yields the
+  element's place `X [I]`, so `_store _nth X I V` writes one element without a rule, which is what
+  0158 assumed when it dropped `_setnth`. The index is checked at once, so `_nth A 3` past the end
+  is still an error where it stands, not where the place is read. On a sequence value, such as a
+  call's result, it yields the element as before.
+- **Aliases keep their meaning.** A key holding a place (`_store U _get _word S`, a raw-bound
+  getter lead) extends that place unread, as 0128 has it. An element that is itself a place, as in
+  a `_bindraw`-collected list, is yielded as that place, so reading it still reads the key it
+  names. Without that, `regex.prs` saw raw keys where it expected their values.
+- **Rejected:** an explicit place constructor (a second spelling for what `_get` already yields)
+  and leaving element writes to rules (every core program needing an element write would carry the
+  `put` rule). Also measured and rejected: `_nth` without the alias and raw-key cases, which broke
+  105 of 150 corpus cases.
+- **Follow-ups done here:** `regex.prs` fills `RX_ON` with 24 defaults and writes slots 2, 3, 5, 23
+  by index again; `sequence-core`, `string-as-chars` and `string-iteration` write with
+  `_store _nth` instead of a local `put` rule. Cost: bubblesort and matrix_mul 3–6 % slower in one
+  session, at the edge of the noise band.

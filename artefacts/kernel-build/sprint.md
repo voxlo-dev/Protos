@@ -46,6 +46,9 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - **§6.5 `_exec` trägt zwei Semantiken.** Shall change: `_exec M` only activates, `_eval TEXT
   NAME` drives text, `_read P` yields text without the `origin` table; `_parse` failure throws;
   `_setnth`, `NIL_KEY` go; `_len` of a non-sequence is a RunError (ADR 0158, `T-083`).
+- **§4.4 Places, §1.4 `_nth`.** Today `_nth` dereferences its operand, so only a rule slot hands
+  it a place. Shall change: `_nth` on a key yields the element's place, `_store _nth X I V`
+  writes one element in core (ADR 0171, `T-087`).
 - **§10 Interpreter — Strukturvorgaben.** The δ-set and the dict defaults get modules of their
   own (ADR 0159); names fixed in `T-084`'s spec.
 
@@ -57,6 +60,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - [0168](sprint-decisions.md#0168--the-details-of-the-purpose-splits) — purpose-split details: `_eval`'s NAME is a path, `_parse` throws on no-match only, `NUMBER_PARSE_M` rethrows non-ParseErrors
 - [0169](sprint-decisions.md#0169--native-macros-as-prim-records-_macro-as-a-rule-needs-a-wider-body-balance) — native macros are `prim` records, `opcode` goes, `native.ml`/`defaults.ml`; `_macro` as a rule needs a wider body balance
 - [0170](sprint-decisions.md#0170--the-reader-forms-keep-_-names-the-binary-loads-kernelpreludeprs) — the reader forms keep `_` names, `__rule__`/`__ruleright__`/`__activate__` are the only `__name__` syntax; the binary loads `kernel/prelude.prs`
+- [0171](sprint-decisions.md#0171--_nth-on-a-key-yields-the-elements-place) — `_nth` on a key yields the element's place; core writes an element as `_store _nth X I V`
 
 ## Pipeline
 
@@ -84,5 +88,5 @@ and decides whether the opcode type survives. Row 5 closes with the budget measu
 - [`T-083`](../../backlog/T-083-purpose-splits.md) Purpose splits: `_exec`, `_eval`, `_read`, `_parse`, `_setnth`, `_len` — Land ADR 0158 on today's ops: `_exec M` only activates, `_eval TEXT NAME` drives text, `_read P` yields text and the `origin` table goes, `_parse` failure throws, `_setnth` and `NIL_KEY` go, `_len` of a non-sequence is a RunError · [spec](spec_purpose-splits.md) · to test
 - [`T-084`](../../backlog/T-084-native-macros.md) Native macros: a rule with a native body reduces without a frame — Add the native macro as a value form (`__NAME__`, pre-filled in the dict, meaningful only as a rule body); a rule whose body is one reduces without an activation (ADR 0157); the δ-set and the dict defaults leave `eval.ml` and `build.ml` for modules of their own (ADR 0159) · [spec](spec_native-macros.md) · to test
 - [`T-038`](../../backlog/T-038-three-layer-model.md) Three-layer kernel: `core.prs` over ~18 syntax words — Move the op set onto native macros: the parser keeps ~18 syntax words, `core.prs` gives every other op a frameless rule and owns precedence, interpreter words become `__name__`, the complete list goes into `konzept.md`, and the build meets the August budget · [spec](spec_prelude.md) · to test
-- [`T-087`](../../backlog/T-087-nth-place-in-core.md) Writing one list element in core — Core code cannot write one element of a list without a rule: `_nth` dereferences its operand, so `_store (_nth X I) V` fails; decide how a core-only `.prs` addresses an element as a place once `_nth` becomes a `core.prs` rule · open
+- [`T-087`](../../backlog/T-087-nth-place-in-core.md) Writing one list element in core — Core code cannot write one element of a list without a rule: `_nth` dereferences its operand, so `_store (_nth X I) V` fails; decide how a core-only `.prs` addresses an element as a place once `_nth` becomes a `core.prs` rule · to test
 - [`T-086`](../../backlog/T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · open

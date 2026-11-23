@@ -240,10 +240,24 @@ let op_len =
     | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _) as v ->
         raise (RunError (Printf.sprintf "_len: expected a sequence or a scalar, got a %s" (sort_name v))))
 
+(* A place operand yields the element's place, so `_store _nth X I V` writes it (ADR 0171). A place
+   holding a sequence is range-checked now; an element that is itself a place (a raw key) is
+   yielded as that place, as is a place a key holds (an alias, extended unread). *)
 let op_nth =
-  op2 "_nth" (OValue, OValue) (fun a b ->
+  op2 "_nth" (ORaw, OValue) (fun a b ->
+      let index_place p = Place { p with path = p.path @ [ Eval.as_index b ] } in
       match a with
-      | Place p -> Place { p with path = p.path @ [ Eval.as_index b ] }
+      | Place p -> (
+          match Eval.read_place p with
+          | VSeq (_, s) -> (
+              let i = Eval.as_index b in
+              Eval.in_range s i;
+              match IntMap.find i s.elems with
+              | Place _ as q -> q
+              | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> index_place p)
+          | Place q -> index_place q
+          | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+              raise (RunError "expected a sequence"))
       | (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as av ->
           let _, s = as_seq av in
           let i = Eval.as_index b in

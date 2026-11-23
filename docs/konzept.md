@@ -236,7 +236,7 @@ _int <zahl>   _char <zahl|string>   _float <zahl> <exponent>
 
 Sequenz (§2)
 _len    <seq>                       Länge; ein Nicht-Sequenz-Wert ist ein RunError
-_nth    <seq> <i>                   Element i; auf einem Place: der um i verlängerte Place
+_nth    <seq> <i>                   Element i; auf einem Key oder Place: dessen Place, `_store _nth X I V` schreibt es
 _append <seq> <any>                 neue Sequenz, ein Element länger
 _typeof <any>                       Typ-Id
 
@@ -976,8 +976,11 @@ leerem Pfad (kein Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). 
   aufgegangen, weil `coerce` auf `value` Sequenzen ablehnte und damit genau die Ops sperrte, die `nil`
   eigentlich brauchten.
 
-**Ein Accessor liefert einen Place, indem er einen verlängert** (ADR 0128). `_nth X I` auf einem Place liefert
-ihn um `I` verlängert und liest nichts; auf einer Sequenz das Element. Ein Accessor, der seinen Lead mit
+**Ein Accessor liefert einen Place, indem er einen verlängert** (ADR 0128, 0171). `_nth X I` auf einem Key,
+der eine Sequenz hält, liefert den Place `X [I]`, prüft den Index sofort und schreibt mit `_store _nth X I V` ein
+Element, auch in reinem Kern-Code; hält der Key einen Place (ein Alias), wird dieser ungelesen verlängert; ist
+das Element selbst ein Place (ein roher Key), liefert `_nth` diesen. Auf einem Sequenz-Wert, etwa einem
+Rechenergebnis, liefert es das Element. Ein Accessor, der seinen Lead mit
 `_bindraw` bindet, bekommt ein nacktes Wort als Place und einen geschachtelten Accessor als den Place, den
 dieser lieferte — `m[i][j]` ergibt den Place `m [i; j]`, ohne `m` anzufassen. Jeder Writer nimmt deshalb einen
 Place und komponiert mit jedem Accessor: `a[i] += v`, `a[i]++` und `m[i][j] = v` brauchen keine eigene Regel.

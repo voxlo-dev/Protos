@@ -1,8 +1,7 @@
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // Sequenz-Kern (ADR 0036-0038): lesen, schreiben, wachsen, messen.
 // `[ … ]` bindet die Sequenz an LIST. P2 (ADR 0072): `_nth`/`_len`/`_append` sind Rechner und
-// liefern nur, also explizites _store; geschrieben wird durch einen Place (`_store` auf `_nth`, ADR 0128).
-_activate _rule 5 _pattern _word put _bindplace PUT_S _bind PUT_I _bind PUT_V _end _macro _store _nth PUT_S PUT_I PUT_V _end
+// liefern nur, also explizites _store; geschrieben wird durch einen Place (`_store` auf `_nth`, ADR 0171).
 _store S [ 10 , 20 , 30 ]
 _print S
 
@@ -13,7 +12,7 @@ _print A
 
 // --- schreiben: liefert eine NEUE Sequenz, S bleibt unangetastet (Wertsemantik)
 _store B S
-put B 0 99
+_store _nth B 0 99
 _print B
 _print S
 
