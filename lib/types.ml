@@ -40,10 +40,11 @@ type body_id = int                     (* unique per _macro construction; 0 = to
    an ordinary token the parser dispatches on (ADR 0079/0081). *)
 type tkind = TNum of num | TWord of string | TNL
 
-(* Error taxonomy (§10), each carrying its bare message. [Eval] adds the failing unit's line and
-   source (ADR 0048/0054) and, to a RunError, the frame chain (ADR 0032, 0166). LexError has no
-   raise site: the tokenizer is total. A [ParseError] raised at a known token also carries that
-   token's (line, src) — see [parse_error]. *)
+(* Error taxonomy (§10), each carrying its bare message. [Eval] turns one into a throw to `ERROR`
+   where it is caught, with the failing unit's line and source (ADR 0048/0054) and, for a RunError,
+   the frame chain as its WHERE (ADR 0166); the fallback printer turns an uncaught one back into the
+   exception, `MESSAGE WHERE` as its text. LexError has no raise site: the tokenizer is total. A
+   [ParseError] raised at a known token also carries that token's (line, src) — see [parse_error]. *)
 exception LexError of string
 exception ParseError of string * (int * string) option
 exception BuildError of string

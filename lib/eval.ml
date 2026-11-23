@@ -175,6 +175,139 @@ let empty_seq = { len = 0; elems = IntMap.empty }
 
 let seq_list s = List.init s.len (fun i -> IntMap.find i s.elems)
 
+(* --- value rendering ------------------------------------------------------- *)
+
+(* The one renderer of a value: [Oracle] dumps with it, a plain run streams `_print` with it, and the
+   fallback printer shows an uncaught throw with it. *)
+
+let chr_str c =
+  if Uchar.is_valid c then (let b = Buffer.create 4 in Buffer.add_utf_8_uchar b (Uchar.of_int c); Buffer.contents b)
+  else "?"
+
+(* The C runtime decides the exponent width (mingw writes `9e+010`); dumps use C99's: at least
+   two digits, so a dump reads the same on every platform. *)
+let c99_exponent s =
+  match String.index_opt s 'e' with
+  | None -> s
+  | Some i ->
+      let sign_end = if i + 1 < String.length s && (s.[i + 1] = '+' || s.[i + 1] = '-') then i + 2 else i + 1 in
+      let digits = String.sub s sign_end (String.length s - sign_end) in
+      let rec strip d = if String.length d > 2 && d.[0] = '0' then strip (String.sub d 1 (String.length d - 1)) else d in
+      String.sub s 0 sign_end ^ strip digits
+
+(* A float prints in the fewest digits that read back as the same float, and always shows a
+   decimal marker so it can't be mistaken for an int in a diff. *)
+let num_str = function
+  | Int i -> string_of_int i
+  | Chr c -> chr_str c
+  | Flt f ->
+      let exact p = let s = c99_exponent (Printf.sprintf "%.*g" p f) in
+        if Float.is_nan f || float_of_string s = f then Some s else None in
+      let s = match exact 15 with Some s -> s | None ->
+        (match exact 16 with Some s -> s | None -> c99_exponent (Printf.sprintf "%.17g" f)) in
+      if String.contains s '.' || String.contains s 'e'
+         || String.contains s 'n' (* nan *) || String.contains s 'i' (* inf *)
+      then s
+      else s ^ ".0"
+
+let rec ttag_str = function
+  | TNil -> "nil" | TPlace -> "place" | TMacro -> "macro"
+  | TPattern -> "pattern" | TNT -> "nt" | TRule -> "rule" | TChar -> "char"
+  | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
+  | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
+
+(* A place prints as its key followed by one [i] per path step. *)
+let place_str (p : place) = p.key ^ String.concat "" (List.map (Printf.sprintf "[%d]") p.path)
+
+(* A raw slot coerces nothing, so it prints as the unconstrained sort. *)
+let slot_str s = Printf.sprintf "%s@%s" (match s.sort with Sort t -> ttag_str t | Raw -> "nil") s.dst
+
+let rec pelem_str = function
+  | PTerm t -> Printf.sprintf "_word %s" t
+  | PSlot ({ mode = Body (Some g); _ } as s) ->
+      let count m = StrMap.fold (fun _ l n -> n + List.length l) m 0 in
+      Printf.sprintf "%s_bindin %d %s" (if s.collect then "_collect " else "")
+        (count g.nud_act + count g.led_act + List.length g.lex) (slot_str s)
+  | PSlot s ->
+      Printf.sprintf "%s%s %s" (if s.collect then "_collect " else "")
+        (Build.bind_kw_of (s.sort, s.mode)) (slot_str s)
+  | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
+  | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
+  | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
+  | PNotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
+  | PCap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pat_str ps)
+and pat_str ps = String.concat " " (List.map pelem_str ps)
+
+(* A lexical pattern: `_chars`/`_notchars` with their characters as text, `_word` a literal
+   sequence, `_cap X[ … ]` a capture. *)
+let rec lexel_str = function
+  | LChars { cs; neg } ->
+      let b = Buffer.create 16 in
+      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) cs;
+      Printf.sprintf "%s \"%s\"" (if neg then "_notchars" else "_chars") (Buffer.contents b)
+  | LSeq s -> Printf.sprintf "_word %s" s
+  | LOpt ls -> Printf.sprintf "_opt[ %s ]" (lex_str ls)
+  | LRep ls -> Printf.sprintf "_rep[ %s ]" (lex_str ls)
+  | LAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map lex_str bs))
+  | LCap (x, ls) -> Printf.sprintf "_cap %s[ %s ]" x (lex_str ls)
+  | LTill ls -> Printf.sprintf "_till[ %s ]" (lex_str ls)
+  | LBol -> "BOL"
+  | LEol -> "EOL"
+and lex_str ls = String.concat " " (List.map lexel_str ls)
+
+(* A stored pattern value: the layer-neutral elements, in the spelling of [pelem_str] and
+   [lexel_str] where the two layers share an element. *)
+let rec pel_str = function
+  | EStr t -> Printf.sprintf "_word %s" t
+  | EChars { cs; neg } -> lexel_str (LChars { cs; neg })
+  | ENotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
+  | ESlot s -> pelem_str (PSlot s)
+  | EOpt ps -> Printf.sprintf "_opt[ %s ]" (pels_str ps)
+  | ERep ps -> Printf.sprintf "_rep[ %s ]" (pels_str ps)
+  | EAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pels_str bs))
+  | ECap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pels_str ps)
+  | ETill ps -> Printf.sprintf "_till[ %s ]" (pels_str ps)
+and pels_str ps = String.concat " " (List.map pel_str ps)
+
+(* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
+   value prints "<type> = <repr>", except Nil which has no payload. A list prints its elements in
+   their bare form ([elem_str]) so a whole list stays readable and deterministic. *)
+let rec value_str = function
+  | Nil -> "nil"
+  | Val (Chr _ as n) -> Printf.sprintf "char = %s" (num_str n)
+  | Val n -> Printf.sprintf "value = %s" (num_str n)
+  | Place p -> Printf.sprintf "place = %s" (place_str p)
+  | NT s -> Printf.sprintf "nt = %s" (slot_str s)
+  | Pat p ->
+      Printf.sprintf "pattern = [ %s ]" (pels_str p.els)
+  | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
+  | RuleV (Syntax r) ->
+      Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
+  | RuleV (Lexical l) ->
+      Printf.sprintf "lexrule@v%d %s [ %s ]" l.lv (match l.lkind with Chunk -> "token" | Split -> "split" | Skip -> "skip") (lex_str l.lpat)
+  | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
+  | VSeq (((TNil | TPlace | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
+      Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
+        (String.concat " " (List.map elem_str (seq_list s)))
+
+(* An element inside a list dump: bare (a number is just the number), so `[ 1 2 3 ]` not
+   `[ value = 1 … ]`. Non-leaf element types fall back to the full [value_str] form. *)
+and elem_str = function
+  | Val n -> num_str n
+  | Nil -> "nil"
+  | Place p -> place_str p
+  | VSeq (TChar, s) -> string_of_seq s
+  | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (seq_list s)))
+  | (NT _ | Pat _ | Macro _ | RuleV _) as v -> value_str v
+
+(* A trace line is the bare payload — a printed number is just the number, not "value = n". *)
+let trace_line = function
+  | Val n -> num_str n
+  | Nil -> "nil"
+  | Place p -> place_str p
+  | VSeq (TChar, s) -> string_of_seq s   (* _print on a string emits text, not codepoints *)
+  | v -> value_str v
+
 (* --- arithmetic (§6.1): mixed int/float promotes, a char left operand stays a char -- *)
 
 let char_of_code i =
@@ -315,20 +448,56 @@ let catching : value list ref = ref []
 (* A kernel error as the value a `_catch ERROR` receives: the list [KIND, MESSAGE, WHERE] of three
    strings. *)
 let error_value ~(kind : string) ~(msg : string) ~(where : string) : value =
-  ignore (kind, msg, where);
-  failwith "T-082: not implemented"
+  seq_of_list TNil (List.map seq_of_string [ kind; msg; where ])
 
 (* The location tail of a kernel error: " (line N in SRC)" from [at] or else the innermost frame 0's
-   current unit, then, for a RunError, the frame chain. *)
-let where_ (_at : (int * string) option) ~(kind : string) : string =
-  ignore kind;
-  failwith "T-082: not implemented"
+   current unit, then, for a RunError, the frame chain. A unit's line is the user's line even when
+   the error comes from a rule body; only a token position names a finer one. *)
+let where_ (at : (int * string) option) ~(kind : string) : string =
+  let pos =
+    match at with
+    | Some _ -> at
+    | None -> (
+        match Frame.innermost_top () with
+        | Some f when f.uline > 0 -> Some (f.uline, f.fsrc)
+        | Some _ | None -> None)
+  in
+  (match pos with Some p -> line_suffix p | None -> "")
+  ^ (if String.equal kind "RunError" then Frame.context () else "")
+
+(* A kernel error as the throw it becomes (ADR 0166), built where it is caught while the stack is
+   still intact: the frames name the unit and the chain. Anything else passes unchanged. *)
+let thrown_of_kernel_error (e : exn) : exn =
+  let thrown kind msg at =
+    let tag = match lookup "ERROR" with Some t -> t | None -> seq_of_string "ERROR" in
+    Thrown (tag, error_value ~kind ~msg ~where:(where_ at ~kind))
+  in
+  match e with
+  | RunError m -> thrown "RunError" m None
+  | ParseError (m, at) -> thrown "ParseError" m at
+  | BuildError m -> thrown "BuildError" m None
+  | LexError m -> thrown "LexError" m None
+  | e -> e
+
+(* The fallback printer (ADR 0166): a throw that reaches the top leaves as the OCaml exception the
+   CLI prints. A [KIND, MESSAGE, WHERE] triple of strings is the class it names with `MESSAGE WHERE`;
+   any other value is a RunError showing the value as `_print` renders it. *)
+let uncaught_error (v : value) : exn =
+  let text = function VSeq (TChar, s) -> Some (string_of_seq s) | _ -> None in
+  let triple =
+    match v with
+    | VSeq (_, s) when s.len = 3 -> (
+        match List.map text (seq_list s) with [ Some k; Some m; Some w ] -> Some (k, m ^ w) | _ -> None)
+    | _ -> None
+  in
+  match triple with
+  | Some ("LexError", m) -> LexError m
+  | Some ("ParseError", m) -> ParseError (m, None)
+  | Some ("BuildError", m) -> BuildError m
+  | Some ("RunError", m) -> RunError m
+  | Some _ | None -> RunError ("uncaught throw to ERROR: " ^ trace_line v)
 
 (* --- the evaluation cluster ------------------------------------------------ *)
-
-(* Marks an exception [drive_located] has already decorated, so an enclosing drive passes it
-   through. Never leaves this module: [drive_frame0] unwraps it. *)
-exception Located of exn
 
 let rec eval_node = function
   | NCore (op, args) -> eval_core op args
@@ -474,8 +643,9 @@ and close_scope (n : ns) =
 
 (* Activation (§5.3): push, run the body, pop, return the result register.
    A [Thrown] pops the frame on its way out (ADR 0166), so a `_catch` finds the stack as it left it.
-   Any other exception leaves the frames: it aborts the run, and the intact stack is what
-   [drive_stream] formats into the §10 error context. [Frame.reset] clears it next run (ADR 0032). *)
+   A kernel error is converted to a [Thrown] by [run] before it leaves, so it takes the same road.
+   An exception that is none of the five (an interpreter bug) leaves the frames; [Frame.reset] clears
+   them next run. *)
 and activate ?(mode = Exec_run) macro =
   let base =
     match mode with
@@ -516,28 +686,19 @@ and activate ?(mode = Exec_run) macro =
 
 (* A body is a plain sequence (ADR 0024–0027): run it straight through. The last unit that HAS a
    value wins (ADR 0073/0087), so a value-less unit such as a trailing comment cannot answer
-   "what does this macro yield?". *)
+   "what does this macro yield?". The innermost running frame is where a kernel error becomes a
+   throw to `ERROR` (ADR 0166), with the stack still intact. *)
 and run f =
-  (* A body is parsed on first activation, so its error's line points into the body while the
-     reported unit is the activation site — the note reconciles the two (ADR 0048). *)
-  let note m = m ^ " — in a macro body, parsed here on first activation" in
   let rec go idx =
-    match
-      try next_unit f idx with
-      | ParseError (m, p) ->
-          (* the note follows the token's position, as it always read; [drive_stream] then sees a
-             position in the message and adds none *)
-          let m = match p with Some p -> m ^ line_suffix p | None -> m in
-          raise (ParseError (note m, p))
-      | BuildError m -> raise (BuildError (note m))
-    with
+    match next_unit f idx with
     | None -> ()
     | Some u ->
         let v = eval_unit u in
         if not (is_nil v) then f.result <- v;
         go (idx + 1)
   in
-  go 0
+  try go 0
+  with (RunError _ | ParseError _ | BuildError _ | LexError _) as e -> raise (thrown_of_kernel_error e)
 
 (* The next unit of the frame's cursor, parsed under the cursor's grammar and logged as unit [idx]
    when it is a real parse; [None] at the end (ADR 0108). Under an empty delta a macro's unit is
@@ -1011,7 +1172,7 @@ and parse_lexical rule text =
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
    nested top level, not a macro body, so its unit i can install a rule its unit i+1 needs. *)
-and exec_text ?dir src v = drive_located ?dir ~src (tokenize_live ~src (as_text v))
+and exec_text ?dir src v = drive_in ?dir ~src (tokenize_live ~src (as_text v))
 
 (* Name the nested stream after the file the text was read from when that is known, so an error
    inside an imported source says WHICH source (ADR 0061), and drive it from that file's
@@ -1056,9 +1217,9 @@ and exec args =
 (* Run a token stream under a fresh frame 0 against the *current* global state, returning its
    result register; the REPL and a nested `_exec` on a string drive it on persisting state.
    Units are pulled one at a time (ADR 0033): unit i is evaluated before unit i+1's extent is
-   parsed. Also the one place that decorates errors with the §10 context, at the innermost drive
-   — see docs/architecture.md, "Evaluator". *)
-and drive_located ?dir ~src (toks : tok array) : value =
+   parsed. A kernel error that reaches the stream is thrown to `ERROR` from here, as [run] does for
+   an activation (ADR 0166). *)
+and drive_in ?dir ~src (toks : tok array) : value =
   let outer_dir = !base_dir in
   (match dir with Some _ -> base_dir := dir | None -> ());
   Fun.protect ~finally:(fun () -> base_dir := outer_dir) (fun () -> drive_stream ~src toks)
@@ -1080,35 +1241,17 @@ and drive_stream ~src (toks : tok array) : value =
   let idx = ref 0 in
   (* the lexical rules the unread tokens were chunked under; a change means they are stale *)
   let chunked_under = ref !Grammar.current.lex in
-  (* The line of the unit being evaluated, for the handlers below. An error inside a macro body
-     reports the activating unit's line unless its message names a finer one. *)
-  let cur_line = ref 0 in
-  (* A message that already names a line names a better one, so the unit's line is only a
-     fallback. *)
-  let has_line m =
-    let n = String.length m and p = " (line " in
-    let k = String.length p in
-    let rec scan i = i + k <= n && (String.sub m i k = p || scan (i + 1)) in
-    scan 0
-  in
-  let at ?pos m =
-    if has_line m then ""
-    else
-      match pos with
-      | Some p -> line_suffix p
-      | None -> if !cur_line = 0 then "" else line_suffix (!cur_line, src)
-  in
   (try
      let rec go () =
        let toks = f0.body.btoks in
        let n = Array.length toks in
-       (* the line this unit starts on, for [at] above — read before the parse, so a ParseError
+       (* the line this unit starts on, for [where_] — read before the parse, so a ParseError
           inside it is still located. [parse_unit] skips these separators itself as well. *)
        while f0.body.pos < n && (match toks.(f0.body.pos).k with TNL -> true | TWord _ | TNum _ -> false) do
          f0.body.pos <- f0.body.pos + 1
        done;
        if f0.body.pos < n then begin
-         cur_line := toks.(f0.body.pos).line;
+         f0.uline <- toks.(f0.body.pos).line;
          match next_unit f0 !idx with
          | None -> ()
          | Some node ->
@@ -1124,18 +1267,18 @@ and drive_stream ~src (toks : tok array) : value =
      in
      go ()
    with
-   | Thrown _ as e -> Frame.pop (); raise e
-   | Located _ as e -> raise e
-   | RunError m -> raise (Located (RunError (m ^ at m ^ Frame.context ())))
-   | ParseError (m, p) -> raise (Located (ParseError (m ^ at ?pos:p m, p)))
-   | BuildError m -> raise (Located (BuildError (m ^ at m))));
+   | (RunError _ | ParseError _ | BuildError _ | LexError _) as e ->
+       let t = thrown_of_kernel_error e in
+       Frame.pop ();
+       raise t
+   | Thrown _ as e -> Frame.pop (); raise e);
   Frame.pop ();
   f0.result
 
-(* Public entry: unwrap [Located] back to the plain exception, so callers see only the four §10
-   classes. *)
+(* Public entry and the fallback printer (ADR 0166): a throw nothing caught ends the run here and
+   leaves as one of the four §10 classes, so callers see only those. *)
 let drive_frame0 ?dir ?(src = "") (toks : tok array) : value =
-  try drive_located ?dir ~src toks with Located e -> raise e
+  try drive_in ?dir ~src toks with Thrown (_, v) -> raise (uncaught_error v)
 
 let run_toplevel ?dir ?(src = "") toks = ignore (drive_frame0 ?dir ~src toks)
 

@@ -571,8 +571,10 @@ let t_bindbody_one_expression_per_unit () =
   ignore (eb "_activate _rule 90 _pattern _word blk _bindbody B _word endblk _end RUN_M");
   ignore (eb "blk\n_store e 1\n#\nendblk");
   Alcotest.(check string) "one unit per line runs" "int:1" (val_str (find "e"));
-  expect_parse (fun () -> eb "blk\n_store e 1 #\nendblk");
-  expect_parse (fun () -> eb "blk\n_store e 1 _store f 2\nendblk")
+  (* a kernel error leaves an activation as a throw to ERROR; a driven stream prints it as its class *)
+  let drive src = Eval.run_toplevel (Lex.tokenize src) in
+  expect_parse (fun () -> drive "blk\n_store e 1 #\nendblk");
+  expect_parse (fun () -> drive "blk\n_store e 1 _store f 2\nendblk")
 
 (* --- build: lexical patterns (ADR 0129/0133) --------------------------------- *)
 

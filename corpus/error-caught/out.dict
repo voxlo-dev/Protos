@@ -1,0 +1,13 @@
+AFTER : value = 1
+BAD : macro#5 cap=v2
+BOL : string = 
+BOOM_M : macro#2 cap=v0
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+ERROR : string = ERROR
+NIL : nil
+NIL_KEY : place = NIL
+TAKE_M : macro#1 cap=v0
+a : value = 1

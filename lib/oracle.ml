@@ -6,127 +6,23 @@
 
 open Types
 
-(* --- shared value formatting ---------------------------------------------- *)
+(* --- shared value formatting: the renderer lives in [Eval] ---------------------- *)
 
-let chr_str c =
-  if Uchar.is_valid c then (let b = Buffer.create 4 in Buffer.add_utf_8_uchar b (Uchar.of_int c); Buffer.contents b)
-  else "?"
-
-(* The C runtime decides the exponent width (mingw writes `9e+010`); dumps use C99's: at least
-   two digits, so a dump reads the same on every platform. *)
-let c99_exponent s =
-  match String.index_opt s 'e' with
-  | None -> s
-  | Some i ->
-      let sign_end = if i + 1 < String.length s && (s.[i + 1] = '+' || s.[i + 1] = '-') then i + 2 else i + 1 in
-      let digits = String.sub s sign_end (String.length s - sign_end) in
-      let rec strip d = if String.length d > 2 && d.[0] = '0' then strip (String.sub d 1 (String.length d - 1)) else d in
-      String.sub s 0 sign_end ^ strip digits
-
-(* A float prints in the fewest digits that read back as the same float, and always shows a
-   decimal marker so it can't be mistaken for an int in a diff. *)
-let num_str = function
-  | Int i -> string_of_int i
-  | Chr c -> chr_str c
-  | Flt f ->
-      let exact p = let s = c99_exponent (Printf.sprintf "%.*g" p f) in
-        if Float.is_nan f || float_of_string s = f then Some s else None in
-      let s = match exact 15 with Some s -> s | None ->
-        (match exact 16 with Some s -> s | None -> c99_exponent (Printf.sprintf "%.17g" f)) in
-      if String.contains s '.' || String.contains s 'e'
-         || String.contains s 'n' (* nan *) || String.contains s 'i' (* inf *)
-      then s
-      else s ^ ".0"
-
-let rec ttag_str = function
-  | TNil -> "nil" | TPlace -> "place" | TMacro -> "macro"
-  | TPattern -> "pattern" | TNT -> "nt" | TRule -> "rule" | TChar -> "char"
-  | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
-  | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
-
-(* A place prints as its key followed by one [i] per path step. *)
-let place_str (p : place) = p.key ^ String.concat "" (List.map (Printf.sprintf "[%d]") p.path)
-
-(* A raw slot coerces nothing, so it prints as the unconstrained sort. *)
-let slot_str s = Printf.sprintf "%s@%s" (match s.sort with Sort t -> ttag_str t | Raw -> "nil") s.dst
-
-let rec pelem_str = function
-  | PTerm t -> Printf.sprintf "_word %s" t
-  | PSlot ({ mode = Body (Some g); _ } as s) ->
-      let count m = StrMap.fold (fun _ l n -> n + List.length l) m 0 in
-      Printf.sprintf "%s_bindin %d %s" (if s.collect then "_collect " else "")
-        (count g.nud_act + count g.led_act + List.length g.lex) (slot_str s)
-  | PSlot s ->
-      Printf.sprintf "%s%s %s" (if s.collect then "_collect " else "")
-        (Build.bind_kw_of (s.sort, s.mode)) (slot_str s)
-  | POpt ps -> Printf.sprintf "_opt[ %s ]" (pat_str ps)
-  | PRep ps -> Printf.sprintf "_rep[ %s ]" (pat_str ps)
-  | PAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pat_str bs))
-  | PNotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
-  | PCap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pat_str ps)
-and pat_str ps = String.concat " " (List.map pelem_str ps)
-
-(* A lexical pattern: `_chars`/`_notchars` with their characters as text, `_word` a literal
-   sequence, `_cap X[ … ]` a capture. *)
-let rec lexel_str = function
-  | LChars { cs; neg } ->
-      let b = Buffer.create 16 in
-      List.iter (fun c -> Buffer.add_utf_8_uchar b (Uchar.of_int c)) cs;
-      Printf.sprintf "%s \"%s\"" (if neg then "_notchars" else "_chars") (Buffer.contents b)
-  | LSeq s -> Printf.sprintf "_word %s" s
-  | LOpt ls -> Printf.sprintf "_opt[ %s ]" (lex_str ls)
-  | LRep ls -> Printf.sprintf "_rep[ %s ]" (lex_str ls)
-  | LAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map lex_str bs))
-  | LCap (x, ls) -> Printf.sprintf "_cap %s[ %s ]" x (lex_str ls)
-  | LTill ls -> Printf.sprintf "_till[ %s ]" (lex_str ls)
-  | LBol -> "BOL"
-  | LEol -> "EOL"
-and lex_str ls = String.concat " " (List.map lexel_str ls)
-
-(* A stored pattern value: the layer-neutral elements, in the spelling of [pelem_str] and
-   [lexel_str] where the two layers share an element. *)
-let rec pel_str = function
-  | EStr t -> Printf.sprintf "_word %s" t
-  | EChars { cs; neg } -> lexel_str (LChars { cs; neg })
-  | ENotword ws -> Printf.sprintf "_notword[ %s ]" (String.concat " " ws)
-  | ESlot s -> pelem_str (PSlot s)
-  | EOpt ps -> Printf.sprintf "_opt[ %s ]" (pels_str ps)
-  | ERep ps -> Printf.sprintf "_rep[ %s ]" (pels_str ps)
-  | EAlt bs -> Printf.sprintf "_alt[ %s ]" (String.concat " | " (List.map pels_str bs))
-  | ECap (x, ps) -> Printf.sprintf "_cap %s[ %s ]" x (pels_str ps)
-  | ETill ps -> Printf.sprintf "_till[ %s ]" (pels_str ps)
-and pels_str ps = String.concat " " (List.map pel_str ps)
-
-(* The RHS of a dict entry (after "KEY : "). A macro uses the identity form (§8); every other
-   value prints "<type> = <repr>", except Nil which has no payload. A list prints its elements in
-   their bare form ([elem_str]) so a whole list stays readable and deterministic. *)
-let rec value_str = function
-  | Nil -> "nil"
-  | Val (Chr _ as n) -> Printf.sprintf "char = %s" (num_str n)
-  | Val n -> Printf.sprintf "value = %s" (num_str n)
-  | Place p -> Printf.sprintf "place = %s" (place_str p)
-  | NT s -> Printf.sprintf "nt = %s" (slot_str s)
-  | Pat p ->
-      Printf.sprintf "pattern = [ %s ]" (pels_str p.els)
-  | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
-  | RuleV (Syntax r) ->
-      Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
-  | RuleV (Lexical l) ->
-      Printf.sprintf "lexrule@v%d %s [ %s ]" l.lv (match l.lkind with Chunk -> "token" | Split -> "split" | Skip -> "skip") (lex_str l.lpat)
-  | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
-  | VSeq (((TNil | TPlace | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
-      Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
-        (String.concat " " (List.map elem_str (Eval.seq_list s)))
-
-(* An element inside a list dump: bare (a number is just the number), so `[ 1 2 3 ]` not
-   `[ value = 1 … ]`. Non-leaf element types fall back to the full [value_str] form. *)
-and elem_str = function
-  | Val n -> num_str n
-  | Nil -> "nil"
-  | Place p -> place_str p
-  | VSeq (TChar, s) -> string_of_seq s
-  | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (Eval.seq_list s)))
-  | (NT _ | Pat _ | Macro _ | RuleV _) as v -> value_str v
+let chr_str = Eval.chr_str
+let c99_exponent = Eval.c99_exponent
+let num_str = Eval.num_str
+let ttag_str = Eval.ttag_str
+let place_str = Eval.place_str
+let slot_str = Eval.slot_str
+let pelem_str = Eval.pelem_str
+let pat_str = Eval.pat_str
+let lexel_str = Eval.lexel_str
+let lex_str = Eval.lex_str
+let pel_str = Eval.pel_str
+let pels_str = Eval.pels_str
+let value_str = Eval.value_str
+let elem_str = Eval.elem_str
+let trace_line = Eval.trace_line
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
@@ -137,14 +33,6 @@ let dump_dict () =
   |> String.concat "\n"
 
 (* --- out.trace: _print log in emission order (§8) ------------------------- *)
-
-(* A trace line is the bare payload — a printed number is just the number, not "value = n". *)
-let trace_line = function
-  | Val n -> num_str n
-  | Nil -> "nil"
-  | Place p -> place_str p
-  | VSeq (TChar, s) -> string_of_seq s   (* _print on a string emits text, not codepoints *)
-  | v -> value_str v
 
 let dump_trace () =
   !Eval.printed |> List.rev |> List.map trace_line |> String.concat "\n"
