@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // mutual recursion through stored blocks: `run KEY` reads the key at call time (ADR 0115)
 ISODD_M = { if N == 0 then { false } else { N = N - 1
 run ISEVEN_M } }

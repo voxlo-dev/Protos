@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // a helper defined in a body serves the body and ends with it; the top-level one it shadowed is back (ADR 0163)
 define tag X = { 1 }
 define outer N = {

@@ -17,12 +17,8 @@ _register _lexskip _pattern _word // _till EOL _end
  * ============================================================ */
 
 /* --- EBNF- und Regex-Notation laden --- */
-_read EBNF _word ebnf.prs
-_exec EBNF
-_del EBNF
-_read REGEX _word regex.prs
-_exec REGEX
-_del REGEX
+_eval _read _word ebnf.prs _word ebnf.prs
+_eval _read _word regex.prs _word regex.prs
 
 /* --- Token-Gruppen: Operatorzeichen laufen zusammen, Satzzeichen stehen einzeln --- */
 // nach dem Laden, sonst zerfielen `ebnf.prs` und `regex.prs`; jede Deklaration wird unter den Gruppen davor gelesen
@@ -51,7 +47,7 @@ rule ebnf "{" body BODY "}" end
 prec 90 run _macro _scope BODY _end
 
 /* --- Makro-als-Ausdruck (run) --- */
-//Wert-Slot, kein macro-Slot: run treibt auch einen String als Quelltext
+//Wert-Slot, kein macro-Slot: run nimmt auch einen Key, der ein Makro haelt
 rule ebnf "run" MACRO end
 prec 95 run { _exec MACRO }
 
@@ -86,7 +82,7 @@ rule ebnf "input" end
 prec 95 run { _input }
 
 rule ebnf "readfile" PATH end
-prec 85 run { _local TEXT NIL; _read TEXT PATH }
+prec 85 run { _read PATH }
 
 rule ebnf "writefile" TEXT "to" PATH end
 prec 40 run { _write TEXT PATH }
@@ -104,10 +100,9 @@ prec 10 assoc right run _macro
 _end
 
 /* --- Import --- */
-//_exec auf den Key, nicht run: run bekaeme den String-Wert, die Herkunftsdatei haengt aber am Key.
-//Globaler Key statt local: nur dort merkt sich _read die Herkunft fuer relative Pfade
+//der Pfad benennt den Strom und ist die Basis fuer relative Pfade darin
 rule ebnf "import" PATH end
-prec 95 run { _read IMPORT_TEXT PATH; _exec IMPORT_TEXT; delete IMPORT_TEXT }
+prec 95 run { _eval _read PATH PATH }
 
 /* --- _typeof id-Aliase --- */
 T_NIL     = 0
@@ -401,7 +396,7 @@ EQUAL_M = {
 COMPOUND_M = {
     local SOURCE = "rule ebnf place _TARGET " + '"' + OPERATOR + "=" + '"' + " _VALUE end" + EOL
     SOURCE = SOURCE + "prec 10 assoc right run { _store _get _TARGET (_get _TARGET " + OPERATOR + " _VALUE) }" + EOL
-    run SOURCE
+    _eval SOURCE _word compound
 }
 for OPERATOR in ["+", "-", "*", "/", "%", "&", "|", "^"] do {
     run COMPOUND_M

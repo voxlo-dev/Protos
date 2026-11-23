@@ -64,7 +64,7 @@ let op_str = function
   | Store -> "_store" | Delete -> "_del" | Add -> "_add"
   | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | While -> "_while" | If -> "_if" | Sign -> "_sign" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
+  | While -> "_while" | If -> "_if" | Sign -> "_sign" | Exec -> "_exec" | Eval -> "_eval" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
   | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
   | Typeof -> "_typeof"

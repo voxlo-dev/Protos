@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // `struct` ist eine GRAMMATIK-Frage, kein Kernthema (Sprint-Plan AD-5): ein Feld ist
 // eine Regel Name -> Index ueber einer Sequenz. Eine _rule-Zeile pro Feld und Richtung,
 // kein Kern-Support, kein neuer Wertkonstruktor, kein neuer Opcode.

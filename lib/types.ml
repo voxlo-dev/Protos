@@ -67,7 +67,7 @@ type opcode =
   | Add | Sub | Mul | Div | Mod
   | And | Or | Xor | Shl | Shr     (* `_lshift`/`_rshift`: shift right is arithmetic *)
   | While | If | Sign            (* `_while K M`, `_if V T E`, `_sign X` (ADR 0155) *)
-  | Exec
+  | Exec | Eval                  (* `_exec` activates a macro; `_eval TEXT NAME` drives text (ADR 0158) *)
   | Print | Input                 (* stdout / one line of stdin *)
   | Read | Write                  (* whole-file I/O (ADR 0051) *)
   | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)

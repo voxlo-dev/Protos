@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // Die Aktionen einer DSL entstehen unter ProScript (Operatoren, print, if), die Syntax danach in Kernsyntax;
 // nach dem Entladen gibt es auch keine Kommentare mehr.
 TWICE_M = { print TW * 2 }

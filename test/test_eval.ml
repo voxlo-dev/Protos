@@ -439,50 +439,64 @@ let t_file_roundtrip () =
       Eval.store "CONTENT" (seq_of_string "café \xce\xbb"); (* é and λ: multibyte both times *)
       let wv = Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n") in
       Alcotest.(check string) "_write yields the content written" "café \xce\xbb" (text_of wv);
-      let rv = Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n") in
+      let before = Hashtbl.length Build.mem in
+      let rv = Eval.drive_frame0 (Lex.tokenize "_read PATH\n") in
       Alcotest.(check string) "_read yields the read string" "café \xce\xbb" (text_of rv);
-      Alcotest.(check string) "and stores it in the target key" "café \xce\xbb" (text_of (memv "RESULT")))
+      Alcotest.(check int) "and writes no key" before (Hashtbl.length Build.mem))
 
 (* ADR 0061: an error inside a driven string names the FILE it was read from, not the key that
-   happens to hold its text. Without it, every import error read `<_exec IMPSRC>` — the same
-   string for every imported file, which is the one thing the message had to distinguish. *)
+   holds its text — `_eval TEXT NAME` labels the stream `<resolved NAME>`. *)
 
-let t_exec_names_the_source_file () =
+let t_eval_names_the_source_file () =
   with_tmp_path (fun path ->
       Eval.reset (); Eval.preload_defaults ();
       let oc = open_out_bin path in output_string oc "_store A 1\n_store B\n"; close_out oc;
       Eval.store "PATH" (seq_of_string path);
-      ignore (Eval.drive_frame0 (Lex.tokenize "_read SRC PATH\n"));
       let msg =
-        try ignore (Eval.drive_frame0 (Lex.tokenize "_exec SRC\n")); "no error was raised"
+        try ignore (Eval.drive_frame0 (Lex.tokenize "_eval _read PATH PATH\n")); "no error was raised"
         with LexError m | ParseError (m, _) | BuildError m | RunError m -> m
       in
-      Alcotest.(check bool) ("names the file: " ^ msg) true (contains_sub msg path);
-      Alcotest.(check bool) "…and not the key" false (contains_sub msg "_exec SRC"))
+      Alcotest.(check bool) ("names the file: " ^ msg) true (contains_sub msg ("<" ^ path ^ ">")))
 
-(* The origin is dropped as soon as the key holds something else, so it can never name a file the
-   text did not come from. Every dict write goes through [Build.set_mem] for exactly this. *)
+(* NAME labels the stream on its own: the text need not come from NAME's file, and nothing
+   remembers where a string came from. *)
 
-let t_exec_source_name_is_not_stale () =
-  with_tmp_path (fun path ->
-      Eval.reset (); Eval.preload_defaults ();
-      let oc = open_out_bin path in output_string oc "_store A 1\n"; close_out oc;
-      Eval.store "PATH" (seq_of_string path);
-      ignore (Eval.drive_frame0 (Lex.tokenize "_read SRC PATH\n"));
-      Eval.store "SRC" (seq_of_string "_store B\n"); (* same key, different origin *)
-      let msg =
-        try ignore (Eval.drive_frame0 (Lex.tokenize "_exec SRC\n")); "no error was raised"
-        with LexError m | ParseError (m, _) | BuildError m | RunError m -> m
-      in
-      Alcotest.(check bool) ("falls back to the key: " ^ msg) true (contains_sub msg "_exec SRC");
-      Alcotest.(check bool) "…and does not claim the old file" false (contains_sub msg path))
+let t_eval_label_is_the_name () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string "_store A 1\n_store B\n");
+  Eval.store "NAME" (seq_of_string "lib/x.prs");
+  let msg =
+    try ignore (Eval.drive_frame0 (Lex.tokenize "_eval SRC NAME\n")); "no error was raised"
+    with LexError m | ParseError (m, _) | BuildError m | RunError m -> m
+  in
+  Alcotest.(check bool) ("labelled <lib/x.prs>: " ^ msg) true (contains_sub msg "in <lib/x.prs>")
+
+let t_eval_yields_the_result_and_checks_operands () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string "_store A 1\n_add A 41\n");
+  Eval.store "NAME" (seq_of_string "x.prs");
+  Alcotest.(check string) "the stream's result register" "int:42"
+    (val_str (Eval.drive_frame0 (Lex.tokenize "_eval SRC NAME\n")));
+  Eval.store "N5" (Val (Int 5));
+  expect_run_msg "_eval: expected a string" (fun () -> Eval.drive_frame0 (Lex.tokenize "_eval N5 NAME\n"));
+  expect_run_msg "_eval: the name must be a string" (fun () -> Eval.drive_frame0 (Lex.tokenize "_eval SRC N5\n"))
+
+let t_exec_string_is_an_error () =
+  Eval.reset (); Eval.preload_defaults ();
+  Eval.store "SRC" (seq_of_string "_store A 1\n");
+  expect_run_msg "_exec: expected a macro, got a string" (fun () ->
+      Eval.drive_frame0 (Lex.tokenize "_exec SRC\n"));
+  Eval.store "N5" (Val (Int 5));
+  expect_run_msg "_exec: expected a macro, got a int" (fun () ->
+      Eval.drive_frame0 (Lex.tokenize "_exec N5\n"));
+  Alcotest.(check bool) "and the text did not run" false (Hashtbl.mem Build.mem "A")
 
 let t_file_read_missing_names_the_path () =
   with_tmp_path (fun path ->
       Eval.reset (); Eval.preload_defaults ();
       Eval.store "PATH" (seq_of_string path);
       let msg =
-        try ignore (Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n")); "no error was raised"
+        try ignore (Eval.drive_frame0 (Lex.tokenize "_read PATH\n")); "no error was raised"
         with RunError m -> m
       in
       Alcotest.(check bool) "the error names the missing path" true (contains_sub msg path))
@@ -491,7 +505,7 @@ let t_file_non_string_path_is_run_error () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.store "PATH" (Val (Int 5)); (* not a string: neither _read nor _write can use it *)
   Eval.store "CONTENT" (seq_of_string "x");
-  expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_read RESULT PATH\n")));
+  expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_read PATH\n")));
   expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n")))
 
 let t_file_non_string_content_is_run_error () =
@@ -906,8 +920,7 @@ let t_place_bare_key_ops () =
   Eval.store "P" (pk ~path:[ 0 ] "L");
   expect_run_msg "expected a bare key" (fun () -> eb "_del _get P");
   expect_run_msg "expected a bare key" (fun () -> eb "_local _get P 1");
-  expect_run_msg "expected a bare key" (fun () -> eb "_read _get P \"x.txt\"");
-  expect_run_msg "expected a bare key" (fun () -> eb "_exec _get P")
+  expect_run_msg "_exec: expected a macro" (fun () -> eb "_exec _get P")
 
 (* An effect op's target is whatever evaluates to a place (konzept §1.4): a computed place is
    legal, `_setnth` evaluates its target once, and a non-place names its sort. *)
@@ -1229,16 +1242,15 @@ let t_exec_nil_noop () =
   Alcotest.(check string) "_exec Nil does nothing and does not abort the run"
     "int:1" (val_str (memv "DONE"))
 
-(* Regression: P5 adds a string arm to _exec, alongside Nil/Macro — Macro activation itself must
-   stay exactly as before. *)
+(* Macro activation is `_exec`'s one remaining job. *)
 
 let t_exec_macro_still_activates () =
   run_src (String.concat "\n" [ "_store M _macro _store DONE 1 _end"; "_exec M"; "" ]);
   Alcotest.(check string) "_exec on a macro still activates it"
     "int:1" (val_str (memv "DONE"))
 
-(* --- _exec on a string: the core of import (ADR 0053) ----------------------
-   _exec on a string decodes, tokenizes and drives it live, unit-by-unit — a nested TOP LEVEL,
+(* --- _eval: the core of import (ADR 0053) ----------------------------------
+   `_eval TEXT NAME` decodes, tokenizes and drives it live, unit-by-unit — a nested TOP LEVEL,
    not a macro body. That distinction is the whole point: [ensure_body] parses a macro body whole
    under the grammar frozen at first activation (ADR 0031), so a rule installed inside it would
    never apply to the body's own later units. Driving live sidesteps that entirely. *)
@@ -1251,7 +1263,8 @@ let count_sub s sub =
 let exec_str src =
   Eval.reset (); Eval.preload_defaults ();
   Eval.store "SRC" (seq_of_string src);
-  Eval.run_toplevel (Lex.tokenize "_exec SRC\n")
+  Eval.store "NAME" (seq_of_string "t.prs");
+  Eval.run_toplevel (Lex.tokenize "_eval SRC NAME\n")
 
 let hash_rule =
   (* the sum goes into a dict key: the rule's slots die with its activation *)
@@ -1261,7 +1274,7 @@ let hash_rule =
 (* The core of ADR 0053: a rule installed by an earlier unit of the driven string is already live
    for a LATER unit of that same string — exactly the half a macro-body _exec could never give. *)
 
-let t_exec_string_installs_grammar_live () =
+let t_eval_installs_grammar_live () =
   exec_str (String.concat "\n" (hash_rule @ [ "3 # 4"; "" ]));
   Alcotest.(check string) "the later unit already parses under the rule its own earlier unit installed"
     "int:7" (val_str (memv "LIBSUM"))
@@ -1269,27 +1282,29 @@ let t_exec_string_installs_grammar_live () =
 (* And the installed rule keeps applying afterward to the CALLING stream's own later units —
    behaviour delta 5: dict/grammar/body-id counter are shared state, not stacked/restored. *)
 
-let t_exec_string_grammar_persists_to_caller () =
+let t_eval_grammar_persists_to_caller () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.store "SRC" (seq_of_string (String.concat "\n" (hash_rule @ [ "" ])));
-  Eval.run_toplevel (Lex.tokenize (String.concat "\n" [ "_exec SRC"; "5 # 6"; "" ]));
-  Alcotest.(check string) "the caller's own later unit uses the rule the exec'd string installed"
+  Eval.store "NAME" (seq_of_string "t.prs");
+  Eval.run_toplevel (Lex.tokenize (String.concat "\n" [ "_eval SRC NAME"; "5 # 6"; "" ]));
+  Alcotest.(check string) "the caller's own later unit uses the rule the eval'd string installed"
     "int:11" (val_str (memv "LIBSUM"))
 
 (* Regression against double decoration. A RunError raised while driving the string names its line
-   AND source (the <_exec KEY> name, ADR 0054's key-not-path decision), and the §10 frame chain —
+   AND source (the `<NAME>` label), and the §10 frame chain —
    formatted once, where the error converts in the innermost frame — appears exactly once: the
    outer drive passes the already-converted error through rather than decorating it again. *)
 
-let t_exec_string_error_names_source_once () =
+let t_eval_error_names_source_once () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.store "SRC" (seq_of_string "_add MISSING 1\n");
+  Eval.store "NAME" (seq_of_string "t.prs");
   let msg =
-    try Eval.run_toplevel (Lex.tokenize "_exec SRC\n"); "no error was raised"
+    try Eval.run_toplevel (Lex.tokenize "_eval SRC NAME\n"); "no error was raised"
     with RunError m -> m
   in
-  Alcotest.(check bool) "names the line and the <_exec KEY> source" true
-    (contains_sub msg "(line 1 in <_exec SRC>)");
+  Alcotest.(check bool) "names the line and the <NAME> source" true
+    (contains_sub msg "(line 1 in <t.prs>)");
   Alcotest.(check int) "the frame chain appears exactly once (no double decoration)" 1
     (count_sub msg " in top-level")
 
@@ -1358,15 +1373,6 @@ let t_eol_terminal_at_eof () =
   run_core "_activate _rule 10 _pattern _word say _bind X EOL _end _macro _print X _end
 say 5";
   Alcotest.(check (list int)) "the rule matched at end of input" [ 5 ] (printed_ints ())
-
-(* `_del` goes through the dict funnel, so a deleted key loses its read origin too. *)
-
-let t_del_clears_origin () =
-  run_core "_store K 1";
-  Hashtbl.replace Build.origin "K" "some/path";
-  Eval.run_toplevel (Lex.tokenize "_del K");
-  Alcotest.(check bool) "origin dropped" false (Hashtbl.mem Build.origin "K");
-  Alcotest.(check bool) "key dropped" false (Hashtbl.mem Build.mem "K")
 
 (* EBNF pattern layer (spec_ebnf-patterns.md): a raw slot keeps a bare word as its key, so the
    tests stash keys through this rule. *)
@@ -1475,19 +1481,18 @@ _store C 2";
   Alcotest.(check string) "the next line is its own unit" "int:2" (val_str (memv "C"))
 
 (* ADR 0099: a relative path resolves against the directory of the file being driven, so a file
-   read and _exec'd loads its own neighbours; with no file behind the stream, the cwd. *)
+   read and _eval'd loads its own neighbours; with no file behind the stream, the cwd. *)
 
 let t_read_resolves_against_the_running_file () =
   let dir = Filename.concat (Filename.get_temp_dir_name ()) "protos_t0099" in
   (try Sys.mkdir dir 0o755 with Sys_error _ -> ());
   let put f s = let oc = open_out_bin (Filename.concat dir f) in output_string oc s; close_out oc in
-  put "lib.prs" "_read NEIGHBOUR _word data.txt
+  put "lib.prs" "_store NEIGHBOUR _read _word data.txt
 ";
   put "data.txt" "hi";
   let lib = String.map (fun c -> if c = '\\' then '/' else c) (Filename.concat dir "lib.prs") in
   run_core ("_store P _word " ^ lib ^ "
-_read L P
-_exec L");
+_eval _read P P");
   Alcotest.(check string) "the neighbour of lib.prs" "string = hi" (Oracle.value_str (memv "NEIGHBOUR"));
   run_core "_store X 1";
   Alcotest.(check bool) "the base is gone once the stream ends" true (!Eval.base_dir = None)
@@ -1641,14 +1646,15 @@ let t_scope_fresh_per_run () =
   Alcotest.(check (list int)) "both runs start from the dict's V" [ 1; 1 ] (printed_ints ());
   Alcotest.(check string) "dict V untouched" "int:0" (val_str (memv "V"))
 
-(* A string run by `_exec` is a nested top level: it sees no namespace of the caller. *)
+(* A string run by `_eval` is a nested top level: it sees no namespace of the caller. *)
 let t_string_exec_sees_no_namespace () =
   Eval.reset (); Eval.preload_defaults ();
   Eval.store "SRC" (seq_of_string "_store V 2\n");
+  Eval.store "NAME" (seq_of_string "t.prs");
   Eval.run_toplevel
     (Lex.tokenize
        (String.concat "\n"
-          [ "_store M _scope _macro"; "    _local V 1"; "    _exec SRC"; "    _print V"; "_end"; "_exec M"; "" ]));
+          [ "_store M _scope _macro"; "    _local V 1"; "    _eval SRC NAME"; "    _print V"; "_end"; "_exec M"; "" ]));
   Alcotest.(check (list int)) "the caller's local is untouched" [ 1 ] (printed_ints ());
   Alcotest.(check string) "the string wrote the dict" "int:2" (val_str (memv "V"))
 
@@ -2083,10 +2089,10 @@ let t_parse_captures () =
   Alcotest.(check string) "an empty capture binds the empty string" "int:0" (val_str (memv "C"));
   Alcotest.(check string) "…and a filled one its text" "int:1" (val_str (memv "D2"))
 
-(* an outer unit `_exec`s a string that declares `+`; the outer stream's unread `1+2` is then
+(* an outer unit `_eval`s a string that declares `+`; the outer stream's unread `1+2` is then
    chunked under it *)
 let t_rechunk_outer_stream () =
-  run_live ("DECL = { " ^ run_of "+" ^ " }\n_exec DECL\nR = 1+2");
+  run_live ("DECL = { " ^ run_of "+" ^ " }\n_eval DECL DECL\nR = 1+2");
   Alcotest.(check string) "R = 1 + 2" "int:3" (val_str (memv "R"))
 
 (* a body captured before the declaration keeps the chunking it was read under *)
@@ -2097,10 +2103,10 @@ let t_captured_body_keeps_chunking () =
   | VSeq (TChar, s) -> Alcotest.(check string) "still one word" "a+b" (string_of_seq s)
   | v -> Alcotest.failf "W is not a string (%s)" (val_str v)
 
-(* text read after the declaration chunks under it: a second `_exec` string, and a REPL input *)
+(* text read after the declaration chunks under it: a second `_eval` string, and a REPL input *)
 let t_text_after_declaration () =
   run_live
-    ("TWO = { R = 1+2 }\nDECL = { " ^ run_of "+" ^ " }\n_exec DECL\n_exec TWO");
+    ("TWO = { R = 1+2 }\nDECL = { " ^ run_of "+" ^ " }\n_eval DECL DECL\n_eval TWO TWO");
   Alcotest.(check string) "the second string was read under the rule" "int:3" (val_str (memv "R"));
   Alcotest.(check (list string)) "and so is the next input"
     [ "x"; "+"; "y" ] (Array.to_list (Eval.tokenize_live "x+y") |> List.map tok_str)
@@ -2558,11 +2564,12 @@ let t_unwind_keeps_an_unscoped_activation () =
        [ "_store G _macro"; "    _activate " ^ zq_rule 7; "    _throw 1 5"; "_end"; "_store R _catch 1 G" ]);
   Alcotest.(check int) "a rule activated with no scope open stays" 1 (nud_count "zq")
 
-let t_throw_passes_an_exec_driven_string () =
+let t_throw_passes_an_eval_driven_string () =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.store "SRC" (seq_of_string "_throw 1 9\n_store AFTER 1\n");
-  Eval.run_toplevel (Lex.tokenize "_store R _catch 1 _macro _exec SRC _end\n");
+  Eval.store "NAME" (seq_of_string "t.prs");
+  Eval.run_toplevel (Lex.tokenize "_store R _catch 1 _macro _eval SRC NAME _end\n");
   Alcotest.(check string) "caught beyond the driven stream" "int:9" (val_str (memv "R"));
   Alcotest.(check bool) "the rest of the string never ran" false (dict_has "AFTER");
   Alcotest.(check int) "its frame 0 is gone" 0 !Frame.depth
@@ -2619,17 +2626,18 @@ let t_kernel_build_error_has_no_chain () =
     [ "BuildError"; "_alt takes at least two branches"; " (line 1 in t.prs)" ]
     (triple_of "R")
 
-let t_kernel_error_in_an_exec_string_names_its_stream () =
+let t_kernel_error_in_an_eval_string_names_its_stream () =
   Eval.reset ();
   Eval.preload_defaults ();
   Eval.store "SRC" (seq_of_string "_add MISSING 1\n");
-  Eval.run_toplevel (Lex.tokenize "_store R _catch ERROR _macro _exec SRC _end\n");
+  Eval.store "NAME" (seq_of_string "t.prs");
+  Eval.run_toplevel (Lex.tokenize "_store R _catch ERROR _macro _eval SRC NAME _end\n");
   match triple_of "R" with
   | [ kind; msg; where ] ->
       Alcotest.(check string) "KIND" "RunError" kind;
       Alcotest.(check string) "MESSAGE" "MISSING: undefined key" msg;
       Alcotest.(check bool) ("the innermost frame 0 is the string: " ^ where) true
-        (String.starts_with ~prefix:" (line 1 in <_exec SRC>)" where)
+        (String.starts_with ~prefix:" (line 1 in <t.prs>)" where)
   | _ -> Alcotest.fail "unreachable"
 
 (* ERROR is read from the dict at the conversion, so a program can rename it *)
@@ -2709,7 +2717,6 @@ let suite =
   ; Alcotest.test_case "a negative rule precedence is rejected" `Quick t_negative_precedence_rejected
   ; Alcotest.test_case "_float M E scales by a power of ten" `Quick t_float_scaled
   ; Alcotest.test_case "an EOL terminal matches end of input" `Quick t_eol_terminal_at_eof
-  ; Alcotest.test_case "_del drops the read origin" `Quick t_del_clears_origin
   ; Alcotest.test_case "_word is a core operand" `Quick t_word_as_core_operand
   ; Alcotest.test_case "_word keeps a number's raw text" `Quick t_word_keeps_raw_text
   ; Alcotest.test_case "_word is not a store target" `Quick t_word_is_not_a_store_target
@@ -2744,12 +2751,16 @@ let suite =
   ; Alcotest.test_case "inline macro cap is parse-time, not build-time" `Quick t_inline_cap_is_parse_time
   ; Alcotest.test_case "_exec Nil is a no-op" `Quick t_exec_nil_noop
   ; Alcotest.test_case "_exec on a macro still activates it" `Quick t_exec_macro_still_activates
-  ; Alcotest.test_case "_exec on a string installs a rule its own later unit uses" `Quick
-      t_exec_string_installs_grammar_live
-  ; Alcotest.test_case "_exec on a string: the rule persists to the caller stream" `Quick
-      t_exec_string_grammar_persists_to_caller
-  ; Alcotest.test_case "_exec on a string: error names line+source, frame chain once" `Quick
-      t_exec_string_error_names_source_once
+  ; Alcotest.test_case "_exec on a string is a RunError" `Quick t_exec_string_is_an_error
+  ; Alcotest.test_case "_eval installs a rule its own later unit uses" `Quick
+      t_eval_installs_grammar_live
+  ; Alcotest.test_case "_eval: the rule persists to the caller stream" `Quick
+      t_eval_grammar_persists_to_caller
+  ; Alcotest.test_case "_eval: error names line+source, frame chain once" `Quick
+      t_eval_error_names_source_once
+  ; Alcotest.test_case "_eval yields the result and checks its operands" `Quick
+      t_eval_yields_the_result_and_checks_operands
+  ; Alcotest.test_case "_eval labels the stream with its NAME" `Quick t_eval_label_is_the_name
   ; Alcotest.test_case "RunError names the frame chain" `Quick t_error_context_chain
   ; Alcotest.test_case "ParseError points into a lazy macro body" `Quick
       t_parse_error_points_into_lazy_body
@@ -2803,8 +2814,7 @@ let suite =
   ; Alcotest.test_case "_write/_read file round-trip (incl. multibyte)" `Quick t_file_roundtrip
   ; Alcotest.test_case "_read on a missing path names it in the error" `Quick
       t_file_read_missing_names_the_path
-  ; Alcotest.test_case "_exec names the file its text was read from" `Quick t_exec_names_the_source_file
-  ; Alcotest.test_case "…and drops that name when the key is rewritten" `Quick t_exec_source_name_is_not_stale
+  ; Alcotest.test_case "_eval names the file its text was read from" `Quick t_eval_names_the_source_file
   ; Alcotest.test_case "_read/_write with a non-string path is a RunError" `Quick
       t_file_non_string_path_is_run_error
   ; Alcotest.test_case "_write with a non-string value is a RunError" `Quick
@@ -2831,7 +2841,7 @@ let suite =
   ; Alcotest.test_case "_store drops the site" `Quick t_store_drops_site
   ; Alcotest.test_case "_rule drops the site" `Quick t_rule_drops_site
   ; Alcotest.test_case "a scoped macro opens a fresh scope per run" `Quick t_scope_fresh_per_run
-  ; Alcotest.test_case "a string _exec sees no namespace" `Quick t_string_exec_sees_no_namespace
+  ; Alcotest.test_case "a string _eval sees no namespace" `Quick t_string_exec_sees_no_namespace
   ; Alcotest.test_case "live body: a rule is usable on the next line" `Quick
       t_body_rule_usable_next_line
   ; Alcotest.test_case "live body: a callee's rule is visible to the caller" `Quick
@@ -2933,12 +2943,12 @@ let suite =
   ; Alcotest.test_case "unwind: dict writes stay" `Quick t_unwind_keeps_dict_writes
   ; Alcotest.test_case "unwind: the scope closes" `Quick t_unwind_closes_the_scope
   ; Alcotest.test_case "unwind: an unscoped activation stays" `Quick t_unwind_keeps_an_unscoped_activation
-  ; Alcotest.test_case "unwind: through an _exec-driven string" `Quick t_throw_passes_an_exec_driven_string
+  ; Alcotest.test_case "unwind: through an _eval-driven string" `Quick t_throw_passes_an_eval_driven_string
   ; Alcotest.test_case "unwind: out of a parse-time action" `Quick t_throw_out_of_a_parse_time_action
   ; Alcotest.test_case "kernel RunError caught as [KIND, MESSAGE, WHERE]" `Quick t_kernel_run_error_is_caught_as_a_triple
   ; Alcotest.test_case "kernel ParseError keeps its token's line" `Quick t_kernel_parse_error_keeps_its_tokens_line
   ; Alcotest.test_case "kernel BuildError has no frame chain" `Quick t_kernel_build_error_has_no_chain
-  ; Alcotest.test_case "kernel error in an _exec string names its stream" `Quick t_kernel_error_in_an_exec_string_names_its_stream
+  ; Alcotest.test_case "kernel error in an _eval string names its stream" `Quick t_kernel_error_in_an_eval_string_names_its_stream
   ; Alcotest.test_case "kernel error goes to the current ERROR" `Quick t_kernel_error_goes_to_the_current_error_tag
   ; Alcotest.test_case "the depth limit can be caught" `Quick t_depth_limit_can_be_caught
   ; Alcotest.test_case "kernel error through a catch of another tag" `Quick t_kernel_error_through_a_foreign_catch

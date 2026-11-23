@@ -1,7 +1,5 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
-// `import "…"` ist Zucker über _read + _exec (ADR 0053, Sprint-Plan): kein Kernbefehl, kein
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+// `import "…"` ist Zucker über _eval + _read (ADR 0053, Sprint-Plan): kein Kernbefehl, kein
 // Opcode — nur eine Prelude-Regel. Akzeptanz: `import` kommt in keiner .ml-Datei vor.
 import "lib.prs"
 

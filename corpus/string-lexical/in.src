@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // T-062: Strings und Chars sind lexikalische Regeln, der Text steht exakt zwischen den Begrenzern
 
 s = " Hallo "

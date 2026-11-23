@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // A rule whose body is a for, invoked from inside another for.
 rule ebnf "show" SW end
 prec 40 run { for K in SW do { print K } }

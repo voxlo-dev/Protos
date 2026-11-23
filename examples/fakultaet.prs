@@ -1,5 +1,4 @@
-_read PRS _word proscript.prs
-_exec PRS
+_eval _read _word proscript.prs _word proscript.prs
 
 //Fakultaet als Funktion `run fac n`, rekursiv, importierbar in ProScript
 define fac N = {

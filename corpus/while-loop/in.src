@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // while: Bedingungs-Slot ist `_binddefer` (ADR 0019) und nimmt beide Formen —
 // ein explizites `_macro … _end` sowie eine nackte Bedingung, die der Parser wrappt.
 // Pro Iteration wird sie via `exec` neu ausgewertet. Rumpf bleibt inline _macro.

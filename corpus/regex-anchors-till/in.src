@@ -1,6 +1,4 @@
-_read RX _word ../../examples/regex.prs
-_exec RX
-_del RX
+_eval _read _word ../../examples/regex.prs _word ../../examples/regex.prs
 
 _store BLK _activate _lexrule regex /\* (?~ \* / ) \* / end _macro _word BLOCK _end
 _print _parse BLK _word /* a */

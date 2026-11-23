@@ -1,6 +1,4 @@
-_read RX _word ../../examples/regex.prs
-_exec RX
-_del RX
+_eval _read _word ../../examples/regex.prs _word ../../examples/regex.prs
 
 _print regex ab 7 end
 _print regex \. \  \d \w end

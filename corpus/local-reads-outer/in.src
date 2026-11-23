@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // `local X = v` is one rule: the slot before `=` ends at the `=` although it is a led (ADR 0126),
 // so v is evaluated before X is declared and reads the outer X.
 X = 5

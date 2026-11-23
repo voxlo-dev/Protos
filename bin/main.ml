@@ -68,7 +68,7 @@ let run_source ?dir ~name flags src =
 let stream_print v = print_endline (Oracle.trace_line v); flush stdout
 
 (* No bootstrap is prepended: a program says for itself which language it speaks, by reading
-   and _exec'ing ProScript (see examples/helloworld.prs). *)
+   and _eval'ing ProScript (see examples/helloworld.prs). *)
 let run_file flags path =
   let section name body = Printf.printf "=== %s ===\n%s\n" name body in
   (* a plain run shows only what the program printed, as it prints it; the dumps need the log *)
@@ -178,7 +178,7 @@ let eval_input ?(name = repl_name) src =
   Eval.drive_frame0 ~src:name (Eval.tokenize_live ~src:name src)
 
 (* The REPL starts bare — core only, no grammar; ProScript loads like in any program
-   (`_read P _word examples/proscript.prs` then `_exec P`). *)
+   (`_eval _read _word examples/proscript.prs _word examples/proscript.prs`). *)
 let run_repl () =
   Eval.reset ();
   Eval.preload_defaults ();

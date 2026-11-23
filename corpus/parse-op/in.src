@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // T-045: `_parse L S` under each kind of L, and its declines (ADR 0146)
 
 _store PARSE_M _macro

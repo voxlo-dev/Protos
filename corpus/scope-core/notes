@@ -14,7 +14,7 @@ rule of the behaviour delta; each prints what it proves.
    passed on (`wrap` hands it to `run2`): it writes SITE_M's V, not wrap's own slot V. trace 2, 0.
    `_store` forgets the site: KEPT, stored by `keep` from FIRST_M, runs in SECOND_M and writes
    SECOND_M's V. trace 3, 0.
-7. A string run by `_exec` is a nested top level with no namespace in view: str.src writes the
+7. A string run by `_eval` is a nested top level with no namespace in view: str.src writes the
    dict's F, not STR_M's local. trace 1, 2.
 8. A rule's `_local` skips its own slots and declares in the caller's scope (`loc G = 4` inside
    LOCB_M). trace 4, 0.

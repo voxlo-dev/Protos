@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // Sequenz-Kern (ADR 0036-0038): lesen, schreiben, wachsen, messen.
 // `[ … ]` bindet die Sequenz an LIST. P2 (ADR 0072): nur `_setnth` schreibt noch zurueck --
 // `_nth`/`_len`/`_append` sind Rechner geworden und liefern nur, also explizites _store.

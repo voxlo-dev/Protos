@@ -61,10 +61,10 @@ _end
 _exec SECOND_M
 _print V
 _store F 0
-_read SRC _word str.src
+_store SRC _read _word str.src
 _store STR_M _scope _macro
     _local F 1
-    _exec SRC
+    _eval SRC _word str.src
     _print F
 _end
 _exec STR_M

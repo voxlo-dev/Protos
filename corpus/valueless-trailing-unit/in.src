@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 /* Eine wertlose Unit am Zeilenende ueberschreibt das Ergebnis eines Rumpfes nicht.
    Ohne das liefert jeder Rumpf, dessen letzte Zeile einen Kommentar traegt, nil --
    und genau so lag es still in AND_M/OR_M. */

@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // a body defines a helper, calls it on the next line and removes it; each activation defines it anew (T-052)
 define outer X = {
     local H = define double N = { N * 2 }

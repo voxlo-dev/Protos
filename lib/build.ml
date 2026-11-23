@@ -11,19 +11,11 @@ let mem : (string, value) Hashtbl.t = Hashtbl.create 256
 let next_body_id = ref 1 (* 0 is reserved for the top-level frame *)
 let fresh_body_id () = let i = !next_body_id in incr next_body_id; i
 
-(* Where a key's string came from: set by `_read`, read only by `_exec` when it names the stream
-   it is about to drive (ADR 0061). Diagnostics, not program state — nothing can observe it, the
-   same standing `macro.dline` has (ADR 0050). It is NOT a handle table (ADR 0051): it holds no
-   resource, and losing an entry costs a good error message, never a semantics. *)
-let origin : (string, string) Hashtbl.t = Hashtbl.create 16
-
-(* Every dict write goes through these two, so a key that is overwritten by anything other than a
-   `_read` loses its origin rather than keeping a stale one. *)
-let set_mem k v = Hashtbl.remove origin k; Hashtbl.replace mem k v
-let del_mem k = Hashtbl.remove origin k; Hashtbl.remove mem k
+let set_mem k v = Hashtbl.replace mem k v
+let del_mem k = Hashtbl.remove mem k
 
 (* clear program state (dict + body-id counter) — fresh run / test isolation *)
-let reset () = Hashtbl.reset mem; Hashtbl.reset origin; next_body_id := 1
+let reset () = Hashtbl.reset mem; next_body_id := 1
 
 (* The sole source of a slot's sort and mode (ADR 0065): the binding keyword IS the sort. Shared
    by the scalar and the `_collect` path, where the keyword gives the *element* sort. *)

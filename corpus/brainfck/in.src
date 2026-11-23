@@ -1,3 +1,1 @@
-_read B _word ../../examples/brainfck.prs
-_exec B
-_del B
+_eval _read _word ../../examples/brainfck.prs _word ../../examples/brainfck.prs

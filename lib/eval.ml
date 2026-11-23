@@ -1,4 +1,4 @@
-(* Unit eval, eval_node, coerce, core ops, _exec, _get — see docs/architecture.md, "Evaluator".
+(* Unit eval, eval_node, coerce, core ops, _exec, _eval, _get — see docs/architecture.md, "Evaluator".
    The evaluator. Post-order node evaluation flows results on the interpreter stack (no temps);
    bind coercion realises the lvalue/rvalue split over slot types; the frame result register
    carries the last non-nil unit value. Shares the one dict with build.ml (Build.mem). *)
@@ -348,7 +348,7 @@ let shift op a n =
 let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
+  | Store | Delete | While | If | Sign | Exec | Eval | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw -> "arithmetic"
 
@@ -372,7 +372,7 @@ let apply_arith op x y =
   | Xor -> int_binop ( lxor ) x y
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
-  | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
+  | Store | Delete | While | If | Sign | Exec | Eval | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw ->
       raise (RunError "not an arithmetic opcode")
@@ -602,7 +602,7 @@ and seq_op op args =
       VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
   | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
-    | While | If | Sign | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
+    | While | If | Sign | Exec | Eval | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Pattern | Opt | Rep | Alt
     | Mkslot | Scope | Local | Catch | Throw), _ ->
       raise (RunError "not a sequence opcode")
@@ -894,7 +894,7 @@ and eval_pattern op args =
       | [ t; p ] -> pat [ ECap (bare_key (target_of t), pel_of_value (value_of p)) ]
       | _ -> raise (BuildError "_cap expects a key and one element"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | While | If | Sign
-  | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
+  | Exec | Eval | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
   | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Mkslot | Scope | Local
   | Catch | Throw ->
       raise (RunError "not a pattern opcode")
@@ -1007,6 +1007,7 @@ and eval_core op args =
   | If -> do_if args
   | Sign -> do_sign args
   | Exec -> exec args
+  | Eval -> eval_text_op args
   | Print -> (
       match args with
       | [ v ] ->
@@ -1022,16 +1023,8 @@ and eval_core op args =
       | _ -> raise (RunError "_input takes no operands"))
   | Read -> (
       match args with
-      | [ t; p ] ->
-          let k = bare_key (target_of t) in
-          let path = resolve_path (as_text (value_of p)) in
-          let v = seq_of_string (read_file path) in
-          store k v;
-          (* remember where it came from, so `_exec k` can name the stream after the FILE rather
-             than after the key holding its text (ADR 0061). [store] cleared any older entry. *)
-          if Frame.find_ns k = None then Hashtbl.replace Build.origin k path;
-          v
-      | _ -> raise (RunError "_read needs a target and a path"))
+      | [ p ] -> seq_of_string (read_file (resolve_path (as_text (value_of p))))
+      | _ -> raise (RunError "_read takes one path"))
   | Write -> (
       match args with
       | [ v; p ] ->
@@ -1170,52 +1163,45 @@ and parse_lexical rule text =
   | None -> seq_of_string text
 
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
-   macro can `_exec` an absent `_opt` slot. A string (ADR 0053) is tokenized and driven live as a
-   nested top level, not a macro body, so its unit i can install a rule its unit i+1 needs. *)
-and exec_text ?dir src v = drive_in ?dir ~src (tokenize_live ~src (as_text v))
-
-(* Name the nested stream after the file the text was read from when that is known, so an error
-   inside an imported source says WHICH source (ADR 0061), and drive it from that file's
-   directory (ADR 0099). Falls back to the key, which is all `_exec` can see on its own — the text
-   is just a string by then. *)
-and exec_named k v =
-  match (if Frame.find_ns k = None then Hashtbl.find_opt Build.origin k else None) with
-  | Some path -> exec_text ~dir:(Filename.dirname path) ("<" ^ path ^ ">") v
-  | None -> exec_text ("<_exec " ^ k ^ ">") v
-
+   macro can `_exec` an absent `_opt` slot. Anything else, a string included, is an error: driving
+   text is `_eval`'s job (ADR 0158). *)
 and exec args =
   match args with
   | [ n ] -> (
-      (* the key an imported stream should be NAMED after, when the operand shape names one at
-         all (ADR 0061). Both shapes re-evaluate below; both are side-effect-free. *)
-      let named =
-        match n with
-        | NKey k -> Some k
-        | NCore (Get, [ i ]) -> (
-            match value_of i with
-            | Place p -> Some (bare_key p)
-            | _ -> raise (RunError "_exec _get: not a key"))
-        | NCore _ | NLit _ | NRule _ | NSeq _ | NBuild _ -> None
-      in
       match value_of n with
       | Macro m -> activate m
       | Nil -> Nil
-      | VSeq (TChar, _) as v -> (
-          match named with
-          | Some k -> exec_named k v
-          | None -> exec_text "<_exec>" v)
-      | Val _ | Place _ | Pat _ | NT _ | RuleV _ | VSeq _ ->
-          raise
-            (RunError
-               (match named with
-                | Some k -> Printf.sprintf "%s: _exec on a non-macro" k
-                | None -> "_exec on a non-macro")))
+      | (Val _ | Place _ | Pat _ | NT _ | RuleV _ | VSeq _) as v ->
+          raise (RunError (Printf.sprintf "_exec: expected a macro, got a %s" (sort_name v))))
   | _ -> raise (RunError "_exec takes one operand")
+
+(* `_eval TEXT NAME` (ADR 0053): TEXT is tokenized and driven live as a nested top level, not a
+   macro body, so its unit i can install a rule its unit i+1 needs. NAME resolves like a `_read`
+   path: the stream is labelled `<resolved NAME>` so an error inside it says WHICH source
+   (ADR 0061), and driven from that path's directory (ADR 0099). *)
+and eval_text_op args =
+  match args with
+  | [ t; n ] ->
+      let text = value_of t in
+      (match text with
+       | VSeq (TChar, _) -> ()
+       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
+           raise (RunError (Printf.sprintf "_eval: expected a string, got a %s" (sort_name text))));
+      let name = value_of n in
+      (match name with
+       | VSeq (TChar, _) -> ()
+       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
+           raise (RunError (Printf.sprintf "_eval: the name must be a string, got a %s" (sort_name name))));
+      let path = resolve_path (as_text name) in
+      exec_text ~dir:(Filename.dirname path) ("<" ^ path ^ ">") text
+  | _ -> raise (RunError "_eval needs a text and a name")
+
+and exec_text ?dir src v = drive_in ?dir ~src (tokenize_live ~src (as_text v))
 
 (* --- top-level driver: frame 0, parse-then-eval per unit (§6.3, §6.6) ------- *)
 
 (* Run a token stream under a fresh frame 0 against the *current* global state, returning its
-   result register; the REPL and a nested `_exec` on a string drive it on persisting state.
+   result register; the REPL and a nested `_eval` drive it on persisting state.
    Units are pulled one at a time (ADR 0033): unit i is evaluated before unit i+1's extent is
    parsed. A kernel error that reaches the stream is thrown to `ERROR` from here, as [run] does for
    an activation (ADR 0166). *)

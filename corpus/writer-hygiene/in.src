@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // Regeln, die einen fremden Key schreiben, tragen _-Slots: GROSSE Namen des Programms treffen sie nicht
 VALUE = 3
 TARGET = 4

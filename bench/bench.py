@@ -20,7 +20,7 @@ EXE = ROOT / "_build" / "default" / "bin" / "main.exe"
 SEED = 42
 
 # Relative to OUT: _read resolves against the source file's directory.
-PRELUDE = "_read PRS _word ../../examples/proscript.prs\n_exec PRS\n\n"
+PRELUDE = "_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs\n\n"
 
 BUBBLESORT = """define bubblesort A = {
     local temp

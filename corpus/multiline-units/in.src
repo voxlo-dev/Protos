@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // Was ADR 0079/0081/0082 zusammen moeglich machen. Jede Zeile hier war vor diesem
 // Sprint ein ParseError, weil `Lex.consume_to_eol` die Unit vor jedem Parser abschnitt.
 

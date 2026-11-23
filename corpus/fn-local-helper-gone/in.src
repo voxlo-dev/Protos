@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // after _deactivate, the body's later units no longer parse a call to the helper (T-052)
 define outer X = {
     local H = define double N = { N * 2 }

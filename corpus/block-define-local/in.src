@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // a define in a top-level block is local to the block (ADR 0163)
 if 1 == 1 then {
     define twice X = { X * 2 }

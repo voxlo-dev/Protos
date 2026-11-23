@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // a += b und Verwandte: eine Regel je Operator, beim Laden aus Quelltext gebaut
 a = 5
 a += 3

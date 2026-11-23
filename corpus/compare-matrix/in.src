@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 _store R1 ( 1.5 < 2 )
 _print R1
 _store R2 ( 3 > 3 )
