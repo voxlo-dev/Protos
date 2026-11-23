@@ -49,7 +49,7 @@ let run_source ?dir ~name flags src =
   Frame.max_depth := flags.max_depth;
   Eval.log_parses := flags.parse_dump;
   try
-    Eval.preload_defaults ();
+    Defaults.preload ();
     Eval.run_toplevel ?dir ~src:name (Eval.tokenize_live ~src:name src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
@@ -181,7 +181,7 @@ let eval_input ?(name = repl_name) src =
    (`_eval _read _word examples/proscript.prs _word examples/proscript.prs`). *)
 let run_repl () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   print_endline "protos REPL — Strg-D (bzw. Strg-Z) beendet.";
   let buf = Buffer.create 64 in
   let prompt () =

@@ -206,6 +206,21 @@ let t_till_anchor_dump () =
     (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
   Alcotest.(check string) "opcode names" "_till _lexskip" (Native.op_till.word ^ " " ^ Native.op_lexskip.word)
 
+(* The natives Defaults.preload fills are not the program's: the dump leaves a `__`-keyed one out,
+   and shows a program's own key, whatever it holds. *)
+
+let t_dict_skips_prefilled_natives () =
+  Eval.reset (); Defaults.preload ();
+  Eval.store "X" (Val (Int 1));
+  Alcotest.(check bool) "no pre-filled native in the dump" false
+    (contains_sub (Oracle.dump_dict ()) "native");
+  Eval.store "__ADD__" (Val (Int 2));
+  Eval.store "MY_ADD" (Native Native.op_add);
+  let dump = Oracle.dump_dict () in
+  Alcotest.(check bool) "a program's overwrite shows" true (contains_sub dump "__ADD__ : value = 2");
+  Alcotest.(check bool) "a native under another key shows" true
+    (contains_sub dump "MY_ADD : native __ADD__")
+
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
   ; Alcotest.test_case "place formatting" `Quick t_place_formatting
@@ -228,4 +243,5 @@ let suite =
   ; Alcotest.test_case "_bindin slot dump" `Quick t_bindin_dump
   ; Alcotest.test_case "_parse/_bindin opcode names" `Quick t_parse_opcode_names
   ; Alcotest.test_case "_till, anchors and the skip kind dump" `Quick t_till_anchor_dump
+  ; Alcotest.test_case "dict skips the pre-filled natives" `Quick t_dict_skips_prefilled_natives
   ]

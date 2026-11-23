@@ -26,8 +26,15 @@ let trace_line = Eval.trace_line
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
+(* The natives [Defaults.preload] pre-fills are the interpreter's, not the program's: a `__`-prefixed
+   key holding one is left out, so a dump shows what the program wrote. *)
+let prefilled k v =
+  match v with
+  | Native _ -> String.length k > 2 && String.sub k 0 2 = "__"
+  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> false
+
 let dump_dict () =
-  Hashtbl.fold (fun k v acc -> (k, v) :: acc) Build.mem []
+  Hashtbl.fold (fun k v acc -> if prefilled k v then acc else (k, v) :: acc) Build.mem []
   |> List.sort (fun (a, _) (b, _) -> String.compare a b)
   |> List.map (fun (k, v) -> Printf.sprintf "%s : %s" k (value_str v))
   |> String.concat "\n"

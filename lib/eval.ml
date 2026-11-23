@@ -68,6 +68,7 @@ let rec type_id = function
   | Nil -> 0
   | Place _ -> 1
   | Macro _ -> 2
+  | Native _ -> 9
   | Pat _ -> 3
   | NT _ -> 4
   | RuleV _ -> 8
@@ -115,9 +116,13 @@ let bare_key (p : place) : string =
 
 (* The sort of a value as an error message names it. *)
 let sort_name = function
-  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Pat _ -> "pattern" | NT _ -> "nt" | RuleV _ -> "rule"
+  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Native _ -> "native macro" | Pat _ -> "pattern"
+  | NT _ -> "nt" | RuleV _ -> "rule"
   | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
   | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
+
+(* A native macro is no macro to activate, bind or hand to a loop (ADR 0161): it only is a rule's body. *)
+let native_only_msg = "a native macro runs only as a rule body"
 
 (* coerce a bound value to a slot type. Used identically at slot-bind and core operands (§6.2).
    [TChar] additionally converts an int in the Unicode scalar range to a char. *)
@@ -126,7 +131,7 @@ let coerce ttag value =
   | TPlace -> (
       match value with
       | Place _ -> value
-      | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+      | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
           raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name value))))
   | TNil -> (match value with Place p -> read_place p (* rvalue default: read through, permissive *) | v -> v)
   | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
@@ -134,7 +139,12 @@ let coerce ttag value =
       let v = match value with Place p -> read_place p | v -> v in
       match ttag, v with
       | TChar, Val (Int i) when Uchar.is_valid i -> Val (Chr i)
-      | _ -> if tag_ok ttag v then v else raise (RunError "type mismatch on bind")
+      | _ ->
+          if tag_ok ttag v then v
+          else
+            raise
+              (RunError
+                 (match ttag, v with TMacro, Native _ -> native_only_msg | _ -> "type mismatch on bind"))
 
 (* Write a value to a place: an empty path is [store]; a path rewrites the sequences functionally,
    range and element sort checked per level, and writes the new outer sequence back to the key
@@ -281,6 +291,7 @@ let rec value_str = function
   | Pat p ->
       Printf.sprintf "pattern = [ %s ]" (pels_str p.els)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
+  | Native p -> Printf.sprintf "native %s" (if p.name = "" then p.word else p.name)
   | RuleV (Syntax r) ->
       Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
   | RuleV (Lexical l) ->
@@ -298,7 +309,7 @@ and elem_str = function
   | Place p -> place_str p
   | VSeq (TChar, s) -> string_of_seq s
   | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (seq_list s)))
-  | (NT _ | Pat _ | Macro _ | RuleV _) as v -> value_str v
+  | (NT _ | Pat _ | Macro _ | Native _ | RuleV _) as v -> value_str v
 
 (* A trace line is the bare payload — a printed number is just the number, not "value = n". *)
 let trace_line = function
@@ -339,6 +350,7 @@ let rec tag_equal (a : value) (b : value) : bool =
   | Val (Flt x), Val (Flt y) -> Float.equal x y
   | Place p, Place q -> String.equal p.key q.key && p.path = q.path
   | Macro m, Macro n -> m.id = n.id
+  | Native p, Native q -> String.equal p.word q.word
   | RuleV (Syntax r), RuleV (Syntax s) -> r.rv = s.rv
   | RuleV (Lexical l), RuleV (Lexical k) -> l.lv = k.lv
   | Pat p, Pat q -> p == q
@@ -347,7 +359,7 @@ let rec tag_equal (a : value) (b : value) : bool =
   | VSeq (et, s), VSeq (ft, t) ->
       (et = TChar) = (ft = TChar) && s.len = t.len
       && List.for_all2 tag_equal (seq_list s) (seq_list t)
-  | (Nil | Val _ | Place _ | Macro _ | RuleV _ | Pat _ | NT _ | VSeq _), _ -> false
+  | (Nil | Val _ | Place _ | Macro _ | Native _ | RuleV _ | Pat _ | NT _ | VSeq _), _ -> false
 
 (* The tags of the `_catch`es now running, innermost first; reset with the run. *)
 let catching : value list ref = ref []
@@ -404,6 +416,15 @@ let uncaught_error (v : value) : exn =
   | Some ("RunError", m) -> RunError m
   | Some _ | None -> RunError ("uncaught throw to ERROR: " ^ trace_line v)
 
+(* A prim's operand sort applied to a value already evaluated (ADR 0157): [OValue] is [coerce TNil]
+   (one deref), [OPlace] is [coerce TPlace] (a value that is no place is the prim's RunError),
+   [ORaw] leaves it. A node's operands and a native-bodied rule's slot values both pass through it. *)
+let coerce_operand o v =
+  match o with
+  | OValue -> coerce TNil v
+  | OPlace -> coerce TPlace v
+  | ORaw -> v
+
 (* --- the evaluation cluster ------------------------------------------------ *)
 
 let rec eval_node = function
@@ -458,16 +479,53 @@ let rec eval_node = function
                 None)
           resolved
       in
-      let act = Frame.ns_make Act in
-      List.iter (fun (dst, v) -> Frame.ns_set act dst v) scalars;
-      List.iter
-        (fun dst ->
-          let typ, vs = Hashtbl.find collect_tbl dst in
-          Frame.ns_set act dst (seq_of_list typ vs))
-        (List.rev !collect_order);
       (match r.macro with
-       | Macro m -> activate ~mode:(Rule_body act) m
-       | _ -> raise (RunError "attempt to activate a non-macro rule value"))
+       | Macro m ->
+           let act = Frame.ns_make Act in
+           List.iter (fun (dst, v) -> Frame.ns_set act dst v) scalars;
+           List.iter
+             (fun dst ->
+               let typ, vs = Hashtbl.find collect_tbl dst in
+               Frame.ns_set act dst (seq_of_list typ vs))
+             (List.rev !collect_order);
+           activate ~mode:(Rule_body act) m
+       | Native p -> run_native p bs scalars collect_tbl
+       | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+           raise (RunError "attempt to activate a non-macro rule value"))
+
+(* A native body (ADR 0161): no namespace, no frame. The slot values, one per distinct dst in order
+   of first appearance, meet the prim's operand sorts and the prim runs. Kept out of [eval_node]
+   so the hot rule path keeps its frame small. *)
+and run_native p bs scalars collect_tbl =
+  let vals = native_values bs scalars collect_tbl in
+  match p.operands with
+  | Some ops -> p.run (coerce_operands ops vals)
+  | None -> raise (RunError "attempt to activate a variadic native as a rule body")
+
+(* The values a native body takes: one per distinct dst of the bindings, in order of first
+   appearance; the last scalar of a dst wins, as in a namespace. *)
+and native_values bs scalars collect_tbl =
+  let dst_of = function BVal (s, _) | BNil s | BCollect (s, _) -> s.dst in
+  let rec go seen acc = function
+    | [] -> List.rev acc
+    | b :: rest ->
+        let d = dst_of b in
+        if List.mem d seen then go seen acc rest
+        else
+          let v =
+            match Hashtbl.find_opt collect_tbl d with
+            | Some (typ, vs) -> seq_of_list typ vs
+            | None -> List.fold_left (fun r (k, v) -> if String.equal k d then v else r) Nil scalars
+          in
+          go (d :: seen) (v :: acc) rest
+  in
+  go [] [] bs
+
+and coerce_operands ops vals =
+  match ops, vals with
+  | [], [] -> []
+  | o :: ops, v :: vals -> let v = coerce_operand o v in v :: coerce_operands ops vals
+  | [], _ :: _ | _ :: _, [] -> raise (RunError "native macro: wrong operand count")
 
 and value_of n = coerce TNil (eval_node n)
 
@@ -532,7 +590,7 @@ and activate ?(mode = Exec_run) macro =
        match Frame.find_ns p.key with
        | Some n when List.memq n closing -> f.result <- read_place p
        | Some _ | None -> ())
-   | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> ());
+   | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> ());
   Frame.pop ();
   f.result
 
@@ -610,7 +668,8 @@ and run_lex_action (r : lexrule) caps text =
 
 (* An operand resolved by its sort (ADR 0157): [OValue] is [value_of] ([coerce TNil], one deref),
    [OPlace] is [coerce TPlace] with no deref, [ORaw] is the value as it is. Each is read at once,
-   strictly left to right, so a later operand sees what an earlier one did. *)
+   strictly left to right, so a later operand sees what an earlier one did. A node's operand is
+   [coerce_operand] of its evaluation; a native-bodied rule's slot value meets the same coercion. *)
 and resolve_operand o n =
   match o with
   | OValue -> value_of n
@@ -713,21 +772,6 @@ let drive_frame0 ?dir ?(src = "") (toks : tok array) : value =
 let run_toplevel ?dir ?(src = "") toks = ignore (drive_frame0 ?dir ~src toks)
 
 (* --- run setup ------------------------------------------------------------- *)
-
-(* Interpreter-predefined dict defaults (konzept §2, §9.1): the prelude uses these unbound. *)
-let preload_defaults () =
-  store "NIL" Nil;
-  (* The newline terminal (ADR 0081): as a pattern element it becomes [PTerm "\n"], a head no
-     chunk can spell. Overridable like [NIL]. *)
-  store "EOL" (seq_of_string "\n");
-  (* The line-start anchor of lexical patterns: a one-character string no source text holds. *)
-  store "BOL" (seq_of_string Build.bol_string);
-  (* The two empty sequences, which hand-written core has no other way to spell. *)
-  store "EMPTY_STRING" (VSeq (TChar, empty_seq));
-  store "EMPTY_LIST" (VSeq (TNil, empty_seq));
-  (* The tag a kernel error is thrown to, and the one the fallback printer always catches
-     (ADR 0166). Overridable like [NIL]. *)
-  store "ERROR" (seq_of_string "ERROR")
 
 (* Lexical-rule actions run at parse time (ADR 0124/0133), once per (rule, text): with the
    per-macro parse cache that makes a literal in a loop body convert once. A rule's [lv] is its

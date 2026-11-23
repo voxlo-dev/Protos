@@ -187,7 +187,7 @@ let t_bindkw_standalone_values () =
    `_get` name and around `_bindin` alike; a body slot collects once, its elements raw. *)
 let t_collect_is_an_op () =
   fresh ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   let slot_of s = ignore (eb ("_store X " ^ s)); match find "X" with NT s -> s | v -> Alcotest.failf "not an NT: %s" (val_str v) in
   let s = slot_of "_collect _bind K" in
   Alcotest.(check bool) "one level: collect, element sort as the keyword's" true (s.collect && s.sort = Sort TNil);
@@ -449,7 +449,7 @@ let t_terminal_is_a_string () =
 
 let t_eol_is_a_dict_default () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Alcotest.(check string) "EOL holds the newline" "\n"
     (match Hashtbl.find Build.mem "EOL" with
      | VSeq (TChar, s) -> string_of_seq s
@@ -467,7 +467,7 @@ let t_eol_is_a_dict_default () =
 
 let t_eol_terminal_matches_only_a_newline () =
   fresh ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   ignore (eb "_store M _macro _end");
   ignore (eb "_activate _rule 0 _pattern _word done EOL _end M");
   (* the rule fires on a real line break *)
@@ -481,7 +481,7 @@ let t_eol_terminal_matches_only_a_newline () =
 
 let t_one_expression_per_unit () =
   fresh ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   ignore (eb "_store M _macro _end");
   ignore (eb "_store ADD_M _macro _add ACC 1 _end");
   ignore (eb "_store TEN_M _macro 10 _end");
@@ -500,7 +500,7 @@ let t_one_expression_per_unit () =
 
 let t_bindbody_slot_and_guards () =
   fresh ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_store X _bindbody K");
   (match find "X" with
@@ -531,7 +531,7 @@ let bodyrule_prelude =
 
 let t_bindbody_reads_units () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (bodyrule_prelude ^ "blk\n_store a 1\n_store b 2\nendblk\n"));
   Alcotest.(check string) "the first unit ran" "int:1" (val_str (find "a"));
   Alcotest.(check string) "and so did the second" "int:2" (val_str (find "b"))
@@ -541,7 +541,7 @@ let t_bindbody_reads_units () =
 
 let t_bindbody_is_body_level_not_open () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel
     (Lex.tokenize (bodyrule_prelude ^ "blk\n_store c 3\n4 * 5\nendblk\n"));
   Alcotest.(check string) "a newline ends the unit inside the body" "int:3" (val_str (find "c"));
@@ -553,7 +553,7 @@ let t_bindbody_is_body_level_not_open () =
 
 let t_nil_unit_does_not_clobber_the_result () =
   fresh ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   ignore (eb "_store M _macro\n_store a 7\n_exec NIL\n_end");
   Alcotest.(check string) "the last unit WITH a value wins" "int:7" (val_str (eb "_exec M"));
   (* and the register still starts empty: a body of nothing but nil yields nil *)
@@ -564,7 +564,7 @@ let t_nil_unit_does_not_clobber_the_result () =
 
 let t_bindbody_one_expression_per_unit () =
   fresh ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_activate _rule 95 _pattern _word # _end NOOP_M");
   ignore (eb "_store RUN_M _macro _exec B _end");
@@ -782,6 +782,37 @@ let t_pelems_of_rejects_lexical_only () =
   expect_build_named "_till in a _activate _rule pattern" (fun () -> Build.pelems_of [ EStr "a"; ETill [ EStr "b" ] ]);
   expect_build_named "the BOL string in a _activate _rule pattern" (fun () -> Build.pelems_of [ EStr bol_str; EStr "a" ])
 
+(* A native macro body (ADR 0161): kept as is, and the pattern must bind one distinct dst per operand. *)
+
+let native_rule src =
+  fresh ();
+  Defaults.preload ();
+  match eb src with
+  | RuleV (Syntax r) -> r
+  | _ -> Alcotest.fail "expected a rule value"
+
+let t_native_body_is_kept () =
+  let r = native_rule "_rule 0 _pattern _word p _bind a _bind b _end __ADD__" in
+  match r.macro with
+  | Native p -> Alcotest.(check string) "the prim itself, no copy" "_add" p.word
+  | _ -> Alcotest.fail "the body stays a native"
+
+let t_native_body_counts_distinct_dsts () =
+  ignore (native_rule "_rule 0 _pattern _word p _bind a _bind a _end __SIGN__");
+  ignore (native_rule "_rule 0 _pattern _word p _bind a _opt _bind b _end _end __ADD__");
+  ignore (native_rule "_rule 0 _pattern _word p _end __INPUT__")
+
+let t_native_body_arity_mismatch () =
+  fresh (); Defaults.preload ();
+  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end __ADD__");
+  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _bind c _end __ADD__");
+  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _end __INPUT__")
+
+let t_native_body_variadic_is_rejected () =
+  fresh (); Defaults.preload ();
+  Eval.store "VP" (Native Native.op_pattern);
+  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end VP")
+
 let suite =
   [ Alcotest.test_case "store" `Quick t_build_store
   ; Alcotest.test_case "_word builds a string" `Quick t_terminal_is_a_string
@@ -858,4 +889,10 @@ let suite =
   ; Alcotest.test_case "lexels_of: _till and the line anchors" `Quick t_lexels_of_till_anchors
   ; Alcotest.test_case "lexels_of: _cap in _till, only-empty" `Quick t_lexels_of_till_rejects
   ; Alcotest.test_case "pelems_of: _till and BOL are lexical only" `Quick t_pelems_of_rejects_lexical_only
+  ; Alcotest.test_case "native body: kept as is" `Quick t_native_body_is_kept
+  ; Alcotest.test_case "native body: counts distinct dsts" `Quick t_native_body_counts_distinct_dsts
+  ; Alcotest.test_case "native body: slot-count mismatch is a BuildError" `Quick
+      t_native_body_arity_mismatch
+  ; Alcotest.test_case "native body: a variadic prim is rejected" `Quick
+      t_native_body_variadic_is_rejected
   ]

@@ -111,7 +111,7 @@ let t_depth_limit () =
 
 let t_nested_sequence () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_store IN_M _macro IN _end"
     ; "_store OUT_M _macro OUT _end"
@@ -141,7 +141,7 @@ let t_type_id_leaves () =
   Alcotest.(check int) "float" 6 (Eval.type_id (Val (Flt 0.0)))
 
 let t_type_id_sequences () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_store CH_M _macro CH _end"
     ; "_store D_M _macro D _end"
@@ -163,13 +163,13 @@ let t_type_id_sequences () =
   Alcotest.(check int) "listof listof nil" 32 (Eval.type_id (memv "N"))
 
 let t_typeof_leaves_src_untouched () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize "_store X 42\n_store T _typeof X\n");
   Alcotest.(check string) "T holds the id (5, an int)" "value = 5" (Oracle.value_str (memv "T"));
   Alcotest.(check string) "X is untouched" "value = 42" (Oracle.value_str (memv "X"))
 
 let t_typeof_on_bound_key_answers_key () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_store ASKEY_M _macro _store T _typeof K _end"
     ; "_activate _rule 90 _pattern _word askey _bindplace K _end ASKEY_M"
@@ -201,7 +201,7 @@ let defer_rep_prelude =
 
 let t_collect_binddefer_distinct_per_iteration () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (defer_rep_prelude ^ "_store BODIES [ 1 , 2 , 3 ]\n"));
   match memv "BODIES" with
   | VSeq (TMacro, s) ->
@@ -223,7 +223,7 @@ let t_collect_binddefer_distinct_per_iteration () =
 
 let t_collect_of_a_non_slot_is_a_run_error () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   let msg =
     try
       Eval.run_toplevel (Lex.tokenize (String.concat "\n"
@@ -239,7 +239,7 @@ let t_collect_of_a_non_slot_is_a_run_error () =
 
 let run_str extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_store CS_M _macro CS _end"
     ; "_activate _rule 90 _pattern _word cs[ _rep _collect _bindchar CS _end _word ] _end CS_M"
@@ -369,7 +369,7 @@ let t_char_cast () =
 
 let t_empty_preset_keys () =
   fresh ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   (match memv "EMPTY_STRING" with
    | VSeq (TChar, s) -> Alcotest.(check int) "EMPTY_STRING is an empty char sequence" 0 s.len
    | _ -> Alcotest.fail "EMPTY_STRING is not a char sequence");
@@ -438,7 +438,7 @@ let text_of = function
 
 let t_file_roundtrip () =
   with_tmp_path (fun path ->
-      Eval.reset (); Eval.preload_defaults ();
+      Eval.reset (); Defaults.preload ();
       Eval.store "PATH" (seq_of_string path);
       Eval.store "CONTENT" (seq_of_string "café \xce\xbb"); (* é and λ: multibyte both times *)
       let wv = Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n") in
@@ -453,7 +453,7 @@ let t_file_roundtrip () =
 
 let t_eval_names_the_source_file () =
   with_tmp_path (fun path ->
-      Eval.reset (); Eval.preload_defaults ();
+      Eval.reset (); Defaults.preload ();
       let oc = open_out_bin path in output_string oc "_store A 1\n_store B\n"; close_out oc;
       Eval.store "PATH" (seq_of_string path);
       let msg =
@@ -466,7 +466,7 @@ let t_eval_names_the_source_file () =
    remembers where a string came from. *)
 
 let t_eval_label_is_the_name () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "SRC" (seq_of_string "_store A 1\n_store B\n");
   Eval.store "NAME" (seq_of_string "lib/x.prs");
   let msg =
@@ -476,7 +476,7 @@ let t_eval_label_is_the_name () =
   Alcotest.(check bool) ("labelled <lib/x.prs>: " ^ msg) true (contains_sub msg "in <lib/x.prs>")
 
 let t_eval_yields_the_result_and_checks_operands () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "SRC" (seq_of_string "_store A 1\n_add A 41\n");
   Eval.store "NAME" (seq_of_string "x.prs");
   Alcotest.(check string) "the stream's result register" "int:42"
@@ -486,7 +486,7 @@ let t_eval_yields_the_result_and_checks_operands () =
   expect_run_msg "_eval: the name must be a string" (fun () -> Eval.drive_frame0 (Lex.tokenize "_eval SRC N5\n"))
 
 let t_exec_string_is_an_error () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "SRC" (seq_of_string "_store A 1\n");
   expect_run_msg "_exec: expected a macro, got a string" (fun () ->
       Eval.drive_frame0 (Lex.tokenize "_exec SRC\n"));
@@ -497,7 +497,7 @@ let t_exec_string_is_an_error () =
 
 let t_file_read_missing_names_the_path () =
   with_tmp_path (fun path ->
-      Eval.reset (); Eval.preload_defaults ();
+      Eval.reset (); Defaults.preload ();
       Eval.store "PATH" (seq_of_string path);
       let msg =
         try ignore (Eval.drive_frame0 (Lex.tokenize "_read PATH\n")); "no error was raised"
@@ -506,7 +506,7 @@ let t_file_read_missing_names_the_path () =
       Alcotest.(check bool) "the error names the missing path" true (contains_sub msg path))
 
 let t_file_non_string_path_is_run_error () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "PATH" (Val (Int 5)); (* not a string: neither _read nor _write can use it *)
   Eval.store "CONTENT" (seq_of_string "x");
   expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_read PATH\n")));
@@ -514,7 +514,7 @@ let t_file_non_string_path_is_run_error () =
 
 let t_file_non_string_content_is_run_error () =
   with_tmp_path (fun path ->
-      Eval.reset (); Eval.preload_defaults ();
+      Eval.reset (); Defaults.preload ();
       Eval.store "PATH" (seq_of_string path);
       Eval.store "CONTENT" (Val (Int 5)); (* not a string *)
       expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n"))))
@@ -622,7 +622,7 @@ let t_loop_body_build_once () =
 
 let t_drive_persistence () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   let run s = Eval.drive_frame0 (Lex.tokenize s) in
   ignore (run "_store x 10");
   let r = run "_store x _add x 5" in
@@ -645,7 +645,7 @@ _end"
 
 let run_opt extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (opt_prelude ^ extra))
 
 let t_opt_present () =
@@ -677,7 +677,7 @@ let mk_prelude =
 
 let run_alt ?(prelude = alt_prelude) extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (prelude ^ extra))
 
 let t_alt_shared_dst () =
@@ -705,7 +705,7 @@ let rep_prelude =
 
 let run_rep extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (rep_prelude ^ extra))
 
 let t_rep_many () =
@@ -743,7 +743,7 @@ let comma_prelude =
 
 let run_comma extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (comma_prelude ^ extra))
 
 let t_rep_comma () =
@@ -766,7 +766,7 @@ let scalar_collect_prelude =
 
 let run_scalar_collect extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (scalar_collect_prelude ^ extra))
 
 let t_scalar_collect_present () =
@@ -792,7 +792,7 @@ let concat_dst_prelude =
 
 let t_collect_concat_by_dst () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (concat_dst_prelude ^ "_store X tag 1 mid 2"));
   Alcotest.(check string) "two collect slots sharing dst concatenate in pattern order"
     "seq(nil) = [ 1 2 ]" (Oracle.value_str (memv "X"))
@@ -815,7 +815,7 @@ let follow_gate_prelude =
 
 let run_follow_gate extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (follow_gate_prelude ^ extra))
 
 (* Enclosed, trailing `;`: REST's own FOLLOW is `None` (nothing after it in SEQ_M's pattern), but
@@ -1053,7 +1053,7 @@ let defer_prelude =
 
 let run_defer extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (defer_prelude ^ extra))
 
 let t_defer_binds_macro () =
@@ -1099,7 +1099,7 @@ _end"
 
 let run_inline extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (inline_prelude ^ extra))
 
 let t_inline_assign_rhs () =
@@ -1113,7 +1113,7 @@ let t_inline_assign_rhs () =
 
 let t_inline_build_once () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Grammar.current := Grammar.empty;
   let idof = function Macro m -> m.id | _ -> -1 in
   let node = Parse.parse_expr Grammar.empty (Lex.tokenize "_macro _end") in
@@ -1131,7 +1131,7 @@ let t_inline_build_once () =
 
 let t_inline_cap_is_parse_time () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
@@ -1159,7 +1159,7 @@ let t_inline_cap_is_parse_time () =
 
 let t_error_context_chain () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
@@ -1197,7 +1197,7 @@ let t_error_context_chain () =
 
 let t_parse_error_points_into_lazy_body () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Grammar.current := Grammar.empty;
   let src =
     String.concat "\n"
@@ -1214,7 +1214,7 @@ let t_parse_error_points_into_lazy_body () =
 
 let t_error_line_not_doubled () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Grammar.current := Grammar.empty;
   let msg =
     try Eval.run_toplevel (Lex.tokenize "_store a 1\na b c\n"); "" with ParseError (m, _) -> m
@@ -1233,7 +1233,7 @@ let t_error_line_not_doubled () =
 
 let t_error_names_src () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Grammar.current := Grammar.empty;
   let msg =
     try Eval.run_toplevel ~src:"x.prs" (Lex.tokenize ~src:"x.prs" "a b c\n"); ""
@@ -1249,7 +1249,7 @@ let t_error_names_src () =
 
 let t_error_no_src_unchanged () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Grammar.current := Grammar.empty;
   let msg =
     try Eval.run_toplevel (Lex.tokenize "a b c\n"); "" with ParseError (m, _) -> m
@@ -1287,7 +1287,7 @@ let count_sub s sub =
   go 0 0
 
 let exec_str src =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "SRC" (seq_of_string src);
   Eval.store "NAME" (seq_of_string "t.prs");
   Eval.run_toplevel (Lex.tokenize "_eval SRC NAME\n")
@@ -1309,7 +1309,7 @@ let t_eval_installs_grammar_live () =
    behaviour delta 5: dict/grammar/body-id counter are shared state, not stacked/restored. *)
 
 let t_eval_grammar_persists_to_caller () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "SRC" (seq_of_string (String.concat "\n" (hash_rule @ [ "" ])));
   Eval.store "NAME" (seq_of_string "t.prs");
   Eval.run_toplevel (Lex.tokenize (String.concat "\n" [ "_eval SRC NAME"; "5 # 6"; "" ]));
@@ -1322,7 +1322,7 @@ let t_eval_grammar_persists_to_caller () =
    outer drive passes the already-converted error through rather than decorating it again. *)
 
 let t_eval_error_names_source_once () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "SRC" (seq_of_string "_add MISSING 1\n");
   Eval.store "NAME" (seq_of_string "t.prs");
   let msg =
@@ -1339,7 +1339,7 @@ let t_eval_error_names_source_once () =
 
 let t_word_as_core_operand () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize "_store S _word proscript.prs\n");
   match memv "S" with
   | VSeq (TChar, s) ->
@@ -1350,7 +1350,7 @@ let t_word_as_core_operand () =
 
 let t_word_keeps_raw_text () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize "_store S _word 007\n");
   match memv "S" with
   | VSeq (TChar, s) -> Alcotest.(check string) "raw, not reformatted" "007" (Types.string_of_seq s)
@@ -1360,12 +1360,12 @@ let t_word_keeps_raw_text () =
 
 let t_word_is_not_a_store_target () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   expect_run (fun () -> Eval.run_toplevel (Lex.tokenize "_store _word foo 1\n"))
 
 let t_word_needs_a_token () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   (try
      Eval.run_toplevel (Lex.tokenize "_store S _word\n");
      Alcotest.fail "expected a ParseError"
@@ -1674,7 +1674,7 @@ let t_scope_fresh_per_run () =
 
 (* A string run by `_eval` is a nested top level: it sees no namespace of the caller. *)
 let t_string_exec_sees_no_namespace () =
-  Eval.reset (); Eval.preload_defaults ();
+  Eval.reset (); Defaults.preload ();
   Eval.store "SRC" (seq_of_string "_store V 2\n");
   Eval.store "NAME" (seq_of_string "t.prs");
   Eval.run_toplevel
@@ -1835,7 +1835,7 @@ let tg_prelude =
 
 let run_live extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Eval.tokenize_live (tg_prelude ^ extra))
 
 (* A claiming rule over a class: the run of `S`, and the single character of `S`. *)
@@ -2271,7 +2271,7 @@ let t_till_op () =
 
 let t_bol_default () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Alcotest.(check string) "BOL holds U+0002 as a one-character string" "\002"
     (match Hashtbl.find_opt Build.mem "BOL" with
      | Some (VSeq (TChar, s)) -> string_of_seq s
@@ -2437,7 +2437,7 @@ let t_raw_definer_installs_for_caller () =
 (* A program run as the file [t.prs], so a position names its source. *)
 let run_named text =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel ~src:"t.prs" (Lex.tokenize ~src:"t.prs" text)
 
 (* The class and message a run ends with; a [Thrown] must never leave the evaluator. *)
@@ -2619,7 +2619,7 @@ let t_unwind_keeps_an_unscoped_activation () =
 
 let t_throw_passes_an_eval_driven_string () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.store "SRC" (seq_of_string "_throw 1 9\n_store AFTER 1\n");
   Eval.store "NAME" (seq_of_string "t.prs");
   Eval.run_toplevel (Lex.tokenize "_store R _catch 1 _macro _eval SRC NAME _end\n");
@@ -2681,7 +2681,7 @@ let t_kernel_build_error_has_no_chain () =
 
 let t_kernel_error_in_an_eval_string_names_its_stream () =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.store "SRC" (seq_of_string "_add MISSING 1\n");
   Eval.store "NAME" (seq_of_string "t.prs");
   Eval.run_toplevel (Lex.tokenize "_store R _catch ERROR _macro _eval SRC NAME _end\n");
@@ -2752,6 +2752,147 @@ let t_fallback_names_any_other_value () =
        "_throw ERROR _append _append _append EMPTY_LIST _word RunError _word boom 3\n") ];
   Alcotest.(check string) "the value as _print renders it" "uncaught throw to ERROR: 42"
     (snd (error_of (fun () -> run_core "_throw ERROR 42\n")))
+
+(* --- native macros (ADR 0161): a rule whose body is a prim reduces without an activation ------- *)
+
+(* A prim that records the frame depth it runs at and the values it was handed. *)
+let probe ?(operands = [ OValue; OValue ]) () =
+  let seen = ref [] in
+  let p =
+    { word = "_probe"; name = ""; operands = Some operands;
+      run = (fun vs -> seen := (!Frame.depth, vs) :: !seen; Val (Int 0)) }
+  in
+  (p, seen)
+
+let t_native_rule_adds () =
+  run_core
+    (String.concat "\n"
+       [ "_activate _rule 0 _pattern _word plus _bind a _bind b _end __ADD__"
+       ; "_store R plus 2 3"; "" ]);
+  Alcotest.(check string) "plus 2 3 reduces by __ADD__" "int:5" (val_str (memv "R"))
+
+let t_native_rule_no_frame () =
+  let p, seen = probe () in
+  Eval.reset (); Defaults.preload ();
+  Eval.store "PROBE" (Native p);
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          [ "_activate _rule 0 _pattern _word probe _bind a _bind b _end PROBE"
+          ; "probe 1 2"
+          ; "_store M _macro probe 3 4 _end"
+          ; "_exec M"; "" ]));
+  (* frame 0 is one frame deep, the macro two: the native adds none *)
+  Alcotest.(check (list int)) "depth at each call is the caller's" [ 1; 2 ]
+    (List.rev_map fst !seen)
+
+let t_native_rule_slot_order () =
+  let p, seen = probe () in
+  Eval.reset (); Defaults.preload ();
+  Eval.store "PROBE" (Native p);
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          [ "_activate _rule 0 _pattern _word swap _bind b _bind a _end PROBE"
+          ; "swap 1 2"; "" ]));
+  match !seen with
+  | [ (_, [ x; y ]) ] ->
+      Alcotest.(check (list string)) "values arrive in pattern order" [ "int:1"; "int:2" ]
+        [ val_str x; val_str y ]
+  | _ -> Alcotest.fail "the probe ran once with two operands"
+
+let t_native_rule_coerces_by_operand_sort () =
+  let p, seen = probe ~operands:[ OPlace; OValue; ORaw ] () in
+  Eval.reset (); Defaults.preload ();
+  Eval.store "PROBE" (Native p);
+  Eval.store "K" (Val (Int 9));
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          [ "_activate _rule 0 _pattern _word probe _bindplace x _bindplace y _bindplace z _end PROBE"
+          ; "probe K K K"; "" ]));
+  match !seen with
+  | [ (_, [ a; b; c ]) ] ->
+      Alcotest.(check (list string)) "OPlace keeps the key, OValue derefs it, ORaw leaves it"
+        [ "place:K"; "int:9"; "place:K" ] [ val_str a; val_str b; val_str c ]
+  | _ -> Alcotest.fail "the probe ran once with three operands"
+
+let t_native_rule_store_place () =
+  run_core
+    (String.concat "\n"
+       [ "_activate _rule 0 _pattern _word st _bindplace k _bind v _end __STORE__"
+       ; "st X 5"; "" ]);
+  Alcotest.(check string) "a _bindplace target writes the key" "int:5" (val_str (memv "X"))
+
+let t_native_rule_store_sort_mismatch () =
+  expect_run_msg "expected a place, got a int" (fun () ->
+      run_core
+        (String.concat "\n"
+           [ "_store X 7"
+           ; "_activate _rule 0 _pattern _word st _bind k _bind v _end __STORE__"
+           ; "st X 5"; "" ]))
+
+let t_native_rule_collect_slot () =
+  let p, seen = probe ~operands:[ OValue ] () in
+  Eval.reset (); Defaults.preload ();
+  Eval.store "PROBE" (Native p);
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          [ "_activate _rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end PROBE"
+          ; "in[ 1 2 3 ]"; "" ]));
+  match !seen with
+  | [ (_, [ VSeq (_, s) ]) ] -> Alcotest.(check int) "the collect slot hands one list" 3 s.len
+  | _ -> Alcotest.fail "the probe ran once with the collected list"
+
+let t_native_rule_loop () =
+  run_core
+    (String.concat "\n"
+       [ "_activate _rule 0 _pattern _word wh _bindplace k _bindmacro m _end __WHILE__"
+       ; "_store N 3"
+       ; "_store C 0"
+       ; "wh N _macro"
+       ; "  _store N _sub N 1"
+       ; "  _store C _add C 1"
+       ; "_end"; "" ]);
+  Alcotest.(check (list string)) "the loop ran through the native" [ "int:0"; "int:3" ]
+    [ val_str (memv "N"); val_str (memv "C") ]
+
+let t_native_runs_only_as_a_rule_body () =
+  expect_run_msg "a native macro runs only as a rule body" (fun () -> run_core "_exec __ADD__\n");
+  expect_run_msg "a native macro runs only as a rule body" (fun () ->
+      run_core
+        (String.concat "\n"
+           [ "_activate _rule 0 _pattern _word m _bindmacro f _end __SIGN__"
+           ; "m __ADD__"; "" ]));
+  expect_run_msg "a native macro runs only as a rule body" (fun () ->
+      run_core "_store L _lexrule _pattern _word x _end __ADD__\n");
+  expect_run_msg "a native macro runs only as a rule body" (fun () ->
+      run_core "_if 1 __ADD__ NIL\n")
+
+let t_native_typeof () =
+  run_core "_store T _typeof __ADD__\n";
+  Alcotest.(check string) "a native is id 9" "int:9" (val_str (memv "T"));
+  Alcotest.(check string) "its sort name" "native macro" (Eval.sort_name (memv "__ADD__"));
+  Alcotest.(check string) "its dump form" "native __ADD__" (Eval.value_str (memv "__ADD__"))
+
+let t_preload_fills_the_natives () =
+  Eval.reset (); Defaults.preload ();
+  let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
+  Alcotest.(check int) "44 delta natives" 44 (List.length names);
+  List.iter
+    (fun n ->
+      match Hashtbl.find_opt Build.mem n with
+      | Some (Native p) -> Alcotest.(check string) ("native under " ^ n) n p.name
+      | Some _ | None -> Alcotest.failf "%s is not a native after preload" n)
+    names;
+  Alcotest.(check int) "no body id allocated" 1 !Build.next_body_id
+
+let t_native_in_a_catch_tag () =
+  Alcotest.(check bool) "a native equals itself" true
+    (Eval.tag_equal (Native Native.op_add) (Native Native.op_add));
+  Alcotest.(check bool) "two natives differ" false
+    (Eval.tag_equal (Native Native.op_add) (Native Native.op_sub))
 
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
@@ -3010,4 +3151,18 @@ let suite =
   ; Alcotest.test_case "kernel error through a catch of another tag" `Quick t_kernel_error_through_a_foreign_catch
   ; Alcotest.test_case "fallback printer: a triple prints as its class" `Quick t_fallback_prints_a_triple_as_its_class
   ; Alcotest.test_case "fallback printer: any other value is named" `Quick t_fallback_names_any_other_value
+  ; Alcotest.test_case "native rule: __ADD__ reduces" `Quick t_native_rule_adds
+  ; Alcotest.test_case "native rule: no frame is pushed" `Quick t_native_rule_no_frame
+  ; Alcotest.test_case "native rule: values in pattern order" `Quick t_native_rule_slot_order
+  ; Alcotest.test_case "native rule: coerced by the operand sort" `Quick
+      t_native_rule_coerces_by_operand_sort
+  ; Alcotest.test_case "native rule: __STORE__ writes a place" `Quick t_native_rule_store_place
+  ; Alcotest.test_case "native rule: a _bind target is a RunError" `Quick
+      t_native_rule_store_sort_mismatch
+  ; Alcotest.test_case "native rule: a collect slot" `Quick t_native_rule_collect_slot
+  ; Alcotest.test_case "native rule: __WHILE__ loops" `Quick t_native_rule_loop
+  ; Alcotest.test_case "native: only as a rule body" `Quick t_native_runs_only_as_a_rule_body
+  ; Alcotest.test_case "native: _typeof, sort name, dump form" `Quick t_native_typeof
+  ; Alcotest.test_case "native: Defaults.preload fills the 44" `Quick t_preload_fills_the_natives
+  ; Alcotest.test_case "native: tag equality" `Quick t_native_in_a_catch_tag
   ]

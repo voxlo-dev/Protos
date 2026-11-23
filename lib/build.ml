@@ -176,17 +176,17 @@ and check_dst_sorts pels =
 let rules_of_value (v : value) : rulev list =
   let sort = function
     | Nil -> "nil" | Val _ -> "number" | Place _ -> "key" | NT _ -> "slot" | Pat _ -> "pattern"
-    | Macro _ -> "macro" | RuleV _ -> "rule" | VSeq _ -> "list"
+    | Macro _ -> "macro" | Native _ -> "native macro" | RuleV _ -> "rule" | VSeq _ -> "list"
   in
   let one = function
     | RuleV r -> r
-    | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | VSeq _) as x ->
+    | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | VSeq _) as x ->
         raise (RunError (Printf.sprintf "a grammar holds rules, got a %s" (sort x)))
   in
   match v with
   | RuleV r -> [ r ]
   | VSeq (_, s) -> List.init s.len (fun i -> one (IntMap.find i s.elems))
-  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ ->
+  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ ->
       raise (RunError (Printf.sprintf "a grammar is a rule or a list of rules, got a %s" (sort v)))
 
 (* A `_bindbody`/`_bindin` slot is anchored by the terminal that follows it, not by precedence — so that
@@ -286,7 +286,7 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let { els } =
     match pattern_val with
     | Pat p -> p
-    | Nil | Val _ | Place _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a pattern")
   in
   let pattern = pelems_of els in
@@ -315,18 +315,32 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
              "a rule needs a head terminal: put one before a _bindbody or a _bindin")
     | _ -> raise (BuildError "invalid rule pattern: need a leading terminal (nud) or slot+terminal (led)")
   in
-  (* Self-sight (ADR 0113): the rule runs a private copy whose grammar is its cap plus the rule
-     itself, so the body parses calls to its own rule. Like a `_scope` copy it keeps the source's
-     id; its cache is its own because its cap differs. *)
-  let own =
-    match macro_val with
-    | Macro m -> { m with cache = Hashtbl.create 8 }
-    | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
-        raise (BuildError "_rule argument is not a macro")
-  in
-  let r = { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Macro own } in
-  own.cap <- Grammar.add_at own.cap r ~v:r.rv;
-  r
+  match macro_val with
+  | Macro m ->
+      (* Self-sight (ADR 0113): the rule runs a private copy whose grammar is its cap plus the rule
+         itself, so the body parses calls to its own rule. Like a `_scope` copy it keeps the
+         source's id; its cache is its own because its cap differs. *)
+      let own = { m with cache = Hashtbl.create 8 } in
+      let r = { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Macro own } in
+      own.cap <- Grammar.add_at own.cap r ~v:r.rv;
+      r
+  | Native p ->
+      (* a native body parses nothing, so it has no cap to tie and no private copy; the pattern
+         must bind one distinct dst per operand it takes (ADR 0161) *)
+      let name = if p.name = "" then p.word else p.name in
+      let bound = List.length (List.sort_uniq String.compare (List.map (fun s -> s.dst) (all_slots pattern))) in
+      (match p.operands with
+       | None -> raise (BuildError (Printf.sprintf "%s takes a variable number of operands: it cannot be a rule body" name))
+       | Some ops ->
+           let taken = List.length ops in
+           if taken <> bound then
+             raise
+               (BuildError
+                  (Printf.sprintf "the pattern binds %d slot%s but %s takes %d operand%s" bound
+                     (if bound = 1 then "" else "s") name taken (if taken = 1 then "" else "s"))));
+      { prec; right; role; head; pattern; rv = Grammar.tick (); macro = macro_val }
+  | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+      raise (BuildError "_rule argument is not a macro")
 
 (* --- lexical patterns (ADR 0129/0133) ---------------------------------------- *)
 

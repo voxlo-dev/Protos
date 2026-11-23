@@ -74,6 +74,8 @@ type value =
   | NT of slot
   | Pat of pattern
   | Macro of macro
+  | Native of prim                   (* a core op as a value (ADR 0161): pre-filled under `__NAME__`,
+                                        runs only as a rule's body, with no activation *)
   | RuleV of rulev                   (* an installed rule or lexical rule, named by its [rv]/[lv] *)
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on

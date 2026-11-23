@@ -111,6 +111,7 @@ let val_str = function
   | RuleV (Syntax r) -> Printf.sprintf "rule@v%d" r.rv
   | RuleV (Lexical l) -> Printf.sprintf "lexrule@v%d" l.lv
   | Macro m -> Printf.sprintf "macro#%d" m.id
+  | Native p -> Printf.sprintf "native:%s" p.word
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
 (* One unit, parsed and evaluated directly (no [drive_frame0]/[drive_located] location
@@ -153,7 +154,7 @@ _end"
 
 let run_src extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize (mini_prelude ^ extra))
 
 let memv k = match Hashtbl.find_opt Build.mem k with Some v -> v | None -> Nil
@@ -179,7 +180,7 @@ let countdown_whilenz =
 
 let run_core src =
   Eval.reset ();
-  Eval.preload_defaults ();
+  Defaults.preload ();
   Eval.run_toplevel (Lex.tokenize src)
 
 (* --- lexical rules (ADR 0129) ----------------------------------------------- *)

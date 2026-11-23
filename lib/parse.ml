@@ -131,7 +131,7 @@ let literal_or_key (t : tok) (w : string) : node =
       match !literal_hook h w with
       | Nil -> NKey w
       | VSeq (TChar, s) when String.equal (string_of_seq s) w -> NKey w
-      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> NLit v)
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v -> NLit v)
 
 (* The source text of the tokens in [first, last) (ADR 0138): the first one's raw text, then each
    further one's separator and raw text, so no edge separator. *)
