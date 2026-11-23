@@ -1,0 +1,46 @@
+_read PRS _word ../../examples/proscript.prs
+_exec PRS
+_del PRS
+i = 0
+while true do {
+    i = i + 1
+    if i == 3 then { break }
+}
+print i
+for x in 0 until 10 do {
+    if x == 4 then { break }
+    print x
+}
+print x
+for a in [1, 2, 3] do {
+    for b in [10, 20, 30] do {
+        if b == 20 then { break }
+        print a * 100 + b
+    }
+    if a == 2 then { break }
+}
+print a
+define each L do F = {
+    for Y in L do { run F }
+    0
+}
+n = 0
+while true do {
+    run each [1, 2, 3] do {
+        n = n + 1
+        if n == 2 then { break }
+    }
+    print 999
+}
+print n
+k = 0
+while k < 5 do {
+    k = k + 1
+    while true do { break }
+    if k == 2 then { break }
+}
+print k
+for z in [1, 2] do {
+    try { break } catch e { print 555 }
+}
+print z

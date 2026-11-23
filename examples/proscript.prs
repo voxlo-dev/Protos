@@ -190,6 +190,23 @@ prec 91 run { local _OLD = _get _NAME; -- _get _NAME; _OLD }
 true = 1
 false = 0
 
+/* --- Schleifen-Ausstieg `break` (ADR 0154) --- */
+//BREAK_TAG haelt den Tag der innersten Schleife; der rohe Rumpf einer Schleifenregel deklariert ihn im Scope des Aufrufers
+NEXT_TAG = 0
+BREAK_TAG = NIL
+rule ebnf "break" end
+prec 95 run { _throw BREAK_TAG false }
+
+//intern: zieht einen frischen Tag, faengt ihn um LOOP und stellt den aeusseren wieder her; nach for wieder zurueckgenommen
+BREAKABLE_RULE = _activate _rule 95 ebnf "_breakable" LOOP end {
+    local OUTER_TAG = BREAK_TAG
+    NEXT_TAG = NEXT_TAG + 1
+    BREAK_TAG = NEXT_TAG
+    local RES = _catch BREAK_TAG LOOP
+    BREAK_TAG = OUTER_TAG
+    RES
+}
+
 /* --- While Schleife --- */
 WHILE_M = {
     local GO_ON = run COND
@@ -198,8 +215,12 @@ WHILE_M = {
         GO_ON = run COND
    }
 }
+//roher Rumpf wie bei for: BREAK_TAG landet im Scope des Aufrufers, den der Schleifenrumpf sieht
 rule ebnf "while" defer COND "do" macro BODY end
-prec 100 run WHILE_M
+prec 100 run _macro
+    _local BREAK_TAG BREAK_TAG
+    _breakable WHILE_M
+_end
 
 /* --- If / If - else (zwei Ueberladungen von `if`) --- */
 rule ebnf "if" COND "then" macro THEN_BODY end
@@ -263,6 +284,31 @@ prec 31 run AND_M
 rule ebnf A "or" defer B end
 prec 30 run OR_M
 
+/* --- Fehler: `throw V` und `try { … } catch E { … }` (ADR 0154) --- */
+rule ebnf "throw" VALUE end
+prec 40 run { _throw ERROR VALUE }
+
+//das Flag nach _B trennt ein normales Ende von einem Wurf; _-Praefix, weil _E einen Key des Aufrufers nennt
+TRY_M = {
+    local _DONE = false
+    local _RES = _catch ERROR {
+        local _OK = run _B
+        _DONE = true
+        _OK
+    }
+    if not _DONE then {
+        _store _get _E _RES
+        _RES = run _H
+    }
+    _RES
+}
+//roher Rumpf wie bei for: E wird im Scope des Aufrufers deklariert, den der Handler sieht
+rule ebnf "try" macro _B "catch" place _E macro _H end
+prec 100 run _macro
+    _local _get _E NIL
+    run TRY_M
+_end
+
 /* --- Listen-Literal --- */
 rule ebnf "[" [collect ITEMS { "," collect ITEMS }] "]" end
 prec 90 run { ITEMS }
@@ -293,10 +339,12 @@ FOR_LOOP_M = {
 //roher Rumpf wie bei local: die Laufvariable wird im Scope des Aufrufers deklariert, den der Schleifenrumpf sieht
 FOR_M = _macro
     _local _get _NAME NIL
-    run FOR_LOOP_M
+    _local BREAK_TAG BREAK_TAG
+    _breakable FOR_LOOP_M
 _end
 rule ebnf "for" place _NAME "in" _SEQ "do" macro _BODY end
 prec 100 run FOR_M
+_deactivate BREAKABLE_RULE
 
 /* --- `+` auf Sequenzen --- */
 //installed after the rules above, so every `+` in their bodies stays the numeric one; PLUS_M's own sees itself (ADR 0113), hence `_add`

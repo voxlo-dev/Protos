@@ -31,10 +31,10 @@ diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung
 _register → Kommentar-Trivia → EBNF und Regex laden → Token-Gruppen → Char → String → rule … prec … run
                 → Block `{ … }` → run → delete → tokengroup/tokensingle → comment/quote → Statement-Trenner `;`
                 → print/input/readfile/writefile → Assign → local → Import → _typeof-Id-Aliase → typeof/tochar
-                → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → While
+                → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → break → While
                 → if / if-else → _is0/_less0 → not → Vergleiche (danach _is0/_less0 weg) → Logik (and/or)
-                → Listen-Literal → Länge → Lesezugriff → numbers.prs (Zahlen, toint/tofloat)
-                → for → `+` auf Sequenzen → `==`/`!=` auf Sequenzen → Verbundzuweisung → until → Funktionen
+                → throw / try … catch → Listen-Literal → Länge → Lesezugriff → numbers.prs (Zahlen, toint/tofloat)
+                → for (danach _breakable weg) → `+` auf Sequenzen → `==`/`!=` auf Sequenzen → Verbundzuweisung → until → Funktionen
                 → UNLOAD_PROSCRIPT
 ```
 
@@ -45,10 +45,11 @@ still eine Grammatik einfriert, der die benötigte Regel fehlt.
 
 Ein Pattern-Rumpf ist ein Ausdruck (ADR 0074), eine Regel schreibt ihn also direkt als `run { … }`. Ein
 eigener Name (`WHILE_M`, `FOR_M`, …) steht nur dort, wo der Rumpf **mehr als einen Ausdruck** braucht: `while`,
-`and`/`or`, `for`, `+` und `==` auf Sequenzen, `+=`, `until`, `define`.
+`and`/`or`, `for`, `try`, `+` und `==` auf Sequenzen, `+=`, `until`, `define`.
 Arithmetik, `if`/`else`, Vergleiche, `not`, `print`, `import` und die Listen-Regeln stehen inline. Die benannten Rümpfe sind
-mehrzeilige `{ … }`-Blöcke; nur zwei Regeln bleiben beim nackten `_macro … _end`: die Blockregel selbst, die
-`{ … }` erst installiert, und `local`, dessen Deklaration ein Block verschlucken würde.
+mehrzeilige `{ … }`-Blöcke. Beim nackten `_macro … _end` bleiben die Blockregel selbst, die `{ … }` erst
+installiert, und jede Regel, die etwas im Scope ihres Aufrufers deklariert, was ein Block verschlucken würde:
+`local`, `while`, `for`, `try` und die Definierer `tokengroup`, `tokensingle`, `comment`, `quote`.
 
 **Namen.** Interne Keys sind GROSS (`A`/`B`, `COND`, `RES`), Makros heißen `X_M`. Eine Regel-Aktivierung hat ihre Slots für sich, ein `{ … }` und `local` seine Keys
 (ADR 0101/0102) — zwei Regeln dürfen also dieselben Namen benutzen, und jede tut das auch. Eine Ausnahme:
@@ -73,8 +74,8 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 
 | prec | Regeln |
 | --- | --- |
-| 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do`, `define` |
-| 95 | `ebnf … end`, `regex … end`, `run` (und jede Funktion), `import`, `input`, `delete` |
+| 100 | `rule … prec … run`, `if … then … else`, `while … do`, `for … in … do`, `try … catch`, `define` |
+| 95 | `ebnf … end`, `regex … end`, `run` (und jede Funktion), `import`, `input`, `delete`, `break`, `_breakable` |
 | 92 | `a[i]` |
 | 91 | `++x`, `--x`, `x++`, `x--` |
 | 90 | `( … )`, `{ … }`, `[ … ]` |
@@ -85,7 +86,7 @@ Höher bindet stärker. Bitwise sitzt **über** der Arithmetik, bewusst — das 
 | 61 / 60 | `*` `/` `%`, `+` `-` |
 | 50 | `==` `!=` `<` `>` `<=` `>=` (`==`/`!=` elementweise auf Sequenzen) |
 | 45 | `a[i] = v` |
-| 40 | `print`, `writefile … to` |
+| 40 | `print`, `writefile … to`, `throw` |
 | 33 | `_is0`, `_less0` |
 | 32 / 31 / 30 | `not`, `and`, `or` |
 | 10 | `=`, `local`, `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` |
@@ -666,6 +667,40 @@ Nur die zwei Konstanten; die Logik, die `true`/`false` beim Testen produziert, g
 Regeln `_is0`/`_less0` weiter unten — hierher gehört nur das Vokabular, das jede von ihnen bereits als Default
 braucht.
 
+## Schleifen-Ausstieg `break`
+
+```
+NEXT_TAG = 0
+BREAK_TAG = NIL
+rule ebnf "break" end prec 95 run { _throw BREAK_TAG false }
+
+BREAKABLE_RULE = _activate _rule 95 ebnf "_breakable" LOOP end {
+    local OUTER_TAG = BREAK_TAG
+    NEXT_TAG = NEXT_TAG + 1
+    BREAK_TAG = NEXT_TAG
+    local RES = _catch BREAK_TAG LOOP
+    BREAK_TAG = OUTER_TAG
+    RES
+}
+```
+
+`break` ist ein Wurf auf den Tag der innersten Schleife (ADR 0154): `_throw` springt zum `_catch` mit
+gleichem Tag und schließt dabei jeden Frame und Scope dazwischen. Der Tag ist eine Zahl aus dem Zähler
+`NEXT_TAG`, **frisch pro Schleifenlauf**, nicht fest: Tags vergleichen strukturell, ein fester Tag fände
+die innerste *laufende* Schleife, auch eine in einer gerufenen Funktion.
+
+Gefunden wird er über den Key `BREAK_TAG`. Den deklariert der rohe Rumpf jeder Schleifenregel per
+`_local BREAK_TAG BREAK_TAG` im Scope ihres Aufrufers, denn dort läuft der Schleifenrumpf (ADR 0104). So
+liest ein `break` den Tag der Schleife, in der es geschrieben steht, auch aus einem Block, den eine andere
+Funktion ausführt: dessen Aufrufstelle ist der Rumpf, in dem er steht, nicht die Funktion, die ihn ruft.
+`_breakable` zieht den Tag, fängt ihn um die eigentliche Schleife und stellt danach den äusseren
+wieder her. Ohne das läse ein `break` hinter einer inneren Schleife im selben Rumpf noch deren toten Tag.
+
+`_breakable` ist intern wie `_is0`: aktiv nur, bis `while` und `for` es eingefangen haben, dann
+zurückgenommen. `break` steht davor, weil der Schleifenrumpf eines Programms es braucht, nicht die
+Schleifen selbst. Nach einem `break` liefert die Schleife `false`. Ein `break` ausserhalb jeder Schleife
+wirft auf `NIL`, das niemand fängt: ein RunError.
+
 ## While-Schleife
 
 ```
@@ -676,7 +711,10 @@ WHILE_M = {
         GO_ON = run COND
     }
 }
-rule ebnf "while" defer COND "do" macro BODY end prec 100 run WHILE_M
+rule ebnf "while" defer COND "do" macro BODY end prec 100 run _macro
+    _local BREAK_TAG BREAK_TAG
+    _breakable WHILE_M
+_end
 ```
 
 `while` ist eine strukturierte Schleife über der Kern-Primitive `_while` (konzept.md §6.1/§6.2). `COND` ist ein `defer`-Slot: die Bedingung wird als
@@ -686,6 +724,10 @@ Makro eingefroren und **pro Iteration** neu über `run` aktiviert, statt einmali
 Bedingung und Rumpf laufen an ihrer Aufrufstelle (ADR 0104): `while i < n do { … }` liest das `i` des
 Aufrufers und schreibt dorthin, nicht in `WHILE_M`. Jede spätere Schleife der Datei — `for`, `until`,
 `EQUAL_M` — baut auf `while` auf.
+
+Der Regelrumpf ist roh, nicht `run WHILE_M`: nur so landet `BREAK_TAG` im Scope des Aufrufers, den der
+Schleifenrumpf sieht (oben, „Schleifen-Ausstieg"). `WHILE_M` läuft unter `_breakable` und sieht `COND`
+und `BODY` weiter über die Aktivierung der Regel.
 
 ## If / If-else — zwei Überladungen von `if`
 
@@ -789,6 +831,45 @@ Der rechte Operand kommt über einen `defer`-Slot in `B` (konzept.md §3.4b) und
 Antwort offenlässt — echtes Short-Circuit. `not not run B` kanonisiert einen beliebigen nonzero-Rückgabewert
 auf `0`/`1`, bevor er `RES` erreicht.
 
+## Fehler: `throw` und `try … catch`
+
+```
+rule ebnf "throw" VALUE end prec 40 run { _throw ERROR VALUE }
+
+TRY_M = {
+    local _DONE = false
+    local _RES = _catch ERROR {
+        local _OK = run _B
+        _DONE = true
+        _OK
+    }
+    if not _DONE then {
+        _store _get _E _RES
+        _RES = run _H
+    }
+    _RES
+}
+rule ebnf "try" macro _B "catch" place _E macro _H end prec 100 run _macro
+    _local _get _E NIL
+    run TRY_M
+_end
+```
+
+```
+r = try { run parse INPUT } catch e { print e[1]; 0 }
+```
+
+Beide stehen auf dem Tag `ERROR` (ADR 0154, 0166), auf den auch jeder Kernfehler geworfen wird, als Liste
+`[KIND, MESSAGE, WHERE]` dreier Strings. `throw V` wirft einen beliebigen Wert; fängt ihn niemand, meldet ihn
+der Interpreter als `RunError: uncaught throw to ERROR: V`. `try` liefert das Ergebnis von `B`, wenn `B`
+normal endet, sonst bindet es den geworfenen Wert an `E` und liefert das Ergebnis von `H`. `_catch` kennt keinen
+Handler und liefert in beiden Fällen nur einen Wert; das Flag `_DONE` hinter `B` trennt die zwei Ausgänge.
+
+Wie bei `for` ist der Regelrumpf roh: `E` wird im Scope des Aufrufers deklariert, denn dort läuft der Handler.
+`TRY_M`s eigene Locals tragen das `_`-Präfix, weil `_store _get _E` einen vom Aufrufer genannten Key schreibt.
+`break` ist kein Wurf auf `ERROR` und geht durch ein `try` hindurch. Ein Wurf aus dem Handler geht ans
+nächste äussere `try`. Die Schicht steht hinter der Logik, weil `TRY_M` `if` und `not` braucht.
+
 ## Listen-Literal
 
 ```
@@ -888,7 +969,8 @@ FOR_LOOP_M = {
 }
 FOR_M = _macro
     _local _get _NAME NIL
-    run FOR_LOOP_M
+    _local BREAK_TAG BREAK_TAG
+    _breakable FOR_LOOP_M
 _end
 rule ebnf "for" place _NAME "in" _SEQ "do" macro _BODY end prec 100 run FOR_M
 ```
@@ -905,6 +987,11 @@ Element und lässt ein äusseres `i` unberührt; auf Top-Level gibt es keinen Sc
 jede Top-Level-Zuweisung. Die Schleife selbst ist der Block `FOR_LOOP_M`, dessen `_store` die Variable in
 diesem Local trifft. Slots und Locals tragen das `_`-Präfix, damit eine Laufvariable namens `INDEX` nicht
 den eigenen Zähler trifft.
+
+**`break`** verlässt das `for` wie ein `while`: `FOR_M` deklariert seinen eigenen `BREAK_TAG` im Scope des
+Aufrufers, das `while` in `FOR_LOOP_M` seinen in `FOR_LOOP_M`. Der Schleifenrumpf sieht nur den ersten. Danach
+ist `_breakable` zurückgenommen. `for i in 0 until n do` ist die `until`-Schleife, `until` selbst ist ein
+Ausdruck ohne Rumpf und hat nichts zu verlassen.
 
 **Bewusste letzte Zeile: `_SEQ`.** Ohne sie reduzierte `for` zum `nil` der Schleife; so reduziert es zu seiner
 eigenen Sequenz, komponierbar wie jedes andere Listen-Literal.
@@ -1120,6 +1207,17 @@ ProScript-`for` verlöre mitten in der Schleife das `run` aus seinem eigenen `WH
 keiner Regel.
 
 ## Grenzen, ehrlich benannt
+
+**Es gibt kein `return`.** Ein `define` müsste den Funktionsrumpf in ein `_catch` auf einen frischen Tag
+hüllen. Ein Hüllmakro als Regelrumpf nähme dem Rumpf aber die eigene Regel (ADR 0113): nur der Rumpf der
+Regel selbst sieht sie, ein daraus gerufener Block parst unter seiner eigenen Grammatik, und Rekursion
+bräche. Den Rumpf als Text neu zu lesen geht auch nicht, weil ein `_cap` keinen `_bindbody`-Slot umschließen
+darf. Das wartet auf `T-038`. Bis dahin bleibt der Ausweg das Flag mit verschachteltem `if`.
+
+**`BREAK_TAG` und die Fehlervariable von `try` leben bis zum Ende des umgebenden Scopes**, wie die
+Laufvariable von `for`, und auf Top-Level im Dict. Ein Wurf, der eine Schleife verlässt, überspringt das
+Zurücksetzen von `BREAK_TAG`. Sichtbar wird das nicht, denn jeder Rumpf, aus dem ein ProScript-Konstrukt
+wirft, ist ein Block, und dessen Scope schließt mit ihm.
 
 **Die Laufvariable von `for` überlebt die Schleife bis zum Ende ihres Scopes**, und auf Top-Level steht sie im
 Dict. Ein echter Schleifen-Scope bräuchte einen Kern-Weg, einen Rumpf mit Aufrufstelle unter einem

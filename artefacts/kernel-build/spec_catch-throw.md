@@ -81,6 +81,17 @@ Against the sprint's Behaviour context, §6.2/§6.3:
   `until` loop. Both use a fresh tag per activation, so a body block passed to another function
   still leaves its own function or loop. Any of these the spike in package 4 shows to be infeasible
   on today's ops is written into this spec as waiting for `T-038`, with the reason.
+  - **`return` waits for `T-038`** (package 4's spike). `define` cannot wrap the body in a `_catch`
+    without breaking recursion. Self-sight (ADR 0113) belongs to the rule's own body only. A wrapper
+    macro as the rule body would see the rule, but the user's body, activated from it, parses under
+    its own capture, which was taken on the `define` line before the rule existed: `run fac (N - 1)`
+    becomes a ParseError. Re-reading the body from its text, so that it parses inside the wrapper,
+    is ruled out too, since a `_bindbody` slot may not sit inside a `_cap` (`check_body_slots`).
+    Either a kernel way to run a rule's body under a catch, or a body slot whose text can be
+    captured, would unblock it. `fn-return` and `return-dead-tag` have no case.
+  - `break` declares the loop's tag in the caller's innermost scope through the loop rule's raw
+    body, where the loop body runs (ADR 0104). `until` is a range expression with no body; its loop
+    form is `for … in A until B do`.
 
 ## Components
 
