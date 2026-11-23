@@ -25,24 +25,16 @@ type pstate = {
    nothing stops a fold, so the element can only be an atom. *)
 type rep_pos = Outside | Separated | Adjacent
 
-(* --- core ops as nuds (ADR 0071) ------------------------------------------- *)
+(* --- the syntax prims (ADR 0071, 0170) ------------------------------------ *)
 
-(* The core ops by parser word, filled by [Native] at initialisation (ADR 0159) — this module sits
-   below it. [prim_tbl] holds every prim the parser builds a node for; [core_op_tbl] those it reads
-   as the word plus [arity] nud atoms ([None] at registration: the word has a nud arm of its own,
-   which finds its prim by [prim_of]). Each operand is one nud atom ([Grammar.tightest], ADR 0075),
-   so core ops nest freely while a led operator needs `( )`. *)
-let prim_tbl : (string, prim) Hashtbl.t = Hashtbl.create 64
-let core_op_tbl : (string, prim * int) Hashtbl.t = Hashtbl.create 64
+(* The prims the parser builds a node for, by kernel-layer word, filled by [Native] at
+   initialisation (ADR 0159) — this module sits below it. They are the syntax inventory's ops:
+   `__rule__`/`__ruleright__`/`__activate__`, the pattern blocks, `_bind _get X`, `_bindin` and
+   `_collect`. Every other op is a rule of the prelude, found through the grammar. Each operand is
+   one nud atom ([Grammar.tightest], ADR 0075). *)
+let prim_tbl : (string, prim) Hashtbl.t = Hashtbl.create 16
 
-let register (p : prim) ~(arity : int option) =
-  Hashtbl.replace prim_tbl p.word p;
-  match arity with Some a -> Hashtbl.replace core_op_tbl p.word (p, a) | None -> ()
-
-let core_op w = Hashtbl.find_opt core_op_tbl w
-
-(* Every generic core op as (word, prim, arity), the table the dump's round-trip test checks. *)
-let core_ops () = Hashtbl.fold (fun w (p, a) acc -> (w, p, a) :: acc) core_op_tbl []
+let register (p : prim) = Hashtbl.replace prim_tbl p.word p
 
 let prim_of w =
   match Hashtbl.find_opt prim_tbl w with
@@ -264,27 +256,23 @@ and nud st =
       advance st;
       slot_literal st (Option.get (Build.bind_kw_typ w)) w
   | Some (TWord "_bindin") -> advance st; bindin_literal st
-  (* `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
-     no installed rule can shadow how a rule is written. Each operand is one nud atom (ADR 0075). *)
-  | Some (TWord ("_rule" | "_ruleright" | "__rule__" | "__ruleright__" as w)) ->
-      let op = prim_of (match w with "__rule__" -> "_rule" | "__ruleright__" -> "_ruleright" | w -> w) in
+  (* `__rule__`/`__ruleright__`/`__activate__` are the three words the prelude's first rule is
+     written in, built in ahead of the grammar lookup, so no installed rule can shadow how a rule
+     is written. Each operand is one nud atom (ADR 0075). *)
+  | Some (TWord ("__rule__" | "__ruleright__" as w)) ->
+      let op = prim_of (match w with "__rule__" -> "_rule" | _ -> "_ruleright") in
       advance st;
       let prec = parse st Grammar.tightest in
       let pattern = parse st Grammar.tightest in
       let macro = parse st Grammar.tightest in
       NCore (op, [ prec; pattern; macro ])
-  (* `__activate__`: the third word the first prelude rule is written in, one operand atom *)
   | Some (TWord "__activate__") ->
       advance st;
       NCore (prim_of "_activate", [ parse st Grammar.tightest ])
-  (* an explicit loop: [List.init]'s evaluation order is unspecified, and these calls consume
-     the token stream *)
-  | Some (TWord w) when core_op w <> None ->
-      let op, a = Option.get (core_op w) in
+  (* `_collect S` marks the slot literal S (a pattern element) *)
+  | Some (TWord "_collect") ->
       advance st;
-      let ops = ref [] in
-      for _ = 1 to a do ops := parse st Grammar.tightest :: !ops done;
-      NCore (op, List.rev !ops)
+      NCore (prim_of "_collect", [ parse st Grammar.tightest ])
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
       | _ :: _ as group -> apply_nud st group
@@ -308,13 +296,15 @@ and capture_build st =
   done;
   NBuild (Array.sub st.toks (start + 1) (st.pos - start - 2), st.g, ref None)
 
-(* The name half of a `_bind*` literal: a plain word is the slot name, `_get X` leaves it to eval
-   ([Mkslot]); [kw] only names the keyword in the error. `_collect` and `_bindin` are ops over the
-   slot this yields (ADR 0164). *)
+(* The name half of a `_bind*` literal: a plain word is the slot name, `_bind _get X` leaves it to
+   eval ([Mkslot]); [kw] only names the keyword in the error. `_collect` and `_bindin` are ops over
+   the slot this yields (ADR 0164). *)
 and slot_literal st sort kw =
   match peek st with
   | Some (TWord "_get") ->
-      NCore (prim_of "_bind*", [ NLit (NT (Build.mk_slot sort "")); parse st Grammar.tightest ])
+      advance st;
+      let key = NCore (prim_of "_get", [ parse st Grammar.tightest ]) in
+      NCore (prim_of "_bind*", [ NLit (NT (Build.mk_slot sort "")); key ])
   | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot sort name))
   | Some (TNum _) | Some TNL | None -> raise (parse_error (Printf.sprintf "%s expects one name" kw))
 

@@ -124,7 +124,7 @@ let val_str = function
 
 let eb s = Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize s))
 
-let fresh () = Build.reset (); Grammar.current := Grammar.empty
+let fresh () = Eval.reset (); boot ()
 
 let find k = Hashtbl.find Build.mem k
 

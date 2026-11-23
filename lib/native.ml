@@ -559,22 +559,21 @@ let op_parse =
 
 (* --- the parser table ------------------------------------------------------------- *)
 
-(* Words the parser reads as the word plus [arity] operand atoms. *)
-let generic =
+(* The prims the parser reads (ADR 0170): `__rule__`/`__ruleright__`/`__activate__`, the pattern
+   blocks, `_bind _get X`, `_bindin` and `_collect`. It builds a node for each, finding it by word. *)
+let syntax =
+  [ op_rule; op_ruleright; op_activate; op_get; op_collect; op_pattern; op_opt; op_rep; op_alt;
+    op_mkslot; op_bindin ]
+
+(* Every other prim: the prelude gives each its surface rule, through the grammar. *)
+let ops =
   [ op_store; op_del; op_add; op_sub; op_mul; op_div; op_mod; op_and; op_or; op_xor; op_lshift;
     op_rshift; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_input; op_read; op_write;
-    op_len; op_nth; op_append; op_typeof; op_activate; op_deactivate; op_chars; op_notchars;
-    op_notword; op_cap; op_till; op_lexrule; op_lexsplit; op_lexskip; op_parse; op_get;
-    op_collect; op_scope; op_local; op_catch; op_throw; op_float; op_int; op_char ]
+    op_len; op_nth; op_append; op_typeof; op_deactivate; op_chars; op_notchars; op_notword;
+    op_cap; op_till; op_lexrule; op_lexsplit; op_lexskip; op_parse; op_scope; op_local;
+    op_catch; op_throw; op_float; op_int; op_char ]
 
-(* Prims the parser builds in its own arms (`_rule`, the pattern blocks, `_bind* _get`,
-   `_bindin`) and finds by word. *)
-let special = [ op_rule; op_ruleright; op_pattern; op_opt; op_rep; op_alt; op_mkslot; op_bindin ]
+(* Every prim: [Defaults.preload] stores a [Native] for each one that has a [name]. *)
+let all = ops @ syntax
 
-(* Every prim, the parser's and the dict's: [Defaults.preload] stores a [Native] for each one that
-   has a [name]. *)
-let all = generic @ special
-
-let () =
-  List.iter (fun p -> Parse.register p ~arity:(Option.map List.length p.operands)) generic;
-  List.iter (fun p -> Parse.register p ~arity:None) special
+let () = List.iter Parse.register syntax

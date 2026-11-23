@@ -447,6 +447,10 @@ let rec eval_node = function
       let v = Build.make_macro ~cap toks in
       memo := Some v;
       v
+  (* A native body over plain raw slots, one operand each: the slot values are the evaluated
+     operands, so the generic path's tables and lists are skipped. Same order, same coercion. *)
+  | NRule ({ macro = Native ({ operands = Some ops; _ } as p); _ }, bs) when plain_raw_slots bs ->
+      p.run (coerce_operands ops (List.map (function BVal (_, n) -> eval_node n | BNil _ | BCollect _ -> Nil) bs))
   | NRule (r, bs) ->
       (* §4.2 aliasing invariant: read ALL slot operands before binding ANY slot. Phase 1
          evaluates every binding; phase 2 coerces them — a bare key derefs here, so it sees the
@@ -499,6 +503,16 @@ let rec eval_node = function
        | Native p -> run_native p bs scalars collect_tbl
        | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
            raise (RunError "attempt to activate a non-macro rule value"))
+
+(* Whether every binding is a raw, non-collect value slot with a dst of its own — the shape whose
+   native body takes the evaluated operands as they are. *)
+and plain_raw_slots bs =
+  match bs with
+  | [] -> true
+  | BVal ({ sort = Raw; dst; _ }, _) :: rest ->
+      (not (List.exists (function BVal (s, _) | BNil s | BCollect (s, _) -> String.equal s.dst dst) rest))
+      && plain_raw_slots rest
+  | (BVal _ | BNil _ | BCollect _) :: _ -> false
 
 (* A native body (ADR 0161): no namespace, no frame. The slot values, one per distinct dst in order
    of first appearance, meet the prim's operand sorts and the prim runs. Kept out of [eval_node]
