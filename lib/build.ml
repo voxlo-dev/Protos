@@ -279,7 +279,7 @@ let pelems_of (els : pel list) : pelem list =
   check_body_slots ~top:true pels;
   pels
 
-(* Build a grammar rule (§7) from operand values [Eval.eval_rule] has already evaluated and
+(* Build a grammar rule (§7) from operand values [Native.op_rule] has already evaluated and
    coerced: derive nud/led and the head from the pattern's first elements, and return the rule
    with its identity and self-sight cap. Installs nothing. *)
 let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =

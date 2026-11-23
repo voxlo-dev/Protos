@@ -60,27 +60,9 @@ let g_test =
     ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TPlace "VAR"; PTerm "="; sl TNil "VAL" ]
     ]
 
-let op_str = function
-  | Store -> "_store" | Delete -> "_del" | Add -> "_add"
-  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | While -> "_while" | If -> "_if" | Sign -> "_sign" | Exec -> "_exec" | Eval -> "_eval" | Print -> "_print" | Input -> "_input"
-  | Read -> "_read" | Write -> "_write"
-  | Len -> "_len" | Nth -> "_nth" | Append -> "_append"
-  | Typeof -> "_typeof"
-  | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
-  | Rule -> "_rule" | Ruleright -> "_ruleright" | Activate -> "_activate" | Deactivate -> "_deactivate"
-  | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Cap -> "_cap"
-  | Till -> "_till" | Lexskip -> "_lexskip"
-  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin" | Collect -> "_collect"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
-  | Mkslot -> "_bind*"
-  | Scope -> "_scope" | Local -> "_local"
-  | Catch -> "_catch" | Throw -> "_throw"
-
 let rec node_str = function
   | NCore (op, args) ->
-      "(" ^ op_str op
+      "(" ^ op.word
       ^ (match args with [] -> "" | _ -> " " ^ String.concat " " (List.map node_str args))
       ^ ")"
   | NLit (Val (Int i)) -> string_of_int i

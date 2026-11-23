@@ -1,4 +1,4 @@
-(* Unit eval, eval_node, coerce, core ops, _exec, _eval, _get — see docs/architecture.md, "Evaluator".
+(* Unit eval, eval_node, coerce, operand resolution, activation, the driver — see docs/architecture.md, "Evaluator".
    The evaluator. Post-order node evaluation flows results on the interpreter stack (no temps);
    bind coercion realises the lvalue/rvalue split over slot types; the frame result register
    carries the last non-nil unit value. Shares the one dict with build.ml (Build.mem). *)
@@ -165,9 +165,9 @@ let as_text value =
 
 (* --- core-op operand resolution (§6.2) ------------------------------------- *)
 
-(* An operand is a node in one of two positions (ADR 0065/0071), both resolved by [coerce]: value
-   position is [value_of] ([coerce TNil], one deref), target position is [target_of] ([coerce TPlace],
-   no deref). Both sit in the [let rec] chain below, next to [eval_node]. *)
+(* An operand is resolved by its sort (ADR 0065/0071/0157), through [coerce] or not at all:
+   [resolve_operand] sits in the [let rec] chain below, next to [eval_node]. The ops themselves are
+   [Native]'s. *)
 
 (* --- sequences (ADR 0036–0038) --------------------------------------------- *)
 
@@ -308,96 +308,11 @@ let trace_line = function
   | VSeq (TChar, s) -> string_of_seq s   (* _print on a string emits text, not codepoints *)
   | v -> value_str v
 
-(* --- arithmetic (§6.1): mixed int/float promotes, a char left operand stays a char -- *)
-
-let char_of_code i =
-  if Uchar.is_valid i then Val (Chr i)
-  else raise (RunError (Printf.sprintf "_char: %d is outside the Unicode scalar range" i))
-
-let to_float = function Int i | Chr i -> float_of_int i | Flt f -> f
-
-(* `_float M E`: the float nearest M·10^E (ADR 0125). Rounding goes through the decimal text, so
-   it is correct where M·10^E in floats would not be; E = 0 is the plain conversion. *)
-let float_scaled m e =
-  match m with
-  | Int i | Chr i -> if e = 0 then float_of_int i else float_of_string (Printf.sprintf "%de%d" i e)
-  | Flt f ->
-      if e = 0 || not (Float.is_finite f) then f
-      else float_of_string (Printf.sprintf "%.17ge%d" f e)
-(* Result form of an integer-valued operation: the left operand decides between int and char
-   (float never reaches here — it is contagious and handled by the callers). *)
-let int_result left r =
-  match left with
-  | Chr _ ->
-      if Uchar.is_valid r then Chr r
-      else raise (RunError (Printf.sprintf "char result %d is outside the Unicode scalar range" r))
-  | Int _ | Flt _ -> Int r
-
-let num_binop iop fop x y =
-  match x, y with
-  | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
-  | Flt _, _ | _, Flt _ -> Flt (fop (to_float x) (to_float y))
-let int_binop iop x y =
-  match x, y with
-  | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
-  | Flt _, _ | _, Flt _ -> raise (RunError "bitwise op requires integers")
-(* OCaml leaves a shift by >= int_size unspecified, so the count is range-checked. *)
-let shift op a n =
-  if n < 0 || n >= Sys.int_size then raise (RunError "shift count out of range") else op a n
-
-let arith_name = function
-  | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | Store | Delete | While | If | Sign | Exec | Eval | Print | Input | Read | Write
-  | Len | Nth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
-  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw -> "arithmetic"
-
-let apply_arith op x y =
-  match op with
-  | Add -> num_binop ( + ) ( +. ) x y
-  | Sub -> num_binop ( - ) ( -. ) x y
-  | Mul -> num_binop ( * ) ( *. ) x y
-  | Div -> (
-      match x, y with
-      | _, (Int 0 | Chr 0) -> raise (RunError "division by zero")
-      | (Int a | Chr a), (Int b | Chr b) -> int_result x (a / b)
-      | _ -> if to_float y = 0.0 then raise (RunError "division by zero") else Flt (to_float x /. to_float y))
-  | Mod -> (
-      match x, y with
-      | _, (Int 0 | Chr 0) -> raise (RunError "mod by zero")
-      | (Int a | Chr a), (Int b | Chr b) -> int_result x (a mod b)
-      | _ -> raise (RunError "mod requires integers"))
-  | And -> int_binop ( land ) x y
-  | Or -> int_binop ( lor ) x y
-  | Xor -> int_binop ( lxor ) x y
-  | Shl -> int_binop (shift ( lsl )) x y
-  | Shr -> int_binop (shift ( asr )) x y
-  | Store | Delete | While | If | Sign | Exec | Eval | Print | Input | Read | Write
-  | Len | Nth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
-  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw ->
-      raise (RunError "not an arithmetic opcode")
-
-(* --- truth and sign (ADR 0155) ---------------------------------------------- *)
-
-let num_is_nonzero = function Int 0 | Chr 0 -> false | Int _ | Chr _ -> true | Flt f -> f <> 0.0
-(* NaN has no sign: [compare] would call it negative, so it is an error instead *)
-let num_sign = function
-  | Int i | Chr i -> compare i 0
-  | Flt f when Float.is_nan f -> raise (RunError "_sign: NaN has no sign")
-  | Flt f -> compare f 0.0
-
 (* --- namespaces (ADR 0101) -------------------------------------------------- *)
 
 (* How a macro is activated: as a rule body with its activation's [Act] namespace, or by
    `_exec`/the loops, which take the site's env or the caller's. *)
 type run_mode = Rule_body of ns | Exec_run
-
-(* Declare a key in the innermost scope (the dict with none open); yields the value. *)
-let declare_local (k : string) (v : value) : value =
-  (match Frame.innermost_scope () with
-   | Some n -> Frame.ns_set n k v
-   | None -> Build.set_mem k v);
-  v
 
 (* Forget a macro's call site: a stored macro is a named helper, a rule body runs in its activation. *)
 let unsite (m : macro) : macro = match m.site with None -> m | Some _ -> { m with site = None }
@@ -411,14 +326,6 @@ let stamp_site sort v =
   match sort, v with
   | Sort _, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
   | (Sort _ | Raw), _ -> v
-
-(* The place `_get` names: the place a value holds, or the empty-path place a string spells
-   (ADR 0113), so a pattern or a store target can be built from words without source text. *)
-let get_place = function
-  | Place p -> p
-  | VSeq (TChar, s) -> { key = string_of_seq s; path = [] }
-  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
-      raise (RunError "_get: expected a key or a string")
 
 (* --- non-local exit (ADR 0154, 0166) ---------------------------------------- *)
 
@@ -564,55 +471,6 @@ let rec eval_node = function
 
 and value_of n = coerce TNil (eval_node n)
 
-(* An effect op's target (konzept §1.4): whatever the operand evaluates to, taken as a place
-   unread, as a `_bindplace` slot binds it (§4.4). *)
-and target_of n =
-  match coerce TPlace (eval_node n) with
-  | Place p -> p
-  | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> assert false (* coerce TPlace checked *)
-
-(* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
-   Value semantics (ADR 0037): [_append] builds a NEW seq, so any other key holding the old one
-   is untouched; the persistent map makes that free. *)
-and seq_op op args =
-  match op, args with
-  | Len, [ a ] ->
-      (* a number or a char counts as 1; every other sort is not a length's operand (ADR 0158) *)
-      (match value_of a with
-       | VSeq (_, s) -> Val (Int s.len)
-       | Val _ -> Val (Int 1)
-       | (Nil | Place _ | NT _ | Pat _ | Macro _ | RuleV _) as v ->
-           raise (RunError (Printf.sprintf "_len: expected a sequence or a scalar, got a %s" (sort_name v))))
-  | Nth, [ a; b ] -> (
-      match value_of a with
-      | Place p -> Place { p with path = p.path @ [ as_index (value_of b) ] }
-      | (Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as av ->
-          let _, s = as_seq av in
-          let i = as_index (value_of b) in
-          in_range s i;
-          IntMap.find i s.elems)
-  | Append, [ a; b ] ->
-      let et, s = as_seq (value_of a) in
-      VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
-  | (Len | Nth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
-  | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
-    | While | If | Sign | Exec | Eval | Print | Input | Read | Write | Typeof | Get | Cast _
-    | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Pattern | Opt | Rep | Alt
-    | Mkslot | Scope | Local | Catch | Throw), _ ->
-      raise (RunError "not a sequence opcode")
-
-(* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
-and arith op args =
-  match args with
-  | [ a; b ] -> (
-      let x = value_of a in
-      let y = value_of b in
-      match x, y with
-      | Val nx, Val ny -> Val (apply_arith op nx ny)
-      | _ ->
-          raise (RunError (Printf.sprintf "%s: %s and %s" (arith_name op) (sort_name x) (sort_name y))))
-  | _ -> raise (RunError "an arithmetic op takes exactly two operands")
-
 (* Take a rule out of the live grammar and every frame on the stack; false when it is not
    installed. `_deactivate` and a scope's close share it (ADR 0163). *)
 and withdraw (rv : rulev) : bool =
@@ -735,189 +593,6 @@ and eval_unit = function
   | NSeq _ as n -> eval_node n
   | NBuild _ as n -> eval_node n
 
-(* `_while K M`: re-test the key before every iteration and run one full macro activation per
-   iteration — the same path as `_exec`, so the depth limit and the result-register semantics are
-   unchanged. `break` is writing K from inside the body (ADR 0024). Yields Nil. *)
-and do_while args =
-  let test k =
-    match value_of k with
-    | Val n -> num_is_nonzero n
-    | _ -> raise (RunError "a loop condition must be a numeric key")
-  in
-  match args with
-  | [ k; m ] ->
-      while test k do ignore (exec [ m ]) done;
-      Nil
-  | _ -> raise (RunError "a loop takes a condition key and a macro")
-
-(* `_if V T E` (ADR 0155): activate T when the number V is non-zero, else E, through [exec] like a
-   loop body; yields the branch's result, Nil for a `NIL` branch. *)
-and do_if args =
-  match args with
-  | [ v; t; e ] -> (
-      match value_of v with
-      | Val n -> exec [ (if num_is_nonzero n then t else e) ]
-      | _ -> raise (RunError "_if: the condition must be a number"))
-  | _ -> raise (RunError "_if takes a condition and two branches")
-
-(* `_catch T M`: run M with T on the catch stack; yields M's result or the payload of the
-   `_throw T` that unwinds to it. *)
-and do_catch args : value =
-  match args with
-  | [ t; m ] -> (
-      let tag = value_of t in
-      let outer = !catching in
-      catching := tag :: outer;
-      match exec [ m ] with
-      | v -> catching := outer; v
-      | exception Thrown (tag', v) when tag_equal tag' tag -> catching := outer; v
-      | exception e -> catching := outer; raise e)
-  | _ -> raise (RunError "_catch takes a tag and a macro")
-
-(* `_throw T V`: unwind to the innermost `_catch` whose tag equals T; a RunError at the throw site
-   when none is, except for `ERROR`, which the fallback printer always catches. *)
-and do_throw args : value =
-  match args with
-  | [ t; v ] ->
-      let tag = value_of t in
-      let payload = value_of v in
-      (* `ERROR` is read now, as a conversion reads it: the fallback printer always catches it *)
-      let error_tag = match lookup "ERROR" with Some e -> tag_equal e tag | None -> false in
-      if error_tag || List.exists (tag_equal tag) !catching then raise (Thrown (tag, payload))
-      else raise (RunError "_throw: no matching _catch is running")
-  | _ -> raise (RunError "_throw takes a tag and a value")
-
-and do_sign args =
-  match args with
-  | [ x ] -> (
-      match value_of x with
-      | Val n -> Val (Int (num_sign n))
-      | _ -> raise (RunError "_sign: expected a number"))
-  | _ -> raise (RunError "_sign takes one operand")
-
-(* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Every [Sys_error]
-   becomes a RunError naming the path. *)
-and read_file path =
-  try
-    let ic = open_in_bin path in
-    Fun.protect ~finally:(fun () -> close_in ic) (fun () ->
-        really_input_string ic (in_channel_length ic))
-  with Sys_error m -> raise (RunError (Printf.sprintf "_read %s: %s" path m))
-
-and write_file path s =
-  try
-    let oc = open_out_bin path in
-    Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
-  with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
-
-(* One pattern element's VALUE decides its [pel] (ADR 0077): a string is a terminal, an [NT] a
-   slot, a key the plain slot it names, a pattern splices its elements in, and any other sequence
-   splices each of its elements. Anything else is a value mismatch (RunError), not a pattern
-   shape defect (BuildError). *)
-and pel_of_value = function
-  | VSeq (TChar, s) -> [ EStr (string_of_seq s) ]
-  | VSeq (_, s) -> List.concat_map (fun (_, v) -> pel_of_value v) (IntMap.bindings s.elems)
-  | NT slot -> [ ESlot slot ]
-  | Place p -> [ ESlot (Build.mk_slot (Sort TNil, Plain) (bare_key p)) ]
-  | Pat { els } -> els
-  | Nil | Val _ | Macro _ | RuleV _ ->
-      raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
-
-(* Element nodes to one flat [pel list], STRICTLY left to right — an element may activate a rule
-   macro with side effects, and [List.map]'s order is unspecified (docs/dev.md, OCaml gotchas). An
-   element is a value position, so a key naming a stored [Pat] splices it in. *)
-and pels_of_nodes nodes =
-  List.rev
-    (List.fold_left (fun acc n -> List.rev_append (pel_of_value (value_of n)) acc) [] nodes)
-
-(* Build a [Pat] from a pattern block's element nodes (ADR 0077, 0136): translate the operands to
-   [pel]s, flatten `_alt`, and run the layer-neutral checks only; the layer's own checks run when
-   the pattern is installed. *)
-and eval_pattern op args =
-  let pat els = Pat { els } in
-  match op with
-  | Pattern -> pat (pels_of_nodes args)
-  | Opt -> pat [ EOpt (pels_of_nodes args) ]
-  | Rep -> pat [ ERep (pels_of_nodes args) ]
-  | Alt ->
-      let branches =
-        List.rev
-          (List.fold_left
-             (fun acc n ->
-               match pel_of_value (value_of n) with
-               | [ EAlt bs ] -> List.rev_append bs acc
-               | b -> b :: acc)
-             [] args)
-      in
-      if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
-      pat [ EAlt branches ]
-  | Chars | Notchars -> (
-      match args with
-      | [ s ] ->
-          let text = as_text (value_of s) in
-          let cs =
-            match seq_of_string text with
-            | VSeq (_, sq) ->
-                List.sort_uniq compare
-                  (List.filter_map (function Val (Chr c) -> Some c | _ -> None) (seq_list sq))
-            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ -> []
-          in
-          if cs = [] then raise (BuildError "_chars/_notchars take at least one character");
-          pat [ EChars { cs; neg = (op = Notchars) } ]
-      | _ -> raise (RunError "_chars/_notchars take one string"))
-  | Notword -> (
-      match args with
-      | [ w ] ->
-          let words =
-            match value_of w with
-            | VSeq (TChar, s) -> [ string_of_seq s ]
-            | VSeq (_, s) -> List.map (fun (_, v) -> as_text v) (IntMap.bindings s.elems)
-            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ ->
-                raise (RunError "_notword takes a string or a list of strings")
-          in
-          if words = [] then raise (BuildError "_notword takes at least one word");
-          pat [ ENotword (List.sort_uniq String.compare words) ]
-      | _ -> raise (RunError "_notword takes one string or list of strings"))
-  | Till -> (
-      match args with
-      | [ p ] -> pat [ ETill (pel_of_value (value_of p)) ]
-      | _ -> raise (BuildError "_till expects one element"))
-  | Cap -> (
-      match args with
-      (* `_cap X P`: X names the capture as `_store` names its target *)
-      | [ t; p ] -> pat [ ECap (bare_key (target_of t), pel_of_value (value_of p)) ]
-      | _ -> raise (BuildError "_cap expects a key and one element"))
-  | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | While | If | Sign
-  | Exec | Eval | Print | Input | Read | Write | Len | Nth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Mkslot | Scope | Local
-  | Catch | Throw ->
-      raise (RunError "not a pattern opcode")
-
-(* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
-   yield the rule. No propagation: a lexical rule steers no parse of a running body. *)
-and eval_lexrule ~kind args =
-  (* a trivia rule takes a pattern only, the others a pattern and a macro or NIL *)
-  let operands = match kind, args with
-    | Skip, [ p ] -> Some (p, None)
-    | (Chunk | Split), [ p; m ] -> Some (p, Some m)
-    | (Chunk | Split | Skip), _ -> None
-  in
-  match operands with
-  | Some (pat_n, macro_n) ->
-      let lpat =
-        match value_of pat_n with
-        | Pat { els } -> Build.lexels_of els
-        | v -> raise (RunError (Printf.sprintf "_lexrule/_lexsplit: expected a pattern, got a %s" (sort_name v)))
-      in
-      let action =
-        match Option.map value_of macro_n with
-        | None -> Nil
-        | Some Nil -> Nil
-        | Some v -> unsite_v (coerce TMacro v)
-      in
-      RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick () })
-  | None -> raise (RunError "_lexrule/_lexsplit take a pattern and a macro, _lexskip a pattern")
-
 (* An action runs through the rule-activation machinery, one binding per capture: the text, or
    Nil for a capture not taken (ADR 0133). *)
 and run_lex_action (r : lexrule) caps text =
@@ -933,261 +608,39 @@ and run_lex_action (r : lexrule) caps text =
                rv = r.lv; macro = r.action } in
   eval_node (NRule (rule, bs))
 
-(* `_rule`/`_ruleright <prec> <pattern> <macro>`: evaluate the three operands, [coerce] pattern
-   and macro (a sort mismatch is a RunError), and build via [Build.build_rule]. The rule is a value;
-   `_activate` makes it visible. *)
-and eval_rule ~right args =
+(* An operand resolved by its sort (ADR 0157): [OValue] is [value_of] ([coerce TNil], one deref),
+   [OPlace] is [coerce TPlace] with no deref, [ORaw] is the value as it is. Each is read at once,
+   strictly left to right, so a later operand sees what an earlier one did. *)
+and resolve_operand o n =
+  match o with
+  | OValue -> value_of n
+  | OPlace -> coerce TPlace (eval_node n)
+  | ORaw -> eval_node n
+
+(* A core op is an expression (ADR 0071): resolve its operands by the prim's [operands], then run.
+   A variadic prim (a pattern block) takes every operand as a value. *)
+and eval_core (p : prim) args =
+  match p.operands, args with
+  | Some [], [] -> p.run []
+  | Some [ o ], [ a ] -> p.run [ resolve_operand o a ]
+  | Some [ o1; o2 ], [ a1; a2 ] ->
+      let x = resolve_operand o1 a1 in
+      let y = resolve_operand o2 a2 in
+      p.run [ x; y ]
+  | Some ops, _ -> p.run (resolve_all p ops args [])
+  | None, _ -> p.run (values args [])
+
+(* The general case of [eval_core], one operand at a time in order. *)
+and resolve_all p ops args acc =
+  match ops, args with
+  | [], [] -> List.rev acc
+  | o :: ops, a :: args -> let v = resolve_operand o a in resolve_all p ops args (v :: acc)
+  | [], _ :: _ | _ :: _, [] -> raise (RunError (Printf.sprintf "%s: wrong operand count" p.word))
+
+and values args acc =
   match args with
-  | [ prec_n; pattern_n; macro_n ] ->
-      let prec =
-        (* below [Grammar.loosest] a led rule could never fold *)
-        match value_of prec_n with
-        | Val (Int i) when i >= 0 -> i
-        | _ -> raise (RunError "_rule/_ruleright: precedence must be a non-negative int")
-      in
-      let pattern_v = coerce TPattern (eval_node pattern_n) in
-      let macro_v = unsite_v (coerce TMacro (eval_node macro_n)) in
-      RuleV (Syntax (Build.build_rule ~right ~prec pattern_v macro_v))
-  | _ -> raise (RunError "_rule/_ruleright takes three operands")
-
-and eval_core op args =
-  match op with
-  | Store -> (
-      match args with
-      | [ t; v ] ->
-          let vv = unsite_v (value_of v) in
-          store_place (target_of t) vv;
-          vv
-      | _ -> raise (RunError "_store needs a target and a value"))
-  | Delete -> (
-      match args with
-      | [ t ] ->
-          let k = bare_key (target_of t) in
-          let old = Option.value (lookup k) ~default:Nil in
-          remove k; old
-      | _ -> raise (RunError "_del needs a target"))
-  | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr -> arith op args
-  | Len | Nth | Append -> seq_op op args
-  | Typeof -> (
-      match args with
-      | [ v ] -> Val (Int (type_id (value_of v)))
-      | _ -> raise (RunError "_typeof needs a value"))
-  (* `_bind* _get X`: the template carries sort, mode and collect, the operand the name *)
-  | Mkslot -> (
-      match args with
-      | [ NLit (NT tpl); k ] -> (
-          match eval_node k with
-          | Place p -> NT { tpl with dst = bare_key p }
-          | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
-              raise (RunError "a slot name must be a key"))
-      | _ -> raise (RunError "_bind* _get expects a key"))
-  | Scope -> (
-      match args with
-      | [ a ] -> (
-          match value_of a with
-          | Macro m -> Macro { m with scoped = true }
-          | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ as v ->
-              raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v))))
-      | _ -> raise (RunError "_scope takes one macro"))
-  | Local -> (
-      match args with
-      | [ t; v ] ->
-          let vv = unsite_v (value_of v) in
-          declare_local (bare_key (target_of t)) vv
-      | _ -> raise (RunError "_local needs a target and a value"))
-  | Catch -> do_catch args
-  | Throw -> do_throw args
-  | While -> do_while args
-  | If -> do_if args
-  | Sign -> do_sign args
-  | Exec -> exec args
-  | Eval -> eval_text_op args
-  | Print -> (
-      match args with
-      | [ v ] ->
-          let vv = value_of v in
-          !emit vv;
-          vv
-      | _ -> raise (RunError "_print takes one operand"))
-  | Input -> (
-      match args with
-      | [] ->
-          let line = try input_line stdin with End_of_file -> raise (RunError "_input: no input") in
-          seq_of_string line
-      | _ -> raise (RunError "_input takes no operands"))
-  | Read -> (
-      match args with
-      | [ p ] -> seq_of_string (read_file (resolve_path (as_text (value_of p))))
-      | _ -> raise (RunError "_read takes one path"))
-  | Write -> (
-      match args with
-      | [ v; p ] ->
-          let vv = value_of v in
-          let content = as_text vv and path = resolve_path (as_text (value_of p)) in
-          write_file path content; vv
-      | _ -> raise (RunError "_write needs a value and a path"))
-  (* `_get X` yields the KEY held in X — one indirection; the second is [coerce]'s, in value
-     position only (ADR 0071) *)
-  | Get -> (
-      match args with
-      | [ n ] -> Place (get_place (value_of n))
-      | _ -> raise (RunError "_get takes one operand"))
-  | Rule -> eval_rule ~right:false args
-  | Ruleright -> eval_rule ~right:true args
-  | Activate -> (
-      match args with
-      | [ n ] ->
-          let operand = value_of n in
-          let rules = Build.rules_of_value operand in
-          (* the check runs for the whole operand before anything installs *)
-          List.iter
-            (fun rv ->
-              if Grammar.is_active !Grammar.current rv then
-                raise (RunError (Printf.sprintf "_activate: %s is already active" (match rv with Syntax r -> Printf.sprintf "rule@v%d" r.rv | Lexical l -> Printf.sprintf "lexical rule@v%d" l.lv))))
-            rules;
-          List.iter
-            (function
-              | Syntax r ->
-                  Grammar.current := Grammar.install !Grammar.current r;
-                  Frame.propagate (GAdd r) ~v:!Grammar.current.v
-              | Lexical l -> Grammar.current := Grammar.add_lex !Grammar.current l)
-            rules;
-          (* the innermost scope owns the activation and withdraws it on close (ADR 0163) *)
-          (match Frame.innermost_scope () with
-           | Some n -> n.rules <- List.rev_append rules n.rules
-           | None -> ());
-          operand
-      | _ -> raise (RunError "_activate takes one rule or a list of rules"))
-  | Deactivate -> (
-      match args with
-      | [ n ] ->
-          let operand = value_of n in
-          List.iter
-            (fun rv ->
-              if not (withdraw rv) then
-                raise
-                  (RunError
-                     (match rv with
-                      | Syntax r -> Printf.sprintf "_deactivate: rule@v%d is not in the current grammar" r.rv
-                      | Lexical t ->
-                          Printf.sprintf "_deactivate: lexical rule@v%d is not in the current grammar" t.lv)))
-            (Build.rules_of_value operand);
-          operand
-      | _ -> raise (RunError "_deactivate takes one rule or a list of rules"))
-  | Chars | Notchars | Notword | Cap | Till | Pattern | Opt | Rep | Alt -> eval_pattern op args
-  (* yielding the rule value; installing it is `_activate`'s *)
-  | Lexrule -> eval_lexrule ~kind:Chunk args
-  | Lexsplit -> eval_lexrule ~kind:Split args
-  | Lexskip -> eval_lexrule ~kind:Skip args
-  (* `_bindin G X`: the slot X, read under the grammar the rules of G form *)
-  | Bindin -> (
-      match args with
-      | [ g; x ] -> (
-          let rules = Build.rules_of_value (value_of g) in
-          match eval_node x with
-          | NT s -> NT { s with mode = Body (Some (Grammar.of_rules rules)) }
-          | Nil | Val _ | Place _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> raise (RunError "_bindin expects a slot name"))
-      | _ -> raise (RunError "_bindin takes a grammar and a name"))
-  | Collect -> (
-      match args with
-      | [ n ] -> (
-          match eval_node n with
-          | NT s -> NT (Build.collect_slot s)
-          | (Nil | Val _ | Place _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v ->
-              raise (RunError (Printf.sprintf "_collect expects a slot, got a %s" (sort_name v))))
-      | _ -> raise (RunError "_collect takes one slot"))
-  | Parse -> (
-      match args with
-      | [ r; t ] -> (
-          let text () = as_text (value_of t) in
-          match value_of r with
-          | RuleV (Lexical rule) -> parse_lexical rule (text ())
-          | (RuleV (Syntax _) | VSeq _) as g ->
-              (* under exactly G: the text is chunked by G's lexical rules and its units are the
-                 raw elements of a `_collect _bindin` slot; a ParseError propagates, so it
-                 becomes a throw to ERROR in the innermost frame (ADR 0166) *)
-              let g = Grammar.of_rules (Build.rules_of_value g) in
-              seq_of_list TNil (List.map eval_node (Parse.parse_text g (text ())))
-          | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _) as v ->
-              raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v))))
-      | _ -> raise (RunError "_parse takes a rule and a text"))
-  (* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
-  | Cast ToFloat -> (
-      match args with
-      | [ m; e ] -> (
-          match value_of m, value_of e with
-          | Val m, Val (Int e) -> Val (Flt (float_scaled m e))
-          | Val _, v -> raise (RunError (Printf.sprintf "_float: the exponent must be an int, got %s" (sort_name v)))
-          | v, _ -> raise (RunError (Printf.sprintf "_float: expected a number, got %s" (sort_name v))))
-      | _ -> raise (RunError "_float takes two operands"))
-  (* `_int`/`_char` build their type from a number or a char; neither reads text (ADR 0125) *)
-  | Cast cast -> (
-      match args with
-      | [ n ] -> (
-          match cast, value_of n with
-          | ToInt, (Val (Int _) as v) -> v
-          | ToInt, Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
-          | ToInt, Val (Chr c) -> Val (Int c)
-          | ToChar, (Val (Chr _) as v) -> v
-          | ToChar, Val (Int i) -> char_of_code i
-          | ToChar, Val (Flt f) -> char_of_code (int_of_float (Float.trunc f))
-          | ToChar, VSeq (TChar, { len = 1; elems }) -> IntMap.find 0 elems
-          | ToChar, (VSeq _ as v) ->
-              raise (RunError (Printf.sprintf "_char: expected a one-character string, got %s of length %d"
-                                 (sort_name v) (match v with VSeq (_, sq) -> sq.len | _ -> 0)))
-          | ToChar, v -> raise (RunError (Printf.sprintf "_char: cannot convert %s" (sort_name v)))
-          | ToInt, v -> raise (RunError (Printf.sprintf "_int: expected a number or a char, got %s" (sort_name v)))
-          | ToFloat, _ -> raise (RunError "internal: _float has its own arm"))
-      | _ -> raise (RunError "_int/_char takes one operand"))
-
-(* `_parse L S` for a lexical rule: a pattern covering all of S yields the action's value, or S
-   when there is no action or it yields Nil; anything else is a ParseError *)
-and parse_lexical rule text =
-  match List.find_opt (fun (e, _) -> e = String.length text) (Lex.matches rule.lpat text 0) with
-  | Some (_, caps) -> (
-      match rule.action with
-      | Macro _ -> (
-          match run_lex_action rule caps text with
-          | Nil -> seq_of_string text
-          | (Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _) as v -> v)
-      | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
-  | None -> raise (ParseError (Printf.sprintf "_parse: no match for \"%s\"" text, None))
-
-(* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
-   macro can `_exec` an absent `_opt` slot. Anything else, a string included, is an error: driving
-   text is `_eval`'s job (ADR 0158). *)
-and exec args =
-  match args with
-  | [ n ] -> (
-      match value_of n with
-      | Macro m -> activate m
-      | Nil -> Nil
-      | (Val _ | Place _ | Pat _ | NT _ | RuleV _ | VSeq _) as v ->
-          raise (RunError (Printf.sprintf "_exec: expected a macro, got a %s" (sort_name v))))
-  | _ -> raise (RunError "_exec takes one operand")
-
-(* `_eval TEXT NAME` (ADR 0053): TEXT is tokenized and driven live as a nested top level, not a
-   macro body, so its unit i can install a rule its unit i+1 needs. NAME resolves like a `_read`
-   path: the stream is labelled `<resolved NAME>` so an error inside it says WHICH source
-   (ADR 0061), and driven from that path's directory (ADR 0099). *)
-and eval_text_op args =
-  match args with
-  | [ t; n ] ->
-      let text = value_of t in
-      (match text with
-       | VSeq (TChar, _) -> ()
-       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
-           raise (RunError (Printf.sprintf "_eval: expected a string, got a %s" (sort_name text))));
-      let name = value_of n in
-      (match name with
-       | VSeq (TChar, _) -> ()
-       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | RuleV _ | VSeq _ ->
-           raise (RunError (Printf.sprintf "_eval: the name must be a string, got a %s" (sort_name name))));
-      let path = resolve_path (as_text name) in
-      exec_text ~dir:(Filename.dirname path) ("<" ^ path ^ ">") text
-  | _ -> raise (RunError "_eval needs a text and a name")
-
-and exec_text ?dir src v = drive_in ?dir ~src (tokenize_live ~src (as_text v))
+  | [] -> List.rev acc
+  | a :: rest -> let v = value_of a in values rest (v :: acc)
 
 (* --- top-level driver: frame 0, parse-then-eval per unit (§6.3, §6.6) ------- *)
 

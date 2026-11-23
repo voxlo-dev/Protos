@@ -91,7 +91,7 @@ let partition (cands : cand list) : cand list list =
   in
   List.fold_left add [] cands
 
-(* The loosest [min_prec]: below every installable precedence ([Eval.eval_rule] rejects negative
+(* The loosest [min_prec]: below every installable precedence ([Native.op_rule] rejects negative
    ones), so every led rule folds. An `_ruleright 0` rule parses its trailing slot at −1 too. *)
 let loosest = -1
 

@@ -1,2 +1,3 @@
 (library
- (name protos))
+ (name protos)
+ (library_flags (-linkall)))

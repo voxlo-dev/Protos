@@ -164,15 +164,15 @@ let t_digit_in_an_underscore_word () =
 
 let t_old_names_are_not_core_ops () =
   List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_op w = None))
+    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Option.is_none (Parse.core_op w)))
     [ "_delete"; "_whilenz"; "_whilelz"; "_whilenot0"; "_whileneg"; "_nt"; "_t" ]
 
 (* One table, two directions: every core keyword names the opcode the dumps print it as. *)
 
 let t_core_ops_round_trip () =
   List.iter
-    (fun (w, op, _) -> Alcotest.(check string) (w ^ " round-trips") w (Oracle.opcode_str op))
-    Parse.core_ops
+    (fun (w, (op : prim), _) -> Alcotest.(check string) (w ^ " round-trips") w op.word)
+    (Parse.core_ops ())
 
 (* A stray `_end` is reported at itself. The balance-counting segmenter used to do this; with
    segmentation gone the diagnostic moved to [nud], where the token is still in hand. Without it

@@ -27,31 +27,27 @@ type rep_pos = Outside | Separated | Adjacent
 
 (* --- core ops as nuds (ADR 0071) ------------------------------------------- *)
 
-(* The fixed-arity core ops: keyword, opcode, and how many operands the nud reads — the table
-   [Oracle.opcode_str]'s round-trip test checks against. Each operand is one nud atom
-   ([Grammar.tightest], ADR 0075), so core ops nest freely while a led operator needs `( )`. *)
-let core_ops =
-  [ ("_store", Store, 2); ("_del", Delete, 1);
-    ("_add", Add, 2); ("_sub", Sub, 2); ("_mul", Mul, 2); ("_div", Div, 2); ("_mod", Mod, 2);
-    ("_and", And, 2); ("_or", Or, 2); ("_xor", Xor, 2); ("_lshift", Shl, 2); ("_rshift", Shr, 2);
-    ("_while", While, 2); ("_if", If, 3); ("_sign", Sign, 1);
-    ("_exec", Exec, 1); ("_eval", Eval, 2); ("_print", Print, 1); ("_input", Input, 0);
-    ("_read", Read, 1); ("_write", Write, 2);
-    ("_len", Len, 1); ("_nth", Nth, 2); ("_append", Append, 2);
-    ("_typeof", Typeof, 1); ("_activate", Activate, 1); ("_deactivate", Deactivate, 1);
-    ("_chars", Chars, 1); ("_notchars", Notchars, 1); ("_notword", Notword, 1); ("_cap", Cap, 2); ("_till", Till, 1); ("_lexskip", Lexskip, 1);
-    ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_parse", Parse, 2);
-    ("_get", Get, 1); ("_collect", Collect, 1);
-    ("_scope", Scope, 1); ("_local", Local, 2);
-    ("_catch", Catch, 2); ("_throw", Throw, 2);
-    ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
+(* The core ops by parser word, filled by [Native] at initialisation (ADR 0159) — this module sits
+   below it. [prim_tbl] holds every prim the parser builds a node for; [core_op_tbl] those it reads
+   as the word plus [arity] nud atoms ([None] at registration: the word has a nud arm of its own,
+   which finds its prim by [prim_of]). Each operand is one nud atom ([Grammar.tightest], ADR 0075),
+   so core ops nest freely while a led operator needs `( )`. *)
+let prim_tbl : (string, prim) Hashtbl.t = Hashtbl.create 64
+let core_op_tbl : (string, prim * int) Hashtbl.t = Hashtbl.create 64
 
-let core_op_tbl =
-  let t = Hashtbl.create 32 in
-  List.iter (fun (w, op, a) -> Hashtbl.replace t w (op, a)) core_ops;
-  t
+let register (p : prim) ~(arity : int option) =
+  Hashtbl.replace prim_tbl p.word p;
+  match arity with Some a -> Hashtbl.replace core_op_tbl p.word (p, a) | None -> ()
 
 let core_op w = Hashtbl.find_opt core_op_tbl w
+
+(* Every generic core op as (word, prim, arity), the table the dump's round-trip test checks. *)
+let core_ops () = Hashtbl.fold (fun w (p, a) acc -> (w, p, a) :: acc) core_op_tbl []
+
+let prim_of w =
+  match Hashtbl.find_opt prim_tbl w with
+  | Some p -> p
+  | None -> failwith (Printf.sprintf "no prim registered for %s (Native not linked)" w)
 
 (* peeks the token KIND: the Pratt parser dispatches on it and never on a source span *)
 let peek st = if st.pos < Array.length st.toks then Some st.toks.(st.pos).k else None
@@ -271,7 +267,7 @@ and nud st =
   (* `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
      no installed rule can shadow how a rule is written. Each operand is one nud atom (ADR 0075). *)
   | Some (TWord ("_rule" | "_ruleright" as w)) ->
-      let op = if String.equal w "_rule" then Rule else Ruleright in
+      let op = prim_of w in
       advance st;
       let prec = parse st Grammar.tightest in
       let pattern = parse st Grammar.tightest in
@@ -314,7 +310,7 @@ and capture_build st =
 and slot_literal st sort kw =
   match peek st with
   | Some (TWord "_get") ->
-      NCore (Mkslot, [ NLit (NT (Build.mk_slot sort "")); parse st Grammar.tightest ])
+      NCore (prim_of "_bind*", [ NLit (NT (Build.mk_slot sort "")); parse st Grammar.tightest ])
   | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot sort name))
   | Some (TNum _) | Some TNL | None -> raise (parse_error (Printf.sprintf "%s expects one name" kw))
 
@@ -322,15 +318,15 @@ and slot_literal st sort kw =
    yields the slot once G is evaluated ([Eval]'s [Bindin]). *)
 and bindin_literal st =
   let g = parse st Grammar.tightest in
-  NCore (Bindin, [ g; slot_literal st (Sort TMacro, Body None) "_bindin" ])
+  NCore (prim_of "_bindin", [ g; slot_literal st (Sort TMacro, Body None) "_bindin" ])
 
 (* `_pattern`/`_opt`/`_rep`/`_alt … _end` (ADR 0077): element operands up to `_end`, each one nud
    atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.
-   Turning the element values into a [Pat] is [Eval.eval_pattern]'s job (§4.1). *)
+   Turning the element values into a [Pat] is [Native]'s pattern blocks' job (§4.1). *)
 and parse_pattern_block st w =
   let op =
     match w with
-    | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_alt" -> Alt
+    | "_pattern" | "_opt" | "_rep" | "_alt" -> prim_of w
     | w -> raise (parse_error (Printf.sprintf "not a pattern-block opener: %S" w))
   in
   advance st (* past the block's own opener *);
@@ -800,7 +796,7 @@ and takes_nl_first st pels =
   | PAlt bs :: rest -> List.exists (takes_nl_first st) bs || takes_nl_first st rest
   | PCap _ :: _ -> raise (parse_error "internal: [uncap] leaves no leading _cap")
 
-(* A `_rep … _end` block ([Eval.eval_pattern] guarantees ≥1 collect slot and a flat body). Match
+(* A `_rep … _end` block ([Native]'s pattern blocks guarantee ≥1 collect slot and a flat body). Match
    the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends ([closed]:
    whether a terminal of [stop] must follow); each
    dst gathers its per-iteration nodes into one [BCollect], bound by the first slot of that dst, the others bind empty (bindings stay positional). Zero iterations bind empty

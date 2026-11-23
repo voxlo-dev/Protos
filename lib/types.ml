@@ -14,9 +14,6 @@ module IntMap = Map.Make (Int)
 (* [Chr] holds a Unicode scalar value. uint32-packing is out of scope, §11. *)
 type num = Int of int | Flt of float | Chr of int
 
-(* Explicit numeric coercion in operand position (ADR 0042): the operand carries the numeric type,
-   arithmetic has none. [ToInt] truncates toward zero. *)
-type numcast = ToFloat | ToInt | ToChar
 type gv = int                          (* grammar version number *)
 
 (* A lexical pattern element (ADR 0129): a regular grammar over characters. [LChars] is one
@@ -60,45 +57,11 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). `_word` and `_bind*` are not here: they are parse-time literals
-   (§7c). Arithmetic promotes on mixed int/float; forcing a type is the operand's job (ADR 0042). *)
-type opcode =
-  | Store | Delete
-  | Add | Sub | Mul | Div | Mod
-  | And | Or | Xor | Shl | Shr     (* `_lshift`/`_rshift`: shift right is arithmetic *)
-  | While | If | Sign            (* `_while K M`, `_if V T E`, `_sign X` (ADR 0155) *)
-  | Exec | Eval                  (* `_exec` activates a macro; `_eval TEXT NAME` drives text (ADR 0158) *)
-  | Print | Input                 (* stdout / one line of stdin *)
-  | Read | Write                  (* whole-file I/O (ADR 0051) *)
-  | Len | Nth | Append   (* sequence core (ADR 0038) *)
-  | Typeof                        (* what-is-this-value, ADR 0067 *)
-  (* [Get] yields the KEY held in its operand, one indirection; [Cast] is the pure numeric
-     coercion of ADR 0042. *)
-  | Get
-  | Cast of numcast
-  (* Build a grammar rule value (§7); [right] is folded into the opcode so the arity table stays a
-     single lookup. *)
-  | Rule | Ruleright
-  (* Install / withdraw a rule value, or a list of them, in the current grammar. *)
-  | Activate
-  | Deactivate
-  (* Pattern atoms and rules (ADR 0129–0138): `_chars S` / `_notchars S` / `_notword W` /
-     `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
-     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G,
-     `_collect S` the slot S collecting (ADR 0164). *)
-  | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
-  (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
-     evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
-  | Pattern | Opt | Rep | Alt
-  (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
-     node yielding its name as a key. *)
-  | Mkslot
-  (* `_scope M` yields M as a scoped macro; `_local K v` declares K in the innermost scope
-     (ADR 0101/0105). *)
-  | Scope | Local
-  (* Non-local exit (ADR 0154, 0166): `_catch T M` activates M and yields its result, or the payload
-     of a `_throw T V` that unwinds to it; `_throw T V` unwinds to the innermost `_catch` of tag T. *)
-  | Catch | Throw
+(* How a prim's operand is resolved before [run] sees it (ADR 0157): [OValue] is a value position
+   ([coerce TNil], one deref), [OPlace] a target ([coerce TPlace], no deref), [ORaw] the value as
+   evaluation yields it (the `_bindin`/`_collect`/`_bind* _get` operands, a rule's pattern and
+   macro). *)
+type operand = OValue | OPlace | ORaw
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -118,6 +81,18 @@ type value =
                                         a slot bind (konzept §2.1, §4.2) *)
 
 and seq = { len : int; elems : value IntMap.t }
+
+(* One core op (§1.4, ADR 0159): a function over resolved values. [word] is the parser word
+   (`_add`), [name] the dict key of its native macro (`__ADD__`; "" for a syntax-only prim),
+   [operands] the sort of each operand in order, [None] for a variadic one (a pattern block). The
+   evaluator resolves a node's operands by [operands] and calls [run]; the ops themselves live in
+   native.ml. *)
+and prim = {
+  word : string;
+  name : string;
+  operands : operand list option;
+  run : value list -> value;
+}
 
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
@@ -225,7 +200,7 @@ and rule = {
 }
 
 and node =
-  | NCore of opcode * node list      (* core op, fixed arity, operands at [Grammar.tightest]
+  | NCore of prim * node list        (* core op, operands at [Grammar.tightest]
                                         (ADR 0071/0075): a core op IS an expression *)
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)

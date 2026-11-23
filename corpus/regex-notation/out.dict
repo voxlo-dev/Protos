@@ -6,7 +6,7 @@ EOL : string =
 
 ERROR : string = ERROR
 HEX : pattern = [ _chars "0123456789ABCDEFabcdef" ]
-LEX_M : macro#67 cap=v28
+LEX_M : macro#72 cap=v28
 NIL : nil
 NUM : lexrule@v29 token [ _cap INT[ _chars "0123456789" _rep[ _chars "0123456789" ] ] _opt[ _word . _cap FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ]
 RX_AI : value = 3

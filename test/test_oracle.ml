@@ -175,7 +175,7 @@ let t_parser_pattern_dump () =
     (Oracle.pelem_str (PCap ("X", [ PTerm "a"; PNotword [ "b" ] ])))
 
 let t_notword_opcode_name () =
-  Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Oracle.opcode_str Notword)
+  Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Native.op_notword.word)
 
 (* --- _bindin dump (T-045) ---------------------------------------------------------------- *)
 
@@ -193,8 +193,8 @@ let t_bindin_dump () =
     (Oracle.pelem_str (PSlot { sort = Sort TMacro; dst = "B"; collect = false; mode = Body None }))
 
 let t_parse_opcode_names () =
-  Alcotest.(check string) "_parse" "_parse" (Oracle.opcode_str Parse);
-  Alcotest.(check string) "_bindin" "_bindin" (Oracle.opcode_str Bindin)
+  Alcotest.(check string) "_parse" "_parse" (Native.op_parse.word);
+  Alcotest.(check string) "_bindin" "_bindin" (Native.op_bindin.word)
 
 (* --- oracle: _till, anchors, the trivia kind (T-062) ---------------------------------------- *)
 
@@ -204,7 +204,7 @@ let t_till_anchor_dump () =
     (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
   Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
     (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
-  Alcotest.(check string) "opcode names" "_till _lexskip" (Oracle.opcode_str Till ^ " " ^ Oracle.opcode_str Lexskip)
+  Alcotest.(check string) "opcode names" "_till _lexskip" (Native.op_till.word ^ " " ^ Native.op_lexskip.word)
 
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed

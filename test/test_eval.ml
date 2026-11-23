@@ -278,12 +278,16 @@ let chr_s = function
   | Val (Flt f) -> "flt:" ^ Printf.sprintf "%g" f
   | v -> val_str v
 
+(* A binary arithmetic prim applied to two numbers, as its [run] sees them. *)
+let apply_arith (p : prim) x y =
+  match p.run [ Val x; Val y ] with Val n -> n | _ -> Alcotest.fail "an arithmetic prim yields a number"
+
 (* Every cell of the result-form table, with the left operand deciding int vs char. *)
 
 let t_char_arith_table () =
   let c = Chr 72 and i = Int 2 and f = Flt 2.0 in
   let check name expect x y =
-    Alcotest.(check string) name expect (chr_s (Val (Eval.apply_arith Add x y)))
+    Alcotest.(check string) name expect (chr_s (Val (apply_arith Native.op_add x y)))
   in
   check "char+char" "chr:144" c c;
   check "char+int" "chr:74" c i;
@@ -296,31 +300,31 @@ let t_char_arith_table () =
   check "float+float" "flt:4" f f;
   List.iter
     (fun (name, op, expect) ->
-      Alcotest.(check string) name expect (chr_s (Val (Eval.apply_arith op c i))))
-    [ ("sub", Sub, "chr:70"); ("mul", Mul, "chr:144"); ("div", Div, "chr:36"); ("mod", Mod, "chr:0")
-    ; ("and", And, "chr:0"); ("or", Or, "chr:74"); ("xor", Xor, "chr:74")
-    ; ("lshift", Shl, "chr:288"); ("rshift", Shr, "chr:18") ];
-  Alcotest.(check string) "int - char stays int" "int:-70" (chr_s (Val (Eval.apply_arith Sub i c)));
-  expect_run (fun () -> Eval.apply_arith And c f);
-  expect_run (fun () -> Eval.apply_arith Div c (Chr 0))
+      Alcotest.(check string) name expect (chr_s (Val (apply_arith op c i))))
+    [ ("sub", Native.op_sub, "chr:70"); ("mul", Native.op_mul, "chr:144"); ("div", Native.op_div, "chr:36"); ("mod", Native.op_mod, "chr:0")
+    ; ("and", Native.op_and, "chr:0"); ("or", Native.op_or, "chr:74"); ("xor", Native.op_xor, "chr:74")
+    ; ("lshift", Native.op_lshift, "chr:288"); ("rshift", Native.op_rshift, "chr:18") ];
+  Alcotest.(check string) "int - char stays int" "int:-70" (chr_s (Val (apply_arith Native.op_sub i c)));
+  expect_run (fun () -> apply_arith Native.op_and c f);
+  expect_run (fun () -> apply_arith Native.op_div c (Chr 0))
 
 (* Shift right keeps the sign; a count outside 0..int_size-1 is an error, not OCaml's
    unspecified result. *)
 let t_shift () =
-  let sh op x n = chr_s (Val (Eval.apply_arith op (Int x) (Int n))) in
-  Alcotest.(check string) "1 << 10" "int:1024" (sh Shl 1 10);
-  Alcotest.(check string) "1024 >> 3" "int:128" (sh Shr 1024 3);
-  Alcotest.(check string) "-8 >> 1" "int:-4" (sh Shr (-8) 1);
-  expect_run (fun () -> Eval.apply_arith Shl (Int 1) (Int (-1)));
-  expect_run (fun () -> Eval.apply_arith Shr (Int 1) (Int Sys.int_size));
-  expect_run (fun () -> Eval.apply_arith Shl (Flt 1.0) (Int 1))
+  let sh op x n = chr_s (Val (apply_arith op (Int x) (Int n))) in
+  Alcotest.(check string) "1 << 10" "int:1024" (sh Native.op_lshift 1 10);
+  Alcotest.(check string) "1024 >> 3" "int:128" (sh Native.op_rshift 1024 3);
+  Alcotest.(check string) "-8 >> 1" "int:-4" (sh Native.op_rshift (-8) 1);
+  expect_run (fun () -> apply_arith Native.op_lshift (Int 1) (Int (-1)));
+  expect_run (fun () -> apply_arith Native.op_rshift (Int 1) (Int Sys.int_size));
+  expect_run (fun () -> apply_arith Native.op_lshift (Flt 1.0) (Int 1))
 
 let t_char_arith_out_of_range () =
-  expect_run (fun () -> Eval.apply_arith Add (Chr 0x10FFFF) (Int 1));
-  expect_run (fun () -> Eval.apply_arith Sub (Chr 0) (Int 1));
-  expect_run (fun () -> Eval.apply_arith Add (Chr 0xD7FF) (Int 1));
+  expect_run (fun () -> apply_arith Native.op_add (Chr 0x10FFFF) (Int 1));
+  expect_run (fun () -> apply_arith Native.op_sub (Chr 0) (Int 1));
+  expect_run (fun () -> apply_arith Native.op_add (Chr 0xD7FF) (Int 1));
   Alcotest.(check string) "an int result is never range-checked" "int:1114112"
-    (chr_s (Val (Eval.apply_arith Add (Int 0x10FFFF) (Chr 1))))
+    (chr_s (Val (apply_arith Native.op_add (Int 0x10FFFF) (Chr 1))))
 
 let t_char_nth_typeof () =
   run_str "_store S cs[ 72 105 ]
@@ -606,7 +610,7 @@ let t_loop_condition_not_numeric () =
 
 let t_loop_body_build_once () =
   match Parse.parse_expr Grammar.empty (Lex.tokenize "_while K _macro _end") with
-  | NCore (While, [ _; (NBuild _ as m) ]) ->
+  | NCore ({ word = "_while"; _ }, [ _; (NBuild _ as m) ]) ->
       let idof = function Macro mm -> mm.id | _ -> -1 in
       let id1 = idof (Eval.value_of m) in
       let id2 = idof (Eval.value_of m) in
