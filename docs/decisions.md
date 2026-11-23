@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0166`**
+**Next decision: `0167`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0166** The throw channel's details: tags compare structurally (code by identity); `ERROR` is the string `"ERROR"`; a kernel error converts once in the innermost frame, frames pop on unwind; the fallback printer in `drive_frame0` keeps today's output (T-082, refines 0154, supersedes 0032) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0165** `_glued` leaves the kernel for the build in one revertible commit; whether it returns is `T-085` (T-078, amends 0131, 0145) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0164** The `_bind*` family: raw is a slot sort, not a mode; `_collect` is a core op on a slot value (a body slot collects once, raw); every non-raw slot stamps an unsited macro with its caller, so `_bindmacro` only checks the tag (T-074, amends 0065, 0141) · `accepted` 2026-11-18 · [kernel-prep](../artefacts/kernel-prep/sprint-decisions.md)
 - **0163** An activation lives as long as the innermost scope open when it is made, like `_local`; closing the scope (or unwinding through it) withdraws it, frame 0 stays global; install updates a head's active group incrementally (T-070, supersedes 0109) · `accepted` 2026-11-17 · [usable-speed](../artefacts/usable-speed/sprint-decisions.md)
@@ -141,7 +142,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
 - **0035** Arithmetic loses its type dimension · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0034** Real `int`/`float`/`string` in the interpreter · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0033** Top-level segmentation is a pull cursor (realises the top-level half of 0028) · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0032** The frame stack pays for itself as the `RunError` context; no pop on the error path · `superseded by 0154` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
+- **0032** The frame stack pays for itself as the `RunError` context; no pop on the error path · `superseded by 0154, 0166` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0031** An inline macro's `cap` is its parse-time grammar, not its build-time grammar · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0030** The top-level unit cache is dead code and is removed · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0029** A core operand may be an inline `_macro … _end` (`AMacro`) · `accepted`, superseded by 0071 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)

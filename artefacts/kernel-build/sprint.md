@@ -52,13 +52,14 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 ## Decisions
 
 - [0165](sprint-decisions.md#0165--_glued-leaves-the-kernel-for-the-build) — `_glued` leaves the kernel for the build in one revertible commit; whether it returns is `T-085`
+- [0166](sprint-decisions.md#0166--the-details-of-the-throw-channel) — the throw channel's details: structural tags, `ERROR` as a string, one conversion in the innermost frame, the fallback printer in `drive_frame0`
 
 ## Pipeline
 
 | # | Tickets | Workflow | Strategy | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `T-078` | minimal-workflow | — | — | — |
-| 2 | `T-082` | dynamic-workflow | — | — | — |
+| 2 | `T-082` | dynamic-workflow | light-tdd | delegated | [spec](spec_catch-throw.md) |
 | 3 | `T-083` | dynamic-workflow | — | — | — |
 | 4 | `T-084` | dynamic-workflow | — | — | — |
 | 5 | `T-038` | dynamic-workflow | — | — | — |
@@ -73,7 +74,7 @@ and decides whether the opcode type survives. Row 5 closes with the budget measu
 ### Tickets
 
 - [`T-078`](../../backlog/T-078-glued.md) `_glued` leaves the kernel for the build — Remove `_glued` and its rule-group handling (ADR 0131, 0145) in one commit that a revert restores, so the kernel build does not carry ~95 lines of parser for a word with no bootstrap user; whether it returns is `T-085` · to test
-- [`T-082`](../../backlog/T-082-catch-throw-errors.md) `_catch`/`_throw` and kernel errors as values — Non-local exit is one dynamic mechanism (ADR 0154): ship `_catch T M` / `_throw T V` with tags as values, throw kernel errors as `[KIND, MESSAGE, WHERE]` to the dict default `ERROR`, and print an uncaught one with a fallback printer · open
+- [`T-082`](../../backlog/T-082-catch-throw-errors.md) `_catch`/`_throw` and kernel errors as values — Non-local exit is one dynamic mechanism (ADR 0154): ship `_catch T M` / `_throw T V` with tags as values, throw kernel errors as `[KIND, MESSAGE, WHERE]` to the dict default `ERROR`, and print an uncaught one with a fallback printer · [spec](spec_catch-throw.md) · active
 - [`T-083`](../../backlog/T-083-purpose-splits.md) Purpose splits: `_exec`, `_eval`, `_read`, `_parse`, `_setnth`, `_len` — Land ADR 0158 on today's ops: `_exec M` only activates, `_eval TEXT NAME` drives text, `_read P` yields text and the `origin` table goes, `_parse` failure throws, `_setnth` and `NIL_KEY` go, `_len` of a non-sequence is a RunError · open
 - [`T-084`](../../backlog/T-084-native-macros.md) Native macros: a rule with a native body reduces without a frame — Add the native macro as a value form (`__NAME__`, pre-filled in the dict, meaningful only as a rule body); a rule whose body is one reduces without an activation (ADR 0157); the δ-set and the dict defaults leave `eval.ml` and `build.ml` for modules of their own (ADR 0159) · open
 - [`T-038`](../../backlog/T-038-three-layer-model.md) Three-layer kernel: `core.prs` over ~18 syntax words — Move the op set onto native macros: the parser keeps ~18 syntax words, `core.prs` gives every other op a frameless rule and owns precedence, interpreter words become `__name__`, the complete list goes into `konzept.md`, and the build meets the August budget · open
