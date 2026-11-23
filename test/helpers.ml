@@ -5,6 +5,10 @@ open Types
 
 (* --- helpers --------------------------------------------------------------- *)
 
+(* The interpreter's start state: the pre-fills and the prelude from beside the test executable
+   (ADR 0170), as the binary starts every program. *)
+let boot () = Defaults.boot Defaults.Beside
+
 (* A place value: [pk "a"] a bare key, [pk ~path:[0; 1] "a"] a.[0].[1]. *)
 let pk ?(path = []) key = Place { key; path }
 
@@ -154,7 +158,7 @@ _end"
 
 let run_src extra =
   Eval.reset ();
-  Defaults.preload ();
+  boot ();
   Eval.run_toplevel (Lex.tokenize (mini_prelude ^ extra))
 
 let memv k = match Hashtbl.find_opt Build.mem k with Some v -> v | None -> Nil
@@ -180,7 +184,7 @@ let countdown_whilenz =
 
 let run_core src =
   Eval.reset ();
-  Defaults.preload ();
+  boot ();
   Eval.run_toplevel (Lex.tokenize src)
 
 (* --- lexical rules (ADR 0129) ----------------------------------------------- *)

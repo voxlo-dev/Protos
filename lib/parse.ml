@@ -266,13 +266,17 @@ and nud st =
   | Some (TWord "_bindin") -> advance st; bindin_literal st
   (* `_rule`/`_ruleright` and the core ops are built in ahead of the grammar lookup, so
      no installed rule can shadow how a rule is written. Each operand is one nud atom (ADR 0075). *)
-  | Some (TWord ("_rule" | "_ruleright" as w)) ->
-      let op = prim_of w in
+  | Some (TWord ("_rule" | "_ruleright" | "__rule__" | "__ruleright__" as w)) ->
+      let op = prim_of (match w with "__rule__" -> "_rule" | "__ruleright__" -> "_ruleright" | w -> w) in
       advance st;
       let prec = parse st Grammar.tightest in
       let pattern = parse st Grammar.tightest in
       let macro = parse st Grammar.tightest in
       NCore (op, [ prec; pattern; macro ])
+  (* `__activate__`: the third word the first prelude rule is written in, one operand atom *)
+  | Some (TWord "__activate__") ->
+      advance st;
+      NCore (prim_of "_activate", [ parse st Grammar.tightest ])
   (* an explicit loop: [List.init]'s evaluation order is unspecified, and these calls consume
      the token stream *)
   | Some (TWord w) when core_op w <> None ->

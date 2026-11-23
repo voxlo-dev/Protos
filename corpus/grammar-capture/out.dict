@@ -5,7 +5,8 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-PLUS_M : macro#1 cap=v0
+PLUS_M : macro#1 cap=v92
 RESULT : value = 30
-TIMES_M : macro#3 cap=v2
-USER_M : macro#2 cap=v2
+TIMES_M : macro#3 cap=v94
+USER_M : macro#2 cap=v94
+_OP_PREC : value = 4611686018427387903

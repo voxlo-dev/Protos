@@ -1,11 +1,12 @@
 AFTER : value = 5
 BOL : string = 
-DOWN_M : macro#4 cap=v0
+DOWN_M : macro#4 cap=v92
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
-LOOP_M : macro#1 cap=v0
+LOOP_M : macro#1 cap=v92
 N : value = 0
 NIL : nil
+_OP_PREC : value = 4611686018427387903

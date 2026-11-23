@@ -6,7 +6,8 @@ EOL : string =
 ERROR : string = ERROR
 NIL : nil
 S : string =  _end 
-STR_M : macro#1 cap=v0
+STR_M : macro#1 cap=v92
 Z : string =  zwei
 zeilen 
 ZN : value = 13
+_OP_PREC : value = 4611686018427387903

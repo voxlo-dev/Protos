@@ -1,9 +1,10 @@
-ADD_M : macro#1 cap=v0
+ADD_M : macro#1 cap=v92
 BOL : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
-GR : rule@v3 nud "nop"
+GR : rule@v95 nud "nop"
 NIL : nil
+_OP_PREC : value = 4611686018427387903

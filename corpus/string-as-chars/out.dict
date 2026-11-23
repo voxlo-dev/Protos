@@ -1,6 +1,6 @@
 BOL : string = 
 C : char = H
-CHARS_M : macro#2 cap=v2
+CHARS_M : macro#2 cap=v94
 E : value = 0
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
@@ -13,3 +13,4 @@ NIL : nil
 S : string = Hallo
 T : string = Hallo!
 U : string = hallo
+_OP_PREC : value = 4611686018427387903

@@ -135,12 +135,14 @@ let t_dump_parse_lists_body_units () =
   Fun.protect ~finally:(fun () -> Eval.log_parses := saved) (fun () ->
       Eval.log_parses := true;
       run_core "_store M _macro _print 1 _end\n_exec M";
+      (* the prelude's rules set the grammar version the program starts at; its own parses are not logged *)
+      let gv = !Grammar.current.v in
       match String.split_on_char '\n' (Oracle.dump_parse ()) with
       | [ a; b; c ] ->
-          Alcotest.(check bool) "unit 0 of the top level" true (starts_with a "(unit 0 gv=0 ");
-          Alcotest.(check bool) "unit 1 of the top level" true (starts_with b "(unit 1 gv=0 ");
+          Alcotest.(check bool) "unit 0 of the top level" true (starts_with a (Printf.sprintf "(unit 0 gv=%d " gv));
+          Alcotest.(check bool) "unit 1 of the top level" true (starts_with b (Printf.sprintf "(unit 1 gv=%d " gv));
           Alcotest.(check bool) "then the body's unit, once it runs" true
-            (starts_with c "(body#1 unit 0 gv=0 ")
+            (starts_with c (Printf.sprintf "(body#1 unit 0 gv=%d " gv))
       | l -> Alcotest.failf "expected 3 parse lines, got %d" (List.length l))
 
 (* --- oracle: lexical patterns and rules (ADR 0129) --------------------------- *)
@@ -221,6 +223,21 @@ let t_dict_skips_prefilled_natives () =
   Alcotest.(check bool) "a native under another key shows" true
     (contains_sub dump "MY_ADD : native __ADD__")
 
+(* The pre-filled constants are the interpreter's too: a bare preload dumps nothing, and with the
+   prelude the dump shows its plain-name aliases and `_OP_PREC`, never a `__` key. *)
+
+let t_dict_skips_prefilled_constants () =
+  Eval.reset (); Defaults.preload ();
+  Alcotest.(check string) "a bare preload dumps nothing" "" (Oracle.dump_dict ());
+  Eval.reset (); boot ();
+  let keys = List.map (fun l -> List.hd (String.split_on_char ' ' l)) (String.split_on_char '\n' (Oracle.dump_dict ())) in
+  Alcotest.(check bool) "no __ key in the dump" false (List.exists (fun k -> starts_with k "__") keys);
+  Alcotest.(check bool) "the aliases and the precedence show" true
+    (List.for_all (fun k -> List.mem k keys) [ "NIL"; "EOL"; "BOL"; "EMPTY_STRING"; "EMPTY_LIST"; "ERROR"; "_OP_PREC" ]);
+  Eval.store "__NIL__" (Val (Int 3));
+  Alcotest.(check bool) "a pre-filled key is hidden by name, not by what it holds" false
+    (contains_sub (Oracle.dump_dict ()) "__NIL__")
+
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
   ; Alcotest.test_case "place formatting" `Quick t_place_formatting
@@ -244,4 +261,5 @@ let suite =
   ; Alcotest.test_case "_parse/_bindin opcode names" `Quick t_parse_opcode_names
   ; Alcotest.test_case "_till, anchors and the skip kind dump" `Quick t_till_anchor_dump
   ; Alcotest.test_case "dict skips the pre-filled natives" `Quick t_dict_skips_prefilled_natives
+  ; Alcotest.test_case "dict skips the pre-filled constants" `Quick t_dict_skips_prefilled_constants
   ]

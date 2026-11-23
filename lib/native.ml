@@ -216,8 +216,8 @@ let op_catch =
 let op_throw =
   op2 "_throw" (OValue, OValue) (fun tag payload ->
       (* `ERROR` is read now, as a conversion reads it: the fallback printer always catches it *)
-      let error_tag = match Eval.lookup "ERROR" with Some e -> Eval.tag_equal e tag | None -> false in
-      if error_tag || List.exists (Eval.tag_equal tag) !Eval.catching then raise (Thrown (tag, payload))
+      if Eval.tag_equal (Eval.error_tag ()) tag || List.exists (Eval.tag_equal tag) !Eval.catching
+      then raise (Thrown (tag, payload))
       else raise (RunError "_throw: no matching _catch is running"))
 
 (* `_scope M` yields M as a scoped macro (ADR 0101/0105). *)
@@ -447,7 +447,7 @@ let op_collect =
 (* `_rule`/`_ruleright <prec> <pattern> <macro>`: [coerce] pattern and macro (a sort mismatch is a
    RunError) and build via [Build.build_rule]. The rule is a value; `_activate` makes it visible. *)
 let rule_op word ~right =
-  mk ~delta:false word (Some [ OValue; ORaw; ORaw ]) (function
+  mk ~delta:true word (Some [ OValue; ORaw; ORaw ]) (function
     | [ prec; pattern; macro ] ->
         let prec =
           (* below [Grammar.loosest] a led rule could never fold *)

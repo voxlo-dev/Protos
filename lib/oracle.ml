@@ -26,12 +26,13 @@ let trace_line = Eval.trace_line
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
-(* The natives [Defaults.preload] pre-fills are the interpreter's, not the program's: a `__`-prefixed
-   key holding one is left out, so a dump shows what the program wrote. *)
+(* What [Defaults.preload] pre-fills is the interpreter's, not the program's: a `__`-prefixed key
+   holding a native, or one of the pre-filled constants, is left out, so a dump shows what the
+   program (and the prelude) wrote. *)
 let prefilled k v =
   match v with
   | Native _ -> String.length k > 2 && String.sub k 0 2 = "__"
-  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> false
+  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> Defaults.is_constant k
 
 let dump_dict () =
   Hashtbl.fold (fun k v acc -> if prefilled k v then acc else (k, v) :: acc) Build.mem []

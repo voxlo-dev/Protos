@@ -6,3 +6,4 @@ EOL : string =
 ERROR : string = ERROR
 NIL : nil
 S : string = hallo!
+_OP_PREC : value = 4611686018427387903

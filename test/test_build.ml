@@ -187,7 +187,7 @@ let t_bindkw_standalone_values () =
    `_get` name and around `_bindin` alike; a body slot collects once, its elements raw. *)
 let t_collect_is_an_op () =
   fresh ();
-  Defaults.preload ();
+  boot ();
   let slot_of s = ignore (eb ("_store X " ^ s)); match find "X" with NT s -> s | v -> Alcotest.failf "not an NT: %s" (val_str v) in
   let s = slot_of "_collect _bind K" in
   Alcotest.(check bool) "one level: collect, element sort as the keyword's" true (s.collect && s.sort = Sort TNil);
@@ -449,7 +449,7 @@ let t_terminal_is_a_string () =
 
 let t_eol_is_a_dict_default () =
   Eval.reset ();
-  Defaults.preload ();
+  boot ();
   Alcotest.(check string) "EOL holds the newline" "\n"
     (match Hashtbl.find Build.mem "EOL" with
      | VSeq (TChar, s) -> string_of_seq s
@@ -467,7 +467,7 @@ let t_eol_is_a_dict_default () =
 
 let t_eol_terminal_matches_only_a_newline () =
   fresh ();
-  Defaults.preload ();
+  boot ();
   ignore (eb "_store M _macro _end");
   ignore (eb "_activate _rule 0 _pattern _word done EOL _end M");
   (* the rule fires on a real line break *)
@@ -481,7 +481,7 @@ let t_eol_terminal_matches_only_a_newline () =
 
 let t_one_expression_per_unit () =
   fresh ();
-  Defaults.preload ();
+  boot ();
   ignore (eb "_store M _macro _end");
   ignore (eb "_store ADD_M _macro _add ACC 1 _end");
   ignore (eb "_store TEN_M _macro 10 _end");
@@ -500,7 +500,7 @@ let t_one_expression_per_unit () =
 
 let t_bindbody_slot_and_guards () =
   fresh ();
-  Defaults.preload ();
+  boot ();
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_store X _bindbody K");
   (match find "X" with
@@ -531,7 +531,7 @@ let bodyrule_prelude =
 
 let t_bindbody_reads_units () =
   Eval.reset ();
-  Defaults.preload ();
+  boot ();
   Eval.run_toplevel (Lex.tokenize (bodyrule_prelude ^ "blk\n_store a 1\n_store b 2\nendblk\n"));
   Alcotest.(check string) "the first unit ran" "int:1" (val_str (find "a"));
   Alcotest.(check string) "and so did the second" "int:2" (val_str (find "b"))
@@ -541,7 +541,7 @@ let t_bindbody_reads_units () =
 
 let t_bindbody_is_body_level_not_open () =
   Eval.reset ();
-  Defaults.preload ();
+  boot ();
   Eval.run_toplevel
     (Lex.tokenize (bodyrule_prelude ^ "blk\n_store c 3\n4 * 5\nendblk\n"));
   Alcotest.(check string) "a newline ends the unit inside the body" "int:3" (val_str (find "c"));
@@ -553,7 +553,7 @@ let t_bindbody_is_body_level_not_open () =
 
 let t_nil_unit_does_not_clobber_the_result () =
   fresh ();
-  Defaults.preload ();
+  boot ();
   ignore (eb "_store M _macro\n_store a 7\n_exec NIL\n_end");
   Alcotest.(check string) "the last unit WITH a value wins" "int:7" (val_str (eb "_exec M"));
   (* and the register still starts empty: a body of nothing but nil yields nil *)
@@ -564,7 +564,7 @@ let t_nil_unit_does_not_clobber_the_result () =
 
 let t_bindbody_one_expression_per_unit () =
   fresh ();
-  Defaults.preload ();
+  boot ();
   ignore (eb "_store NOOP_M _macro _end");
   ignore (eb "_activate _rule 95 _pattern _word # _end NOOP_M");
   ignore (eb "_store RUN_M _macro _exec B _end");
@@ -786,7 +786,7 @@ let t_pelems_of_rejects_lexical_only () =
 
 let native_rule src =
   fresh ();
-  Defaults.preload ();
+  boot ();
   match eb src with
   | RuleV (Syntax r) -> r
   | _ -> Alcotest.fail "expected a rule value"
@@ -803,13 +803,13 @@ let t_native_body_counts_distinct_dsts () =
   ignore (native_rule "_rule 0 _pattern _word p _end __INPUT__")
 
 let t_native_body_arity_mismatch () =
-  fresh (); Defaults.preload ();
+  fresh (); boot ();
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end __ADD__");
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _bind c _end __ADD__");
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _end __INPUT__")
 
 let t_native_body_variadic_is_rejected () =
-  fresh (); Defaults.preload ();
+  fresh (); boot ();
   Eval.store "VP" (Native Native.op_pattern);
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end VP")
 

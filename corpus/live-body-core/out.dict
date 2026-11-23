@@ -4,6 +4,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-HASH_M : macro#1 cap=v0
-M : macro#2 cap=v0
+HASH_M : macro#1 cap=v92
+M : macro#2 cap=v92
 NIL : nil
+_OP_PREC : value = 4611686018427387903

@@ -25,8 +25,8 @@ let same a b = String.equal (norm a) (norm b)
 
 (* [trace] is single-file mode only: the sectioned `=== out.dict ===` dump is the corpus
    oracle's view, not a program's output. A plain run prints what the program printed. *)
-type flags = { parse_dump : bool; trace : bool; max_depth : int }
-let default_flags = { parse_dump = false; trace = false; max_depth = 10000 }
+type flags = { parse_dump : bool; trace : bool; max_depth : int; prelude : Defaults.prelude }
+let default_flags = { parse_dump = false; trace = false; max_depth = 10000; prelude = Defaults.Beside }
 
 let parse_flags ~init args =
   let f = ref init and files = ref [] in
@@ -35,6 +35,8 @@ let parse_flags ~init args =
     | "--parse-dump" :: r -> f := { !f with parse_dump = true }; go r
     | "--trace" :: r -> f := { !f with trace = true }; go r
     | "--max-depth" :: n :: r -> f := { !f with max_depth = int_of_string n }; go r
+    | "--prelude" :: p :: r -> f := { !f with prelude = Defaults.At p }; go r
+    | "--bare" :: r -> f := { !f with prelude = Defaults.Bare }; go r
     | x :: r -> files := x :: !files; go r
   in
   go args;
@@ -49,7 +51,7 @@ let run_source ?dir ~name flags src =
   Frame.max_depth := flags.max_depth;
   Eval.log_parses := flags.parse_dump;
   try
-    Defaults.preload ();
+    Defaults.boot flags.prelude;
     Eval.run_toplevel ?dir ~src:name (Eval.tokenize_live ~src:name src);
     `Ok (Oracle.dump_dict (), Oracle.dump_trace (),
          if flags.parse_dump then Oracle.dump_parse () else "")
@@ -177,11 +179,11 @@ let eval_input ?(name = repl_name) src =
   Frame.reset ();
   Eval.drive_frame0 ~src:name (Eval.tokenize_live ~src:name src)
 
-(* The REPL starts bare — core only, no grammar; ProScript loads like in any program
+(* The REPL starts on the prelude's kernel — no surface grammar; ProScript loads like in any program
    (`_eval _read _word examples/proscript.prs _word examples/proscript.prs`). *)
-let run_repl () =
+let run_repl flags =
   Eval.reset ();
-  Defaults.preload ();
+  Defaults.boot flags.prelude;
   print_endline "protos REPL — Strg-D (bzw. Strg-Z) beendet.";
   let buf = Buffer.create 64 in
   let prompt () =
@@ -231,17 +233,17 @@ let run_repl () =
 (* --- entry ----------------------------------------------------------------- *)
 
 let usage () =
-  prerr_endline "usage: protos [--trace] [--parse-dump] [--max-depth N] FILE";
-  prerr_endline "       protos --repl";
+  prerr_endline "usage: protos [--trace] [--parse-dump] [--max-depth N] [--prelude PATH | --bare] FILE";
+  prerr_endline "       protos --repl [--prelude PATH | --bare]";
   prerr_endline "       protos --corpus DIR [--bless] [flags]";
   exit 2
 
-let () =
+let main () =
   let args = Array.to_list Sys.argv |> List.tl in
   let bless = List.mem "--bless" args in
   let repl = List.mem "--repl" args in
   let args = List.filter (fun a -> a <> "--bless" && a <> "--repl") args in
-  if repl then run_repl ()
+  if repl then run_repl (fst (parse_flags ~init:default_flags args))
   else
     match args with
     | "--corpus" :: dir :: rest ->
@@ -250,3 +252,9 @@ let () =
     | _ ->
         let flags, files = parse_flags ~init:default_flags args in
         (match files with [ f ] -> run_file flags f | _ -> usage ())
+
+(* A broken prelude stops the run before any program: nothing downstream can mean what it says. *)
+let () =
+  try main ()
+  with Defaults.Prelude_error m -> Printf.eprintf "prelude error: %s
+" m; exit 1

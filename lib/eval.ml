@@ -384,11 +384,18 @@ let where_ (at : (int * string) option) ~(kind : string) : string =
   (match pos with Some p -> line_suffix p | None -> "")
   ^ (if String.equal kind "RunError" then Frame.context () else "")
 
+(* The tag a kernel error is thrown to: `ERROR` as the program holds it (overridable), else the
+   pre-filled `__ERROR__`, so a run without the prelude still has one (ADR 0166, 0170). *)
+let error_tag () =
+  match lookup "ERROR" with
+  | Some t -> t
+  | None -> (match lookup "__ERROR__" with Some t -> t | None -> seq_of_string "ERROR")
+
 (* A kernel error as the throw it becomes (ADR 0166), built where it is caught while the stack is
    still intact: the frames name the unit and the chain. Anything else passes unchanged. *)
 let thrown_of_kernel_error (e : exn) : exn =
   let thrown kind msg at =
-    let tag = match lookup "ERROR" with Some t -> t | None -> seq_of_string "ERROR" in
+    let tag = error_tag () in
     Thrown (tag, error_value ~kind ~msg ~where:(where_ at ~kind))
   in
   match e with
