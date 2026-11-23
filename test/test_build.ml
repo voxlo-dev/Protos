@@ -17,7 +17,7 @@ let t_build_macro () =
       Alcotest.(check (list string)) "raw body tokens"
         [ "_add"; "ACC"; "OP" ] (List.map tok_str (Array.to_list m.toks));
       Alcotest.(check bool) "body parse deferred" true (Hashtbl.length m.cache = 0);
-      Alcotest.(check bool) "no site, not scoped" true (m.site = None && not m.scoped)
+      Alcotest.(check bool) "no site, not scoped" true (m.site = None && m.scope = Unscoped)
   | _ -> Alcotest.fail "ADD_M should be a macro"
 
 let t_body_id_increments () =

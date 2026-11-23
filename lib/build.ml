@@ -62,7 +62,7 @@ let rec pattern_has_slot = function
    §7c). [toks] is the bare body [Parse] captured; it keeps its [TNL]s for the parse at first
    activation. *)
 let make_macro ~(cap : grammar) (toks : tok array) : value =
-  Macro { id = fresh_body_id (); toks; cap; cache = Hashtbl.create 8; site = None; scoped = false }
+  Macro { id = fresh_body_id (); toks; cap; cache = Hashtbl.create 8; site = None; scope = Unscoped }
 
 (* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole

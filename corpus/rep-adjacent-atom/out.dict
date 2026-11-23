@@ -6,7 +6,7 @@ EOL : string =
 ERROR : string = ERROR
 NIL : nil
 OUT : seq(nil) = [  ]
-RUN : macro#3 cap=v96
-SUB_M : macro#1 cap=v92
-TICK : macro#2 cap=v94
+RUN : macro#3 cap=v98
+SUB_M : macro#1 cap=v94
+TICK : macro#2 cap=v96
 _OP_PREC : value = 4611686018427387903

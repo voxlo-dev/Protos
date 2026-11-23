@@ -13,5 +13,5 @@ ERROR : string = ERROR
 F : string =  1.50 
 FN : value = 6
 NIL : nil
-STR_M : macro#1 cap=v92
+STR_M : macro#1 cap=v94
 _OP_PREC : value = 4611686018427387903

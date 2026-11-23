@@ -20,6 +20,7 @@ __activate__ __rule__ _OP_PREC _pattern _word _if _bindraw A _bindraw B _bindraw
 __activate__ __rule__ _OP_PREC _pattern _word _catch _bindraw A _bindraw B _end __CATCH__
 __activate__ __rule__ _OP_PREC _pattern _word _throw _bindraw A _bindraw B _end __THROW__
 __activate__ __rule__ _OP_PREC _pattern _word _scope _bindraw A _end __SCOPE__
+__activate__ __rule__ _OP_PREC _pattern _word _catching _bindraw A _bindraw B _end __CATCHING__
 __activate__ __rule__ _OP_PREC _pattern _word _len _bindraw A _end __LEN__
 __activate__ __rule__ _OP_PREC _pattern _word _nth _bindraw A _bindraw B _end __NTH__
 __activate__ __rule__ _OP_PREC _pattern _word _append _bindraw A _bindraw B _end __APPEND__

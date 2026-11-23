@@ -6,5 +6,5 @@ EOL : string =
 ERROR : string = ERROR
 LIST : seq(nil) = [ 7 ]
 NIL : nil
-SUM_M : macro#1 cap=v92
+SUM_M : macro#1 cap=v94
 _OP_PREC : value = 4611686018427387903

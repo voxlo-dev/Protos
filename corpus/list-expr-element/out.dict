@@ -4,8 +4,8 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-LIST_M : macro#2 cap=v94
+LIST_M : macro#2 cap=v96
 NIL : nil
 OUT : seq(nil) = [  ]
-SUB_M : macro#1 cap=v92
+SUB_M : macro#1 cap=v94
 _OP_PREC : value = 4611686018427387903

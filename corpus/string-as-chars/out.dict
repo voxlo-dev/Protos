@@ -1,6 +1,6 @@
 BOL : string = 
 C : char = H
-CHARS_M : macro#1 cap=v92
+CHARS_M : macro#1 cap=v94
 E : value = 0
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 

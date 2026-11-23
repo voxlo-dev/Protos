@@ -1,13 +1,13 @@
 AFTER : value = 1
-BAD : macro#5 cap=v94
+BAD : macro#5 cap=v96
 BOL : string = 
-BOOM_M : macro#2 cap=v92
+BOOM_M : macro#2 cap=v94
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
 NIL : nil
-TAKE_M : macro#1 cap=v92
+TAKE_M : macro#1 cap=v94
 _OP_PREC : value = 4611686018427387903
 a : value = 1

@@ -4,10 +4,10 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-M1 : macro#1 cap=v92
-M2 : macro#2 cap=v94
-M3 : macro#3 cap=v96
-M4 : macro#4 cap=v98
-M5 : macro#5 cap=v100
+M1 : macro#1 cap=v94
+M2 : macro#2 cap=v96
+M3 : macro#3 cap=v98
+M4 : macro#4 cap=v100
+M5 : macro#5 cap=v102
 NIL : nil
 _OP_PREC : value = 4611686018427387903

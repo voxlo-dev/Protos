@@ -364,6 +364,13 @@ let rec tag_equal (a : value) (b : value) : bool =
 (* The tags of the `_catch`es now running, innermost first; reset with the run. *)
 let catching : value list ref = ref []
 
+(* A `_catching` activation's tag: a string, so it never equals a program's integer tags (ADR 0172). *)
+let catch_count = ref 0
+
+let fresh_catch_tag () =
+  incr catch_count;
+  seq_of_string (Printf.sprintf "catch#%d" !catch_count)
+
 (* A kernel error as the value a `_catch ERROR` receives: the list [KIND, MESSAGE, WHERE] of three
    strings. *)
 let error_value ~(kind : string) ~(msg : string) ~(where : string) : value =
@@ -583,7 +590,16 @@ and activate ?(mode = Exec_run) macro =
     | Rule_body act -> act :: Frame.env ()
     | Exec_run -> (match macro.site with Some e -> e | None -> Frame.env ())
   in
-  let env = if macro.scoped then Frame.ns_make Scope :: base else base in
+  let scope = match macro.scope with Unscoped -> None | Scoped | Catching _ -> Some (Frame.ns_make Scope) in
+  let env = match scope with Some n -> n :: base | None -> base in
+  let tag =
+    match macro.scope, scope with
+    | Catching k, Some n ->
+        let t = fresh_catch_tag () in
+        Frame.ns_set n k t;
+        Some t
+    | (Unscoped | Scoped | Catching _), _ -> None
+  in
   let body =
     { btoks = macro.toks; pos = 0; (* shared: a body array is never written, only replaced *)
       gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
@@ -594,17 +610,26 @@ and activate ?(mode = Exec_run) macro =
   let f = { fid = macro.id; body; dline; fsrc = ""; uline = 0; env; result = Nil } in
   Frame.push f;
   (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
-  if macro.scoped then (
-    let n = List.hd env in
-    match run f with
-    | () -> close_scope n
-    | exception (Thrown _ as e) -> close_scope n; Frame.pop (); raise e
-    | exception e -> close_scope n; raise e)
-  else (try run f with Thrown _ as e -> Frame.pop (); raise e);
+  let close () = match scope with Some n -> close_scope n | None -> () in
+  (match tag with
+   | Some t -> (
+       (* a catching activation is its tag's `_catch`: a throw to it ends the run with its payload *)
+       let outer = !catching in
+       catching := t :: outer;
+       match run f with
+       | () -> catching := outer; close ()
+       | exception Thrown (t', v) when tag_equal t' t -> catching := outer; close (); f.result <- v
+       | exception (Thrown _ as e) -> catching := outer; close (); Frame.pop (); raise e
+       | exception e -> catching := outer; close (); raise e)
+   | None -> (
+       match run f with
+       | () -> close ()
+       | exception (Thrown _ as e) -> close (); Frame.pop (); raise e
+       | exception e -> close (); raise e));
   (* Lifetime rule: a place with a path into a namespace this activation closes (its rule
      activation or its `_scope`) is read through while that namespace is still in view. *)
   let closing =
-    (if macro.scoped then [ List.hd env ] else []) @ (match mode with Rule_body act -> [ act ] | Exec_run -> [])
+    Option.to_list scope @ (match mode with Rule_body act -> [ act ] | Exec_run -> [])
   in
   (match f.result with
    | Place ({ path = _ :: _; _ } as p) -> (
@@ -816,5 +841,6 @@ let reset () =
   Grammar.reset_clock ();
   Frame.reset ();
   catching := [];
+  catch_count := 0;
   printed := [];
   parse_log := []

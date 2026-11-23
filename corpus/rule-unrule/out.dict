@@ -1,15 +1,15 @@
 BOL : string = 
-CAP : macro#3 cap=v97
+CAP : macro#3 cap=v99
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
 NIL : nil
-R1 : rule@v93 nud "zz"
-R2 : rule@v95 nud "zz"
-RA : rule@v99 nud "yy"
-RB : rule@v101 nud "yy"
-SET1 : macro#1 cap=v92
-SET2 : macro#2 cap=v92
+R1 : rule@v95 nud "zz"
+R2 : rule@v97 nud "zz"
+RA : rule@v101 nud "yy"
+RB : rule@v103 nud "yy"
+SET1 : macro#1 cap=v94
+SET2 : macro#2 cap=v94
 _OP_PREC : value = 4611686018427387903

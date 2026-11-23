@@ -220,12 +220,23 @@ let op_throw =
       then raise (Thrown (tag, payload))
       else raise (RunError "_throw: no matching _catch is running"))
 
-(* `_scope M` yields M as a scoped macro (ADR 0101/0105). *)
+(* `_scope M` yields M as a scoped macro (ADR 0101/0105); a catching one is scoped already. *)
 let op_scope =
   op1 "_scope" OValue (function
-    | Macro m -> Macro { m with scoped = true }
+    | Macro ({ scope = Unscoped | Scoped; _ } as m) -> Macro { m with scope = Scoped }
+    | Macro ({ scope = Catching _; _ } as m) -> Macro m
     | (Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v ->
         raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v))))
+
+(* `_catching K M` yields M as a catching macro: each activation declares K with a fresh tag in its
+   own scope and is the target of a throw to it (ADR 0172). *)
+let op_catching =
+  op2 "_catching" (OPlace, OValue) (fun k m ->
+      let k = bare_key (place_arg k) in
+      match m with
+      | Macro m -> Macro { m with scope = Catching k }
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v ->
+          raise (RunError (Printf.sprintf "_catching: expected a macro, got a %s" (sort_name v))))
 
 (* --- sequences (ADR 0036–0038) ---------------------------------------------------- *)
 
@@ -584,7 +595,7 @@ let ops =
   [ op_store; op_del; op_add; op_sub; op_mul; op_div; op_mod; op_and; op_or; op_xor; op_lshift;
     op_rshift; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_input; op_read; op_write;
     op_len; op_nth; op_append; op_typeof; op_deactivate; op_chars; op_notchars; op_notword;
-    op_cap; op_till; op_lexrule; op_lexsplit; op_lexskip; op_parse; op_scope; op_local;
+    op_cap; op_till; op_lexrule; op_lexsplit; op_lexskip; op_parse; op_scope; op_catching; op_local;
     op_catch; op_throw; op_float; op_int; op_char ]
 
 (* Every prim: [Defaults.preload] stores a [Native] for each one that has a [name]. *)

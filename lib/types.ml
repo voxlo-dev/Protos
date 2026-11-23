@@ -107,8 +107,13 @@ and macro = {
       (* position -> the unit parsed there under [cap] and its end position; shared by every copy
          of the macro, filled only while a cursor's delta is empty (ADR 0112) *)
   site : ns list option;             (* call-site env the macro runs in (ADR 0101 point 4, 0104) *)
-  scoped : bool;                     (* every activation opens a fresh [Scope] (ADR 0105) *)
+  scope : scope_kind;
 }
+
+(* What an activation of a macro opens: nothing, a fresh [Scope] (ADR 0105), or a scope that also
+   declares the key with a fresh tag and catches throws to it, so the activation is their target
+   (ADR 0172). *)
+and scope_kind = Unscoped | Scoped | Catching of string
 
 (* A namespace of bindings (ADR 0101): [Act] holds a rule activation's slots, [Scope] the locals
    of a block. A frame's env lists them innermost first. Bindings are a short list compared by

@@ -134,7 +134,7 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scoped = false }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = [] }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { sort = Sort TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
@@ -2507,7 +2507,7 @@ let t_tag_equal_sorts_differ () =
 (* code is identity, not structure: two equal-looking blocks are never the same target *)
 let t_tag_equal_code () =
   let macro id =
-    Macro { id; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scoped = false }
+    Macro { id; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scope = Unscoped }
   in
   Alcotest.(check bool) "a macro by its body id" true (Eval.tag_equal (macro 4) (macro 4));
   Alcotest.(check bool) "another body id" false (Eval.tag_equal (macro 4) (macro 5));
@@ -2574,6 +2574,68 @@ let t_catch_tags_by_sort () =
   run_core "_store R _catch _word foo _macro _throw _word foo 5 _end\n";
   Alcotest.(check string) "strings compare by their characters" "int:5" (val_str (memv "R"));
   expect_run (fun () -> run_core "_catch 1 _macro _throw _word 1 5 _end\n")
+
+(* `_catching` (ADR 0172) *)
+
+let t_catching_yields_the_payload () =
+  run_core
+    (lines
+       [ "_store R _exec _catching K _macro"; "    _throw K 7"; "    _store SKIPPED 1"; "_end"
+       ; "_store S _exec _catching K _macro 3 _end" ]);
+  Alcotest.(check string) "a throw to K ends the activation with its payload" "int:7" (val_str (memv "R"));
+  Alcotest.(check bool) "the units after it never ran" false (dict_has "SKIPPED");
+  Alcotest.(check string) "no throw: the body's result" "int:3" (val_str (memv "S"))
+
+let t_catching_declares_a_fresh_tag () =
+  run_core
+    (lines
+       [ "_store M _catching K _macro"; "    _store SEEN _append SEEN K"; "_end"
+       ; "_store SEEN EMPTY_LIST"; "_exec M"; "_exec M" ]);
+  Alcotest.(check string) "K is local to the activation" "nil" (val_str (memv "K"));
+  Alcotest.(check bool) "each activation draws another tag" false
+    (Eval.tag_equal (Eval.coerce TNil (pk ~path:[ 0 ] "SEEN")) (Eval.coerce TNil (pk ~path:[ 1 ] "SEEN")));
+  Alcotest.(check string) "a kernel string" "catch#1" (text_of (Eval.coerce TNil (pk ~path:[ 0 ] "SEEN")))
+
+let t_catching_rule_recursion () =
+  run_core
+    (lines
+       [ "_activate _rule 5 _pattern _word down _bind N _end _catching RT _macro"
+       ; "    _if N _macro"
+       ; "        _store R down _sub N 1"
+       ; "        _throw RT _add R 10"
+       ; "    _end _macro"
+       ; "        _throw RT 0"
+       ; "    _end"
+       ; "    _store SKIPPED 1"
+       ; "_end"
+       ; "_store OUT down 3" ]);
+  Alcotest.(check string) "each level returned its own value through its own tag" "int:30"
+    (val_str (memv "OUT"));
+  Alcotest.(check bool) "no level ran past its throw" false (dict_has "SKIPPED")
+
+let t_catching_dead_tag () =
+  expect_run_msg "no matching _catch" (fun () ->
+      run_core
+        (lines [ "_store M _catching K _macro _store SAVED K _end"; "_exec M"; "_throw SAVED 1" ]))
+
+let t_catching_passes_a_foreign_throw () =
+  run_core
+    (lines
+       [ "_store R _catch 1 _macro"; "    _exec _catching K _macro _throw 1 5 _end"; "    _store B 2"; "_end" ]);
+  Alcotest.(check string) "the outer catch got it" "int:5" (val_str (memv "R"));
+  Alcotest.(check bool) "the rest of the outer body never ran" false (dict_has "B")
+
+let t_catching_scope_and_operands () =
+  run_core "_store M _scope _catching K _macro _throw K 4 _end
+_store R _exec M
+";
+  Alcotest.(check string) "_scope leaves a catching macro catching" "int:4" (val_str (memv "R"));
+  expect_run (fun () -> run_core "_catching K 5
+");
+  expect_run (fun () -> run_core "_store L EMPTY_LIST
+_store L _append L 1
+_catching _nth L 0 _macro _end
+")
 
 let t_error_tag_catches_a_user_throw () =
   run_core "_store R _catch ERROR _macro _throw ERROR 7 _end\n";
@@ -2892,7 +2954,7 @@ let t_native_typeof () =
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
   let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
-  Alcotest.(check int) "46 delta natives" 46 (List.length names);
+  Alcotest.(check int) "47 delta natives" 47 (List.length names);
   List.iter
     (fun n ->
       match Hashtbl.find_opt Build.mem n with
@@ -3253,6 +3315,12 @@ let suite =
   ; Alcotest.test_case "_catch: the innermost matching one wins" `Quick t_catch_innermost_wins
   ; Alcotest.test_case "_throw passes a catch of another tag" `Quick t_throw_passes_a_foreign_catch
   ; Alcotest.test_case "_catch: tags compare by sort" `Quick t_catch_tags_by_sort
+  ; Alcotest.test_case "_catching: a throw to K is the result" `Quick t_catching_yields_the_payload
+  ; Alcotest.test_case "_catching: a fresh local tag per activation" `Quick t_catching_declares_a_fresh_tag
+  ; Alcotest.test_case "_catching: a rule body recurses, each level its own tag" `Quick t_catching_rule_recursion
+  ; Alcotest.test_case "_catching: a dead tag is a RunError" `Quick t_catching_dead_tag
+  ; Alcotest.test_case "_catching: a foreign throw passes" `Quick t_catching_passes_a_foreign_throw
+  ; Alcotest.test_case "_catching: _scope keeps it, operand errors" `Quick t_catching_scope_and_operands
   ; Alcotest.test_case "ERROR catches a user throw" `Quick t_error_tag_catches_a_user_throw
   ; Alcotest.test_case "ERROR is a dict default" `Quick t_error_is_a_default
   ; Alcotest.test_case "_throw without a catch is a RunError at the throw" `Quick t_throw_without_catch_is_a_run_error
