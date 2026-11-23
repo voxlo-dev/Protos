@@ -1,3 +1,4 @@
+_activate _rule 5 _pattern _word put _bindplace PUT_S _bind PUT_I _bind PUT_V _end _macro _store _nth PUT_S PUT_I PUT_V _end
 _store CHARS_M _macro CHARS _end
 _activate _rule 90 _pattern _word chars[ _rep _collect _bindchar CHARS _end _word ] _end CHARS_M
 
@@ -18,7 +19,7 @@ _print T
 _print S
 
 _store U S
-_setnth U 0 104
+put U 0 104
 _print U
 
 _store L chars[ 955 ]

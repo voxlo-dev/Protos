@@ -349,7 +349,7 @@ let arith_name = function
   | Add -> "_add" | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | While | If | Sign | Exec | Eval | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
+  | Len | Nth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw -> "arithmetic"
 
 let apply_arith op x y =
@@ -373,7 +373,7 @@ let apply_arith op x y =
   | Shl -> int_binop (shift ( lsl )) x y
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | While | If | Sign | Exec | Eval | Print | Input | Read | Write
-  | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
+  | Len | Nth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
   | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw ->
       raise (RunError "not an arithmetic opcode")
 
@@ -572,15 +572,17 @@ and target_of n =
   | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> assert false (* coerce TPlace checked *)
 
 (* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
-   `_setnth` is the one effect op here — it mutates the named list and yields the OLD element it
-   displaced. Value semantics (ADR 0037): [_setnth]/[_append] build a NEW seq either
-   way, so any other key holding the old one is untouched; the persistent map makes that free. *)
+   Value semantics (ADR 0037): [_append] builds a NEW seq, so any other key holding the old one
+   is untouched; the persistent map makes that free. *)
 and seq_op op args =
   match op, args with
   | Len, [ a ] ->
-      (* a scalar has length 1, not an error — keeps "scalar = rank 0" open *)
-      let n = match value_of a with VSeq (_, s) -> s.len | _ -> 1 in
-      Val (Int n)
+      (* a number or a char counts as 1; every other sort is not a length's operand (ADR 0158) *)
+      (match value_of a with
+       | VSeq (_, s) -> Val (Int s.len)
+       | Val _ -> Val (Int 1)
+       | (Nil | Place _ | NT _ | Pat _ | Macro _ | RuleV _) as v ->
+           raise (RunError (Printf.sprintf "_len: expected a sequence or a scalar, got a %s" (sort_name v))))
   | Nth, [ a; b ] -> (
       match value_of a with
       | Place p -> Place { p with path = p.path @ [ as_index (value_of b) ] }
@@ -589,18 +591,10 @@ and seq_op op args =
           let i = as_index (value_of b) in
           in_range s i;
           IntMap.find i s.elems)
-  | Setnth, [ a; b; c ] ->
-      let p = target_of a in
-      let et, s = as_seq (read_place p) in
-      let i = as_index (value_of b) in
-      in_range s i;
-      let old = IntMap.find i s.elems in
-      store_place p (VSeq (et, { s with elems = IntMap.add i (coerce et (value_of c)) s.elems }));
-      old
   | Append, [ a; b ] ->
       let et, s = as_seq (value_of a) in
       VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et (value_of b)) s.elems })
-  | (Len | Nth | Setnth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
+  | (Len | Nth | Append), _ -> raise (RunError "wrong operand count for a sequence op")
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | While | If | Sign | Exec | Eval | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Pattern | Opt | Rep | Alt
@@ -894,7 +888,7 @@ and eval_pattern op args =
       | [ t; p ] -> pat [ ECap (bare_key (target_of t), pel_of_value (value_of p)) ]
       | _ -> raise (BuildError "_cap expects a key and one element"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | While | If | Sign
-  | Exec | Eval | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
+  | Exec | Eval | Print | Input | Read | Write | Len | Nth | Append | Typeof | Get
   | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Mkslot | Scope | Local
   | Catch | Throw ->
       raise (RunError "not a pattern opcode")
@@ -973,7 +967,7 @@ and eval_core op args =
           remove k; old
       | _ -> raise (RunError "_del needs a target"))
   | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr -> arith op args
-  | Len | Nth | Setnth | Append -> seq_op op args
+  | Len | Nth | Append -> seq_op op args
   | Typeof -> (
       match args with
       | [ v ] -> Val (Int (type_id (value_of v)))
@@ -1270,7 +1264,6 @@ let run_toplevel ?dir ?(src = "") toks = ignore (drive_frame0 ?dir ~src toks)
 (* Interpreter-predefined dict defaults (konzept §2, §9.1): the prelude uses these unbound. *)
 let preload_defaults () =
   store "NIL" Nil;
-  store "NIL_KEY" (Place { key = "NIL"; path = [] }); (* key-typed default; makes VAR key-typed, derefs to NIL *)
   (* The newline terminal (ADR 0081): as a pattern element it becomes [PTerm "\n"], a head no
      chunk can spell. Overridable like [NIL]. *)
   store "EOL" (seq_of_string "\n");

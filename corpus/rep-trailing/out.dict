@@ -6,5 +6,4 @@ EOL : string =
 ERROR : string = ERROR
 LIST : seq(nil) = [ 7 ]
 NIL : nil
-NIL_KEY : place = NIL
 SUM_M : macro#1 cap=v0

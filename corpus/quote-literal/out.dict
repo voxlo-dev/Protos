@@ -10,7 +10,6 @@ LC : char =
 LN : value = 3
 N : value = 7
 NIL : nil
-NIL_KEY : place = NIL
 S : string =  Hallo 
 STR_M : macro#1 cap=v0
 T : string =  Hallo !

@@ -9,7 +9,6 @@ ERROR : string = ERROR
 L : seq(nil) = [ 10 20 ]
 N : value = 33
 NIL : nil
-NIL_KEY : place = NIL
 S : string = Hi!
 T : value = 16
 W : string = !

@@ -7,4 +7,3 @@ EOL : string =
 ERROR : string = ERROR
 GR : rule@v3 nud "nop"
 NIL : nil
-NIL_KEY : place = NIL

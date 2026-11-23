@@ -6,7 +6,6 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 R1 : rule@v1 nud "zz"
 R2 : rule@v3 nud "zz"
 RA : rule@v7 nud "yy"

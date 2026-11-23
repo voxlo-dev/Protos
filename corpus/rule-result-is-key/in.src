@@ -1,3 +1,3 @@
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-_store K _macro NIL_KEY _end
+_store K _macro _get _word NIL _end
 run K = 7

@@ -922,19 +922,23 @@ let t_place_bare_key_ops () =
   expect_run_msg "expected a bare key" (fun () -> eb "_local _get P 1");
   expect_run_msg "_exec: expected a macro" (fun () -> eb "_exec _get P")
 
+(* `put X I V` writes element I of X through a raw-bound place: `_store` on a `_nth` place, the way
+   ProScript's setter does (ADR 0128). *)
+let put_rule = "_activate _rule 5 _pattern _word put _bindraw PUT_S _bind PUT_I _bind PUT_V _end _macro _store _nth PUT_S PUT_I PUT_V _end
+"
+
 (* An effect op's target is whatever evaluates to a place (konzept §1.4): a computed place is
-   legal, `_setnth` evaluates its target once, and a non-place names its sort. *)
+   legal, it is evaluated once, and a non-place names its sort. *)
 let t_target_is_an_evaluated_place () =
   run_rep
     (String.concat "\n"
        [ "_store S [ 10 20 30 ]"; "_store C 0"
        ; "_store M _macro"; "    _store C _add C 1"; "    _get _word S"; "_end"
-       ; "_setnth _exec M 0 9"
+       ; "_store _exec M 5"
        ; "_store _exec _macro _get _word A _end 7"; "" ]);
   Alcotest.(check int) "the target operand ran once" 1
     (match memv "C" with Val (Int i) -> i | _ -> -1);
-  Alcotest.(check string) "_setnth wrote through the computed place" "seq(nil) = [ 9 20 30 ]"
-    (Oracle.value_str (memv "S"));
+  Alcotest.(check string) "_store wrote through the computed place S" "int:5" (val_str (memv "S"));
   Alcotest.(check string) "_store wrote through the computed place" "int:7" (val_str (memv "A"));
   Eval.store "A" (Val (Int 2));
   expect_run_msg "expected a place, got a int" (fun () -> eb "_store 5 1");
@@ -967,7 +971,7 @@ _end
   Alcotest.(check string) "an outer key's place comes back intact" "place:T[1]" (val_str (eb "_exec M"));
   Alcotest.(check string) "an empty path is a key value and stays" "place:U" (val_str (eb "_exec N"))
 
-(* --- sequence core: _len/_nth/_setnth/_append (ADR 0036-0038) -------------- *)
+(* --- sequence core: _len/_nth/_append (ADR 0036-0038) -------------- *)
 
 (* The `[ … ]` literal is what builds a sequence at all, so these run on the rep prelude. *)
 
@@ -982,7 +986,25 @@ let t_seq_read () =
 
 let t_seq_len_of_scalar () =
   run_seq "_store K 7\n_store K _len K\n";
-  Alcotest.(check string) "a scalar has length 1, it is not an error" "int:1" (val_str (memv "K"))
+  Alcotest.(check string) "a number has length 1, it is not an error" "int:1" (val_str (memv "K"))
+
+(* `_len` takes a sequence, a number or a char; every other sort is a RunError naming itself. *)
+
+let t_seq_len_domain () =
+  run_seq "_store K _len _char 65
+_store N _len _word abc
+";
+  Alcotest.(check string) "a char has length 1" "int:1" (val_str (memv "K"));
+  Alcotest.(check string) "a string has its length" "int:3" (val_str (memv "N"));
+  expect_run_msg "_len: expected a sequence or a scalar, got a nil" (fun () -> run_seq "_store K _len NIL
+");
+  expect_run_msg "got a nil" (fun () -> run_seq "_store Z NIL
+_store K _len Z
+");
+  expect_run_msg "got a macro" (fun () -> run_seq "_store K _len _macro _end
+");
+  expect_run_msg "got a pattern" (fun () -> run_seq "_store K _len _pattern _word a _end
+")
 
 (* …but it has no element to read: `_nth` rejects it — the error a `for` over a scalar dies on. *)
 
@@ -994,11 +1016,11 @@ _store K _nth K 0
     (String.starts_with ~prefix:"expected a sequence" msg)
 
 (* The property a pointer representation would break: the source binding must not move.
-   _setnth keeps its write-back (it mutates); _append is a calculator now, so it needs _store. *)
+   a write goes through a place (`_store` on `_nth`); _append is a calculator, so it needs _store. *)
 
 let t_seq_value_semantics () =
-  run_seq "_store B S\n_setnth B 0 99\n_store C S\n_store C _append C 40\n";
-  Alcotest.(check string) "_setnth produced a new sequence" "seq(nil) = [ 99 20 30 ]"
+  run_seq (put_rule ^ "_store B S\nput B 0 99\n_store C S\n_store C _append C 40\n");
+  Alcotest.(check string) "a write through a place produced a new sequence" "seq(nil) = [ 99 20 30 ]"
     (Oracle.value_str (memv "B"));
   Alcotest.(check string) "_append produced a new sequence" "seq(nil) = [ 10 20 30 40 ]"
     (Oracle.value_str (memv "C"));
@@ -1008,8 +1030,8 @@ let t_seq_value_semantics () =
 let t_seq_bounds () =
   expect_run (fun () -> run_seq "_store A S\n_nth A 3\n");
   expect_run (fun () -> run_seq "_store A S\n_nth A -1\n");
-  (* _append is the only way to grow: _setnth past the end is an error, not an extension *)
-  expect_run (fun () -> run_seq "_store B S\n_setnth B 3 99\n");
+  (* _append is the only way to grow: a write past the end is an error, not an extension *)
+  expect_run (fun () -> run_seq (put_rule ^ "_store B S\nput B 3 99\n"));
   expect_run (fun () -> run_seq "_store K 7\n_nth K 0\n")
 
 (* `_binddefer` at eval level: the slot binds a *macro* built from the consumed slice rather than
@@ -2802,6 +2824,7 @@ let suite =
   ; Alcotest.test_case "arithmetic" `Quick t_arith
   ; Alcotest.test_case "sequence: _nth/_len" `Quick t_seq_read
   ; Alcotest.test_case "sequence: _len of a scalar is 1" `Quick t_seq_len_of_scalar
+  ; Alcotest.test_case "sequence: _len's domain" `Quick t_seq_len_domain
   ; Alcotest.test_case "sequence: _nth of a scalar raises" `Quick t_seq_nth_of_scalar
   ; Alcotest.test_case "sequence: value semantics" `Quick t_seq_value_semantics
   ; Alcotest.test_case "sequence: bounds + non-sequence" `Quick t_seq_bounds

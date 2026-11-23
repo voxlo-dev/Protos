@@ -93,7 +93,7 @@ let t_tokenize_src () =
 (* --- lex: segmentation ----------------------------------------------------- *)
 
 let t_core_arity () =
-  Alcotest.(check int) "one unit" 1 (List.length (units_of "_store VAR NIL_KEY"))
+  Alcotest.(check int) "one unit" 1 (List.length (units_of "_store VAR VAL"))
 
 let t_get_is_one_arg () =
   Alcotest.(check int) "_get X counts as one arg, so still one unit" 1
@@ -125,7 +125,7 @@ let t_complete_parse_ends_at_eol () =
 let t_open_parse_crosses_eol () =
   Alcotest.(check int) "an unfinished operand list continues on the next line" 1
     (List.length (units_of "_store VAR\nVAL"));
-  Alcotest.(check int) "and across several" 1 (List.length (units_of "_setnth\nS\nI\nV"))
+  Alcotest.(check int) "and across several" 1 (List.length (units_of "_store\nS\n_add\nA\nB"))
 
 let t_multiline_macro_keeps_tnl () =
   Alcotest.(check int) "one unit spanning lines" 1

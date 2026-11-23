@@ -12,4 +12,3 @@ J : lexrule@v5 split [ _chars "+" _rep[ _chars "+" ] ]
 K : lexrule@v7 split [ _chars "+" ]
 LOG : seq(nil) = [ 2 1 2 ]
 NIL : nil
-NIL_KEY : place = NIL

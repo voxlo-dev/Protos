@@ -102,7 +102,6 @@ L0 : seq(nil) = [  ]
 L3 : seq(nil) = [ 1 2 3 ]
 MA : macro#32 cap=v27
 NIL : nil
-NIL_KEY : place = NIL
 NN : value = 1
 PALT : pattern = [ _word a _alt[ _word b | _word c _bind nil@X ] ]
 PBEEP : pattern = [ _word beep _rep[ _word ! ] ]

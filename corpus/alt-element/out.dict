@@ -10,4 +10,3 @@ M3 : macro#3 cap=v4
 M4 : macro#4 cap=v6
 M5 : macro#5 cap=v8
 NIL : nil
-NIL_KEY : place = NIL

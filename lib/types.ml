@@ -70,7 +70,7 @@ type opcode =
   | Exec | Eval                  (* `_exec` activates a macro; `_eval TEXT NAME` drives text (ADR 0158) *)
   | Print | Input                 (* stdout / one line of stdin *)
   | Read | Write                  (* whole-file I/O (ADR 0051) *)
-  | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
+  | Len | Nth | Append   (* sequence core (ADR 0038) *)
   | Typeof                        (* what-is-this-value, ADR 0067 *)
   (* [Get] yields the KEY held in its operand, one indirection; [Cast] is the pure numeric
      coercion of ADR 0042. *)

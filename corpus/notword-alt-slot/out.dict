@@ -7,7 +7,6 @@ ERROR : string = ERROR
 GOT : value = 3
 LOG : seq(nil) = [ none 12 abc ]
 NIL : nil
-NIL_KEY : place = NIL
 PLUS_M : macro#2 cap=v2
 REST : string = 
 

@@ -46,7 +46,7 @@ let opcode_str = function
   | While -> "_while" | If -> "_if" | Sign -> "_sign"
   | Exec -> "_exec" | Eval -> "_eval" | Print -> "_print" | Input -> "_input"
   | Read -> "_read" | Write -> "_write"
-  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
+  | Len -> "_len" | Nth -> "_nth" | Append -> "_append"
   | Typeof -> "_typeof"
   | Get -> "_get"
   | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"

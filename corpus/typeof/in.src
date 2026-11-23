@@ -1,5 +1,8 @@
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // _typeof id-Tabelle end-to-end durch ProScript (ADR 0067, T_* aus proscript.prs)
+// ein `_bindplace`-Slot haelt einen Place: das ist die "key"-Zeile der Tabelle
+_activate _rule 90 _pattern _word placeof _bindplace PK _end _macro _typeof PK _end
+
 N = 0
 N = _typeof N
 print N
@@ -13,7 +16,7 @@ F = 3.5
 TF = _typeof F
 print TF
 
-TK = _typeof NIL_KEY
+TK = placeof N
 print TK
 
 B = { ACC }

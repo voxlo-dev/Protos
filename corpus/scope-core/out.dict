@@ -19,7 +19,6 @@ KEPT : macro#12 cap=v8
 LOCB_M : macro#16 cap=v10
 LOC_M : macro#15 cap=v8
 NIL : nil
-NIL_KEY : place = NIL
 OUT : value = 7
 RUN_M : macro#6 cap=v2
 R_M : macro#1 cap=v0

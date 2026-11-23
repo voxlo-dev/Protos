@@ -8,5 +8,4 @@ ERROR : string = ERROR
 LIST_M : macro#1 cap=v0
 N : value = 3
 NIL : nil
-NIL_KEY : place = NIL
 OUT : seq(nil) = [ [ [ 5 ] ] ]

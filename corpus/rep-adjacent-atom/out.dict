@@ -5,7 +5,6 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 OUT : seq(nil) = [  ]
 RUN : macro#3 cap=v4
 SUB_M : macro#1 cap=v0

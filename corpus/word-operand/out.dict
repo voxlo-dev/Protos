@@ -5,5 +5,4 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 S : string = hallo!

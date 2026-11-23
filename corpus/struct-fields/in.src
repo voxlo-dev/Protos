@@ -16,8 +16,8 @@ _activate _rule 95 _pattern _bind PVAR _word . _word y _end   PT_Y_M
 // Eigener Head pro Feld UND pro Richtung. `set p.x to 5` ginge nicht: der Slot vor
 // einem Terminal parst beim loosest floor (ADR 0020), also wuerde die Leseregel `.x`
 // in ihn hineinfalten und das Muster danach das `.x` vermissen.
-SETX_M = _macro _setnth _get SVAR 0 SVAL _end   // schreibt in den Key, den SVAR haelt
-SETY_M = _macro _setnth _get SVAR 1 SVAL _end
+SETX_M = _macro _store _nth SVAR 0 SVAL _end   // schreibt in den Place, den SVAR haelt
+SETY_M = _macro _store _nth SVAR 1 SVAL _end
 _activate _rule 20 _pattern _word setx _bindplace SVAR _word to _bind SVAL _end   SETX_M
 _activate _rule 20 _pattern _word sety _bindplace SVAR _word to _bind SVAL _end   SETY_M
 
@@ -30,8 +30,8 @@ print p.y
 print p.x * p.x + p.y * p.y
 
 // --- Schreiben geht durch den Key zurueck ----------------------------------
-// _setnth liefert eine NEUE Sequenz (Wertsemantik, ADR 0037)// weil sie in den Key
-// zurueckgeschrieben wird, den SVAR haelt, sieht der Aufrufer eine Aenderung an p.
+// `_store` auf `_nth` schreibt eine NEUE Sequenz (Wertsemantik, ADR 0037) zurueck in den Key,
+// den SVAR haelt, sieht der Aufrufer eine Aenderung an p.
 setx p to 10
 sety p to 2 + 3                     // prec 20: der Wert-Slot nimmt einen ganzen Ausdruck
 print p

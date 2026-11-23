@@ -5,7 +5,6 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 m : value = 0
 msg : value = 99
 n : value = -1

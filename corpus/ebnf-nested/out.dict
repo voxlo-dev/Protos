@@ -96,7 +96,6 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 PDEEP : pattern = [ _word go _word a _word b _word c ]
 PSUM : pattern = [ _bind nil@ACC _word plus _word ( _bind nil@OP _word ) ]
 SUM : value = 7

@@ -8,6 +8,5 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 TAKE_M : macro#1 cap=v0
 a : value = 1

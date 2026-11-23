@@ -24,7 +24,9 @@ _end
 print n
 
 // --- aufbauen statt lesen: aus den Codepoints wieder einen String machen
+// `put` schreibt durch einen Place: `_store` auf `_nth` (ADR 0128)
+_activate _rule 5 _pattern _word put _bindplace PUT_S _bind PUT_I _bind PUT_V _end _macro _store _nth PUT_S PUT_I PUT_V _end
 _store R s
-_setnth R 0 74                  // 'J'
+put R 0 74                  // 'J'
 print R
 print s                         // unveraendert (Wertsemantik, ADR 0037)

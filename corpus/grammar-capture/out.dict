@@ -5,7 +5,6 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 PLUS_M : macro#1 cap=v0
 RESULT : value = 30
 TIMES_M : macro#3 cap=v2

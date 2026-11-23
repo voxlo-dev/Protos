@@ -16,7 +16,7 @@ jeden Regel-Ausdruck ab (BACKLOG 9). Seit ADR 0064 gilt dieser Grund nicht mehr;
 ADR 0063 bleibt: ein `listof value`-Slot WUERDE coercieren, und beim Lesen ist das falsch.
 
 Codepoints sind gewoehnliche Werte: `sum = sum + c` summiert "Hallo" zu 496. Und der Rueckweg
-steht auch drin — `_setnth R 0 74` macht aus "Hallo" ein "Jallo", waehrend s unveraendert
+steht auch drin — `put R 0 74` macht aus "Hallo" ein "Jallo", waehrend s unveraendert
 bleibt (Wertsemantik, ADR 0037), gedruckt wird beides wieder als Text.
 
 trace: 72, 97, 108, 108, 111, 496, 3, Jallo, Hallo.

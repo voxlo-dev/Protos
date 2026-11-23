@@ -18,9 +18,8 @@ ueberrascht haben und sonst nirgends festgehalten sind:
    VOR einem Terminal parst beim loosest floor (ADR 0020), die Leseregel `.x` (prec 95) faltet
    sich also in den SVAR-Slot hinein, und das Muster vermisst danach sein `.x`. Daher `setx`.
 
-Schreiben geht durch `_get SVAR` zurueck in den Key: `_setnth` liefert eine neue Sequenz
-(Wertsemantik, ADR 0037), und weil das Ergebnis in den ersten Operanden zurueckgeschrieben wird
-(§6.1), sieht der Aufrufer trotzdem eine In-Place-Aenderung an `p`. Der q-Block belegt die
+Schreiben geht durch `_get SVAR` zurueck in den Key: `_store` auf `_nth` schreibt eine neue Sequenz
+(Wertsemantik, ADR 0037) in den Key zurueck, den SVAR haelt, also sieht der Aufrufer trotzdem eine In-Place-Aenderung an `p`. Der q-Block belegt die
 Gegenprobe: `q = p` teilt keinen mutierbaren Zustand.
 
 trace: 3, 4, 25, die geaenderte Sequenz [ 10 5 ], 10, p unveraendert, q geaendert.

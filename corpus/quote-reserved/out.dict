@@ -5,7 +5,6 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
 S : string =  _end 
 STR_M : macro#1 cap=v0
 Z : string =  zwei
