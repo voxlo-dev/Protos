@@ -56,6 +56,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - [0167](sprint-decisions.md#0167--proscript-return-waits-for-the-kernel-build-break-and-try-ship-now) — ProScript `return` waits for `T-038` (`T-086`); `break` and `try` ship
 - [0168](sprint-decisions.md#0168--the-details-of-the-purpose-splits) — purpose-split details: `_eval`'s NAME is a path, `_parse` throws on no-match only, `NUMBER_PARSE_M` rethrows non-ParseErrors
 - [0169](sprint-decisions.md#0169--native-macros-as-prim-records-_macro-as-a-rule-needs-a-wider-body-balance) — native macros are `prim` records, `opcode` goes, `native.ml`/`defaults.ml`; `_macro` as a rule needs a wider body balance
+- [0170](sprint-decisions.md#0170--the-reader-forms-keep-_-names-the-binary-loads-kernelpreludeprs) — the reader forms keep `_` names, `__rule__`/`__ruleright__`/`__activate__` are the only `__name__` syntax; the binary loads `kernel/prelude.prs`
 
 ## Pipeline
 
@@ -65,7 +66,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 | 2 | `T-082` | dynamic-workflow | light-tdd | delegated | [spec](spec_catch-throw.md) |
 | 3 | `T-083` | dynamic-workflow | core | delegated | [spec](spec_purpose-splits.md) |
 | 4 | `T-084` | dynamic-workflow | core | delegated | [spec](spec_native-macros.md) |
-| 5 | `T-038` | dynamic-workflow | — | — | — |
+| 5 | `T-038` | dynamic-workflow | core | delegated | [spec](spec_prelude.md) |
 
 Row 1 is one commit with nothing else in it. Row 4's spec opens with the `_macro`-as-a-rule spike
 and decides whether the opcode type survives. Row 5 closes with the budget measurement.
@@ -80,4 +81,4 @@ and decides whether the opcode type survives. Row 5 closes with the budget measu
 - [`T-082`](../../backlog/T-082-catch-throw-errors.md) `_catch`/`_throw` and kernel errors as values — Non-local exit is one dynamic mechanism (ADR 0154): ship `_catch T M` / `_throw T V` with tags as values, throw kernel errors as `[KIND, MESSAGE, WHERE]` to the dict default `ERROR`, and print an uncaught one with a fallback printer · [spec](spec_catch-throw.md) · to test
 - [`T-083`](../../backlog/T-083-purpose-splits.md) Purpose splits: `_exec`, `_eval`, `_read`, `_parse`, `_setnth`, `_len` — Land ADR 0158 on today's ops: `_exec M` only activates, `_eval TEXT NAME` drives text, `_read P` yields text and the `origin` table goes, `_parse` failure throws, `_setnth` and `NIL_KEY` go, `_len` of a non-sequence is a RunError · [spec](spec_purpose-splits.md) · to test
 - [`T-084`](../../backlog/T-084-native-macros.md) Native macros: a rule with a native body reduces without a frame — Add the native macro as a value form (`__NAME__`, pre-filled in the dict, meaningful only as a rule body); a rule whose body is one reduces without an activation (ADR 0157); the δ-set and the dict defaults leave `eval.ml` and `build.ml` for modules of their own (ADR 0159) · [spec](spec_native-macros.md) · to test
-- [`T-038`](../../backlog/T-038-three-layer-model.md) Three-layer kernel: `core.prs` over ~18 syntax words — Move the op set onto native macros: the parser keeps ~18 syntax words, `core.prs` gives every other op a frameless rule and owns precedence, interpreter words become `__name__`, the complete list goes into `konzept.md`, and the build meets the August budget · open
+- [`T-038`](../../backlog/T-038-three-layer-model.md) Three-layer kernel: `core.prs` over ~18 syntax words — Move the op set onto native macros: the parser keeps ~18 syntax words, `core.prs` gives every other op a frameless rule and owns precedence, interpreter words become `__name__`, the complete list goes into `konzept.md`, and the build meets the August budget · [spec](spec_prelude.md) · active

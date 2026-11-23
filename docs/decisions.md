@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0170`**
+**Next decision: `0171`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0170** The reader forms (`_macro … _end`, pattern blocks, `_word`, `_bind*`, `_bindin`, `_collect`) keep their `_` names, only `__rule__`/`__ruleright__`/`__activate__` are `__name__` syntax; the binary loads `kernel/prelude.prs` before every program (`--prelude`, `--bare`); the budget was missed before `T-038` (0.764 s vs 0.475 s) (T-038, amends 0100, 0161) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0169** Native macros are `prim` records (word, name, operand sorts, `run` over values); the `opcode` type goes and `T-075` closes; `native.ml` holds the δ-set, `defaults.ml` the dict defaults; `_macro` as a rule keeps its cache but needs a wider body balance (T-084, refines 0157, 0159, 0161) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0168** Purpose-split details: `_eval`'s NAME is a path (label and dir); `_parse` throws on no-match only, an action yielding its text is a match; `NUMBER_PARSE_M` rethrows non-ParseErrors; `_setnth` goes without a core replacement, element writes in core open as T-087 (T-083, refines 0158) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0167** ProScript `return` waits for the kernel build (`T-086`): `define` cannot wrap a body in a `_catch` without breaking self-sight; `break` and `try` ship over tags declared in the caller's scope (T-082, refines 0154) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)

@@ -105,3 +105,26 @@ n=200 measured +2 % (1.147 s against 1.122 s).
   `_while K M` with a literal K is a RunError (`expected a place`). The eager `_while`/`_if`
   operands shift macro ids in the dump and nothing else. A native-bodied rule costs ~2.5 % over
   `NCore` on bubblesort; the build is still below its pre-`T-084` figure.
+
+## 0170 — The reader forms keep `_` names; the binary loads `kernel/prelude.prs`
+
+- **Ticket:** `T-038`; amends 0100, 0161
+
+- **The reader forms keep their `_` spelling.** `_macro … _end`, the pattern blocks, `_word`, the
+  `_bind*` literals, `_bindin` and `_collect` stay parser words as they are written today. Only
+  `__rule__`, `__ruleright__` and `__activate__` are `__name__` syntax, used by the prelude alone.
+  Making the reader forms prelude rules would need a body slot that balances every opener closing
+  on the same terminal (ADR 0169's spike), new natives for a pattern from a list and for slot
+  building, and slot names read through a rule — the largest risk in the build for no behaviour
+  gain. Renaming them to visible `__macro__` would rewrite every `.prs` file and corpus input.
+  `T-079` revisits them as natives carrying their pattern.
+- **The prelude is a file beside the binary, `kernel/prelude.prs`.** Once `_eval` is a rule, no
+  program can load the file that defines it, so the binary drives it before every program, the
+  REPL and every corpus case (`--prelude PATH` overrides, `--bare` skips). A file rather than an
+  embedded string keeps it editable without a rebuild. "Prelude" was chosen over `core` (close to
+  "core op") and `bootstrap` (taken by `T-079` and by ProScript as the bootstrap program). ADR
+  0058 stands: ProScript is still loaded by the program.
+- **The budget was already missed before `T-038`:** bubblesort n=200, August shape, measured
+  2026-11-23 in one session: August `efc1938` 0.475 s (load 0.031 s), `f19e321` 0.764 s (load
+  0.222 s). Two thirds of the gap is the ProScript load. The spec records it so the close
+  measures against a known start.
