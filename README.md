@@ -43,7 +43,7 @@ shadowing, symlink stubs).
 
 ```sh
 dune build
-dune test   # 488 unit tests + a 144-case acceptance corpus
+dune test   # 549 unit tests + a 152-case acceptance corpus
 ```
 
 ## Usage
@@ -89,8 +89,11 @@ protos/
 │   ├── parse.ml         ← unit parser driven by that grammar
 │   ├── build.ml         ← macro values from tokens, pattern checks, rule install
 │   ├── frame.ml         ← frame stack, depth limit, error context
-│   ├── eval.ml          ← core instruction evaluation
+│   ├── eval.ml          ← evaluation, activation, the top-level driver
+│   ├── native.ml        ← the kernel ops as native macros
+│   ├── defaults.ml      ← dict pre-fills and prelude boot
 │   └── oracle.ml        ← out.dict / out.trace dumps used by the corpus
+├── kernel/prelude.prs   ← binds every op `_name` as a rule over its native
 ├── examples/            ← .prs programs
 │   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
 │   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs · brainfck.prs

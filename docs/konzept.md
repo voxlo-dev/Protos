@@ -113,7 +113,7 @@ Tokenisierung.
 
 Die **gesamte** Quelle wird vorab tokenisiert, unter den lexikalischen Regeln, die beim Lesen gelten. Ändert
 eine Unit sie, wird der **ungelesene Rest** jedes getriebenen Quelltexts auf dem Stack neu gechunkt (ADR
-0118); was schon gelesen ist, auch ein erfasster Makro-Rumpf, behält sein Chunking. Ein `_exec`-getriebener
+0118); was schon gelesen ist, auch ein erfasster Makro-Rumpf, behält sein Chunking. Ein per `_eval` getriebener
 String und jede REPL-Eingabe werden unter den Regeln tokenisiert, die gelten, wenn sie gelesen werden, ein
 `_bindin`-Slot unter denen seiner Grammatik (§3.4e). Die
 Unit-Grenzen bestimmt danach kein Pre-Scan, sondern der Parser selbst — siehe §1.3a.
@@ -229,6 +229,7 @@ _del    <place>                     löscht den Key, liefert den alten Wert
 _local  <place> <any>               Key im innersten Scope deklarieren, mit Wert
 _get    <any>                       ein Deref: der Place, den der Wert nennt
 _scope  <makro>                     Kopie des Makros, die pro Lauf einen frischen Scope öffnet
+_catching <key> <makro>             Kopie, die pro Lauf key auf einen frischen Tag setzt und ihn fängt (§6.3)
 
 Arithmetik (reduzierend, ergeben <value>)
 _add _sub _mul _div _mod _and _or _xor _lshift _rshift   (_rshift arithmetisch; Shift-Weite 0..62, sonst RunError)
@@ -265,7 +266,7 @@ _read  <pfad>                       ganze Datei unter <pfad>, als String
 _write <any> <pfad>                 String in die Datei unter <pfad>
 ```
 
-**46 Natives.** `_OP_PREC` ist `max_int`, so dass keine Programmregel enger bindet. Jeder Key-Zugriff —
+**47 Natives.** `_OP_PREC` ist `max_int`, so dass keine Programmregel enger bindet. Jeder Key-Zugriff —
 Lesen, `_store`, `_del` und jeder Op mit Zielkey — löst über die
 Namensräume des laufenden Frames auf, bevor er das Dict erreicht (§5.4). Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
 wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und
@@ -381,8 +382,8 @@ genau das, was die Konstruktion braucht.
 **Jeder Typ ist ein gewöhnlicher Dict-Wert** — speicherbar, zuweisbar, löschbar. `MyMacro = _macro … _end`
 ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key, der es hält) aktivierbar.
 
-**Vorbelegte Schlüssel.** Der Interpreter legt genau sechs an, alle überschreibbar wie jeder andere Wert:
-`NIL` (nil), `NIL_KEY` (der Place `NIL` mit leerem Pfad, für einen `_bindplace`-Slot), `EOL` — der String
+**Vorbelegte Schlüssel.** Die Prelude legt genau sechs an (Aliase der `__NAME__`-Werte, §1.4), alle überschreibbar wie jeder andere Wert:
+`NIL` (nil), `ERROR` — der String `"ERROR"`, der Tag, an den der Kern seine Fehler wirft (§6.3) —, `EOL` — der String
 mit dem Zeilenumbruch, mit dem ein Pattern das Newline-Terminal schreibt (§1.3a, ADR 0081) und ein
 lexikalisches Pattern den Zeilenende-Anker —, `BOL` — ein einzeichiger String aus einem reservierten
 Codepoint, den kein Quelltext enthält, der Zeilenanfang-Anker lexikalischer Patterns (§3.4d, ADR 0148) —
@@ -543,7 +544,7 @@ Aufrufer, die die Regel in späteren Units noch brauchen. Ein Makro, das nicht l
 ist — derselbe, in den `_local` deklariert, Slot-Namensräume übersprungen (§5.4). Schliesst er, regulär oder
 weil ein Fehler durch ihn hindurch abwickelt, wird jede seiner noch installierten Regeln zurückgenommen wie
 mit `_deactivate`, und eine ältere Regel, die sie überschattet hat, gilt wieder. Ohne offenen Scope (Frame
-0, ein per `_exec` auf Text getriebener Top-Level, also jedes `import`) ist eine Aktivierung dauerhaft.
+0, ein per `_eval` getriebener Top-Level, also jedes `import`) ist eine Aktivierung dauerhaft.
 `_deactivate` vor dem Schliessen bleibt erlaubt; ein Regelwert, der den Scope verlässt, bleibt ein Wert und
 lässt sich wieder aktivieren. Einen zweiten Scope trägt der Slot: ein `_bindin`-Slot parst seinen Inhalt
 unter einem Grammatik-Wert, ohne die lebende Grammatik zu berühren (§3.4e).
@@ -881,15 +882,16 @@ Kommentar bis zum nächsten `*/` und kann das `end` verschlucken. Ein Kommentar 
 
 **`_parse L S`** (ADR 0142, 0146) liest einen String, der erst zur Laufzeit existiert:
 
-- L eine **lexikalische Regel**: matcht L gegen ganz S und liefert den Wert der Aktion — oder S, wenn es
-  keinen vollen Match gibt, die Aktion ablehnt oder L keine hat.
+- L eine **lexikalische Regel**: matcht L gegen ganz S und liefert den Wert der Aktion — oder S, wenn L
+  keine hat oder die Aktion `nil` liefert. Ohne vollen Match wirft `_parse` einen ParseError an `ERROR`
+  (§6.3).
 - L eine **Syntax-Regel oder eine Liste**: S wird unter den lexikalischen Regeln der Grammatik gechunkt, unter
   genau dieser Grammatik geparst (ohne eigene Regel, kein Slot hält einen String) und ausgewertet wie der
-  Inhalt eines `_collect _bindin`-Slots; das Ergebnis ist die Liste. Ein ParseError liefert S als String, ein
-  RunError beim Auswerten bricht durch.
+  Inhalt eines `_collect _bindin`-Slots; das Ergebnis ist die Liste. Ein Parse-Fehler wirft einen
+  ParseError an `ERROR`, ein Fehler aus einer Aktion oder beim Auswerten bricht ebenso durch.
 - jedes andere L ist ein RunError.
 
-`_exec` auf einem String (§6.5) treibt dagegen ein lebendes verschachteltes Top-Level unter der aktuellen
+`_eval` (§6.5) treibt dagegen ein lebendes verschachteltes Top-Level unter der aktuellen
 Grammatik, Unit für Unit. `_parse` und ein `_collect _bindin`-Slot parsen alles vorab unter einer festen
 Grammatik: eine Grammatik-Änderung durch einen der Werte erreicht keinen der anderen.
 
@@ -902,7 +904,7 @@ beim ersten Erreichen und **merkt sich ihn** (build-once): jede weitere Aktivier
 Parse-Baum-Knotens (z. B. über eine Rückwärts-Schleife) liefert **dieselbe** Makro-Identität, statt wie ein
 benannter `_macro` bei jeder Neuauswertung eine neue zu prägen. Die erfasste Grammatik ist die, unter der der
 umgebende Text **geparst** wurde — die Grammatik seiner Unit, auf Top-Level wie im Rumpf (§5.2). Eine Regel, die erst danach installiert wird, sieht das Literal nie, auch nicht, wenn es erst
-später gebaut oder aktiviert wird. Nur getriebener Quelltext (`_exec` auf einem String, §6.5) parst unter einer
+später gebaut oder aktiviert wird. Nur getriebener Quelltext (`_eval`, §6.5) parst unter einer
 späteren Grammatik.
 
 Ermöglicht `a = _macro … _end` und `if c then _macro … _end` ohne Vorbindung an einen Key.
@@ -944,7 +946,7 @@ rekursiver Aufruf überschreibt also die Slots seines Aufrufers nicht.
 
 Das Substitut ist das Reduktionsergebnis des Rumpfs. Ein Frame — ein **Makro-Frame** (Aktivierung durch
 `_exec`/`run` oder als Regel-Reduktion, §4.2) wie der **Top-Level-Frame** (Frame 0, §6.4: die laufende
-Datei, der REPL, ein `_exec` auf einem String, §6.5) — führt ein Result-Register, das jede Unit-Auswertung
+Datei, der REPL, ein per `_eval` getriebener Text, §6.5) — führt ein Result-Register, das jede Unit-Auswertung
 überschreibt, **ausser sie liefert `nil`**: es gewinnt die letzte Unit, die einen Wert *hat*
 (ADR 0073/0087). Ein Rumpf, in dem nichts einen Wert liefert, reduziert zu `nil`.
 
@@ -994,7 +996,7 @@ Wertform liefern, einen Place eingeschlossen —, also greift der Guard bei ihm 
 zur Laufzeit:
 
 ```
-K = _macro NIL_KEY _end
+K = _macro _get _word NIL _end
 exec K = 7            /* schreibt nach NIL */
 ```
 
@@ -1054,6 +1056,10 @@ führe die Units des Rumpfs der Reihe nach aus (rekursiv: kann parsen, definiere
 pop; Rückgabewert = Result-Register
 ```
 
+Eine Regel, deren Rumpf ein **Native** ist, reduziert ohne Aktivierung (ADR 0157): ihre Slots binden wie bei
+jeder Regel, dann läuft das Native auf den Slot-Werten — kein Frame, kein Namensraum, kein Tiefenzähler. Ein
+Native ausserhalb eines Regelrumpfs ist ein RunError.
+
 Die Umgebung `env` hängt davon ab, **wie** das Makro läuft:
 
 | Aktivierung | `env` des neuen Frames |
@@ -1061,7 +1067,7 @@ Die Umgebung `env` hängt davon ab, **wie** das Makro läuft:
 | als Regel-Rumpf | der Slot-Namensraum der Aktivierung vor der Umgebung des Aufrufers |
 | `_exec`/Schleifen-Rumpf eines Makros mit Aufrufstelle | die Umgebung dieser Stelle |
 | dasselbe ohne Aufrufstelle | die Umgebung des Aufrufers (dynamisch) |
-| `_exec` auf einem String | leer — ein verschachteltes Top-Level (§6.5) |
+| `_eval` eines Strings | leer — ein verschachteltes Top-Level (§6.5) |
 
 Ist das Makro `_scope`-markiert, kommt obendrauf ein frischer Scope für seine `_local`s.
 
@@ -1133,25 +1139,45 @@ der Oberflächenschicht an jeder Bedingungs-Auswertung eine Negation.
 
 ### 6.2 `break` und Rekursion
 
-Es gibt kein `break`-Konstrukt — der Rumpf von `_while` schreibt einfach den Bedingungs-Key, und die Schleife
-endet vor der nächsten Iteration. Eine Bedingung braucht dafür keine Schleife: ProScripts `if`/`else`, die
-Bool-Primitive und die short-circuit-Logik (§9) stehen auf `_if`.
+Im Kern endet eine Schleife, wenn ihr Rumpf den Bedingungs-Key schreibt; eine Bedingung braucht dafür keine
+Schleife, ProScripts `if`/`else`, die Bool-Primitive und die short-circuit-Logik (§9) stehen auf `_if`. Ein
+Ausstieg mitten aus einem Rumpf ist ein `_throw` an einen umgebenden `_catch` (§6.3). ProScripts `break`
+verlässt so die innerste `while`-, `for`- oder `until`-Schleife, `return V` (bare `return`: `NIL`) die
+innerste `define`-Funktion über einen `_catching`-Tag pro Aktivierung. Ein Block, den eine andere Funktion
+laufen lässt, verlässt seine eigene; ein `return` ohne lebendes Ziel ist ein RunError.
 
-Rekursion mit Abbruchbedingung sitzt ebenso in einem Zweig: der rekursive `_exec` steht im ersten Makro eines
+Rekursion mit Abbruchbedingung sitzt in einem Zweig: der rekursive `_exec` steht im ersten Makro eines
 `_if`, dessen Wert die Abbruchbedingung trägt.
 
-### 6.3 Kein nicht-lokaler Ausstieg
+### 6.3 Nicht-lokaler Ausstieg: `_catch`/`_throw`
 
-Ein Makro-Rumpf ist eine **Sequenz**, keine adressierbare Unit-Folge. Es gibt keinen Instruction Pointer, keine
-Labeltabelle, keinen Sprung über Frame-Grenzen. Damit entfällt `longjmp`-Semantik, `return` aus tiefer
-Verschachtelung und Unwind-Hooks: Kontrollfluss verlässt den Frame, in dem er begonnen hat, nur durch das
-normale Ende einer Aktivierung.
+Nicht-lokaler Ausstieg ist **ein** dynamischer Mechanismus mit Tags als Werten (ADR 0154):
 
-Der Gegenwert ist strukturell. Ohne Vorwärtssprünge kann kein Code übersprungen werden, ohne Rückwärtssprünge
-wird keine Unit zweimal erreicht — die Unit-Folge ist damit nicht mehr adressierbar. Genau diese Zirkularität
-hatte die Segmentierung eifrig und rein lexikalisch gezwungen (§1.3); sie ist erst lazy und dann
-grammatikabhängig geworden: Units werden einzeln gezogen, jede erst dann begrenzt, wenn die vorige fertig
-ausgewertet ist — und begrenzt wird sie vom Parser, mit der Grammatik, die dann gilt (§1.3a).
+- **`_catch T M`** aktiviert M wie `_exec` und liefert sein Ergebnis. Wickelt ein `_throw T' V` mit `T'` gleich
+  `T` bis zu ihm ab, liefert es stattdessen V. Der innerste passende `_catch` gewinnt.
+- **`_throw T V`** wickelt bis zum innersten `_catch` mit gleichem Tag ab und poppt jeden Frame, den es
+  verlässt; deren Scopes schliessen (ADR 0163), Dict-Schreibungen und `_activate` bleiben. Ohne passenden
+  `_catch` ist es ein RunError an der Wurfstelle.
+- **`_catching K M`** liefert M als fangendes Makro: jede Aktivierung öffnet einen frischen Scope, deklariert
+  darin K mit einem frischen Tag (`"catch#1"`, `"catch#2"`, …) und fängt einen Wurf an genau diesen Tag als
+  ihr Ergebnis. Darauf stehen ProScripts `return` und `break` (§6.2).
+- **Tag-Gleichheit:** Zahlen und Zeichen nach Wert, Strings und Listen elementweise, `NIL` gleich `NIL`, ein
+  Key nach Key und Pfad, ein Makro nach Body-Id, eine Regel nach Identität, Pattern und NT physisch. Werte
+  verschiedener Sorten sind nie gleich.
+
+**Kernfehler sind Würfe.** Jeder Fehler der vier Klassen, das Tiefenlimit eingeschlossen, wird als
+`[KIND, MESSAGE, WHERE]` an `ERROR` geworfen: drei Strings, KIND einer von `"RunError"`, `"ParseError"`,
+`"BuildError"`, `"LexError"`, MESSAGE die blanke Meldung, WHERE `" (line N in SRC)"`, bei einem RunError
+gefolgt von der Frame-Kette. N und SRC sind die laufende Unit des innersten Frame 0 — die Zeile des
+Benutzers, auch wenn der Fehler aus einem Regelrumpf kommt; ein ParseError an einem bekannten Token nimmt
+dessen Zeile. Ein Wurf an `ERROR`, den niemand fängt, beendet den Lauf über den **Fallback-Drucker**: ein
+solches Tripel druckt als `KIND: MESSAGE WHERE`, jeder andere Wert als `RunError: uncaught throw to ERROR:
+<wert>`. Nach einem gefangenen Fehler läuft das Programm am fangenden Frame weiter.
+
+Was es nicht gibt, ist ein **Sprung**: kein Instruction Pointer, keine Labeltabelle. Ein Wurf verlässt
+Frames nur nach oben und erreicht keine Unit ein zweites Mal — die Unit-Folge bleibt nicht adressierbar, und
+die Segmentierung bleibt lazy und grammatikabhängig: Units werden einzeln gezogen, jede erst dann begrenzt,
+wenn die vorige fertig ausgewertet ist — vom Parser, mit der Grammatik, die dann gilt (§1.3a).
 
 ### 6.4 Top-Level-Kontrollfluss
 
@@ -1160,33 +1186,29 @@ einmal** abgearbeitet. Jede Unit parst mit der Grammatik, die zu ihrem Zeitpunkt
 also die Regel installieren, die Unit *i+1* braucht. Da keine Unit erneut erreicht wird, gibt es weder eine
 Re-Parse-Situation noch einen Unit-Cache.
 
-### 6.5 `_exec` trägt zwei Semantiken
+### 6.5 `_exec` aktiviert, `_eval` treibt Text
 
-`_exec` unterscheidet nach dem Typ seines Operanden:
+Jede Op hat einen Zweck (ADR 0158):
 
-- **Makro** → Aktivierung: Frame pushen, Rumpf laufen lassen, Ergebnis-Register zurückgeben (§5.3). Der Rumpf
-  parst ab seiner Capture (§5.2).
-- **String** → **verschachtelter Top-Level**: der Text wird tokenisiert und wie §6.4 getrieben, Unit für Unit
-  parsen-dann-auswerten. Kein Frame-Rumpf, keine Capture, **keine Namensräume**: der Text sieht nur das Dict,
-  auch wenn er aus einer Regel heraus getrieben wird. Was er schreibt, landet deshalb im Dict.
-- **nil** → No-op, damit ein Regel-Makro einen optionalen Sub-Slot bedingungslos `_exec`en kann.
+- **`_exec M`** aktiviert ein Makro: Frame pushen, Rumpf laufen lassen, Ergebnis-Register zurückgeben (§5.3);
+  der Rumpf parst ab seiner Capture (§5.2). `nil` ist ein No-op, damit ein Regel-Makro einen optionalen
+  Sub-Slot bedingungslos `_exec`en kann; jeder andere Wert ist ein RunError.
+- **`_eval TEXT NAME`** treibt TEXT als **verschachtelten Top-Level**: tokenisiert und wie §6.4 getrieben,
+  Unit für Unit parsen-dann-auswerten, Ergebnis ist das Result-Register des Stroms. Kein Frame-Rumpf, keine
+  Capture, **keine Namensräume**: der Text sieht nur das Dict, auch aus einer Regel heraus, und was er
+  schreibt, landet im Dict. NAME ist ein Pfad wie bei `_read`: er benennt den Strom, und relative Pfade darin
+  lösen gegen sein Verzeichnis.
+- **`_read P`** liefert den Text der Datei und schreibt nichts.
 
-Die Fallunterscheidung ist verteidigbar, weil Quelltext **keine** Capture hat: er wurde nie an einer Grammatik
-gebaut.
+`import` (§9) ist damit `_eval (_read P) P`: eine Datei hat keine Capture, ihr Text parst unter der
+Grammatik, die beim Treiben gilt, und sieht ihre eigenen Regeln ab der nächsten Unit. Dict, Grammatik und
+Body-Id-Zähler sind **geteilt, nicht gestapelt**: was die getriebene Quelle installiert, gilt auch für die
+folgenden Units des aufrufenden Stroms — und es gibt **keine Idempotenz**: zweimal getrieben ist zweimal
+ausgeführt.
 
-Der String-Fall ist die Grundlage von `import` (§9): eine Datei hat keine Capture, ihr Text parst unter der
-Grammatik, die beim Treiben gilt, und sieht ihre eigenen Regeln ab der nächsten Unit. Dict,
-Grammatik und Body-Id-Zähler sind dabei **geteilt, nicht gestapelt**: was die getriebene Quelle installiert,
-gilt auch für die folgenden Units des aufrufenden Stroms — und heißt zugleich, dass es **keine Idempotenz**
-gibt: zweimal getrieben ist zweimal ausgeführt.
-
-**Fehler behalten ihre Position.** Sobald mehrere Quellen im Spiel sind, ist „Zeile 12" ohne Dateinamen nicht
-auflösbar; jedes Token trägt deshalb neben seiner Zeile eine Quellenbezeichnung, die die Fehlerformatierung mit
-ausgibt. Sie sitzt am Token (nicht am Strom), damit ein lazy geparster Makro-Rumpf sie überlebt — dasselbe
-Argument, das die Spans ans Token gelegt hat (§1.3). Für einen `_exec`-getriebenen String, der zur Laufzeit
-keinen Pfad mehr trägt, merkt sich `_read`, aus welcher Datei ein Key seinen String bezogen hat, und `_exec`
-benennt den Strom danach. Das ist reine Diagnostik — kein Programm kann die Zuordnung lesen, und sie verfällt,
-sobald der Key etwas anderes hält.
+**Fehler behalten ihre Position.** Jedes Token trägt neben seiner Zeile eine Quellenbezeichnung — den NAME
+seines Stroms —, die die Fehlerformatierung mit ausgibt. Sie sitzt am Token, nicht am Strom, damit ein lazy
+geparster Makro-Rumpf sie überlebt — dasselbe Argument, das die Spans ans Token gelegt hat (§1.3).
 
 ---
 
@@ -1235,7 +1257,7 @@ ProScript ist der Bootstrap: das erste Protos-Programm, das aus dem Kern die Obe
 Zuweisung, Arithmetik, Vergleich, `if`/`while`/`for`, Blöcke mit `local`, Funktionen, Listen- und
 String-Literale, Kommentare, `import`. Es
 liegt als `examples/proscript.prs` bei den Beispielprogrammen und ist **kein Interpreterbestandteil**: ein
-Programm lädt es selbst (`_read` + `_exec`, §1.4), der Interpreter kennt keinen Schalter dafür, und der REPL
+Programm lädt es selbst (`_eval _read …`, §1.4), der Interpreter kennt keinen Schalter dafür, und der REPL
 startet bar — nur Kern.
 
 Jede „Syntax" ist eine `_rule`-Regel über den Kern-Mechanismen dieses Papiers: `if`/`while` sind
@@ -1334,7 +1356,10 @@ Tragende Strukturen der from-scratch-OCaml-Implementierung (Modul-Karte: `docs/a
   dessen Cursor die aktuelle Grammatik liest, mit leerer Umgebung.
 - **Parse-Cache**: `(Makro-Wert-Identität, Position) → Unit` (Version steckt im Wert), nur für Units ohne
   eigene Änderung. Einen Top-Level-Cache gibt es nicht — ohne Rückwärtssprünge wird keine Unit zweimal erreicht.
-- **Werte-ADT**: `Macro of tok array * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert).
+- **Werte-ADT**: `Macro of tok array * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert) und
+  das Native, ein `prim`-Record je Op (Operanden-Sorten und eine OCaml-Funktion über Werten).
+- **Kernschicht**: der Interpreter belegt das Dict mit den `__NAME__`-Werten vor und treibt dann
+  `kernel/prelude.prs`, bevor ein Programm läuft (§1.4).
 
 Erschöpfendes ADT-Matching ist das tragende Argument für OCaml: die Element×Rolle×Typ-Kombinatorik durch Frames
 und Meta-Schicht macht fehlende Kombinationen zu Compile-Fehlern statt Laufzeitüberraschungen.

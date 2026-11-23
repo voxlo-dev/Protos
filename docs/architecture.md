@@ -16,7 +16,7 @@ document is its home, not a frozen artefact.
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
+| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`, `--prelude PATH`, `--bare`), boots the interpreter with `Defaults.boot` before any program, corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs, the `prim` record a native macro and an `NCore` node carry + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): the lexical-rule matcher (`matches`, with `_till` and the `BOL`/`EOL` anchors) and the chunker over the rules a caller passes (ADR 0132, 0148), `_lexskip` trivia folded into `sep` (ADR 0149), `digit+` as the one number form (`classify_chunk`), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no grammar access — and it cannot fail | `tokenize` |
 | `lib/grammar.ml` | Persistent grammar map (nud/led, lexical rules), the rule clock (`tick`), rule install/withdraw (`install`/`remove`, `add_lex`/`remove_lex` for lexical ones), grammar values (`of_rules`, `with_rules`; ADR 0141/0146), slot precedence, token sets (`tset`: *only W* / *all but W*, ADR 0137), and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
@@ -25,21 +25,20 @@ document is its home, not a frozen artefact.
 | `lib/frame.ml` | Frame stack, each frame's namespace env (ADR 0101), depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, places, activation, the top-level driver; an `NCore` node and a rule with a native body resolve their operands by the prim's operand sorts and call its `run` — no op semantics of its own | — |
 | `lib/native.ml` | The δ-set (ADR 0157, 0159, 0169): every op as a `prim` record — parser word, dict name `__NAME__`, operand sorts (value · place · raw), `run` over values — including file I/O and the syntax-only prims (`_rule`, pattern blocks, slot builders); registers each word in the parser's table | `all` |
-| `lib/defaults.ml` | The dict defaults: `NIL`, `EOL`, `BOL`, `EMPTY_STRING`, `EMPTY_LIST`, `ERROR`, and one native macro per δ-op under its `__NAME__`; every entry point calls `preload` | `preload` |
+| `lib/defaults.ml` | The dict defaults: `NIL`, `EOL`, `BOL`, `EMPTY_STRING`, `EMPTY_LIST`, `ERROR`, and one native macro per δ-op under its `__NAME__`; `boot` runs `preload`, then drives the prelude (beside the binary, `--prelude PATH`, or none under `--bare`) as its own stream; a prelude error is fatal | `boot` |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
+| `kernel/prelude.prs` | The kernel layer's first file (ADR 0161, 0170): binds every op `_name` as a native-bodied rule at `_OP_PREC` over `__rule__`/`__activate__`, and aliases the pre-filled constants under their plain names. Copied beside the binary by the build | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
 | `examples/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, and `toint`/`tofloat` over it via `_parse`; imported by ProScript (ADR 0123, 0140) | — |
 | `examples/regex.prs` | Regex notation for patterns, `regex … end` (ADR 0140): core instructions only, loaded by ProScript after `ebnf.prs` | — |
-| `corpus/` | §9 acceptance suite (141 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
+| `corpus/` | §9 acceptance suite (152 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
 
-Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
-read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
+Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and the
+body-id counter in `build.ml`, the grammar `current` in
 `grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`. A
 slot's sort lives entirely in the pattern that binds it (ADR 0065), so there is nothing to track
-outside the dict. `origin` (ADR 0061) maps a key to the path `_read` filled it from, so
-`_exec` can name a driven string after its **file** instead of after the key; it is diagnostics
-only, and `Build.set_mem` — the single funnel for every dict write — drops the entry on any
-other write so the name can never go stale.
+outside the dict. A stream driven by `_eval TEXT NAME` is named after NAME, which its tokens
+carry as their source.
 
 ## Subsystems
 
@@ -285,7 +284,7 @@ other write so the name can never go stale.
   frame's `env`: a rule body gets a fresh `Act` table of its slots in front of the caller's env, a
   macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
   a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by
-  `_exec` is a nested frame 0 with `env = []`.
+  `_eval` is a nested frame 0 with `env = []`.
   A frame's `body` is a **unit cursor** (`btoks`, `pos`) plus where its grammar comes from (`gsrc`,
   ADR 0112): frame 0 is `Live` and reads `Grammar.current`; a macro frame is `Own`, starting at the
   macro's `cap` and tracking its net delta (`added`/`removed` rvs). `propagate` applies every
@@ -330,31 +329,32 @@ other write so the name can never go stale.
   (ADR 0068's strict list is one rule with two such slots); the slots then go into the
   activation's fresh `Act` table, never the dict. It builds an `NBuild` node once and
   memoises it — under the grammar the node was *parsed*
-  with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015); on a
-  **string** it tokenizes and drives the text as a nested top level (ADR 0053) — the same loop,
-  sharing dict, grammar and body-id counter, which is what lets an imported file's rules outlive
-  the `_exec` that ran them.
+  with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015), on anything but a macro a RunError. `_eval TEXT NAME`
+  tokenizes and drives the text as a nested top level (ADR 0053, 0158) — the same loop, sharing
+  dict, grammar and body-id counter, which is what lets an imported file's rules outlive the
+  `_eval` that ran them.
   `_rule`/`_ruleright`/`_lexrule`/`_lexsplit`/`_lexskip` only build a rule value; `_activate` installs one
   or a list (all checked before any installs; an active rule is a RunError) and propagates a syntax rule to
   the `Own` frames, while a lexical rule does not propagate: lexical rules steer no parse, so body caches
   stay valid (ADR 0122). `_deactivate` withdraws them. An action runs
   through the rule-activation machinery (`run_lex_action`), one binding per capture. `_parse L S` with a
-  lexical rule runs `Lex.matches` over the whole text and the action on a full match (the text itself on
-  failure); with a syntax rule or a list it builds the grammar (`Grammar.of_rules`), chunks S under its
+  lexical rule runs `Lex.matches` over the whole text and the action on a full match, and raises a
+  `ParseError` without one; with a syntax rule or a list it builds the grammar (`Grammar.of_rules`), chunks S under its
   lexical rules, parses it under exactly that grammar (`Parse.parse_text`) and yields the list of the
-  evaluated units, or S as a string on a `ParseError` (ADR 0142). **Re-chunking** (ADR 0118):
+  evaluated units; a parse failure raises (ADR 0142, 0168). **Re-chunking** (ADR 0118):
   frame 0's driver remembers the `lex` list its unread tokens were chunked under and compares it
   physically after every unit; on a change `rechunk_rest` re-tokenizes `Σ sep ^ raw` of the unread
-  rest, keeping lines. An outer stream makes the same check once the unit that `_exec`'d an inner
+  rest, keeping lines. An outer stream makes the same check once the unit that `_eval`'d an inner
   stream returns, so every stream on the stack is covered without walking it. Action results
   are memoised per `(lv, text)` in `literal_memo`, cleared by `reset`.
-- **Notes:** the driver is split in two so the error decoration runs exactly once. `drive_located`
-  owns the pull loop and, on the way out, appends the line, the source and (for `RunError`)
-  `Frame.context ()`, then re-raises wrapped in the module-private `Located`; an already-wrapped
-  exception passes through untouched, so a nested drive is decorated by its *innermost* level. That
-  is the correct level, not merely the convenient one — `Frame.context ()` reads the whole stack and
-  therefore already covers every enclosing drive. `drive_frame0` is the public entry and the only
-  place that unwraps `Located`, so the §10 taxonomy stays four classes wide (ADR 0057). File I/O
+- **Notes:** errors leave as throws (ADR 0154, 0166). A kernel error (`RunError`, `ParseError`,
+  `BuildError`, `LexError`) is converted to `Thrown (ERROR, [KIND, MESSAGE, WHERE])` by
+  `thrown_of_kernel_error` where it is caught while the stack is still intact, so WHERE names frame
+  0's current unit and, for a `RunError`, the `Frame.context ()` chain. Every activation and every
+  driven stream pops its frame on a `Thrown` and re-raises it; `_catch` and a `_catching` macro
+  match it by `tag_equal`. `drive_frame0` is the public entry and the fallback printer: a throw that
+  reaches it leaves as one of the four §10 classes (`uncaught_error`), so callers see only those
+  (ADR 0057). File I/O
   translates every `Sys_error` into a `RunError` naming the path; paths resolve against the
   process's working directory.
 - **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.

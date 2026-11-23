@@ -8,12 +8,11 @@ importiert, das sie in der Regex-Notation von `examples/regex.prs` schreibt. Die
 
 Am besten neben der Quelle lesen. Die Abschnittsüberschriften entsprechen den Banner-Kommentaren der Quelle.
 
-**Geladen wird mit zwei Zeilen Kern** — der Interpreter hat keinen Schalter für ProScript, weil die Sprache es
+**Geladen wird mit einer Zeile Kern** — der Interpreter hat keinen Schalter für ProScript, weil die Sprache es
 selbst kann:
 
 ```
-_read PRS _word proscript.prs
-_exec PRS
+_eval _read _word proscript.prs _word proscript.prs
 ```
 
 `_word <token>` macht das möglich, bevor irgendeine Grammatik existiert: `"…"` ist selbst eine lexikalische Regel, die
@@ -31,7 +30,7 @@ diese Syntax installiert. Diese einzige Bedingung diktiert die gesamte Anordnung
 _register → Kommentar-Trivia → EBNF und Regex laden → Token-Gruppen → Char → String → rule … prec … run
                 → Block `{ … }` → run → delete → tokengroup/tokensingle → comment/quote → Statement-Trenner `;`
                 → print/input/readfile/writefile → Assign → local → Import → _typeof-Id-Aliase → typeof/tochar
-                → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → break → While
+                → Arithmetik/Bitwise/Shifts → unäres Minus/~/Klammern → Increment → Bool-Primitive → break → return → While
                 → if / if-else → _is0/_less0 → not → Vergleiche (danach _is0/_less0 weg) → Logik (and/or)
                 → throw / try … catch → Listen-Literal → Länge → Lesezugriff → numbers.prs (Zahlen, toint/tofloat)
                 → for (danach _breakable weg) → `+` auf Sequenzen → `==`/`!=` auf Sequenzen → Verbundzuweisung → until → Funktionen
@@ -151,9 +150,7 @@ verschwinden.
 ## EBNF laden
 
 ```
-_read EBNF _word ebnf.prs
-_exec EBNF
-_del EBNF
+_eval _read _word ebnf.prs _word ebnf.prs
 ```
 
 Bevor ProScript seine erste eigene Syntax-Regel schreibt, holt es sich eine Notation für Patterns:
@@ -224,9 +221,7 @@ Kern-Element der Tabelle.
 ## Regex laden
 
 ```
-_read REGEX _word regex.prs
-_exec REGEX
-_del REGEX
+_eval _read _word regex.prs _word regex.prs
 ```
 
 Die zweite Notation, für die Ebene unter dem Token: `examples/regex.prs` baut Patterns aus regulären
@@ -426,8 +421,8 @@ rule ebnf "run" MACRO end prec 95 run { _exec MACRO }
 
 `run` hebt das Ergebnis-Register eines Makros in Ausdrucksposition — so, wie `a + b` das Ergebnis von `_add`
 einfängt. Das macht ein Makro-Resultat komponierbar: `x = run inc`. `MACRO` ist ein gewöhnlicher Wert-Slot,
-kein `macro`-Slot: `_exec` nimmt ein Makro wie einen String (konzept.md §6.5), also treibt `run SOURCE` auch
-gebauten Quelltext — `+=` nutzt das. Ein Fehler (weder Makro noch String) meldet `_exec`.
+kein `macro`-Slot, also nimmt `run` auch einen Key, der ein Makro hält. `_exec` aktiviert nur Makros
+(konzept.md §6.5): gebauter Quelltext läuft über `_eval`, jeder andere Wert ist ein RunError von `_exec`.
 
 ## `delete`
 
@@ -493,16 +488,12 @@ drucken.
 
 ```
 rule ebnf "input" end prec 95 run { _input }
-rule ebnf "readfile" PATH end prec 85 run { _local TEXT NIL; _read TEXT PATH }
+rule ebnf "readfile" PATH end prec 85 run { _read PATH }
 rule ebnf "writefile" TEXT "to" PATH end prec 40 run { _write TEXT PATH }
 ```
 
 Die übrigen IO-Ops als Ausdrücke; alle drei liefern den Text. `input` ist ein Terminal ohne Slot und liest
-eine Zeile als String — eine Zahl daraus macht `toint`/`tofloat`. `_read` braucht einen Zielkey, also
-deklariert `readfile` einen `TEXT` im Scope seines Rumpfs und liest hinein; der Key verfällt mit dem Rumpf.
-Die Herkunft, die `_read` nur für einen Dict-Key notiert (konzept.md §6.5), geht dabei verloren — ein per
-`readfile` gelesener und dann getriebener Text löst relative Pfade gegen das Verzeichnis des laufenden Stroms
-auf, nicht gegen seine eigene Datei. Wer das braucht, nimmt `_read` direkt (wie `import`).
+eine Zeile als String — eine Zahl daraus macht `toint`/`tofloat`. `readfile` ist `_read` als Ausdruck.
 `writefile` hält die Reihenfolge des Kerns (Text vor Pfad); prec 40 wie `print`, sodass `writefile s + t to p`
 den ganzen Ausdruck schreibt. Pfade lösen wie bei `_read`/`_write` gegen die Datei des Stroms auf.
 
@@ -537,27 +528,20 @@ Ausserhalb jedes Blocks schreibt `local` ins Dict.
 ## Import
 
 ```
-rule ebnf "import" PATH end prec 95 run { _read IMPORT_TEXT PATH; _exec IMPORT_TEXT; delete IMPORT_TEXT }
+rule ebnf "import" PATH end prec 95 run { _eval _read PATH PATH }
 ```
 
-`import "lib.prs"` lädt und treibt eine andere Protos-Quelle. Es gibt keine Kern-Instruktion dafür und
-keinen `_load`-Opcode — es ist `_read` komponiert mit `_exec`, weshalb `import` in keiner Zeile OCaml
-erscheint. `PATH` ist ein gewöhnlicher Wert-Slot: zum Zeitpunkt dieser Regel ist `"…"` ein ganz normaler,
-wertliefernder Ausdruck, `import` bindet also, was auch immer als Ausdruck an seiner Stelle steht.
+`import "lib.prs"` lädt und treibt eine andere Protos-Quelle. Es gibt keine Kern-Instruktion dafür — es ist
+`_read` komponiert mit `_eval`, weshalb `import` in keiner Zeile OCaml erscheint. `PATH` ist ein gewöhnlicher
+Wert-Slot: zum Zeitpunkt dieser Regel ist `"…"` ein ganz normaler, wertliefernder Ausdruck, `import` bindet
+also, was auch immer als Ausdruck an seiner Stelle steht. Der zweite Operand von `_eval` benennt den Strom
+nach der Datei, so lösen relative Pfade in der importierten Datei gegen ihr eigenes Verzeichnis auf.
 
-**`_exec IMPORT_TEXT`, nicht `run IMPORT_TEXT`.** `run` bekäme über seinen Wert-Slot nur den String; `_read`
-merkt sich die Herkunftsdatei aber am *Key*, und nur `_exec` auf den Key treibt den Text unter dem Namen seiner
-Datei — sonst lösen relative Pfade in der importierten Datei falsch auf. Aus demselben Grund ist `IMPORT_TEXT`
-ein Dict-Key und kein `local`: die Herkunft notiert `_read` nur dort.
-
-Drei Konsequenzen, die man kennen sollte:
+Zwei Konsequenzen, die man kennen sollte:
 
 - Die Grammatik, die eine importierte Datei installiert, bleibt installiert. Dict, Grammatik und
   Body-Id-Zähler sind geteilt, nicht gestapelt; getriebener Text sieht keine Namensräume (konzept.md §6.5).
 - **Keine Idempotenz.** Zweimal importiert ist zweimal ausgeführt.
-- Ein verschachtelter Import überschreibt `IMPORT_TEXT`. Harmlos: `_read` ist fertig, bevor `_exec` läuft, und
-  `_exec` dereferenziert den Wert einmal, bevor es treibt. Das nachgestellte `delete IMPORT_TEXT` ist Hygiene —
-  sonst läge der volle Text jeder importierten Datei für immer im Dict.
 
 Ein relativer Pfad löst gegen das Verzeichnis der importierenden Datei auf (ADR 0099). Fehler behalten ihre
 Position: ein Token trägt seinen Quellennamen, ein Fehler in einer importierten Datei benennt also diese
@@ -701,7 +685,23 @@ zurückgenommen. `break` steht davor, weil der Schleifenrumpf eines Programms es
 Schleifen selbst. Nach einem `break` liefert die Schleife `false`. Ein `break` ausserhalb jeder Schleife
 wirft auf `NIL`, das niemand fängt: ein RunError.
 
-## While-Schleife
+## Funktions-Ausstieg `return`
+
+```
+RETURN_TAG = NIL
+rule ebnf "return" end prec 95 run { _throw RETURN_TAG NIL }
+rule ebnf "return" VALUE end prec 40 run { _throw RETURN_TAG VALUE }
+```
+
+`return V` verlässt die innerste laufende `define`-Funktion mit V, ein nacktes `return` mit `NIL` (ADR 0172).
+Den Tag setzt nicht ProScript, sondern der Kern: `define` baut seinen Rumpf mit `_catching RETURN_TAG BODY`
+(unten, „Funktionen"), und jede Aktivierung deklariert `RETURN_TAG` in einem frischen Scope mit einem
+frischen Tag und fängt einen Wurf an genau ihn. Ein rekursiver Aufruf verlässt damit nur seine eigene
+Aktivierung, und ein Block, den eine andere Funktion laufen lässt, verlässt die Funktion, in der er steht.
+Ohne lebendes Ziel — ausserhalb jeder Funktion, oder aus einem gespeicherten Block nach dem Ende seiner
+Funktion — ist `return` ein RunError.
+
+## While-Schleife## While-Schleife
 
 ```
 WHILE_M = {
@@ -1052,7 +1052,7 @@ jede Benutzerzeile bekommen das neue — es kostet pro Vergleich eine Makro-Akti
 ## Verbundzuweisung `a += b`
 
 ```
-COMPOUND_M = { … baut aus OPERATOR den Quelltext einer Regel und _exec't ihn … }
+COMPOUND_M = { … baut aus OPERATOR den Quelltext einer Regel und treibt ihn mit _eval … }
 for OPERATOR in ["+", "-", "*", "/", "%", "&", "|", "^"] do {
     run COMPOUND_M
 }
@@ -1065,13 +1065,13 @@ rule ebnf place _TARGET "+=" _VALUE end
 prec 10 assoc right run { _store _get _TARGET (_get _TARGET + _VALUE) }
 ```
 
-als Quelltext gebaut und ge-`_exec`t. `+=` ist ein einziges Token, weil `+` und `=` dieselbe Token-Gruppe
+als Quelltext gebaut und mit `_eval` getrieben. `+=` ist ein einziges Token, weil `+` und `=` dieselbe Token-Gruppe
 teilen — `a += b` braucht also keinen Trick mit einem Operator-Slot. Gebaut wird zur Ladezeit, nicht pro Aufruf: jede Regel ist danach so schnell wie eine
 handgeschriebene.
 
 prec 10 und rechtsassoziativ wie `=`: die rechte Seite ist ein ganzer Ausdruck (`a *= 2 + 1` multipliziert
 mit 3), das Ergebnis ist der gespeicherte Wert, `b = a += 10` kettet. Die Regeln parsen ihren Rumpf erst
-beim `_exec`, also mit dem Sequenz-`+` von oben — `s += "x"` hängt an einen String an, `l += 5` an eine
+beim `_eval`, also mit dem Sequenz-`+` von oben — `s += "x"` hängt an einen String an, `l += 5` an eine
 Liste. Das Ziel ist ein Place, also schreibt `a[i] += v` durch den Getter (konzept.md §4.4).
 
 ## `until`-Ausdruck
@@ -1121,17 +1121,19 @@ ein Aufruf gechunkt wird (ADR 0135): erst an Leerraum, dann jedes Wort per `_par
 Operator-Lauf, einzelnes Satzzeichen oder sonstigen Lauf. `define X plus(Y)` ergibt also `X` `plus` `(` `Y` `)`.
 `TOKEN_SPLIT` ist ein Wert und nie aktiv — aktiv chunkte es schon den Quelltext dahinter. Der Schnitt kennt nur ProScripts Gruppen, nicht eigene `tokengroup`-Regeln eines Programms
 und keine Zahlliterale wie `3.14`. `CALL_PATTERN_M` baut daraus die Elementliste der Aufrufregel — Parameter als `_bind _get WORD`, denn `_get`
-auf einem String liefert den Key dieses Namens. `DEFINE_M` installiert die Regel direkt auf dem Block:
+auf einem String liefert den Key dieses Namens. `DEFINE_M` baut die Regel direkt auf dem Block:
 
 ```
 DEFINE_M = {
     local SOURCE = PATTERN
     local ELEMENTS = run CALL_PATTERN_M
-    _activate _rule 95 _pattern ELEMENTS _end _scope BODY
+    _rule 95 _pattern ELEMENTS _end _catching RETURN_TAG BODY
 }
 ```
 
-Es entsteht kein Quelltext und kein Dict-Key, und `define` liefert die aktivierte Regel. **Rekursion** braucht
+Aktiviert wird im rohen Rumpf von `define`, also im Scope des Aufrufers (ADR 0163). Es entsteht kein
+Quelltext und kein Dict-Key, und `define` liefert die aktivierte Regel. `_catching` macht den Rumpf zu einem
+fangenden Makro mit eigenem Scope je Aufruf — darauf steht `return` (oben). **Rekursion** braucht
 nichts weiter: jeder Regel-Rumpf sieht seine eigene Regel (konzept.md §3.2, ADR 0113), `fac` parst also den
 Aufruf `run fac …` in seinem Rumpf. Sonst sieht der Rumpf die Grammatik der `define`-Zeile — eine später
 installierte Regel nicht.
@@ -1207,12 +1209,6 @@ ProScript-`for` verlöre mitten in der Schleife das `run` aus seinem eigenen `WH
 keiner Regel.
 
 ## Grenzen, ehrlich benannt
-
-**Es gibt kein `return`.** Ein `define` müsste den Funktionsrumpf in ein `_catch` auf einen frischen Tag
-hüllen. Ein Hüllmakro als Regelrumpf nähme dem Rumpf aber die eigene Regel (ADR 0113): nur der Rumpf der
-Regel selbst sieht sie, ein daraus gerufener Block parst unter seiner eigenen Grammatik, und Rekursion
-bräche. Den Rumpf als Text neu zu lesen geht auch nicht, weil ein `_cap` keinen `_bindbody`-Slot umschließen
-darf. Das wartet auf `T-038`. Bis dahin bleibt der Ausweg das Flag mit verschachteltem `if`.
 
 **`BREAK_TAG` und die Fehlervariable von `try` leben bis zum Ende des umgebenden Scopes**, wie die
 Laufvariable von `for`, und auf Top-Level im Dict. Ein Wurf, der eine Schleife verlässt, überspringt das
