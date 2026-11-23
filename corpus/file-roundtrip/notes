@@ -1,5 +1,5 @@
 P4-Akzeptanz fuer die Datei-I/O-Ops (ADR 0051). `_write CONTENT PATH` legt
-`file-roundtrip.tmp` im Fallverzeichnis an; `_read RESULT PATH` liest denselben Pfad in einen
+`file-roundtrip.tmp` im Fallverzeichnis an; `_store RESULT _read PATH` liest denselben Pfad in einen
 ANDEREN Key zurueck. RESULT muss byte-identisch zu CONTENT sein, inklusive des Nicht-ASCII-
 Zeichens (é, ö) — das ist der eigentliche Test, nicht nur "eine Datei existiert danach".
 

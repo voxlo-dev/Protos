@@ -14,9 +14,6 @@ module IntMap = Map.Make (Int)
 (* [Chr] holds a Unicode scalar value. uint32-packing is out of scope, §11. *)
 type num = Int of int | Flt of float | Chr of int
 
-(* Explicit numeric coercion in operand position (ADR 0042): the operand carries the numeric type,
-   arithmetic has none. [ToInt] truncates toward zero. *)
-type numcast = ToFloat | ToInt | ToChar
 type gv = int                          (* grammar version number *)
 
 (* A lexical pattern element (ADR 0129): a regular grammar over characters. [LChars] is one
@@ -40,11 +37,13 @@ type body_id = int                     (* unique per _macro construction; 0 = to
    an ordinary token the parser dispatches on (ADR 0079/0081). *)
 type tkind = TNum of num | TWord of string | TNL
 
-(* Error taxonomy (§10), each with a preformatted message. [Eval.drive_located] appends the
-   failing unit's line and source (ADR 0048/0054) and, to a RunError, the frame chain (ADR 0032).
-   LexError has no raise site: the tokenizer is total. *)
+(* Error taxonomy (§10), each carrying its bare message. [Eval] turns one into a throw to `ERROR`
+   where it is caught, with the failing unit's line and source (ADR 0048/0054) and, for a RunError,
+   the frame chain as its WHERE (ADR 0166); the fallback printer turns an uncaught one back into the
+   exception, `MESSAGE WHERE` as its text. LexError has no raise site: the tokenizer is total. A
+   [ParseError] raised at a known token also carries that token's (line, src) — see [parse_error]. *)
 exception LexError of string
-exception ParseError of string
+exception ParseError of string * (int * string) option
 exception BuildError of string
 exception RunError of string
 
@@ -58,42 +57,11 @@ type ttag =
   | TChar
   | TSeq of ttag
 
-(* Core opcodes (§1.4). `_word` and `_bind*` are not here: they are parse-time literals
-   (§7c). Arithmetic promotes on mixed int/float; forcing a type is the operand's job (ADR 0042). *)
-type opcode =
-  | Store | Delete
-  | Add | Sub | Mul | Div | Mod
-  | And | Or | Xor | Shl | Shr     (* `_lshift`/`_rshift`: shift right is arithmetic *)
-  | While | If | Sign            (* `_while K M`, `_if V T E`, `_sign X` (ADR 0155) *)
-  | Exec
-  | Print | Input                 (* stdout / one line of stdin *)
-  | Read | Write                  (* whole-file I/O (ADR 0051) *)
-  | Len | Nth | Setnth | Append   (* sequence core (ADR 0038) *)
-  | Typeof                        (* what-is-this-value, ADR 0067 *)
-  (* [Get] yields the KEY held in its operand, one indirection; [Cast] is the pure numeric
-     coercion of ADR 0042. *)
-  | Get
-  | Cast of numcast
-  (* Build a grammar rule value (§7); [right] is folded into the opcode so the arity table stays a
-     single lookup. *)
-  | Rule | Ruleright
-  (* Install / withdraw a rule value, or a list of them, in the current grammar. *)
-  | Activate
-  | Deactivate
-  (* Pattern atoms and rules (ADR 0129–0138, 0145): `_chars S` / `_notchars S` / `_notword W` /
-     `_glued` / `_cap X P` build a pattern; `_lexrule`/`_lexsplit PAT MACRO` build a rule; `_parse L TEXT`
-     parses a text under a rule or a list of rules; `_bindin G X` is a slot read under grammar G,
-     `_collect S` the slot S collecting (ADR 0164). *)
-  | Chars | Notchars | Notword | Glued | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
-  (* Build a pattern value from a variable number of element operands (§7, ADR 0077); the
-     evaluator turns each element value into a [pel] and runs the layer-neutral checks. *)
-  | Pattern | Opt | Rep | Alt
-  (* `_bind* _get X`: a slot named at eval time — the template slot as an [NT] literal, then the
-     node yielding its name as a key. *)
-  | Mkslot
-  (* `_scope M` yields M as a scoped macro; `_local K v` declares K in the innermost scope
-     (ADR 0101/0105). *)
-  | Scope | Local
+(* How a prim's operand is resolved before [run] sees it (ADR 0157): [OValue] is a value position
+   ([coerce TNil], one deref), [OPlace] a target ([coerce TPlace], no deref), [ORaw] the value as
+   evaluation yields it (the `_bindin`/`_collect`/`_bind* _get` operands, a rule's pattern and
+   macro). *)
+type operand = OValue | OPlace | ORaw
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -106,6 +74,8 @@ type value =
   | NT of slot
   | Pat of pattern
   | Macro of macro
+  | Native of prim                   (* a core op as a value (ADR 0161): pre-filled under `__NAME__`,
+                                        runs only as a rule's body, with no activation *)
   | RuleV of rulev                   (* an installed rule or lexical rule, named by its [rv]/[lv] *)
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
@@ -113,6 +83,18 @@ type value =
                                         a slot bind (konzept §2.1, §4.2) *)
 
 and seq = { len : int; elems : value IntMap.t }
+
+(* One core op (§1.4, ADR 0159): a function over resolved values. [word] is the parser word
+   (`_add`), [name] the dict key of its native macro (`__ADD__`; "" for a syntax-only prim),
+   [operands] the sort of each operand in order, [None] for a variadic one (a pattern block). The
+   evaluator resolves a node's operands by [operands] and calls [run]; the ops themselves live in
+   native.ml. *)
+and prim = {
+  word : string;
+  name : string;
+  operands : operand list option;
+  run : value list -> value;
+}
 
 and macro = {
   id : body_id;                      (* body-parse cache key and frame identity (§1, §5.2) *)
@@ -125,8 +107,13 @@ and macro = {
       (* position -> the unit parsed there under [cap] and its end position; shared by every copy
          of the macro, filled only while a cursor's delta is empty (ADR 0112) *)
   site : ns list option;             (* call-site env the macro runs in (ADR 0101 point 4, 0104) *)
-  scoped : bool;                     (* every activation opens a fresh [Scope] (ADR 0105) *)
+  scope : scope_kind;
 }
+
+(* What an activation of a macro opens: nothing, a fresh [Scope] (ADR 0105), or a scope that also
+   declares the key with a fresh tag and catches throws to it, so the activation is their target
+   (ADR 0172). *)
+and scope_kind = Unscoped | Scoped | Catching of string
 
 (* A namespace of bindings (ADR 0101): [Act] holds a rule activation's slots, [Scope] the locals
    of a block. A frame's env lists them innermost first. Bindings are a short list compared by
@@ -162,7 +149,6 @@ and pel =
   | EStr of string
   | EChars of { cs : int list; neg : bool }
   | ENotword of string list          (* sorted, unique *)
-  | EGlued
   | ESlot of slot
   | EOpt of pel list
   | ERep of pel list
@@ -177,7 +163,6 @@ and pelem =
   | PRep of pelem list               (* zero-or-more repetition (stop-terminal-gated, P3) *)
   | PAlt of pelem list list          (* choice between branches, chosen LL(1) by each branch's first token (T-044) *)
   | PNotword of string list          (* one token matching no terminal in the set; sorted, unique *)
-  | PGlued                           (* zero-width: the next token touches the previous one (ADR 0145) *)
   | PCap of string * pelem list      (* binds the source text of the tokens its sub-pattern matched *)
 
 (* [nud]/[led] hold every rule ever installed per head, youngest first; [nud_act]/[led_act] are the
@@ -222,7 +207,7 @@ and rule = {
 }
 
 and node =
-  | NCore of opcode * node list      (* core op, fixed arity, operands at [Grammar.tightest]
+  | NCore of prim * node list        (* core op, operands at [Grammar.tightest]
                                         (ADR 0071/0075): a core op IS an expression *)
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
@@ -258,20 +243,34 @@ and gchange = GAdd of rule | GRemove of rule
 
 (* [dline]: the line the activated body was written on (0 = empty body or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
-   carries "" — its tokens name their own source. *)
+   carries "" — its tokens name their own source. [uline]: the line of frame 0's current unit,
+   which a kernel error reports as the user's line (ADR 0166); 0 on a macro frame. *)
 and frame = {
   fid : body_id; body : body; dline : int; fsrc : string;
+  mutable uline : int;
   env : ns list;                     (* namespaces in view, innermost first *)
   mutable result : value;
 }
 
-(* Point at a token in an error message: its source text, line, and (if known) source name. Exact
-   inside a lazily-parsed macro body too, since its tokens still carry where they were lexed. *)
+(* A non-local exit in flight (ADR 0154): the tag and the payload. Raised by `_throw` and by the
+   conversion of a kernel error to `ERROR`; caught by `_catch` and the fallback printer. *)
+exception Thrown of value * value
+
+(* Name a token in an error message: its source text. Where it is goes into the error's [at]
+   ([tok_at]), exact inside a lazily-parsed macro body too, since its tokens still carry where
+   they were lexed. *)
 let describe_tok (t : tok) =
-  let what = match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw in
-  if t.line = 0 then what
-  else if t.src = "" then Printf.sprintf "%s (line %d)" what t.line
-  else Printf.sprintf "%s (line %d in %s)" what t.line t.src
+  match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw
+
+(* The position of a token for [parse_error]; a synthesised token (line 0) has none. *)
+let tok_at (t : tok) = if t.line = 0 then None else Some (t.line, t.src)
+
+(* A [ParseError] for a raise site: [at] is the token's (line, src) when the error is about one. *)
+let parse_error ?at msg = ParseError (msg, at)
+
+(* " (line N)" or " (line N in SRC)": how a position reads at the end of an error message. *)
+let line_suffix (line, src) =
+  if src = "" then Printf.sprintf " (line %d)" line else Printf.sprintf " (line %d in %s)" line src
 
 (* Build a sequence value from its elements in order. Here rather than in eval.ml because
    [Parse] builds string literals and cannot depend on the evaluator. *)

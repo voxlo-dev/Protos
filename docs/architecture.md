@@ -16,28 +16,29 @@ document is its home, not a frozen artefact.
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`), corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
-| `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
+| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`, `--prelude PATH`, `--bare`), boots the interpreter with `Defaults.boot` before any program, corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
+| `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs, the `prim` record a native macro and an `NCore` node carry + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): the lexical-rule matcher (`matches`, with `_till` and the `BOL`/`EOL` anchors) and the chunker over the rules a caller passes (ADR 0132, 0148), `_lexskip` trivia folded into `sep` (ADR 0149), `digit+` as the one number form (`classify_chunk`), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no grammar access — and it cannot fail | `tokenize` |
 | `lib/grammar.ml` | Persistent grammar map (nud/led, lexical rules), the rule clock (`tick`), rule install/withdraw (`install`/`remove`, `add_lex`/`remove_lex` for lexical ones), grammar values (`of_rules`, `with_rules`; ADR 0141/0146), slot precedence, token sets (`tset`: *only W* / *all but W*, ADR 0137), and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
 | `lib/build.ml` | What neither `parse.ml` nor `eval.ml` owns: building a macro value from raw tokens (`make_macro`), translating the one pattern value into a layer at installation (`pelems_of` for `_rule`, `lexels_of` + `check_lex` for `_lexrule`/`_lexsplit`, ADR 0136), a pattern's static shape checks (`check_follow`, `check_dst_sorts`), a slot's sort (`bind_kw_typ`, no registry — ADR 0065), building a grammar rule value from evaluated values without installing it (`build_rule`, ADR 0152) and reading a grammar value as its rules (`rules_of_value`) | — |
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and the place its boundary is decided** (ADR 0079) | `parse_unit`, `parse_expr` |
 | `lib/frame.ml` | Frame stack, each frame's namespace env (ADR 0101), depth limit, `RunError` frame-chain context | — |
-| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, core ops, file I/O, the top-level driver, `_exec`/`_get` | — |
+| `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, places, activation, the top-level driver; an `NCore` node and a rule with a native body resolve their operands by the prim's operand sorts and call its `run` — no op semantics of its own | — |
+| `lib/native.ml` | The δ-set (ADR 0157, 0159, 0169): every op as a `prim` record — parser word, dict name `__NAME__`, operand sorts (value · place · raw), `run` over values — including file I/O and the syntax-only prims (`_rule`, pattern blocks, slot builders); registers each word in the parser's table | `all` |
+| `lib/defaults.ml` | The dict defaults: `NIL`, `EOL`, `BOL`, `EMPTY_STRING`, `EMPTY_LIST`, `ERROR`, and one native macro per δ-op under its `__NAME__`; `boot` runs `preload`, then drives the prelude (beside the binary, `--prelude PATH`, or none under `--bare`) as its own stream; a prelude error is fatal | `boot` |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
+| `kernel/prelude.prs` | The kernel layer's first file (ADR 0161, 0170): binds every op `_name` as a native-bodied rule at `_OP_PREC` over `__rule__`/`__activate__`, and aliases the pre-filled constants under their plain names. Copied beside the binary by the build | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
 | `examples/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, and `toint`/`tofloat` over it via `_parse`; imported by ProScript (ADR 0123, 0140) | — |
 | `examples/regex.prs` | Regex notation for patterns, `regex … end` (ADR 0140): core instructions only, loaded by ProScript after `ebnf.prs` | — |
-| `corpus/` | §9 acceptance suite (141 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
+| `corpus/` | §9 acceptance suite (152 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
 
-Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem`, the
-read-origin table `origin` and the body-id counter in `build.ml`, the grammar `current` in
+Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and the
+body-id counter in `build.ml`, the grammar `current` in
 `grammar.ml`, the frame stack in `frame.ml`, and the `_print`/parse-dump logs in `eval.ml`. A
 slot's sort lives entirely in the pattern that binds it (ADR 0065), so there is nothing to track
-outside the dict. `origin` (ADR 0061) maps a key to the path `_read` filled it from, so
-`_exec` can name a driven string after its **file** instead of after the key; it is diagnostics
-only, and `Build.set_mem` — the single funnel for every dict write — drops the entry on any
-other write so the name can never go stale.
+outside the dict. A stream driven by `_eval TEXT NAME` is named after NAME, which its tokens
+carry as their source.
 
 ## Subsystems
 
@@ -99,8 +100,7 @@ other write so the name can never go stale.
   rule awaits a terminal" from "something is open above me", ADR 0085; only a `closed` anchor holds
   the unit open). No rule is a statement (ADR 0150): a leftover token after a completed parse is a
   trailing-token `ParseError`, at top level and in a body alike. A slot-led `_rep` that a terminal
-  must follow runs across a line end (ADR 0147). A led group whose every rule glues its head
-  (`_glued`, ADR 0145) folds only on a touching head token (`glued_ahead`).
+  must follow runs across a line end (ADR 0147).
 
 ### Grammar
 
@@ -137,8 +137,7 @@ other write so the name can never go stale.
   slot-led rest. They conflict on two slot-led rests; an `_opt`/`_rep`/`_alt` where they differ; one
   terminal beginning two different elements; a shared slot with a different slot precedence in
   each rule, or a shared body slot where they diverge; a shared `_opt`/`_rep` (other than a
-  terminal-led `_opt`) with a different FOLLOW. Rules that differ only in a `_glued` form one group
-  (ADR 0131/0145): `conflicts` judges the glued branches and the plain ones as two separate sets.
+  terminal-led `_opt`) with a different FOLLOW.
   A shared `_bindin` slot conflicts unless both rules name the same grammar (physically) and the
   slot's FOLLOW.
   `partition`/`branch_of` are the classification the parser's lockstep walk uses too.
@@ -189,11 +188,10 @@ other write so the name can never go stale.
   elems)`; each `_alt` operand is one branch): each element parses at `Grammar.tightest` like any other operand, and its *value*
   decides the layer-neutral `pel` in `eval.ml` — a string becomes `EStr`, an `NT` becomes `ESlot`,
   a `Pat` splices in (so a named pattern fragment composes into the enclosing one).
-  `_chars`/`_notchars`/`_notword`/`_glued`/`_cap` build `pel`s the same way (`_till` too, lexical only). The one pattern value (ADR
+  `_chars`/`_notchars`/`_notword`/`_cap` build `pel`s the same way (`_till` too, lexical only). The one pattern value (ADR
   0136) becomes `pelem`s only at `_rule` (`Build.pelems_of`), which is where the syntactic checks
   run. `PNotword` matches one token outside its set; `PCap` binds `span_text` of the tokens its
-  sub-pattern matched (ADR 0138); `PGlued` is zero-width and holds when the next token touches the
-  previous one on the same line (`glued_ahead`, ADR 0145). Strings and chars are lexical rules, not
+  sub-pattern matched (ADR 0138). Strings and chars are lexical rules, not
   pattern elements (ADR 0143/0144): the lexer cuts the literal and the rule's action returns its text.
   **Lexical-rule actions** (ADR 0133): a `TWord` in nud position with no nud group of its own
   whose token carries a `hit` hands rule, captures and text to `literal_hook` (`literal_or_key`),
@@ -252,7 +250,6 @@ other write so the name can never go stale.
   builds every slot, literal or evaluated. `check_body_slots` is the guard that
   keeps `_bindbody`/`_bindin` honest: its extent is the terminal behind it, so that terminal must exist, it
   cannot be the lead slot of a led rule, and inside `_opt`/`_rep`/`_alt` there is no fixed one at all.
-  `check_glued` places `_glued` (never first or last, twice in a row, or before an `_opt`/`_rep`/`_alt`).
   `rules_of_value` reads a grammar value as a rule list. `set_mem` is the single funnel for every dict write.
 - **Depends on:** `types.ml`, `grammar.ml` (for `follow_of`).
 - **Notes:** this module is where a pattern is *validated*, and the only place a slot's sort comes
@@ -287,7 +284,7 @@ other write so the name can never go stale.
   frame's `env`: a rule body gets a fresh `Act` table of its slots in front of the caller's env, a
   macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
   a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by
-  `_exec` is a nested frame 0 with `env = []`.
+  `_eval` is a nested frame 0 with `env = []`.
   A frame's `body` is a **unit cursor** (`btoks`, `pos`) plus where its grammar comes from (`gsrc`,
   ADR 0112): frame 0 is `Live` and reads `Grammar.current`; a macro frame is `Own`, starting at the
   macro's `cap` and tracking its net delta (`added`/`removed` rvs). `propagate` applies every
@@ -297,15 +294,19 @@ other write so the name can never go stale.
 ### Evaluator
 
 - **Status:** implemented
-- **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, core
-  instructions, file I/O, the top-level driver, `_exec`/`_get` (spec §6). `type_id : value -> int`
-  backs the `Typeof` opcode (`_typeof <any>`, ADR 0067): a leaf id 0–8 per value form, a
-  sequence recursively as `16 + <element-id>`.
+- **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, activation and the
+  top-level driver (spec §6); the ops themselves are `native.ml`'s. `type_id : value -> int`
+  backs `_typeof` (ADR 0067): a leaf id 0–9 per value form (9 a native macro), a sequence
+  recursively as `16 + <element-id>`.
+- **Native macros** (ADR 0157, 0169): an `NCore` node and a rule whose body is a `Native` share one
+  calling convention — operands resolved by the prim's operand sorts, then `run`. Such a rule binds
+  its slots like any rule, coerces each slot value once more by the prim's operand sort and runs
+  the prim on them in order of first `dst`, with no frame and no namespace. A native anywhere else
+  (`_exec`, a macro slot, a lexical action) is a RunError.
 - **Interface:** `eval_node`, `coerce`; `emit` is where a `_print` goes — by default the `printed`
   log the trace reads, while a plain run and the REPL stream to stdout instead. A frame's result register carries the value of the last unit
   that *has* one — a nil unit leaves it alone, in a macro frame exactly as at frame 0
-  (ADR 0073/0087). `preload_defaults` seeds `NIL`, `NIL_KEY`, `EOL` (ADR 0081), `BOL` (the lexical line-start anchor, a reserved one-character string, ADR 0148) and `EMPTY_STRING`/`EMPTY_LIST`
-  (ADR 0092), the keys a program may name before any grammar exists.
+  (ADR 0073/0087).
   **Key resolution** (ADR 0101): `lookup`/`store`/`del` — and through them `deref1` and every core
   op with a target — ask `Frame.find_cell` (`del`: `find_ns`) first and fall back to the dict via `Build.set_mem`/
   `del_mem`, so a write lands in the namespace already holding the key, else in the dict.
@@ -328,31 +329,32 @@ other write so the name can never go stale.
   (ADR 0068's strict list is one rule with two such slots); the slots then go into the
   activation's fresh `Act` table, never the dict. It builds an `NBuild` node once and
   memoises it — under the grammar the node was *parsed*
-  with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015); on a
-  **string** it tokenizes and drives the text as a nested top level (ADR 0053) — the same loop,
-  sharing dict, grammar and body-id counter, which is what lets an imported file's rules outlive
-  the `_exec` that ran them.
+  with, which the node carries (ADR 0031). `_exec` on `Nil` is a no-op (ADR 0015), on anything but a macro a RunError. `_eval TEXT NAME`
+  tokenizes and drives the text as a nested top level (ADR 0053, 0158) — the same loop, sharing
+  dict, grammar and body-id counter, which is what lets an imported file's rules outlive the
+  `_eval` that ran them.
   `_rule`/`_ruleright`/`_lexrule`/`_lexsplit`/`_lexskip` only build a rule value; `_activate` installs one
   or a list (all checked before any installs; an active rule is a RunError) and propagates a syntax rule to
   the `Own` frames, while a lexical rule does not propagate: lexical rules steer no parse, so body caches
   stay valid (ADR 0122). `_deactivate` withdraws them. An action runs
   through the rule-activation machinery (`run_lex_action`), one binding per capture. `_parse L S` with a
-  lexical rule runs `Lex.matches` over the whole text and the action on a full match (the text itself on
-  failure); with a syntax rule or a list it builds the grammar (`Grammar.of_rules`), chunks S under its
+  lexical rule runs `Lex.matches` over the whole text and the action on a full match, and raises a
+  `ParseError` without one; with a syntax rule or a list it builds the grammar (`Grammar.of_rules`), chunks S under its
   lexical rules, parses it under exactly that grammar (`Parse.parse_text`) and yields the list of the
-  evaluated units, or S as a string on a `ParseError` (ADR 0142). **Re-chunking** (ADR 0118):
+  evaluated units; a parse failure raises (ADR 0142, 0168). **Re-chunking** (ADR 0118):
   frame 0's driver remembers the `lex` list its unread tokens were chunked under and compares it
   physically after every unit; on a change `rechunk_rest` re-tokenizes `Σ sep ^ raw` of the unread
-  rest, keeping lines. An outer stream makes the same check once the unit that `_exec`'d an inner
+  rest, keeping lines. An outer stream makes the same check once the unit that `_eval`'d an inner
   stream returns, so every stream on the stack is covered without walking it. Action results
   are memoised per `(lv, text)` in `literal_memo`, cleared by `reset`.
-- **Notes:** the driver is split in two so the error decoration runs exactly once. `drive_located`
-  owns the pull loop and, on the way out, appends the line, the source and (for `RunError`)
-  `Frame.context ()`, then re-raises wrapped in the module-private `Located`; an already-wrapped
-  exception passes through untouched, so a nested drive is decorated by its *innermost* level. That
-  is the correct level, not merely the convenient one — `Frame.context ()` reads the whole stack and
-  therefore already covers every enclosing drive. `drive_frame0` is the public entry and the only
-  place that unwraps `Located`, so the §10 taxonomy stays four classes wide (ADR 0057). File I/O
+- **Notes:** errors leave as throws (ADR 0154, 0166). A kernel error (`RunError`, `ParseError`,
+  `BuildError`, `LexError`) is converted to `Thrown (ERROR, [KIND, MESSAGE, WHERE])` by
+  `thrown_of_kernel_error` where it is caught while the stack is still intact, so WHERE names frame
+  0's current unit and, for a `RunError`, the `Frame.context ()` chain. Every activation and every
+  driven stream pops its frame on a `Thrown` and re-raises it; `_catch` and a `_catching` macro
+  match it by `tag_equal`. `drive_frame0` is the public entry and the fallback printer: a throw that
+  reaches it leaves as one of the four §10 classes (`uncaught_error`), so callers see only those
+  (ADR 0057). File I/O
   translates every `Sys_error` into a `RunError` naming the path; paths resolve against the
   process's working directory.
 - **Depends on:** `frame.ml`, `grammar.ml`, `build.ml`.
@@ -363,17 +365,17 @@ other write so the name can never go stale.
 - **Purpose:** the one aggregate value type — an element-typed, persistent sequence, of which
   `string` is the `char` case (ADR 0036–0039).
 - **Interface:** `VSeq of ttag * seq` where `seq = { len; elems : value IntMap.t }` keyed
-  `0 … len-1`. Four core ops in `eval.ml` (`_len`/`_nth`/`_setnth`/`_append`) read or build over
-  it; only `_setnth` writes into its first operand (a place, through `store_place`) — `_len`/`_nth`/`_append` are calculators
-  that compute and return without touching an operand (ADR 0072/0078). The representation lives
-  entirely behind all four, so swapping in an RRB trie later touches nothing else.
+  `0 … len-1`. Three prims in `native.ml` (`_len`/`_nth`/`_append`) read or build over it; they
+  are calculators that compute and return without touching an operand (ADR 0072/0078). `_nth` on
+  a key yields the element's place, so `_store` writes one element through `store_place` (ADR
+  0171). The representation lives behind these and `eval.ml`'s place reader and writer, so
+  swapping in an RRB trie later touches nothing else.
 - **Depends on:** `types.ml` (the `IntMap` and the recursive `ttag`), `eval.ml` (`coerce`, for
   the per-element type check).
 - **Notes:** the element tag rides on the *value*, not the slot — otherwise an empty sequence
-  would be typeless and `_print` could not tell a string from a list of numbers. `_setnth`/
-  `_append` both return a new sequence under the hood (structure sharing makes value semantics
-  cheap, ADR 0037) — but only `_setnth` writes it back into its named destination, since it
-  mutates the list it is given while `_append` constructs a longer one (ADR 0078).
+  would be typeless and `_print` could not tell a string from a list of numbers. An element write
+  and `_append` both build a new sequence (structure sharing makes value semantics cheap, ADR
+  0037); only the write stores it back under the place's key, `_append` just yields it.
   Only `oracle.ml` treats `TSeq TChar` specially, by decoding it to UTF-8.
 
 ### Oracle / corpus runner

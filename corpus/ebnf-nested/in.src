@@ -1,5 +1,4 @@
-_read EB _word ../../examples/ebnf.prs
-_exec EB
+_eval _read _word ../../examples/ebnf.prs _word ../../examples/ebnf.prs
 
 _store PSUM ebnf ACC "plus" ebnf "(" OP ")" end end
 _activate _rule 60 PSUM _macro _store SUM _add ACC OP _end

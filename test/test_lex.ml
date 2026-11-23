@@ -6,7 +6,7 @@ open Helpers
 
 let toks_str (a : tok array) = Array.to_list a |> List.map tok_str
 
-let units_of s = units_with Grammar.empty s
+let units_of s = units_with (prelude_grammar ()) s
 
 (* --- lex: tokenizer -------------------------------------------------------- *)
 
@@ -93,7 +93,7 @@ let t_tokenize_src () =
 (* --- lex: segmentation ----------------------------------------------------- *)
 
 let t_core_arity () =
-  Alcotest.(check int) "one unit" 1 (List.length (units_of "_store VAR NIL_KEY"))
+  Alcotest.(check int) "one unit" 1 (List.length (units_of "_store VAR VAL"))
 
 let t_get_is_one_arg () =
   Alcotest.(check int) "_get X counts as one arg, so still one unit" 1
@@ -125,7 +125,7 @@ let t_complete_parse_ends_at_eol () =
 let t_open_parse_crosses_eol () =
   Alcotest.(check int) "an unfinished operand list continues on the next line" 1
     (List.length (units_of "_store VAR\nVAL"));
-  Alcotest.(check int) "and across several" 1 (List.length (units_of "_setnth\nS\nI\nV"))
+  Alcotest.(check int) "and across several" 1 (List.length (units_of "_store\nS\n_add\nA\nB"))
 
 let t_multiline_macro_keeps_tnl () =
   Alcotest.(check int) "one unit spanning lines" 1
@@ -164,15 +164,15 @@ let t_digit_in_an_underscore_word () =
 
 let t_old_names_are_not_core_ops () =
   List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Parse.core_op w = None))
+    (fun w -> Alcotest.(check bool) (w ^ " is not a core op") true (Option.is_none (Hashtbl.find_opt Parse.prim_tbl w)))
     [ "_delete"; "_whilenz"; "_whilelz"; "_whilenot0"; "_whileneg"; "_nt"; "_t" ]
 
 (* One table, two directions: every core keyword names the opcode the dumps print it as. *)
 
 let t_core_ops_round_trip () =
   List.iter
-    (fun (w, op, _) -> Alcotest.(check string) (w ^ " round-trips") w (Oracle.opcode_str op))
-    Parse.core_ops
+    (fun (w, (op : prim)) -> Alcotest.(check string) (w ^ " round-trips") w op.word)
+    (List.of_seq (Hashtbl.to_seq Parse.prim_tbl))
 
 (* A stray `_end` is reported at itself. The balance-counting segmenter used to do this; with
    segmentation gone the diagnostic moved to [nud], where the token is still in hand. Without it
@@ -180,9 +180,9 @@ let t_core_ops_round_trip () =
 
 let t_stray_end_is_located () =
   match units_of "_store M _macro\n  _store A 1\n_end\n_end\n_store B 2\n" with
-  | exception ParseError m ->
-      Alcotest.(check bool) ("names the stray _end and its line: " ^ m) true
-        (contains_sub m "_end" && contains_sub m "line 4")
+  | exception ParseError (m, at) ->
+      Alcotest.(check bool) ("names the stray _end: " ^ m) true (contains_sub m "_end");
+      Alcotest.(check (option (pair int string))) "and carries its token's position" (Some (4, "")) at
   | _ -> Alcotest.fail "a stray _end should be a ParseError"
 
 (* An integer above [max_int] is overflow, so a word, not a wrapped int. *)

@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // T-032 / ADR 0106: prefix, slot-led and mixfix functions share run's rule group
 define fac N = { if N < 2 then { 1 } else { N * run fac ( N - 1 ) } }
 define A max B = { if A > B then { A } else { B } }

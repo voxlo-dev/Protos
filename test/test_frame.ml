@@ -7,7 +7,7 @@ open Helpers
 (* --- frame: stack, depth limit ---------------------------------------------- *)
 
 let mk_frame ?(dline = 0) ?(env = []) fid : frame =
-  { fid; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline; fsrc = ""; env; result = Nil }
+  { fid; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline; fsrc = ""; uline = 0; env; result = Nil }
 
 let t_push_pop () =
   Frame.reset ();
@@ -35,7 +35,7 @@ let t_depth_limit () =
 
 let t_context_names_src () =
   Frame.reset ();
-  Frame.push { fid = 0; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = "x.prs"; env = []; result = Nil };
+  Frame.push { fid = 0; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = "x.prs"; uline = 0; env = []; result = Nil };
   Alcotest.(check string) "top-level (src)" " in top-level (x.prs)" (Frame.context ());
   Frame.reset ();
   Frame.push (mk_frame 0);

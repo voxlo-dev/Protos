@@ -5,6 +5,10 @@ open Types
 
 (* --- helpers --------------------------------------------------------------- *)
 
+(* The interpreter's start state: the pre-fills and the prelude from beside the test executable
+   (ADR 0170), as the binary starts every program. *)
+let boot () = Defaults.boot Defaults.Beside
+
 (* A place value: [pk "a"] a bare key, [pk ~path:[0; 1] "a"] a.[0].[1]. *)
 let pk ?(path = []) key = Place { key; path }
 
@@ -60,26 +64,9 @@ let g_test =
     ; mk ~prec:0 ~right:true ~role:Led ~head:"=" ~pattern:[ sl TPlace "VAR"; PTerm "="; sl TNil "VAL" ]
     ]
 
-let op_str = function
-  | Store -> "_store" | Delete -> "_del" | Add -> "_add"
-  | Sub -> "_sub" | Mul -> "_mul" | Div -> "_div" | Mod -> "_mod"
-  | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
-  | While -> "_while" | If -> "_if" | Sign -> "_sign" | Exec -> "_exec" | Print -> "_print" | Input -> "_input"
-  | Read -> "_read" | Write -> "_write"
-  | Len -> "_len" | Nth -> "_nth" | Setnth -> "_setnth" | Append -> "_append"
-  | Typeof -> "_typeof"
-  | Get -> "_get" | Cast ToFloat -> "_float" | Cast ToInt -> "_int" | Cast ToChar -> "_char"
-  | Rule -> "_rule" | Ruleright -> "_ruleright" | Activate -> "_activate" | Deactivate -> "_deactivate"
-  | Chars -> "_chars" | Notchars -> "_notchars" | Notword -> "_notword" | Glued -> "_glued" | Cap -> "_cap"
-  | Till -> "_till" | Lexskip -> "_lexskip"
-  | Lexrule -> "_lexrule" | Lexsplit -> "_lexsplit" | Parse -> "_parse" | Bindin -> "_bindin" | Collect -> "_collect"
-  | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
-  | Mkslot -> "_bind*"
-  | Scope -> "_scope" | Local -> "_local"
-
 let rec node_str = function
   | NCore (op, args) ->
-      "(" ^ op_str op
+      "(" ^ op.word
       ^ (match args with [] -> "" | _ -> " " ^ String.concat " " (List.map node_str args))
       ^ ")"
   | NLit (Val (Int i)) -> string_of_int i
@@ -128,6 +115,7 @@ let val_str = function
   | RuleV (Syntax r) -> Printf.sprintf "rule@v%d" r.rv
   | RuleV (Lexical l) -> Printf.sprintf "lexrule@v%d" l.lv
   | Macro m -> Printf.sprintf "macro#%d" m.id
+  | Native p -> Printf.sprintf "native:%s" p.word
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
 (* One unit, parsed and evaluated directly (no [drive_frame0]/[drive_located] location
@@ -136,7 +124,12 @@ let val_str = function
 
 let eb s = Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize s))
 
-let fresh () = Build.reset (); Grammar.current := Grammar.empty
+let fresh () = Eval.reset (); boot ()
+
+(* The grammar of a fresh interpreter: the syntax inventory plus the prelude's rules and nothing a
+   program adds. Tests that assert how source segments or shapes use it in place of an empty
+   grammar, which has no op rules to parse with. *)
+let prelude_grammar () = fresh (); !Grammar.current
 
 let find k = Hashtbl.find Build.mem k
 
@@ -170,7 +163,7 @@ _end"
 
 let run_src extra =
   Eval.reset ();
-  Eval.preload_defaults ();
+  boot ();
   Eval.run_toplevel (Lex.tokenize (mini_prelude ^ extra))
 
 let memv k = match Hashtbl.find_opt Build.mem k with Some v -> v | None -> Nil
@@ -196,7 +189,7 @@ let countdown_whilenz =
 
 let run_core src =
   Eval.reset ();
-  Eval.preload_defaults ();
+  boot ();
   Eval.run_toplevel (Lex.tokenize src)
 
 (* --- lexical rules (ADR 0129) ----------------------------------------------- *)
@@ -220,7 +213,7 @@ let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = Grammar.tick ()) lpat : lexrule
 
 (* a macro value standing for "this rule has an action" where a test never runs it *)
 let dummy_macro =
-  Macro { id = 0; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scoped = false }
+  Macro { id = 0; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scope = Unscoped }
 
 (* the captures of a match, order-independent *)
 let sorted_caps caps = List.sort compare caps

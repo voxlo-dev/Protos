@@ -1,3 +1,8 @@
+; The prelude is read from beside the binary (ADR 0170), so the copy is a link dependency:
+; building main.exe, as `dune exec` does, brings it along.
+(copy_files ../kernel/prelude.prs)
+
 (executable
  (name main)
- (libraries protos))
+ (libraries protos)
+ (link_deps prelude.prs))

@@ -11,10 +11,12 @@ let depth = ref 0
 
 let reset () = stack := []; depth := 0
 
+(* The limit is checked before the frame is counted, so a refused push leaves the depth as it was and
+   a caught depth-limit error finds the stack unchanged (ADR 0166). *)
 let push (f : frame) =
-  incr depth;
-  if !depth > !max_depth then
+  if !depth >= !max_depth then
     raise (RunError (Printf.sprintf "stack depth limit %d exceeded (runaway recursion?)" !max_depth));
+  incr depth;
   stack := f :: !stack
 
 let pop () =
@@ -83,13 +85,16 @@ let propagate (c : gchange) ~(v : gv) : unit =
 
 (* --- error context (§10) --------------------------------------------------- *)
 
+(* The innermost frame 0 on the stack: the stream whose unit a kernel error blames (ADR 0166). *)
+let innermost_top () : frame option = List.find_opt (fun f -> f.fid = 0) !stack
+
 (* The body_id chain, innermost first. A frame is not reachable from the language, so this is the
    only way a RunError can say *where* it happened — and the only reason [frame.fid] exists. *)
 let chain () = List.map (fun f -> f.fid) !stack
 
 (* The RunError context column, innermost first, each macro with the line its body was written on
-   (ADR 0050). Empty when no frame is active. Read by [Eval.drive_located] at the catch site,
-   where the stack is still intact (ADR 0032). *)
+   (ADR 0050). Empty when no frame is active. [Eval] reads it where a kernel error converts to a
+   thrown value, while the stack is still intact (ADR 0166). *)
 let context () =
   match !stack with
   | [] -> ""

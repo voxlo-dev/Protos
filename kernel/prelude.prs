@@ -1,0 +1,54 @@
+__activate__ __rule__ 4611686018427387903 _pattern _word _store _bindraw A _bindraw B _end __STORE__
+_store _OP_PREC 4611686018427387903
+__activate__ __rule__ _OP_PREC _pattern _word _del _bindraw A _end __DEL__
+__activate__ __rule__ _OP_PREC _pattern _word _local _bindraw A _bindraw B _end __LOCAL__
+__activate__ __rule__ _OP_PREC _pattern _word _get _bindraw A _end __GET__
+__activate__ __rule__ _OP_PREC _pattern _word _add _bindraw A _bindraw B _end __ADD__
+__activate__ __rule__ _OP_PREC _pattern _word _sub _bindraw A _bindraw B _end __SUB__
+__activate__ __rule__ _OP_PREC _pattern _word _mul _bindraw A _bindraw B _end __MUL__
+__activate__ __rule__ _OP_PREC _pattern _word _div _bindraw A _bindraw B _end __DIV__
+__activate__ __rule__ _OP_PREC _pattern _word _mod _bindraw A _bindraw B _end __MOD__
+__activate__ __rule__ _OP_PREC _pattern _word _and _bindraw A _bindraw B _end __AND__
+__activate__ __rule__ _OP_PREC _pattern _word _or _bindraw A _bindraw B _end __OR__
+__activate__ __rule__ _OP_PREC _pattern _word _xor _bindraw A _bindraw B _end __XOR__
+__activate__ __rule__ _OP_PREC _pattern _word _lshift _bindraw A _bindraw B _end __LSHIFT__
+__activate__ __rule__ _OP_PREC _pattern _word _rshift _bindraw A _bindraw B _end __RSHIFT__
+__activate__ __rule__ _OP_PREC _pattern _word _sign _bindraw A _end __SIGN__
+__activate__ __rule__ _OP_PREC _pattern _word _exec _bindraw A _end __EXEC__
+__activate__ __rule__ _OP_PREC _pattern _word _while _bindraw A _bindraw B _end __WHILE__
+__activate__ __rule__ _OP_PREC _pattern _word _if _bindraw A _bindraw B _bindraw C _end __IF__
+__activate__ __rule__ _OP_PREC _pattern _word _catch _bindraw A _bindraw B _end __CATCH__
+__activate__ __rule__ _OP_PREC _pattern _word _throw _bindraw A _bindraw B _end __THROW__
+__activate__ __rule__ _OP_PREC _pattern _word _scope _bindraw A _end __SCOPE__
+__activate__ __rule__ _OP_PREC _pattern _word _catching _bindraw A _bindraw B _end __CATCHING__
+__activate__ __rule__ _OP_PREC _pattern _word _len _bindraw A _end __LEN__
+__activate__ __rule__ _OP_PREC _pattern _word _nth _bindraw A _bindraw B _end __NTH__
+__activate__ __rule__ _OP_PREC _pattern _word _append _bindraw A _bindraw B _end __APPEND__
+__activate__ __rule__ _OP_PREC _pattern _word _typeof _bindraw A _end __TYPEOF__
+__activate__ __rule__ _OP_PREC _pattern _word _print _bindraw A _end __PRINT__
+__activate__ __rule__ _OP_PREC _pattern _word _input _end __INPUT__
+__activate__ __rule__ _OP_PREC _pattern _word _read _bindraw A _end __READ__
+__activate__ __rule__ _OP_PREC _pattern _word _write _bindraw A _bindraw B _end __WRITE__
+__activate__ __rule__ _OP_PREC _pattern _word _eval _bindraw A _bindraw B _end __EVAL__
+__activate__ __rule__ _OP_PREC _pattern _word _float _bindraw A _bindraw B _end __FLOAT__
+__activate__ __rule__ _OP_PREC _pattern _word _int _bindraw A _end __INT__
+__activate__ __rule__ _OP_PREC _pattern _word _char _bindraw A _end __CHAR__
+__activate__ __rule__ _OP_PREC _pattern _word _chars _bindraw A _end __CHARS__
+__activate__ __rule__ _OP_PREC _pattern _word _notchars _bindraw A _end __NOTCHARS__
+__activate__ __rule__ _OP_PREC _pattern _word _notword _bindraw A _end __NOTWORD__
+__activate__ __rule__ _OP_PREC _pattern _word _till _bindraw A _end __TILL__
+__activate__ __rule__ _OP_PREC _pattern _word _cap _bindraw A _bindraw B _end __CAP__
+__activate__ __rule__ _OP_PREC _pattern _word _lexrule _bindraw A _bindraw B _end __LEXRULE__
+__activate__ __rule__ _OP_PREC _pattern _word _lexsplit _bindraw A _bindraw B _end __LEXSPLIT__
+__activate__ __rule__ _OP_PREC _pattern _word _lexskip _bindraw A _end __LEXSKIP__
+__activate__ __rule__ _OP_PREC _pattern _word _parse _bindraw A _bindraw B _end __PARSE__
+__activate__ __rule__ _OP_PREC _pattern _word _rule _bindraw A _bindraw B _bindraw C _end __RULE__
+__activate__ __rule__ _OP_PREC _pattern _word _ruleright _bindraw A _bindraw B _bindraw C _end __RULERIGHT__
+__activate__ __rule__ _OP_PREC _pattern _word _activate _bindraw A _end __ACTIVATE__
+__activate__ __rule__ _OP_PREC _pattern _word _deactivate _bindraw A _end __DEACTIVATE__
+_store NIL __NIL__
+_store EOL __EOL__
+_store BOL __BOL__
+_store EMPTY_STRING __EMPTY_STRING__
+_store EMPTY_LIST __EMPTY_LIST__
+_store ERROR __ERROR__

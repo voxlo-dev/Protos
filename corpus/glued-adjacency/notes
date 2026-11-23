@@ -1,2 +1,0 @@
-`_glued` (T-057) splits `x++` / `x ++`, `3(4)` / `3 (4)` and `~5` / `~ 5`, each glued rule in one group
-with a plain rule (ProScript's own for `++` and `~`). trace 500 5 6 34 -1 5000 -6.

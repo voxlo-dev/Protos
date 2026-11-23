@@ -2,12 +2,20 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0165`**
+**Next decision: `0173`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0172** ProScript `return` runs over a kernel op `_catching K M`: a macro flag like `_scope` that makes every activation a catch target with a fresh `"catch#N"` tag at K; lexical rule bodies and a recapture op were rejected (T-086, refines 0154, 0167) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
+- **0171** `_nth` resolves its sequence operand raw: on a key holding a sequence it yields the element's place, range-checked at once, so core writes one element as `_store _nth X I V`; a held place extends unread, a raw-key element is yielded as its key; `regex.prs` and the corpus drop the `put` workaround (T-087, refines 0128, 0168) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
+- **0170** The reader forms (`_macro … _end`, pattern blocks, `_word`, `_bind*`, `_bindin`, `_collect`) keep their `_` names, only `__rule__`/`__ruleright__`/`__activate__` are `__name__` syntax; the binary loads `kernel/prelude.prs` before every program (`--prelude`, `--bare`); the budget was missed before `T-038` (0.764 s vs 0.475 s) (T-038, amends 0100, 0161) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
+- **0169** Native macros are `prim` records (word, name, operand sorts, `run` over values); the `opcode` type goes and `T-075` closes; `native.ml` holds the δ-set, `defaults.ml` the dict defaults; `_macro` as a rule keeps its cache but needs a wider body balance (T-084, refines 0157, 0159, 0161) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
+- **0168** Purpose-split details: `_eval`'s NAME is a path (label and dir); `_parse` throws on no-match only, an action yielding its text is a match; `NUMBER_PARSE_M` rethrows non-ParseErrors; `_setnth` goes without a core replacement, element writes in core open as T-087 (T-083, refines 0158) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
+- **0167** ProScript `return` waits for the kernel build (`T-086`): `define` cannot wrap a body in a `_catch` without breaking self-sight; `break` and `try` ship over tags declared in the caller's scope (T-082, refines 0154) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
+- **0166** The throw channel's details: tags compare structurally (code by identity); `ERROR` is the string `"ERROR"`; a kernel error converts once in the innermost frame, frames pop on unwind; the fallback printer in `drive_frame0` keeps today's output (T-082, refines 0154, supersedes 0032) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
+- **0165** `_glued` leaves the kernel for the build in one revertible commit; whether it returns is `T-085` (T-078, amends 0131, 0145) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0164** The `_bind*` family: raw is a slot sort, not a mode; `_collect` is a core op on a slot value (a body slot collects once, raw); every non-raw slot stamps an unsited macro with its caller, so `_bindmacro` only checks the tag (T-074, amends 0065, 0141) · `accepted` 2026-11-18 · [kernel-prep](../artefacts/kernel-prep/sprint-decisions.md)
 - **0163** An activation lives as long as the innermost scope open when it is made, like `_local`; closing the scope (or unwinding through it) withdraws it, frame 0 stays global; install updates a head's active group incrementally (T-070, supersedes 0109) · `accepted` 2026-11-17 · [usable-speed](../artefacts/usable-speed/sprint-decisions.md)
 - **0162** The kernel build is measured on the then-current `proscript.prs` (bubblesort n=200, August shape, ≈0.47 s); `T-071` follows `T-049`; `T-038` and `T-077` no longer depend on it (amends 0160) · `accepted` 2026-11-17 · [usable-speed](../artefacts/usable-speed/sprint-decisions.md)
@@ -140,7 +148,7 @@ Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.m
 - **0035** Arithmetic loses its type dimension · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0034** Real `int`/`float`/`string` in the interpreter · `accepted` 2026-08-08 · [sequences-types](../artefacts/sequences-types/sprint-decisions.md)
 - **0033** Top-level segmentation is a pull cursor (realises the top-level half of 0028) · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
-- **0032** The frame stack pays for itself as the `RunError` context; no pop on the error path · `superseded by 0154` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
+- **0032** The frame stack pays for itself as the `RunError` context; no pop on the error path · `superseded by 0154, 0166` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0031** An inline macro's `cap` is its parse-time grammar, not its build-time grammar · `accepted` 2026-07-28 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0030** The top-level unit cache is dead code and is removed · `accepted` 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)
 - **0029** A core operand may be an inline `_macro … _end` (`AMacro`) · `accepted`, superseded by 0071 2026-07-27 · [structured-control](../artefacts/structured-control/sprint-decisions.md)

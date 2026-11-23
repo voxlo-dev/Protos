@@ -3,12 +3,13 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 GOT : value = 3
 LOG : seq(nil) = [ none 12 abc ]
 NIL : nil
-NIL_KEY : place = NIL
-PLUS_M : macro#2 cap=v2
+PLUS_M : macro#2 cap=v96
 REST : string = 
 
-SHOW_M : macro#1 cap=v0
-TAKE_M : macro#3 cap=v4
+SHOW_M : macro#1 cap=v94
+TAKE_M : macro#3 cap=v98
+_OP_PREC : value = 4611686018427387903

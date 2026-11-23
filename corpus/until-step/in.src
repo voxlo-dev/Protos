@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // until ... step: Bereich mit Schrittweite, negativ zaehlt abwaerts
 print 0 until 10 step 3
 print 10 until 0 step - 3

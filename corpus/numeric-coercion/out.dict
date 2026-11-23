@@ -5,9 +5,10 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 F : value = -3.5
 G : value = -3
 H : value = 3.5
 I : value = 3
 NIL : nil
-NIL_KEY : place = NIL
+_OP_PREC : value = 4611686018427387903

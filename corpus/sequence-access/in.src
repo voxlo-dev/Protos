@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // `lengthof` und `a [ i ]` binden ihre Sequenz an SEQUENCE (`nil`), nicht an ITEMS
 // (`listof value`). Lesen coerciert nichts -- das schaltet drei Faelle frei, die
 // vorher am Slot-Typ starben.

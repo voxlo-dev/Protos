@@ -1,10 +1,10 @@
-P5-Akzeptanz fuer ADR 0053: `_exec` auf einem String treibt ihn live, Unit fuer Unit
+P5-Akzeptanz fuer ADR 0053: `_eval` auf einem String treibt ihn live, Unit fuer Unit
 parsen-dann-auswerten — nicht als Makro-Rumpf aktiviert. `lib.prs` installiert die Infix-Regel
 `#` per `_rule` und benutzt sie danach, in einer SPAETEREN Unit derselben Datei, selbst
 (LIBSUM = 7). Das ist die Haelfte, die ueber `ensure_body` (Makro-Rumpf, unter dem beim ersten
 Aktivieren eingefrorenen `cap`, ADR 0031) unmoeglich waere.
 
-`in.src` liest die Fixture per `_read` in einen String, treibt ihn per `_exec`, und benutzt die
+`in.src` liest die Fixture per `_read` und treibt sie per `_eval`, und benutzt die
 so installierte Regel danach SELBST (`5 # 6` -> R = 11) — Dict, Grammatik und Body-Id-Zaehler
 sind geteilt, nicht gestapelt (Behaviour-Delta 5).
 
@@ -12,4 +12,4 @@ Beide Haelften stehen im out.dict: LIBSUM (aus der Fixture) und R (aus dem aufru
 Braucht `+prelude` fuer die String-Literalsyntax des Pfads (the lexical string rule).
 
 P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
-captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).
+captured explicitly via _store.

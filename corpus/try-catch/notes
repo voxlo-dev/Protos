@@ -1,0 +1,9 @@
+T-082 (ADR 0154): ProScript `throw V` and `try { B } catch E { H }`, both over `ERROR`.
+
+1. B finishes: `try` yields B's result (6); H never runs.
+2. A kernel error in B: `1` is never printed, E holds `[KIND, MESSAGE, WHERE]` (RunError, the
+   bare message), H's result is the value (7).
+3. A user `throw` of a string: E is that string (boom).
+4. A throw out of a called function, a list payload: a normal call yields 8, a throwing one the
+   payload's second element (negative).
+5. A throw from a handler reaches the next `try` out: 20. The run continues (after = 1).

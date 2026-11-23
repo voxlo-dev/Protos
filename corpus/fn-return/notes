@@ -1,0 +1,7 @@
+T-086 (ADR 0172): ProScript `return V` and bare `return` over `_catching`.
+
+1. An early `return` from a nested `if`; a bare `return` yields NIL; the end of the body yields 1.
+2. A `return` from a `for` loop leaves the function, not the loop (8); no hit runs to the end (-1).
+3. A recursive function returns per level: 120.
+4. A block passed to another function returns from the function it was written in: 42, not 0 or 99.
+5. `break` inside a function still leaves only the loop: 3.

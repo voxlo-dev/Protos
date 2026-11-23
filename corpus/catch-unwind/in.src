@@ -1,0 +1,36 @@
+_store FOO_M _macro
+    _store W X
+    _throw 1 X
+_end
+_store FOO_R _rule 5 _pattern _word foo _bind X _end FOO_M
+_store SCOPED_M _scope _macro
+    _activate FOO_R
+    foo 3
+    _store NEVER 1
+_end
+_store GOT _catch 1 SCOPED_M
+_print GOT
+_print W
+_activate FOO_R
+_store AGAIN _catch 1 _macro foo 4 _end
+_print AGAIN
+_print W
+_store BAR_M _macro
+    _store W2 X
+    _throw 1 X
+_end
+_store BAR_R _rule 5 _pattern _word bar _bind X _end BAR_M
+_store OPEN_M _macro
+    _activate BAR_R
+    bar 6
+_end
+_print _catch 1 OPEN_M
+_print _catch 1 _macro bar 7 _end
+_store DEEP_M _macro _throw 1 7 _end
+_store MID_M _macro _exec DEEP_M _end
+_store N 30
+_while N _macro
+    _store N _sub N 1
+    _store R _catch 1 _macro _exec MID_M _end
+_end
+_print N

@@ -5,6 +5,7 @@
  (alias runtest)
  (deps
   (source_tree corpus)
+  bin/prelude.prs
   examples/proscript.prs
   examples/ebnf.prs
   examples/regex.prs

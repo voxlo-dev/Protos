@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // Der Payoff von ADR 0039: ein String IST die char-Auspraegung einer Sequenz, also
 // laeuft DIESELBE `for`-Regel darueber — ohne eine einzige Zeile String-Sonderweg.
 
@@ -26,7 +24,8 @@ _end
 print n
 
 // --- aufbauen statt lesen: aus den Codepoints wieder einen String machen
+// `_store` auf `_nth` schreibt durch den Place des Elements (ADR 0171)
 _store R s
-_setnth R 0 74                  // 'J'
+_store _nth R 0 74                  // 'J'
 print R
 print s                         // unveraendert (Wertsemantik, ADR 0037)

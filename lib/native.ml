@@ -1,0 +1,604 @@
+(* The δ-set (ADR 0157/0159): every op as a [prim], a function over resolved values. [Eval.eval_core]
+   resolves a node's operands by the prim's [operands] and calls [run]; the parser finds a word's
+   prim through the table this module fills at initialisation. The one home of an op's semantics. *)
+
+open Types
+
+let sort_name = Eval.sort_name
+let coerce = Eval.coerce
+let as_text = Eval.as_text
+let as_seq = Eval.as_seq
+let bare_key = Eval.bare_key
+
+(* --- constructors ------------------------------------------------------------ *)
+
+(* The resolver checks the operand count once, so a [run] never sees another one. *)
+let count_bug word = failwith (word ^ ": operand count not checked by the resolver")
+
+(* `_add` -> `__ADD__`: the dict key a δ-op's native macro is pre-filled under. *)
+let name_of word = "__" ^ String.uppercase_ascii (String.sub word 1 (String.length word - 1)) ^ "__"
+
+let mk ~delta word operands run =
+  { word; name = (if delta then name_of word else ""); operands; run }
+
+let op0 ?(delta = true) word run =
+  mk ~delta word (Some []) (function [] -> run () | _ -> count_bug word)
+
+let op1 ?(delta = true) word s run =
+  mk ~delta word (Some [ s ]) (function [ a ] -> run a | _ -> count_bug word)
+
+let op2 ?(delta = true) word (s1, s2) run =
+  mk ~delta word (Some [ s1; s2 ]) (function [ a; b ] -> run a b | _ -> count_bug word)
+
+let op3 ?(delta = true) word (s1, s2, s3) run =
+  mk ~delta word (Some [ s1; s2; s3 ]) (function [ a; b; c ] -> run a b c | _ -> count_bug word)
+
+(* The place an [OPlace] operand resolved to; another sort is the prim's RunError (a rule slot of
+   the wrong sort meets it here). *)
+let place_arg = function
+  | Place p -> p
+  | (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+      raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name v)))
+
+(* --- storage ------------------------------------------------------------------ *)
+
+let op_store =
+  op2 "_store" (OPlace, OValue) (fun t v ->
+      let vv = Eval.unsite_v v in
+      Eval.store_place (place_arg t) vv;
+      vv)
+
+let op_del =
+  op1 "_del" OPlace (fun t ->
+      let k = bare_key (place_arg t) in
+      let old = Option.value (Eval.lookup k) ~default:Nil in
+      Eval.remove k;
+      old)
+
+(* Declare a key in the innermost scope (the dict with none open); yields the value. *)
+let declare_local (k : string) (v : value) : value =
+  (match Frame.innermost_scope () with
+   | Some n -> Frame.ns_set n k v
+   | None -> Build.set_mem k v);
+  v
+
+let op_local =
+  op2 "_local" (OPlace, OValue) (fun t v ->
+      let vv = Eval.unsite_v v in
+      declare_local (bare_key (place_arg t)) vv)
+
+(* `_get X` yields the KEY held in X: the place a value holds, or the empty-path place a string
+   spells (ADR 0113), so a pattern or a store target can be built from words without source text.
+   The second indirection is [coerce]'s, in value position only (ADR 0071). *)
+let get_place = function
+  | Place p -> p
+  | VSeq (TChar, s) -> { key = string_of_seq s; path = [] }
+  | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+      raise (RunError "_get: expected a key or a string")
+
+let op_get = op1 "_get" OValue (fun v -> Place (get_place v))
+
+(* --- arithmetic (§6.1): mixed int/float promotes, a char left operand stays a char -- *)
+
+let char_of_code i =
+  if Uchar.is_valid i then Val (Chr i)
+  else raise (RunError (Printf.sprintf "_char: %d is outside the Unicode scalar range" i))
+
+let to_float = function Int i | Chr i -> float_of_int i | Flt f -> f
+
+(* `_float M E`: the float nearest M·10^E (ADR 0125). Rounding goes through the decimal text, so
+   it is correct where M·10^E in floats would not be; E = 0 is the plain conversion. *)
+let float_scaled m e =
+  match m with
+  | Int i | Chr i -> if e = 0 then float_of_int i else float_of_string (Printf.sprintf "%de%d" i e)
+  | Flt f ->
+      if e = 0 || not (Float.is_finite f) then f
+      else float_of_string (Printf.sprintf "%.17ge%d" f e)
+
+(* Result form of an integer-valued operation: the left operand decides between int and char
+   (float never reaches here — it is contagious and handled by the callers). *)
+let int_result left r =
+  match left with
+  | Chr _ ->
+      if Uchar.is_valid r then Chr r
+      else raise (RunError (Printf.sprintf "char result %d is outside the Unicode scalar range" r))
+  | Int _ | Flt _ -> Int r
+
+let num_binop iop fop x y =
+  match x, y with
+  | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
+  | Flt _, _ | _, Flt _ -> Flt (fop (to_float x) (to_float y))
+
+let int_binop iop x y =
+  match x, y with
+  | (Int a | Chr a), (Int b | Chr b) -> int_result x (iop a b)
+  | Flt _, _ | _, Flt _ -> raise (RunError "bitwise op requires integers")
+
+(* OCaml leaves a shift by >= int_size unspecified, so the count is range-checked. *)
+let shift op a n =
+  if n < 0 || n >= Sys.int_size then raise (RunError "shift count out of range") else op a n
+
+let div_num x y =
+  match x, y with
+  | _, (Int 0 | Chr 0) -> raise (RunError "division by zero")
+  | (Int a | Chr a), (Int b | Chr b) -> int_result x (a / b)
+  | _ -> if to_float y = 0.0 then raise (RunError "division by zero") else Flt (to_float x /. to_float y)
+
+let mod_num x y =
+  match x, y with
+  | _, (Int 0 | Chr 0) -> raise (RunError "mod by zero")
+  | (Int a | Chr a), (Int b | Chr b) -> int_result x (a mod b)
+  | _ -> raise (RunError "mod requires integers")
+
+(* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
+let arith word (f : num -> num -> num) =
+  op2 word (OValue, OValue) (fun x y ->
+      match x, y with
+      | Val nx, Val ny -> Val (f nx ny)
+      | _ -> raise (RunError (Printf.sprintf "%s: %s and %s" word (sort_name x) (sort_name y))))
+
+let op_add = arith "_add" (num_binop ( + ) ( +. ))
+let op_sub = arith "_sub" (num_binop ( - ) ( -. ))
+let op_mul = arith "_mul" (num_binop ( * ) ( *. ))
+let op_div = arith "_div" div_num
+let op_mod = arith "_mod" mod_num
+let op_and = arith "_and" (int_binop ( land ))
+let op_or = arith "_or" (int_binop ( lor ))
+let op_xor = arith "_xor" (int_binop ( lxor ))
+let op_lshift = arith "_lshift" (int_binop (shift ( lsl )))
+let op_rshift = arith "_rshift" (int_binop (shift ( asr )))
+
+(* --- truth, sign, loops (ADR 0155) ------------------------------------------------- *)
+
+let num_is_nonzero = function Int 0 | Chr 0 -> false | Int _ | Chr _ -> true | Flt f -> f <> 0.0
+
+(* NaN has no sign: [compare] would call it negative, so it is an error instead *)
+let num_sign = function
+  | Int i | Chr i -> compare i 0
+  | Flt f when Float.is_nan f -> raise (RunError "_sign: NaN has no sign")
+  | Flt f -> compare f 0.0
+
+let op_sign =
+  op1 "_sign" OValue (function
+    | Val n -> Val (Int (num_sign n))
+    | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> raise (RunError "_sign: expected a number"))
+
+(* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
+   macro can `_exec` an absent `_opt` slot. Anything else, a string included, is an error: driving
+   text is `_eval`'s job (ADR 0158); a native macro runs only as a rule body (ADR 0161). Also how
+   a loop or a branch runs its macro operand. *)
+let exec_value = function
+  | Macro m -> Eval.activate m
+  | Nil -> Nil
+  | Native _ -> raise (RunError Eval.native_only_msg)
+  | (Val _ | Place _ | Pat _ | NT _ | RuleV _ | VSeq _) as v ->
+      raise (RunError (Printf.sprintf "_exec: expected a macro, got a %s" (sort_name v)))
+
+let op_exec = op1 "_exec" OValue exec_value
+
+(* `_while K M`: re-read the key K holds before every iteration and run one full macro activation
+   per iteration — the same path as `_exec`, so the depth limit and the result-register semantics
+   are unchanged. `break` is writing K from inside the body (ADR 0024). Yields Nil. *)
+let op_while =
+  op2 "_while" (OPlace, OValue) (fun k m ->
+      let k = place_arg k in
+      let test () =
+        match coerce TNil (Place k) with
+        | Val n -> num_is_nonzero n
+        | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+            raise (RunError "a loop condition must be a numeric key")
+      in
+      while test () do ignore (exec_value m) done;
+      Nil)
+
+(* `_if V T E` (ADR 0155): activate T when the number V is non-zero, else E, through [exec_value]
+   like a loop body; yields the branch's result, Nil for a `NIL` branch. *)
+let op_if =
+  op3 "_if" (OValue, OValue, OValue) (fun v t e ->
+      match v with
+      | Val n -> exec_value (if num_is_nonzero n then t else e)
+      | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+          raise (RunError "_if: the condition must be a number"))
+
+(* `_catch T M`: run M with T on the catch stack; yields M's result or the payload of the
+   `_throw T` that unwinds to it. *)
+let op_catch =
+  op2 "_catch" (OValue, OValue) (fun tag m ->
+      let outer = !Eval.catching in
+      Eval.catching := tag :: outer;
+      match exec_value m with
+      | v -> Eval.catching := outer; v
+      | exception Thrown (tag', v) when Eval.tag_equal tag' tag -> Eval.catching := outer; v
+      | exception e -> Eval.catching := outer; raise e)
+
+(* `_throw T V`: unwind to the innermost `_catch` whose tag equals T; a RunError at the throw site
+   when none is, except for `ERROR`, which the fallback printer always catches. *)
+let op_throw =
+  op2 "_throw" (OValue, OValue) (fun tag payload ->
+      (* `ERROR` is read now, as a conversion reads it: the fallback printer always catches it *)
+      if Eval.tag_equal (Eval.error_tag ()) tag || List.exists (Eval.tag_equal tag) !Eval.catching
+      then raise (Thrown (tag, payload))
+      else raise (RunError "_throw: no matching _catch is running"))
+
+(* `_scope M` yields M as a scoped macro (ADR 0101/0105); a catching one is scoped already. *)
+let op_scope =
+  op1 "_scope" OValue (function
+    | Macro ({ scope = Unscoped | Scoped; _ } as m) -> Macro { m with scope = Scoped }
+    | Macro ({ scope = Catching _; _ } as m) -> Macro m
+    | (Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v ->
+        raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v))))
+
+(* `_catching K M` yields M as a catching macro: each activation declares K with a fresh tag in its
+   own scope and is the target of a throw to it (ADR 0172). *)
+let op_catching =
+  op2 "_catching" (OPlace, OValue) (fun k m ->
+      let k = bare_key (place_arg k) in
+      match m with
+      | Macro m -> Macro { m with scope = Catching k }
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v ->
+          raise (RunError (Printf.sprintf "_catching: expected a macro, got a %s" (sort_name v))))
+
+(* --- sequences (ADR 0036–0038) ---------------------------------------------------- *)
+
+(* `_len`/`_nth`/`_append` are calculators (ADR 0072/0078): they compute and yield, nothing more.
+   Value semantics (ADR 0037): [_append] builds a NEW seq, so any other key holding the old one
+   is untouched; the persistent map makes that free. *)
+let op_len =
+  op1 "_len" OValue (function
+    | VSeq (_, s) -> Val (Int s.len)
+    (* a number or a char counts as 1; every other sort is not a length's operand (ADR 0158) *)
+    | Val _ -> Val (Int 1)
+    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _) as v ->
+        raise (RunError (Printf.sprintf "_len: expected a sequence or a scalar, got a %s" (sort_name v))))
+
+(* A place operand yields the element's place, so `_store _nth X I V` writes it (ADR 0171). A place
+   holding a sequence is range-checked now; an element that is itself a place (a raw key) is
+   yielded as that place, as is a place a key holds (an alias, extended unread). *)
+let op_nth =
+  op2 "_nth" (ORaw, OValue) (fun a b ->
+      let index_place p = Place { p with path = p.path @ [ Eval.as_index b ] } in
+      match a with
+      | Place p -> (
+          match Eval.read_place p with
+          | VSeq (_, s) -> (
+              let i = Eval.as_index b in
+              Eval.in_range s i;
+              match IntMap.find i s.elems with
+              | Place _ as q -> q
+              | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> index_place p)
+          | Place q -> index_place q
+          | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+              raise (RunError "expected a sequence"))
+      | (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as av ->
+          let _, s = as_seq av in
+          let i = Eval.as_index b in
+          Eval.in_range s i;
+          IntMap.find i s.elems)
+
+let op_append =
+  op2 "_append" (OValue, OValue) (fun a b ->
+      let et, s = as_seq a in
+      VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et b) s.elems }))
+
+(* `_typeof V`: what-is-this-value, ADR 0067 *)
+let op_typeof = op1 "_typeof" OValue (fun v -> Val (Int (Eval.type_id v)))
+
+(* --- I/O ------------------------------------------------------------------------- *)
+
+let op_print =
+  op1 "_print" OValue (fun v ->
+      !Eval.emit v;
+      v)
+
+let op_input =
+  op0 "_input" (fun () ->
+      let line = try input_line stdin with End_of_file -> raise (RunError "_input: no input") in
+      seq_of_string line)
+
+(* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Every [Sys_error]
+   becomes a RunError naming the path. *)
+let read_file path =
+  try
+    let ic = open_in_bin path in
+    Fun.protect ~finally:(fun () -> close_in ic) (fun () ->
+        really_input_string ic (in_channel_length ic))
+  with Sys_error m -> raise (RunError (Printf.sprintf "_read %s: %s" path m))
+
+let write_file path s =
+  try
+    let oc = open_out_bin path in
+    Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
+  with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
+
+let op_read =
+  op1 "_read" OValue (fun p -> seq_of_string (read_file (Eval.resolve_path (as_text p))))
+
+let op_write =
+  op2 "_write" (OValue, OValue) (fun v p ->
+      let content = as_text v in
+      let path = Eval.resolve_path (as_text p) in
+      write_file path content;
+      v)
+
+(* `_eval TEXT NAME` (ADR 0053): TEXT is tokenized and driven live as a nested top level, not a
+   macro body, so its unit i can install a rule its unit i+1 needs. NAME resolves like a `_read`
+   path: the stream is labelled `<resolved NAME>` so an error inside it says WHICH source
+   (ADR 0061), and driven from that path's directory (ADR 0099). *)
+let op_eval =
+  op2 "_eval" (OValue, OValue) (fun text name ->
+      (match text with
+       | VSeq (TChar, _) -> ()
+       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+           raise (RunError (Printf.sprintf "_eval: expected a string, got a %s" (sort_name text))));
+      (match name with
+       | VSeq (TChar, _) -> ()
+       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+           raise (RunError (Printf.sprintf "_eval: the name must be a string, got a %s" (sort_name name))));
+      let path = Eval.resolve_path (as_text name) in
+      let src = "<" ^ path ^ ">" in
+      Eval.drive_in ~dir:(Filename.dirname path) ~src (Eval.tokenize_live ~src (as_text text)))
+
+(* --- numeric coercion (ADR 0042, 0125) -------------------------------------------- *)
+
+(* pure: the coercion produces a new value, it does not write the operand back (ADR 0042) *)
+let op_float =
+  op2 "_float" (OValue, OValue) (fun m e ->
+      match m, e with
+      | Val m, Val (Int e) -> Val (Flt (float_scaled m e))
+      | Val _, v -> raise (RunError (Printf.sprintf "_float: the exponent must be an int, got %s" (sort_name v)))
+      | v, _ -> raise (RunError (Printf.sprintf "_float: expected a number, got %s" (sort_name v))))
+
+(* `_int`/`_char` build their type from a number or a char; neither reads text (ADR 0125) *)
+let op_int =
+  op1 "_int" OValue (function
+    | Val (Int _) as v -> v
+    | Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
+    | Val (Chr c) -> Val (Int c)
+    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+        raise (RunError (Printf.sprintf "_int: expected a number or a char, got %s" (sort_name v))))
+
+let op_char =
+  op1 "_char" OValue (function
+    | Val (Chr _) as v -> v
+    | Val (Int i) -> char_of_code i
+    | Val (Flt f) -> char_of_code (int_of_float (Float.trunc f))
+    | VSeq (TChar, { len = 1; elems }) -> IntMap.find 0 elems
+    | VSeq (_, sq) as v ->
+        raise (RunError (Printf.sprintf "_char: expected a one-character string, got %s of length %d"
+                           (sort_name v) sq.len))
+    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _) as v ->
+        raise (RunError (Printf.sprintf "_char: cannot convert %s" (sort_name v))))
+
+(* --- patterns (ADR 0077, 0129–0138) -------------------------------------------------- *)
+
+(* One pattern element's VALUE decides its [pel] (ADR 0077): a string is a terminal, an [NT] a
+   slot, a key the plain slot it names, a pattern splices its elements in, and any other sequence
+   splices each of its elements. Anything else is a value mismatch (RunError), not a pattern
+   shape defect (BuildError). *)
+let rec pel_of_value = function
+  | VSeq (TChar, s) -> [ EStr (string_of_seq s) ]
+  | VSeq (_, s) -> List.concat_map (fun (_, v) -> pel_of_value v) (IntMap.bindings s.elems)
+  | NT slot -> [ ESlot slot ]
+  | Place p -> [ ESlot (Build.mk_slot (Sort TNil, Plain) (bare_key p)) ]
+  | Pat { els } -> els
+  | Nil | Val _ | Macro _ | Native _ | RuleV _ ->
+      raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
+
+let pat els = Pat { els }
+
+(* The pattern blocks take a variable number of element operands, each a value position, so a key
+   naming a stored [Pat] splices it in. They turn the values into [pel]s, flatten `_alt`, and run
+   the layer-neutral checks only; the layer's own checks run when the pattern is installed. *)
+let block word run = mk ~delta:false word None run
+
+let op_pattern = block "_pattern" (fun vs -> pat (List.concat_map pel_of_value vs))
+let op_opt = block "_opt" (fun vs -> pat [ EOpt (List.concat_map pel_of_value vs) ])
+let op_rep = block "_rep" (fun vs -> pat [ ERep (List.concat_map pel_of_value vs) ])
+
+let op_alt =
+  block "_alt" (fun vs ->
+      let branches =
+        List.rev
+          (List.fold_left
+             (fun acc v ->
+               match pel_of_value v with
+               | [ EAlt bs ] -> List.rev_append bs acc
+               | b -> b :: acc)
+             [] vs)
+      in
+      if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
+      pat [ EAlt branches ])
+
+(* `_chars S` / `_notchars S`: one character of the class, or of everything but it *)
+let chars word ~neg =
+  op1 word OValue (fun s ->
+      let text = as_text s in
+      let cs =
+        match seq_of_string text with
+        | VSeq (_, sq) ->
+            List.sort_uniq compare
+              (List.filter_map (function Val (Chr c) -> Some c | _ -> None) (Eval.seq_list sq))
+        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ -> []
+      in
+      if cs = [] then raise (BuildError "_chars/_notchars take at least one character");
+      pat [ EChars { cs; neg } ])
+
+let op_chars = chars "_chars" ~neg:false
+let op_notchars = chars "_notchars" ~neg:true
+
+let op_notword =
+  op1 "_notword" OValue (fun w ->
+      let words =
+        match w with
+        | VSeq (TChar, s) -> [ string_of_seq s ]
+        | VSeq (_, s) -> List.map (fun (_, v) -> as_text v) (IntMap.bindings s.elems)
+        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+            raise (RunError "_notword takes a string or a list of strings")
+      in
+      if words = [] then raise (BuildError "_notword takes at least one word");
+      pat [ ENotword (List.sort_uniq String.compare words) ])
+
+let op_till = op1 "_till" OValue (fun p -> pat [ ETill (pel_of_value p) ])
+
+(* `_cap X P`: X names the capture as `_store` names its target *)
+let op_cap = op2 "_cap" (OPlace, OValue) (fun t p -> pat [ ECap (bare_key (place_arg t), pel_of_value p) ])
+
+(* `_bind* _get X`: a slot named at eval time — the template carries sort, mode and collect, the
+   operand the name *)
+let op_mkslot =
+  mk ~delta:false "_bind*" (Some [ ORaw; ORaw ]) (function
+    | [ NT tpl; Place p ] -> NT { tpl with dst = bare_key p }
+    | [ NT _; (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) ] ->
+        raise (RunError "a slot name must be a key")
+    | _ -> raise (RunError "_bind* _get expects a key"))
+
+(* `_bindin G X`: the slot X, read under the grammar the rules of G form *)
+let op_bindin =
+  op2 ~delta:false "_bindin" (OValue, ORaw) (fun g x ->
+      let rules = Build.rules_of_value g in
+      match x with
+      | NT s -> NT { s with mode = Body (Some (Grammar.of_rules rules)) }
+      | Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> raise (RunError "_bindin expects a slot name"))
+
+(* `_collect S`: the slot S collecting (ADR 0164) *)
+let op_collect =
+  op1 ~delta:false "_collect" ORaw (function
+    | NT s -> NT (Build.collect_slot s)
+    | (Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+        raise (RunError (Printf.sprintf "_collect expects a slot, got a %s" (sort_name v))))
+
+(* --- rules (§7) ------------------------------------------------------------------ *)
+
+(* `_rule`/`_ruleright <prec> <pattern> <macro>`: [coerce] pattern and macro (a sort mismatch is a
+   RunError) and build via [Build.build_rule]. The rule is a value; `_activate` makes it visible. *)
+let rule_op word ~right =
+  mk ~delta:true word (Some [ OValue; ORaw; ORaw ]) (function
+    | [ prec; pattern; macro ] ->
+        let prec =
+          (* below [Grammar.loosest] a led rule could never fold *)
+          match prec with
+          | Val (Int i) when i >= 0 -> i
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+              raise (RunError "_rule/_ruleright: precedence must be a non-negative int")
+        in
+        let pattern_v = coerce TPattern pattern in
+        (* a native macro is the one non-[Macro] body a rule takes (ADR 0161) *)
+        let macro_v =
+          match coerce TNil macro with
+          | Native _ as n -> n
+          | v -> Eval.unsite_v (coerce TMacro v)
+        in
+        RuleV (Syntax (Build.build_rule ~right ~prec pattern_v macro_v))
+    | _ -> count_bug word)
+
+let op_rule = rule_op "_rule" ~right:false
+let op_ruleright = rule_op "_ruleright" ~right:true
+
+(* Install / withdraw a rule value, or a list of them, in the current grammar. *)
+let op_activate =
+  op1 "_activate" OValue (fun operand ->
+      let rules = Build.rules_of_value operand in
+      (* the check runs for the whole operand before anything installs *)
+      List.iter
+        (fun rv ->
+          if Grammar.is_active !Grammar.current rv then
+            raise (RunError (Printf.sprintf "_activate: %s is already active" (match rv with Syntax r -> Printf.sprintf "rule@v%d" r.rv | Lexical l -> Printf.sprintf "lexical rule@v%d" l.lv))))
+        rules;
+      List.iter
+        (function
+          | Syntax r ->
+              Grammar.current := Grammar.install !Grammar.current r;
+              Frame.propagate (GAdd r) ~v:!Grammar.current.v
+          | Lexical l -> Grammar.current := Grammar.add_lex !Grammar.current l)
+        rules;
+      (* the innermost scope owns the activation and withdraws it on close (ADR 0163) *)
+      (match Frame.innermost_scope () with
+       | Some n -> n.rules <- List.rev_append rules n.rules
+       | None -> ());
+      operand)
+
+let op_deactivate =
+  op1 "_deactivate" OValue (fun operand ->
+      List.iter
+        (fun rv ->
+          if not (Eval.withdraw rv) then
+            raise
+              (RunError
+                 (match rv with
+                  | Syntax r -> Printf.sprintf "_deactivate: rule@v%d is not in the current grammar" r.rv
+                  | Lexical t ->
+                      Printf.sprintf "_deactivate: lexical rule@v%d is not in the current grammar" t.lv)))
+        (Build.rules_of_value operand);
+      operand)
+
+(* --- lexical rules and `_parse` (ADR 0129–0133) ------------------------------------- *)
+
+(* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` and `_lexskip <pattern>` (ADR 0132/0133): the
+   rule is yielded, not installed — `_activate` does that, on the live grammar, with no
+   propagation: a lexical rule steers no parse of a running body. *)
+let lexical_rule kind pat_v macro_v =
+  let lpat =
+    match pat_v with
+    | Pat { els } -> Build.lexels_of els
+    | (Nil | Val _ | Place _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+        raise (RunError (Printf.sprintf "_lexrule/_lexsplit: expected a pattern, got a %s" (sort_name v)))
+  in
+  let action =
+    match macro_v with
+    | None | Some Nil -> Nil
+    | Some v -> Eval.unsite_v (coerce TMacro v)
+  in
+  RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick () })
+
+let op_lexrule = op2 "_lexrule" (OValue, OValue) (fun p m -> lexical_rule Chunk p (Some m))
+let op_lexsplit = op2 "_lexsplit" (OValue, OValue) (fun p m -> lexical_rule Split p (Some m))
+let op_lexskip = op1 "_lexskip" OValue (fun p -> lexical_rule Skip p None)
+
+(* `_parse L S` for a lexical rule: a pattern covering all of S yields the action's value, or S
+   when there is no action or it yields Nil; anything else is a ParseError *)
+let parse_lexical (rule : lexrule) text =
+  match List.find_opt (fun (e, _) -> e = String.length text) (Lex.matches rule.lpat text 0) with
+  | Some (_, caps) -> (
+      match rule.action with
+      | Macro _ -> (
+          match Eval.run_lex_action rule caps text with
+          | Nil -> seq_of_string text
+          | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v -> v)
+      | Native _ -> raise (RunError Eval.native_only_msg)
+      | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
+  | None -> raise (ParseError (Printf.sprintf "_parse: no match for \"%s\"" text, None))
+
+let op_parse =
+  op2 "_parse" (OValue, OValue) (fun r t ->
+      let text () = as_text t in
+      match r with
+      | RuleV (Lexical rule) -> parse_lexical rule (text ())
+      | (RuleV (Syntax _) | VSeq _) as g ->
+          (* under exactly G: the text is chunked by G's lexical rules and its units are the
+             raw elements of a `_collect _bindin` slot; a ParseError propagates, so it
+             becomes a throw to ERROR in the innermost frame (ADR 0166) *)
+          let g = Grammar.of_rules (Build.rules_of_value g) in
+          seq_of_list TNil (List.map Eval.eval_node (Parse.parse_text g (text ())))
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _) as v ->
+          raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v))))
+
+(* --- the parser table ------------------------------------------------------------- *)
+
+(* The prims the parser reads (ADR 0170): `__rule__`/`__ruleright__`/`__activate__`, the pattern
+   blocks, `_bind _get X`, `_bindin` and `_collect`. It builds a node for each, finding it by word. *)
+let syntax =
+  [ op_rule; op_ruleright; op_activate; op_get; op_collect; op_pattern; op_opt; op_rep; op_alt;
+    op_mkslot; op_bindin ]
+
+(* Every other prim: the prelude gives each its surface rule, through the grammar. *)
+let ops =
+  [ op_store; op_del; op_add; op_sub; op_mul; op_div; op_mod; op_and; op_or; op_xor; op_lshift;
+    op_rshift; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_input; op_read; op_write;
+    op_len; op_nth; op_append; op_typeof; op_deactivate; op_chars; op_notchars; op_notword;
+    op_cap; op_till; op_lexrule; op_lexsplit; op_lexskip; op_parse; op_scope; op_catching; op_local;
+    op_catch; op_throw; op_float; op_int; op_char ]
+
+(* Every prim: [Defaults.preload] stores a [Native] for each one that has a [name]. *)
+let all = ops @ syntax
+
+let () = List.iter Parse.register syntax

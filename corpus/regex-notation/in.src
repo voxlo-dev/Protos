@@ -1,6 +1,4 @@
-_read RX _word ../../examples/regex.prs
-_exec RX
-_del RX
+_eval _read _word ../../examples/regex.prs _word ../../examples/regex.prs
 
 _print regex ab 7 end
 _print regex \. \  \d \w end
@@ -26,15 +24,15 @@ _store LEX_M _macro
     _store NUM _activate _lexrule regex (?<INT> \d+) ( \. (?<FRAC> \d+) )? end _macro _append _append EMPTY_LIST INT FRAC _end
     _print _parse NUM _word 12.50
     _print _parse NUM _word 7
-    _print _parse NUM _word 12.
-    _print _parse NUM _word x7
+    _print _nth _catch ERROR _macro _parse NUM _word 12. _end 1
+    _print _nth _catch ERROR _macro _parse NUM _word x7 _end 1
     _deactivate NUM
     _store HEX regex [0-9a-fA-F] end
     _store WORD _activate _lexrule regex 0x (?<H> {HEX}+) | (?<Q> " [^"]* ") | (?<W> [a-z]\w*) end _macro _append _append _append EMPTY_LIST H Q W _end
     _print _parse WORD _word 0xFF
     _print _parse WORD _word "ab"
     _print _parse WORD _word abc_1
-    _print _parse WORD _word 0xG
+    _print _nth _catch ERROR _macro _parse WORD _word 0xG _end 1
     _deactivate WORD
     _store WS _activate _lexsplit regex a \n b | a \t c | a \s+ d end _macro _word ok _end
     _store T _append _append _append EMPTY_STRING _nth _word a 0 _char 10 _nth _word b 0

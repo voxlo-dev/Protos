@@ -98,16 +98,16 @@ _while RX_I _macro
     _store RX_ON _append RX_ON _macro _exec regex_element_unknown _end
     _store RX_I _sub RX_I 1
 _end
-_setnth RX_ON 2 _macro _exec RX_E _end
-_setnth RX_ON 3 _macro
+_store _nth RX_ON 2 _macro _exec RX_E _end
+_store _nth RX_ON 3 _macro
     _exec RX_FLUSH_M
     _store RX_LAST RX_E
 _end
-_setnth RX_ON 5 _macro
+_store _nth RX_ON 5 _macro
     _exec RX_FLUSH_M
     _store RX_LAST _pattern _append EMPTY_STRING _char _add 48 RX_E _end
 _end
-_setnth RX_ON 23 _macro
+_store _nth RX_ON 23 _macro
     _exec RX_FLUSH_M
     _store RX_T _sub _len RX_E 1
     _store RX_LAST _pattern RX_E _end

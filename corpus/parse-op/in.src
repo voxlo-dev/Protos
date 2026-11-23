@@ -1,14 +1,14 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
-// T-045: `_parse L S` under each kind of L, and its declines (ADR 0146)
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+// T-045: `_parse L S` under each kind of L, and its declines (ADR 0146, ADR 0168)
 
 _store PARSE_M _macro
     // a lexical rule: the old _lexmatch semantics
     _store D _lexrule _cap N _pattern _chars "ab" _rep _chars "ab" _end _end _macro _len N _end
     _store ND _lexrule _pattern _chars "ab" _rep _chars "ab" _end _end NIL
     _print _parse D "abba"
-    _print _parse D "abx"
+    // a pattern that does not cover all of the text throws a ParseError to ERROR
+    _print _nth _catch ERROR _macro _parse D "abx" _end 0
+    _print _nth _catch ERROR _macro _parse D "abx" _end 1
     _print _parse ND "ab"
 
     // a syntax rule: the list of the values of its maximal expressions
@@ -16,8 +16,8 @@ _store PARSE_M _macro
     _print _len _parse SR "item 3 item 4"
     _print _nth _parse SR "item 3 item 4" 1
 
-    // a ParseError declines with the text
-    _print _parse SR "item"
+    // a grammar failure throws the parser's ParseError to ERROR
+    _print _nth _catch ERROR _macro _parse SR "item" _end 0
 
     // a list of rules: its lexical rules chunk the text too
     _store SP _lexsplit _chars "," NIL

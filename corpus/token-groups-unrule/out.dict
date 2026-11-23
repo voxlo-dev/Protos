@@ -7,8 +7,9 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-J : lexrule@v5 split [ _chars "+" _rep[ _chars "+" ] ]
-K : lexrule@v7 split [ _chars "+" ]
+ERROR : string = ERROR
+J : lexrule@v99 split [ _chars "+" _rep[ _chars "+" ] ]
+K : lexrule@v101 split [ _chars "+" ]
 LOG : seq(nil) = [ 2 1 2 ]
 NIL : nil
-NIL_KEY : place = NIL
+_OP_PREC : value = 4611686018427387903

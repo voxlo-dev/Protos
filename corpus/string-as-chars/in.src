@@ -18,7 +18,7 @@ _print T
 _print S
 
 _store U S
-_setnth U 0 104
+_store _nth U 0 104
 _print U
 
 _store L chars[ 955 ]

@@ -1,6 +1,6 @@
 ADR 0039: `string` = `TSeq TChar`. Der Fall belegt, dass daran NICHTS Sonderfall ist —
-`_len`/`_nth`/`_setnth`/`_append` gelten unveraendert, `_nth` liefert einen int-Codepoint
-(72, nicht "H"), und die Wertsemantik gilt genauso (S bleibt nach `_append`/`_setnth`
+`_len`/`_nth`/`_append` und das Schreiben durch einen Place (`put`) gelten unveraendert, `_nth` liefert einen int-Codepoint
+(72, nicht "H"), und die Wertsemantik gilt genauso (S bleibt nach `_append`/`put`
 unveraendert).
 
 Der einzige Unterschied ist die AUSGABE: `_print` auf `TSeq TChar` dekodiert nach UTF-8
@@ -13,13 +13,13 @@ Kein `+prelude`: der Fall bringt seine eigene Sammelregel mit, weil die Prelude-
 trace: Hallo, 5, 72, Hallo!, Hallo, hallo, lambda, "", 0.
 
 P2 (ADR 0072): calculators (_add/_len/_nth/_append) no longer write back; results above are
-captured explicitly via _store. _setnth keeps its write-back (it mutates the named list).
+captured explicitly via _store.
 
 Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
 Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
 
   `string` ist kein eigener Typ, sondern der char-Fall der Sequenz (ADR 0039):
   TSeq TChar, gespannt durch `_collect _bindchar`. Ein String entsteht aus Codepoints.
-  dieselben vier Ops wie auf jeder anderen Sequenz; nur _setnth schreibt noch zurueck (ADR 0072)
+  dieselben vier Ops wie auf jeder anderen Sequenz; nur ein Place-Schreiben (`_store` auf `_nth`, ADR 0128) schreibt zurueck
   ein Codepoint jenseits von ASCII
   leerer String

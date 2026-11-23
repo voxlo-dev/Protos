@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // a helper defined in a body is not callable after the call returns (ADR 0163)
 define outer N = {
     define double X = { X * 2 }

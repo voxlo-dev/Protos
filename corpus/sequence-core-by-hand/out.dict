@@ -5,10 +5,11 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 L : seq(nil) = [ 10 20 ]
 N : value = 33
 NIL : nil
-NIL_KEY : place = NIL
 S : string = Hi!
 T : value = 16
 W : string = !
+_OP_PREC : value = 4611686018427387903

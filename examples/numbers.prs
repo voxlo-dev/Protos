@@ -146,7 +146,12 @@ NUMBER_PARSE_M = {
         BODY = _append BODY (TEXT[I])
         ++I
     }
-    local RES = _parse NUMBER_RULE BODY
+    local RES = try { _parse NUMBER_RULE BODY } catch ERR {
+        if ERR[0] != "ParseError" then {
+            throw ERR
+        }
+        BODY
+    }
     if NEG and typeof RES != T_STRING then {
         RES = - RES
     }

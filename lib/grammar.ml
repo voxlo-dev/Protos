@@ -29,10 +29,6 @@ let same_slot (a : slot) (b : slot) = same_mode a.mode b.mode && a.collect = b.c
    with its leading caps inlined. *)
 let rec uncap = function PCap (_, sub) :: rest -> uncap (sub @ rest) | pels -> pels
 
-(* A `_glued` consumes nothing (ADR 0145): every anchor, FOLLOW and lead question reads the
-   pattern without it. Only the choice between rules ([branch_of]) sees it. *)
-let rec plain pels = match uncap pels with PGlued :: rest -> plain rest | pels -> pels
-
 (* The binding a `_cap X` makes (ADR 0138): a scalar slot of any type, which is how the dst-sort
    check, the absent bindings and [Parse.reslot] see it. *)
 let cap_slot (x : string) : slot = { sort = Sort TNil; dst = x; collect = false; mode = Plain }
@@ -41,13 +37,12 @@ let cap_slot (x : string) : slot = { sort = Sort TNil; dst = x; collect = false;
 let rec same_pelem a b =
   match (a, b) with
   | PNotword x, PNotword y -> List.equal String.equal x y
-  | PGlued, PGlued -> true
   | PCap (_, x), PCap (_, y) -> same_pels x y
   | PTerm x, PTerm y -> String.equal x y
   | PSlot x, PSlot y -> same_slot x y
   | POpt x, POpt y | PRep x, PRep y -> same_pels x y
   | PAlt x, PAlt y -> List.length x = List.length y && List.for_all2 same_pels x y
-  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ | PGlued), _ -> false
+  | (PTerm _ | PSlot _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _), _ -> false
 
 and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x y
 
@@ -67,19 +62,14 @@ type branch =
   | SlotLed               (* a slot: every token starts it *)
   | Excludes of string list  (* a [PNotword]: every token outside the set *)
   | Gated                 (* [POpt]/[PRep]: absent or repeated, so no single token decides *)
-  | Glued of branch       (* a [PGlued] with the branch behind it: open only to a touching token *)
 
 let rec branch_of : pelem list -> branch = function
   | [] -> Ends
   | PNotword ws :: _ -> Excludes ws
   | PCap (_, sub) :: rest -> branch_of (sub @ rest)
-  | PGlued :: rest -> Glued (branch_of rest)
   | PTerm t :: _ -> Starts t
   | PSlot _ :: _ -> SlotLed
   | (POpt _ | PRep _ | PAlt _) :: _ -> Gated
-
-(* The branch as anchors read it, through any [Glued]. *)
-let rec unglued = function Glued b -> unglued b | (Ends | Starts _ | SlotLed | Excludes _ | Gated) as b -> b
 
 (* Split candidates by whether their next element is the same for the parser (all-ended counts as
    one). Several parts mean the group diverges here; one part means the element is shared and
@@ -101,7 +91,7 @@ let partition (cands : cand list) : cand list list =
   in
   List.fold_left add [] cands
 
-(* The loosest [min_prec]: below every installable precedence ([Eval.eval_rule] rejects negative
+(* The loosest [min_prec]: below every installable precedence ([Native.op_rule] rejects negative
    ones), so every led rule folds. An `_ruleright 0` rule parses its trailing slot at −1 too. *)
 let loosest = -1
 
@@ -149,23 +139,23 @@ let tset_disjoint a b =
    and the parser. *)
 let alt_leads (branches : pelem list list) : tset * bool * bool =
   let lead (leads, slot_led, empty) b =
-    match plain b with
+    match uncap b with
     | [] -> (leads, slot_led, true)
     | PTerm t :: _ -> (tset_union leads (Only [ t ]), slot_led, empty)
     | PNotword ws :: _ -> (tset_union leads (Except ws), slot_led, empty)
-    | (PSlot _ | POpt _ | PRep _ | PAlt _ | PCap _ | PGlued) :: _ -> (leads, true, empty)
+    | (PSlot _ | POpt _ | PRep _ | PAlt _ | PCap _) :: _ -> (leads, true, empty)
   in
   List.fold_left lead (tset_none, false, false) branches
 
 (* The tokens that open an iteration of a `_rep` body ([tset_none] for a slot-led one). *)
 let rep_leads (sub : pelem list) : tset =
-  match plain sub with
+  match uncap sub with
   | PAlt bs :: _ ->
       let leads, slot_led, _ = alt_leads bs in
       if slot_led then tset_none else leads
   | PTerm t :: _ -> Only [ t ]
   | PNotword ws :: _ -> Except ws
-  | [] | (PSlot _ | POpt _ | PRep _ | PCap _ | PGlued) :: _ -> tset_none
+  | [] | (PSlot _ | POpt _ | PRep _ | PCap _) :: _ -> tset_none
 
 (* What terminals follow a position in a pattern: the FOLLOW behind both `_opt`'s gate and
    `_rep`'s stop, a set ([[]]: none, the unit ends). [~outer] is the FOLLOW inherited from the
@@ -177,7 +167,6 @@ let rec follow_of ~(outer : tset) (pels : pelem list) : tset =
   | PTerm t :: _ -> Only [ t ]
   | PNotword ws :: _ -> Except ws
   | PCap (_, sub) :: rest -> follow_of ~outer (sub @ rest)
-  | PGlued :: rest -> follow_of ~outer rest
   | PRep sub :: rest -> tset_union (rep_leads sub) (follow_of ~outer rest)
   | PAlt bs :: rest ->
       let leads, slot_led, empty = alt_leads bs in
@@ -192,17 +181,17 @@ let rec follow_of ~(outer : tset) (pels : pelem list) : tset =
    [slot_prec]'s [~next_is_term]. [~end_is_term] answers for the end of the pattern list. A
    terminal-led `_opt` counts, a slot-led one does not (its content has no fixed anchor). *)
 let next_is_term ~(end_is_term : bool) (rest : pelem list) : bool =
-  match plain rest with
+  match uncap rest with
   | [] -> end_is_term
   | PTerm _ :: _ | PNotword _ :: _ -> true
-  | PSlot _ :: _ | PRep _ :: _ | PCap _ :: _ | PGlued :: _ -> false
+  | PSlot _ :: _ | PRep _ :: _ | PCap _ :: _ -> false
   | PAlt bs :: _ ->
       let _, slot_led, _ = alt_leads bs in
       not slot_led
   | POpt sub :: _ -> (
       match uncap sub with
       | PTerm _ :: _ | PNotword _ :: _ -> true
-      | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PCap _ :: _ | PGlued :: _ | [] -> false)
+      | PSlot _ :: _ | POpt _ :: _ | PRep _ :: _ | PAlt _ :: _ | PCap _ :: _ | [] -> false)
 
 (* A slot's anchoring terminals (ADR 0126): every terminal that can end it, handed down to
    whatever rule parses it and stopping that parse's led fold. [closed]: one of them must follow,
@@ -221,9 +210,9 @@ let rec slot_anchor ~(outer : tset) ~(enclosing : tset) (rest : pelem list) : an
     match uncap sub with
     | PTerm t :: _ -> Some (Only [ t ])
     | PNotword ws :: _ -> Some (Except ws)
-    | [] | (PSlot _ | POpt _ | PRep _ | PAlt _ | PCap _ | PGlued) :: _ -> None
+    | [] | (PSlot _ | POpt _ | PRep _ | PAlt _ | PCap _) :: _ -> None
   in
-  match plain rest with
+  match uncap rest with
   | POpt sub :: after when opt_lead sub <> None ->
       let more = (slot_anchor ~outer ~enclosing after).terms in
       { terms = tset_union (Option.get (opt_lead sub)) more; closed = false }
@@ -237,7 +226,7 @@ let rec slot_anchor ~(outer : tset) ~(enclosing : tset) (rest : pelem list) : an
         | ts ->
             let ts = if ts = tset_none then enclosing else ts in
             { terms = tset_union leads ts; closed = false })
-  | PSlot _ :: _ | POpt _ :: _ | PCap _ :: _ | PGlued :: _ -> no_anchor
+  | PSlot _ :: _ | POpt _ :: _ | PCap _ :: _ -> no_anchor
   (* a terminal-led `_rep`'s leads join the anchor; closedness is the anchor behind it *)
   | PRep sub :: after when rep_leads sub <> tset_none -> (
       match follow_of ~outer after with
@@ -261,16 +250,16 @@ let shared_anchor ~(end_is_term : bool) ~(outer : tset) ~(enclosing : tset)
   | [] | [ [] ] -> (end_is_term, slot_anchor ~outer ~enclosing [])
   | [ (_, tail) :: _ ] -> (next_is_term ~end_is_term tail, slot_anchor ~outer ~enclosing tail)
   | parts ->
-      let slot_led = function (_, rest) :: _ -> unglued (branch_of rest) = SlotLed | [] -> false in
+      let slot_led = function (_, rest) :: _ -> branch_of rest = SlotLed | [] -> false in
       if List.exists slot_led parts then (false, no_anchor)
       else
         let lead = function
           | (_, rest) :: _ -> (
-              match unglued (branch_of rest) with
+              match branch_of rest with
               | Starts t -> Only [ t ]
               | Excludes ws -> Except ws
               | Ends | Gated -> (slot_anchor ~outer ~enclosing rest).terms
-              | SlotLed | Glued _ -> tset_none)
+              | SlotLed -> tset_none)
           | [] -> tset_none
         in
         (true, { terms = List.fold_left (fun acc p -> tset_union acc (lead p)) tset_none parts; closed = false })
@@ -310,7 +299,7 @@ let conflicts (a : rule) (b : rule) : bool =
         None
     | (POpt _ | PRep _ | PAlt _) :: tail ->
         (try Some (follow_of ~outer:tset_none tail) with BuildError _ -> None)
-    | [] | (PTerm _ | PSlot _ | PNotword _ | PCap _ | PGlued) :: _ -> None
+    | [] | (PTerm _ | PSlot _ | PNotword _ | PCap _) :: _ -> None
   in
   (* a shared `_cap` is walked as its sub-pattern inlined *)
   let rec walk (cands : cand list) =
@@ -321,7 +310,7 @@ let conflicts (a : rule) (b : rule) : bool =
         (match el with
          | PSlot s -> check_slot s group
          | POpt _ | PRep _ | PAlt _ -> all_equal gate_follow group
-         | PTerm _ | PNotword _ | PGlued -> ()
+         | PTerm _ | PNotword _ -> ()
          | PCap _ -> failwith "internal: a shared _cap is inlined above");
         walk (tails group)
     | parts ->
@@ -330,12 +319,7 @@ let conflicts (a : rule) (b : rule) : bool =
             (function [] -> None | (_, rest) :: _ as part -> Some (branch_of rest, part))
             parts
         in
-        (* a touching token tries the glued branches first, any other token only the plain ones:
-           each set is judged on its own (ADR 0145) *)
-        let glued = List.filter_map (function Glued br, part -> Some (br, part) | _ -> None) branches in
-        let plain = List.filter (function Glued _, _ -> false | _ -> true) branches in
-        check_branches glued;
-        check_branches plain;
+        check_branches branches;
         List.iter (function _ :: _ :: _ as part -> walk part | [] | [ _ ] -> ()) parts
   and check_branches branches =
         if List.exists (fun (br, _) -> br = Gated) branches then raise Conflict;
@@ -347,7 +331,7 @@ let conflicts (a : rule) (b : rule) : bool =
                match br with
                | SlotLed -> true
                | Starts t -> not (List.mem t ws)
-               | Ends | Gated | Excludes _ | Glued _ -> false
+               | Ends | Gated | Excludes _ -> false
              in
              if List.exists clash branches then raise Conflict
          | _ :: _ :: _ -> raise Conflict);
@@ -359,7 +343,7 @@ let conflicts (a : rule) (b : rule) : bool =
           | (Starts t, _) :: more ->
               if List.exists (fun (br, _) -> br = Starts t) more then raise Conflict;
               dup more
-          | ((Ends | SlotLed | Gated | Excludes _ | Glued _), _) :: more -> dup more
+          | ((Ends | SlotLed | Gated | Excludes _), _) :: more -> dup more
         in
         dup branches
   in

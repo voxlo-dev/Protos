@@ -4,7 +4,7 @@
 
 - **Summary:** If the interpreter is still too slow after `T-069` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index
 - **Category:** feature
-- **Importance:** low
+- **Importance:** high
 - **Effort:** XL
 - **Depends on:** the kernel build (`T-038`)
 

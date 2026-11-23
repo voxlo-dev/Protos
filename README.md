@@ -43,7 +43,7 @@ shadowing, symlink stubs).
 
 ```sh
 dune build
-dune test   # 488 unit tests + a 144-case acceptance corpus
+dune test   # 549 unit tests + a 152-case acceptance corpus
 ```
 
 ## Usage
@@ -55,14 +55,13 @@ dune exec bin/main.exe -- examples/helloworld.prs
 ```
 
 A program that uses the surface syntax (arithmetic, comparisons, logic, control flow) loads
-**ProScript** — the bootstrap program — itself, in two lines; the interpreter has no switch for it:
+**ProScript** — the bootstrap program — itself, in one line; the interpreter has no switch for it:
 
 ```prs
-_read PRS _word proscript.prs
-_exec PRS
+_eval _read _word proscript.prs _word proscript.prs
 ```
 
-A relative path resolves against the directory of the file that reads it, so this is how a program
+A relative path resolves against the directory of the file that reads it, and `_eval` drives the text from the directory of its path, so this is how a program
 next to `proscript.prs` loads it, from any working directory.
 
 A plain run prints only what the program printed, as it prints it. Add `--trace` for the full dump — the final
@@ -90,8 +89,11 @@ protos/
 │   ├── parse.ml         ← unit parser driven by that grammar
 │   ├── build.ml         ← macro values from tokens, pattern checks, rule install
 │   ├── frame.ml         ← frame stack, depth limit, error context
-│   ├── eval.ml          ← core instruction evaluation
+│   ├── eval.ml          ← evaluation, activation, the top-level driver
+│   ├── native.ml        ← the kernel ops as native macros
+│   ├── defaults.ml      ← dict pre-fills and prelude boot
 │   └── oracle.ml        ← out.dict / out.trace dumps used by the corpus
+├── kernel/prelude.prs   ← binds every op `_name` as a rule over its native
 ├── examples/            ← .prs programs
 │   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
 │   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs · brainfck.prs

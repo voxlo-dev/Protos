@@ -3,8 +3,9 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-LIST_M : macro#2 cap=v2
+ERROR : string = ERROR
+LIST_M : macro#2 cap=v96
 NIL : nil
-NIL_KEY : place = NIL
 OUT : seq(nil) = [  ]
-SUB_M : macro#1 cap=v0
+SUB_M : macro#1 cap=v94
+_OP_PREC : value = 4611686018427387903

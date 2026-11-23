@@ -1,0 +1,4 @@
+T-086 (ADR 0172): a block written in `keep` and kept in a list runs inside another function,
+`host`, after `keep` ended. Its `return` throws to `keep`'s activation tag, which no `_catch`
+holds any more, so it is a RunError (its chain names the block's line) instead of a silent return
+from `host`. `0` is printed, `5` and `2` never are.

@@ -62,7 +62,7 @@ let t_dict_float () =
 let t_dict_macro () =
   Eval.reset ();
   let g = { Grammar.empty with v = 7 } in
-  Eval.store "ADD_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scoped = false });
+  Eval.store "ADD_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped });
   Alcotest.(check string) "macro identity form (§8)"
     "ADD_M : macro#3 cap=v7"
     (Oracle.dump_dict ())
@@ -71,7 +71,7 @@ let t_dict_macro () =
 let t_dict_scoped_copy () =
   Eval.reset ();
   let g = { Grammar.empty with v = 7 } in
-  Eval.store "S_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = Some []; scoped = true });
+  Eval.store "S_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = Some []; scope = Scoped });
   Alcotest.(check string) "site and scope flag stay out of the dump"
     "S_M : macro#3 cap=v7"
     (Oracle.dump_dict ())
@@ -135,12 +135,14 @@ let t_dump_parse_lists_body_units () =
   Fun.protect ~finally:(fun () -> Eval.log_parses := saved) (fun () ->
       Eval.log_parses := true;
       run_core "_store M _macro _print 1 _end\n_exec M";
+      (* the prelude's rules set the grammar version the program starts at; its own parses are not logged *)
+      let gv = !Grammar.current.v in
       match String.split_on_char '\n' (Oracle.dump_parse ()) with
       | [ a; b; c ] ->
-          Alcotest.(check bool) "unit 0 of the top level" true (starts_with a "(unit 0 gv=0 ");
-          Alcotest.(check bool) "unit 1 of the top level" true (starts_with b "(unit 1 gv=0 ");
+          Alcotest.(check bool) "unit 0 of the top level" true (starts_with a (Printf.sprintf "(unit 0 gv=%d " gv));
+          Alcotest.(check bool) "unit 1 of the top level" true (starts_with b (Printf.sprintf "(unit 1 gv=%d " gv));
           Alcotest.(check bool) "then the body's unit, once it runs" true
-            (starts_with c "(body#1 unit 0 gv=0 ")
+            (starts_with c (Printf.sprintf "(body#1 unit 0 gv=%d " gv))
       | l -> Alcotest.failf "expected 3 parse lines, got %d" (List.length l))
 
 (* --- oracle: lexical patterns and rules (ADR 0129) --------------------------- *)
@@ -175,7 +177,7 @@ let t_parser_pattern_dump () =
     (Oracle.pelem_str (PCap ("X", [ PTerm "a"; PNotword [ "b" ] ])))
 
 let t_notword_opcode_name () =
-  Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Oracle.opcode_str Notword)
+  Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Native.op_notword.word)
 
 (* --- _bindin dump (T-045) ---------------------------------------------------------------- *)
 
@@ -193,8 +195,8 @@ let t_bindin_dump () =
     (Oracle.pelem_str (PSlot { sort = Sort TMacro; dst = "B"; collect = false; mode = Body None }))
 
 let t_parse_opcode_names () =
-  Alcotest.(check string) "_parse" "_parse" (Oracle.opcode_str Parse);
-  Alcotest.(check string) "_bindin" "_bindin" (Oracle.opcode_str Bindin)
+  Alcotest.(check string) "_parse" "_parse" (Native.op_parse.word);
+  Alcotest.(check string) "_bindin" "_bindin" (Native.op_bindin.word)
 
 (* --- oracle: _till, anchors, the trivia kind (T-062) ---------------------------------------- *)
 
@@ -204,7 +206,37 @@ let t_till_anchor_dump () =
     (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
   Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
     (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
-  Alcotest.(check string) "opcode names" "_till _lexskip" (Oracle.opcode_str Till ^ " " ^ Oracle.opcode_str Lexskip)
+  Alcotest.(check string) "opcode names" "_till _lexskip" (Native.op_till.word ^ " " ^ Native.op_lexskip.word)
+
+(* The natives Defaults.preload fills are not the program's: the dump leaves a `__`-keyed one out,
+   and shows a program's own key, whatever it holds. *)
+
+let t_dict_skips_prefilled_natives () =
+  Eval.reset (); Defaults.preload ();
+  Eval.store "X" (Val (Int 1));
+  Alcotest.(check bool) "no pre-filled native in the dump" false
+    (contains_sub (Oracle.dump_dict ()) "native");
+  Eval.store "__ADD__" (Val (Int 2));
+  Eval.store "MY_ADD" (Native Native.op_add);
+  let dump = Oracle.dump_dict () in
+  Alcotest.(check bool) "a program's overwrite shows" true (contains_sub dump "__ADD__ : value = 2");
+  Alcotest.(check bool) "a native under another key shows" true
+    (contains_sub dump "MY_ADD : native __ADD__")
+
+(* The pre-filled constants are the interpreter's too: a bare preload dumps nothing, and with the
+   prelude the dump shows its plain-name aliases and `_OP_PREC`, never a `__` key. *)
+
+let t_dict_skips_prefilled_constants () =
+  Eval.reset (); Defaults.preload ();
+  Alcotest.(check string) "a bare preload dumps nothing" "" (Oracle.dump_dict ());
+  Eval.reset (); boot ();
+  let keys = List.map (fun l -> List.hd (String.split_on_char ' ' l)) (String.split_on_char '\n' (Oracle.dump_dict ())) in
+  Alcotest.(check bool) "no __ key in the dump" false (List.exists (fun k -> starts_with k "__") keys);
+  Alcotest.(check bool) "the aliases and the precedence show" true
+    (List.for_all (fun k -> List.mem k keys) [ "NIL"; "EOL"; "BOL"; "EMPTY_STRING"; "EMPTY_LIST"; "ERROR"; "_OP_PREC" ]);
+  Eval.store "__NIL__" (Val (Int 3));
+  Alcotest.(check bool) "a pre-filled key is hidden by name, not by what it holds" false
+    (contains_sub (Oracle.dump_dict ()) "__NIL__")
 
 let suite =
   [ Alcotest.test_case "dict sorted + typed" `Quick t_dict_sorted_typed
@@ -228,4 +260,6 @@ let suite =
   ; Alcotest.test_case "_bindin slot dump" `Quick t_bindin_dump
   ; Alcotest.test_case "_parse/_bindin opcode names" `Quick t_parse_opcode_names
   ; Alcotest.test_case "_till, anchors and the skip kind dump" `Quick t_till_anchor_dump
+  ; Alcotest.test_case "dict skips the pre-filled natives" `Quick t_dict_skips_prefilled_natives
+  ; Alcotest.test_case "dict skips the pre-filled constants" `Quick t_dict_skips_prefilled_constants
   ]

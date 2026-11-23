@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // T-062: Kommentare sind Trivia, ueberall wo ein Token beginnen darf
 
 //note ohne Leerzeichen
@@ -23,13 +21,5 @@ print y
 // `//` im String ist kein Kommentar, `/*` ebensowenig
 print "a // b"
 print "a /* b"
-
-// Kommentare trennen: `a/**/b` ist nicht anliegend
-_activate _rule 92 _pattern _bind N _glued "++" _end { N * 100 }
-n = 5
-m = n++
-k = n/**/++
-print m
-print k
 
 a = 1 // Kommentar am Dateiende ohne Zeilenumbruch

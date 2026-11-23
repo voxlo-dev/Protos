@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // readfile/writefile: Oberflaeche ueber _read/_write, beide liefern den Text
 s = "hallo datei"
 r = writefile s + "!" to "file-surface.tmp"

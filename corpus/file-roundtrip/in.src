@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // _write/_read round-trip (ADR 0051): a file IS a string, no handles. Both operands are
 // keys, never a literal (Approach section) — the path comes from a string-literal key via
 // the prelude's `"…"` rule (STR_M), same as the content.
@@ -10,5 +8,5 @@ _store PATH "file-roundtrip.tmp"
 _store CONTENT "héllo wörld"
 
 _write CONTENT PATH
-_read RESULT PATH
+_store RESULT _read PATH
 _print RESULT

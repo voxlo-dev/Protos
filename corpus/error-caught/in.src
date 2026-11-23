@@ -1,0 +1,50 @@
+_store TAKE_M _macro
+    _store PRE EMPTY_STRING
+    _store I 0
+    _while K _macro
+        _store PRE _append PRE _nth W I
+        _store I _add I 1
+        _store K _sub K 1
+    _end
+_end
+_store BOOM_M _macro
+    _add 1 _word a
+_end
+_activate _rule 90 _pattern _word boom _end BOOM_M
+_store R _catch ERROR _macro
+    boom
+_end
+_print _nth R 0
+_print _nth R 1
+_store W _nth R 2
+_store K 13
+_exec TAKE_M
+_print PRE
+_store AFTER 1
+_print AFTER
+_store BAD _macro
+    _store a 1
+    _notacoreop a
+    a
+_end
+_store P _catch ERROR _macro _exec BAD _end
+_print _nth P 0
+_print _nth P 1
+_store W _nth P 2
+_store K 13
+_exec TAKE_M
+_print PRE
+_store B _catch ERROR _macro _alt _word a _end _end
+_print _nth B 0
+_print _nth B 1
+_store W _nth B 2
+_store K 13
+_exec TAKE_M
+_print PRE
+_del R
+_del P
+_del B
+_del W
+_del K
+_del I
+_del PRE

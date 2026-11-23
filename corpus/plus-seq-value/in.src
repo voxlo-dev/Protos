@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // seq + value appends one element; seq + seq appends every element
 print "ab" + 'c'
 print [ 1 , 2 ] + 3

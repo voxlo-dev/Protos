@@ -6,6 +6,9 @@ open Helpers
 
 let pe s = node_str (Parse.parse_expr g_test (Lex.tokenize s))
 
+(* The same under the prelude's grammar: what a program sees before it adds a rule of its own. *)
+let pp s = node_str (Parse.parse_expr (prelude_grammar ()) (Lex.tokenize s))
+
 let t_atoms () =
   Alcotest.(check string) "number literal" "42" (pe "42");
   Alcotest.(check string) "bare identifier ⇒ key atom" "ACC" (pe "ACC");
@@ -259,25 +262,24 @@ let t_inline_guard () =
     ~pattern:[ PTerm "@"; sl TPlace "K" ]) in
   expect_parse (fun () -> Parse.parse_expr g_key (Lex.tokenize "@ _macro _end"))
 
-(* T-026: the meta layer lost its own reader, so there is no more dispatch to speak of — every
-   unit, `_rule`/`_macro`/`_store`/plain arithmetic alike, is one Pratt parse. What used to be
-   [t_dispatch_core]/[t_dispatch_meta]/[t_dispatch_expr] collapses into node-shape assertions:
-   `_get`/`_float`/`_int` among the operands as ordinary unary ops, `_rule` as an ordinary
-   NCore(Rule, …), an inline `_macro` operand as an NBuild — one tree, no separate meta form. *)
+(* Every unit, `_rule`/`_macro`/`_store`/plain arithmetic alike, is one Pratt parse. A kernel op is
+   an NRule of the prelude's rule over its native (ADR 0170), so the node shapes are asserted under
+   the prelude grammar; the readers stay what the parser itself reads: an inline `_macro` operand
+   is an NBuild, `_pattern` an element list. *)
 
 let t_core_op_shapes () =
-  Alcotest.(check string) "store simple" "(_store ACC 0)" (pe "_store ACC 0");
-  Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (pe "_store _get VAR VAL");
-  Alcotest.(check string) "operand cast" "(_div (_float A 0) 2)" (pe "_div _float A 0 2");
-  Alcotest.(check string) "loop, key operand" "(_while ACC LOOP_M)" (pe "_while ACC LOOP_M");
+  Alcotest.(check string) "store simple" "(_store ACC 0)" (pp "_store ACC 0");
+  Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (pp "_store _get VAR VAL");
+  Alcotest.(check string) "operand cast" "(_div (_float A 0) 2)" (pp "_div _float A 0 2");
+  Alcotest.(check string) "loop, key operand" "(_while ACC LOOP_M)" (pp "_while ACC LOOP_M");
   Alcotest.(check string) "loop, inline macro operand" "(_while ACC <_macro>)"
-    (pe "_while ACC _macro _sub ACC 1 _end");
-  Alcotest.(check string) "if, three operands" "(_if C <_macro> NIL)" (pe "_if C _macro 1 _end NIL");
-  Alcotest.(check string) "sign" "(_sign (_sub A B))" (pe "_sign _sub A B");
-  Alcotest.(check string) "exec" "(_exec ISZERO_M)" (pe "_exec ISZERO_M");
+    (pp "_while ACC _macro _sub ACC 1 _end");
+  Alcotest.(check string) "if, three operands" "(_if C <_macro> NIL)" (pp "_if C _macro 1 _end NIL");
+  Alcotest.(check string) "sign" "(_sign (_sub A B))" (pp "_sign _sub A B");
+  Alcotest.(check string) "exec" "(_exec ISZERO_M)" (pp "_exec ISZERO_M");
   (* nesting is free — a nud is entered regardless of min_prec (ADR 0075) *)
   Alcotest.(check string) "a core op nests without brackets" "(_store K (_add A B))"
-    (pe "_store K _add A B")
+    (pp "_store K _add A B")
 
 let t_rule_shape () =
   Alcotest.(check string) "a top-level `_macro` block parses to NBuild"
@@ -285,10 +287,10 @@ let t_rule_shape () =
   (* Since P2 (T-007, ADR 0077) the pattern operand is itself an NCore(Pattern, elems) — no more
      NBuild wrapper — so its dump reflects the one element (`_word +`, an [NLit] this local
      [node_str] doesn't decode beyond "lit?"), not a raw-slice placeholder. *)
-  Alcotest.(check string) "`_rule` is an ordinary NCore(Rule, [prec; pattern; macro])"
-    "(_rule 60 (_pattern lit?) ADD_M)" (pe "_rule 60 _pattern _word + _end ADD_M");
+  Alcotest.(check string) "`_rule` is an ordinary rule over [prec; pattern; macro]"
+    "(_rule 60 (_pattern lit?) ADD_M)" (pp "_rule 60 _pattern _word + _end ADD_M");
   Alcotest.(check string) "`_store` of an inline macro is one node, no separate meta form"
-    "(_store ASSIGN_M <_macro>)" (pe "_store ASSIGN_M _macro _add ACC OP _end")
+    "(_store ASSIGN_M <_macro>)" (pp "_store ASSIGN_M _macro _add ACC OP _end")
 
 (* ADR 0076: the bootstrap assignment `KEY = <meta-block>` is gone with the second reader that
    made it possible — no predicate resurrects it once `=` is not yet installed. *)
@@ -296,6 +298,58 @@ let t_rule_shape () =
 let t_bootstrap_assignment_is_gone () =
   expect_parse (fun () ->
       Parse.parse_expr Grammar.empty (Lex.tokenize "M = _macro _add ACC OP _end"))
+
+(* --- the prelude's rules as rules (ADR 0170) ------------------------------------- *)
+
+(* The prelude's grammar plus the test grammar's `+`/`*` leds, so an operand's extent shows against
+   an infix rule that binds tighter than nothing the prelude owns. *)
+let g_pre_ops () =
+  let g = prelude_grammar () in
+  List.fold_left
+    (fun g h -> List.fold_left Grammar.install g (Grammar.find_led g_test h))
+    g [ "+"; "*" ]
+
+let pop s = node_str (Parse.parse_expr (g_pre_ops ()) (Lex.tokenize s))
+
+(* `_OP_PREC` is the tightest precedence a rule may use, so a kernel op's operand is ONE atom: an
+   infix after the last operand applies to the whole op, a nested op needs no brackets. *)
+let t_prelude_op_operands () =
+  Alcotest.(check string) "an infix after the operands takes the whole op" "(* (_add a b) c)"
+    (pop "_add a b * c");
+  Alcotest.(check string) "an operand does not swallow an infix" "(+ (_store x 1) 2)"
+    (pop "_store x 1 + 2");
+  Alcotest.(check string) "an op operand nests without brackets" "(_store x (_add 1 2))"
+    (pop "_store x _add 1 2");
+  Alcotest.(check string) "and nests to any depth" "(_store x (_add 1 (_mul 2 3)))"
+    (pop "_store x _add 1 _mul 2 3")
+
+(* A prelude rule is a rule like any other: a program shadows it with a younger rule on the same
+   word, and `_deactivate` gives the prelude's rule back. *)
+let t_prelude_rule_rebound () =
+  run_core
+    (String.concat "
+"
+       [ "_store M _macro 42 _end"
+       ; "_store R _rule _OP_PREC _pattern _word _add _bindraw A _bindraw B _end M"
+       ; "_activate R"
+       ; "_store REBOUND _add 1 2"
+       ; "_deactivate R"
+       ; "_store RESTORED _add 1 2"
+       ; "" ]);
+  Alcotest.(check string) "the younger rule answers for _add" "int:42" (val_str (memv "REBOUND"));
+  Alcotest.(check string) "after _deactivate the prelude's rule answers again" "int:3"
+    (val_str (memv "RESTORED"))
+
+(* Removing the prelude's own rule from the grammar takes the word away: `_add` is then a bare key
+   and its operands trail it. *)
+let t_prelude_rule_removed () =
+  let g = prelude_grammar () in
+  let r = match Grammar.find_nud g "_add" with r :: _ -> r | [] -> Alcotest.fail "no _add rule" in
+  Alcotest.(check string) "parses while the rule is active" "(_add 1 2)"
+    (node_str (Parse.parse_expr g (Lex.tokenize "_add 1 2")));
+  match Grammar.remove g r with
+  | None -> Alcotest.fail "the prelude's rule is in the grammar"
+  | Some g' -> expect_parse (fun () -> Parse.parse_expr g' (Lex.tokenize "_add 1 2"))
 
 (* --- `_bindbody` extent by token balance (ADR 0110) ------------------------------ *)
 
@@ -325,8 +379,32 @@ let t_body_nested_opener () =
 let t_body_unterminated () =
   match read_blk "{ a" with
   | _ -> Alcotest.fail "expected ParseError"
-  | exception ParseError m ->
+  | exception ParseError (m, _) ->
       Alcotest.(check bool) "names the stop it expected" true (contains_sub m "}")
+
+(* T-082: a ParseError raised at a known token carries that token's (line, src) in [at] and keeps
+   the position out of its message; one with no token to blame carries none. *)
+
+let at_of_parse s =
+  match Parse.parse_expr g_test (Lex.tokenize ~src:"x.prs" s) with
+  | _ -> Alcotest.fail "expected ParseError"
+  | exception ParseError (m, at) -> (m, at)
+
+let t_parse_error_position_trailing_token () =
+  let m, at = at_of_parse "1 2" in
+  Alcotest.(check (option (pair int string))) "the trailing token's line and source"
+    (Some (1, "x.prs")) at;
+  Alcotest.(check bool) ("the message names the token, not the line: " ^ m) true
+    (contains_sub m "\"2\"" && not (contains_sub m "line"))
+
+let t_parse_error_position_stray_end () =
+  let _, at = at_of_parse "\n_end" in
+  Alcotest.(check (option (pair int string))) "a stray _end is blamed on its own line"
+    (Some (2, "x.prs")) at
+
+let t_parse_error_position_absent () =
+  let _, at = at_of_parse "_macro 1" in
+  Alcotest.(check (option (pair int string))) "a missing _end names no token" None at
 
 let t_body_newline_stop () =
   let body, pos = read_blk "do a\nnext" in
@@ -624,6 +702,9 @@ let suite =
   ; Alcotest.test_case "_rule/_macro node shapes" `Quick t_rule_shape
   ; Alcotest.test_case "bootstrap assignment is gone (ADR 0076)" `Quick
       t_bootstrap_assignment_is_gone
+  ; Alcotest.test_case "prelude ops: an operand is one atom" `Quick t_prelude_op_operands
+  ; Alcotest.test_case "prelude rule: rebound, then _deactivate" `Quick t_prelude_rule_rebound
+  ; Alcotest.test_case "prelude rule: removed from the grammar" `Quick t_prelude_rule_removed
   ; Alcotest.test_case "_bindbody: nested opener balances" `Quick t_body_nested_opener
   ; Alcotest.test_case "_bindbody: unterminated block names its stop" `Quick t_body_unterminated
   ; Alcotest.test_case "_bindbody: a newline stop ends at TNL" `Quick t_body_newline_stop
@@ -653,4 +734,8 @@ let suite =
   ; Alcotest.test_case "_collect _bindbody: the host grammar" `Quick t_bindbody_collect
   ; Alcotest.test_case "parse_seq: maximal expressions" `Quick t_parse_seq
   ; Alcotest.test_case "parse_text: chunk, then parse_seq" `Quick t_parse_text
+  ; Alcotest.test_case "ParseError at a token: its position, bare message" `Quick
+      t_parse_error_position_trailing_token
+  ; Alcotest.test_case "ParseError at a stray _end: its line" `Quick t_parse_error_position_stray_end
+  ; Alcotest.test_case "ParseError with no token: no position" `Quick t_parse_error_position_absent
   ]

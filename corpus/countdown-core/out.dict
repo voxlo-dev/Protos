@@ -3,8 +3,9 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 NIL : nil
-NIL_KEY : place = NIL
+_OP_PREC : value = 4611686018427387903
 m : value = 0
 msg : value = 99
 n : value = -1

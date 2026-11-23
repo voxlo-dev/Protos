@@ -1,6 +1,4 @@
-_read PRS _word ../../examples/proscript.prs
-_exec PRS
-_del PRS
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // T-045: `_bindin G X` reads its slot under G plus its own rule, `_collect` binds the value list
 
 // G: the rule `item V` (V doubled) and a lexical rule that splits `+` off a word

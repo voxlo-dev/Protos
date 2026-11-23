@@ -1,0 +1,12 @@
+T-082 (ADR 0154, 0166): `_catch T M` in the core, no ProScript.
+
+1. A throw yields its payload as the catch's result and skips the rest of M: trace 10, 42. A catch
+   with no throw yields M's result: 7. A key operand is its value on both sides (tag 3: 33); a string
+   tag compares by its characters (boom).
+2. Innermost wins: the inner catch takes its own throw (1), the outer one the second (2). `12` is
+   never printed. trace 1, 2.
+3. A throw passes a catch of another tag: LOST is never stored and `13` never printed, the outer
+   catch answers 9.
+4. `ERROR` is a tag like any other for a user throw: 7.
+
+A throw with no matching catch is a RunError: catch-throw-miss.
