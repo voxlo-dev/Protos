@@ -58,3 +58,20 @@ the opcode structure would be done twice. `return` is therefore `T-086`, after `
 
 The cost of `break` is one raw rule frame, one activation and one `_catch` per loop. Bubblesort
 n=200 measured +2 % (1.147 s against 1.122 s).
+
+## 0168 — The details of the purpose splits
+
+- **Ticket:** `T-083`; refines 0158
+
+- **`_eval TEXT NAME` takes NAME as a path.** NAME resolves like a `_read` path. The stream is
+  labelled `<resolved NAME>` and driven from its dirname. So `_eval (_read P) P` is today's import,
+  with its error label (0061) and relative-path base (0099), without the `origin` table. A
+  label-only NAME would break nested imports from another directory. For a name that is no file,
+  the dirname is the current base, which is harmless.
+- **`_parse` throws on no-match only.** A lexical rule's pattern that does not cover the text
+  raises `ParseError`. A match yields the action's value, and the text for no action or a `Nil`
+  action. An action that yields its own text is a match, which is the distinction 0158 asks for,
+  even though the lexer reads the same value as a decline. `_parse` catches nothing. A grammar
+  failure and an error from an action run during the parse take the one throw path of 0166.
+- **`NUMBER_PARSE_M` rethrows what is not a `ParseError`.** Only "not a number" falls back to the
+  text, so a fault in `NUM_LIT_M` still surfaces.
