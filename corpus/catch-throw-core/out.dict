@@ -1,0 +1,17 @@
+BOL : string = 
+BYERR : value = 7
+BYSTR : string = boom
+EMPTY_LIST : seq(nil) = [  ]
+EMPTY_STRING : string = 
+EOL : string = 
+
+ERROR : string = ERROR
+HIT : value = 42
+INNER : value = 1
+KEYED : value = 33
+NESTED : value = 2
+NIL : nil
+NIL_KEY : place = NIL
+PASS : value = 9
+PLAIN : value = 7
+T : value = 3

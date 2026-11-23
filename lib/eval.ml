@@ -292,7 +292,22 @@ let get_place = function
 (* Whether two tags name the same target: numbers, chars, strings, lists, `NIL` and keys by value, a
    macro by its body id, a rule by identity, a pattern and an NT physically; values of different
    sorts never. *)
-let tag_equal (_a : value) (_b : value) : bool = failwith "T-082: not implemented"
+let rec tag_equal (a : value) (b : value) : bool =
+  match a, b with
+  | Nil, Nil -> true
+  | Val (Int x), Val (Int y) | Val (Chr x), Val (Chr y) -> x = y
+  | Val (Flt x), Val (Flt y) -> Float.equal x y
+  | Place p, Place q -> String.equal p.key q.key && p.path = q.path
+  | Macro m, Macro n -> m.id = n.id
+  | RuleV (Syntax r), RuleV (Syntax s) -> r.rv = s.rv
+  | RuleV (Lexical l), RuleV (Lexical k) -> l.lv = k.lv
+  | Pat p, Pat q -> p == q
+  | NT s, NT t -> s == t
+  (* a string is never a list, whatever its elements *)
+  | VSeq (et, s), VSeq (ft, t) ->
+      (et = TChar) = (ft = TChar) && s.len = t.len
+      && List.for_all2 tag_equal (seq_list s) (seq_list t)
+  | (Nil | Val _ | Place _ | Macro _ | RuleV _ | Pat _ | NT _ | VSeq _), _ -> false
 
 (* The tags of the `_catch`es now running, innermost first; reset with the run. *)
 let catching : value list ref = ref []
@@ -458,9 +473,9 @@ and close_scope (n : ns) =
   List.iter (fun rv -> ignore (withdraw rv)) rules
 
 (* Activation (§5.3): push, run the body, pop, return the result register.
-   Deliberately no pop on the error path: an error aborts the whole run (nothing between here and
-   [run_source] catches one), and the *intact* stack is exactly what [drive_frame0] formats into
-   the §10 error context. [Frame.reset] at the start of the next run clears it (ADR 0032). *)
+   A [Thrown] pops the frame on its way out (ADR 0166), so a `_catch` finds the stack as it left it.
+   Any other exception leaves the frames: it aborts the run, and the intact stack is what
+   [drive_stream] formats into the §10 error context. [Frame.reset] clears it next run (ADR 0032). *)
 and activate ?(mode = Exec_run) macro =
   let base =
     match mode with
@@ -480,8 +495,11 @@ and activate ?(mode = Exec_run) macro =
   (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
   if macro.scoped then (
     let n = List.hd env in
-    match run f with () -> close_scope n | exception e -> close_scope n; raise e)
-  else run f;
+    match run f with
+    | () -> close_scope n
+    | exception (Thrown _ as e) -> close_scope n; Frame.pop (); raise e
+    | exception e -> close_scope n; raise e)
+  else (try run f with Thrown _ as e -> Frame.pop (); raise e);
   (* Lifetime rule: a place with a path into a namespace this activation closes (its rule
      activation or its `_scope`) is read through while that namespace is still in view. *)
   let closing =
@@ -589,11 +607,30 @@ and do_if args =
 
 (* `_catch T M`: run M with T on the catch stack; yields M's result or the payload of the
    `_throw T` that unwinds to it. *)
-and do_catch (_args : node list) : value = failwith "T-082: not implemented"
+and do_catch args : value =
+  match args with
+  | [ t; m ] -> (
+      let tag = value_of t in
+      let outer = !catching in
+      catching := tag :: outer;
+      match exec [ m ] with
+      | v -> catching := outer; v
+      | exception Thrown (tag', v) when tag_equal tag' tag -> catching := outer; v
+      | exception e -> catching := outer; raise e)
+  | _ -> raise (RunError "_catch takes a tag and a macro")
 
 (* `_throw T V`: unwind to the innermost `_catch` whose tag equals T; a RunError at the throw site
    when none is, except for `ERROR`, which the fallback printer always catches. *)
-and do_throw (_args : node list) : value = failwith "T-082: not implemented"
+and do_throw args : value =
+  match args with
+  | [ t; v ] ->
+      let tag = value_of t in
+      let payload = value_of v in
+      (* `ERROR` is read now, as a conversion reads it: the fallback printer always catches it *)
+      let error_tag = match lookup "ERROR" with Some e -> tag_equal e tag | None -> false in
+      if error_tag || List.exists (tag_equal tag) !catching then raise (Thrown (tag, payload))
+      else raise (RunError "_throw: no matching _catch is running")
+  | _ -> raise (RunError "_throw takes a tag and a value")
 
 and do_sign args =
   match args with
@@ -1087,6 +1124,7 @@ and drive_stream ~src (toks : tok array) : value =
      in
      go ()
    with
+   | Thrown _ as e -> Frame.pop (); raise e
    | Located _ as e -> raise e
    | RunError m -> raise (Located (RunError (m ^ at m ^ Frame.context ())))
    | ParseError (m, p) -> raise (Located (ParseError (m ^ at ?pos:p m, p)))
