@@ -76,4 +76,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`kernel-prep` — `artefacts/kernel-prep/sprint.md`.
+`kernel-build` — `artefacts/kernel-build/sprint.md`.

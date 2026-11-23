@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0165`**
+**Next decision: `0166`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0165** `_glued` leaves the kernel for the build in one revertible commit; whether it returns is `T-085` (T-078, amends 0131, 0145) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0164** The `_bind*` family: raw is a slot sort, not a mode; `_collect` is a core op on a slot value (a body slot collects once, raw); every non-raw slot stamps an unsited macro with its caller, so `_bindmacro` only checks the tag (T-074, amends 0065, 0141) · `accepted` 2026-11-18 · [kernel-prep](../artefacts/kernel-prep/sprint-decisions.md)
 - **0163** An activation lives as long as the innermost scope open when it is made, like `_local`; closing the scope (or unwinding through it) withdraws it, frame 0 stays global; install updates a head's active group incrementally (T-070, supersedes 0109) · `accepted` 2026-11-17 · [usable-speed](../artefacts/usable-speed/sprint-decisions.md)
 - **0162** The kernel build is measured on the then-current `proscript.prs` (bubblesort n=200, August shape, ≈0.47 s); `T-071` follows `T-049`; `T-038` and `T-077` no longer depend on it (amends 0160) · `accepted` 2026-11-17 · [usable-speed](../artefacts/usable-speed/sprint-decisions.md)

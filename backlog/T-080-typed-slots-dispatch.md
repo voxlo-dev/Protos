@@ -6,7 +6,7 @@
 - **Category:** feature
 - **Importance:** medium
 - **Effort:** L
-- **Depends on:** designed with `T-038` (ADR 0157 sorted primitive slots)
+- **Depends on:** `T-038` (ADR 0157 sorted primitive slots; `T-084` keeps room for it)
 
 ## Why
 

@@ -1,24 +1,28 @@
-# T-078 — Does `_glued` stay?
+# T-078 — `_glued` leaves the kernel for the build
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** `_glued` has no user in the bootstrap sources, only six corpus uses, and threads through ~95 lines of `parse.ml`, `grammar.ml` and `build.ml`; decide whether ProScript should use it (`a[i]` against `[list]`) or it leaves the kernel
-- **Category:** decision
-- **Importance:** low
+- **Summary:** Remove `_glued` and its rule-group handling (ADR 0131, 0145) in one commit that a revert restores, so the kernel build does not carry ~95 lines of parser for a word with no bootstrap user; whether it returns is `T-085`
+- **Category:** refactor
+- **Importance:** medium
 - **Effort:** S
-- **Depends on:** —
+- **Depends on:** none
 
 ## Why
 
-The kernel review (finding F11) and ADR 0158 left it open. A word with no consumer costs parser
-complexity; a surface that tells indexing from a list literal by whitespace is a real need of
-many languages, and `_glued` is the only way to express it.
+The kernel review (finding F11) found no user of `_glued` in the bootstrap sources, six corpus
+uses, and ~95 lines threaded through `parse.ml`, `grammar.ml` and `build.ml`. Carrying it through
+the kernel restructure costs on every parser change; the surface need behind it (`a[i]` against
+`f [list]`) is real but not settled. ADR 0165 removes it for the build and defers the verdict.
 
 ## What
 
-Decide before the kernel build (`T-038`): either ProScript adopts `_glued` where the surface
-needs it, or `_glued` and its rule-group handling (ADR 0131, 0145) go.
+- `_glued`, its parse and grammar handling and the glued/plain rule-group logic go, in **one**
+  commit `refactor: remove _glued` with nothing else in it, so `git revert` restores it.
+- The corpus cases using it (`glued-adjacency`, the `_glued` lines of `comment-lexical`) are
+  removed or rewritten; unit tests likewise. konzept and `docs/proscript.md` lose their mentions.
+- The commit hash goes into ADR 0165's sprint-decisions section, for `T-085`.
 
 ## Links
 
-`artefacts/minimal-kernel/kernel-review.md` §3 F11. ADR 0131, 0145, 0158.
+ADR 0131, 0145, 0158, 0165. `artefacts/minimal-kernel/kernel-review.md` §3 F11. `T-085`.
