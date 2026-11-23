@@ -46,8 +46,12 @@ constants alike.
 
 **`kernel/prelude.prs`.** Its first unit installs `_store` written in syntax words with the
 precedence as a literal; the next stores that literal once as `_OP_PREC`; every later rule reads
-`_OP_PREC`. One rule per named native: pattern `_word _name` plus one slot per operand,
-`_bindplace` for an `OPlace` operand and `_bind` otherwise, body the native. Plus `_rule`,
+`_OP_PREC`. One rule per named native: pattern `_word _name` plus one `_bindraw` slot per
+operand, body the native. Raw, not `_bind`/`_bindplace`: the native coerces each value by its own
+operand sort, so a `_bind` slot would deref a second time (`_get _TARGET`, path places broke).
+A native-bodied rule whose slots are all plain raw values takes a fast path in `eval_node`
+(evaluate the operands in order, coerce, `run`) instead of the generic `NRule` path, which
+allocates per call and cost ~40 % on bubblesort. Plus `_rule`,
 `_ruleright`, `_activate`. `_OP_PREC` is the tightest precedence any rule may use, so an operand
 stays one atom (`_add a b * c` takes `b` only; `_store x _add 1 2` nests). The value is the
 implementer's to pick against `Grammar` (a literal above every precedence a program uses, or
@@ -124,8 +128,9 @@ Against the sprint's Behaviour context, §1.4:
    - [ ] bubblesort n=200 (August shape) and the ProScript load measured before and after the
          package in one session, figures in the report.
 2. **Every op through the prelude** — remove the generic core-op nud and the `_get` arm; the
-   parser reads the syntax inventory only · ticket: `T-038` · files: `lib/parse.ml`,
-   `lib/native.ml` (registration), `test/helpers.ml`, the corpus
+   parser reads the syntax inventory only; the native-rule fast path in `eval_node` · ticket:
+   `T-038` · files: `lib/parse.ml`, `lib/native.ml` (registration), `lib/eval.ml` (`NRule` arm),
+   `test/helpers.ml`, the corpus
    - [ ] `grep` shows no op word but the syntax inventory in `lib/parse.ml`; `Parse.core_op`
          and the generic registration are gone.
    - [ ] Corpus 150/150. Any case whose output changes beyond normalised shifts is reviewed and
