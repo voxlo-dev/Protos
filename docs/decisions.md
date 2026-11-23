@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0167`**
+**Next decision: `0168`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0167** ProScript `return` waits for the kernel build (`T-086`): `define` cannot wrap a body in a `_catch` without breaking self-sight; `break` and `try` ship over tags declared in the caller's scope (T-082, refines 0154) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0166** The throw channel's details: tags compare structurally (code by identity); `ERROR` is the string `"ERROR"`; a kernel error converts once in the innermost frame, frames pop on unwind; the fallback printer in `drive_frame0` keeps today's output (T-082, refines 0154, supersedes 0032) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0165** `_glued` leaves the kernel for the build in one revertible commit; whether it returns is `T-085` (T-078, amends 0131, 0145) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0164** The `_bind*` family: raw is a slot sort, not a mode; `_collect` is a core op on a slot value (a body slot collects once, raw); every non-raw slot stamps an unsited macro with its caller, so `_bindmacro` only checks the tag (T-074, amends 0065, 0141) · `accepted` 2026-11-18 · [kernel-prep](../artefacts/kernel-prep/sprint-decisions.md)

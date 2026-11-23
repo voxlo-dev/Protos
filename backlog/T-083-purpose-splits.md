@@ -23,6 +23,7 @@ restructure keeps the restructure itself behaviour-neutral.
 - `_read P` yields the file's text; the `origin` table, `exec_named` and the node inspection in
   `exec` go.
 - `_parse` failure throws (`T-082`); callers in the `.prs` files catch it.
+  Since `T-082` a ParseError raised inside an activation during `_parse` (an action macro run by `Parse.parse_text`) already arrives as a `Thrown` to `ERROR` and bypasses `_parse`'s `exception ParseError _` decline; the spec settles both paths together.
 - `_setnth` goes (`_store` on a `_nth` place covers it, ADR 0128); `NIL_KEY` goes.
 - `_len` of anything but a scalar or a sequence is a RunError.
 - Every `.prs` file and corpus case moves along; changed corpus cases are reviewed case by case.

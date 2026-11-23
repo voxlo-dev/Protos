@@ -1,6 +1,6 @@
 # Spec — `_catch`/`_throw` and kernel errors as values
 
-Date: 2026-11-23 · Status: approved · Tickets: `T-082`
+Date: 2026-11-23 · Status: done · Tickets: `T-082`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -157,60 +157,60 @@ Against the sprint's Behaviour context, §6.2/§6.3:
    tests of the Test scope in `test/test_eval.ml` / `test/test_parse.ml`; old-model tests are
    rewritten to the new contract, never deleted. · ticket: `T-082` · files: `lib/types.ml`,
    `lib/parse.ml`, `lib/oracle.ml`, `lib/eval.ml`, `lib/frame.ml`, `bin/main.ml`, `test/*.ml`
-   - [ ] `dune build` succeeds. Every red unit test fails on a `T-082: not implemented` stub or on
+   - [x] `dune build` succeeds. Every red unit test fails on a `T-082: not implemented` stub or on
          the old error path, never on compile, import or fixture errors. The report lists the
          failing tests.
-   - [ ] The corpus is reblessed for exactly the new `ERROR : string = ERROR` line in every
+   - [x] The corpus is reblessed for exactly the new `ERROR : string = ERROR` line in every
          `out.dict`. `git diff corpus/` shows nothing else.
 2. **The channel: `_catch`/`_throw` and unwinding** — `tag_equal`, the catch stack, `do_catch`,
    `do_throw` (an unmatched non-`ERROR` tag → RunError), frame pop on the exception path in
    `activate` and `drive_stream`. · ticket: `T-082` · files: `lib/eval.ml`, `lib/frame.ml`
-   - [ ] The tests for `_catch`/`_throw`, tag equality and unwinding are green.
-   - [ ] New corpus cases, blessed and reviewed: `catch-throw-core` (hit, miss → RunError, nested,
+   - [x] The tests for `_catch`/`_throw`, tag equality and unwinding are green.
+   - [x] New corpus cases, blessed and reviewed: `catch-throw-core` (hit, miss → RunError, nested,
          innermost wins) and `catch-unwind` (a throw out of a scoped, rule-activated body; the dict
          write is kept, the scope's rule is gone).
 3. **Kernel errors as values + fallback printer** — the conversion handler in `run`/`drive_stream`,
    `error_value`, `where_`, `uline` tracking, the token position of ParseError, removal of
    `Located`/`has_line`/`at`/`note`, and `drive_frame0`'s fallback. · ticket: `T-082` · files:
    `lib/eval.ml`, `lib/frame.ml`, `bin/main.ml`
-   - [ ] Every unit test green. The whole corpus passes with no `out.error` class changed.
+   - [x] Every unit test green. The whole corpus passes with no `out.error` class changed.
          `bin/main.exe` prints the same message text as before on `corpus/depth-limit`,
          `corpus/file-missing` and `corpus/import-error` (compared by hand against `main`).
-   - [ ] New corpus cases: `error-caught` (a kernel RunError caught, its three fields printed, the
+   - [x] New corpus cases: `error-caught` (a kernel RunError caught, its three fields printed, the
          run continues) and `error-depth-caught` (the depth limit caught at depth, then a normal
          call).
-   - [ ] `grep -n "Located\|has_line\|parsed here" lib/` is empty.
+   - [x] `grep -n "Located\|has_line\|parsed here" lib/` is empty.
 4. **ProScript `throw`/`try`/`return`/`break`** — a spike first: can `define`'s rule macro wrap
    its body in a per-activation `_catch` that the body (and the slot blocks inside it) can see on
    today's ops, and can the loop rules do the same? Then the rules, with `docs/proscript.md` for
    them. Anything infeasible is written into this spec's Behaviour delta as waiting for `T-038`,
    with the reason. · ticket: `T-082` · files: `examples/proscript.prs`, `docs/proscript.md`,
    `corpus/`
-   - [ ] Corpus cases, blessed and reviewed: `try-catch` (a kernel error and a user `throw`, both
+   - [x] Corpus cases, blessed and reviewed: `try-catch` (a kernel error and a user `throw`, both
          caught; the normal path yields B's result), `fn-return` (an early return from a nested
          `if` and a loop; a recursive function; a block passed to another function returns from its
          own), `loop-break` (`while`, `for` and `until`; the inner loop of two nested ones), and
          `return-dead-tag` (a stored block that returns after its function has ended → RunError).
          A feature the spike ruled out has no case.
-   - [ ] The corpus `out.dict` churn from the new ProScript keys is reviewed. Only the new keys'
+   - [x] The corpus `out.dict` churn from the new ProScript keys is reviewed. Only the new keys'
          lines change in the cases that load ProScript.
 
 ## Acceptance criteria
 
-- [ ] `_catch T M` yields M's result, or the payload of the innermost `_throw` whose tag equals T.
-- [ ] A throw pops every frame it leaves, closes their scopes, and keeps dict writes. Frame depth
+- [x] `_catch T M` yields M's result, or the payload of the innermost `_throw` whose tag equals T.
+- [x] A throw pops every frame it leaves, closes their scopes, and keeps dict writes. Frame depth
       after a catch equals the depth at the `_catch`.
-- [ ] A `_throw` without a matching `_catch` is a RunError at the throw site. `ERROR` is always
+- [x] A `_throw` without a matching `_catch` is a RunError at the throw site. `ERROR` is always
       caught: the fallback printer catches it when no `_catch` does.
-- [ ] All four error classes and the depth limit arrive at a `_catch ERROR` as three strings
+- [x] All four error classes and the depth limit arrive at a `_catch ERROR` as three strings
       `[KIND, MESSAGE, WHERE]`. WHERE names the user's line for an error raised inside a ProScript
       rule body.
-- [ ] Uncaught kernel errors print as today. Every corpus `out.error` class is unchanged, and every
+- [x] Uncaught kernel errors print as today. Every corpus `out.error` class is unchanged, and every
       changed corpus file is reviewed.
-- [ ] `Located`, `has_line` and the "parsed here" note are gone from `lib/`.
-- [ ] ProScript `throw`, `try … catch`, `return`, `break` work as in the Behaviour delta, or this
+- [x] `Located`, `has_line` and the "parsed here" note are gone from `lib/`.
+- [x] ProScript `throw`, `try … catch`, `return`, `break` work as in the Behaviour delta, or this
       spec records why one of them waits for `T-038`.
-- [ ] 480+ unit tests and the corpus are green after every package.
+- [x] 480+ unit tests and the corpus are green after every package.
 
 ## Open questions
 

@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-086`**
+**Next ticket: `T-087`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -27,10 +27,11 @@ layer model or calling convention comes after.
 | 12 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
 | 13 | `fast-proscript` | `T-071` | the optimised ProScript, written once against the complete surface (ADR 0162) |
 
-Unscheduled: `T-085` (`_glued` back?), after sprint 7; `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
+Unscheduled: `T-085` (`_glued` back?) and `T-086` (ProScript `return`), after sprint 7; `T-077` (compiled bodies), only if the August figure (ADR 0160) is missed after sprint 7; `T-079` (`__bootstrap__`), a retrofit any time after sprint 7.
 
 ## Draft
 
+- [`T-086`](T-086-proscript-return.md) ProScript `return` over a per-activation tag — Give `define`d functions `return V` / bare `return` over a fresh `_catch` tag per activation (ADR 0154), once the kernel can run a rule body under a catch without losing the body's self-sight · feature · medium · M · depends on `T-038`
 - [`T-085`](T-085-glued-return.md) Does `_glued` come back? — `_glued` left the kernel for the build in one revertible commit (ADR 0165); once the kernel stands, decide whether a surface need (`a[i]` against `f [list]`) brings it back, as a kernel word or through the lexical layer · decision · low · S · depends on `T-038`
 - [`T-080`](T-080-typed-slots-dispatch.md) Typed slots and dispatch by slot sort — One word `_bindtype T X` carries a slot's sort as a type id, replacing `_bindplace`/`_bindmacro`/`_bindchar`; parser-equal rules differing only in slot sorts are chosen at bind time, so `int + int` reaches a native body without the `_typeof` cascade · feature · medium · L · after `T-038`, room kept by `T-084`
 - [`T-081`](T-081-bindbody-into-bindin.md) `_bindbody` as `_bindin` under the live grammar — One slot mode differing only in grammar; merge the words once the kernel has a value for the live grammar · refactor · low · S · depends on `T-038`

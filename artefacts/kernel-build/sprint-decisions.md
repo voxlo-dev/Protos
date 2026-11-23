@@ -38,3 +38,23 @@ ADR 0154 fixed the mechanism and left the details open. Four of them are settled
 - **The fallback printer sits in `drive_frame0`.** An uncaught `[K, M, W]` leaves as the OCaml
   exception of K, so the CLI, the REPL, the tests and the corpus classes see what they saw before.
   Any other uncaught value is a RunError naming the value.
+
+## 0167 — ProScript `return` waits for the kernel build; `break` and `try` ship now
+
+- **Ticket:** `T-082`, settled after its package 4 spike; refines 0154, opens `T-086`
+
+ADR 0154 puts `return`, `break` and `try` in ProScript over fresh per-activation tags. The spike
+found that `break` and `try` work on today's ops. A loop rule's raw body declares the loop's tag
+in the caller's innermost scope, which is where the loop body runs (0104). `try` binds its error
+variable the same way and needs only the fixed tag `ERROR`.
+
+`return` does not work on today's ops. `define` would have to wrap the body in a `_catch`, and
+both routes fail. A wrapper macro as the rule body breaks recursion, because the user's body parses
+under its own capture from the `define` line, before the rule exists (0113). Capturing the body's
+text so the wrapper can re-read it is a BuildError, because `_bindbody` may not sit inside a
+`_cap`. A kernel route (a native macro that runs a rule body under a catch, or a capturable body
+slot) belongs in `T-038`'s restructure, where rule bodies change shape anyway. Building it now on
+the opcode structure would be done twice. `return` is therefore `T-086`, after `T-038`.
+
+The cost of `break` is one raw rule frame, one activation and one `_catch` per loop. Bubblesort
+n=200 measured +2 % (1.147 s against 1.122 s).
