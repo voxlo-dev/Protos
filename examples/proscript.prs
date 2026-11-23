@@ -192,6 +192,14 @@ BREAK_TAG = NIL
 rule ebnf "break" end
 prec 95 run { _throw BREAK_TAG false }
 
+/* --- Funktions-Ausstieg `return` (ADR 0172) --- */
+//RETURN_TAG deklariert jede Aktivierung eines define-Rumpfs selbst (_catching); ausserhalb jeder Funktion NIL
+RETURN_TAG = NIL
+rule ebnf "return" end
+prec 95 run { _throw RETURN_TAG NIL }
+rule ebnf "return" VALUE end
+prec 40 run { _throw RETURN_TAG VALUE }
+
 //intern: zieht einen frischen Tag, faengt ihn um LOOP und stellt den aeusseren wieder her; nach for wieder zurueckgenommen
 BREAKABLE_RULE = _activate _rule 95 ebnf "_breakable" LOOP end {
     local OUTER_TAG = BREAK_TAG
@@ -502,7 +510,7 @@ CALL_PATTERN_M = {
 DEFINE_M = {
     local SOURCE = PATTERN
     local ELEMENTS = run CALL_PATTERN_M
-    _rule 95 _pattern ELEMENTS _end _scope BODY
+    _rule 95 _pattern ELEMENTS _end _catching RETURN_TAG BODY
 }
 _register _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end
 _macro

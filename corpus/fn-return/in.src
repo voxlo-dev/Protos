@@ -1,0 +1,46 @@
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+// T-086 (ADR 0172): `return` leaves the innermost define'd function
+define sign X = {
+    if X < 0 then { return -1 }
+    if X == 0 then { return }
+    1
+}
+print run sign -5
+print run sign 0
+print run sign 7
+
+define first even L = {
+    local E = NIL
+    for E in L do {
+        if E % 2 == 0 then { return E }
+    }
+    -1
+}
+print run first even [3, 5, 8, 9, 10]
+print run first even [1, 3]
+
+define fac N = {
+    if N < 2 then { return 1 }
+    return N * run fac (N - 1)
+}
+print run fac 5
+
+define apply F = {
+    run F
+    0
+}
+define outer = {
+    run apply { return 42 }
+    99
+}
+print run outer
+
+define count to N = {
+    local I = 0
+    while 1 do {
+        if I == N then { break }
+        ++I
+    }
+    I
+}
+print run count to 3
