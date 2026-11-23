@@ -6,6 +6,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 L : string = λ
 N : value = 5
 NIL : nil

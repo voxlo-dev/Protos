@@ -3,6 +3,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 K : value = 2
 M : value = 16
 N : value = 1

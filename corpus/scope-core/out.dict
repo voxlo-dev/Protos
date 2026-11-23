@@ -8,6 +8,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 F : value = 2
 FIRST_M : macro#11 cap=v8
 FRESH_M : macro#3 cap=v2

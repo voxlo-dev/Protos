@@ -345,7 +345,7 @@ let t_type_no_longer_a_meta_head () =
   let msg =
     (* the old declaration syntax verbatim — that is the shape every pre-ADR-0065 program holds *)
     try ignore (eb "_type CMT string"); "no error was raised"
-    with ParseError m -> m
+    with ParseError (m, _) -> m
   in
   Alcotest.(check bool) ("rejects the old declaration: " ^ msg) true
     (not (contains_sub msg "no error was raised"))

@@ -9,6 +9,7 @@ EMPTY_STRING : string =
 EN : value = 1
 EOL : string = 
 
+ERROR : string = ERROR
 F : string =  1.50 
 FN : value = 6
 NIL : nil

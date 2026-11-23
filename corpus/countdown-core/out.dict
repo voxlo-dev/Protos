@@ -3,6 +3,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 NIL : nil
 NIL_KEY : place = NIL
 m : value = 0

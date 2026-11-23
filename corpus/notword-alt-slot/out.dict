@@ -3,6 +3,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 GOT : value = 3
 LOG : seq(nil) = [ none 12 abc ]
 NIL : nil

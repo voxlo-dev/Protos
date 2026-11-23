@@ -4,6 +4,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 L : string =  λ 
 LC : char =  
 LN : value = 3

@@ -4,6 +4,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 NIL : nil
 NIL_KEY : place = NIL
 R1 : rule@v1 nud "zz"

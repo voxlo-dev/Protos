@@ -217,7 +217,7 @@ let arith_name = function
   | And -> "_and" | Or -> "_or" | Xor -> "_xor" | Shl -> "_lshift" | Shr -> "_rshift"
   | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
-  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local -> "arithmetic"
+  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw -> "arithmetic"
 
 let apply_arith op x y =
   match op with
@@ -241,7 +241,7 @@ let apply_arith op x y =
   | Shr -> int_binop (shift ( asr )) x y
   | Store | Delete | While | If | Sign | Exec | Print | Input | Read | Write
   | Len | Nth | Setnth | Append | Typeof | Get | Cast _ | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect
-  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local ->
+  | Pattern | Opt | Rep | Alt | Mkslot | Scope | Local | Catch | Throw ->
       raise (RunError "not an arithmetic opcode")
 
 (* --- truth and sign (ADR 0155) ---------------------------------------------- *)
@@ -286,6 +286,28 @@ let get_place = function
   | VSeq (TChar, s) -> { key = string_of_seq s; path = [] }
   | Nil | Val _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
       raise (RunError "_get: expected a key or a string")
+
+(* --- non-local exit (ADR 0154, 0166) ---------------------------------------- *)
+
+(* Whether two tags name the same target: numbers, chars, strings, lists, `NIL` and keys by value, a
+   macro by its body id, a rule by identity, a pattern and an NT physically; values of different
+   sorts never. *)
+let tag_equal (_a : value) (_b : value) : bool = failwith "T-082: not implemented"
+
+(* The tags of the `_catch`es now running, innermost first; reset with the run. *)
+let catching : value list ref = ref []
+
+(* A kernel error as the value a `_catch ERROR` receives: the list [KIND, MESSAGE, WHERE] of three
+   strings. *)
+let error_value ~(kind : string) ~(msg : string) ~(where : string) : value =
+  ignore (kind, msg, where);
+  failwith "T-082: not implemented"
+
+(* The location tail of a kernel error: " (line N in SRC)" from [at] or else the innermost frame 0's
+   current unit, then, for a RunError, the frame chain. *)
+let where_ (_at : (int * string) option) ~(kind : string) : string =
+  ignore kind;
+  failwith "T-082: not implemented"
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
@@ -398,7 +420,7 @@ and seq_op op args =
   | (Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr
     | While | If | Sign | Exec | Print | Input | Read | Write | Typeof | Get | Cast _
     | Rule | Ruleright | Activate | Deactivate | Chars | Notchars | Notword | Cap | Till | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Pattern | Opt | Rep | Alt
-    | Mkslot | Scope | Local), _ ->
+    | Mkslot | Scope | Local | Catch | Throw), _ ->
       raise (RunError "not a sequence opcode")
 
 (* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
@@ -453,7 +475,7 @@ and activate ?(mode = Exec_run) macro =
   (* Where the body was written: its first token's line. An empty body has none and reports 0,
      which the formatter then omits. *)
   let dline = if Array.length macro.toks > 0 then macro.toks.(0).line else 0 in
-  let f = { fid = macro.id; body; dline; fsrc = ""; env; result = Nil } in
+  let f = { fid = macro.id; body; dline; fsrc = ""; uline = 0; env; result = Nil } in
   Frame.push f;
   (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
   if macro.scoped then (
@@ -484,7 +506,11 @@ and run f =
   let rec go idx =
     match
       try next_unit f idx with
-      | ParseError m -> raise (ParseError (note m))
+      | ParseError (m, p) ->
+          (* the note follows the token's position, as it always read; [drive_stream] then sees a
+             position in the message and adds none *)
+          let m = match p with Some p -> m ^ line_suffix p | None -> m in
+          raise (ParseError (note m, p))
       | BuildError m -> raise (BuildError (note m))
     with
     | None -> ()
@@ -560,6 +586,14 @@ and do_if args =
       | Val n -> exec [ (if num_is_nonzero n then t else e) ]
       | _ -> raise (RunError "_if: the condition must be a number"))
   | _ -> raise (RunError "_if takes a condition and two branches")
+
+(* `_catch T M`: run M with T on the catch stack; yields M's result or the payload of the
+   `_throw T` that unwinds to it. *)
+and do_catch (_args : node list) : value = failwith "T-082: not implemented"
+
+(* `_throw T V`: unwind to the innermost `_catch` whose tag equals T; a RunError at the throw site
+   when none is, except for `ERROR`, which the fallback printer always catches. *)
+and do_throw (_args : node list) : value = failwith "T-082: not implemented"
 
 and do_sign args =
   match args with
@@ -663,7 +697,8 @@ and eval_pattern op args =
       | _ -> raise (BuildError "_cap expects a key and one element"))
   | Store | Delete | Add | Sub | Mul | Div | Mod | And | Or | Xor | Shl | Shr | While | If | Sign
   | Exec | Print | Input | Read | Write | Len | Nth | Setnth | Append | Typeof | Get
-  | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Mkslot | Scope | Local ->
+  | Cast _ | Rule | Ruleright | Activate | Deactivate | Lexrule | Lexsplit | Lexskip | Parse | Bindin | Collect | Mkslot | Scope | Local
+  | Catch | Throw ->
       raise (RunError "not a pattern opcode")
 
 (* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` (ADR 0132/0133): install on the live grammar and
@@ -768,6 +803,8 @@ and eval_core op args =
           let vv = unsite_v (value_of v) in
           declare_local (bare_key (target_of t)) vv
       | _ -> raise (RunError "_local needs a target and a value"))
+  | Catch -> do_catch args
+  | Throw -> do_throw args
   | While -> do_while args
   | If -> do_if args
   | Sign -> do_sign args
@@ -1001,7 +1038,7 @@ and rechunk_rest (f0 : frame) : unit =
   end
 
 and drive_stream ~src (toks : tok array) : value =
-  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = src; env = []; result = Nil } in
+  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = src; uline = 0; env = []; result = Nil } in
   Frame.push f0;
   let idx = ref 0 in
   (* the lexical rules the unread tokens were chunked under; a change means they are stale *)
@@ -1009,19 +1046,20 @@ and drive_stream ~src (toks : tok array) : value =
   (* The line of the unit being evaluated, for the handlers below. An error inside a macro body
      reports the activating unit's line unless its message names a finer one. *)
   let cur_line = ref 0 in
-  (* A message that already names a line (via [describe_tok]'s " (line " prefix) names a better
-     one, so the unit's line is only a fallback. *)
+  (* A message that already names a line names a better one, so the unit's line is only a
+     fallback. *)
   let has_line m =
     let n = String.length m and p = " (line " in
     let k = String.length p in
     let rec scan i = i + k <= n && (String.sub m i k = p || scan (i + 1)) in
     scan 0
   in
-  let at m =
-    let l = !cur_line in
-    if l = 0 || has_line m then ""
-    else if src = "" then Printf.sprintf " (line %d)" l
-    else Printf.sprintf " (line %d in %s)" l src
+  let at ?pos m =
+    if has_line m then ""
+    else
+      match pos with
+      | Some p -> line_suffix p
+      | None -> if !cur_line = 0 then "" else line_suffix (!cur_line, src)
   in
   (try
      let rec go () =
@@ -1051,7 +1089,7 @@ and drive_stream ~src (toks : tok array) : value =
    with
    | Located _ as e -> raise e
    | RunError m -> raise (Located (RunError (m ^ at m ^ Frame.context ())))
-   | ParseError m -> raise (Located (ParseError (m ^ at m)))
+   | ParseError (m, p) -> raise (Located (ParseError (m ^ at ?pos:p m, p)))
    | BuildError m -> raise (Located (BuildError (m ^ at m))));
   Frame.pop ();
   f0.result
@@ -1076,7 +1114,10 @@ let preload_defaults () =
   store "BOL" (seq_of_string Build.bol_string);
   (* The two empty sequences, which hand-written core has no other way to spell. *)
   store "EMPTY_STRING" (VSeq (TChar, empty_seq));
-  store "EMPTY_LIST" (VSeq (TNil, empty_seq))
+  store "EMPTY_LIST" (VSeq (TNil, empty_seq));
+  (* The tag a kernel error is thrown to, and the one the fallback printer always catches
+     (ADR 0166). Overridable like [NIL]. *)
+  store "ERROR" (seq_of_string "ERROR")
 
 (* Lexical-rule actions run at parse time (ADR 0124/0133), once per (rule, text): with the
    per-macro parse cache that makes a literal in a loop body convert once. A rule's [lv] is its
@@ -1099,5 +1140,6 @@ let reset () =
   Grammar.current := Grammar.empty;
   Grammar.reset_clock ();
   Frame.reset ();
+  catching := [];
   printed := [];
   parse_log := []

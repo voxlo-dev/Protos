@@ -4,6 +4,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 LIT : lexrule@v33 token [ _word a _word ^ _word b _word $ ]
 LN : lexrule@v31 token [ BOL _cap WORD[ _chars "abcdefghijklmnopqrstuvwxyz" _rep[ _chars "abcdefghijklmnopqrstuvwxyz" ] ] EOL ]
 NIL : nil

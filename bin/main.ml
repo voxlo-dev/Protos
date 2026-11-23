@@ -55,7 +55,7 @@ let run_source ?dir ~name flags src =
          if flags.parse_dump then Oracle.dump_parse () else "")
   with
   | LexError m -> `Err ("LexError", m)
-  | ParseError m -> `Err ("ParseError", m)
+  | ParseError (m, _) -> `Err ("ParseError", m)
   | BuildError m -> `Err ("BuildError", m)
   | RunError m -> `Err ("RunError", m)
   (* an unfinished stub or an interpreter bug: one case fails, not the whole run *)
@@ -196,7 +196,7 @@ let run_repl () =
     last := None;
     match eval_input src with
     | exception LexError m -> Printf.printf "! LexError: %s\n" m
-    | exception ParseError m -> Printf.printf "! ParseError: %s\n" m
+    | exception ParseError (m, _) -> Printf.printf "! ParseError: %s\n" m
     | exception BuildError m -> Printf.printf "! BuildError: %s\n" m
     | exception RunError m -> Printf.printf "! RunError: %s\n" m
     | result ->

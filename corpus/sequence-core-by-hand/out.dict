@@ -5,6 +5,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 L : seq(nil) = [ 10 20 ]
 N : value = 33
 NIL : nil

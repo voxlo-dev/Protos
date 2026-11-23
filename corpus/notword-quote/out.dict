@@ -8,6 +8,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 LC_M : macro#3 cap=v4
 LINEC : string = one  two // three
 NIL : nil

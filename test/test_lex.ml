@@ -180,9 +180,9 @@ let t_core_ops_round_trip () =
 
 let t_stray_end_is_located () =
   match units_of "_store M _macro\n  _store A 1\n_end\n_end\n_store B 2\n" with
-  | exception ParseError m ->
-      Alcotest.(check bool) ("names the stray _end and its line: " ^ m) true
-        (contains_sub m "_end" && contains_sub m "line 4")
+  | exception ParseError (m, at) ->
+      Alcotest.(check bool) ("names the stray _end: " ^ m) true (contains_sub m "_end");
+      Alcotest.(check (option (pair int string))) "and carries its token's position" (Some (4, "")) at
   | _ -> Alcotest.fail "a stray _end should be a ParseError"
 
 (* An integer above [max_int] is overflow, so a word, not a wrapped int. *)

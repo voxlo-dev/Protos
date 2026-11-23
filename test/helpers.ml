@@ -76,6 +76,7 @@ let op_str = function
   | Pattern -> "_pattern" | Opt -> "_opt" | Rep -> "_rep" | Alt -> "_alt"
   | Mkslot -> "_bind*"
   | Scope -> "_scope" | Local -> "_local"
+  | Catch -> "_catch" | Throw -> "_throw"
 
 let rec node_str = function
   | NCore (op, args) ->

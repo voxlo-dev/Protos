@@ -43,6 +43,7 @@ let core_ops =
     ("_lexrule", Lexrule, 2); ("_lexsplit", Lexsplit, 2); ("_parse", Parse, 2);
     ("_get", Get, 1); ("_collect", Collect, 1);
     ("_scope", Scope, 1); ("_local", Local, 2);
+    ("_catch", Catch, 2); ("_throw", Throw, 2);
     ("_float", Cast ToFloat, 2); ("_int", Cast ToInt, 1); ("_char", Cast ToChar, 1) ]
 
 let core_op_tbl =
@@ -121,7 +122,7 @@ let peek_nl st =
 (* Runs a lexical rule's action on a word token's captures and text (ADR 0124/0133): set by [Eval],
    which owns activation. The parser stays side-effect-free by contract — an action must be pure. *)
 let literal_hook : (lexhit -> string -> value) ref =
-  ref (fun _ _ -> raise (ParseError "internal: no literal hook installed"))
+  ref (fun _ _ -> raise (parse_error "internal: no literal hook installed"))
 
 (* A word with no nud rule of its own: if a lexical rule with an action chunked it, the action
    folds it into a value, or it stays a bare identifier atom. The action declines by handing its
@@ -237,14 +238,14 @@ and nud st =
   | Some TNL -> (
       match Grammar.find_nud st.g nl_head with
       | _ :: _ as group -> apply_nud st group
-      | [] -> raise (ParseError "internal: [skip_nl] above rules this out"))
+      | [] -> raise (parse_error "internal: [skip_nl] above rules this out"))
   | Some (TNum n) -> advance st; NLit (Val n)
   (* An `_end` in operand position closes nothing: [capture_build] and [parse_pattern_block]
      consume their own, so this one is stray. Reported at the token, not wherever the next unit
      happens to fail. *)
   | Some (TWord "_end") ->
       raise
-        (ParseError
+        (parse_error ?at:(tok_at st.toks.(st.pos))
            (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_alt is open here"
               (describe_tok st.toks.(st.pos))))
   | Some (TWord "_macro") -> capture_build st
@@ -258,7 +259,7 @@ and nud st =
       (match peek st with
        | Some (TWord w) -> advance st; NLit (seq_of_string w)
        | Some (TNum _) -> let raw = st.toks.(st.pos).raw in advance st; NLit (seq_of_string raw)
-       | Some TNL | None -> raise (ParseError "_word expects one token"))
+       | Some TNL | None -> raise (parse_error "_word expects one token"))
   (* A `_bind*` element is a literal: sort from the keyword (ADR 0065), name from the very next
      token — never an expression, which would let an installed nud rule shadow a slot name. The
      one exception is `_get`, built in ahead of the grammar: `_bind _get X` names the slot at eval
@@ -288,7 +289,7 @@ and nud st =
       match Grammar.find_nud st.g w with
       | _ :: _ as group -> apply_nud st group
       | [] -> let t = st.toks.(st.pos) in advance st; literal_or_key t w)
-  | None -> raise (ParseError "unexpected end of expression unit")
+  | None -> raise (parse_error "unexpected end of expression unit")
 
 (* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice balancing `_end`, and
    keep the body without the wrapper. Nothing is built here — building allocates a body_id, so [eval_node] does it
@@ -300,7 +301,7 @@ and capture_build st =
   let bal = ref 1 in
   while !bal > 0 do
     match peek st with
-    | None -> raise (ParseError "unterminated inline _macro/_pattern (missing _end)")
+    | None -> raise (parse_error "unterminated inline _macro/_pattern (missing _end)")
     | Some (TWord w) when Lex.is_end_opener w -> advance st; incr bal
     | Some (TWord "_end") -> advance st; decr bal
     | Some _ -> advance st
@@ -315,7 +316,7 @@ and slot_literal st sort kw =
   | Some (TWord "_get") ->
       NCore (Mkslot, [ NLit (NT (Build.mk_slot sort "")); parse st Grammar.tightest ])
   | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot sort name))
-  | Some (TNum _) | Some TNL | None -> raise (ParseError (Printf.sprintf "%s expects one name" kw))
+  | Some (TNum _) | Some TNL | None -> raise (parse_error (Printf.sprintf "%s expects one name" kw))
 
 (* `_bindin G X` after its keyword: G is one nud atom, X the slot name as in `_bind X`. The node
    yields the slot once G is evaluated ([Eval]'s [Bindin]). *)
@@ -330,7 +331,7 @@ and parse_pattern_block st w =
   let op =
     match w with
     | "_pattern" -> Pattern | "_opt" -> Opt | "_rep" -> Rep | "_alt" -> Alt
-    | w -> raise (ParseError (Printf.sprintf "not a pattern-block opener: %S" w))
+    | w -> raise (parse_error (Printf.sprintf "not a pattern-block opener: %S" w))
   in
   advance st (* past the block's own opener *);
   let elems = ref [] and stop = ref false in
@@ -338,7 +339,7 @@ and parse_pattern_block st w =
     skip_nl st;
     match peek st with
     | Some (TWord "_end") -> advance st; stop := true
-    | None -> raise (ParseError (Printf.sprintf "unterminated %s (missing _end)" w))
+    | None -> raise (parse_error (Printf.sprintf "unterminated %s (missing _end)" w))
     | Some _ -> elems := parse st Grammar.tightest :: !elems
   done;
   NCore (op, List.rev !elems)
@@ -358,26 +359,26 @@ and apply_led st ~min_prec group left =
   let tail r =
     match r.pattern with
     | PSlot _ :: rest -> (r, rest)
-    | _ -> raise (ParseError "led rule pattern must begin with a slot")
+    | _ -> raise (parse_error "led rule pattern must begin with a slot")
   in
   let r, bindings = lockstep st ~veto:(Some min_prec) (List.map tail group) [] in
   match r.pattern with
   | PSlot lead :: _ ->
       guard lead left;
       NRule (r, BVal (lead, left) :: bindings)
-  | _ -> raise (ParseError "led rule pattern must begin with a slot")
+  | _ -> raise (parse_error "led rule pattern must begin with a slot")
 
 (* Walk the candidates' unconsumed patterns together. While their next element is the same for
    the parser it is parsed once ([prefix], reversed, keeps the bindings); where they diverge one
    token selects the branch (spec_rule-groups.md). One candidate left → its own [walk]. *)
 and lockstep st ~veto (cands : Grammar.cand list) prefix =
   match cands with
-  | [] -> raise (ParseError "internal: empty rule group")
+  | [] -> raise (parse_error "internal: empty rule group")
   | [ (r, rest) ] ->
       (match veto with
        | Some min_prec when r.prec <= min_prec ->
            raise
-             (ParseError
+             (parse_error
                 (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
        | Some _ | None -> ());
       let shared = reslot r (List.rev prefix) in
@@ -432,7 +433,7 @@ and diverge st (parts : Grammar.cand list list) =
             | Ends | SlotLed | Gated | Excludes _ -> None)
           branches
       in
-      raise (ParseError ("expected " ^ String.concat " or " expected))
+      raise (parse_error ("expected " ^ String.concat " or " expected))
 
 (* Rebind the shared prefix's bindings to the chosen rule's own slots, position by position, and
    judge them by its types. *)
@@ -447,7 +448,7 @@ and reslot r bindings =
          | BNil _ -> BNil s
          | BCollect (_, ns) -> List.iter (guard s) ns; BCollect (s, ns))
         :: go bs' ss
-    | _ :: _, [] -> raise (ParseError "internal: more shared bindings than slots")
+    | _ :: _, [] -> raise (parse_error "internal: more shared bindings than slots")
   in
   go bindings (opt_slots pels)
 
@@ -479,14 +480,14 @@ and step ?anchor ?own st r el rest ~rep ~outer =
       | Some TNL -> advance st; []
       (* end of input is a line end too, and there is nothing to consume *)
       | None -> []
-      | Some (TWord _ | TNum _) -> raise (ParseError "expected end of line"))
+      | Some (TWord _ | TNum _) -> raise (parse_error "expected end of line"))
   | PTerm t -> (
       (* the pattern is open, so a newline before its next terminal is skipped (ADR 0079) *)
       skip_nl st;
       match peek st with
       | Some (TWord w) when String.equal w t -> advance st; []
       | Some (TWord _ | TNum _) | Some TNL | None ->
-          raise (ParseError (Printf.sprintf "expected terminal %S" t)))
+          raise (parse_error (Printf.sprintf "expected terminal %S" t)))
   (* A body slot reads UNITS, not one expression, so none of the precedence machinery below
      applies to it — its extent is the terminal that follows it ([Build.check_body_slots]
      guarantees there is one). *)
@@ -571,7 +572,7 @@ and step ?anchor ?own st r el rest ~rep ~outer =
   (* one token outside the set, read without skipping a newline: the newline may be that token *)
   | PNotword ws ->
       if notword_ahead st ws then (advance st; [])
-      else raise (ParseError (Printf.sprintf "expected a token other than %s" (String.concat ", " (List.map (Printf.sprintf "%S") ws))))
+      else raise (parse_error (Printf.sprintf "expected a token other than %s" (String.concat ", " (List.map (Printf.sprintf "%S") ws))))
   (* A cap walks its sub-pattern as if inlined, and binds the text of the tokens that walk consumed
      ahead of the sub-pattern's own bindings (ADR 0138). A newline skipped on the way in is layout,
      not part of the text. *)
@@ -615,7 +616,7 @@ and body_slice st ~opener ~stop =
     | None ->
         (match stop with
          | Some t when not (String.equal t nl_head) ->
-             raise (ParseError (Printf.sprintf "expected terminal %S" t))
+             raise (parse_error (Printf.sprintf "expected terminal %S" t))
          | Some _ | None -> fin := true)
     | Some k when is_stop k -> if !depth = 0 then fin := true else (decr depth; advance st)
     | Some k -> if is_opener k then incr depth; advance st
@@ -681,7 +682,7 @@ and body_unit st ~stop =
    | Some (TWord w) when (match stop with Some t -> String.equal w t | None -> false) -> ()
    | Some (TWord _ | TNum _) ->
        raise
-         (ParseError
+         (parse_error ?at:(tok_at st.toks.(st.pos))
             (Printf.sprintf "trailing token %s after expression unit"
                (describe_tok st.toks.(st.pos)))));
   node
@@ -715,7 +716,7 @@ and walk_alt st r branches ~rep ~(follow : Grammar.tset) =
   | None ->
       let leads, _, _ = Grammar.alt_leads branches in
       raise
-        (ParseError
+        (parse_error
            (match leads with
             | Grammar.Only l -> "expected " ^ String.concat " or " (List.map (Printf.sprintf "%S") l)
             | Except l -> "expected a token other than " ^ String.concat ", " (List.map (Printf.sprintf "%S") l)))
@@ -748,10 +749,10 @@ and walk_opt st r sub ~follow =
       | Some (TWord w) when String.equal w t -> enter_sub ()
       | Some (TWord _ | TNum _) | Some TNL | None -> absent_bindings sub)
   | PSlot _ :: _ -> if slot_gate st ~follow then enter_sub () else absent_bindings sub
-  | PAlt _ :: _ -> raise (ParseError "an _opt sub-pattern led by _alt is out of scope")
+  | PAlt _ :: _ -> raise (parse_error "an _opt sub-pattern led by _alt is out of scope")
   | (POpt _ | PRep _) :: _ ->
-      raise (ParseError "an _opt sub-pattern led by _opt/_rep is out of scope")
-  | PCap _ :: _ -> raise (ParseError "internal: [uncap] leaves no leading _cap")
+      raise (parse_error "an _opt sub-pattern led by _opt/_rep is out of scope")
+  | PCap _ :: _ -> raise (parse_error "internal: [uncap] leaves no leading _cap")
   | [] -> absent_bindings sub
 
 (* Does a slot-led alternative start here? Only a negative test is possible, since a value's
@@ -797,7 +798,7 @@ and takes_nl_first st pels =
   | PSlot _ :: _ -> Grammar.find_nud st.g nl_head <> []
   | (POpt sub | PRep sub) :: rest -> takes_nl_first st sub || takes_nl_first st rest
   | PAlt bs :: rest -> List.exists (takes_nl_first st) bs || takes_nl_first st rest
-  | PCap _ :: _ -> raise (ParseError "internal: [uncap] leaves no leading _cap")
+  | PCap _ :: _ -> raise (parse_error "internal: [uncap] leaves no leading _cap")
 
 (* A `_rep … _end` block ([Eval.eval_pattern] guarantees ≥1 collect slot and a flat body). Match
    the sub-pattern until the next token is [stop], its FOLLOW, or the line or input ends ([closed]:
@@ -875,7 +876,7 @@ and guard slot node =
       match slot.sort with
       | Raw | Sort (TNil | TSeq TChar) -> ()
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _) ->
-          raise (ParseError "type guard: a string literal binds only to a string/nil slot"))
+          raise (parse_error "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
   | NRule _ -> ()
@@ -887,13 +888,13 @@ and guard slot node =
       match slot.sort with
       | Raw | Sort (TNil | TChar) -> ()
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
-          raise (ParseError "type guard: a value expression cannot bind to a non-value slot"))
+          raise (parse_error "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild _ -> (
       (* an [NBuild] is always a macro body (§7c) *)
       match slot.sort with
       | Raw | Sort (TMacro | TNil) -> ()
       | Sort (TPlace | TPattern | TNT | TRule | TChar | TSeq _) ->
-          raise (ParseError "type guard: an inline _macro binds only to a macro/nil slot"))
+          raise (parse_error "type guard: an inline _macro binds only to a macro/nil slot"))
 
 (* Read ONE unit out of [toks] at [pos] — the entry point for the top-level driver and a macro
    body alike (ADR 0079): a unit is a maximal Pratt parse. Leading newlines are skipped; [None]
@@ -916,7 +917,7 @@ let parse_unit (g : grammar) (toks : tok array) (pos : int) : (node * int) optio
    a *second* unit in the same slice. *)
 let parse_expr (g : grammar) (u : tok array) : node =
   match parse_unit g u 0 with
-  | None -> raise (ParseError "empty expression unit")
+  | None -> raise (parse_error "empty expression unit")
   | Some (node, endp) ->
       let n = Array.length u in
       let rec only_sep i =
@@ -924,7 +925,7 @@ let parse_expr (g : grammar) (u : tok array) : node =
       in
       if not (only_sep endp) then
         raise
-          (ParseError
+          (parse_error ?at:(tok_at u.(endp))
              (Printf.sprintf "trailing token %s after expression unit" (describe_tok u.(endp))));
       node
 

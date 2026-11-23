@@ -170,6 +170,8 @@ let opcode_str = function
   | Mkslot -> "_bind*"
   | Scope -> "_scope"
   | Local -> "_local"
+  | Catch -> "_catch"
+  | Throw -> "_throw"
 
 (* A core op dumps as its head plus its operand nodes (ADR 0071). *)
 let rec node_str = function

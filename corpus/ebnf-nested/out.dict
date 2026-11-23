@@ -275,6 +275,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 NIL : nil
 NIL_KEY : place = NIL
 PDEEP : pattern = [ _word go _word a _word b _word c ]

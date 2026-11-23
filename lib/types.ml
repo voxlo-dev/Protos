@@ -40,11 +40,12 @@ type body_id = int                     (* unique per _macro construction; 0 = to
    an ordinary token the parser dispatches on (ADR 0079/0081). *)
 type tkind = TNum of num | TWord of string | TNL
 
-(* Error taxonomy (§10), each with a preformatted message. [Eval.drive_located] appends the
-   failing unit's line and source (ADR 0048/0054) and, to a RunError, the frame chain (ADR 0032).
-   LexError has no raise site: the tokenizer is total. *)
+(* Error taxonomy (§10), each carrying its bare message. [Eval] adds the failing unit's line and
+   source (ADR 0048/0054) and, to a RunError, the frame chain (ADR 0032, 0166). LexError has no
+   raise site: the tokenizer is total. A [ParseError] raised at a known token also carries that
+   token's (line, src) — see [parse_error]. *)
 exception LexError of string
-exception ParseError of string
+exception ParseError of string * (int * string) option
 exception BuildError of string
 exception RunError of string
 
@@ -94,6 +95,9 @@ type opcode =
   (* `_scope M` yields M as a scoped macro; `_local K v` declares K in the innermost scope
      (ADR 0101/0105). *)
   | Scope | Local
+  (* Non-local exit (ADR 0154, 0166): `_catch T M` activates M and yields its result, or the payload
+     of a `_throw T V` that unwinds to it; `_throw T V` unwinds to the innermost `_catch` of tag T. *)
+  | Catch | Throw
 
 (* --- the mutually-recursive core (value ↔ macro ↔ grammar ↔ rule ↔ …) ------- *)
 
@@ -256,20 +260,34 @@ and gchange = GAdd of rule | GRemove of rule
 
 (* [dline]: the line the activated body was written on (0 = empty body or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
-   carries "" — its tokens name their own source. *)
+   carries "" — its tokens name their own source. [uline]: the line of frame 0's current unit,
+   which a kernel error reports as the user's line (ADR 0166); 0 on a macro frame. *)
 and frame = {
   fid : body_id; body : body; dline : int; fsrc : string;
+  mutable uline : int;
   env : ns list;                     (* namespaces in view, innermost first *)
   mutable result : value;
 }
 
-(* Point at a token in an error message: its source text, line, and (if known) source name. Exact
-   inside a lazily-parsed macro body too, since its tokens still carry where they were lexed. *)
+(* A non-local exit in flight (ADR 0154): the tag and the payload. Raised by `_throw` and by the
+   conversion of a kernel error to `ERROR`; caught by `_catch` and the fallback printer. *)
+exception Thrown of value * value
+
+(* Name a token in an error message: its source text. Where it is goes into the error's [at]
+   ([tok_at]), exact inside a lazily-parsed macro body too, since its tokens still carry where
+   they were lexed. *)
 let describe_tok (t : tok) =
-  let what = match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw in
-  if t.line = 0 then what
-  else if t.src = "" then Printf.sprintf "%s (line %d)" what t.line
-  else Printf.sprintf "%s (line %d in %s)" what t.line t.src
+  match t.k with TNL -> "end of line" | TWord _ | TNum _ -> Printf.sprintf "%S" t.raw
+
+(* The position of a token for [parse_error]; a synthesised token (line 0) has none. *)
+let tok_at (t : tok) = if t.line = 0 then None else Some (t.line, t.src)
+
+(* A [ParseError] for a raise site: [at] is the token's (line, src) when the error is about one. *)
+let parse_error ?at msg = ParseError (msg, at)
+
+(* " (line N)" or " (line N in SRC)": how a position reads at the end of an error message. *)
+let line_suffix (line, src) =
+  if src = "" then Printf.sprintf " (line %d)" line else Printf.sprintf " (line %d in %s)" line src
 
 (* Build a sequence value from its elements in order. Here rather than in eval.ml because
    [Parse] builds string literals and cannot depend on the evaluator. *)

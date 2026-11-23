@@ -4,6 +4,7 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
+ERROR : string = ERROR
 HEX : pattern = [ _chars "0123456789ABCDEFabcdef" ]
 LEX_M : macro#67 cap=v28
 NIL : nil

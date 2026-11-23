@@ -213,7 +213,7 @@ let t_lockstep_no_branch () =
   rule_src ~prec:2 "_pattern _word h _word b _end";
   let err src =
     match gp src with
-    | exception ParseError m -> m
+    | exception ParseError (m, _) -> m
     | s -> Alcotest.failf "expected ParseError, parsed %s" s
   in
   Alcotest.(check string) "names the expected terminals, youngest rule first" "expected \"b\" or \"a\"" (err "h c");
@@ -250,7 +250,7 @@ let t_lockstep_precedence_veto () =
   Alcotest.(check string) "the group folds by its maximum: the getter fits under +" "60 (+ x ([ a 1))"
     (gp "x + a [ 1 ]");
   (match gp "x + a [ 1 ] = 2" with
-   | exception ParseError m ->
+   | exception ParseError (m, _) ->
        Alcotest.(check string) "the veto names the operator" "\"[ … =\" binds looser than the enclosing operator" m
    | s -> Alcotest.failf "expected the veto, parsed %s" s);
   Alcotest.(check string) "under a looser context the setter is fine" "10 (= y ([ a 1 2))"

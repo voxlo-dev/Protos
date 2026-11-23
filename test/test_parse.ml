@@ -325,8 +325,32 @@ let t_body_nested_opener () =
 let t_body_unterminated () =
   match read_blk "{ a" with
   | _ -> Alcotest.fail "expected ParseError"
-  | exception ParseError m ->
+  | exception ParseError (m, _) ->
       Alcotest.(check bool) "names the stop it expected" true (contains_sub m "}")
+
+(* T-082: a ParseError raised at a known token carries that token's (line, src) in [at] and keeps
+   the position out of its message; one with no token to blame carries none. *)
+
+let at_of_parse s =
+  match Parse.parse_expr g_test (Lex.tokenize ~src:"x.prs" s) with
+  | _ -> Alcotest.fail "expected ParseError"
+  | exception ParseError (m, at) -> (m, at)
+
+let t_parse_error_position_trailing_token () =
+  let m, at = at_of_parse "1 2" in
+  Alcotest.(check (option (pair int string))) "the trailing token's line and source"
+    (Some (1, "x.prs")) at;
+  Alcotest.(check bool) ("the message names the token, not the line: " ^ m) true
+    (contains_sub m "\"2\"" && not (contains_sub m "line"))
+
+let t_parse_error_position_stray_end () =
+  let _, at = at_of_parse "\n_end" in
+  Alcotest.(check (option (pair int string))) "a stray _end is blamed on its own line"
+    (Some (2, "x.prs")) at
+
+let t_parse_error_position_absent () =
+  let _, at = at_of_parse "_macro 1" in
+  Alcotest.(check (option (pair int string))) "a missing _end names no token" None at
 
 let t_body_newline_stop () =
   let body, pos = read_blk "do a\nnext" in
@@ -653,4 +677,8 @@ let suite =
   ; Alcotest.test_case "_collect _bindbody: the host grammar" `Quick t_bindbody_collect
   ; Alcotest.test_case "parse_seq: maximal expressions" `Quick t_parse_seq
   ; Alcotest.test_case "parse_text: chunk, then parse_seq" `Quick t_parse_text
+  ; Alcotest.test_case "ParseError at a token: its position, bare message" `Quick
+      t_parse_error_position_trailing_token
+  ; Alcotest.test_case "ParseError at a stray _end: its line" `Quick t_parse_error_position_stray_end
+  ; Alcotest.test_case "ParseError with no token: no position" `Quick t_parse_error_position_absent
   ]

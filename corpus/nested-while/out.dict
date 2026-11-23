@@ -100,6 +100,7 @@ EMPTY_STRING : string =
 EOL : string = 
 
 EQUAL_M : macro#155 cap=v185
+ERROR : string = ERROR
 FOR_LOOP_M : macro#150 cap=v177
 FOR_M : macro#151 cap=v177
 I : value = 2
