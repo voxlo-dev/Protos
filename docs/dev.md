@@ -87,7 +87,7 @@ frame stack and unit cache reset each input); an `_end`-closed block (`_macro`/`
 reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
 then `=> <result>` (the result register, suppressed when nil). Protos errors are reported and
 the session continues. The REPL starts **bare** — core only, no grammar (ADR 0058); to speak
-ProScript, load it the way a program does: `_read P _word examples/proscript.prs` then `_exec P`.
+ProScript, load it the way a program does: `_eval _read _word examples/proscript.prs _word examples/proscript.prs`.
 Exit with Ctrl-D/Ctrl-Z.
 
 ### CLI flags (`bin/main.ml`, spec §9)
@@ -141,16 +141,13 @@ Exit with Ctrl-D/Ctrl-Z.
 - A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
   `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
   flags). The runner knows no prelude (ADR 0100): a case that speaks ProScript starts with
-  `_read PRS _word ../../examples/proscript.prs` · `_exec PRS` · `_del PRS` — the path resolves
-  against the case (ADR 0099), the `_del` keeps the source out of `out.dict`. Comparison is CRLF-agnostic (Windows
+  `_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs` — the path
+  resolves against the case (ADR 0099), and no key holds the source, so it stays out of `out.dict`. Comparison is CRLF-agnostic (Windows
   checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-
   test surface only, not part of the corpus gate.
 - `dune test` runs the corpus in the build sandbox, which holds only the files the root `dune`
   rule lists as `deps`. A new `examples/*.prs` that ProScript loads (like `numbers.prs`) goes into
   that list, or every ProScript case fails there while `dune exec … --corpus corpus` passes.
-- `corpus/word-selfload/out.dict` embeds `examples/proscript.prs` **verbatim** (the case `_read`s
-  it and dumps the string). Any prelude edit reflects straight into this expected file — bless it
-  alongside, don't hand-patch it.
 
 ### Benchmark
 

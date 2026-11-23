@@ -1,6 +1,6 @@
 # Spec — Purpose splits: `_exec`, `_eval`, `_read`, `_parse`, `_setnth`, `_len`
 
-Date: 2026-11-23 · Status: approved · Tickets: `T-083`
+Date: 2026-11-23 · Status: done · Tickets: `T-083`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -36,7 +36,9 @@ become a throw to `ERROR` in the innermost frame (ADR 0166). So do errors thrown
 action that runs during the parse, which already arrive as `Thrown` since `T-082`. That gives one
 failure path.
 
-`_setnth`, its opcode and its word go. `regex.prs` writes `_store (_nth X I) V` instead (ADR 0128).
+`_setnth`, its opcode and its word go. `_nth` dereferences its operand, so `_store (_nth X I) V`
+works only on a place from a rule slot (ADR 0128). `regex.prs` builds `RX_ON` in append order, and
+corpus cases write through a local `put` rule (`T-087`).
 `NIL_KEY` leaves the dict defaults. `_len` yields 1 for a `Val` and the length for a `VSeq`, and is
 a RunError for anything else.
 
@@ -59,12 +61,15 @@ Against the sprint's Behaviour context, §6.5 and §1.4:
   \"S\"", WHERE]` to `ERROR`.
 - **`_parse G S`** (grammar): it yields the evaluated units. A parse failure throws the parser's
   `ParseError` to `ERROR`. Errors from actions run during the parse throw as they are.
-- **`_setnth`** is no word. `_store (_nth X I) V` replaces element I of X.
+- **`_setnth`** is no word. `_store (_nth P I) V` replaces element I where P is a place a rule slot
+  hands over. Core has no element write without a rule (`T-087`), so `regex.prs` builds its `RX_ON`
+  table in append order.
 - **`NIL_KEY`** is no dict default.
 - **`_len X`** is 1 for a number or a char, and the length for a string or a list. For `NIL`, a
   key that holds `NIL`, a macro, a rule, a pattern or an NT, it is a RunError `_len: expected a
   sequence or a scalar, got a <sort>`.
-- **ProScript:** `import P` is `_eval (_read P) P`. `readfile P` is `_read P`. `NUMBER_PARSE_M`
+- **ProScript:** `import P` is `_eval (_read P) P`. `readfile P` is `_read P`. `run X` activates a
+  macro only. The generated compound-assignment rules are driven with `_eval`. `NUMBER_PARSE_M`
   (behind `toint`/`tofloat`) falls back to the trimmed text only on a `ParseError`, and rethrows
   every other error.
 
@@ -102,12 +107,12 @@ Against the sprint's Behaviour context, §6.5 and §1.4:
    files: `lib/types.ml`, `lib/parse.ml`, `lib/oracle.ml`, `lib/build.ml`, `lib/eval.ml`
    (`exec`, `exec_text`, `Read`), `test/helpers.ml`, `test/test_eval.ml`, `examples/*.prs`,
    `corpus/*/in.src`
-   - [ ] `_exec` on a string is a RunError and `_eval` drives text under the label and dir its
+   - [x] `_exec` on a string is a RunError and `_eval` drives text under the label and dir its
      resolved NAME gives. `Build.origin`, `exec_named` and the node inspection are gone.
-   - [ ] `examples/bubblesort.prs` and the other program heads run via `dune exec bin/main.exe`.
+   - [x] `examples/bubblesort.prs` and the other program heads run via `dune exec bin/main.exe`.
      An error inside an imported file still names that file, and a nested relative import still
      resolves against the importing file.
-   - [ ] Corpus rewritten mechanically (a script, never by hand per file), blessed, with `git diff
+   - [x] Corpus rewritten mechanically (a script, never by hand per file), blessed, with `git diff
      corpus/` reviewed: only the `in.src` rewrites and the message changes this delta names.
      Unit tests for the new arms are added. `dune test` is green.
 2. **`_parse` throws** — `Parse` and `parse_lexical` per the delta, with the callers in `.prs`
@@ -115,32 +120,32 @@ Against the sprint's Behaviour context, §6.5 and §1.4:
    `examples/numbers.prs` (`NUMBER_PARSE_M`), `examples/proscript.prs` (`TOKENS_M`: check that it
    cannot fail), `corpus/parse-op`, `corpus/regex-anchors-till`, `corpus/regex-notation`,
    `test/test_eval.ml`
-   - [ ] A lexical no-match and a grammar failure both throw `ParseError` to `ERROR`. A match whose
+   - [x] A lexical no-match and a grammar failure both throw `ParseError` to `ERROR`. A match whose
      action yields its own text yields that text.
-   - [ ] `toint "abc"` and `tofloat "x"` behave as before. An error inside `NUM_LIT_M` is not
+   - [x] `toint "abc"` and `tofloat "x"` behave as before. An error inside `NUM_LIT_M` is not
      swallowed.
-   - [ ] The changed `_parse` cases catch the throw where they used to test the decline, and are
+   - [x] The changed `_parse` cases catch the throw where they used to test the decline, and are
      reviewed and blessed. `dune test` is green.
 3. **`_setnth`, `NIL_KEY`, `_len`** — the drops and `_len`'s domain · ticket: `T-083` · files:
    `lib/types.ml`, `lib/parse.ml`, `lib/oracle.ml`, `test/helpers.ml`, `lib/eval.ml` (`seq_op`,
    dict defaults), `examples/regex.prs`, `corpus/*` (`_setnth`, `NIL_KEY`, and `_len` on a
    non-sequence), `test/test_eval.ml`, `test/test_lex.ml`
-   - [ ] `_setnth` is unknown to the parser. `regex.prs` uses `_store (_nth …) …`, and the
+   - [x] `_setnth` is unknown to the parser. `regex.prs` needs no `_setnth`, and the
      ProScript programs run.
-   - [ ] `NIL_KEY` is absent from the dict dump. The two `in.src` users are rewritten.
-   - [ ] `_len` of `NIL` or a macro is a RunError. Cases that relied on rank 1 are rewritten,
+   - [x] `NIL_KEY` is absent from the dict dump. The two `in.src` users are rewritten.
+   - [x] `_len` of `NIL` or a macro is a RunError. Cases that relied on rank 1 are rewritten,
      found by running the corpus rather than by grep.
-   - [ ] Blessed, with the `out.dict` diff checked to be exactly the `NIL_KEY` line plus the
+   - [x] Blessed, with the `out.dict` diff checked to be exactly the `NIL_KEY` line plus the
      reviewed cases. `dune test` is green.
 
 ## Acceptance criteria
 
-- [ ] `_exec` takes a macro or `Nil` only. `_eval TEXT NAME` drives text under NAME's label and
+- [x] `_exec` takes a macro or `Nil` only. `_eval TEXT NAME` drives text under NAME's label and
   directory. `_read P` yields text, and no origin table exists.
-- [ ] `_parse` failure, lexical or grammar, is a throw to `ERROR` with KIND `ParseError` that
+- [x] `_parse` failure, lexical or grammar, is a throw to `ERROR` with KIND `ParseError` that
   `_catch ERROR` / `try` can catch and inspect.
-- [ ] `_setnth` and `NIL_KEY` do not exist. `_len` of a non-sequence non-scalar is a RunError.
-- [ ] Every example program runs. Unit tests and the 150-case corpus are green, and every changed
+- [x] `_setnth` and `NIL_KEY` do not exist. `_len` of a non-sequence non-scalar is a RunError.
+- [x] Every example program runs. Unit tests and the 150-case corpus are green, and every changed
   corpus case was reviewed, blessed per package.
 
 ## Decisions

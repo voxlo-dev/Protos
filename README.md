@@ -55,14 +55,13 @@ dune exec bin/main.exe -- examples/helloworld.prs
 ```
 
 A program that uses the surface syntax (arithmetic, comparisons, logic, control flow) loads
-**ProScript** — the bootstrap program — itself, in two lines; the interpreter has no switch for it:
+**ProScript** — the bootstrap program — itself, in one line; the interpreter has no switch for it:
 
 ```prs
-_read PRS _word proscript.prs
-_exec PRS
+_eval _read _word proscript.prs _word proscript.prs
 ```
 
-A relative path resolves against the directory of the file that reads it, so this is how a program
+A relative path resolves against the directory of the file that reads it, and `_eval` drives the text from the directory of its path, so this is how a program
 next to `proscript.prs` loads it, from any working directory.
 
 A plain run prints only what the program printed, as it prints it. Add `--trace` for the full dump — the final

@@ -75,3 +75,7 @@ n=200 measured +2 % (1.147 s against 1.122 s).
   failure and an error from an action run during the parse take the one throw path of 0166.
 - **`NUMBER_PARSE_M` rethrows what is not a `ParseError`.** Only "not a number" falls back to the
   text, so a fault in `NUM_LIT_M` still surfaces.
+- **`_setnth` goes without its replacement in core.** 0158 assumed `_store (_nth X I) V` replaces
+  it. In core it does not, because `_nth` dereferences its operand, so only a rule slot hands it a
+  place. `regex.prs` builds `RX_ON` in append order instead, and corpus cases write through a local
+  `put` rule. How core addresses an element is `T-087`, settled with `T-038`.
