@@ -16,4 +16,4 @@ with nothing else in it, so a `git revert` restores it onto whatever kernel stan
 was rejected as unversioned and easily lost. Whether it returns, as a kernel word or through the
 lexical layer, is `T-085` after `T-038`.
 
-Removal commit: {hash, filled by `T-078`'s run}.
+Removal commit: `17219ec` (`refactor: remove _glued`).
