@@ -62,7 +62,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 | 1 | `T-079`, `T-081` | cowork-workflow | — | — | done |
 | 2 | `T-088` | dynamic-workflow | core · inline | autonomous | to test |
 | 3 | `T-080` | dynamic-workflow | light-tdd · delegated | autonomous | to test |
-| 4 | `T-089`, `T-090` | dynamic-workflow | core · delegated | — | active |
+| 4 | `T-089`, `T-090` | dynamic-workflow | core · delegated | autonomous | active |
 
 ---
 
