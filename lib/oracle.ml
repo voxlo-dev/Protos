@@ -59,7 +59,19 @@ let rec node_str = function
       let cs = List.map binding_str bs in
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
-  | NDispatch _ -> failwith "T-080: node_str NDispatch"
+  | NDispatch [] -> "(dispatch)"
+  | NDispatch (((r0 : rule), bs0) :: _ as cands) ->
+      (* the candidates' slot sorts, youngest first, then the operands they share *)
+      let sorts (_, bs) =
+        List.filter_map
+          (function
+            | BVal (s, _) | BCollect (s, _) -> Some (match s.sort with Sort t -> ttag_str t | Raw -> "nil")
+            | BNil _ -> None)
+          bs
+      in
+      Printf.sprintf "(dispatch %s%s %s)" r0.head
+        (String.concat "" (List.map (fun c -> Printf.sprintf " [%s]" (String.concat " " (sorts c))) cands))
+        (String.concat " " (List.map binding_str bs0))
   | NSeq ns -> Printf.sprintf "(seq%s)" (String.concat "" (List.map (fun n -> " " ^ node_str n) ns))
   | NBuild _ -> "(build _macro)"
 

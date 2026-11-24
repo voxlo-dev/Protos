@@ -141,7 +141,17 @@ let coerce ttag value =
                  (match ttag, v with TMacro, Native _ -> native_only_msg | _ -> "type mismatch on bind"))
 
 (* Whether [coerce_slot] would bind [value] to the slot, without raising. *)
-let accepts (_ : slotsort) (_ : value) : bool = failwith "T-080: accepts"
+let accepts (sort : slotsort) (value : value) : bool =
+  match sort with
+  | Raw -> true
+  | Sort TPlace -> (match value with Place _ -> true | _ -> false)
+  | Sort t -> (
+      let deref = match value with Place p -> (try Some (read_place p) with RunError _ -> None) | v -> Some v in
+      match t, deref with
+      | _, None -> false
+      | TNil, Some _ -> true
+      | TChar, Some (Val (Int i)) when Uchar.is_valid i -> true
+      | _, Some v -> tag_ok t v)
 
 (* Write a value to a place: an empty path is [store]; a path rewrites the sequences functionally,
    range and element sort checked per level, and writes the new outer sequence back to the key
@@ -454,61 +464,114 @@ let rec eval_node = function
       v
   (* A native body over plain raw slots, one operand each: the slot values are the evaluated
      operands, so the generic path's tables and lists are skipped. Same order, same coercion. *)
-  | NDispatch _ -> failwith "T-080: eval NDispatch"
   | NRule ({ macro = Native ({ operands = Some ops; _ } as p); _ }, bs) when plain_raw_slots bs ->
       p.run (coerce_operands ops (List.map (function BVal (_, n) -> eval_node n | BNil _ | BCollect _ -> Nil) bs))
-  | NRule (r, bs) ->
-      (* §4.2 aliasing invariant: read ALL slot operands before binding ANY slot. Phase 1
-         evaluates every binding; phase 2 coerces them — a bare key derefs here, so it sees the
-         dict as it was before this step; phase 3 writes the results. *)
-      let resolved =
-        List.map
-          (function
-            | BVal (s, n) -> `Val (s, eval_node n)
-            | BNil s -> `Nil s
-            | BCollect (s, ns) -> `Collect (s, List.map eval_node ns))
-          bs
+  | NRule (r, bs) -> bind_rule r bs (List.map eval_binding bs)
+  | NDispatch [] -> raise (RunError "internal: empty dispatch")
+  | NDispatch ((_, first) :: _ as cands) ->
+      (* the operands are shared by every candidate: evaluate them once, then the first whose
+         sorts accept the values binds them *)
+      let evaluated = List.map eval_binding first in
+      let rebound bs =
+        List.map2
+          (fun b e ->
+            let s = match b with BVal (s, _) | BNil s | BCollect (s, _) -> s in
+            match e with
+            | `Val (_, v) -> `Val (s, v)
+            | `Nil _ -> `Nil s
+            | `Collect (_, vs) -> `Collect (s, vs))
+          bs evaluated
       in
-      (* `Collect` results sharing a `dst` concatenate in pattern order and are stored once, after
-         the scalars ([Build.check_dst_sorts] keeps the two apart). The first such slot decides
-         the element sort. *)
-      let collect_order = ref [] in
-      let collect_tbl : (string, ttag * value list) Hashtbl.t = Hashtbl.create 4 in
-      let present = List.filter_map (function `Val (s, _) -> Some s.dst | `Nil _ | `Collect _ -> None) resolved in
-      let scalars =
-        List.filter_map
+      let accepting (_, bs) =
+        List.for_all
           (function
-            | `Val (s, v) -> Some (s.dst, stamp_site s.sort (coerce_slot s v))
-            (* an absent slot never overwrites a present one of the same dst *)
-            | `Nil s -> if List.mem s.dst present then None else Some (s.dst, Nil)
-            | `Collect (s, vs) ->
-                let typ, acc =
-                  match Hashtbl.find_opt collect_tbl s.dst with
-                  | Some (typ, acc) -> (typ, acc)
-                  | None ->
-                      collect_order := s.dst :: !collect_order;
-                      (* raw elements make an untyped list *)
-                      ((match s.sort with Raw -> TNil | Sort t -> t), [])
-                in
-                let sort = match s.sort with Raw -> Raw | Sort _ -> Sort typ in
-                Hashtbl.replace collect_tbl s.dst
-                  (typ, acc @ List.map (fun v -> stamp_site sort (coerce_slot { s with sort } v)) vs);
-                None)
-          resolved
+            | `Val ((s : slot), v) -> accepts s.sort v
+            | `Nil _ -> true
+            | `Collect ((s : slot), vs) -> List.for_all (accepts s.sort) vs)
+          (rebound bs)
       in
-      (match r.macro with
-       | Macro m ->
-           let act = Frame.ns_make Act in
-           List.iter (fun (dst, v) -> Frame.ns_set act dst v) scalars;
-           List.iter
-             (fun dst ->
-               let typ, vs = Hashtbl.find collect_tbl dst in
-               Frame.ns_set act dst (seq_of_list typ vs))
-             (List.rev !collect_order);
-           activate ~mode:(Rule_body act) m
-       | Native p -> run_native p bs scalars collect_tbl
-       | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
-           raise (RunError "attempt to activate a non-macro rule value"))
+      (match List.find_opt accepting cands with
+       | Some (r, bs) -> bind_rule r bs (rebound bs)
+       | None -> raise (RunError (no_rule_msg cands evaluated)))
+
+(* A binding's operand evaluated, still uncoerced. *)
+and eval_binding = function
+  | BVal (s, n) -> `Val (s, eval_node n)
+  | BNil s -> `Nil s
+  | BCollect (s, ns) -> `Collect (s, List.map eval_node ns)
+
+(* The RunError of a dispatch no candidate accepts: the operator, the sorts of the values, the
+   sorts each candidate wants. A key is named by the sort of what it holds. *)
+and no_rule_msg cands evaluated =
+  let value_sort v =
+    match v with
+    | Place p -> (
+        match lookup p.key with
+        | None -> "undefined key " ^ p.key
+        | Some _ -> (try sort_name (read_place p) with RunError _ -> sort_name v))
+    | v -> sort_name v
+  in
+  let value_sorts =
+    List.filter_map
+      (function `Val (_, v) -> Some (value_sort v) | `Collect _ -> Some "list" | `Nil _ -> None)
+      evaluated
+  in
+  let slot_sorts bs =
+    List.filter_map
+      (function
+        | BVal (s, _) | BCollect (s, _) -> Some (match s.sort with Sort t -> ttag_str t | Raw -> "nil")
+        | BNil _ -> None)
+      bs
+  in
+  let tuple l = "(" ^ String.concat ", " l ^ ")" in
+  Printf.sprintf "no rule \"%s\" for %s: %s" (Parse.operator_name (fst (List.hd cands)))
+    (tuple value_sorts)
+    (String.concat ", " (List.map (fun (_, bs) -> tuple (slot_sorts bs)) cands))
+
+(* Bind the evaluated operands of rule [r] and run its body. *)
+and bind_rule r bs resolved =
+  (* §4.2 aliasing invariant: read ALL slot operands before binding ANY slot. Phase 1
+     evaluated every binding; phase 2 coerces them — a bare key derefs here, so it sees the
+     dict as it was before this step; phase 3 writes the results. `Collect` results sharing a
+     `dst` concatenate in pattern order and are stored once, after the scalars
+     ([Build.check_dst_sorts] keeps the two apart). The first such slot decides the element sort. *)
+  let collect_order = ref [] in
+  let collect_tbl : (string, ttag * value list) Hashtbl.t = Hashtbl.create 4 in
+  let present = List.filter_map (function `Val (s, _) -> Some s.dst | `Nil _ | `Collect _ -> None) resolved in
+  let scalars =
+    List.filter_map
+      (function
+        | `Val (s, v) -> Some (s.dst, stamp_site s.sort (coerce_slot s v))
+        (* an absent slot never overwrites a present one of the same dst *)
+        | `Nil s -> if List.mem s.dst present then None else Some (s.dst, Nil)
+        | `Collect (s, vs) ->
+            let typ, acc =
+              match Hashtbl.find_opt collect_tbl s.dst with
+              | Some (typ, acc) -> (typ, acc)
+              | None ->
+                  collect_order := s.dst :: !collect_order;
+                  (* raw elements make an untyped list *)
+                  ((match s.sort with Raw -> TNil | Sort t -> t), [])
+            in
+            let sort = match s.sort with Raw -> Raw | Sort _ -> Sort typ in
+            Hashtbl.replace collect_tbl s.dst
+              (typ, acc @ List.map (fun v -> stamp_site sort (coerce_slot { s with sort } v)) vs);
+            None)
+      resolved
+  in
+  (match r.macro with
+   | Macro m ->
+       let act = Frame.ns_make Act in
+       List.iter (fun (dst, v) -> Frame.ns_set act dst v) scalars;
+       List.iter
+         (fun dst ->
+           let typ, vs = Hashtbl.find collect_tbl dst in
+           Frame.ns_set act dst (seq_of_list typ vs))
+         (List.rev !collect_order);
+       activate ~mode:(Rule_body act) m
+   | Native p -> run_native p bs scalars collect_tbl
+   | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+       raise (RunError "attempt to activate a non-macro rule value"))
 
 (* Whether every binding is a raw, non-collect value slot with a dst of its own — the shape whose
    native body takes the evaluated operands as they are. *)

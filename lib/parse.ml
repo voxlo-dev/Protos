@@ -343,48 +343,77 @@ and parse_pattern_block st w =
 
 (* A rule is chosen from its head's active group by walking the group's patterns in lockstep
    ([lockstep]); a single-rule group is the degenerate walk. Top level: FOLLOW is end-of-unit
-   (spec_follow-gate.md). *)
+   (spec_follow-gate.md). Several rules that reach the pattern end together are a dispatch group
+   (ADR 0176): one node, the choice made at eval. *)
 and apply_nud st group =
-  let r, bindings = lockstep st ~veto:None (List.map (fun r -> (r, r.pattern)) group) [] in
-  NRule (r, bindings)
+  let cands = lockstep st ~veto:None ~finish:(fun _ bs -> bs) (List.map (fun r -> (r, r.pattern)) group) [] in
+  rule_node cands
 
 (* The leading slot is the already-parsed [left], shared by every candidate; the rest starts with
    the head terminal (the operator token peeked by led_loop, not yet consumed). A group folds by
    its maximum precedence, so the chosen rule may still bind looser than [min_prec]: that is a
-   ParseError, never a silent re-parse. *)
+   ParseError, never a silent re-parse. Each candidate judges [left] by its own leading slot. *)
 and apply_led st ~min_prec group left =
   let tail r =
     match r.pattern with
     | PSlot _ :: rest -> (r, rest)
     | _ -> raise (parse_error "led rule pattern must begin with a slot")
   in
-  let r, bindings = lockstep st ~veto:(Some min_prec) (List.map tail group) [] in
-  match r.pattern with
-  | PSlot lead :: _ ->
-      guard lead left;
-      NRule (r, BVal (lead, left) :: bindings)
-  | _ -> raise (parse_error "led rule pattern must begin with a slot")
+  let finish r bindings =
+    match r.pattern with
+    | PSlot lead :: _ ->
+        guard lead left;
+        BVal (lead, left) :: bindings
+    | _ -> raise (parse_error "led rule pattern must begin with a slot")
+  in
+  rule_node (lockstep st ~veto:(Some min_prec) ~finish (List.map tail group) [])
+
+(* One candidate is a plain rule node; several share their operand nodes in a dispatch. *)
+and rule_node = function
+  | [ (r, bindings) ] -> NRule (r, bindings)
+  | cands -> NDispatch cands
 
 (* Walk the candidates' unconsumed patterns together. While their next element is the same for
    the parser it is parsed once ([prefix], reversed, keeps the bindings); where they diverge one
-   token selects the branch (spec_rule-groups.md). One candidate left → its own [walk]. *)
-and lockstep st ~veto (cands : Grammar.cand list) prefix =
+   token selects the branch (spec_rule-groups.md). One candidate left → its own [walk]. Several
+   that end together (parser-equal, differing in sorts) each re-slot the shared bindings; one
+   whose static guard rejects an operand drops out, the first one's error standing when none is
+   left. [finish] completes a candidate's bindings (a led rule's leading slot). Candidates come
+   back youngest first. *)
+and lockstep st ~veto ~finish (cands : Grammar.cand list) prefix : (rule * binding list) list =
+  let check_veto r =
+    match veto with
+    | Some min_prec when r.prec <= min_prec ->
+        raise
+          (parse_error
+             (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
+    | Some _ | None -> ()
+  in
   match cands with
   | [] -> raise (parse_error "internal: empty rule group")
   | [ (r, rest) ] ->
-      (match veto with
-       | Some min_prec when r.prec <= min_prec ->
-           raise
-             (parse_error
-                (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
-       | Some _ | None -> ());
+      check_veto r;
       let shared = reslot r (List.rev prefix) in
-      (r, shared @ walk st r rest ~rep:Outside ~outer:Grammar.tset_none [])
+      [ (r, finish r (shared @ walk st r rest ~rep:Outside ~outer:Grammar.tset_none [])) ]
   | (r0, rest0) :: _ -> (
       match Grammar.partition cands with
       | [ _ ] -> (
           match rest0 with
-          | [] -> lockstep st ~veto [ (r0, rest0) ] prefix
+          | [] ->
+              check_veto r0;
+              let shared = List.rev prefix in
+              let judged =
+                List.map
+                  (fun (r, _) ->
+                    try Ok (r, finish r (reslot r shared)) with ParseError _ as e -> Error e)
+                  cands
+              in
+              (match List.filter_map (function Ok c -> Some c | Error _ -> None) judged with
+               | [] -> (
+                   match judged with
+                   | Error e :: _ -> raise e
+                   | Ok _ :: _ | [] -> raise (parse_error "internal: empty rule group"))
+               | survivors -> survivors)
           | el :: after ->
               let advance_cand (r, rest) = (r, match rest with _ :: t -> t | [] -> []) in
               let tails = List.map advance_cand cands in
@@ -395,8 +424,8 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
                 | PTerm _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> None
               in
               let bs = step ?anchor ~own:(List.map fst cands) st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
-              lockstep st ~veto tails (List.rev_append bs prefix))
-      | parts -> lockstep st ~veto (diverge st parts) prefix)
+              lockstep st ~veto ~finish tails (List.rev_append bs prefix))
+      | parts -> lockstep st ~veto ~finish (diverge st parts) prefix)
 
 (* Is terminal [t] next? The newline terminal is the line end itself; any other is seen across a
    newline, like [walk_opt]'s gate. Shared by [diverge] and [walk_alt]. *)
