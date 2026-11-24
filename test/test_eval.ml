@@ -3520,6 +3520,57 @@ let t_dispatch_covering_rule_shadows () =
   Alcotest.(check (list int)) "the covering rule answers the ints too" [ 0 ] (printed_ints ())
 
 
+(* the plain-slot fast path of a native body: sorted slots coerce by their own sort first, then by the
+   prim's operand sorts; a mismatch is the bind error, no frame added *)
+let t_native_sorted_slots_fast_path () =
+  let p, seen = probe ~operands:[ OValue ] () in
+  Eval.reset (); boot ();
+  Eval.store "PROBE" (Native p);
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "
+"
+          [ "_activate _rule 0 _pattern _word pc _bindtype 7 a _end PROBE"
+          ; "_activate _rule 0 _pattern _word pi _bindtype 5 a _end PROBE"
+          ; "_store K 65"; "pc 66"; "pc K"; "pi K"; "" ]));
+  Alcotest.(check (list (pair int string))) "an int fills a char slot, the key is read first; no frame"
+    [ (1, "chr:66"); (1, "chr:65"); (1, "int:65") ]
+    (List.rev_map (fun (d, vs) -> (d, val_str (List.hd vs))) !seen);
+  expect_run_msg "type mismatch on bind" (fun () ->
+      Eval.run_toplevel
+        (Lex.tokenize
+           (String.concat "
+"
+              [ "_activate _rule 0 _pattern _word pf _bindtype 6 a _end PROBE"; "_store K 1"; "pf K"; "" ])))
+
+(* `int + int` over the loaded ProScript: the dispatch picks `__ADD__`, no frame is pushed; a mixed pair
+   and a char take the fallback macro, a sequence and a value append natively, two sequences concatenate *)
+let t_proscript_plus_activations () =
+  fresh ();
+  Eval.run_toplevel
+    (Lex.tokenize "_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs
+");
+  let frames s =
+    let before = !Frame.pushed in
+    let v = val_str (Eval.eval_node (Parse.parse_expr !Grammar.current (Eval.tokenize_live s))) in
+    (v, !Frame.pushed - before)
+  in
+  Eval.run_toplevel (Lex.tokenize "_store F1 _float 3 0
+_store F2 _float 1 0
+_store I1 7
+_store S1 _word ab
+_store S2 _word cd
+_store C1 _char 99
+");
+  Alcotest.(check (pair string int)) "int + int" ("int:5", 0) (frames "2 + 3");
+  Alcotest.(check (pair string int)) "float + float" ("flt:4", 0) (frames "F1 + F2");
+  Alcotest.(check (pair string int)) "int + float takes the fallback" ("flt:8", 1) (frames "I1 + F2");
+  Alcotest.(check (pair string int)) "string + char appends natively" ("list[3]", 0) (frames "S1 + C1");
+  let v, n = frames "S1 + S2" in
+  Alcotest.(check string) "string + string" "list[4]" v;
+  Alcotest.(check bool) "concatenation is a macro body" true (n > 0)
+
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -3836,4 +3887,6 @@ let suite =
   ; Alcotest.test_case "dispatch: int add over a native runs no activation" `Quick
       t_dispatch_int_add_runs_no_activation
   ; Alcotest.test_case "dispatch: a covering rule shadows" `Quick t_dispatch_covering_rule_shadows
+  ; Alcotest.test_case "native body: sorted slots take the fast path" `Quick t_native_sorted_slots_fast_path
+  ; Alcotest.test_case "ProScript `+`: int + int runs no activation" `Quick t_proscript_plus_activations
   ]

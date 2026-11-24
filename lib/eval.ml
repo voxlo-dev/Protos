@@ -462,10 +462,16 @@ let rec eval_node = function
       let v = Build.make_macro ~cap toks in
       memo := Some v;
       v
-  (* A native body over plain raw slots, one operand each: the slot values are the evaluated
-     operands, so the generic path's tables and lists are skipped. Same order, same coercion. *)
-  | NRule ({ macro = Native ({ operands = Some ops; _ } as p); _ }, bs) when plain_raw_slots bs ->
-      p.run (coerce_operands ops (List.map (function BVal (_, n) -> eval_node n | BNil _ | BCollect _ -> Nil) bs))
+  (* A native body over plain slots, one operand each: the slot values are the evaluated
+     operands, each met by its slot's sort, so the generic path's tables and lists are skipped.
+     Same order (all operands first, §4.2), same coercion. *)
+  | NRule ({ macro = Native ({ operands = Some ops; _ } as p); _ }, bs) when plain_slots bs ->
+      let vs = List.map (function BVal (_, n) -> eval_node n | BNil _ | BCollect _ -> Nil) bs in
+      p.run
+        (coerce_operands ops
+           (List.map2
+              (fun b v -> match b with BVal (s, _) -> stamp_site s.sort (coerce_slot s v) | BNil _ | BCollect _ -> v)
+              bs vs))
   | NRule (r, bs) -> bind_rule r bs (List.map eval_binding bs)
   | NDispatch [] -> raise (RunError "internal: empty dispatch")
   | NDispatch ((_, first) :: _ as cands) ->
@@ -530,6 +536,17 @@ and no_rule_msg cands evaluated =
 
 (* Bind the evaluated operands of rule [r] and run its body. *)
 and bind_rule r bs resolved =
+  match r.macro with
+  | Native ({ operands = Some ops; _ } as p) when plain_slots bs ->
+      (* the plain-slot fast path of [eval_node], for the candidate a dispatch picked *)
+      p.run
+        (coerce_operands ops
+           (List.map
+              (function `Val (s, v) -> stamp_site s.sort (coerce_slot s v) | `Nil _ | `Collect _ -> Nil)
+              resolved))
+  | Macro _ | Native _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> bind_generic r bs resolved
+
+and bind_generic r bs resolved =
   (* §4.2 aliasing invariant: read ALL slot operands before binding ANY slot. Phase 1
      evaluated every binding; phase 2 coerces them — a bare key derefs here, so it sees the
      dict as it was before this step; phase 3 writes the results. `Collect` results sharing a
@@ -573,15 +590,15 @@ and bind_rule r bs resolved =
    | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
        raise (RunError "attempt to activate a non-macro rule value"))
 
-(* Whether every binding is a raw, non-collect value slot with a dst of its own — the shape whose
-   native body takes the evaluated operands as they are. *)
-and plain_raw_slots bs =
+(* Whether every binding is a non-collect value slot with a dst of its own, of any sort — the shape
+   whose native body takes the evaluated operands one to one. *)
+and plain_slots bs =
   match bs with
   | [] -> true
-  | BVal ({ sort = Raw; dst; _ }, _) :: rest ->
+  | BVal ({ dst; _ }, _) :: rest ->
       (not (List.exists (function BVal (s, _) | BNil s | BCollect (s, _) -> String.equal s.dst dst) rest))
-      && plain_raw_slots rest
-  | (BVal _ | BNil _ | BCollect _) :: _ -> false
+      && plain_slots rest
+  | (BNil _ | BCollect _) :: _ -> false
 
 (* A native body (ADR 0161): no namespace, no frame. The slot values, one per distinct dst in order
    of first appearance, meet the prim's operand sorts and the prim runs. Kept out of [eval_node]

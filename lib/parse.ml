@@ -900,7 +900,7 @@ and guard slot node =
      sequence of chars, so it binds where that type is wanted — nil or the matching string slot *)
   | NLit (VSeq (TChar, _)) -> (
       match slot.sort with
-      | Raw | Sort (TNil | TSeq TChar) -> ()
+      | Raw | Sort (TNil | TSeq (TChar | TNil)) -> ()
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _) ->
           raise (parse_error "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
@@ -923,6 +923,11 @@ and guard slot node =
           | Val (Flt _) -> ()
           | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
               raise (parse_error "type guard: a float slot takes only a float"))
+      | Sort (TSeq TNil) -> (
+          match v with
+          | VSeq _ -> ()
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+              raise (parse_error "type guard: a seq slot takes only a sequence"))
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
           raise (parse_error "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild _ -> (

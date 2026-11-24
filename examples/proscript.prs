@@ -115,8 +115,11 @@ prec 85 run { _char VALUE }
 //a negative literal does not lex; build minus one from core ops before any unary minus rule exists
 MINUS_ONE = _sub 0 1
 
+//`+` is a dispatch group, fallback first (youngest wins): int/float pairs run the native without an activation, sequences join below
 rule ebnf A "+" B end
 prec 60 run { _add A B }
+_register _rule 60 ebnf int A "+" int B end __ADD__
+_register _rule 60 ebnf float A "+" float B end __ADD__
 
 rule ebnf A "-" B end
 prec 60 run { _sub A B }
@@ -337,50 +340,48 @@ prec 100 run FOR_M
 _deactivate BREAKABLE_RULE
 
 /* --- `+` auf Sequenzen --- */
-//installed after the rules above, so every `+` in their bodies stays the numeric one; PLUS_M's own sees itself (ADR 0113), hence `_add`
-PLUS_M = {
-    local RES = NIL
-    if typeof A >= _T_SEQ then {         //seq + ...: jede Elementform, Strings eingeschlossen
-        RES = A
-        if typeof B >= _T_SEQ then {    //seq + seq: Elemente anhaengen
-            for ITEM in B do {
-                RES = _append RES ITEM
-            }
-        } else {                                //seq + val: ein Element anhaengen
-            RES = _append RES B
-        }
-    } else {                                    //val + val: numerisch
-        RES = _add A B
+//installed after the rules above, so every `+` in their bodies stays the numeric one; any sequence on the left, strings included
+//seq + val appends one element (native, no activation), seq + seq concatenates
+_register _rule 60 ebnf seq A "+" B end __APPEND__
+CONCAT_M = {
+    local RES = A
+    for ITEM in B do {
+        RES = _append RES ITEM
     }
     RES
 }
-rule ebnf A "+" B end
-prec 60 run PLUS_M
+rule ebnf seq A "+" seq B end
+prec 60 run CONCAT_M
 
 /* --- `==` / `!=` auf Sequenzen: elementweise --- */
-//erst die Regeln, dann der Rumpf: so vergleicht EQUAL_M verschachtelte Elemente rekursiv mit dem neuen `==`
-rule ebnf A "==" B end
+//the scalar rules above are the fallback; a sequence against a scalar is unequal, two sequences compare elementwise
+//rules first, then the body: EQUAL_M compares nested elements with the new `==`
+rule ebnf seq A "==" B end
+prec 50 run { false }
+
+rule ebnf A "==" seq B end
+prec 50 run { false }
+
+rule ebnf seq A "==" seq B end
 prec 50 run { run EQUAL_M }
 
-rule ebnf A "!=" B end
+rule ebnf seq A "!=" B end
+prec 50 run { true }
+
+rule ebnf A "!=" seq B end
+prec 50 run { true }
+
+rule ebnf seq A "!=" seq B end
 prec 50 run { not run EQUAL_M }
 
 EQUAL_M = {
-    local RES = false                    //Default; Sequenz gegen Skalar ist ungleich
-    local A_IS_SEQ = typeof A >= _T_SEQ
-    local B_IS_SEQ = typeof B >= _T_SEQ
-    if A_IS_SEQ and B_IS_SEQ then {
-        if lengthof A == lengthof B then {
-            RES = true
-            local INDEX = 0
-            while RES and INDEX < lengthof A do {
-                RES = A[INDEX] == B[INDEX]
-                ++INDEX
-            }
-        }
-    } else {
-        if not (A_IS_SEQ or B_IS_SEQ) then {   //Skalar gegen Skalar: numerisch wie bisher
-            RES = not _sub (_add 0 A) B     //`0 +` wie bei den Vergleichen; PLUS_M ist hier schon `+`
+    local RES = false
+    if lengthof A == lengthof B then {
+        RES = true
+        local INDEX = 0
+        while RES and INDEX < lengthof A do {
+            RES = A[INDEX] == B[INDEX]
+            ++INDEX
         }
     }
     RES

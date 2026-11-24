@@ -4,4 +4,6 @@
 (test
  (name test_protos)
  (libraries protos alcotest)
- (deps prelude.prs))
+ (deps
+  prelude.prs
+  (glob_files ../examples/*.prs)))
