@@ -109,3 +109,10 @@ behaviour-neutral with diagnostics kept, so the raw token wins.
 A body slot that stops on `_end` balances every `_end` opener (`Lex.is_end_opener`), for every
 rule, not only the `_macro` reader: a nested `_pattern … _end` cut such a body before (ADR 0169's
 spike). A separate slot mode for `_macro` alone was rejected as more code for a narrower fix.
+
+Settled while building: the reader-diagnostic prefix applies to every native-bodied rule, ops
+included, since it changes no corpus case and names the op; a number-token slot name is a RunError
+at eval (`Lex.num_of_chunk`), not a ParseError, since the name pattern takes any token and
+`__WORD__` must keep numbers; `_macro`/`_word` lose the parser's static guard (now rule
+applications, judged at coerce). Bubblesort n=200 unchanged (0.72–0.73 s), ProScript load
++0.01 s.

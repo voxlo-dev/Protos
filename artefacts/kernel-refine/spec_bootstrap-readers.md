@@ -1,6 +1,6 @@
 # Spec — Bootstrap readers
 
-Date: 2026-11-24 · Status: approved · Tickets: `T-089`, `T-090`
+Date: 2026-11-24 · Status: done · Tickets: `T-089`, `T-090`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -69,15 +69,20 @@ the corpus runs against the new readers in one step; package 3 is `T-090`.
   of it spell them as ints.
 - **Slot names are raw tokens** (ADR 0177): the token after a slot word is the name, never parsed,
   so no installed rule shadows it (ADR 0065 holds). `_bind _get X` names the slot by the key X
-  holds, as today. A name that is a number token or the newline is an error naming the slot word.
+  holds, as today. A missing name (newline, end of input) is a ParseError naming the slot word; a
+  number token is a RunError at eval (`a slot name must be a word, got the number 5`, by
+  `Lex.num_of_chunk`).
 - **Body balance.** A body slot whose stop terminal is `_end` balances every `Lex.is_end_opener`
   word, not only the terminal before it — for every rule, user rules included. A body slot opened
   by `_macro` never passes an inner whole `_macro … _end` through: `_macro _macro x _end _end`
   still yields a macro whose body is `_macro x _end`.
-- **Diagnostics.** A ParseError raised while reading a reader rule (a rule whose body is a native)
-  names that rule's head, the innermost one once: `_macro: expected terminal "_end"`,
+- **Diagnostics.** A ParseError raised while reading any native-bodied rule (readers and ops alike,
+  `_print: unexpected end of expression unit`) names that rule's head, the innermost one once: `_macro: expected terminal "_end"`,
   `_bind: …` for a missing name. A stray `_end` in operand position keeps today's message (the
   `nud` check stays, as a diagnostic that builds nothing).
+- **Static guards.** `_macro … _end` and `_word x` are rule applications, so the parser's static
+  guard no longer judges them: a sort mismatch is a RunError at coerce, and a `_word` operand no
+  longer drops dispatch candidates at parse time.
 - **Sub-grammars lose the readers.** A body read under `_bindin G`/`_parse G` sees `_macro`,
   `_pattern`, `_bind`, … only if G holds them — as the ops since `T-038`. Measured by the corpus,
   not assumed.
@@ -126,47 +131,47 @@ the corpus runs against the new readers in one step; package 3 is `T-090`.
    files: `lib/types.ml` (`prim`), `lib/native.ml` (`mk`, `fix`, new prims, `syntax`, `all`),
    `lib/defaults.ml`, `lib/parse.ml` (`nud`, `body_slice`, `wrap_body`, `apply_nud`), `lib/build.ml`
    (`build_rule` is reused, not changed)
-   - [ ] Every prim carries a pattern with one slot per operand; `fix` drops slot I; unit tests for
+   - [x] Every prim carries a pattern with one slot per operand; `fix` drops slot I; unit tests for
      both, a slot inside `_alt` included.
-   - [ ] `__bootstrap__ K N` installs and activates `K` + pattern at tightest with N as body; N not
+   - [x] `__bootstrap__ K N` installs and activates `K` + pattern at tightest with N as body; N not
      a native is a RunError; the rule is shadowable.
-   - [ ] `__MACRO__`, `__PATTERN__`, `__WORD__`, `__SLOT__`, `__COLLECT__` exist as dict natives
+   - [x] `__MACRO__`, `__PATTERN__`, `__WORD__`, `__SLOT__`, `__COLLECT__` exist as dict natives
      with the patterns in the Behaviour delta, and installed under fresh keywords they build the
      same values as the old arms (unit tests compare against the old spelling).
-   - [ ] Body slots stopping on `_end` balance every `_end` opener; a `_macro`-opened body never
+   - [x] Body slots stopping on `_end` balance every `_end` opener; a `_macro`-opened body never
      passes a whole inner macro through.
-   - [ ] Reader ParseErrors carry the innermost reader head.
-   - [ ] `dune test` green (the old arms still serve the prelude; no corpus change expected).
+   - [x] Reader ParseErrors carry the innermost reader head.
+   - [x] `dune test` green (the old arms still serve the prelude; no corpus change expected).
 2. **Prelude onto `__bootstrap__`, old arms gone** — ticket: `T-089` · files:
    `kernel/prelude.prs`, `lib/parse.ml`, `lib/native.ml`, `lib/build.ml`, `test/*.ml`, `corpus/`
-   - [ ] Bubblesort n=200 measured on `6877a7e` (the commit before this spec) and after this
+   - [x] Bubblesort n=200 measured on `6877a7e` (the commit before this spec) and after this
      package, both builds in one session (load time and total, as
      `spec_typed-slots-dispatch.md`'s Results did), recorded in Results.
-   - [ ] The prelude begins with the bootstrap block; `__rule__`/`__ruleright__`/`__activate__`
+   - [x] The prelude begins with the bootstrap block; `__rule__`/`__ruleright__`/`__activate__`
      and every reader arm are gone from `parse.ml`; `__bootstrap__` is the only parser word
      (plus the stray-`_end` diagnostic).
-   - [ ] Unit tests and corpus green; every changed corpus `out.*` reviewed case by case and
+   - [x] Unit tests and corpus green; every changed corpus `out.*` reviewed case by case and
      listed in the report with its reason (expected: messages only); blessed in this package and
      `git status corpus/` checked after.
-   - [ ] `brainfck.prs` and every `examples/*.prs` the corpus does not cover still run.
+   - [x] `brainfck.prs` and every `examples/*.prs` the corpus does not cover still run.
 3. **ebnf `run` takes a native** — ticket: `T-090` · files: `examples/ebnf.prs`,
    `examples/proscript.prs`, corpus
-   - [ ] `run BODY` is a plain slot in both `rule` forms; brace, `_macro`, key and native bodies
+   - [x] `run BODY` is a plain slot in both `rule` forms; brace, `_macro`, key and native bodies
      all work (a corpus case or test covers `run __ADD__`).
-   - [ ] Every `_register _rule … ebnf … __NAME__` line in `proscript.prs` reads
+   - [x] Every `_register _rule … ebnf … __NAME__` line in `proscript.prs` reads
      `rule ebnf … end prec N run __NAME__`; unit tests and corpus green.
 
 ## Acceptance criteria
 
-- [ ] `parse.ml` knows `__bootstrap__` as its only word; every reader form is a prelude-installed
+- [x] `parse.ml` knows `__bootstrap__` as its only word; every reader form is a prelude-installed
   rule over a native with a pattern; natives 49.
-- [ ] Slot names are never parsed; `_bind _get X` still names by the held key.
-- [ ] Nested `_end` blocks inside any `_end`-closed body slot balance.
-- [ ] Unit tests and corpus green; corpus changes are messages only, each reviewed.
-- [ ] Reader errors name the reader word (unterminated `_macro`/`_pattern`, missing slot name,
+- [x] Slot names are never parsed; `_bind _get X` still names by the held key.
+- [x] Nested `_end` blocks inside any `_end`-closed body slot balance.
+- [x] Unit tests and corpus green; corpus changes are messages only, each reviewed.
+- [x] Reader errors name the reader word (unterminated `_macro`/`_pattern`, missing slot name,
   stray `_end`).
-- [ ] Bubblesort n=200 before/after recorded in Results, same session.
-- [ ] ProScript's native overloads read `rule ebnf … run __NAME__`.
+- [x] Bubblesort n=200 before/after recorded in Results, same session.
+- [x] ProScript's native overloads read `rule ebnf … run __NAME__`.
 
 ## Results
 
