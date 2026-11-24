@@ -170,4 +170,20 @@ the corpus runs against the new readers in one step; package 3 is `T-090`.
 
 ## Results
 
-{filled by package 2: bubblesort figures before/after}
+Measured 2026-11-24 on one machine in one session, back to back, two rounds alternating base and
+result, both built fresh (`dune build`) and run with `python bench/bench.py -c load -c bubblesort -r 7`
+(7 runs per size, seed 42). The base is `6877a7e` (the commit before this spec) in a temporary
+worktree; the result is `16499e8`. Medians (min to max), round 1 / round 2:
+
+| case | n | base `6877a7e` | result `16499e8` |
+| --- | --- | --- | --- |
+| load (ProScript alone) | 0 | 0.235 s (0.232-0.248) / 0.235 s (0.230-0.235) | 0.251 s (0.235-0.261) / 0.245 s (0.234-0.260) |
+| bubblesort | 50 | 0.268 s / 0.270 s | 0.271 s / 0.284 s |
+| bubblesort | 100 | 0.364 s / 0.368 s | 0.368 s / 0.369 s |
+| bubblesort | 200 | 0.732 s (0.728-0.744, 2.1%) / 0.726 s (0.709-0.733, 3.3%) | 0.722 s (0.718-0.742, 3.2%) / 0.724 s (0.719-0.747, 3.8%) |
+
+Total at n=200 does not move (0.726-0.732 s against 0.722-0.724 s, inside the 2-4% bands). Load time
+grows by about 0.01 s (0.235 s to 0.245-0.251 s, roughly 4-7%, the bands 2-11%): the prelude installs
+13 more rules (the reader words) and the readers are rules applied per use instead of parser arms, which only the load
+(every `_macro`/`_pattern`/slot word of ProScript) sees; the sort body is parsed once, so its
+steady-state cost is unchanged.
