@@ -51,6 +51,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 
 - [0173](sprint-decisions.md#0173--__bootstrap__-replaces-the-reader-forms-adopted-in-full) — `__bootstrap__` replaces the reader forms in full; built as `T-089` after `T-088` and `T-080`
 - [0174](sprint-decisions.md#0174--_bindbody-and-_bindin-stay-two-words-over-one-native) — `_bindbody` and `_bindin` stay two words over one native `__BINDIN__`; no `LIVE` grammar value
+- [0177](sprint-decisions.md#0177--natives-carry-a-pattern-_fix-drops-its-slot-slot-names-stay-raw-tokens) — natives carry a pattern, `_fix` drops its slot; reader natives incl. `__SLOT__`; slot names stay raw tokens; `_end` balance across openers
 - [0176](sprint-decisions.md#0176--one-slot-word-_bindtype-dispatch-groups-by-slot-sort) — `_bindtype T X` over type ids (`_T_*` prelude keys); int/float tags; parser-equal rules differing in sorts dispatch at bind, youngest first
 - [0175](sprint-decisions.md#0175--constant-operands-are-_fix-a-value-op-_parse-splits-into-_match_parse) — constant operands are `_fix N I V`; one native per family; `_parse` splits into `_match`/`_parse`
 
@@ -61,7 +62,7 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 | 1 | `T-079`, `T-081` | cowork-workflow | — | — | done |
 | 2 | `T-088` | dynamic-workflow | core · inline | autonomous | to test |
 | 3 | `T-080` | dynamic-workflow | light-tdd · delegated | autonomous | to test |
-| 4 | `T-089`, `T-090` | dynamic-workflow | — | — | — |
+| 4 | `T-089`, `T-090` | dynamic-workflow | core · delegated | — | active |
 
 ---
 
@@ -73,5 +74,5 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
 - [`T-081`](../../backlog/T-081-bindbody-into-bindin.md) `_bindbody` as `_bindin` under the live grammar? — The kernel has no value for the live grammar; decide whether one earns the merge of `_bindbody` into `_bindin`, or both words stay · done
 - [`T-088`](../../backlog/T-088-prelude-constant-operands.md) Prelude rules over natives with constant operands — Let a prelude rule bind a native with some operands fixed (`_scope A` → `__SCOPE__ NIL A`), so op variants that differ only in a flag or mode become one native and their surface words live in `kernel/prelude.prs` · [spec](spec_constant-operands.md) · to test
 - [`T-080`](../../backlog/T-080-typed-slots-dispatch.md) Typed slots and dispatch by slot sort — One word `_bindtype T X` carries a slot's sort as a type id, replacing `_bindplace`/`_bindmacro`/`_bindchar`; parser-equal rules differing only in slot sorts are chosen at bind time, so `int + int` reaches a native body without the `_typeof` cascade · [spec](spec_typed-slots-dispatch.md) · to test
-- [`T-089`](../../backlog/T-089-bootstrap-reader-natives.md) The reader forms as natives under `__bootstrap__` — Build ADR 0173: one interpreter word `__bootstrap__ KEYWORD NATIVE`, every reader form (`_macro`, the pattern blocks, `_word`, the slot words, `_collect`, `_rule`, `_activate`) a native carrying its own pattern, installed by the prelude's first lines · open
-- [`T-090`](../../backlog/T-090-ebnf-run-native.md) ebnf `run` takes a native body — `rule ebnf … run __ADD__` wraps the native in a macro, which cannot run, so ProScript spells native overloads as `_register _rule … __ADD__`; let `run` pass a native value through · open
+- [`T-089`](../../backlog/T-089-bootstrap-reader-natives.md) The reader forms as natives under `__bootstrap__` — Build ADR 0173: one interpreter word `__bootstrap__ KEYWORD NATIVE`, every reader form (`_macro`, the pattern blocks, `_word`, the slot words, `_collect`, `_rule`, `_activate`) a native carrying its own pattern, installed by the prelude's first lines · [spec](spec_bootstrap-readers.md) · active
+- [`T-090`](../../backlog/T-090-ebnf-run-native.md) ebnf `run` takes a native body — `rule ebnf … run __ADD__` wraps the native in a macro, which cannot run, so ProScript spells native overloads as `_register _rule … __ADD__`; let `run` pass a native value through · [spec](spec_bootstrap-readers.md) · active

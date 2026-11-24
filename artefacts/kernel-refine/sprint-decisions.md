@@ -84,3 +84,28 @@ for ambiguous pairs (`(int, nil)` against `(nil, int)`), while youngest first is
 order and lets a program write the fallback first and the overloads after. Promotion (an int
 accepted by a float slot) was rejected with it: hidden conversions would make the order matter
 beyond what a reader sees.
+
+## 0177 — Natives carry a pattern, `_fix` drops its slot; slot names stay raw tokens
+
+- **Ticket:** `T-089`, settled in its spec (`spec_bootstrap-readers.md`); refines 0065, 0173, 0174
+
+ADR 0173 left open how a native carries its pattern and how one native serves several reader
+words. Decided: every native has a pattern with one slot per operand in operand order — the 1:1
+mapping native-bodied rules already use — by default a `_bindraw` atom each, and `_fix N I V` drops
+slot I as it drops operand I. `__bootstrap__ K N` takes N as one tightest atom, so a `_fix`
+expression is a valid N. The reader natives are `__MACRO__`, `__PATTERN__ KIND ELEMS` (the four
+blocks), `__WORD__`, `__SLOT__ MODE A NAME KEY` (all six slot words) and `__COLLECT__`; natives
+44 → 49. `__SLOT__` is ADR 0174's `__BINDIN__` widened to the whole slot family, the way
+`__PARSE__` serves `_match` and `_parse`; the two-native variant (`__BINDTYPE__` beside
+`__BINDIN__`, plus one for raw/defer) was rejected as a family split across three natives.
+
+Slot names are read as one raw token (`_cap NAME _notword …`, with a `_get KEY` branch), never
+parsed. Reading the name as an atom through the grammar was weighed: simpler (one operand, `_get`
+for free) and more general (any key expression names a slot), but it lifts ADR 0065 — an installed
+nud rule or lexical action could shadow a name — and degrades diagnostics: `_bind` at a line end
+would take the next line's first token, `_bind 5` would fail only at eval. `T-089` is
+behaviour-neutral with diagnostics kept, so the raw token wins.
+
+A body slot that stops on `_end` balances every `_end` opener (`Lex.is_end_opener`), for every
+rule, not only the `_macro` reader: a nested `_pattern … _end` cut such a body before (ADR 0169's
+spike). A separate slot mode for `_macro` alone was rejected as more code for a narrower fix.
