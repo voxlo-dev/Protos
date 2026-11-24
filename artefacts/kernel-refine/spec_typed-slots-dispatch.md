@@ -1,6 +1,6 @@
 # Spec — Typed slots and dispatch by slot sort
 
-Date: 2026-11-24 · Status: active · Tickets: `T-080`
+Date: 2026-11-24 · Status: done · Tickets: `T-080`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -138,7 +138,7 @@ its negation. `PLUS_M` and `EQUAL_M` lose their `_typeof` branches.
   and stubbed, the tests above; old words still parsed so ebnf and the corpus keep working ·
   ticket: `T-080` · files: `lib/*.ml`, `test/test_eval.ml`, `test/test_groups.ml`,
   `test/test_parse.ml`, `test/test_build.ml`
-   - [ ] `dune build` clean; `dune test` red, every failure traced to a T-080 stub (listed in the
+   - [x] `dune build` clean; `dune test` red, every failure traced to a T-080 stub (listed in the
      report), the corpus green
 2. **Tags and `_bindtype`** — `TInt`/`TFloat` through coerce, ids and dumps; `TSeq TNil` any
   sequence; `tag_of_id`, `op_bindtype`; the `_T_*` prelude keys, ProScript's `T_*` block removed
@@ -146,33 +146,33 @@ its negation. `PLUS_M` and `EQUAL_M` lose their `_typeof` branches.
   every `.prs`, corpus case, test and doc example on the old words migrated · ticket: `T-080` ·
   files: `lib/types.ml`, `lib/eval.ml`, `lib/native.ml`, `lib/parse.ml`, `lib/build.ml`,
   `kernel/prelude.prs`, `examples/*.prs`, `corpus/`, `test/`
-   - [ ] the `_bindtype`/tag/slot-keyword tests green
-   - [ ] no `_bindplace`/`_bindmacro`/`_bindchar` and no ProScript `T_*` key left outside
+   - [x] the `_bindtype`/tag/slot-keyword tests green
+   - [x] no `_bindplace`/`_bindmacro`/`_bindchar` and no ProScript `T_*` key left outside
      `artefacts/` and `docs/decisions.md`
-   - [ ] corpus green, every change reviewed and blessed
+   - [x] corpus green, every change reviewed and blessed
 3. **Dispatch groups** — `covers`/`shadows`, `active`/`active_after_add`, `NDispatch` from the
   lockstep with static-guard filtering, `accepts` and the eval arm, the oracle arm · ticket:
   `T-080` · files: `lib/grammar.ml`, `lib/parse.ml`, `lib/eval.ml`, `lib/oracle.ml`
-   - [ ] every test from package 1 green
-   - [ ] corpus green (expected unchanged — a change is a finding to report, not to bless blind)
+   - [x] every test from package 1 green
+   - [x] corpus green (expected unchanged — a change is a finding to report, not to bless blind)
 4. **ProScript over dispatch, and the measurement** — the `+`/`==`/`!=` groups, `PLUS_M`/`EQUAL_M`
   without `_typeof`; corpus reviewed and blessed; `python bench/bench.py -c bubblesort` (n=200) on
   the pre-T-080 commit (a worktree under `.temp/`) and on the result, same session, figures into
   this spec's Results · ticket: `T-080` · files: `examples/proscript.prs`, `corpus/`, this spec
-   - [ ] `+`, `==`, `!=` give the same results on every operand combination the corpus covers
-   - [ ] `int + int` runs no activation (a unit test over the loaded ProScript)
-   - [ ] both bubblesort figures recorded with band, `dune test` green
+   - [x] `+`, `==`, `!=` give the same results on every operand combination the corpus covers
+   - [x] `int + int` runs no activation (a unit test over the loaded ProScript)
+   - [x] both bubblesort figures recorded with band, `dune test` green
 
 ## Acceptance criteria
 
-- [ ] `_bindtype T X` with the ids above; the three words gone; `_bind` is id 0
-- [ ] int and float are tags; `TSeq TNil` takes any sequence
-- [ ] Parser-equal rules of equal prec differing in sorts dispatch youngest first at bind; no match
+- [x] `_bindtype T X` with the ids above; the three words gone; `_bind` is id 0
+- [x] int and float are tags; `TSeq TNil` takes any sequence
+- [x] Parser-equal rules of equal prec differing in sorts dispatch youngest first at bind; no match
   is the named RunError; a covering rule shadows
-- [ ] ProScript `+`/`==`/`!=` without the `_typeof` cascade; `int + int` reaches `__ADD__` without
+- [x] ProScript `+`/`==`/`!=` without the `_typeof` cascade; `int + int` reaches `__ADD__` without
   an activation
-- [ ] Bubblesort n=200 re-measured, both builds in one session
-- [ ] Unit tests and corpus green; every corpus change reviewed case by case
+- [x] Bubblesort n=200 re-measured, both builds in one session
+- [x] Unit tests and corpus green; every corpus change reviewed case by case
 
 ## Results
 

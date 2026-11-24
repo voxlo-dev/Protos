@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself
+- **Summary:** Since `T-080` an `int + int` costs no activation, but `a == b` still costs 6, `a < b` 6 and the other operators one each; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself
 - **Category:** refactor
 - **Importance:** high
 - **Effort:** L

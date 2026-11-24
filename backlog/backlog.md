@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-090`**
+**Next ticket: `T-091`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -39,7 +39,8 @@ Unscheduled: `T-085` (`_glued` back?), once a surface need shows up.
 
 ## Backlog
 
-- [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself · refactor · high · L · depends on `T-076`, `T-049`
+- [`T-090`](T-090-ebnf-run-native.md) ebnf `run` takes a native body — `rule ebnf … run __ADD__` wraps the native in a macro, which cannot run, so ProScript spells native overloads as `_register _rule … __ADD__`; let `run` pass a native value through · feature · low · S
+- [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Since `T-080` an `int + int` costs no activation, but `a == b` still costs 6, `a < b` 6 and the other operators one each; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself · refactor · high · L · depends on `T-076`, `T-049`
 - [`T-050`](T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · depends on `T-032`
 - [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — Still missing: flexible `for` (`of`, bare count) and `switch` · feature · medium · L
 - [`T-042`](T-042-shadowing-warning.md) Should shadowing a rule warn? — A younger rule silently shadows every older rule of its shape or that it conflicts with (ADR 0093); a warning needs a diagnostic channel the interpreter does not have · decision · low · S
