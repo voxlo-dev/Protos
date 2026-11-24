@@ -176,4 +176,28 @@ its negation. `PLUS_M` and `EQUAL_M` lose their `_typeof` branches.
 
 ## Results
 
-Filled by package 4.
+Measured 2026-11-24 on one machine in one session, back to back: base first, then the result, both
+built fresh (`dune build`) and run with `python bench/bench.py -c bubblesort` (5 runs, seed 42). The
+base is `117003c` (pre-T-080) in a worktree under `.temp/`, carrying only an uncommitted
+`Frame.pushed` counter for the activation counts.
+
+| build | n | median | min | max | band |
+| --- | --- | --- | --- | --- | --- |
+| base `117003c` | 200 | 1.291 s | 1.258 s | 1.389 s | 10.1% |
+| result `fcae323` | 200 | 0.728 s | 0.717 s | 0.759 s | 5.8% |
+
+n=200 is 1.77x faster (median), well outside both bands. The smaller sizes, which carry the load
+time, agree in direction: n=50 0.367 s to 0.283 s, n=100 0.510 s to 0.378 s.
+
+Activations (frames pushed) for one expression over keys, `A + B` etc., under loaded ProScript:
+
+| expression | base | result |
+| --- | --- | --- |
+| `A + B` (int, int) | 19 | 0 |
+| `A - B` | 1 | 1 |
+| `A == B` (int, int) | 72 | 6 |
+| `A < B` | 7 | 6 |
+| `S1 + C1` (string, char) | 36 | 0 |
+
+`T-071` measured 88 for `a + b`; the base here is 19 because `_if`/`_sign` and `_while` landed after
+that measurement (`T-076`). `==` still pays 6 for its `0 + A - B` fallback; `<` is untouched.
