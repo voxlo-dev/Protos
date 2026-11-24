@@ -1,11 +1,11 @@
-AND_M : macro#127 cap=v301
+AND_M : macro#125 cap=v297
 BOL : string = 
-BREAKABLE_RULE : rule@v274 nud "_breakable"
+BREAKABLE_RULE : rule@v270 nud "_breakable"
 BREAK_TAG : nil
-CALL_PATTERN_M : macro#207 cap=v360
-COMPOUND_M : macro#188 cap=v340
-CONCAT_M : macro#180 cap=v326
-DEFINE_M : macro#208 cap=v360
+CALL_PATTERN_M : macro#205 cap=v356
+COMPOUND_M : macro#186 cap=v336
+CONCAT_M : macro#178 cap=v322
+DEFINE_M : macro#206 cap=v356
 EBNF_M : macro#8 cap=v132
 EB_BUILD_M : macro#9 cap=v132
 EB_DQ : string = "
@@ -122,28 +122,28 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-EQUAL_M : macro#187 cap=v340
+EQUAL_M : macro#185 cap=v336
 ERROR : string = ERROR
-FOR_LOOP_M : macro#177 cap=v321
-FOR_M : macro#178 cap=v321
-IS0_RULE : rule@v282 nud "_is0"
-LESS0_RULE : rule@v284 nud "_less0"
+FOR_LOOP_M : macro#175 cap=v317
+FOR_M : macro#176 cap=v317
+IS0_RULE : rule@v278 nud "_is0"
+LESS0_RULE : rule@v280 nud "_less0"
 MINUS_ONE : value = -1
 NEXT_TAG : value = 134
 NIL : nil
-NUMBER_PARSE_M : macro#174 cap=v317
-NUMBER_RULE : lexrule@v316 token [ _cap NUM_ALL[ _alt[ _word 0 _chars "Xx" _opt[ _word _ ] _cap NUM_HEX[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _word _ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ] | _word 0 _chars "Bb" _opt[ _word _ ] _cap NUM_BIN[ _chars "01" _rep[ _chars "01" ] _rep[ _word _ _chars "01" _rep[ _chars "01" ] ] ] | _cap NUM_INT[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] _opt[ _word . _cap NUM_FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] _opt[ _chars "Ee" _opt[ _cap NUM_ESIGN[ _chars "+-" ] ] _cap NUM_EXP[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] ] ] ]
+NUMBER_PARSE_M : macro#172 cap=v313
+NUMBER_RULE : lexrule@v312 token [ _cap NUM_ALL[ _alt[ _word 0 _chars "Xx" _opt[ _word _ ] _cap NUM_HEX[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _word _ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ] | _word 0 _chars "Bb" _opt[ _word _ ] _cap NUM_BIN[ _chars "01" _rep[ _chars "01" ] _rep[ _word _ _chars "01" _rep[ _chars "01" ] ] ] | _cap NUM_INT[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] _opt[ _word . _cap NUM_FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] _opt[ _chars "Ee" _opt[ _cap NUM_ESIGN[ _chars "+-" ] ] _cap NUM_EXP[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] ] ] ]
 NUM_BINS : pattern = [ _chars "01" _rep[ _chars "01" ] _rep[ _word _ _chars "01" _rep[ _chars "01" ] ] ]
 NUM_DECS : pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ]
-NUM_EXP_M : macro#137 cap=v315
+NUM_EXP_M : macro#135 cap=v311
 NUM_HEXS : pattern = [ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _word _ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ]
-NUM_LIT_M : macro#138 cap=v315
-NUM_MANT_M : macro#136 cap=v315
+NUM_LIT_M : macro#136 cap=v311
+NUM_MANT_M : macro#134 cap=v311
 NUM_MAX : value = 4611686018427387903
-NUM_RADIX_M : macro#135 cap=v315
+NUM_RADIX_M : macro#133 cap=v311
 OPERATOR_CHARS : string = +-*/=%&|<>!^~
-OR_M : macro#128 cap=v301
-PROSCRIPT_RULES : seq(nil) = [ rule@v125 nud "_register" lexrule@v127 skip [ _word /* _till[ _word */ ] _word */ ] lexrule@v129 skip [ _word // _till[ EOL ] ] lexrule@v184 split [ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] ] lexrule@v186 split [ _chars ""'(),.:;[]{}" ] lexrule@v188 token [ _word ' _cap TEXT[ _till[ _word ' ] ] _word ' ] lexrule@v190 token [ _word " _cap TEXT[ _till[ _word " ] ] _word " ] rule@v192 nud "rule" rule@v194 nud "rule" rule@v196 nud "{" rule@v198 nud "run" rule@v200 nud "delete" rule@v202 nud "tokengroup" rule@v204 nud "tokensingle" rule@v206 nud "comment" rule@v208 nud "quote" rule@v210 led ";" rule@v212 nud "print" rule@v214 nud "input" rule@v216 nud "readfile" rule@v218 nud "writefile" rule@v220 led "=" rule@v222 nud "local" rule@v224 nud "import" rule@v226 nud "typeof" rule@v228 nud "tochar" rule@v230 led "+" rule@v232 led "+" rule@v234 led "+" rule@v236 led "-" rule@v238 led "*" rule@v240 led "/" rule@v242 led "%" rule@v244 led "|" rule@v246 led "^" rule@v248 led "&" rule@v250 led "<<" rule@v252 led ">>" rule@v254 nud "-" rule@v256 nud "~" rule@v258 nud "(" rule@v260 nud "++" rule@v262 nud "--" rule@v264 led "++" rule@v266 led "--" rule@v268 nud "break" rule@v270 nud "return" rule@v272 nud "return" rule@v276 nud "while" rule@v278 nud "if" rule@v280 nud "if" rule@v286 nud "not" rule@v288 led "==" rule@v290 led "!=" rule@v292 led "<" rule@v294 led ">=" rule@v296 led "<=" rule@v298 led ">" rule@v302 led "and" rule@v304 led "or" rule@v306 nud "throw" rule@v308 nud "try" rule@v310 nud "[" rule@v312 nud "lengthof" rule@v314 led "[" lexrule@v316 token [ _cap NUM_ALL[ _alt[ _word 0 _chars "Xx" _opt[ _word _ ] _cap NUM_HEX[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _word _ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ] | _word 0 _chars "Bb" _opt[ _word _ ] _cap NUM_BIN[ _chars "01" _rep[ _chars "01" ] _rep[ _word _ _chars "01" _rep[ _chars "01" ] ] ] | _cap NUM_INT[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] _opt[ _word . _cap NUM_FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] _opt[ _chars "Ee" _opt[ _cap NUM_ESIGN[ _chars "+-" ] ] _cap NUM_EXP[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] ] ] ] rule@v318 nud "toint" rule@v320 nud "tofloat" rule@v322 nud "for" rule@v325 led "+" rule@v327 led "+" rule@v329 led "==" rule@v331 led "==" rule@v333 led "==" rule@v335 led "!=" rule@v337 led "!=" rule@v339 led "!=" rule@v341 led "+=" rule@v343 led "-=" rule@v345 led "*=" rule@v347 led "/=" rule@v349 led "%=" rule@v351 led "&=" rule@v353 led "|=" rule@v355 led "^=" rule@v357 led "until" rule@v359 led "until" rule@v362 nud "define" ]
+OR_M : macro#126 cap=v297
+PROSCRIPT_RULES : seq(nil) = [ rule@v125 nud "_register" lexrule@v127 skip [ _word /* _till[ _word */ ] _word */ ] lexrule@v129 skip [ _word // _till[ EOL ] ] lexrule@v184 split [ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] ] lexrule@v186 split [ _chars ""'(),.:;[]{}" ] lexrule@v188 token [ _word ' _cap TEXT[ _till[ _word ' ] ] _word ' ] lexrule@v190 token [ _word " _cap TEXT[ _till[ _word " ] ] _word " ] rule@v192 nud "rule" rule@v194 nud "rule" rule@v196 nud "{" rule@v198 nud "run" rule@v200 nud "delete" rule@v202 nud "tokengroup" rule@v204 nud "tokensingle" rule@v206 nud "comment" rule@v208 nud "quote" rule@v210 led ";" rule@v212 nud "print" rule@v214 nud "input" rule@v216 nud "readfile" rule@v218 nud "writefile" rule@v220 led "=" rule@v222 nud "local" rule@v224 nud "import" rule@v226 nud "typeof" rule@v228 nud "tochar" rule@v230 led "+" rule@v232 led "-" rule@v234 led "*" rule@v236 led "/" rule@v238 led "%" rule@v240 led "|" rule@v242 led "^" rule@v244 led "&" rule@v246 led "<<" rule@v248 led ">>" rule@v250 nud "-" rule@v252 nud "~" rule@v254 nud "(" rule@v256 nud "++" rule@v258 nud "--" rule@v260 led "++" rule@v262 led "--" rule@v264 nud "break" rule@v266 nud "return" rule@v268 nud "return" rule@v272 nud "while" rule@v274 nud "if" rule@v276 nud "if" rule@v282 nud "not" rule@v284 led "==" rule@v286 led "!=" rule@v288 led "<" rule@v290 led ">=" rule@v292 led "<=" rule@v294 led ">" rule@v298 led "and" rule@v300 led "or" rule@v302 nud "throw" rule@v304 nud "try" rule@v306 nud "[" rule@v308 nud "lengthof" rule@v310 led "[" lexrule@v312 token [ _cap NUM_ALL[ _alt[ _word 0 _chars "Xx" _opt[ _word _ ] _cap NUM_HEX[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _word _ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ] | _word 0 _chars "Bb" _opt[ _word _ ] _cap NUM_BIN[ _chars "01" _rep[ _chars "01" ] _rep[ _word _ _chars "01" _rep[ _chars "01" ] ] ] | _cap NUM_INT[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] _opt[ _word . _cap NUM_FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] _opt[ _chars "Ee" _opt[ _cap NUM_ESIGN[ _chars "+-" ] ] _cap NUM_EXP[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] ] ] ] rule@v314 nud "toint" rule@v316 nud "tofloat" rule@v318 nud "for" rule@v321 led "+" rule@v323 led "+" rule@v325 led "==" rule@v327 led "==" rule@v329 led "==" rule@v331 led "!=" rule@v333 led "!=" rule@v335 led "!=" rule@v337 led "+=" rule@v339 led "-=" rule@v341 led "*=" rule@v343 led "/=" rule@v345 led "%=" rule@v347 led "&=" rule@v349 led "|=" rule@v351 led "^=" rule@v353 led "until" rule@v355 led "until" rule@v358 nud "define" ]
 PUNCTUATION_CHARS : string = "'.()[]{},;:
 R : value = 14
 RETURN_TAG : nil
@@ -218,14 +218,14 @@ RX_WORDC : string = abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 RX_X : char = -
 RX_Y : value = 45
 RX_Z : value = 0
-TOKENS_M : macro#205 cap=v360
-TOKEN_SPLIT : lexrule@v361 token [ _cap TOKEN_HEAD[ _alt[ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] | _chars ""'(),.:;[]{}" | _notchars "!"%&'()*+,-./:;<=>[]^{|}~" _rep[ _notchars "!"%&'()*+,-./:;<=>[]^{|}~" ] ] ] _cap TOKEN_REST[ _opt[ _notchars " " _rep[ _notchars " " ] ] ] ]
-TRY_M : macro#130 cap=v307
-UNLOAD_PROSCRIPT : macro#210 cap=v363
-UNTIL_M : macro#202 cap=v356
-UNTIL_STEP_M : macro#203 cap=v358
-WHILE_M : macro#114 cap=v275
-WORDS_M : macro#206 cap=v360
+TOKENS_M : macro#203 cap=v356
+TOKEN_SPLIT : lexrule@v357 token [ _cap TOKEN_HEAD[ _alt[ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] | _chars ""'(),.:;[]{}" | _notchars "!"%&'()*+,-./:;<=>[]^{|}~" _rep[ _notchars "!"%&'()*+,-./:;<=>[]^{|}~" ] ] ] _cap TOKEN_REST[ _opt[ _notchars " " _rep[ _notchars " " ] ] ] ]
+TRY_M : macro#128 cap=v303
+UNLOAD_PROSCRIPT : macro#208 cap=v359
+UNTIL_M : macro#200 cap=v352
+UNTIL_STEP_M : macro#201 cap=v354
+WHILE_M : macro#112 cap=v271
+WORDS_M : macro#204 cap=v356
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

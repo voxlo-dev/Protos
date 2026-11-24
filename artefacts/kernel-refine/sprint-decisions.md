@@ -133,7 +133,8 @@ bootstrapped, so the reader lines read `_fix __PATTERN__ 0 _PAT_OPT`, `_fix __SL
 `_fix __RULE__ 0 _ASSOC_RIGHT` (the `_fix` index stays a number: it counts operands). The derived
 natives are inlined into their rule lines (`… _end _fix __ARITH__ 0 _ARITH_ADD`), as `__SCOPE__` and
 `__LEXRULE__` are: a `__X__` name does not leave the prelude. Prelude aliases (`_store __ADD__ _fix
-…`) were built first and dropped for that reason. ProScript's `+` members therefore run macro bodies
-(`{ _add A B }`, `{ _append A B }`) and pay one activation each, which T-090's native overloads
-avoided: bubblesort n=200 0.707 s → 0.765 s in one session, accepted. The dump gains the 14 mode
-keys; macro ids shift by the three new bodies.
+…`) were built first and dropped for that reason. ProScript's `+` thus loses T-090's native int
+and float members: they would only repeat the fallback's `{ _add A B }`, so the dispatch group is
+reduced to the fallback and the sequence members, and `seq + val` runs `{ _append A B }`. The native
+members return with `T-071`. Every `+` pays one activation: bubblesort n=200 0.707 s → 0.765–0.78 s
+in one session, accepted. The dump gains the 14 mode keys; macro ids shift.

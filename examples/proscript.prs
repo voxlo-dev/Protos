@@ -115,11 +115,9 @@ prec 85 run { _char VALUE }
 //a negative literal does not lex; build minus one from core ops before any unary minus rule exists
 MINUS_ONE = _sub 0 1
 
-//`+` is a dispatch group, fallback first (youngest wins): int and float pairs are members of their own, sequences join below
+//`+` is a dispatch group, fallback first (youngest wins): sequences join below
 rule ebnf A "+" B end
 prec 60 run { _add A B }
-rule ebnf int A "+" int B end prec 60 run { _add A B }
-rule ebnf float A "+" float B end prec 60 run { _add A B }
 
 rule ebnf A "-" B end
 prec 60 run { _sub A B }
