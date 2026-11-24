@@ -446,12 +446,9 @@ let rec pel_of_value = function
 
 let pat els = Pat { els }
 
-(* The pattern blocks take a variable number of element operands, each a value position, so a key
-   naming a stored [Pat] splices it in. They turn the values into [pel]s, flatten `_alt`, and run
-   the layer-neutral checks only; the layer's own checks run when the pattern is installed. *)
-let block word run = mk ~delta:false word None run
-
-(* `_alt`'s branches: each element one branch, an `_alt` element spliced in as its branches. *)
+(* `_alt`'s branches: each element one branch, an `_alt` element spliced in as its branches. The
+   pattern blocks run the layer-neutral checks only; the layer's own run when the pattern is
+   installed. *)
 let alt_of vs =
   let branches =
     List.rev
@@ -464,11 +461,6 @@ let alt_of vs =
   in
   if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
   pat [ EAlt branches ]
-
-let op_pattern = block "_pattern" (fun vs -> pat (List.concat_map pel_of_value vs))
-let op_opt = block "_opt" (fun vs -> pat [ EOpt (List.concat_map pel_of_value vs) ])
-let op_rep = block "_rep" (fun vs -> pat [ ERep (List.concat_map pel_of_value vs) ])
-let op_alt = block "_alt" alt_of
 
 (* `_chars S` / `_notchars S`: one character of the class, or of everything but it *)
 let chars word ~neg =
@@ -503,39 +495,6 @@ let op_till = op1 "_till" OValue (fun p -> pat [ ETill (pel_of_value p) ])
 
 (* `_cap X P`: X names the capture as `_store` names its target *)
 let op_cap = op2 "_cap" (OPlace, OValue) (fun t p -> pat [ ECap (bare_key (place_arg t), pel_of_value p) ])
-
-(* `_bind* _get X`: a slot named at eval time — the template carries sort, mode and collect, the
-   operand the name *)
-let op_mkslot =
-  mk ~delta:false "_bind*" (Some [ ORaw; ORaw ]) (function
-    | [ NT tpl; Place p ] -> NT { tpl with dst = bare_key p }
-    | [ NT _; (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) ] ->
-        raise (RunError "a slot name must be a key")
-    | _ -> raise (RunError "_bind* _get expects a key"))
-
-(* `_bindin G X`: the slot X, read under the grammar the rules of G form *)
-let op_bindin =
-  op2 ~delta:false "_bindin" (OValue, ORaw) (fun g x ->
-      let rules = Build.rules_of_value g in
-      match x with
-      | NT s -> NT { s with mode = Body (Some (Grammar.of_rules rules)) }
-      | Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> raise (RunError "_bindin expects a slot name"))
-
-(* `_bindtype T X`: the slot X typed by the tag T names (ADR 0176) *)
-let op_bindtype =
-  op2 ~delta:false "_bindtype" (OValue, ORaw) (fun t x ->
-      let tag =
-        match t with
-        | Val (Int id) -> (
-            match tag_of_id id with
-            | Some tag -> tag
-            | None -> raise (RunError (Printf.sprintf "_bindtype: no type id %d" id)))
-        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
-            raise (RunError (Printf.sprintf "_bindtype: expects an int type id, got a %s" (sort_name t)))
-      in
-      match x with
-      | NT s -> NT { s with sort = Sort tag }
-      | Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> raise (RunError "_bindtype expects a slot name"))
 
 (* `_collect S`: the slot S collecting (ADR 0164) *)
 let op_collect =
@@ -599,12 +558,10 @@ let op_slot =
           let dst =
             match name with
             | VSeq (TChar, sq) ->
-                (* the name was read as a raw token, so a number token needs the lexer's say *)
                 let text = string_of_seq sq in
-                (match Eval.tokenize_live text with
-                 | [| { k = TNum _; _ } |] ->
-                     raise (RunError (Printf.sprintf "a slot name must be a word, got the number %s" text))
-                 | _ -> text)
+                if Option.is_some (Lex.num_of_chunk text) then
+                  raise (RunError (Printf.sprintf "a slot name must be a word, got the number %s" text));
+                text
             | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
                 bare_key (get_place key)
           in
@@ -657,11 +614,6 @@ let op_rule =
         in
         RuleV (Syntax (Build.build_rule ~right ~prec pattern_v macro_v))
     | _ -> count_bug "_rule")
-
-(* The parser words `__rule__`/`__ruleright__` (ADR 0170): the family with assoc fixed and no dict
-   name; the prelude spells its own pair with `_fix`. *)
-let syn_rule = fix ~word:"_rule" ~name:"" op_rule 0 (Val (Int 0))
-let syn_ruleright = fix ~word:"_ruleright" ~name:"" op_rule 0 (Val (Int 1))
 
 (* Install / withdraw a rule value, or a list of them, in the current grammar. *)
 let op_activate =
@@ -798,22 +750,19 @@ let op_fix =
 
 (* --- the parser table ------------------------------------------------------------- *)
 
-(* The prims the parser reads (ADR 0170): `__rule__`/`__ruleright__`/`__activate__`, the pattern
-   blocks, `_bind _get X`, `_bindin`, `_bindtype` and `_collect`. It builds a node for each, finding it by word. *)
-let syntax =
-  [ syn_rule; syn_ruleright; op_activate; op_get; op_collect; op_pattern; op_opt; op_rep; op_alt;
-    op_mkslot; op_bindin; op_bindtype; op_bootstrap ]
+(* The one prim the parser reads (ADR 0173): it builds a node for `__bootstrap__` and no other word. *)
+let syntax = [ op_bootstrap ]
 
 (* The natives the prelude installs the reader words over (ADR 0173). *)
 let readers = [ op_macro; op_pattern_family; op_word; op_slot ]
 
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =
-  [ op_store; op_del; op_add; op_sub; op_mul; op_div; op_mod; op_and; op_or; op_xor; op_lshift;
-    op_rshift; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_input; op_read; op_write;
-    op_len; op_nth; op_append; op_typeof; op_deactivate; op_chars; op_notchars; op_notword;
-    op_cap; op_till; op_lexrule; op_parse; op_scope; op_local; op_catch; op_throw; op_float;
-    op_int; op_char; op_rule; op_fix ]
+  [ op_store; op_del; op_get; op_collect; op_activate; op_add; op_sub; op_mul; op_div; op_mod; op_and;
+    op_or; op_xor; op_lshift; op_rshift; op_while; op_if; op_sign; op_exec; op_eval; op_print;
+    op_input; op_read; op_write; op_len; op_nth; op_append; op_typeof; op_deactivate; op_chars;
+    op_notchars; op_notword; op_cap; op_till; op_lexrule; op_parse; op_scope; op_local; op_catch;
+    op_throw; op_float; op_int; op_char; op_rule; op_fix ]
 
 (* Every prim: [Defaults.preload] stores a [Native] for each one that has a [name]. *)
 let all = ops @ readers @ syntax

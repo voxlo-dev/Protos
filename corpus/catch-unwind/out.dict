@@ -1,22 +1,22 @@
 AGAIN : value = 4
-BAR_M : macro#4 cap=v102
-BAR_R : rule@v103 nud "bar"
+BAR_M : macro#4 cap=v128
+BAR_R : rule@v129 nud "bar"
 BOL : string = 
-DEEP_M : macro#7 cap=v104
+DEEP_M : macro#7 cap=v130
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
-FOO_M : macro#1 cap=v98
-FOO_R : rule@v99 nud "foo"
+FOO_M : macro#1 cap=v124
+FOO_R : rule@v125 nud "foo"
 GOT : value = 3
-MID_M : macro#8 cap=v104
+MID_M : macro#8 cap=v130
 N : value = 0
 NIL : nil
-OPEN_M : macro#5 cap=v102
+OPEN_M : macro#5 cap=v128
 R : value = 7
-SCOPED_M : macro#2 cap=v98
+SCOPED_M : macro#2 cap=v124
 W : value = 4
 W2 : value = 7
 _ASSOC_LEFT : value = 0
@@ -27,6 +27,14 @@ _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
 _PARSE_GRAMMAR : value = 1
 _PARSE_LEX : value = 0
+_PAT_ALT : value = 3
+_PAT_OPT : value = 1
+_PAT_PATTERN : value = 0
+_PAT_REP : value = 2
+_SLOT_DEFER : value = 2
+_SLOT_IN : value = 3
+_SLOT_RAW : value = 1
+_SLOT_TYPE : value = 0
 _T_CHAR : value = 7
 _T_FLOAT : value = 6
 _T_INT : value = 5

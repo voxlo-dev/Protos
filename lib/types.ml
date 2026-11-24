@@ -60,7 +60,7 @@ type ttag =
 
 (* How a prim's operand is resolved before [run] sees it (ADR 0157): [OValue] is a value position
    ([coerce TNil], one deref), [OPlace] a target ([coerce TPlace], no deref), [ORaw] the value as
-   evaluation yields it (the `_bindin`/`_collect`/`_bind* _get` operands, a rule's pattern and
+   evaluation yields it (the `_collect` operand, a rule's pattern and
    macro). *)
 type operand = OValue | OPlace | ORaw
 

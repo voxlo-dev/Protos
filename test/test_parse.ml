@@ -244,37 +244,37 @@ let t_operand_prec () =
   Alcotest.(check int) "one law, one constant" Grammar.tightest
     (Grammar.slot_prec ~prec:92 ~right:false ~next_is_term:false ~atom:true)
 
-(* inline _macro operand → NBuild node holding the bare body (ADR 0010). Since P2 the pattern
-   heads (_pattern/_opt/_rep/_alt) no longer capture a raw slice this way — they read their
-   elements directly into an NCore (see the _rule/_macro node-shapes test below). *)
+(* An inline `_macro` operand is the prelude's `_macro` rule over its body slot, an NBuild node
+   holding the bare body (ADR 0010, 0173). *)
 
 let t_inline_nud () =
-  Alcotest.(check string) "inline _macro as an operand parses to an NBuild node"
-    "<_macro>" (pe "_macro _add ACC OP _end");
+  Alcotest.(check string) "inline _macro as an operand is a rule over an NBuild body"
+    "(_macro <_macro>)" (pp "_macro _add ACC OP _end");
   Alcotest.(check string) "the `(...)` value-slot rule still parses a plain value"
     "(( 5)" (pe "( 5 )")
 
 let t_inline_guard () =
-  (* TValue/TNil merged (P1): TNil is now permissive, so `(...)`'s ACC slot no longer rejects an
-     inline _macro. The guard still rejects a non-nil, non-macro slot type — exercise that on a
-     TPlace slot instead. *)
-  let g_key = Grammar.install g_test (mk ~prec:90 ~right:false ~role:Nud ~head:"@"
+  (* An inline `_macro` is a rule application, so no static guard judges it: a TPlace slot takes
+     it at parse time and the mismatch is the runtime coerce's (ADR 0064). A body slot's own
+     NBuild is still guarded. *)
+  let g_key = Grammar.install (prelude_grammar ()) (mk ~prec:90 ~right:false ~role:Nud ~head:"@"
     ~pattern:[ PTerm "@"; sl TPlace "K" ]) in
-  expect_parse (fun () -> Parse.parse_expr g_key (Lex.tokenize "@ _macro _end"))
+  Alcotest.(check string) "the slot takes the macro rule" "(@ (_macro <_macro>))"
+    (node_str (Parse.parse_expr g_key (Lex.tokenize "@ _macro _end")))
 
 (* Every unit, `_rule`/`_macro`/`_store`/plain arithmetic alike, is one Pratt parse. A kernel op is
    an NRule of the prelude's rule over its native (ADR 0170), so the node shapes are asserted under
-   the prelude grammar; the readers stay what the parser itself reads: an inline `_macro` operand
-   is an NBuild, `_pattern` an element list. *)
+   the prelude grammar, and so are the readers: an inline `_macro` operand is the `_macro` rule over
+   an NBuild body, `_pattern` a rule over its element list. *)
 
 let t_core_op_shapes () =
   Alcotest.(check string) "store simple" "(_store ACC 0)" (pp "_store ACC 0");
   Alcotest.(check string) "store through _get" "(_store (_get VAR) VAL)" (pp "_store _get VAR VAL");
   Alcotest.(check string) "operand cast" "(_div (_float A 0) 2)" (pp "_div _float A 0 2");
   Alcotest.(check string) "loop, key operand" "(_while ACC LOOP_M)" (pp "_while ACC LOOP_M");
-  Alcotest.(check string) "loop, inline macro operand" "(_while ACC <_macro>)"
+  Alcotest.(check string) "loop, inline macro operand" "(_while ACC (_macro <_macro>))"
     (pp "_while ACC _macro _sub ACC 1 _end");
-  Alcotest.(check string) "if, three operands" "(_if C <_macro> NIL)" (pp "_if C _macro 1 _end NIL");
+  Alcotest.(check string) "if, three operands" "(_if C (_macro <_macro>) NIL)" (pp "_if C _macro 1 _end NIL");
   Alcotest.(check string) "sign" "(_sign (_sub A B))" (pp "_sign _sub A B");
   Alcotest.(check string) "exec" "(_exec ISZERO_M)" (pp "_exec ISZERO_M");
   (* nesting is free — a nud is entered regardless of min_prec (ADR 0075) *)
@@ -282,15 +282,15 @@ let t_core_op_shapes () =
     (pp "_store K _add A B")
 
 let t_rule_shape () =
-  Alcotest.(check string) "a top-level `_macro` block parses to NBuild"
-    "<_macro>" (pe "_macro _add ACC OP _end");
-  (* Since P2 (T-007, ADR 0077) the pattern operand is itself an NCore(Pattern, elems) — no more
-     NBuild wrapper — so its dump reflects the one element (`_word +`, an [NLit] this local
-     [node_str] doesn't decode beyond "lit?"), not a raw-slice placeholder. *)
+  Alcotest.(check string) "a top-level `_macro` block is the `_macro` rule over an NBuild body"
+    "(_macro <_macro>)" (pp "_macro _add ACC OP _end");
+  (* The pattern operand is the `_pattern` rule over its collected elements (ADR 0173); an element
+     here is the `_word` rule over the captured token, an [NLit] this local [node_str] does not
+     decode beyond "lit?". *)
   Alcotest.(check string) "`_rule` is an ordinary rule over [prec; pattern; macro]"
-    "(_rule 60 (_pattern lit?) ADD_M)" (pp "_rule 60 _pattern _word + _end ADD_M");
+    "(_rule 60 (_pattern [(_word lit?)]) ADD_M)" (pp "_rule 60 _pattern _word + _end ADD_M");
   Alcotest.(check string) "`_store` of an inline macro is one node, no separate meta form"
-    "(_store ASSIGN_M <_macro>)" (pp "_store ASSIGN_M _macro _add ACC OP _end")
+    "(_store ASSIGN_M (_macro <_macro>))" (pp "_store ASSIGN_M _macro _add ACC OP _end")
 
 (* ADR 0076: the bootstrap assignment `KEY = <meta-block>` is gone with the second reader that
    made it possible — no predicate resurrects it once `=` is not yet installed. *)
@@ -385,8 +385,8 @@ let t_body_unterminated () =
 (* T-082: a ParseError raised at a known token carries that token's (line, src) in [at] and keeps
    the position out of its message; one with no token to blame carries none. *)
 
-let at_of_parse s =
-  match Parse.parse_expr g_test (Lex.tokenize ~src:"x.prs" s) with
+let at_of_parse ?(g = g_test) s =
+  match Parse.parse_expr g (Lex.tokenize ~src:"x.prs" s) with
   | _ -> Alcotest.fail "expected ParseError"
   | exception ParseError (m, at) -> (m, at)
 
@@ -403,7 +403,7 @@ let t_parse_error_position_stray_end () =
     (Some (2, "x.prs")) at
 
 let t_parse_error_position_absent () =
-  let _, at = at_of_parse "_macro 1" in
+  let _, at = at_of_parse ~g:(prelude_grammar ()) "_macro 1" in
   Alcotest.(check (option (pair int string))) "a missing _end names no token" None at
 
 let t_body_newline_stop () =
@@ -733,6 +733,7 @@ let t_group_of_one_is_a_rule_node () =
 let t_static_guard_drops_candidates () =
   let any = plus TNil TNil and i = plus TInt TInt and f = plus TFloat TFloat in
   let g = g_of [ any; i; f ] in
+  let g_word = List.fold_left Grammar.install (prelude_grammar ()) [ any; i; f ] in
   Alcotest.(check (list int)) "an int literal drops the float candidate" [ i.rv; any.rv ] (chosen (px g "1 + 2"));
   Alcotest.(check (list int)) "a float literal drops the int candidate" [ f.rv; any.rv ] (chosen (pxn g (Flt 1.5) (Flt 2.5)));
   Alcotest.(check (list int)) "a mix drops both overloads: the fallback is a group of one" [ any.rv ]
@@ -741,8 +742,9 @@ let t_static_guard_drops_candidates () =
     (chosen (px g "a + b"));
   Alcotest.(check (list int)) "a key beside a literal: the literal still drops the float candidate"
     [ i.rv; any.rv ] (chosen (px g "a + 2"));
-  Alcotest.(check (list int)) "a string literal drops both numeric overloads" [ any.rv ]
-    (chosen (px g "_word x + 2"));
+  (* `_word x` is a rule application now (ADR 0173), so the parser cannot see a string in it *)
+  Alcotest.(check (list int)) "a `_word` operand is a runtime question: all three stay" [ f.rv; i.rv; any.rv ]
+    (chosen (px g_word "_word x + _word y"));
   let g2 = g_of [ i; f ] in
   Alcotest.(check (list int)) "with no fallback one candidate is left: an NRule" [ i.rv ] (chosen (px g2 "1 + 2"))
 
@@ -751,7 +753,8 @@ let t_static_guard_rejects_all () =
   (match pxn g (Int 1) (Flt 2.5) with
    | exception ParseError (m, _) -> Alcotest.(check bool) "the guard's message" true (contains_sub m "type guard")
    | n -> Alcotest.failf "expected a ParseError, got %s" (node_str n));
-  expect_parse (fun () -> px g "_word x + 2")
+  Alcotest.(check int) "a `_word` operand is judged at runtime, not here" 2
+    (List.length (chosen (px (List.fold_left Grammar.install (prelude_grammar ()) [ plus TInt TInt; plus TFloat TFloat ]) "_word x + _word y")))
 
 
 let suite =

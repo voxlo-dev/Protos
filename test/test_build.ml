@@ -163,18 +163,19 @@ let t_ntdefer_gating () =
   setup ();
   expect_build (fun () -> eb "_activate _rule 30 _pattern _word qq _rep _binddefer D _end _word ww _end NOOP_M")
 
-(* ADR 0065, 0176: the keyword table holds the words that fix a slot's mode and `_bind`'s sort
-   (`_bind`, `_binddefer`, `_bindbody`, `_bindraw`); every other sort is `_bindtype <id>`, which
-   [bind_kw_of] names back with the tag's id. *)
+(* ADR 0065, 0176: the prelude installs the words that fix a slot's mode and `_bind`'s sort
+   (`_bind`, `_bindtype`, `_binddefer`, `_bindbody`, `_bindin`, `_bindraw`) over `__SLOT__`; every
+   other sort is `_bindtype <id>`, which [bind_kw_of] names back with the tag's id. *)
 
 let t_bindkw_table () =
+  let g = prelude_grammar () in
+  let nud w = Grammar.find_nud g w <> [] in
   List.iter
-    (fun w -> Alcotest.(check bool) (w ^ " is no bind keyword") true (Build.bind_kw_typ w = None))
+    (fun w -> Alcotest.(check bool) (w ^ " is no bind keyword") false (nud w))
     [ "_bindplace"; "_bindmacro"; "_bindchar"; "_bindkey" ];
-  Alcotest.(check bool) "_bind is id 0" true (Build.bind_kw_typ "_bind" = Some (Sort TNil, Plain));
-  Alcotest.(check bool) "_binddefer stays" true (Build.bind_kw_typ "_binddefer" = Some (Sort TMacro, Defer));
-  Alcotest.(check bool) "_bindbody stays" true (Build.bind_kw_typ "_bindbody" = Some (Sort TMacro, Body None));
-  Alcotest.(check bool) "_bindraw stays" true (Build.bind_kw_typ "_bindraw" = Some (Raw, Plain))
+  List.iter
+    (fun w -> Alcotest.(check bool) (w ^ " is a prelude rule") true (nud w))
+    [ "_bind"; "_bindtype"; "_binddefer"; "_bindbody"; "_bindin"; "_bindraw" ]
 
 let t_bindkw_names_back () =
   let name t = Build.bind_kw_of (Sort t, Plain) in
@@ -834,7 +835,7 @@ let t_native_body_arity_mismatch () =
 
 let t_native_body_variadic_is_rejected () =
   fresh (); boot ();
-  Eval.store "VP" (Native Native.op_pattern);
+  Eval.store "VP" (Native { word = "_var"; name = ""; operands = None; pat = []; run = (fun _ -> Nil) });
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end VP")
 
 let suite =

@@ -216,7 +216,7 @@ let t_collect_binddefer_distinct_per_iteration () =
   | v -> Alcotest.failf "BODIES should be a sequence of macros, got %s" (val_str v)
 
 (* P2 (T-007, ADR 0077): the pattern operand's elements are read one nud atom at a time at parse
-   time ([Parse.parse_pattern_block]) — `_rep`/`_opt`/`_alt` are themselves nuds, so each reads
+   time (the `__PATTERN__` readers, ADR 0173) — `_rep`/`_opt`/`_alt` are themselves nuds, so each reads
    through its OWN `_end` regardless of what its content turns out to mean. The semantic checks
    (here: `_collect` must be applied to a slot, ADR 0164) only run once every element has been
    evaluated, at `_rule`'s eval — so the source still needs its own closing `_end` for the
@@ -614,7 +614,7 @@ let t_loop_condition_not_numeric () =
 
 let t_loop_body_build_once () =
   match Parse.parse_expr (prelude_grammar ()) (Lex.tokenize "_while K _macro _end") with
-  | NRule ({ head = "_while"; _ }, [ _; BVal (_, (NBuild _ as m)) ]) ->
+  | NRule ({ head = "_while"; _ }, [ _; BVal (_, NRule ({ head = "_macro"; _ }, [ BVal (_, (NBuild _ as m)) ])) ]) ->
       let idof = function Macro mm -> mm.id | _ -> -1 in
       let id1 = idof (Eval.value_of m) in
       let id2 = idof (Eval.value_of m) in
@@ -1136,13 +1136,12 @@ let t_inline_assign_rhs () =
 let t_inline_build_once () =
   Eval.reset ();
   boot ();
-  Grammar.current := Grammar.empty;
   let idof = function Macro m -> m.id | _ -> -1 in
-  let node = Parse.parse_expr Grammar.empty (Lex.tokenize "_macro _end") in
+  let node = Parse.parse_expr !Grammar.current (Lex.tokenize "_macro _end") in
   let id1 = idof (Eval.eval_node node) in
   let id2 = idof (Eval.eval_node node) in
   Alcotest.(check int) "same NBuild node ⇒ same identity (build-once)" id1 id2;
-  let other = Parse.parse_expr Grammar.empty (Lex.tokenize "_macro _end") in
+  let other = Parse.parse_expr !Grammar.current (Lex.tokenize "_macro _end") in
   Alcotest.(check bool) "a distinct NBuild node ⇒ a fresh identity" true
     (idof (Eval.eval_node other) <> id1)
 
@@ -2985,20 +2984,24 @@ let t_preload_fills_the_natives () =
   Alcotest.(check int) "no body id allocated" 1 !Build.next_body_id
 
 (* The prelude gives every surface word one nud rule whose native body — a named native or one
-   derived by `_fix` (ADR 0175) — takes one operand per slot, and every named native is the body, or
-   the base of a body, of at least one of them; the reader forms and `_collect` stay out of it. *)
+   derived by `_fix` (ADR 0175) — takes one operand per bound name of its pattern, and every named
+   native is the body, or the base of a body, of at least one of them, the readers included. *)
 let t_prelude_rule_per_native () =
   Eval.reset (); boot ();
-  let readers = [ "__MACRO__"; "__PATTERN__"; "__WORD__"; "__SLOT__"; "__COLLECT__" ] in
-  let named = List.filter (fun (p : prim) -> p.name <> "" && not (List.mem p.name readers)) Native.all in
-  let words = List.map (fun (p : prim) -> p.word) named @ [ "_ruleright"; "_lexsplit"; "_lexskip" ] in
+  let named = List.filter (fun (p : prim) -> p.name <> "") Native.all in
+  (* `__SLOT__`'s word is a family name; its surface words are the six slot words *)
+  let words =
+    List.filter (fun w -> w <> "_slot") (List.map (fun (p : prim) -> p.word) named)
+    @ [ "_ruleright"; "_lexsplit"; "_lexskip"; "_opt"; "_rep"; "_alt"; "_bind"; "_bindtype"; "_bindraw";
+        "_binddefer"; "_bindbody"; "_bindin" ]
+  in
   let bodies =
     List.map
       (fun w ->
         match Grammar.find_nud !Grammar.current w with
         | [ { macro = Native q; pattern; _ } ] ->
-            let slots = List.length (List.filter (function PSlot _ -> true | _ -> false) pattern) in
-            Alcotest.(check int) (w ^ " binds one slot per operand")
+            let slots = List.length (List.sort_uniq String.compare (List.map (fun s -> s.dst) (Parse.opt_slots pattern))) in
+            Alcotest.(check int) (w ^ " binds one name per operand")
               (match q.operands with Some l -> List.length l | None -> -1) slots;
             q.name
         | [] | _ :: _ -> Alcotest.failf "%s: expected exactly one prelude rule over a native" w)
@@ -3034,7 +3037,7 @@ let t_fix_run_errors () =
   expect_run_msg "no operand 2" (fun () -> run_core "_fix __SCOPE__ 2 1\n");
   expect_run_msg "no operand -1" (fun () -> run_core "_fix __SCOPE__ _sub 0 1 1\n");
   expect_run_msg "must be an int" (fun () -> run_core "_fix __SCOPE__ NIL 1\n");
-  expect_run_msg "variable number" (fun () -> ignore (Native.fix Native.op_pattern 0 Nil))
+  expect_run_msg "variable number" (fun () -> ignore (Native.fix { word = "_var"; name = ""; operands = None; pat = []; run = (fun _ -> Nil) } 0 Nil))
 
 (* A fixed body keeps the native path: no frame, the constant at its position, uncoerced. *)
 let t_fix_body_no_frame () =
@@ -3115,7 +3118,7 @@ let t_prelude_explicit_path () =
   with_tmp_path (fun path ->
       let oc = open_out_bin path in
       output_string oc
-        "__activate__ __rule__ 99 _pattern _word put _bindraw A _bindraw B _end __STORE__
+        "__bootstrap__ put __STORE__
 put MARK 7
 ";
       close_out oc;
@@ -3126,7 +3129,7 @@ put MARK 7
       Alcotest.(check bool) "its own rule is the grammar's" true
         (Grammar.find_nud !Grammar.current "put" <> []))
 
-(* `Bare` is the syntax inventory alone: the `__` pre-fills, no rule and no plain name. *)
+(* `Bare` is `__bootstrap__` alone: the `__` pre-fills, no rule and no plain name. *)
 let t_prelude_bare () =
   Eval.reset ();
   Defaults.boot Defaults.Bare;
@@ -3155,7 +3158,7 @@ let t_prelude_errors_are_fatal () =
     (contains_sub (boot_msg "_end
 ") "ParseError");
   Alcotest.(check bool) "a failing run is a RunError" true
-    (contains_sub (boot_msg "__activate__ UNDEFINED_KEY
+    (contains_sub (boot_msg "__bootstrap__ put UNDEFINED_KEY
 ") "RunError");
   let missing = fresh_tmp_path () in
   Eval.reset ();
@@ -3164,9 +3167,9 @@ let t_prelude_errors_are_fatal () =
   | exception Defaults.Prelude_error m ->
       Alcotest.(check bool) ("a missing file is named: " ^ m) true (contains_sub m "cannot read the prelude")
 
-(* The kernel gate: under `--bare` a program writes a rule with `__activate__ __rule__` over a
-   native and runs it. Nothing but the parser's own syntax words and the pre-filled natives exist,
-   so this is the smallest program that proves the kernel stands without the prelude. *)
+(* The kernel gate: under `--bare` a program writes a rule with `__bootstrap__` over a native and
+   runs it. Nothing but the parser's own syntax word and the pre-filled natives exist, so this is
+   the smallest program that proves the kernel stands without the prelude. *)
 let t_kernel_gate_bare () =
   Eval.reset ();
   Defaults.boot Defaults.Bare;
@@ -3174,11 +3177,26 @@ let t_kernel_gate_bare () =
     (Lex.tokenize
        (String.concat "
 "
-          [ "__activate__ __rule__ 99 _pattern _word store _bindraw A _bindraw B _end __STORE__"
-          ; "__activate__ __rule__ 99 _pattern _word plus _bindraw A _bindraw B _end __ADD__"
+          [ "__bootstrap__ store __STORE__"
+          ; "__bootstrap__ plus __ADD__"
           ; "store R plus 1 2"; "" ]));
   Alcotest.(check string) "a rule over a native ran" "int:3" (val_str (memv "R"));
   Alcotest.(check bool) "and nothing of the prelude is there" false (Hashtbl.mem Build.mem "_OP_PREC")
+
+(* The parser's one word is `__bootstrap__` (ADR 0173): under `--bare` no reader form is read, so
+   `_macro`, `_pattern`, the slot words, `_collect` and `_activate` are plain keys there. *)
+let t_parser_knows_only_bootstrap () =
+  Alcotest.(check (list string)) "the parser's prim table" [ "__bootstrap__" ]
+    (List.of_seq (Hashtbl.to_seq_keys Parse.prim_tbl));
+  Eval.reset ();
+  Defaults.boot Defaults.Bare;
+  List.iter
+    (fun w ->
+      Alcotest.(check bool) (w ^ " has no rule under --bare") true (Grammar.find_nud !Grammar.current w = []))
+    [ "_macro"; "_pattern"; "_opt"; "_rep"; "_alt"; "_word"; "_bind"; "_bindtype"; "_bindraw"; "_binddefer";
+      "_bindbody"; "_bindin"; "_collect"; "_rule"; "_ruleright"; "_activate"; "_fix"; "__rule__"; "__activate__" ];
+  Alcotest.(check bool) "`_macro` is a key there" true
+    (match Parse.parse_expr !Grammar.current (Lex.tokenize "_macro") with NKey "_macro" -> true | _ -> false)
 
 let t_native_in_a_catch_tag () =
   Alcotest.(check bool) "a native equals itself" true
@@ -3642,7 +3660,7 @@ let t_bootstrap_needs_a_native () =
   expect_run_msg "__bootstrap__" (fun () -> run_core "__bootstrap__ w NOPE\n");
   expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize "__bootstrap__\n"))
 
-(* A value built by a bootstrapped reader equals the old spelling's. *)
+(* A value built by a freshly bootstrapped reader equals the prelude's word's. *)
 let same_value name setup a b =
   run_core (setup ^ Printf.sprintf "_store L %s\n_store R %s\n" a b);
   Alcotest.(check string) name (Eval.value_str (memv "R")) (Eval.value_str (memv "L"))
@@ -4036,7 +4054,8 @@ let suite =
   ; Alcotest.test_case "families: _scope and _catching over __SCOPE__" `Quick t_scope_family
   ; Alcotest.test_case "prelude: found beside the executable" `Quick t_prelude_beside
   ; Alcotest.test_case "prelude: --prelude PATH replaces it" `Quick t_prelude_explicit_path
-  ; Alcotest.test_case "prelude: --bare is the syntax inventory" `Quick t_prelude_bare
+  ; Alcotest.test_case "prelude: --bare is __bootstrap__ alone" `Quick t_prelude_bare
+  ; Alcotest.test_case "the parser knows only __bootstrap__" `Quick t_parser_knows_only_bootstrap
   ; Alcotest.test_case "prelude: a missing or broken one is fatal" `Quick t_prelude_errors_are_fatal
   ; Alcotest.test_case "kernel gate: a rule over a native under --bare" `Quick t_kernel_gate_bare
   ; Alcotest.test_case "typed slots: int/float tag ids and names" `Quick t_tag_id_int_float
@@ -4070,8 +4089,8 @@ let suite =
   ; Alcotest.test_case "_fix drops a slot inside _alt and _cap" `Quick t_fix_inside_alt_and_cap
   ; Alcotest.test_case "__bootstrap__ installs a nud rule at tightest" `Quick t_bootstrap_installs
   ; Alcotest.test_case "__bootstrap__ needs a native" `Quick t_bootstrap_needs_a_native
-  ; Alcotest.test_case "readers: pattern, word, collect equal the old arms" `Quick t_readers_match_the_old_arms
-  ; Alcotest.test_case "readers: the slot words equal the old arms" `Quick t_slot_readers_match_the_old_arms
+  ; Alcotest.test_case "readers: pattern, word, collect equal the prelude's" `Quick t_readers_match_the_old_arms
+  ; Alcotest.test_case "readers: the slot words equal the prelude's" `Quick t_slot_readers_match_the_old_arms
   ; Alcotest.test_case "body slot: every _end opener balances" `Quick t_body_balance
   ; Alcotest.test_case "body slot: a user rule keeps the macro pass-through" `Quick t_body_balance_user_rule
   ; Alcotest.test_case "readers: errors name the innermost reader" `Quick t_reader_diagnostics

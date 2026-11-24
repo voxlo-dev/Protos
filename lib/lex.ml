@@ -7,7 +7,7 @@ open Types
 (* --- token classification (fixed, lexical) --------------------------------- *)
 
 (* Heads that open an `_end`-closed block, for whoever balances `_end` over raw tokens
-   ([Parse.capture_build], [Parse.is_whole_macro], the REPL). Not a delimiter table (ADR 0080):
+   ([Parse.body_slice], [Parse.is_whole_macro], the REPL). Not a delimiter table (ADR 0080):
    the core's reserved words, which may be lexical. *)
 let is_end_opener = function
   | "_macro" | "_pattern" | "_opt" | "_rep" | "_alt" -> true

@@ -196,7 +196,7 @@ let t_bindin_dump () =
 
 let t_parse_opcode_names () =
   Alcotest.(check string) "_parse" "_parse" (Native.op_parse.word);
-  Alcotest.(check string) "_bindin" "_bindin" (Native.op_bindin.word)
+  Alcotest.(check string) "_collect" "_collect" (Native.op_collect.word)
 
 (* --- oracle: _till, anchors, the trivia kind (T-062) ---------------------------------------- *)
 

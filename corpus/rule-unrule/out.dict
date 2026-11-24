@@ -1,17 +1,17 @@
 BOL : string = 
-CAP : macro#3 cap=v103
+CAP : macro#3 cap=v129
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
 NIL : nil
-R1 : rule@v99 nud "zz"
-R2 : rule@v101 nud "zz"
-RA : rule@v105 nud "yy"
-RB : rule@v107 nud "yy"
-SET1 : macro#1 cap=v98
-SET2 : macro#2 cap=v98
+R1 : rule@v125 nud "zz"
+R2 : rule@v127 nud "zz"
+RA : rule@v131 nud "yy"
+RB : rule@v133 nud "yy"
+SET1 : macro#1 cap=v124
+SET2 : macro#2 cap=v124
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
 _LEX_CHUNK : value = 0
@@ -20,6 +20,14 @@ _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
 _PARSE_GRAMMAR : value = 1
 _PARSE_LEX : value = 0
+_PAT_ALT : value = 3
+_PAT_OPT : value = 1
+_PAT_PATTERN : value = 0
+_PAT_REP : value = 2
+_SLOT_DEFER : value = 2
+_SLOT_IN : value = 3
+_SLOT_RAW : value = 1
+_SLOT_TYPE : value = 0
 _T_CHAR : value = 7
 _T_FLOAT : value = 6
 _T_INT : value = 5
