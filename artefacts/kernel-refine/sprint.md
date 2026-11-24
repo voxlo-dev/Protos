@@ -8,13 +8,13 @@ Date: 2026-11-24 · template: `~/.agents/skills/shape/templates/SPRINT_TEMPLATE.
 The kernel still spells one concept several ways: four slot words for one `slot.sort` axis,
 `_bindbody` beside `_bindin`, a native per surface variant (`__SCOPE__`/`__CATCHING__`, …), ~18
 syntax words for what could be one. And a slot sort only *checks*, so `int + int` runs ProScript's
-`_typeof` cascade. At the end the reader-form layer is decided (`T-079`, `T-081`), each op family
-has one native whose variants the prelude spells (`T-088`), and parser-equal rules differing in
-slot sorts are chosen at bind time (`T-080`).
+`_typeof` cascade. At the end each op family has one native whose variants the prelude spells
+(`T-088`), parser-equal rules differing in slot sorts are chosen at bind time (`T-080`), and the
+interpreter's grammar is one rule, `__bootstrap__`, with every reader form a native the prelude
+installs (`T-089`, ADR 0173, 0174).
 
 **Acceptance signal:**
-- `T-079` and `T-081` settled as ADRs (and built, where accepted and small); `T-088`, `T-080`
-  shipped; unit tests and corpus green after each, every corpus change reviewed case by case,
+- `T-079` and `T-081` settled (ADR 0173, 0174); `T-088`, `T-080`, `T-089` shipped; unit tests and corpus green after each, every corpus change reviewed case by case,
   blessed per package.
 - The natives count drops from 47 to 44 (`T-088`), `konzept.md` §1.4 lists them completely.
 - Bubblesort n=200 re-measured after `T-080`, both builds in one session — the figure
@@ -35,27 +35,31 @@ No `docs/behaviour.md`; `docs/konzept.md` holds the rules. The slice this sprint
   `__activate__` are `__name__` syntax, the binary loads `kernel/prelude.prs` (ADR 0170); 47
   natives, a prelude rule maps its slots 1:1 to its native's operands (ADR 0161). Shall change:
   a prelude rule may fix native operands to constants, one native per family — scope, rule,
-  lexical rule (`T-088`); possibly `_parse` split into `_match`/`_parse`; possibly the syntax
-  words collapse into `__bootstrap__ KEYWORD NATIVE` (`T-079`).
+  lexical rule (`T-088`); possibly `_parse` split into `_match`/`_parse`; the syntax words
+  collapse into `__bootstrap__ KEYWORD NATIVE` (`T-089`).
 - **§3 slots, ADR 0157.** Today: `_bind`/`_bindplace`/`_bindmacro`/`_bindchar` are four words over
   one sort axis; a sort coerces or fails, never selects. Shall change: `_bindtype T X` with a type
   id; int and float get tags of their own; parser-equal rules differing only in slot sorts form a
   group dispatched at bind by operand values, none matching → RunError naming the sorts (`T-080`).
-- **§3 `_bindbody` / `_bindin` (ADR 0141, 0150).** Today: one mode inside, two words outside,
-  because the live grammar is no value. Shall decide: a live-grammar value and one word, or both
-  words stay (`T-081`).
+- **§3 `_bindbody` / `_bindin` (ADR 0141, 0150).** Today: one mode inside, two words and two
+  parser cases outside. Shall change: both words stay, over one native `__BINDIN__` (ADR 0174).
+- **§1.4 / §3 reader forms (ADR 0170).** Today: 18 reader words are parser cases. Shall change:
+  `__bootstrap__ K N` is the only one; each reader form is a native with its own pattern,
+  installed by the prelude, shadowable like any rule (ADR 0173, `T-089`).
 
 ## Decisions
 
-none yet
+- [0173](sprint-decisions.md#0173--__bootstrap__-replaces-the-reader-forms-adopted-in-full) — `__bootstrap__` replaces the reader forms in full; built as `T-089` after `T-088` and `T-080`
+- [0174](sprint-decisions.md#0174--_bindbody-and-_bindin-stay-two-words-over-one-native) — `_bindbody` and `_bindin` stay two words over one native `__BINDIN__`; no `LIVE` grammar value
 
 ## Pipeline
 
 | # | Tickets | Workflow | Strategy | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `T-079`, `T-081` | cowork-workflow | — | — | — |
+| 1 | `T-079`, `T-081` | cowork-workflow | — | — | done |
 | 2 | `T-088` | dynamic-workflow | — | — | — |
 | 3 | `T-080` | dynamic-workflow | — | — | — |
+| 4 | `T-089` | dynamic-workflow | — | — | — |
 
 ---
 
@@ -63,7 +67,8 @@ none yet
 
 ### Tickets
 
-- [`T-079`](../../backlog/T-079-bootstrap-word.md) `__bootstrap__` as the interpreter's only grammar — Replace the ~18 syntax words of ADR 0161 by `__bootstrap__ KEYWORD NATIVE`, the native carrying its own pattern; the reader forms become native macros · open
-- [`T-081`](../../backlog/T-081-bindbody-into-bindin.md) `_bindbody` as `_bindin` under the live grammar? — The kernel has no value for the live grammar; decide whether one earns the merge of `_bindbody` into `_bindin`, or both words stay · open
+- [`T-079`](../../backlog/T-079-bootstrap-word.md) `__bootstrap__` as the interpreter's only grammar — Replace the ~18 syntax words of ADR 0161 by `__bootstrap__ KEYWORD NATIVE`, the native carrying its own pattern; the reader forms become native macros · done
+- [`T-081`](../../backlog/T-081-bindbody-into-bindin.md) `_bindbody` as `_bindin` under the live grammar? — The kernel has no value for the live grammar; decide whether one earns the merge of `_bindbody` into `_bindin`, or both words stay · done
 - [`T-088`](../../backlog/T-088-prelude-constant-operands.md) Prelude rules over natives with constant operands — Let a prelude rule bind a native with some operands fixed (`_scope A` → `__SCOPE__ NIL A`), so op variants that differ only in a flag or mode become one native and their surface words live in `kernel/prelude.prs` · open
 - [`T-080`](../../backlog/T-080-typed-slots-dispatch.md) Typed slots and dispatch by slot sort — One word `_bindtype T X` carries a slot's sort as a type id, replacing `_bindplace`/`_bindmacro`/`_bindchar`; parser-equal rules differing only in slot sorts are chosen at bind time, so `int + int` reaches a native body without the `_typeof` cascade · open
+- [`T-089`](../../backlog/T-089-bootstrap-reader-natives.md) The reader forms as natives under `__bootstrap__` — Build ADR 0173: one interpreter word `__bootstrap__ KEYWORD NATIVE`, every reader form (`_macro`, the pattern blocks, `_word`, the slot words, `_collect`, `_rule`, `_activate`) a native carrying its own pattern, installed by the prelude's first lines · open

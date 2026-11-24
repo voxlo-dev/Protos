@@ -2,12 +2,14 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0173`**
+**Next decision: `0175`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0174** `_bindbody` and `_bindin` stay two surface words over one native `__BINDIN__`, `_bindbody X` as `__BINDIN__ NIL X` through constant operands; a use-site `LIVE` grammar value was rejected (T-081, built in T-089) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
+- **0173** `__bootstrap__ K N` is the interpreter's only grammar, adopted in full: every reader form becomes a native carrying its pattern, installed by the prelude's first lines; the value-readers-only variant was rejected (T-079, built in T-089, revisits 0170) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0172** ProScript `return` runs over a kernel op `_catching K M`: a macro flag like `_scope` that makes every activation a catch target with a fresh `"catch#N"` tag at K; lexical rule bodies and a recapture op were rejected (T-086, refines 0154, 0167) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0171** `_nth` resolves its sequence operand raw: on a key holding a sequence it yields the element's place, range-checked at once, so core writes one element as `_store _nth X I V`; a held place extends unread, a raw-key element is yielded as its key; `regex.prs` and the corpus drop the `put` workaround (T-087, refines 0128, 0168) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
 - **0170** The reader forms (`_macro … _end`, pattern blocks, `_word`, `_bind*`, `_bindin`, `_collect`) keep their `_` names, only `__rule__`/`__ruleright__`/`__activate__` are `__name__` syntax; the binary loads `kernel/prelude.prs` before every program (`--prelude`, `--bare`); the budget was missed before `T-038` (0.764 s vs 0.475 s) (T-038, amends 0100, 0161) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)

@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-089`**
+**Next ticket: `T-090`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -19,7 +19,7 @@ layer model or calling convention comes after.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 8 | `kernel-refine` | `T-079`, `T-081`, `T-088`, `T-080` | on the finished kernel: how the reader forms are installed, the last `_bind*` merge, one native per op family with constant operands, dispatch by slot sort |
+| 8 | `kernel-refine` | `T-079`, `T-081`, `T-088`, `T-080`, `T-089` | on the finished kernel: one native per op family with constant operands, dispatch by slot sort, the reader forms as natives under `__bootstrap__` (ADR 0173, 0174) |
 | 9 | `coreutils` | `T-053`, `T-042` | the kernel's language-neutral sublayer (ADR 0161) and the notations; the warning channel lands with its error layer |
 | 10 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build (0.775 s against 0.495 s); re-measured after `T-080`, shaped at its `open-sprint` |
 | 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
