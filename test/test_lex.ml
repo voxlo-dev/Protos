@@ -99,7 +99,7 @@ let t_get_is_one_arg () =
   Alcotest.(check int) "_get X counts as one arg, so still one unit" 1
     (List.length (units_of "_store _get VAR VAL"))
 
-(* A `_macro` block operand keeps the whole unit together across lines: [capture_build] balances
+(* A `_macro` block operand keeps the whole unit together across lines: [Parse.body_slice] balances
    `_end` over the raw slice, newlines and all — the one construct whose extent is still found
    lexically, which is exactly what lets its grammar grow (ADR 0080). *)
 

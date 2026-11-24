@@ -50,6 +50,32 @@ and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x 
 let same_shape (a : rule) (b : rule) =
   a.role = b.role && String.equal a.head b.head && same_pels a.pattern b.pattern
 
+(* Slot [a] covers slot [b]: every value [b] accepts, [a] accepts too (ADR 0176). A raw or nil
+   slot takes anything; [TSeq TNil] takes any sequence; else the tags must be the same. *)
+let covers (a : slot) (b : slot) : bool =
+  match a.sort, b.sort with
+  | (Raw | Sort TNil), _ -> true
+  | Sort _, Raw -> false
+  | Sort ta, Sort tb -> ta = tb || (ta = TSeq TNil && (match tb with TSeq _ -> true | _ -> false))
+
+(* The slots of a pattern in pattern order, nested ones included: parser-equal patterns line up. *)
+let rec slots_of (pels : pelem list) : slot list =
+  List.concat_map
+    (function
+      | PSlot s -> [ s ]
+      | PTerm _ | PNotword _ -> []
+      | PCap (_, sub) | POpt sub | PRep sub -> slots_of sub
+      | PAlt bs -> List.concat_map slots_of bs)
+    pels
+
+(* Rule [younger] shadows rule [older] of one head and role: same shape, and their [prec] or
+   [right] differ or [younger] covers [older] at every slot position (ADR 0176). Same-shape rules
+   that shadow nothing of each other form a dispatch group. *)
+let shadows (younger : rule) (older : rule) : bool =
+  same_shape younger older
+  && (younger.prec <> older.prec || younger.right <> older.right
+      || List.for_all2 covers (slots_of younger.pattern) (slots_of older.pattern))
+
 (* --- divergence of a group --------------------------------------------------- *)
 
 (* A group member in a lockstep walk: the rule and the part of its pattern not yet consumed. *)
@@ -352,12 +378,12 @@ let conflicts (a : rule) (b : rule) : bool =
   && (try walk [ (a, body a); (b, body b) ]; false with Conflict -> true)
 
 (* The rules of a youngest-first list that are in force: walking from the youngest, a rule stays
-   unless a younger active rule has its shape or cannot be told apart from it. *)
+   unless a younger active rule shadows it or cannot be told apart from it. *)
 let active (rules : rule list) : rule list =
   List.rev
     (List.fold_left
        (fun kept r ->
-         if List.exists (fun k -> same_shape k r || conflicts k r) kept then kept else r :: kept)
+         if List.exists (fun k -> shadows k r || conflicts k r) kept then kept else r :: kept)
        [] rules)
 
 
@@ -368,14 +394,16 @@ let tick () : int = incr clock; !clock
 let reset_clock () = clock := 0
 
 (* The head's active group once [r] is installed as its youngest rule, derived from the group
-   before ([act]) without walking the history ([full]) where that is exact: [r] shadows nothing,
-   or only rules of its own shape, which shadowed exactly what [r] now does (ADR 0163). Any other
-   shadowing can revive a rule only an evicted one held back, so it takes the full walk. *)
+   before ([act]) without walking the history ([full]) where that is exact: [r] shadows nothing, or
+   only rules of its own shape and precedence that it covers, which shadowed exactly what [r] now
+   does (ADR 0163, 0176). Any other eviction can revive a rule only an evicted one held back, so
+   it takes the full walk. *)
 let active_after_add (r : rule) (act : rule list) (full : rule list) : rule list =
-  let shadowed k = same_shape r k || conflicts r k in
+  let shadowed k = shadows r k || conflicts r k in
+  let same_class k = same_shape r k && r.prec = k.prec && r.right = k.right in
   match List.partition shadowed act with
   | [], _ -> r :: act
-  | evicted, kept when List.for_all (same_shape r) evicted -> r :: kept
+  | evicted, kept when List.for_all same_class evicted -> r :: kept
   | _ :: _, _ -> active full
 
 (* Insert an already-stamped rule (it keeps its [rv]) and set the grammar's version to [v]. The

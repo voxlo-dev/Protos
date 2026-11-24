@@ -74,6 +74,7 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
+  | NDispatch cs -> "<" ^ String.concat " | " (List.map (fun (r, bs) -> node_str (NRule (r, bs))) cs) ^ ">"
   | NSeq ns -> "{" ^ String.concat " " (List.map node_str ns) ^ "}"
   | NBuild _ -> "<_macro>"
 
@@ -126,7 +127,7 @@ let eb s = Eval.eval_node (Parse.parse_expr !Grammar.current (Lex.tokenize s))
 
 let fresh () = Eval.reset (); boot ()
 
-(* The grammar of a fresh interpreter: the syntax inventory plus the prelude's rules and nothing a
+(* The grammar of a fresh interpreter: the prelude's rules and nothing a
    program adds. Tests that assert how source segments or shapes use it in place of an empty
    grammar, which has no op rules to parse with. *)
 let prelude_grammar () = fresh (); !Grammar.current
@@ -155,7 +156,7 @@ let mini_prelude =
 _store _get VAR VAL
 VAL
 _end"
-    ; "_activate _ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_activate _ruleright 0 _pattern _bindtype 1 VAR _word = _bind VAL _end ASSIGN_M"
     ; "_activate _rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
     ; "_activate _rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
     ; ""

@@ -9,7 +9,10 @@ let max_depth = ref 10000 (* CLI --max-depth; runaway recursion must die as an e
 let stack : frame list ref = ref []
 let depth = ref 0
 
-let reset () = stack := []; depth := 0
+(* Frames pushed since the last [reset]: the activation count the tests and measurements read. *)
+let pushed = ref 0
+
+let reset () = stack := []; depth := 0; pushed := 0
 
 (* The limit is checked before the frame is counted, so a refused push leaves the depth as it was and
    a caught depth-limit error finds the stack unchanged (ADR 0166). *)
@@ -17,6 +20,7 @@ let push (f : frame) =
   if !depth >= !max_depth then
     raise (RunError (Printf.sprintf "stack depth limit %d exceeded (runaway recursion?)" !max_depth));
   incr depth;
+  incr pushed;
   stack := f :: !stack
 
 let pop () =

@@ -127,7 +127,7 @@ let t_divergence_anchors_shared_slot () =
   rule_src ~prec:100 "_pattern _word if _bind C _word then _bind T _word else _bind F _end";
   let chosen = function
     | NRule (r, _) -> List.length r.pattern
-    | NCore _ | NLit _ | NKey _ | NSeq _ | NBuild _ -> 0
+    | NCore _ | NLit _ | NKey _ | NDispatch _ | NSeq _ | NBuild _ -> 0
   in
   Alcotest.(check (list int)) "if beside if-else, each line picks its own" [ 6; 4; 6 ]
     (List.map chosen (units_with !Grammar.current "if 1 then 2 else 3\nif 1 then 2\nif 0 then 4\nelse 6"))
@@ -222,7 +222,7 @@ let t_lockstep_no_branch () =
 let t_lockstep_shared_slot () =
   groups_fresh ();
   rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
-  rule_src ~prec:45 "_pattern _bindplace V _word [ _bind I _word ] _word = _bind X _end";
+  rule_src ~prec:45 "_pattern _bindtype 1 V _word [ _bind I _word ] _word = _bind X _end";
   rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
   Alcotest.(check (list string)) "the shared index is parsed once, the rest per rule"
     [ "92 ([ a 1)"; "45 ([ a 1 2)"; "45 ([ a (+ 1 2) 3)" ]
@@ -236,17 +236,17 @@ let t_lockstep_shared_slot () =
 let t_lockstep_chosen_types () =
   groups_fresh ();
   rule_src ~prec:1 "_pattern _word h _bind X _word ; _end";
-  rule_src ~prec:2 "_pattern _word h _bindplace X _word ; _word b _end";
+  rule_src ~prec:2 "_pattern _word h _bindtype 1 X _word ; _word b _end";
   Alcotest.(check string) "a value binds the _bind rule" "1 (h 5)" (gp "h 5 ;");
-  Alcotest.(check string) "a key binds the _bindplace rule" "2 (h k)" (gp "h k ; b");
+  Alcotest.(check string) "a key binds the place-typed rule" "2 (h k)" (gp "h k ; b");
   expect_parse (fun () -> gp "h 5 ; b")
 
 let t_lockstep_precedence_veto () =
   groups_fresh ();
   rule_src ~prec:92 "_pattern _bind L _word [ _bind I _word ] _end";
-  rule_src ~prec:45 "_pattern _bindplace V _word [ _bind I _word ] _word = _bind X _end";
+  rule_src ~prec:45 "_pattern _bindtype 1 V _word [ _bind I _word ] _word = _bind X _end";
   rule_src ~prec:60 "_pattern _bind A _word + _bind B _end";
-  ignore (eb "_activate _ruleright 10 _pattern _bindplace VAR _word = _bind VAL _end M");
+  ignore (eb "_activate _ruleright 10 _pattern _bindtype 1 VAR _word = _bind VAL _end M");
   Alcotest.(check string) "the group folds by its maximum: the getter fits under +" "60 (+ x ([ a 1))"
     (gp "x + a [ 1 ]");
   (match gp "x + a [ 1 ] = 2" with
@@ -348,6 +348,142 @@ let t_deactivate_cap_keeps_rule () =
   ignore (eb "_exec C");
   Alcotest.(check string) "the macro's captured grammar still has the rule" "int:1" (val_str (memv "HIT"))
 
+(* --- sorts inside a group (ADR 0176): cover, shadow, the active group ----------------------------- *)
+
+let sslot ?(mode = Plain) ?(collect = false) sort dst = PSlot { sort; dst; collect; mode }
+
+let one_slot sort = { sort; dst = "X"; collect = false; mode = Plain }
+
+(* a led `A + B` whose two slots have the given sorts; every such rule is one shape *)
+let srule ?(prec = 60) ?(right = false) (s1, s2) : rule =
+  { (grule ~prec ~role:Led "+" [ sslot s1 "A"; PTerm "+"; sslot s2 "B" ]) with right }
+
+let rvs = List.map (fun (r : rule) -> r.rv)
+
+let t_covers () =
+  let c a b = Grammar.covers (one_slot a) (one_slot b) in
+  Alcotest.(check bool) "nil covers an int" true (c (Sort TNil) (Sort TInt));
+  Alcotest.(check bool) "nil covers a place" true (c (Sort TNil) (Sort TPlace));
+  Alcotest.(check bool) "raw covers an int" true (c Raw (Sort TInt));
+  Alcotest.(check bool) "raw and nil cover each other" true (c Raw (Sort TNil) && c (Sort TNil) Raw);
+  Alcotest.(check bool) "nil covers nil" true (c (Sort TNil) (Sort TNil));
+  Alcotest.(check bool) "the same tag" true (c (Sort TInt) (Sort TInt) && c (Sort TFloat) (Sort TFloat));
+  Alcotest.(check bool) "int and float do not cover each other" false
+    (c (Sort TInt) (Sort TFloat) || c (Sort TFloat) (Sort TInt));
+  Alcotest.(check bool) "an int slot does not cover a char one" false (c (Sort TInt) (Sort TChar));
+  Alcotest.(check bool) "a specific sort does not cover nil" false (c (Sort TInt) (Sort TNil));
+  Alcotest.(check bool) "nor raw" false (c (Sort TInt) Raw);
+  Alcotest.(check bool) "string covers string" true (c (Sort (TSeq TChar)) (Sort (TSeq TChar)));
+  Alcotest.(check bool) "string does not cover a list of ints" false (c (Sort (TSeq TChar)) (Sort (TSeq TInt)));
+  Alcotest.(check bool) "TSeq TNil covers a string" true (c (Sort (TSeq TNil)) (Sort (TSeq TChar)));
+  Alcotest.(check bool) "a list of ints" true (c (Sort (TSeq TNil)) (Sort (TSeq TInt)));
+  Alcotest.(check bool) "a nested sequence" true (c (Sort (TSeq TNil)) (Sort (TSeq (TSeq TNil))));
+  Alcotest.(check bool) "itself" true (c (Sort (TSeq TNil)) (Sort (TSeq TNil)));
+  Alcotest.(check bool) "a string does not cover TSeq TNil" false (c (Sort (TSeq TChar)) (Sort (TSeq TNil)));
+  Alcotest.(check bool) "TSeq TNil covers no scalar" false (c (Sort (TSeq TNil)) (Sort TInt));
+  Alcotest.(check bool) "nor nil" false (c (Sort (TSeq TNil)) (Sort TNil))
+
+let t_shadows () =
+  let sh younger older = Grammar.shadows (srule younger) (srule older) in
+  let nn = (Sort TNil, Sort TNil) and ii = (Sort TInt, Sort TInt) and ff = (Sort TFloat, Sort TFloat) in
+  Alcotest.(check bool) "a covering younger rule shadows" true (sh nn ii);
+  Alcotest.(check bool) "an equal one shadows (a redefinition)" true (sh ii ii);
+  Alcotest.(check bool) "an overload does not shadow its fallback" false (sh ii nn);
+  Alcotest.(check bool) "int does not shadow float" false (sh ii ff);
+  Alcotest.(check bool) "nor float int" false (sh ff ii);
+  Alcotest.(check bool) "it must cover at every position: (int, nil) over (nil, int)" false
+    (sh (Sort TInt, Sort TNil) (Sort TNil, Sort TInt));
+  Alcotest.(check bool) "(nil, int) over (int, int)" true (sh (Sort TNil, Sort TInt) ii);
+  Alcotest.(check bool) "(nil, int) over (int, float)" false (sh (Sort TNil, Sort TInt) (Sort TInt, Sort TFloat));
+  Alcotest.(check bool) "raw covers the typed" true (sh (Raw, Raw) ii);
+  Alcotest.(check bool) "typed does not cover raw" false (sh ii (Raw, Raw));
+  Alcotest.(check bool) "a sequence covers by its element rule" true
+    (sh (Sort (TSeq TNil), Sort TNil) (Sort (TSeq TChar), Sort TInt));
+  let y = srule ~prec:61 ff and o = srule ~prec:60 ii in
+  Alcotest.(check bool) "a prec difference shadows whatever the sorts" true (Grammar.shadows y o);
+  Alcotest.(check bool) "in both directions" true (Grammar.shadows o y);
+  Alcotest.(check bool) "so does an associativity difference" true
+    (Grammar.shadows (srule ~right:true ff) (srule ii));
+  Alcotest.(check bool) "another head is no shadow" false
+    (Grammar.shadows (srule nn) { (srule ii) with head = "-" });
+  Alcotest.(check bool) "another role is no shadow" false (Grammar.shadows (srule nn) { (srule ii) with role = Nud });
+  Alcotest.(check bool) "a different mode is another shape" false
+    (Grammar.shadows (srule nn)
+       (grule ~role:Led "+" [ sslot ~mode:Defer (Sort TInt) "A"; PTerm "+"; sslot (Sort TInt) "B" ]));
+  Alcotest.(check bool) "a different terminal is another shape" false
+    (Grammar.shadows (srule nn) (grule ~role:Led "+" [ sslot (Sort TInt) "A"; PTerm "-"; sslot (Sort TInt) "B" ]))
+
+(* the active group of rules a head holds, youngest first *)
+let group_rvs rules = rvs (Grammar.active rules)
+
+let t_active_keeps_sort_differing () =
+  let i = srule (Sort TInt, Sort TInt) and f = srule (Sort TFloat, Sort TFloat)
+  and any = srule (Sort TNil, Sort TNil) in
+  Alcotest.(check (list int)) "an int and a float rule both stay, order kept" (rvs [ f; i ]) (group_rvs [ f; i ]);
+  Alcotest.(check (list int)) "overloads younger than their fallback" (rvs [ f; i; any ]) (group_rvs [ f; i; any ])
+
+let t_active_drops_covered () =
+  let i = srule (Sort TInt, Sort TInt) and f = srule (Sort TFloat, Sort TFloat)
+  and any = srule (Sort TNil, Sort TNil) in
+  Alcotest.(check (list int)) "a covering younger rule is alone" [ any.rv ] (group_rvs [ any; i ]);
+  Alcotest.(check (list int)) "it drops every covered one" [ any.rv ] (group_rvs [ any; f; i ]);
+  let nil_int = srule (Sort TNil, Sort TInt) and int_nil = srule (Sort TInt, Sort TNil) in
+  Alcotest.(check (list int)) "neither of (nil, int), (int, nil) covers the other" (rvs [ nil_int; int_nil ])
+    (group_rvs [ nil_int; int_nil ])
+
+let t_active_prec_difference_drops () =
+  let i = srule ~prec:60 (Sort TInt, Sort TInt) and f = srule ~prec:61 (Sort TFloat, Sort TFloat) in
+  Alcotest.(check (list int)) "differing prec: the younger alone" (rvs [ f ]) (group_rvs [ f; i ]);
+  let fr = srule ~right:true (Sort TFloat, Sort TFloat) and il = srule (Sort TInt, Sort TInt) in
+  Alcotest.(check (list int)) "differing associativity: the younger alone" (rvs [ fr ]) (group_rvs [ fr; il ])
+
+let installed rules = List.fold_left Grammar.install Grammar.empty rules
+
+let t_install_keeps_sort_differing () =
+  let any = srule (Sort TNil, Sort TNil) and i = srule (Sort TInt, Sort TInt)
+  and f = srule (Sort TFloat, Sort TFloat) in
+  let g = installed [ any; i; f ] in
+  Alcotest.(check (list int)) "fallback first, overloads after: all three active, youngest first"
+    (rvs [ f; i; any ]) (rvs (Grammar.find_led g "+"));
+  let g = Grammar.install g (srule (Sort TNil, Sort TNil)) in
+  Alcotest.(check int) "a younger fallback shadows the lot" 1 (List.length (Grammar.find_led g "+"))
+
+(* withdrawing the rule that shadowed them brings every shadowed one back, not one per shape *)
+let t_remove_revives_covered () =
+  let i = srule (Sort TInt, Sort TInt) and f = srule (Sort TFloat, Sort TFloat)
+  and any = srule (Sort TNil, Sort TNil) in
+  let g = installed [ i; f; any ] in
+  Alcotest.(check (list int)) "the covering rule is alone" [ any.rv ] (rvs (Grammar.find_led g "+"));
+  match Grammar.remove g (List.hd (Grammar.find_led g "+")) with
+  | Some g' ->
+      Alcotest.(check (list int)) "both overloads are active again" (rvs [ f; i ]) (rvs (Grammar.find_led g' "+"))
+  | None -> Alcotest.fail "expected the rule to be removed"
+
+(* [active_after_add]'s shortcut agrees with the full walk after every install *)
+let t_active_after_add_agrees () =
+  let any () = srule (Sort TNil, Sort TNil) and i () = srule (Sort TInt, Sort TInt)
+  and f () = srule (Sort TFloat, Sort TFloat) in
+  let check name rules expected_last =
+    let _, last =
+      List.fold_left
+        (fun (all, act) r ->
+          let full = r :: all in
+          let got = Grammar.active_after_add r act full in
+          Alcotest.(check (list int)) (name ^ ": the shortcut equals the walk") (rvs (Grammar.active full)) (rvs got);
+          (full, got))
+        ([], []) rules
+    in
+    Alcotest.(check (list int)) (name ^ ": the final group") (rvs (expected_last rules)) (rvs last)
+  in
+  check "fallback, int, float" [ any (); i (); f () ] (function [ a; b; c ] -> [ c; b; a ] | _ -> []);
+  check "int, float, covering fallback" [ i (); f (); any () ] (function [ _; _; c ] -> [ c ] | _ -> []);
+  check "int, then a redefinition" [ i (); i () ] (function [ _; b ] -> [ b ] | _ -> []);
+  check "different prec" [ srule ~prec:60 (Sort TInt, Sort TInt); srule ~prec:61 (Sort TFloat, Sort TFloat) ]
+    (function [ _; b ] -> [ b ] | _ -> []);
+  check "two by position" [ srule (Sort TInt, Sort TNil); srule (Sort TNil, Sort TInt) ]
+    (function [ a; b ] -> [ b; a ] | _ -> [])
+
+
 let suite =
   [ Alcotest.test_case "same_shape" `Quick t_same_shape
   ; Alcotest.test_case "active: youngest per shape" `Quick t_active
@@ -381,4 +517,12 @@ let suite =
   ; Alcotest.test_case "_deactivate reveals a shadowed rule" `Quick t_deactivate_reveals_shadowed
   ; Alcotest.test_case "_deactivate twice / non-rule raises" `Quick t_deactivate_twice_and_non_rule
   ; Alcotest.test_case "_deactivate: cap keeps the rule" `Quick t_deactivate_cap_keeps_rule
+  ; Alcotest.test_case "covers: nil/raw, same tag, TSeq TNil" `Quick t_covers
+  ; Alcotest.test_case "shadows: cover at every position, prec/right, shape" `Quick t_shadows
+  ; Alcotest.test_case "active: a sort-differing pair stays" `Quick t_active_keeps_sort_differing
+  ; Alcotest.test_case "active: a covered rule is dropped" `Quick t_active_drops_covered
+  ; Alcotest.test_case "active: a prec or associativity difference drops" `Quick t_active_prec_difference_drops
+  ; Alcotest.test_case "install keeps a sort-differing group" `Quick t_install_keeps_sort_differing
+  ; Alcotest.test_case "remove: every covered rule is revived" `Quick t_remove_revives_covered
+  ; Alcotest.test_case "active_after_add agrees with active" `Quick t_active_after_add_agrees
   ]

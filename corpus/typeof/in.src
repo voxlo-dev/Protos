@@ -1,7 +1,7 @@
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // _typeof id-Tabelle end-to-end durch ProScript (ADR 0067, T_* aus proscript.prs)
-// ein `_bindplace`-Slot haelt einen Place: das ist die "key"-Zeile der Tabelle
-_activate _rule 90 _pattern _word placeof _bindplace PK _end _macro _typeof PK _end
+// ein `_bindtype _T_PLACE`-Slot haelt einen Place: das ist die "key"-Zeile der Tabelle
+_activate _rule 90 _pattern _word placeof _bindtype _T_PLACE PK _end _macro _typeof PK _end
 
 N = 0
 N = _typeof N
@@ -32,10 +32,10 @@ L = [ 1 , 2 , 3 ]
 TL = _typeof L
 print TL
 
-// 16 + t Struktur: ein String minus die Sequenz-Stride ist T_CHAR
-print TS - T_SEQ
-print T_CHAR
+// 16 + t Struktur: ein String minus die Sequenz-Stride ist _T_CHAR
+print TS - _T_SEQ
+print _T_CHAR
 
-// "ist es eine Sequenz" ist der Vergleich gegen T_SEQ
-print TS >= T_SEQ
-print TI >= T_SEQ
+// "ist es eine Sequenz" ist der Vergleich gegen _T_SEQ
+print TS >= _T_SEQ
+print TI >= _T_SEQ

@@ -17,22 +17,17 @@ let del_mem k = Hashtbl.remove mem k
 (* clear program state (dict + body-id counter) — fresh run / test isolation *)
 let reset () = Hashtbl.reset mem; next_body_id := 1
 
-(* The sole source of a slot's sort and mode (ADR 0065): the binding keyword IS the sort. Shared
-   by the scalar and the `_collect` path, where the keyword gives the *element* sort. *)
-let bind_kws =
-  [ ("_bind", (Sort TNil, Plain)); ("_bindplace", (Sort TPlace, Plain)); ("_bindmacro", (Sort TMacro, Plain));
-    ("_bindchar", (Sort TChar, Plain)); ("_binddefer", (Sort TMacro, Defer)); ("_bindbody", (Sort TMacro, Body None));
-    ("_bindraw", (Raw, Plain)) ]
-
-let bind_kw_typ w = List.assoc_opt w bind_kws
-
-(* The inverse, for messages and dumps. A body slot is named by its mode alone (a collected one
-   binds raw); a nested `_collect` sort ([TSeq _]) has no keyword of its own, hence the fallback. *)
+(* The slot word that reads back a slot's sort and mode, for messages and dumps (ADR 0065, 0176). A
+   body slot is named by its mode alone (a collected one binds raw); any other plain sort is
+   `_bindtype <id>`. *)
 let bind_kw_of (sort, mode) =
-  let fits (s, m) =
-    Grammar.same_mode m mode && (match mode with Body _ -> true | Plain | Defer -> s = sort)
-  in
-  match List.find_opt (fun (_, sm) -> fits sm) bind_kws with Some (w, _) -> w | None -> "_bind*"
+  match sort, mode with
+  | _, Body _ -> "_bindbody"
+  | Sort TNil, Plain -> "_bind"
+  | Sort TMacro, Defer -> "_binddefer"
+  | Raw, Plain -> "_bindraw"
+  | Sort t, Plain -> Printf.sprintf "_bindtype %d" (tag_id t)
+  | (Sort _ | Raw), Defer -> "_bind*"
 
 let mk_slot (sort, mode) k = { sort; dst = k; collect = false; mode }
 

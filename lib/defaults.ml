@@ -30,7 +30,7 @@ let preload () =
 (* --- the prelude (ADR 0170) ------------------------------------------------------------ *)
 
 (* Where the prelude comes from: the copy beside the binary, an explicit file (`--prelude PATH`),
-   or none (`--bare`: the syntax inventory alone). *)
+   or none (`--bare`: `__bootstrap__` alone). *)
 type prelude = Beside | At of string | Bare
 
 (* An error while reading or driving the prelude: fatal, and the text names the file and place. *)

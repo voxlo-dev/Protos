@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** A numeric `a + b` costs 88 macro activations, `a == b` 379, an `if` 19 and a range element ~200; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself
+- **Summary:** `int + int` costs one activation, `a == b` 6, `a < b` 6 and the other operators one each; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself
 - **Category:** refactor
 - **Importance:** high
 - **Effort:** L
@@ -37,6 +37,8 @@ goal and speed pull apart, so they get one source each.
   known `0`/`1`, raw `_macro`
   bodies where no scope is needed, `_local`/`_exec` directly, `until` and `define` without
   `PLUS_M`. Same surface, same behaviour.
+- `+` gets its int and float dispatch-group members back, so `int + int` costs no activation
+  again (`T-090` had that; `T-091` dropped it, since no `__X__` name leaves the prelude).
 - The corpus runs green against it. `proscript.prs` stays loadable and keeps its own smoke test,
   maintained as a demo.
 - Estimated from the price list, to be measured: 15–20 activations per bubblesort inner iteration

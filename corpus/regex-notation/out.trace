@@ -10,11 +10,11 @@ pattern = [ _alt[ _word 0 _chars "Xx" | _word 0 _chars "Bb" ] ]
 pattern = [ _cap N[ _word a _rep[ _alt[ _word b | _word c ] ] ] _word d ]
 seq(nil) = [ 12 50 ]
 seq(nil) = [ 7 nil ]
-_parse: no match for "12."
-_parse: no match for "x7"
+_match: no match for "12."
+_match: no match for "x7"
 seq(nil) = [ FF nil nil ]
 seq(nil) = [ nil "ab" nil ]
 seq(nil) = [ nil nil abc_1 ]
-_parse: no match for "0xG"
+_match: no match for "0xG"
 ok
 ok

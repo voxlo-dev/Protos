@@ -33,11 +33,11 @@ _register _lexrule _pattern _word ' _cap TEXT _till _word ' _word ' _end _macro 
 _register _lexrule _pattern _word " _cap TEXT _till _word " _word " _end _macro TEXT _end
 
 /* --- Saubere Regeldefinition --- */
-_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" macro BODY end
+_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" BODY end
 _macro
     _register _rule PRECEDENCE PATTERN BODY
 _end
-_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" macro BODY end
+_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" BODY end
 _macro
     _register _ruleright PRECEDENCE PATTERN BODY
 _end
@@ -104,19 +104,6 @@ _end
 rule ebnf "import" PATH end
 prec 95 run { _eval _read PATH PATH }
 
-/* --- _typeof id-Aliase --- */
-T_NIL     = 0
-T_PLACE   = 1
-T_MACRO   = 2
-T_PATTERN = 3
-T_BINDING = 4
-T_INT     = 5
-T_FLOAT   = 6
-T_CHAR    = 7
-T_RULE    = 8
-T_SEQ     = 16
-T_STRING  = 23
-
 rule ebnf "typeof" VALUE end
 prec 85 run { _typeof VALUE }
 
@@ -128,6 +115,7 @@ prec 85 run { _char VALUE }
 //a negative literal does not lex; build minus one from core ops before any unary minus rule exists
 MINUS_ONE = _sub 0 1
 
+//`+` is a dispatch group, fallback first (youngest wins): sequences join below
 rule ebnf A "+" B end
 prec 60 run { _add A B }
 
@@ -350,50 +338,48 @@ prec 100 run FOR_M
 _deactivate BREAKABLE_RULE
 
 /* --- `+` auf Sequenzen --- */
-//installed after the rules above, so every `+` in their bodies stays the numeric one; PLUS_M's own sees itself (ADR 0113), hence `_add`
-PLUS_M = {
-    local RES = NIL
-    if typeof A >= T_SEQ then {         //seq + ...: jede Elementform, Strings eingeschlossen
-        RES = A
-        if typeof B >= T_SEQ then {    //seq + seq: Elemente anhaengen
-            for ITEM in B do {
-                RES = _append RES ITEM
-            }
-        } else {                                //seq + val: ein Element anhaengen
-            RES = _append RES B
-        }
-    } else {                                    //val + val: numerisch
-        RES = _add A B
+//installed after the rules above, so every `+` in their bodies stays the numeric one; any sequence on the left, strings included
+//seq + val appends one element, seq + seq concatenates
+rule ebnf seq A "+" B end prec 60 run { _append A B }
+CONCAT_M = {
+    local RES = A
+    for ITEM in B do {
+        RES = _append RES ITEM
     }
     RES
 }
-rule ebnf A "+" B end
-prec 60 run PLUS_M
+rule ebnf seq A "+" seq B end
+prec 60 run CONCAT_M
 
 /* --- `==` / `!=` auf Sequenzen: elementweise --- */
-//erst die Regeln, dann der Rumpf: so vergleicht EQUAL_M verschachtelte Elemente rekursiv mit dem neuen `==`
-rule ebnf A "==" B end
+//the scalar rules above are the fallback; a sequence against a scalar is unequal, two sequences compare elementwise
+//rules first, then the body: EQUAL_M compares nested elements with the new `==`
+rule ebnf seq A "==" B end
+prec 50 run { false }
+
+rule ebnf A "==" seq B end
+prec 50 run { false }
+
+rule ebnf seq A "==" seq B end
 prec 50 run { run EQUAL_M }
 
-rule ebnf A "!=" B end
+rule ebnf seq A "!=" B end
+prec 50 run { true }
+
+rule ebnf A "!=" seq B end
+prec 50 run { true }
+
+rule ebnf seq A "!=" seq B end
 prec 50 run { not run EQUAL_M }
 
 EQUAL_M = {
-    local RES = false                    //Default; Sequenz gegen Skalar ist ungleich
-    local A_IS_SEQ = typeof A >= T_SEQ
-    local B_IS_SEQ = typeof B >= T_SEQ
-    if A_IS_SEQ and B_IS_SEQ then {
-        if lengthof A == lengthof B then {
-            RES = true
-            local INDEX = 0
-            while RES and INDEX < lengthof A do {
-                RES = A[INDEX] == B[INDEX]
-                ++INDEX
-            }
-        }
-    } else {
-        if not (A_IS_SEQ or B_IS_SEQ) then {   //Skalar gegen Skalar: numerisch wie bisher
-            RES = not _sub (_add 0 A) B     //`0 +` wie bei den Vergleichen; PLUS_M ist hier schon `+`
+    local RES = false
+    if lengthof A == lengthof B then {
+        RES = true
+        local INDEX = 0
+        while RES and INDEX < lengthof A do {
+            RES = A[INDEX] == B[INDEX]
+            ++INDEX
         }
     }
     RES
@@ -446,7 +432,7 @@ prec 80 run UNTIL_STEP_M
 
 /* --- Funktionen: `define <pattern> = { … }`, Aufruf `run <pattern>` (ADR 0106) --- */
 //GROSS = Parameter, sonst Terminal. Der Rumpf sieht seine eigene Regel (ADR 0113), define liefert sie
-//Wort ohne Leerraum -> [erstes Token, Rest]; nur fuer _parse, darum ein Wert und nie aktiv
+//Wort ohne Leerraum -> [erstes Token, Rest]; nur fuer _match, darum ein Wert und nie aktiv
 //(danach gelesener Quelltext zerfiele sonst schon unter ihr)
 TOKEN_SPLIT = _lexrule _pattern
     _cap TOKEN_HEAD _alt
@@ -462,7 +448,7 @@ _end _macro [TOKEN_HEAD, TOKEN_REST] _end
 TOKENS_M = {
     local PARTS = NIL
     while lengthof WORD > 0 do {
-        PARTS = _parse TOKEN_SPLIT WORD
+        PARTS = _match TOKEN_SPLIT WORD
         WORDS += [PARTS[0]]
         WORD = PARTS[1]
     }

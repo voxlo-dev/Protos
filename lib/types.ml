@@ -51,15 +51,16 @@ type role = Nud | Led
 
 (* Type tag: the bind-guard/coercion target (§4.4, §6.2). [TSeq] carries its element type
    (ADR 0036), so `string` is [TSeq TChar]. [TChar] accepts a char, or an int in scalar range
-   converted on bind. [TNil] is the permissive tag: any value. *)
+   converted on bind; [TInt] and [TFloat] accept exactly an int resp. a float, no promotion.
+   [TNil] is the permissive tag: any value; [TSeq TNil] accepts any sequence (ADR 0176). *)
 type ttag =
   | TNil | TPlace | TMacro | TPattern | TNT | TRule
-  | TChar
+  | TChar | TInt | TFloat
   | TSeq of ttag
 
 (* How a prim's operand is resolved before [run] sees it (ADR 0157): [OValue] is a value position
    ([coerce TNil], one deref), [OPlace] a target ([coerce TPlace], no deref), [ORaw] the value as
-   evaluation yields it (the `_bindin`/`_collect`/`_bind* _get` operands, a rule's pattern and
+   evaluation yields it (the `_collect` operand, a rule's pattern and
    macro). *)
 type operand = OValue | OPlace | ORaw
 
@@ -85,14 +86,16 @@ type value =
 and seq = { len : int; elems : value IntMap.t }
 
 (* One core op (§1.4, ADR 0159): a function over resolved values. [word] is the parser word
-   (`_add`), [name] the dict key of its native macro (`__ADD__`; "" for a syntax-only prim),
-   [operands] the sort of each operand in order, [None] for a variadic one (a pattern block). The
-   evaluator resolves a node's operands by [operands] and calls [run]; the ops themselves live in
-   native.ml. *)
+   (`_store`), [name] the dict key of its native macro (`__STORE__`; "" for a syntax-only prim),
+   [operands] the sort of each operand in order, [None] for a variadic one (a pattern block),
+   [pat] the pattern a rule over it reads after its head (ADR 0177): one slot per operand in
+   operand order, empty for a variadic prim. The evaluator resolves a node's operands by
+   [operands] and calls [run]; the ops themselves live in native.ml. *)
 and prim = {
   word : string;
   name : string;
   operands : operand list option;
+  pat : pel list;
   run : value list -> value;
 }
 
@@ -212,6 +215,10 @@ and node =
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
+  | NDispatch of (rule * binding list) list
+      (* ≥ 2 candidates of one parser-equal group, youngest first, each with its own re-slotted
+         bindings over the same (physically shared) operand nodes; eval picks the first whose
+         sorts accept the evaluated operands (ADR 0176) *)
   | NSeq of node list                (* a nested `_rep`'s per-iteration sequence: its elements
                                         evaluate uncoerced, so raw keys stay keys (T-044) *)
   | NBuild of tok array * grammar * value option ref
@@ -305,3 +312,29 @@ let string_of_seq (s : seq) =
     | _ -> Buffer.add_char b '?'
   done;
   Buffer.contents b
+
+(* The one id space for value forms and element tags (ADR 0067/0176), a sequence composing as
+   16 + <element id>. A char value and the [TChar] tag share id 7. Here, not in [Eval], because
+   [Build] names a typed slot by its id. *)
+let rec tag_id = function
+  | TNil -> 0
+  | TPlace -> 1
+  | TMacro -> 2
+  | TPattern -> 3
+  | TNT -> 4
+  | TInt -> 5
+  | TFloat -> 6
+  | TChar -> 7
+  | TRule -> 8
+  | TSeq t -> 16 + tag_id t
+
+(* The inverse of [tag_id] over the ids a slot can be typed by: 0–8 but the native (9), and 16 + e
+   for a sequence of such an e. *)
+let rec tag_of_id id =
+  if id < 0 then None
+  else if id >= 16 then Option.map (fun t -> TSeq t) (tag_of_id (id - 16))
+  else
+    match id with
+    | 0 -> Some TNil | 1 -> Some TPlace | 2 -> Some TMacro | 3 -> Some TPattern | 4 -> Some TNT
+    | 5 -> Some TInt | 6 -> Some TFloat | 7 -> Some TChar | 8 -> Some TRule
+    | _ -> None

@@ -4,7 +4,7 @@ _store cmt _activate _lexskip _pattern _word ; _till EOL _end
 ; ebnf <elemente> end liefert ein Pattern und schachtelt; der Inhalt wird unter EB_G gelesen (_bindin)
 ; nacktes Wort = _bind-Slot, "x" oder ' x ' = Terminal, eol = Zeilenende
 ; ( ) Gruppe, [ ] Option, { } Wiederholung
-; place/raw/macro/char/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
+; place/raw/macro/char/int/float/string/seq/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
 
 ; Alternativen falten: A allein, sonst _alt ueber A und jede Teilfolge aus B
 ; FM=1 (Option): ohne leere Alternative kommt eine dazu, statt _opt vor einem _alt
@@ -142,15 +142,19 @@ _store EB_BUILD_M _macro
     _store EB_L1 _lexsplit _chars _word ()[]{} NIL
     _store EB_L2 _lexsplit _chars _word | _macro _int 124 _end
     _store EB_L3 _lexrule _pattern _cap EB_W EB_WORD _end _macro _bind _get EB_W _end
-    _store EB_L4 _lexrule _pattern _word place EB_SEP _cap EB_W EB_WORD _end _macro _bindplace _get EB_W _end
+    _store EB_L4 _lexrule _pattern _word place EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_PLACE _get EB_W _end
     _store EB_L5 _lexrule _pattern _word raw EB_SEP _cap EB_W EB_WORD _end _macro _bindraw _get EB_W _end
-    _store EB_L6 _lexrule _pattern _word macro EB_SEP _cap EB_W EB_WORD _end _macro _bindmacro _get EB_W _end
-    _store EB_L7 _lexrule _pattern _word char EB_SEP _cap EB_W EB_WORD _end _macro _bindchar _get EB_W _end
+    _store EB_L6 _lexrule _pattern _word macro EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_MACRO _get EB_W _end
+    _store EB_L7 _lexrule _pattern _word char EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_CHAR _get EB_W _end
     _store EB_L8 _lexrule _pattern _word defer EB_SEP _cap EB_W EB_WORD _end _macro _binddefer _get EB_W _end
     _store EB_L9 _lexrule _pattern _word body EB_SEP _cap EB_W EB_WORD _end _macro _bindbody _get EB_W _end
     _store EB_L10 _lexrule _pattern _word collect EB_SEP _cap EB_W EB_WORD _end _macro _collect _bind _get EB_W _end
     _store EB_L11 _lexrule _pattern _chars EB_DQ _rep _chars EB_WS _end _cap EB_T _pattern _notchars EB_DQ _rep _notchars EB_DQ _end _end _rep _chars EB_WS _end _chars EB_DQ _end _macro EB_T _end
     _store EB_L12 _lexrule _pattern _chars EB_SQ _rep _chars EB_WS _end _cap EB_T _pattern _notchars EB_SQ _rep _notchars EB_SQ _end _end _rep _chars EB_WS _end _chars EB_SQ _end _macro EB_T _end
+    _store EB_L13 _lexrule _pattern _word int EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_INT _get EB_W _end
+    _store EB_L14 _lexrule _pattern _word float EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_FLOAT _get EB_W _end
+    _store EB_L15 _lexrule _pattern _word string EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_STRING _get EB_W _end
+    _store EB_L16 _lexrule _pattern _word seq EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_SEQ _get EB_W _end
 
     _store EB_R1 _rule 90 EB_GRP_P EB_GRP_M
     _store EB_R2 _rule 90 EB_OPT_P EB_OPT_M
@@ -170,6 +174,10 @@ _store EB_BUILD_M _macro
     _store EB_G _append EB_G EB_L10
     _store EB_G _append EB_G EB_L11
     _store EB_G _append EB_G EB_L12
+    _store EB_G _append EB_G EB_L13
+    _store EB_G _append EB_G EB_L14
+    _store EB_G _append EB_G EB_L15
+    _store EB_G _append EB_G EB_L16
     _store EB_G _append EB_G EB_R1
     _store EB_G _append EB_G EB_R2
     _store EB_G _append EB_G EB_R3

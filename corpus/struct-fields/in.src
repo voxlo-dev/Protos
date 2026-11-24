@@ -18,8 +18,8 @@ _activate _rule 95 _pattern _bind PVAR _word . _word y _end   PT_Y_M
 // in ihn hineinfalten und das Muster danach das `.x` vermissen.
 SETX_M = _macro _store _nth SVAR 0 SVAL _end   // schreibt in den Place, den SVAR haelt
 SETY_M = _macro _store _nth SVAR 1 SVAL _end
-_activate _rule 20 _pattern _word setx _bindplace SVAR _word to _bind SVAL _end   SETX_M
-_activate _rule 20 _pattern _word sety _bindplace SVAR _word to _bind SVAL _end   SETY_M
+_activate _rule 20 _pattern _word setx _bindtype _T_PLACE SVAR _word to _bind SVAL _end   SETX_M
+_activate _rule 20 _pattern _word sety _bindtype _T_PLACE SVAR _word to _bind SVAL _end   SETY_M
 
 // --- ein Punkt ist eine Sequenz, sonst nichts ------------------------------
 p = [ 3 , 4 ]

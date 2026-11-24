@@ -188,37 +188,58 @@ Token-Bilanz seines Slots (§3.4c).
 
 ### 1.4 Kern-Instruktionen
 
-Der Kern hat zwei Schichten (ADR 0161, 0170). Der **Interpreter** liest nur die Syntax, die eine erste
-Regel braucht, und belegt das Dict mit `__`-Namen vor. **`kernel/prelude.prs`**, die das Binary vor jedem
-Programm treibt, bindet daraus jeden Op `_name` als Regel über sein Native. Ein Programm schreibt `_store`,
-`_add`, … und sieht keinen Unterschied zu einem eingebauten Wort; es kann eine Prelude-Regel wie jede
-andere überschreiben oder `_deactivate`n.
+Der Kern hat zwei Schichten (ADR 0161, 0173). Der **Interpreter** kennt genau ein Wort und belegt das Dict
+mit `__`-Namen vor. **`kernel/prelude.prs`**, die das Binary vor jedem Programm treibt, installiert daraus
+erst die Leseformen und bindet dann jeden Op `_name` als Regel über sein Native. Ein Programm schreibt
+`_macro`, `_store`, `_add`, … und sieht keinen Unterschied zu einem eingebauten Wort; es kann jede
+Prelude-Regel, eine Leseform eingeschlossen, wie jede andere überschreiben oder `_deactivate`n.
 
-**Syntax des Interpreters — die vollständige Liste:**
+**Syntax des Interpreters — vollständig:**
 
 ```
-Leseformen (ADR 0170: `_`-Schreibweise)
-_macro … _end                      Makro-Literal, roh gefangen bis zum balancierenden _end (§5.1)
-_pattern … _end  _opt … _end       Pattern-Blöcke, Elemente als Nud-Atome (§3.4)
+__bootstrap__ <wort> <native>      Nud-Regel <wort> + Pattern des Natives, engste Präzedenz, Native als Rumpf
+```
+
+`<wort>` ist ein roh genommenes Token, `<native>` ein Atom, das ein Native liefert (auch ein `_fix`-Ausdruck);
+die Zeile aktiviert die Regel und liefert sie. Ein Nicht-Native ist ein RunError.
+
+**Natives und ihre Patterns** (ADR 0175, 0177). Ein Native ist ein Wert, der nur als Regelrumpf läuft (§5.3).
+Jedes trägt ein **Pattern**, einen Slot je Operand, im Normalfall je ein `_bindraw`-Atom; die Leseformen tragen
+eigene (ein Rumpf bis `_end`, ein roher Token, eine Element-Folge). **`_fix N I V`** leitet aus N ein Native
+ab, dessen Operand I auf V festgelegt ist: V läuft an der Koerzierung vorbei, Slot und Operand I fallen weg,
+geschachtelte `_fix` stapeln sich. So bedient **ein Native je Familie** mehrere Wörter; der Modus ist ein int
+hinter einem `_`-Key, den die Prelude anlegt (`_ASSOC_RIGHT`, `_LEX_SKIP`, `_ARITH_ADD`, …). Ein Fehler nennt
+das Oberflächenwort, für das der Modus steht (`_catching: …`, `_add: int and list`). Die `__NAME__`-Werte
+verlassen die Prelude nicht: jede Regelzeile setzt ihr abgeleitetes Native inline ein.
+
+**Die Leseformen — `__bootstrap__`-Zeilen der Prelude, vollständig:**
+
+```
+_macro … _end                      Makro-Literal, roh gefangen bis zum balancierenden _end (§5.1)    __MACRO__
+_pattern … _end  _opt … _end       Pattern-Blöcke, Elemente als Nud-Atome (§3.4)                     __PATTERN__ KIND
 _rep … _end      _alt … _end
-_word <token>                      String-Literal aus genau einem Token
-_bind <name>  _bindplace  _bindmacro  _bindraw  _binddefer  _bindbody  _bindchar
-                                   Slot-Literal; der Name ist das nächste Token oder `_get X` (§3.3)
-_bindin <grammatik> <name>         Slot unter einer anderen Grammatik (§3.4e)
-_collect <slot>                    Sammel-Slot (§3.4)
-
-Die erste Regel (nur die Prelude benutzt sie)
-__rule__ <prec> <pattern> <rumpf>          inaktiver Regelwert, linksassoziativ
-__ruleright__ <prec> <pattern> <rumpf>     dasselbe, rechtsassoziativ
-__activate__ <regel|liste>                 installieren
+_word <token>                      String-Literal aus genau einem Token                              __WORD__
+_bind <name>  _bindraw  _binddefer  _bindbody
+                                   Slot-Literal; der Name ist das nächste Token, roh, oder `_get X` (§3.3)
+_bindtype <id> <name>              Slot, getypt durch die `_typeof`-Id (§3.3, ADR 0176)
+_bindin <grammatik> <name>         Slot unter einer anderen Grammatik (§3.4e)                        alle __SLOT__ MODE
+_collect <slot>                    Sammel-Slot (§3.4)                                                 __COLLECT__
+_rule <prec> <pattern> <rumpf>     inaktiver Regelwert, links- bzw. rechtsassoziativ                 __RULE__ ASSOC
+_ruleright <prec> <pattern> <rumpf>
+_activate <regel|liste>            installieren                                                       __ACTIVATE__
+_fix <native> <i> <wert>           Native mit festgelegtem Operand i                                  __FIX__
 ```
 
-**Vorbelegte Werte** (`__NAME__`, die Prelude legt die Aliase ohne `__` an): die Konstanten `__NIL__`,
-`__EOL__`, `__BOL__`, `__EMPTY_STRING__`, `__EMPTY_LIST__`, `__ERROR__` und ein **Native Macro** je Op
-unten. Ein Native ist ein Wert, der nur als Regelrumpf läuft (§5.3); der Dict-Dump blendet alle vorbelegten
-Werte aus.
+Weil die Leseformen Regeln sind, sieht ein unter `_bindin G`/`_parse G` gelesener Rumpf `_macro`, `_bind`, …
+nur, wenn G sie enthält. Ein ParseError beim Lesen einer Regel mit Native-Rumpf nennt deren Kopf (`_macro:
+expected terminal "_end"`); ein verirrtes `_end` in Operandenposition bleibt ein eigener Fehler.
 
-**Die Ops — Prelude-Regel `_name` über `__NAME__`, vollständig.** `<place>` wird ausgewertet und ungelesen
+**Vorbelegte Werte** (`__NAME__`): die Konstanten `__NIL__`, `__EOL__`, `__BOL__`, `__EMPTY_STRING__`,
+`__EMPTY_LIST__`, `__ERROR__`, die die Prelude als `NIL`, `EOL`, … ablegt, und die Natives. Der Dict-Dump blendet
+alle vorbelegten Werte aus; die Modus- und Typ-Keys der Prelude (`_ASSOC_*`, `_LEX_*`, `_PARSE_*`, `_PAT_*`,
+`_SLOT_*`, `_ARITH_*`, `_ELEM_*`, `_T_*`) zeigt er.
+
+**Die Ops — Prelude-Regel `_name` über ihr Native, vollständig.** `<place>` wird ausgewertet und ungelesen
 genommen, jeder andere Operand einmal durchgelesen. Alle Regeln stehen auf `_OP_PREC`, der engsten
 Präzedenz, damit ein Operand genau ein Atom bleibt (`_add a b * c` nimmt nur `b`).
 
@@ -228,11 +249,11 @@ _store  <place> <any>               place = wert; ein Pfad schreibt durch bis zu
 _del    <place>                     löscht den Key, liefert den alten Wert
 _local  <place> <any>               Key im innersten Scope deklarieren, mit Wert
 _get    <any>                       ein Deref: der Place, den der Wert nennt
-_scope  <makro>                     Kopie des Makros, die pro Lauf einen frischen Scope öffnet
-_catching <key> <makro>             Kopie, die pro Lauf key auf einen frischen Tag setzt und ihn fängt (§6.3)
+_scope  <makro>                     Kopie des Makros, die pro Lauf einen frischen Scope öffnet      __SCOPE__ (K fix nil)
+_catching <key> <makro>             Kopie, die pro Lauf key auf einen frischen Tag setzt und ihn fängt (§6.3)   __SCOPE__
 
 Arithmetik (reduzierend, ergeben <value>)
-_add _sub _mul _div _mod _and _or _xor _lshift _rshift   (_rshift arithmetisch; Shift-Weite 0..62, sonst RunError)
+_add _sub _mul _div _mod _and _or _xor _lshift _rshift   __ARITH__ OP (_rshift arithmetisch; Shift-Weite 0..62, sonst RunError)
 _int <zahl>   _char <zahl|string>   _float <zahl> <exponent>
 
 Sequenz (§2)
@@ -253,11 +274,12 @@ _exec  <makro>                      Makro aktivieren (§5.3)
 _eval  <string> <pfad>              String als Quelltext treiben, Pfad als Name und Verzeichnis
 
 Grammatik (§3.1, §3.4d, §3.4e)
-_rule  _ruleright  _activate        wie die Interpreter-Wörter oben
 _deactivate <regel|liste>           Regel(n) zurücknehmen, liefert den Operanden
-_chars _notchars <string>   _notword <wort>   _till <pattern>   _cap <place> <pattern>
-_lexrule  <pattern> <makro|NIL>   _lexsplit <pattern> <makro|NIL>   _lexskip <pattern>
-_parse      <regel|liste> <string>  String unter einer Regel oder Grammatik lesen
+_chars _notchars <string>   _notword <wort>   _till <pattern>      __ELEM__ KIND
+_cap <place> <pattern>
+_lexrule  <pattern> <makro|NIL>   _lexsplit <pattern> <makro|NIL>   _lexskip <pattern>   __LEXRULE__ KIND
+_match  <lexregel> <string>         String unter einer lexikalischen Regel lesen              __PARSE__ MODE
+_parse  <regel|liste> <string>      String unter einer Regel oder Grammatik lesen
 
 IO
 _print <any>
@@ -266,7 +288,9 @@ _read  <pfad>                       ganze Datei unter <pfad>, als String
 _write <any> <pfad>                 String in die Datei unter <pfad>
 ```
 
-**47 Natives.** `_OP_PREC` ist `max_int`, so dass keine Programmregel enger bindet. Jeder Key-Zugriff —
+**37 Natives** — 8 für die Leseformen (`__MACRO__`, `__PATTERN__`, `__WORD__`, `__SLOT__`, `__COLLECT__`,
+`__RULE__`, `__ACTIVATE__`, `__FIX__`), 29 für die Ops oben. `_store` wird als zweite Zeile gebootstrappt, damit
+die Prelude die Modus-Keys ablegen kann, bevor eine Leseform sie braucht. `_OP_PREC` ist `max_int`, so dass keine Programmregel enger bindet. Jeder Key-Zugriff —
 Lesen, `_store`, `_del` und jeder Op mit Zielkey — löst über die
 Namensräume des laufenden Frames auf, bevor er das Dict erreicht (§5.4). Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
 wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und
@@ -355,7 +379,7 @@ Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos 
 die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
 mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss ein **Place** sein
 (ein Key plus Index-Pfad, §2). Der Ziel-Operand wird ausgewertet und ungelesen genommen, wie ein
-`_bindplace`-Slot ihn bindet (§4.4, ADR 0157): ein nackter Key, `_get X`, ein Regel-Ausdruck oder ein `_exec`,
+`_bindtype _T_PLACE`-Slot ihn bindet (§4.4, ADR 0157): ein nackter Key, `_get X`, ein Regel-Ausdruck oder ein `_exec`,
 das einen Place liefert, sind Ziele; `_store _add 1 2 v` und `_store _float a 0 v` sind RunErrors
 (`expected a place, got a int`), weil ein Ergebnis keine Zelle benennt. Die Operanden werden von links
 nach rechts ausgewertet, das Ziel also vor dem Wert (ADR 0169). Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
@@ -442,7 +466,7 @@ weil eine solche Led-Regel nie falten könnte. Ein `0`-Boden schlösse willkürl
 jedem terminal-gefolgten Slot aus.
 
 **Anker-Terminals** (ADR 0126). Ein Slot endet vor dem nächsten Token, wenn es eines seiner Anker-Terminals
-ist — auch wenn dieses Token eine led-Regel hat. So ist `"local" _bindplace VAR "=" _bind VAL` eine Regel,
+ist — auch wenn dieses Token eine led-Regel hat. So ist `"local" _bindtype _T_PLACE VAR "=" _bind VAL` eine Regel,
 obwohl `=` auch Zuweisung ist. Die Anker eines Slots sind:
 
 - das Terminal direkt hinter ihm;
@@ -501,6 +525,14 @@ Pattern-Ende. Das hält die Grammatik LL(1); `if … then { … }` und `if … t
   mit verschiedener Slot-Präzedenz. Nimmt `_deactivate` die jüngere zurück, gelten die älteren wieder.
 - **Eine led-Gruppe faltet mit ihrer höchsten Präzedenz.** Bindet die tatsächlich gewählte Regel lockerer,
   als der Kontext verlangt, ist das ein ParseError, kein stilles Umparsen.
+- **Gleiche Form, andere Slot-Sorts: eine Dispatch-Gruppe** (ADR 0176). Unterscheiden sich zwei Regeln nur
+  in den Sorts ihrer Slots, parst der Parser sie gemeinsam und wählt erst beim Binden, nach den Werten:
+  die jüngste Kandidatin, deren Sorts alle Werte annehmen, gewinnt; keine → RunError `no rule "+" for (int,
+  list): …`. Die jüngere überschattet die ältere nur, wenn sie sie Slot für Slot **deckt** (roh und `nil`
+  decken einander und jeden Sort, ein Sort sich selbst, `seq` jede Sequenz) oder Präzedenz bzw.
+  Assoziativität abweichen. Ein Literal, das der Sort einer Kandidatin ablehnt, streicht sie schon beim
+  Parse; ein ParseError erst, wenn es alle ablehnen. So erreicht `int + int` ein Native ohne Aktivierung,
+  während eine allgemeine Regel als Fallback bleibt.
 
 ### 3.1 Grammatik als persistente, versionierte Map
 
@@ -581,13 +613,16 @@ verschiedene Sorts tragen.
 | Keyword | Sort | defer | Bemerkung |
 | --- | --- | --- | --- |
 | `_bind X` | `nil` | nein | Default, ein Deref |
-| `_bindplace X` | `place` | nein | bindet einen Place ungelesen (lvalue, §4.4) |
-| `_bindmacro X` | `macro` | nein | Deref plus Tag-Check |
-| `_bindchar X` | `char` | nein | wertartig; `coerce` nimmt einen char, ein int im Skalarbereich wird zum char |
+| `_bindtype T X` | der Sort, den die Id T nennt | nein | T ein Nud-Atom, zur Laufzeit zur `_typeof`-Id ausgewertet (die Schlüssel `_T_*` der Prelude); jede andere Id ist ein RunError `_bindtype: no type id N` |
 | `_binddefer X` | `macro` | ja | geparst, aber unausgewertet (§3.4b) |
 | `_bindbody X` | `macro` | ja | Folge von Units, Ausdehnung per Token-Bilanz (§3.4c) |
 | `_bindin G X` | `macro` | ja | wie `_bindbody`, der Inhalt aber neu gechunkt und geparst unter der Grammatik G (§3.4e) |
 | `_bindraw X` | roh | nein | liest wie `_bind`, bindet aber ohne Koerzierung: ein nacktes Wort kommt als sein Place an, ein Wert als er selbst |
+
+Die Ids: 0 nil, 1 place (bindet ungelesen, lvalue, §4.4), 2 macro, 3 pattern, 4 nt, 5 int, 6 float, 7 char, 8 rule,
+16 + e eine Sequenz mit Elementid e (16 irgendeine Sequenz, ein String eingeschlossen, ihr Elementtag bleibt; 23
+ein String). `int` und `float` nehmen genau einen int bzw. float, einen Key durchgelesen, ohne Promotion;
+`char` nimmt einen char oder wandelt einen int im Skalarbereich. `_bind X` ist die Id 0.
 
 ```
 _pattern _word ACC = _bind VAL _end
@@ -668,8 +703,8 @@ Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das
   Rang ist keine Eigenschaft, die diese Sprache kennt, sondern das Ergebnis dessen, was ein Slot über seine
   Elemente *sagt*. Auf einem Rumpf-Slot (`_bindbody`, `_bindin`) sammelt `_collect` genau einmal und
   roh (§3.4e); ein zweites `_collect` dort ist ein RunError, ebenso `_collect` vor einem Nicht-Slot. Der Rumpf braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht
-  Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindchar <key>` —
-  `string` ist kein eigener Typwort, sondern genau dieses Muster.
+  Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindtype _T_CHAR <key>`
+  (die Id `_T_STRING` nennt ihn als Ganzes).
 
   Der Rumpf darf ein `_alt` und ein `_opt` mit `_collect`-Slots enthalten; jede Iteration hängt nur die
   anwesenden Slots an, Collect-Slots mit gemeinsamem `dst` sammeln in Iterationsreihenfolge in eine Sequenz.
@@ -778,8 +813,10 @@ floor bis zu seinen Anker-Terminals (§3) und nimmt auch Zuweisungen auf.
 `_bindbody <key>` bindet einen Slot als **Folge von Units** statt als einen Ausdruck. Seine Ausdehnung ist
 weder eine Präzedenz- noch eine Parse-Frage, sondern eine **Token-Bilanz** (ADR 0110): das Terminal, das im
 Pattern vor ihm steht, erhöht die Tiefe, das Terminal hinter ihm senkt sie, und dieses auf Tiefe 0 beendet
-den Slot. Das Stop-Terminal muss es deshalb geben, und in `_opt`/`_rep` steht es nicht fest, dort ist der
-Modus verboten. Der verbrauchte Slice wird wie bei `_binddefer` als `_macro … _end` gebunden, die Regel
+den Slot. Ist das Stop-Terminal `_end`, erhöht jedes Wort, das mit `_end` schliesst (`_macro`, `_pattern`,
+`_opt`, …), die Tiefe, sonst nur das Terminal davor (ADR 0177) — ein `_pattern … _end` in einem
+`_macro … _end` schliesst also nicht dessen Slot. Das Stop-Terminal muss es geben, und in `_opt`/`_rep` steht
+es nicht fest, dort ist der Modus verboten. Der verbrauchte Slice wird wie bei `_binddefer` als `_macro … _end` gebunden, die Regel
 entscheidet also weiter, *ob* und *wie oft* er läuft.
 
 Beim Lesen wird der Inhalt **nicht** geparst — er parst Unit für Unit, wenn der Block läuft (§5.2), und
@@ -847,7 +884,7 @@ wird pro Regel und Text gemerkt, ein Literal in einer Schleife wird also einmal 
 eine Aktion ist rein, sie rechnet nur aus ihren Captures und hat keine Effekte. Eine Regel ohne Aktion
 (`NIL`) schneidet nur.
 
-Einen String gegen eine einzelne Token-Regel liest `_parse` (§3.4e). So liest ProScript Zahlen aus Strings
+Einen String gegen eine einzelne Token-Regel liest `_match` (§3.4e). So liest ProScript Zahlen aus Strings
 (`toint`/`tofloat`) mit derselben Regel, die Literale liest (§9).
 
 ### 3.4e Slots unter einer anderen Grammatik (`_bindin`, `_parse`)
@@ -880,16 +917,17 @@ Ein **Abschnitt in einer anderen Sprache** ist damit ein `_bindin`-Slot mit Kopf
 unter dem Host gechunkt, Host-Trivia gilt also auch darin — ein `/*` in `regex … end` öffnet einen
 Kommentar bis zum nächsten `*/` und kann das `end` verschlucken. Ein Kommentar im Slot ist nur dann einer, wenn G eine Trivia-Regel trägt.
 
-**`_parse L S`** (ADR 0142, 0146) liest einen String, der erst zur Laufzeit existiert:
+Zwei Ops lesen einen String, der erst zur Laufzeit existiert (ADR 0142, 0146, 0175), beide über ein Native
+`__PARSE__`:
 
-- L eine **lexikalische Regel**: matcht L gegen ganz S und liefert den Wert der Aktion — oder S, wenn L
-  keine hat oder die Aktion `nil` liefert. Ohne vollen Match wirft `_parse` einen ParseError an `ERROR`
-  (§6.3).
-- L eine **Syntax-Regel oder eine Liste**: S wird unter den lexikalischen Regeln der Grammatik gechunkt, unter
-  genau dieser Grammatik geparst (ohne eigene Regel, kein Slot hält einen String) und ausgewertet wie der
-  Inhalt eines `_collect _bindin`-Slots; das Ergebnis ist die Liste. Ein Parse-Fehler wirft einen
-  ParseError an `ERROR`, ein Fehler aus einer Aktion oder beim Auswerten bricht ebenso durch.
-- jedes andere L ist ein RunError.
+- **`_match L S`** — L eine **lexikalische Regel**: matcht L gegen ganz S und liefert den Wert der Aktion —
+  oder S, wenn L keine hat oder die Aktion `nil` liefert. Ohne vollen Match wirft `_match` einen ParseError an
+  `ERROR` (§6.3).
+- **`_parse G S`** — G eine **Syntax-Regel oder eine Liste**: S wird unter den lexikalischen Regeln der
+  Grammatik gechunkt, unter genau dieser Grammatik geparst (ohne eigene Regel, kein Slot hält einen String) und
+  ausgewertet wie der Inhalt eines `_collect _bindin`-Slots; das Ergebnis ist die Liste. Ein Parse-Fehler wirft
+  einen ParseError an `ERROR`, ein Fehler aus einer Aktion oder beim Auswerten bricht ebenso durch.
+- die falsche Art ist ein RunError, der das Wort nennt (`_match: expected a lexical rule, got a rule`).
 
 `_eval` (§6.5) treibt dagegen ein lebendes verschachteltes Top-Level unter der aktuellen
 Grammatik, Unit für Unit. `_parse` und ein `_collect _bindin`-Slot parsen alles vorab unter einer festen
@@ -898,9 +936,10 @@ Grammatik: eine Grammatik-Änderung durch einen der Werte erreicht keinen der an
 ### 3.5 Inline `_macro`/`_pattern` als Operand
 
 Bauen ist ein Build-Zeit-Akt (`body_id`-Vergabe, Grammatik-Freeze); das reine, seiteneffektfreie Parsing
-(§4.1) hat dafür keine nud. Lösung: die Pratt-nud für `_macro`/`_pattern` erfasst nur den rohen
-`… _end`-Token-Slice (inkl. Wrapper) plus eine leere Memo-Zelle — Parsing bleibt rein. `eval` baut den Wert
-beim ersten Erreichen und **merkt sich ihn** (build-once): jede weitere Aktivierung desselben
+(§4.1) baut deshalb nichts. `_macro … _end` ist eine Regel der Prelude über `__MACRO__` (§1.4), deren
+Rumpf-Slot den rohen Token-Slice bis zum balancierenden `_end` fängt (§3.4c) — Parsing bleibt rein. `eval`
+baut den Wert beim ersten Erreichen und **merkt sich ihn** (build-once), weil der Knoten im gecachten
+Parse-Baum steht: jede weitere Aktivierung desselben
 Parse-Baum-Knotens (z. B. über eine Rückwärts-Schleife) liefert **dieselbe** Makro-Identität, statt wie ein
 benannter `_macro` bei jeder Neuauswertung eine neue zu prägen. Die erfasste Grammatik ist die, unter der der
 umgebende Text **geparst** wurde — die Grammatik seiner Unit, auf Top-Level wie im Rumpf (§5.2). Eine Regel, die erst danach installiert wird, sieht das Literal nie, auch nicht, wenn es erst
@@ -970,7 +1009,7 @@ Mit aktivem `place`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifie
 leerem Pfad (kein Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim
 **Bind**, typgesteuert:
 
-- Slot-Typ `place` (`_bindplace`) → bindet den Place **ungelesen** (lvalue). Alles andere ist ein RunError
+- Slot-Typ `place` (`_bindtype _T_PLACE`) → bindet den Place **ungelesen** (lvalue). Alles andere ist ein RunError
   `expected a place, got a <sort>`.
 - Slot-Typ `nil` (`_bind`, Default) → **liest den Place durch** beim Bind (Deref des Keys, dann Index entlang
   des Pfads), gelesen vor jedem Store desselben Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
@@ -1272,7 +1311,7 @@ das äussere `X`, ein nacktes `local x` deklariert `NIL` (ADR 0102/0126).
 Jeder **Writer** — `=`, die acht Verbundzuweisungen, `++`/`--` als Prä- und Postfix, `local`, `delete` und die
 Schleifenvariable von `for` — bindet sein Ziel als `place`, der Getter `a[i]` seinen Lead als `raw` (ADR 0128).
 `=` schreibt damit durch den Place des Getters, ein eigener Setter existiert nicht. `=` bindet bei 10, eine
-Zuweisung in `print` braucht also Klammern: `print (d[0] = 5)`. `_typeof`-Id 1 heisst in ProScript `T_PLACE`.
+Zuweisung in `print` braucht also Klammern: `print (d[0] = 5)`. `_typeof`-Id 1 heisst in ProScript `_T_PLACE`.
 
 `ebnf.prs` bietet `|` für Alternativen in einer Sequenz, einer Gruppe `( )`, einer Option `[ ]` und einer
 Wiederholung `{ }` (ADR 0127); eine Sequenz bindet enger als `|`, Wiederholungen nesten, und `|` ist innerhalb
@@ -1297,7 +1336,7 @@ aktiviert seine Regel und trägt sie in `PROSCRIPT_RULES` ein; `UNLOAD_PROSCRIPT
 Liste, mit `define` gebaute Funktionen bleiben.
 
 `define` zerlegt sein Pattern so, wie ein Aufruf gechunkt wird (ADR 0135): an Whitespace und unter
-ProScripts eigenen Zeichengruppen, über `_parse` mit einer nie aktiven Token-Regel. `define X plus(Y) = …` und `define a<b = …` sind damit
+ProScripts eigenen Zeichengruppen, über `_match` mit einer nie aktiven Token-Regel. `define X plus(Y) = …` und `define a<b = …` sind damit
 rufbar; ein an Satzzeichen geklebter Parameter wird Terminal, Slot, Terminal.
 
 Nach `ebnf.prs` lädt ProScript **`regex.prs`** (ADR 0140): `regex <ausdruck> end` liefert einen Pattern-Wert
@@ -1338,7 +1377,7 @@ hex `0x`, binär `0b` und dezimal mit optionalem Bruch und Exponent, jeweils mit
 Aktion, die die Captures faltet. `3.14`, `1e-5`, `10e6`, `0xFF`, `0b1010` und `1_000` lesen sich als Zahlen.
 Ein Wort, das keine gültige Zahl ist (`2nd`, `1O`), und ein überlaufender int bleiben Wörter. Eine
 Float-Mantisse ist bis `max_int` exakt, weitere Ziffern werden abgeschnitten, nicht gerundet.
-`toint`/`tofloat` lesen über dieselbe Regel (`_parse`) einen String mit optionalem Vorzeichen und
+`toint`/`tofloat` lesen über dieselbe Regel (`_match`) einen String mit optionalem Vorzeichen und
 umgebendem Whitespace (`toint "-42"`, `tofloat " 1.5 "`); ist er keine Zahl, ist das ein RunError. `<<`/`>>` sind die Shifts (`_lshift`/`_rshift`), bei Präzedenz 73, eins über `&`.
 
 Die vollständige, geführte Referenz — jede Schicht in Quellreihenfolge, mit der Begründung, die die Quelle

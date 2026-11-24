@@ -25,14 +25,12 @@ type pstate = {
    nothing stops a fold, so the element can only be an atom. *)
 type rep_pos = Outside | Separated | Adjacent
 
-(* --- the syntax prims (ADR 0071, 0170) ------------------------------------ *)
+(* --- the syntax prim (ADR 0071, 0173) ------------------------------------- *)
 
-(* The prims the parser builds a node for, by kernel-layer word, filled by [Native] at
-   initialisation (ADR 0159) — this module sits below it. They are the syntax inventory's ops:
-   `__rule__`/`__ruleright__`/`__activate__`, the pattern blocks, `_bind _get X`, `_bindin` and
-   `_collect`. Every other op is a rule of the prelude, found through the grammar. Each operand is
-   one nud atom ([Grammar.tightest], ADR 0075). *)
-let prim_tbl : (string, prim) Hashtbl.t = Hashtbl.create 16
+(* The one prim the parser builds a node for, `__bootstrap__`, filled by [Native] at initialisation
+   (ADR 0159) — this module sits below it. Every other word is a rule installed through it or the
+   prelude, found through the grammar. *)
+let prim_tbl : (string, prim) Hashtbl.t = Hashtbl.create 4
 
 let register (p : prim) = Hashtbl.replace prim_tbl p.word p
 
@@ -109,6 +107,9 @@ let peek_nl st =
 
 (* Runs a lexical rule's action on a word token's captures and text (ADR 0124/0133): set by [Eval],
    which owns activation. The parser stays side-effect-free by contract — an action must be pure. *)
+(* The message [reading] last tagged with a reader's head, compared physically. *)
+let reader_tagged = ref ""
+
 let literal_hook : (lexhit -> string -> value) ref =
   ref (fun _ _ -> raise (parse_error "internal: no literal hook installed"))
 
@@ -228,156 +229,104 @@ and nud st =
       | _ :: _ as group -> apply_nud st group
       | [] -> raise (parse_error "internal: [skip_nl] above rules this out"))
   | Some (TNum n) -> advance st; NLit (Val n)
-  (* An `_end` in operand position closes nothing: [capture_build] and [parse_pattern_block]
-     consume their own, so this one is stray. Reported at the token, not wherever the next unit
-     happens to fail. *)
+  (* An `_end` in operand position closes nothing: every reader consumes its own, so this one is
+     stray. Reported at the token, not wherever the next unit happens to fail. *)
   | Some (TWord "_end") ->
       raise
         (parse_error ?at:(tok_at st.toks.(st.pos))
            (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_alt is open here"
               (describe_tok st.toks.(st.pos))))
-  | Some (TWord "_macro") -> capture_build st
-  (* A pattern block reads its elements as nodes right here (ADR 0077), unlike `_macro`'s raw
-     captured slice. *)
-  | Some (TWord ("_pattern" | "_opt" | "_rep" | "_alt" as w)) -> parse_pattern_block st w
-  (* `_word <token>` is a string literal (ADR 0056), the value a pattern element turns into
-     [PTerm]. Built in: it must work before any grammar is loaded. *)
-  | Some (TWord "_word") ->
+  (* `__bootstrap__ K N` (ADR 0173) is the one word the parser knows: K one token taken raw, N
+     one nud atom. Every other reader form is a rule installed through it. *)
+  | Some (TWord "__bootstrap__") ->
       advance st;
-      (match peek st with
-       | Some (TWord w) -> advance st; NLit (seq_of_string w)
-       | Some (TNum _) -> let raw = st.toks.(st.pos).raw in advance st; NLit (seq_of_string raw)
-       | Some TNL | None -> raise (parse_error "_word expects one token"))
-  (* A `_bind*` element is a literal: sort from the keyword (ADR 0065), name from the very next
-     token — never an expression, which would let an installed nud rule shadow a slot name. The
-     one exception is `_get`, built in ahead of the grammar: `_bind _get X` names the slot at eval
-     time by the key X holds. *)
-  | Some (TWord w) when Build.bind_kw_typ w <> None ->
-      advance st;
-      slot_literal st (Option.get (Build.bind_kw_typ w)) w
-  | Some (TWord "_bindin") -> advance st; bindin_literal st
-  (* `__rule__`/`__ruleright__`/`__activate__` are the three words the prelude's first rule is
-     written in, built in ahead of the grammar lookup, so no installed rule can shadow how a rule
-     is written. Each operand is one nud atom (ADR 0075). *)
-  | Some (TWord ("__rule__" | "__ruleright__" as w)) ->
-      let op = prim_of (match w with "__rule__" -> "_rule" | _ -> "_ruleright") in
-      advance st;
-      let prec = parse st Grammar.tightest in
-      let pattern = parse st Grammar.tightest in
-      let macro = parse st Grammar.tightest in
-      NCore (op, [ prec; pattern; macro ])
-  | Some (TWord "__activate__") ->
-      advance st;
-      NCore (prim_of "_activate", [ parse st Grammar.tightest ])
-  (* `_collect S` marks the slot literal S (a pattern element) *)
-  | Some (TWord "_collect") ->
-      advance st;
-      NCore (prim_of "_collect", [ parse st Grammar.tightest ])
+      let k =
+        match peek st with
+        | Some (TWord w) -> advance st; w
+        | Some (TNum _ | TNL) | None -> raise (parse_error "__bootstrap__ expects a word and a native")
+      in
+      let n = parse st Grammar.tightest in
+      NCore (prim_of "__bootstrap__", [ NLit (seq_of_string k); n ])
   | Some (TWord w) -> (
       match Grammar.find_nud st.g w with
       | _ :: _ as group -> apply_nud st group
       | [] -> let t = st.toks.(st.pos) in advance st; literal_or_key t w)
   | None -> raise (parse_error "unexpected end of expression unit")
 
-(* Inline `_macro … _end` operand (§7c, ADR 0010): capture the raw slice balancing `_end`, and
-   keep the body without the wrapper. Nothing is built here — building allocates a body_id, so [eval_node] does it
-   once. [st.g] rides along as the built macro's [cap] (ADR 0031); snapshotting a persistent
-   grammar is pure (§4.1). *)
-and capture_build st =
-  let start = st.pos in
-  advance st (* past the _macro opener *);
-  let bal = ref 1 in
-  while !bal > 0 do
-    match peek st with
-    | None -> raise (parse_error "unterminated inline _macro/_pattern (missing _end)")
-    | Some (TWord w) when Lex.is_end_opener w -> advance st; incr bal
-    | Some (TWord "_end") -> advance st; decr bal
-    | Some _ -> advance st
-  done;
-  NBuild (Array.sub st.toks (start + 1) (st.pos - start - 2), st.g, ref None)
-
-(* The name half of a `_bind*` literal: a plain word is the slot name, `_bind _get X` leaves it to
-   eval ([Mkslot]); [kw] only names the keyword in the error. `_collect` and `_bindin` are ops over
-   the slot this yields (ADR 0164). *)
-and slot_literal st sort kw =
-  match peek st with
-  | Some (TWord "_get") ->
-      advance st;
-      let key = NCore (prim_of "_get", [ parse st Grammar.tightest ]) in
-      NCore (prim_of "_bind*", [ NLit (NT (Build.mk_slot sort "")); key ])
-  | Some (TWord name) -> advance st; NLit (NT (Build.mk_slot sort name))
-  | Some (TNum _) | Some TNL | None -> raise (parse_error (Printf.sprintf "%s expects one name" kw))
-
-(* `_bindin G X` after its keyword: G is one nud atom, X the slot name as in `_bind X`. The node
-   yields the slot once G is evaluated ([Eval]'s [Bindin]). *)
-and bindin_literal st =
-  let g = parse st Grammar.tightest in
-  NCore (prim_of "_bindin", [ g; slot_literal st (Sort TMacro, Body None) "_bindin" ])
-
-(* `_pattern`/`_opt`/`_rep`/`_alt … _end` (ADR 0077): element operands up to `_end`, each one nud
-   atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.
-   Turning the element values into a [Pat] is [Native]'s pattern blocks' job (§4.1). *)
-and parse_pattern_block st w =
-  let op =
-    match w with
-    | "_pattern" | "_opt" | "_rep" | "_alt" -> prim_of w
-    | w -> raise (parse_error (Printf.sprintf "not a pattern-block opener: %S" w))
-  in
-  advance st (* past the block's own opener *);
-  let elems = ref [] and stop = ref false in
-  while not !stop do
-    skip_nl st;
-    match peek st with
-    | Some (TWord "_end") -> advance st; stop := true
-    | None -> raise (parse_error (Printf.sprintf "unterminated %s (missing _end)" w))
-    | Some _ -> elems := parse st Grammar.tightest :: !elems
-  done;
-  NCore (op, List.rev !elems)
-
 (* A rule is chosen from its head's active group by walking the group's patterns in lockstep
    ([lockstep]); a single-rule group is the degenerate walk. Top level: FOLLOW is end-of-unit
-   (spec_follow-gate.md). *)
+   (spec_follow-gate.md). Several rules that reach the pattern end together are a dispatch group
+   (ADR 0176): one node, the choice made at eval. *)
 and apply_nud st group =
-  let r, bindings = lockstep st ~veto:None (List.map (fun r -> (r, r.pattern)) group) [] in
-  NRule (r, bindings)
+  let cands = lockstep st ~veto:None ~finish:(fun _ bs -> bs) (List.map (fun r -> (r, r.pattern)) group) [] in
+  rule_node cands
 
 (* The leading slot is the already-parsed [left], shared by every candidate; the rest starts with
    the head terminal (the operator token peeked by led_loop, not yet consumed). A group folds by
    its maximum precedence, so the chosen rule may still bind looser than [min_prec]: that is a
-   ParseError, never a silent re-parse. *)
+   ParseError, never a silent re-parse. Each candidate judges [left] by its own leading slot. *)
 and apply_led st ~min_prec group left =
   let tail r =
     match r.pattern with
     | PSlot _ :: rest -> (r, rest)
     | _ -> raise (parse_error "led rule pattern must begin with a slot")
   in
-  let r, bindings = lockstep st ~veto:(Some min_prec) (List.map tail group) [] in
-  match r.pattern with
-  | PSlot lead :: _ ->
-      guard lead left;
-      NRule (r, BVal (lead, left) :: bindings)
-  | _ -> raise (parse_error "led rule pattern must begin with a slot")
+  let finish r bindings =
+    match r.pattern with
+    | PSlot lead :: _ ->
+        guard lead left;
+        BVal (lead, left) :: bindings
+    | _ -> raise (parse_error "led rule pattern must begin with a slot")
+  in
+  rule_node (lockstep st ~veto:(Some min_prec) ~finish (List.map tail group) [])
+
+(* One candidate is a plain rule node; several share their operand nodes in a dispatch. *)
+and rule_node = function
+  | [ (r, bindings) ] -> NRule (r, bindings)
+  | cands -> NDispatch cands
 
 (* Walk the candidates' unconsumed patterns together. While their next element is the same for
    the parser it is parsed once ([prefix], reversed, keeps the bindings); where they diverge one
-   token selects the branch (spec_rule-groups.md). One candidate left → its own [walk]. *)
-and lockstep st ~veto (cands : Grammar.cand list) prefix =
+   token selects the branch (spec_rule-groups.md). One candidate left → its own [walk]. Several
+   that end together (parser-equal, differing in sorts) each re-slot the shared bindings; one
+   whose static guard rejects an operand drops out, the first one's error standing when none is
+   left. [finish] completes a candidate's bindings (a led rule's leading slot). Candidates come
+   back youngest first. *)
+and lockstep st ~veto ~finish (cands : Grammar.cand list) prefix : (rule * binding list) list =
+  let check_veto r =
+    match veto with
+    | Some min_prec when r.prec <= min_prec ->
+        raise
+          (parse_error
+             (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
+    | Some _ | None -> ()
+  in
   match cands with
   | [] -> raise (parse_error "internal: empty rule group")
   | [ (r, rest) ] ->
-      (match veto with
-       | Some min_prec when r.prec <= min_prec ->
-           raise
-             (parse_error
-                (Printf.sprintf "\"%s\" binds looser than the enclosing operator" (operator_name r)))
-       | Some _ | None -> ());
+      check_veto r;
       let shared = reslot r (List.rev prefix) in
-      (r, shared @ walk st r rest ~rep:Outside ~outer:Grammar.tset_none [])
+      let walked = reading r (fun () -> walk st r rest ~rep:Outside ~outer:Grammar.tset_none []) in
+      [ (r, finish r (shared @ walked)) ]
   | (r0, rest0) :: _ -> (
       match Grammar.partition cands with
       | [ _ ] -> (
           match rest0 with
-          | [] -> lockstep st ~veto [ (r0, rest0) ] prefix
+          | [] ->
+              check_veto r0;
+              let shared = List.rev prefix in
+              let judged =
+                List.map
+                  (fun (r, _) ->
+                    try Ok (r, finish r (reslot r shared)) with ParseError _ as e -> Error e)
+                  cands
+              in
+              (match List.filter_map (function Ok c -> Some c | Error _ -> None) judged with
+               | [] -> (
+                   match judged with
+                   | Error e :: _ -> raise e
+                   | Ok _ :: _ | [] -> raise (parse_error "internal: empty rule group"))
+               | survivors -> survivors)
           | el :: after ->
               let advance_cand (r, rest) = (r, match rest with _ :: t -> t | [] -> []) in
               let tails = List.map advance_cand cands in
@@ -388,8 +337,21 @@ and lockstep st ~veto (cands : Grammar.cand list) prefix =
                 | PTerm _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> None
               in
               let bs = step ?anchor ~own:(List.map fst cands) st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
-              lockstep st ~veto tails (List.rev_append bs prefix))
-      | parts -> lockstep st ~veto (diverge st parts) prefix)
+              lockstep st ~veto ~finish tails (List.rev_append bs prefix))
+      | parts -> lockstep st ~veto ~finish (diverge st parts) prefix)
+
+(* A rule whose body is a native is a reader (ADR 0173): a ParseError raised while it reads says
+   which one, `_macro: expected terminal "_end"`. The innermost reader names it, once: the message
+   it tagged is the one an outer reader finds unchanged. *)
+and reading r f =
+  match r.macro with
+  | Native _ -> (
+      try f ()
+      with ParseError (msg, at) when not (msg == !reader_tagged) ->
+        let tagged = r.head ^ ": " ^ msg in
+        reader_tagged := tagged;
+        raise (ParseError (tagged, at)))
+  | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> f ()
 
 (* Is terminal [t] next? The newline terminal is the line end itself; any other is seen across a
    newline, like [walk_opt]'s gate. Shared by [diverge] and [walk_alt]. *)
@@ -488,6 +450,10 @@ and step ?anchor ?own st r el rest ~rep ~outer =
       let at = List.length r.pattern - List.length rest - 1 in
       let opener = match List.nth_opt r.pattern (at - 1) with Some (PTerm t) when at > 0 -> Some t | _ -> None in
       let slice = body_slice st ~opener ~stop in
+      (* a reader's body, or the body of a `_macro` rule, is the content itself: a whole inner
+         `_macro ... _end` is part of it, never the body *)
+      let literal = (match r.macro with Native _ -> true | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> false)
+                    || opener = Some "_macro" in
       (* `_bindin`: the slice chunked again under G's lexical rules, read under G plus the rule(s)
          holding the slot, and no host rule *)
       let g, toks =
@@ -505,7 +471,7 @@ and step ?anchor ?own st r el rest ~rep ~outer =
       in
       if slot.collect then [ BCollect (slot, parse_seq g toks) ]
       else begin
-        let node = wrap_body g toks in
+        let node = wrap_body ~literal g toks in
         guard slot node;
         [ BVal (slot, node) ]
       end
@@ -595,10 +561,15 @@ and body_slice st ~opener ~stop =
     | Some t, TWord w -> String.equal t w
     | Some _, TNum _ | None, (TWord _ | TNum _ | TNL) -> false
   in
+  (* a body that ends at `_end` balances every `_end` opener, not only the terminal before the
+     slot: a nested `_pattern ... _end` must not cut it short *)
+  let ends_at_end = (match stop with Some t -> String.equal t "_end" | None -> false) in
   let is_opener k =
-    match opener, k with
-    | Some t, TWord w -> String.equal t w
-    | Some _, (TNum _ | TNL) | None, (TWord _ | TNum _ | TNL) -> false
+    match k with
+    | TWord w ->
+        (match opener with Some t -> String.equal t w | None -> false)
+        || (ends_at_end && Lex.is_end_opener w)
+    | TNum _ | TNL -> false
   in
   let depth = ref 0 and fin = ref false in
   while not !fin do
@@ -620,11 +591,12 @@ and body_slice st ~opener ~stop =
 
 (* A body slice as a macro body like a deferred slot's (ADR 0085), parsed under [g] when it
    runs, one unit at a time. An explicit inline `_macro ... _end` as the whole body passes through
-   as itself, same as a deferred slot accepts both forms. *)
-and wrap_body g slice =
+   as itself, same as a deferred slot accepts both forms — unless the slot is [literal]. *)
+and wrap_body ~literal g slice =
   let n = Array.length slice in
   match (if n > 0 then Some slice.(0).k else None) with
-  | Some (TWord "_macro") when is_whole_macro slice -> NBuild (Array.sub slice 1 (n - 2), g, ref None)
+  | Some (TWord "_macro") when (not literal) && is_whole_macro slice ->
+      NBuild (Array.sub slice 1 (n - 2), g, ref None)
   | Some _ | None -> NBuild (slice, g, ref None)
 
 (* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest
@@ -679,12 +651,12 @@ and body_unit st ~stop =
 
 (* `_binddefer` (§4.5): the slot was parsed normally, so precedence decided its extent; the node
    is discarded and the consumed slice becomes a macro body, which the rule macro `_exec`s when
-   and as often as it likes. An explicit inline macro passes through. *)
+   and as often as it likes. An explicit inline macro passes through, as in a body slot. *)
 and defer_wrap st start node =
   match node with
   | NBuild _ -> node
-  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ ->
-      NBuild (Array.sub st.toks start (st.pos - start), st.g, ref None)
+  | NCore _ | NLit _ | NKey _ | NRule _ | NDispatch _ | NSeq _ ->
+      wrap_body ~literal:false st.g (Array.sub st.toks start (st.pos - start))
 
 (* An `_alt` (T-044): the branch the next token selects, in [diverge]'s order; absent branches
    bind as a skipped `_opt` does. Leads are read through leading caps. *)
@@ -864,26 +836,41 @@ and guard slot node =
      sequence of chars, so it binds where that type is wanted — nil or the matching string slot *)
   | NLit (VSeq (TChar, _)) -> (
       match slot.sort with
-      | Raw | Sort (TNil | TSeq TChar) -> ()
-      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _) ->
+      | Raw | Sort (TNil | TSeq (TChar | TNil)) -> ()
+      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _) ->
           raise (parse_error "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
-  | NRule _ -> ()
+  | NRule _ | NDispatch _ -> ()
   | NSeq _ -> ()
   (* `_get X` yields a key, `_nth` whatever the element is *)
   | NCore _ -> ()
-  | NLit _ -> (
+  | NLit v -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
       match slot.sort with
       | Raw | Sort (TNil | TChar) -> ()
+      | Sort TInt -> (
+          match v with
+          | Val (Int _) -> ()
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+              raise (parse_error "type guard: an int slot takes only an int"))
+      | Sort TFloat -> (
+          match v with
+          | Val (Flt _) -> ()
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+              raise (parse_error "type guard: a float slot takes only a float"))
+      | Sort (TSeq TNil) -> (
+          match v with
+          | VSeq _ -> ()
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+              raise (parse_error "type guard: a seq slot takes only a sequence"))
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
           raise (parse_error "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild _ -> (
       (* an [NBuild] is always a macro body (§7c) *)
       match slot.sort with
       | Raw | Sort (TMacro | TNil) -> ()
-      | Sort (TPlace | TPattern | TNT | TRule | TChar | TSeq _) ->
+      | Sort (TPlace | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _) ->
           raise (parse_error "type guard: an inline _macro binds only to a macro/nil slot"))
 
 (* Read ONE unit out of [toks] at [pos] — the entry point for the top-level driver and a macro
