@@ -32,6 +32,34 @@ _store _SLOT_TYPE 0
 _store _SLOT_RAW 1
 _store _SLOT_DEFER 2
 _store _SLOT_IN 3
+_store _ARITH_ADD 0
+_store _ARITH_SUB 1
+_store _ARITH_MUL 2
+_store _ARITH_DIV 3
+_store _ARITH_MOD 4
+_store _ARITH_AND 5
+_store _ARITH_OR 6
+_store _ARITH_XOR 7
+_store _ARITH_LSHIFT 8
+_store _ARITH_RSHIFT 9
+_store _ELEM_CHARS 0
+_store _ELEM_NOTCHARS 1
+_store _ELEM_NOTWORD 2
+_store _ELEM_TILL 3
+_store __ADD__ _fix __ARITH__ 0 _ARITH_ADD
+_store __SUB__ _fix __ARITH__ 0 _ARITH_SUB
+_store __MUL__ _fix __ARITH__ 0 _ARITH_MUL
+_store __DIV__ _fix __ARITH__ 0 _ARITH_DIV
+_store __MOD__ _fix __ARITH__ 0 _ARITH_MOD
+_store __AND__ _fix __ARITH__ 0 _ARITH_AND
+_store __OR__ _fix __ARITH__ 0 _ARITH_OR
+_store __XOR__ _fix __ARITH__ 0 _ARITH_XOR
+_store __LSHIFT__ _fix __ARITH__ 0 _ARITH_LSHIFT
+_store __RSHIFT__ _fix __ARITH__ 0 _ARITH_RSHIFT
+_store __CHARS__ _fix __ELEM__ 0 _ELEM_CHARS
+_store __NOTCHARS__ _fix __ELEM__ 0 _ELEM_NOTCHARS
+_store __NOTWORD__ _fix __ELEM__ 0 _ELEM_NOTWORD
+_store __TILL__ _fix __ELEM__ 0 _ELEM_TILL
 _store _T_NIL 0
 _store _T_PLACE 1
 _store _T_MACRO 2

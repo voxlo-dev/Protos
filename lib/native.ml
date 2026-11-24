@@ -15,7 +15,7 @@ let bare_key = Eval.bare_key
 (* The resolver checks the operand count once, so a [run] never sees another one. *)
 let count_bug word = failwith (word ^ ": operand count not checked by the resolver")
 
-(* `_add` -> `__ADD__`: the dict key a δ-op's native macro is pre-filled under. *)
+(* `_store` -> `__STORE__`: the dict key a δ-op's native macro is pre-filled under. *)
 let name_of word = "__" ^ String.uppercase_ascii (String.sub word 1 (String.length word - 1)) ^ "__"
 
 (* The pattern a native reads when it has none of its own (ADR 0177): one `_bindraw` atom per
@@ -191,23 +191,32 @@ let mod_num x y =
   | (Int a | Chr a), (Int b | Chr b) -> int_result x (a mod b)
   | _ -> raise (RunError "mod requires integers")
 
-(* arithmetic is a calculator (ADR 0072): it computes and yields, nothing else. *)
-let arith word (f : num -> num -> num) =
-  op2 word (OValue, OValue) (fun x y ->
+(* `__ARITH__ OP A B`, the arithmetic family (ADR 0175): OP picks the surface op, whose word every
+   error names. A calculator (ADR 0072): it computes and yields, nothing else. *)
+let arith_op = function
+  | 0 -> ("_add", num_binop ( + ) ( +. ))
+  | 1 -> ("_sub", num_binop ( - ) ( -. ))
+  | 2 -> ("_mul", num_binop ( * ) ( *. ))
+  | 3 -> ("_div", div_num)
+  | 4 -> ("_mod", mod_num)
+  | 5 -> ("_and", int_binop ( land ))
+  | 6 -> ("_or", int_binop ( lor ))
+  | 7 -> ("_xor", int_binop ( lxor ))
+  | 8 -> ("_lshift", int_binop (shift ( lsl )))
+  | 9 -> ("_rshift", int_binop (shift ( asr )))
+  | _ -> raise (RunError "__ARITH__: op must be one of _ARITH_ADD ... _ARITH_RSHIFT")
+
+let op_arith =
+  op3 "_arith" (OValue, OValue, OValue) (fun op x y ->
+      let word, f =
+        match op with
+        | Val (Int i) -> arith_op i
+        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+            raise (RunError "__ARITH__: op must be one of _ARITH_ADD ... _ARITH_RSHIFT")
+      in
       match x, y with
       | Val nx, Val ny -> Val (f nx ny)
       | _ -> raise (RunError (Printf.sprintf "%s: %s and %s" word (sort_name x) (sort_name y))))
-
-let op_add = arith "_add" (num_binop ( + ) ( +. ))
-let op_sub = arith "_sub" (num_binop ( - ) ( -. ))
-let op_mul = arith "_mul" (num_binop ( * ) ( *. ))
-let op_div = arith "_div" div_num
-let op_mod = arith "_mod" mod_num
-let op_and = arith "_and" (int_binop ( land ))
-let op_or = arith "_or" (int_binop ( lor ))
-let op_xor = arith "_xor" (int_binop ( lxor ))
-let op_lshift = arith "_lshift" (int_binop (shift ( lsl )))
-let op_rshift = arith "_rshift" (int_binop (shift ( asr )))
 
 (* --- truth, sign, loops (ADR 0155) ------------------------------------------------- *)
 
@@ -463,35 +472,40 @@ let alt_of vs =
   pat [ EAlt branches ]
 
 (* `_chars S` / `_notchars S`: one character of the class, or of everything but it *)
-let chars word ~neg =
-  op1 word OValue (fun s ->
-      let text = as_text s in
-      let cs =
-        match seq_of_string text with
-        | VSeq (_, sq) ->
-            List.sort_uniq compare
-              (List.filter_map (function Val (Chr c) -> Some c | _ -> None) (Eval.seq_list sq))
-        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ -> []
-      in
-      if cs = [] then raise (BuildError "_chars/_notchars take at least one character");
-      pat [ EChars { cs; neg } ])
+let chars ~neg s =
+  let text = as_text s in
+  let cs =
+    match seq_of_string text with
+    | VSeq (_, sq) ->
+        List.sort_uniq compare
+          (List.filter_map (function Val (Chr c) -> Some c | _ -> None) (Eval.seq_list sq))
+    | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ -> []
+  in
+  if cs = [] then raise (BuildError "_chars/_notchars take at least one character");
+  pat [ EChars { cs; neg } ]
 
-let op_chars = chars "_chars" ~neg:false
-let op_notchars = chars "_notchars" ~neg:true
+let notword w =
+  let words =
+    match w with
+    | VSeq (TChar, s) -> [ string_of_seq s ]
+    | VSeq (_, s) -> List.map (fun (_, v) -> as_text v) (IntMap.bindings s.elems)
+    | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+        raise (RunError "_notword takes a string or a list of strings")
+  in
+  if words = [] then raise (BuildError "_notword takes at least one word");
+  pat [ ENotword (List.sort_uniq String.compare words) ]
 
-let op_notword =
-  op1 "_notword" OValue (fun w ->
-      let words =
-        match w with
-        | VSeq (TChar, s) -> [ string_of_seq s ]
-        | VSeq (_, s) -> List.map (fun (_, v) -> as_text v) (IntMap.bindings s.elems)
-        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
-            raise (RunError "_notword takes a string or a list of strings")
-      in
-      if words = [] then raise (BuildError "_notword takes at least one word");
-      pat [ ENotword (List.sort_uniq String.compare words) ])
-
-let op_till = op1 "_till" OValue (fun p -> pat [ ETill (pel_of_value p) ])
+(* `__ELEM__ KIND A`, the unary pattern-element family (ADR 0175): kind 0 is `_chars`,
+   1 `_notchars`, 2 `_notword`, 3 `_till`. *)
+let op_elem =
+  op2 "_elem" (OValue, OValue) (fun kind a ->
+      match kind with
+      | Val (Int 0) -> chars ~neg:false a
+      | Val (Int 1) -> chars ~neg:true a
+      | Val (Int 2) -> notword a
+      | Val (Int 3) -> pat [ ETill (pel_of_value a) ]
+      | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+          raise (RunError "__ELEM__: kind must be _ELEM_CHARS, _ELEM_NOTCHARS, _ELEM_NOTWORD or _ELEM_TILL"))
 
 (* `_cap X P`: X names the capture as `_store` names its target *)
 let op_cap = op2 "_cap" (OPlace, OValue) (fun t p -> pat [ ECap (bare_key (place_arg t), pel_of_value p) ])
@@ -758,10 +772,9 @@ let readers = [ op_macro; op_pattern_family; op_word; op_slot ]
 
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =
-  [ op_store; op_del; op_get; op_collect; op_activate; op_add; op_sub; op_mul; op_div; op_mod; op_and;
-    op_or; op_xor; op_lshift; op_rshift; op_while; op_if; op_sign; op_exec; op_eval; op_print;
-    op_input; op_read; op_write; op_len; op_nth; op_append; op_typeof; op_deactivate; op_chars;
-    op_notchars; op_notword; op_cap; op_till; op_lexrule; op_parse; op_scope; op_local; op_catch;
+  [ op_store; op_del; op_get; op_collect; op_activate; op_arith; op_while; op_if; op_sign; op_exec; op_eval; op_print;
+    op_input; op_read; op_write; op_len; op_nth; op_append; op_typeof; op_deactivate; op_elem;
+    op_cap; op_lexrule; op_parse; op_scope; op_local; op_catch;
     op_throw; op_float; op_int; op_char; op_rule; op_fix ]
 
 (* Every prim: [Defaults.preload] stores a [Native] for each one that has a [name]. *)

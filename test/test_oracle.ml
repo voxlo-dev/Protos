@@ -177,7 +177,7 @@ let t_parser_pattern_dump () =
     (Oracle.pelem_str (PCap ("X", [ PTerm "a"; PNotword [ "b" ] ])))
 
 let t_notword_opcode_name () =
-  Alcotest.(check string) "the opcode prints as its keyword" "_notword" (Native.op_notword.word)
+  Alcotest.(check string) "the opcode prints as its keyword" "_elem" (Native.op_elem.word)
 
 (* --- _bindin dump (T-045) ---------------------------------------------------------------- *)
 
@@ -206,7 +206,7 @@ let t_till_anchor_dump () =
     (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
   Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
     (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
-  Alcotest.(check string) "opcode names" "_till _lexrule" (Native.op_till.word ^ " " ^ Native.op_lexrule.word)
+  Alcotest.(check string) "opcode names" "_elem _lexrule" (Native.op_elem.word ^ " " ^ Native.op_lexrule.word)
 
 (* The natives Defaults.preload fills are not the program's: the dump leaves a `__`-keyed one out,
    and shows a program's own key, whatever it holds. *)
@@ -217,11 +217,11 @@ let t_dict_skips_prefilled_natives () =
   Alcotest.(check bool) "no pre-filled native in the dump" false
     (contains_sub (Oracle.dump_dict ()) "native");
   Eval.store "__ADD__" (Val (Int 2));
-  Eval.store "MY_ADD" (Native Native.op_add);
+  Eval.store "MY_ADD" (Native Native.op_arith);
   let dump = Oracle.dump_dict () in
   Alcotest.(check bool) "a program's overwrite shows" true (contains_sub dump "__ADD__ : value = 2");
   Alcotest.(check bool) "a native under another key shows" true
-    (contains_sub dump "MY_ADD : native __ADD__")
+    (contains_sub dump "MY_ADD : native __ARITH__")
 
 (* The pre-filled constants are the interpreter's too: a bare preload dumps nothing, and with the
    prelude the dump shows its plain-name aliases and `_OP_PREC`, never a `__` key. *)

@@ -116,3 +116,21 @@ at eval (`Lex.num_of_chunk`), not a ParseError, since the name pattern takes any
 `__WORD__` must keep numbers; `_macro`/`_word` lose the parser's static guard (now rule
 applications, judged at coerce). Bubblesort n=200 unchanged (0.72–0.73 s), ProScript load
 +0.01 s.
+
+## 0178 — `__ARITH__` and `__ELEM__`; the old native names stay as prelude aliases
+
+- **Ticket:** `T-091`; applies 0175
+
+ADR 0175's one-native-per-family rule reaches the last two families split by surface word only:
+`__ARITH__ OP A B` switches over the ten binary ops and names the surface op in every error
+(`_add: int and list`), `__ELEM__ KIND A` over `_chars`/`_notchars`/`_notword`/`_till`; natives
+49 → 37. `_sign` stays its own native: unary, with a different result, and a `nil` B would be a
+marker every binary op has to reject. The mode keys are `_ARITH_*`/`_ELEM_*`, family-prefixed like
+`_LEX_*` and `_PARSE_*`; the ticket's `_OP_ADD` would read as a sibling of `_OP_PREC`.
+
+The prelude stores `__ADD__` … `__TILL__` as `_fix`-derived natives (`_store __ADD__ _fix __ARITH__
+0 _ARITH_ADD`), so its rule lines, ProScript's `run __ADD__` overloads (T-090) and programs keep
+their names; a `__`-keyed native stays out of the dump, and a derived one dumps as `native
+__ARITH__ 0=0`. Inlining `_fix __ARITH__ 0 _ARITH_ADD` at every use, as `__SCOPE__` and
+`__LEXRULE__` are, was weighed and rejected for these 14 widely used names. Behaviour-neutral:
+the dump gains the 14 mode keys, bubblesort n=200 0.707 s → 0.708 s in one session.

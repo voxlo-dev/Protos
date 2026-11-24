@@ -281,6 +281,9 @@ let chr_s = function
   | Val (Flt f) -> "flt:" ^ Printf.sprintf "%g" f
   | v -> val_str v
 
+(* `__ARITH__` with its op fixed, as the prelude spells `_add` ... `_rshift` (ADR 0175). *)
+let arith op = Native.fix Native.op_arith 0 (Val (Int op))
+
 (* A binary arithmetic prim applied to two numbers, as its [run] sees them. *)
 let apply_arith (p : prim) x y =
   match p.run [ Val x; Val y ] with Val n -> n | _ -> Alcotest.fail "an arithmetic prim yields a number"
@@ -290,7 +293,7 @@ let apply_arith (p : prim) x y =
 let t_char_arith_table () =
   let c = Chr 72 and i = Int 2 and f = Flt 2.0 in
   let check name expect x y =
-    Alcotest.(check string) name expect (chr_s (Val (apply_arith Native.op_add x y)))
+    Alcotest.(check string) name expect (chr_s (Val (apply_arith (arith 0) x y)))
   in
   check "char+char" "chr:144" c c;
   check "char+int" "chr:74" c i;
@@ -304,30 +307,30 @@ let t_char_arith_table () =
   List.iter
     (fun (name, op, expect) ->
       Alcotest.(check string) name expect (chr_s (Val (apply_arith op c i))))
-    [ ("sub", Native.op_sub, "chr:70"); ("mul", Native.op_mul, "chr:144"); ("div", Native.op_div, "chr:36"); ("mod", Native.op_mod, "chr:0")
-    ; ("and", Native.op_and, "chr:0"); ("or", Native.op_or, "chr:74"); ("xor", Native.op_xor, "chr:74")
-    ; ("lshift", Native.op_lshift, "chr:288"); ("rshift", Native.op_rshift, "chr:18") ];
-  Alcotest.(check string) "int - char stays int" "int:-70" (chr_s (Val (apply_arith Native.op_sub i c)));
-  expect_run (fun () -> apply_arith Native.op_and c f);
-  expect_run (fun () -> apply_arith Native.op_div c (Chr 0))
+    [ ("sub", (arith 1), "chr:70"); ("mul", (arith 2), "chr:144"); ("div", (arith 3), "chr:36"); ("mod", (arith 4), "chr:0")
+    ; ("and", (arith 5), "chr:0"); ("or", (arith 6), "chr:74"); ("xor", (arith 7), "chr:74")
+    ; ("lshift", (arith 8), "chr:288"); ("rshift", (arith 9), "chr:18") ];
+  Alcotest.(check string) "int - char stays int" "int:-70" (chr_s (Val (apply_arith (arith 1) i c)));
+  expect_run (fun () -> apply_arith (arith 5) c f);
+  expect_run (fun () -> apply_arith (arith 3) c (Chr 0))
 
 (* Shift right keeps the sign; a count outside 0..int_size-1 is an error, not OCaml's
    unspecified result. *)
 let t_shift () =
   let sh op x n = chr_s (Val (apply_arith op (Int x) (Int n))) in
-  Alcotest.(check string) "1 << 10" "int:1024" (sh Native.op_lshift 1 10);
-  Alcotest.(check string) "1024 >> 3" "int:128" (sh Native.op_rshift 1024 3);
-  Alcotest.(check string) "-8 >> 1" "int:-4" (sh Native.op_rshift (-8) 1);
-  expect_run (fun () -> apply_arith Native.op_lshift (Int 1) (Int (-1)));
-  expect_run (fun () -> apply_arith Native.op_rshift (Int 1) (Int Sys.int_size));
-  expect_run (fun () -> apply_arith Native.op_lshift (Flt 1.0) (Int 1))
+  Alcotest.(check string) "1 << 10" "int:1024" (sh (arith 8) 1 10);
+  Alcotest.(check string) "1024 >> 3" "int:128" (sh (arith 9) 1024 3);
+  Alcotest.(check string) "-8 >> 1" "int:-4" (sh (arith 9) (-8) 1);
+  expect_run (fun () -> apply_arith (arith 8) (Int 1) (Int (-1)));
+  expect_run (fun () -> apply_arith (arith 9) (Int 1) (Int Sys.int_size));
+  expect_run (fun () -> apply_arith (arith 8) (Flt 1.0) (Int 1))
 
 let t_char_arith_out_of_range () =
-  expect_run (fun () -> apply_arith Native.op_add (Chr 0x10FFFF) (Int 1));
-  expect_run (fun () -> apply_arith Native.op_sub (Chr 0) (Int 1));
-  expect_run (fun () -> apply_arith Native.op_add (Chr 0xD7FF) (Int 1));
+  expect_run (fun () -> apply_arith (arith 0) (Chr 0x10FFFF) (Int 1));
+  expect_run (fun () -> apply_arith (arith 1) (Chr 0) (Int 1));
+  expect_run (fun () -> apply_arith (arith 0) (Chr 0xD7FF) (Int 1));
   Alcotest.(check string) "an int result is never range-checked" "int:1114112"
-    (chr_s (Val (apply_arith Native.op_add (Int 0x10FFFF) (Chr 1))))
+    (chr_s (Val (apply_arith (arith 0) (Int 0x10FFFF) (Chr 1))))
 
 let t_char_nth_typeof () =
   run_str "_store S cs[ 72 105 ]
@@ -2966,12 +2969,12 @@ let t_native_typeof () =
   run_core "_store T _typeof __ADD__\n";
   Alcotest.(check string) "a native is id 9" "int:9" (val_str (memv "T"));
   Alcotest.(check string) "its sort name" "native macro" (Eval.sort_name (memv "__ADD__"));
-  Alcotest.(check string) "its dump form" "native __ADD__" (Eval.value_str (memv "__ADD__"))
+  Alcotest.(check string) "its dump form" "native __ARITH__ 0=0" (Eval.value_str (memv "__ADD__"))
 
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
   let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
-  Alcotest.(check int) "49 natives: the delta set and the five readers" 49 (List.length names);
+  Alcotest.(check int) "37 natives: the delta set and the five readers" 37 (List.length names);
   List.iter
     (fun n ->
       match Hashtbl.find_opt Build.mem n with
@@ -2980,7 +2983,7 @@ let t_preload_fills_the_natives () =
     names;
   List.iter
     (fun n -> Alcotest.(check bool) (n ^ " is folded into its family") false (Hashtbl.mem Build.mem n))
-    [ "__CATCHING__"; "__RULERIGHT__"; "__LEXSPLIT__"; "__LEXSKIP__" ];
+    [ "__CATCHING__"; "__RULERIGHT__"; "__LEXSPLIT__"; "__LEXSKIP__"; "__ADD__"; "__CHARS__" ];
   Alcotest.(check int) "no body id allocated" 1 !Build.next_body_id
 
 (* The prelude gives every surface word one nud rule whose native body — a named native or one
@@ -2989,10 +2992,11 @@ let t_preload_fills_the_natives () =
 let t_prelude_rule_per_native () =
   Eval.reset (); boot ();
   let named = List.filter (fun (p : prim) -> p.name <> "") Native.all in
-  (* `__SLOT__`'s word is a family name; its surface words are the six slot words *)
+  (* `__SLOT__`'s, `__ARITH__`'s and `__ELEM__`'s words are family names; their surface words follow *)
   let words =
-    List.filter (fun w -> w <> "_slot") (List.map (fun (p : prim) -> p.word) named)
-    @ [ "_ruleright"; "_lexsplit"; "_lexskip"; "_opt"; "_rep"; "_alt"; "_bind"; "_bindtype"; "_bindraw";
+    List.filter (fun w -> not (List.mem w [ "_slot"; "_arith"; "_elem" ])) (List.map (fun (p : prim) -> p.word) named)
+    @ [ "_add"; "_sub"; "_mul"; "_div"; "_mod"; "_and"; "_or"; "_xor"; "_lshift"; "_rshift"; "_chars";
+        "_notchars"; "_notword"; "_till";  "_ruleright"; "_lexsplit"; "_lexskip"; "_opt"; "_rep"; "_alt"; "_bind"; "_bindtype"; "_bindraw";
         "_binddefer"; "_bindbody"; "_bindin" ]
   in
   let bodies =
@@ -3133,7 +3137,7 @@ put MARK 7
 let t_prelude_bare () =
   Eval.reset ();
   Defaults.boot Defaults.Bare;
-  Alcotest.(check bool) "the natives are pre-filled" true (Hashtbl.mem Build.mem "__ADD__");
+  Alcotest.(check bool) "the natives are pre-filled" true (Hashtbl.mem Build.mem "__ARITH__");
   Alcotest.(check bool) "so is __NIL__" true (Hashtbl.mem Build.mem "__NIL__");
   Alcotest.(check bool) "no plain name" false
     (List.exists (fun k -> k = "NIL" || k = "_OP_PREC") (keys_stored ()));
@@ -3178,7 +3182,8 @@ let t_kernel_gate_bare () =
        (String.concat "
 "
           [ "__bootstrap__ store __STORE__"
-          ; "__bootstrap__ plus __ADD__"
+          ; "__bootstrap__ fix __FIX__"
+          ; "__bootstrap__ plus fix __ARITH__ 0 0"
           ; "store R plus 1 2"; "" ]));
   Alcotest.(check string) "a rule over a native ran" "int:3" (val_str (memv "R"));
   Alcotest.(check bool) "and nothing of the prelude is there" false (Hashtbl.mem Build.mem "_OP_PREC")
@@ -3200,9 +3205,9 @@ let t_parser_knows_only_bootstrap () =
 
 let t_native_in_a_catch_tag () =
   Alcotest.(check bool) "a native equals itself" true
-    (Eval.tag_equal (Native Native.op_add) (Native Native.op_add));
+    (Eval.tag_equal (Native (arith 0)) (Native (arith 0)));
   Alcotest.(check bool) "two natives differ" false
-    (Eval.tag_equal (Native Native.op_add) (Native Native.op_sub))
+    (Eval.tag_equal (Native (arith 0)) (Native (arith 1)))
 
 (* --- typed slots (ADR 0176, T-080): int/float tags, `_bindtype`, `TSeq TNil`, dispatch ------------- *)
 
@@ -3605,10 +3610,10 @@ let t_every_native_has_a_pattern () =
             (ops = [] || p.pat <> [])
       | None -> Alcotest.(check bool) (p.word ^ ": a variadic native has none") true (p.pat = []))
     Native.all;
-  Alcotest.(check (list string)) "the default is a raw atom per operand, A B" [ "A"; "B" ] (dsts Native.op_add);
-  (match Native.op_add.pat with
+  Alcotest.(check (list string)) "the default is a raw atom per operand, A B" [ "A"; "B" ] (dsts Native.op_cap);
+  (match Native.op_cap.pat with
    | [ ESlot { sort = Raw; mode = Plain; collect = false; _ }; ESlot { sort = Raw; _ } ] -> ()
-   | _ -> Alcotest.fail "_add has two raw plain atoms as its default pattern")
+   | _ -> Alcotest.fail "_cap has two raw plain atoms as its default pattern")
 
 let t_fix_drops_the_slot () =
   let fixed = Native.fix Native.op_rule 0 (Val (Int 0)) in

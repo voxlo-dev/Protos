@@ -819,7 +819,7 @@ let native_rule src =
 let t_native_body_is_kept () =
   let r = native_rule "_rule 0 _pattern _word p _bind a _bind b _end __ADD__" in
   match r.macro with
-  | Native p -> Alcotest.(check string) "the prim itself, no copy" "_add" p.word
+  | Native p -> Alcotest.(check string) "the prim itself, no copy" "__ARITH__ 0=0" p.name
   | _ -> Alcotest.fail "the body stays a native"
 
 let t_native_body_counts_distinct_dsts () =
