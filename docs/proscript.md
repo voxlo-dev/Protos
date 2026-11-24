@@ -356,18 +356,18 @@ rechnet aber mit: `'a' + 1` ergibt `b`, weil bei gemischter Arithmetik der linke
 ## `rule … prec … run` — Regeln definieren
 
 ```
-_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" macro BODY end
+_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" BODY end
 _macro
     _register _rule PRECEDENCE PATTERN BODY
 _end
-_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" macro BODY end
+_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" BODY end
 _macro
     _register _ruleright PRECEDENCE PATTERN BODY
 _end
 ```
 
 Die erste Anwendung von `ebnf`, noch in Kern-Schreibweise installiert. `PATTERN` ist ein gewöhnlicher Wert-Slot,
-der den Pattern-Wert eines `ebnf … end` nimmt; `BODY` verlangt einen Makro-Wert. Zwei Regeln auf dem Kopf
+der den Pattern-Wert eines `ebnf … end` nimmt; `BODY` ist ebenso ein gewöhnlicher Slot: ein `{ … }`- oder `_macro`-Rumpf, ein Key, der ein Makro hält, oder ein Native — `_rule` prüft den Wert. Zwei Regeln auf dem Kopf
 `rule` bilden eine Gruppe (ADR 0093), die sich hinter der Präzedenz an `assoc` oder `run` scheidet:
 `assoc right` installiert über `_ruleright`. Beide Rümpfe stecken die neue Regel in `_register` — jede
 ProScript-Regel ab hier landet dadurch in `PROSCRIPT_RULES`, ohne dass sie es selbst schreiben muss.
@@ -691,7 +691,7 @@ Aktivierung, und ein Block, den eine andere Funktion laufen lässt, verlässt di
 Ohne lebendes Ziel — ausserhalb jeder Funktion, oder aus einem gespeicherten Block nach dem Ende seiner
 Funktion — ist `return` ein RunError.
 
-## While-Schleife## While-Schleife
+## While-Schleife
 
 ```
 WHILE_M = {
@@ -925,7 +925,7 @@ Parsen**, wenn das Token in Nud-Position steht, und einmal pro Text. `NUM_RADIX_
 `_float M E` (konzept.md §1.4). Läuft ein int über, liefert die Aktion den Rohtext zurück: sie lehnt ab, und das
 Token bleibt ein Wort. Eine Float-Mantisse ist bis `max_int` exakt; weitere Ziffern werden abgeschnitten, nicht
 gerundet. Die Aktion muss rein sein, denn ihr Ergebnis wird pro Text gemerkt. `NUMBER_PARSE_M` liest einen
-String mit derselben Regel über `_parse` (konzept.md §3.4d), nach Leerraum und Vorzeichen am Rand.
+String mit derselben Regel über `_match` (konzept.md §3.4e), nach Leerraum und Vorzeichen am Rand.
 
 `toint`/`tofloat` stehen in derselben Datei, weil sie denselben Parser brauchen:
 
@@ -989,55 +989,53 @@ eigenen Sequenz, komponierbar wie jedes andere Listen-Literal.
 ## `+` auf Sequenzen
 
 ```
-PLUS_M = {
-    local RES = NIL
-    if typeof A >= _T_SEQ then {
-        RES = A
-        if typeof B >= _T_SEQ then {
-            for ITEM in B do { RES = _append RES ITEM }
-        } else {
-            RES = _append RES B
-        }
-    } else {
-        RES = _add A B
+rule ebnf seq A "+" B end prec 60 run { _append A B }
+CONCAT_M = {
+    local RES = A
+    for ITEM in B do {
+        RES = _append RES ITEM
     }
     RES
 }
-rule ebnf A "+" B end prec 60 run PLUS_M
+rule ebnf seq A "+" seq B end
+prec 60 run CONCAT_M
 ```
 
-Ein zweites `+` mit derselben Form wie das arithmetische: gleiche Form ist Neudefinition, es überschattet
-das alte (konzept.md §3). Was es tut, entscheidet der **linke** Operand:
+Zwei weitere Mitglieder der **Dispatch-Gruppe** `+` (konzept.md §3.1, ADR 0176): sie haben die Form des
+arithmetischen `+` und unterscheiden sich nur in den Slot-Sorts, also wählt erst das Binden, nach den Werten,
+und die jüngste passende Regel gewinnt. Das arithmetische `A + B` bleibt der Fallback:
 
-| links | rechts | Ergebnis |
-| --- | --- | --- |
-| Sequenz | Sequenz | `b`s Elemente einzeln angehängt: `"ab" + "cd"` ist `abcd`, `"ab" + [33]` ist `ab!` |
-| Sequenz | Wert | ein Element angehängt: `[1] + 2` ist `[1, 2]`, `"ab" + 'c'` ist `abc` |
-| Wert | beliebig | numerisch über das alte `+`: `1 + "a"` ist ein RunError |
+| links | rechts | Regel | Ergebnis |
+| --- | --- | --- | --- |
+| Sequenz | Sequenz | `seq A "+" seq B` | `b`s Elemente einzeln angehängt: `"ab" + "cd"` ist `abcd`, `"ab" + [33]` ist `ab!` |
+| Sequenz | Wert | `seq A "+" B` | ein Element angehängt: `[1] + 2` ist `[1, 2]`, `"ab" + 'c'` ist `abc` |
+| Wert | beliebig | `A "+" B` | numerisch: `1 + "a"` ist ein RunError |
 
-Ein angehängtes Element wird in `a`s Element-Tag koerziert, darum wird `33` zu `!`. Die Regel steht **nach**
-`for`, damit dessen eingefangene Grammatik das numerische `+` behält. `PLUS_M` selbst sähe in einem `A + B`
-seine eigene Regel (jeder Regel-Rumpf sieht sich selbst, konzept.md §3.2, ADR 0113) und rekursierte; der
-numerische Fall schreibt darum `_add A B`.
+Ein angehängtes Element wird in `a`s Element-Tag koerziert, darum wird `33` zu `!`. Die Regeln stehen **nach**
+`for`, damit jeder Rumpf darüber, der ein `+` schreibt, nur das numerische sieht. Jedes `+` kostet eine
+Aktivierung, auch zwischen zwei ints: native Mitglieder (`int A "+" int B … run …` über das abgeleitete
+Native) würden nur den Fallback wiederholen und folgen erst mit der optimierten ProScript.
 
 ## `==` / `!=` auf Sequenzen
 
 ```
-rule ebnf A "==" B end prec 50 run { run EQUAL_M }
-rule ebnf A "!=" B end prec 50 run { not run EQUAL_M }
+rule ebnf seq A "==" B end prec 50 run { false }
+rule ebnf A "==" seq B end prec 50 run { false }
+rule ebnf seq A "==" seq B end prec 50 run { run EQUAL_M }
+rule ebnf seq A "!=" B end prec 50 run { true }
+rule ebnf A "!=" seq B end prec 50 run { true }
+rule ebnf seq A "!=" seq B end prec 50 run { not run EQUAL_M }
 ```
 
-Überschattet die Vergleiche von oben, wie `+`. Zwei Sequenzen sind gleich, wenn sie gleich lang sind und
-Element für Element gleich — `"abc" == "abc"` ist wahr, `[1, [2]] == [1, [2]]` auch. Sequenz
-gegen Skalar ist ungleich, kein Fehler. Zwei Skalare vergleicht es numerisch über `not _sub (_add 0 A) B` —
-dieselbe `0 +`-Bewegung wie oben, in Kern-Ops, weil `+` hier schon das Sequenz-`+` ist: so ist `3 == 3.0`
-wahr, ein char gleich seinem Codepoint, char gegen char läuft nicht in den char-Bereichsfehler, und zwei ints
-über 2^53 vergleichen exakt, ohne Umweg über ein Float.
+Wie `+` sind `==` und `!=` Dispatch-Gruppen: die skalaren Regeln von oben bleiben der Fallback, die
+Sequenz-Mitglieder kommen nach den Sorts dazu. Sequenz gegen Skalar ist ungleich, kein Fehler. Zwei Sequenzen
+sind gleich, wenn sie gleich lang sind und Element für Element gleich — `"abc" == "abc"` ist wahr,
+`[1, [2]] == [1, [2]]` auch. Zwei Skalare laufen über den Fallback `_is0 (0 + A - B)`: `3 == 3.0` ist wahr,
+ein char gleich seinem Codepoint.
 
 Die Regeln stehen **vor** `EQUAL_M`, und ihr Rumpf ist `{ run EQUAL_M }` statt `run EQUAL_M`: der Key wird erst zur
 Laufzeit aufgelöst, und `EQUAL_M` parst danach mit dem neuen `==`. Dadurch vergleicht es verschachtelte
-Elemente rekursiv. Alles, was über dieser Stelle steht, behält das numerische `==`; was darunter steht und
-jede Benutzerzeile bekommen das neue — es kostet pro Vergleich eine Makro-Aktivierung.
+Elemente rekursiv. Alles, was über dieser Stelle steht, sieht nur die skalaren Regeln.
 
 ## Verbundzuweisung `a += b`
 
@@ -1107,7 +1105,7 @@ print run 3 max 7      // 7
 Eine Funktion ist eine Regel (ADR 0103/0106). `define <Pattern> = { <Rumpf> }` liest das Pattern roh über
 einen `_cap`-Slot (`_rep _notword =`) und den Rumpf als gewöhnlichen Block über einen `body`-Slot. Wörter mit Grossbuchstabe vorn
 (`A`–`Z`) sind **Parameter**, alle anderen **Terminals**. `WORDS_M` zerlegt das Pattern in Tokens, so wie
-ein Aufruf gechunkt wird (ADR 0135): erst an Leerraum, dann jedes Wort per `_parse` über `TOKEN_SPLIT` in
+ein Aufruf gechunkt wird (ADR 0135): erst an Leerraum, dann jedes Wort per `_match` über `TOKEN_SPLIT` in
 Operator-Lauf, einzelnes Satzzeichen oder sonstigen Lauf. `define X plus(Y)` ergibt also `X` `plus` `(` `Y` `)`.
 `TOKEN_SPLIT` ist ein Wert und nie aktiv — aktiv chunkte es schon den Quelltext dahinter. Der Schnitt kennt nur ProScripts Gruppen, nicht eigene `tokengroup`-Regeln eines Programms
 und keine Zahlliterale wie `3.14`. `CALL_PATTERN_M` baut daraus die Elementliste der Aufrufregel — Parameter als `_bind _get WORD`, denn `_get`
