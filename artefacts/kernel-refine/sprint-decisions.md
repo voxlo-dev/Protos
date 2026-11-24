@@ -43,3 +43,23 @@ Decided: the surface keeps both words; underneath, one native `__BINDIN__`, with
 spelled as `__BINDIN__ NIL X` through `T-088`'s constant operands. The marker lives in one
 bootstrap line, never in a value programs see. A cursor-grammar snapshot (`_grammar`, honest value
 semantics) would give `_parse` the live grammar's rules; it is a candidate for coreutils (`T-053`).
+
+## 0175 — Constant operands are `_fix`, a value op; `_parse` splits into `_match`/`_parse`
+
+- **Ticket:** `T-088`, settled in its spec (`spec_constant-operands.md`)
+
+A native-bodied rule maps slots 1:1 onto operands, so each surface variant needed a native. Three
+forms for fixing operands were weighed: a pattern element binding a dst to a constant (no new
+native, but a non-matching element in a pattern, and of no use to a `__bootstrap__` line, which
+has no pattern of its own), operand syntax inside `__rule__` (a parser change `T-089` removes
+again), and constants built into `__bootstrap__` (only from `T-089` on, and ops stay
+`__rule__ _OP_PREC …` lines under ADR 0173, so they would need a second way anyway).
+
+Decided: `_fix N I V`, partial application on values — a native `__FIX__` deriving a native with
+operand I fixed to V, which bypasses coercion. Rule bodies and future bootstrap lines both take a
+native value, so one mechanism serves both, and the fast path stays. One native per family:
+`__SCOPE__ K M` (Nil K scoped, place K catching), `__RULE__ ASSOC …`, `__LEXRULE__ KIND …`; modes
+are ints behind `_`-keys stored by the prelude (`_ASSOC_RIGHT`, `_LEX_SKIP`, …), readable at the
+call and plain values underneath. With the mode a constant, `_parse` splits by purpose (ADR 0153)
+into `_match L S` (lexical rule) and `_parse G S` (grammar) over one `__PARSE__ MODE R S`, which
+ADR 0158 F3 held back only to avoid a kernel word. Natives 47 → 44.

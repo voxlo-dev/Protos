@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0175`**
+**Next decision: `0176`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0175** Constant operands are `_fix N I V`, a value op deriving a native with operand I fixed; one native per family (`__SCOPE__`, `__RULE__`, `__LEXRULE__`), modes as ints behind prelude keys; `_parse` splits into `_match`/`_parse` over `__PARSE__`; natives 47 → 44 (T-088, refines 0158, 0161) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0174** `_bindbody` and `_bindin` stay two surface words over one native `__BINDIN__`, `_bindbody X` as `__BINDIN__ NIL X` through constant operands; a use-site `LIVE` grammar value was rejected (T-081, built in T-089) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0173** `__bootstrap__ K N` is the interpreter's only grammar, adopted in full: every reader form becomes a native carrying its pattern, installed by the prelude's first lines; the value-readers-only variant was rejected (T-079, built in T-089, revisits 0170) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0172** ProScript `return` runs over a kernel op `_catching K M`: a macro flag like `_scope` that makes every activation a catch target with a fresh `"catch#N"` tag at K; lexical rule bodies and a recapture op were rejected (T-086, refines 0154, 0167) · `accepted` 2026-11-23 · [kernel-build](../artefacts/kernel-build/sprint-decisions.md)
