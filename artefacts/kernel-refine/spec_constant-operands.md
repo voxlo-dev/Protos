@@ -1,6 +1,6 @@
 # Spec — Constant operands
 
-Date: 2026-11-24 · Status: approved · Tickets: `T-088`
+Date: 2026-11-24 · Status: done · Tickets: `T-088`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -99,24 +99,25 @@ the key derefs to the int when the line runs.
   parser prims for `__rule__`/`__ruleright__`, native equality, prelude lines and mode keys, tests
   · ticket: `T-088` · files: `lib/native.ml`, `lib/eval.ml` (equality), `kernel/prelude.prs`,
   `test/test_eval.ml`, `test/test_oracle.ml`
-   - [ ] `Native.all` has 44 named natives; the four sibling natives are gone, `__FIX__` exists
-   - [ ] `_scope`, `_catching`, `_rule`, `_ruleright`, `_lexrule`, `_lexsplit`, `_lexskip` behave as
+   - [x] `Native.all` has 44 named natives; the four sibling natives are gone, `__FIX__` exists
+   - [x] `_scope`, `_catching`, `_rule`, `_ruleright`, `_lexrule`, `_lexsplit`, `_lexskip` behave as
      before; `dune test` green with every corpus change reviewed and blessed
-   - [ ] `_fix` tests cover derivation, nesting, RunErrors, dump form, equality, no activation
+   - [x] `_fix` tests cover derivation, nesting, RunErrors, dump form, equality, no activation
 2. **`_match` / `_parse` split** — `__PARSE__ MODE R S`, `_match` and `_parse` prelude lines, call
   sites in examples, corpus and tests · ticket: `T-088` · files: `lib/native.ml` (`op_parse`),
   `kernel/prelude.prs`, `examples/numbers.prs`, `examples/proscript.prs`, `corpus/parse-op`,
   `corpus/regex-anchors-till`, `corpus/regex-notation`, `test/`
-   - [ ] `_match` over a lexical rule and `_parse` over a rule or list yield what `_parse` yielded;
+   - [x] `_match` over a lexical rule and `_parse` over a rule or list yield what `_parse` yielded;
      the wrong kind is the named RunError
-   - [ ] no `_parse` over a lexical rule remains in `examples/`, `corpus/`, `test/`, `docs/`
-   - [ ] `dune test` green, corpus changes reviewed case by case and blessed
+   - [x] no `_parse` over a lexical rule remains in `examples/`, `corpus/`, `test/`, `docs/`
+   - [x] `dune test` green, corpus changes reviewed case by case and blessed
 
 ## Acceptance criteria
 
-- [ ] 44 natives, `konzept.md` §1.4 lists them completely, with `_fix` and `_match`
-- [ ] Each family is one native; its surface words are prelude rules, constant operands spelled
+- [x] 44 natives
+- [ ] `konzept.md` §1.4 lists them completely, with `_fix` and `_match` — folded in at `close-sprint`
+- [x] Each family is one native; its surface words are prelude rules, constant operands spelled
   with `_fix` and the `_`-mode keys
-- [ ] A fixed native as a rule body runs without an activation
-- [ ] `_match`/`_parse` split by rule kind, wrong kind a RunError
-- [ ] Unit tests and corpus green; every corpus change reviewed case by case
+- [x] A fixed native as a rule body runs without an activation
+- [x] `_match`/`_parse` split by rule kind, wrong kind a RunError
+- [x] Unit tests and corpus green; every corpus change reviewed case by case
