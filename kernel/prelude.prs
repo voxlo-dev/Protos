@@ -7,6 +7,17 @@ _store _LEX_SPLIT 1
 _store _LEX_SKIP 2
 _store _PARSE_LEX 0
 _store _PARSE_GRAMMAR 1
+_store _T_NIL 0
+_store _T_PLACE 1
+_store _T_MACRO 2
+_store _T_PATTERN 3
+_store _T_NT 4
+_store _T_INT 5
+_store _T_FLOAT 6
+_store _T_CHAR 7
+_store _T_RULE 8
+_store _T_SEQ 16
+_store _T_STRING 23
 __activate__ __rule__ _OP_PREC _pattern _word _fix _bindraw A _bindraw B _bindraw C _end __FIX__
 __activate__ __rule__ _OP_PREC _pattern _word _del _bindraw A _end __DEL__
 __activate__ __rule__ _OP_PREC _pattern _word _local _bindraw A _bindraw B _end __LOCAL__

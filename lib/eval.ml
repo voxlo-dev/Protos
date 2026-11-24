@@ -7,6 +7,9 @@ open Types
 
 let mem = Build.mem
 
+let tag_id = Types.tag_id
+let tag_of_id = Types.tag_of_id
+
 (* Every dict access resolves innermost-out over the running frame's namespaces, then the dict
    (ADR 0101). A write lands where the key lives, else in the dict. *)
 let lookup k =
@@ -54,18 +57,18 @@ let tokenize_live ?src ?line ?bol text =
 (* --- bind coercion (§6.2) -------------------------------------------------- *)
 
 (* The element type rides on the value (ADR 0036), so a sequence check is a tag comparison —
-   no scan, and an empty sequence still knows what it is a sequence OF. *)
+   no scan, and an empty sequence still knows what it is a sequence OF. [TSeq TNil] is the one
+   exception: it takes any sequence (ADR 0176). *)
 let tag_ok ttag v =
   match ttag, v with
   | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _ | TRule, RuleV _
-  | TChar, Val (Chr _) -> true
+  | TChar, Val (Chr _) | TInt, Val (Int _) | TFloat, Val (Flt _) -> true
+  | TSeq TNil, VSeq _ -> true
   | TSeq want, VSeq (got, _) -> want = got
-  | (TInt | TFloat), _ -> failwith "T-080: tag_ok TInt/TFloat"
-  | (TNil | TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _), _ -> false
+  | (TNil | TPlace | TMacro | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _), _ -> false
 
-(* Runtime "what is this" (ADR 0067): one id space for value forms and element tags, a sequence
-   composing as 16 + <element id>. A char value and the [TChar] tag share id 7. *)
-let rec type_id = function
+(* Runtime "what is this" (ADR 0067): a value's id in the one id space of [Types.tag_id]. *)
+let type_id = function
   | Nil -> 0
   | Place _ -> 1
   | Macro _ -> 2
@@ -77,21 +80,6 @@ let rec type_id = function
   | Val (Flt _) -> 6
   | Val (Chr _) -> 7
   | VSeq (t, _) -> 16 + tag_id t
-
-and tag_id = function
-  | TNil -> 0
-  | TPlace -> 1
-  | TMacro -> 2
-  | TPattern -> 3
-  | TNT -> 4
-  | TRule -> 8
-  | TChar -> 7
-  | TInt | TFloat -> failwith "T-080: tag_id TInt/TFloat"
-  | TSeq t -> 16 + tag_id t
-
-(* The inverse of [tag_id] over the ids a slot can be typed by (ADR 0176): 0–8 but the native (9),
-   and 16 + e for a sequence of such an e. *)
-let tag_of_id (_ : int) : ttag option = failwith "T-080: tag_of_id"
 
 (* --- sequence access shared by places and the sequence ops ---------------- *)
 
@@ -140,8 +128,7 @@ let coerce ttag value =
       | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
           raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name value))))
   | TNil -> (match value with Place p -> read_place p (* rvalue default: read through, permissive *) | v -> v)
-  | TInt | TFloat -> failwith "T-080: coerce TInt/TFloat"
-  | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
+  | TMacro | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check *)
       let v = match value with Place p -> read_place p | v -> v in
       match ttag, v with
@@ -233,7 +220,7 @@ let num_str = function
 let rec ttag_str = function
   | TNil -> "nil" | TPlace -> "place" | TMacro -> "macro"
   | TPattern -> "pattern" | TNT -> "nt" | TRule -> "rule" | TChar -> "char"
-  | TInt | TFloat -> failwith "T-080: ttag_str TInt/TFloat"
+  | TInt -> "int" | TFloat -> "float"
   | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
   | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
 

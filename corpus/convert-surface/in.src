@@ -8,6 +8,6 @@ print tochar 66
 print tochar "c"
 print typeof 1
 print typeof 1.5
-print typeof "ab" == T_STRING
-print typeof tochar 65 == T_CHAR
-print typeof [ 1 , 2 ] >= T_SEQ
+print typeof "ab" == _T_STRING
+print typeof tochar 65 == _T_CHAR
+print typeof [ 1 , 2 ] >= _T_SEQ

@@ -3,6 +3,6 @@ aliases proscript.prs now defines, not through OCaml. Covers nil, int, float, ke
 macro, string and list, and shows the inspected operand is untouched (I/STR/L still
 print their original value after `_typeof`).
 
-Also proves the `16 + t` structure two ways: a string's id minus `T_SEQ` equals
-`T_CHAR` (23 - 16 = 7), and "is it a sequence" is `>= T_SEQ` — true for the string,
+Also proves the `16 + t` structure two ways: a string's id minus `_T_SEQ` equals
+`_T_CHAR` (23 - 16 = 7), and "is it a sequence" is `>= _T_SEQ` — true for the string,
 false for a plain int.

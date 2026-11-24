@@ -72,11 +72,11 @@ NUM_LIT_M = {
     local OK = true
     local SHIFT = 4
     local S = NUM_HEX
-    if typeof NUM_HEX == T_NIL then {
+    if typeof NUM_HEX == _T_NIL then {
         SHIFT = 1
         S = NUM_BIN
     }
-    if typeof NUM_INT == T_NIL then {
+    if typeof NUM_INT == _T_NIL then {
         run NUM_RADIX_M
         if OK then {
             RES = VAL
@@ -90,20 +90,20 @@ NUM_LIT_M = {
         S = NUM_INT
         run NUM_MANT_M
         PART = 1
-        if typeof NUM_FRAC != T_NIL then {
+        if typeof NUM_FRAC != _T_NIL then {
             S = NUM_FRAC
             run NUM_MANT_M
         }
-        if typeof NUM_EXP != T_NIL then {
+        if typeof NUM_EXP != _T_NIL then {
             S = NUM_EXP
             run NUM_EXP_M
-            if typeof NUM_ESIGN != T_NIL then {
+            if typeof NUM_ESIGN != _T_NIL then {
                 if NUM_ESIGN[0] == '-' then {
                     E = - E
                 }
             }
         }
-        if typeof NUM_FRAC != T_NIL or typeof NUM_EXP != T_NIL then {
+        if typeof NUM_FRAC != _T_NIL or typeof NUM_EXP != _T_NIL then {
             RES = _float M (EXPO + E)
         } else {
             if not LOST then {
@@ -152,7 +152,7 @@ NUMBER_PARSE_M = {
         }
         BODY
     }
-    if NEG and typeof RES != T_STRING then {
+    if NEG and typeof RES != _T_STRING then {
         RES = - RES
     }
     RES
@@ -162,10 +162,10 @@ NUMBER_PARSE_M = {
 rule ebnf "toint" VALUE end
 prec 85 run {
     local RES = VALUE
-    if typeof VALUE == T_STRING then {
+    if typeof VALUE == _T_STRING then {
         local TEXT = VALUE
         RES = run NUMBER_PARSE_M
-        if typeof RES != T_INT then {
+        if typeof RES != _T_INT then {
             _exec toint_needs_an_integer_text
         }
     }
@@ -175,10 +175,10 @@ prec 85 run {
 rule ebnf "tofloat" VALUE end
 prec 85 run {
     local RES = VALUE
-    if typeof VALUE == T_STRING then {
+    if typeof VALUE == _T_STRING then {
         local TEXT = VALUE
         RES = run NUMBER_PARSE_M
-        if typeof RES == T_STRING then {
+        if typeof RES == _T_STRING then {
             _exec tofloat_needs_a_number_text
         }
     }

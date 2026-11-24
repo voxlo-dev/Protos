@@ -172,16 +172,20 @@ Kommentare (`; …`) sind eine `_lexskip`-Regel, die es am Anfang aktiviert und 
 | `[ … ]` | `_opt … _end` | optional |
 | `{ … }` | `_rep … _end` | null- oder mehrmals, auch verschachtelt |
 | `a b \| c` | `_alt _pattern a b _end c _end` | Alternative. Eine Folge bindet stärker als `\|`, gilt in Folge, Gruppe, Option und Wiederholung |
-| `place X` | `_bindplace X` | Slot bindet einen Platz (lvalue) |
+| `place X` | `_bindtype _T_PLACE X` | Slot bindet einen Platz (lvalue) |
 | `raw X` | `_bindraw X` | Slot bindet den Knoten unausgewertet |
-| `macro X` | `_bindmacro X` | Slot verlangt einen Makro-Wert |
-| `char X` | `_bindchar X` | Slot verlangt einen char |
+| `macro X` | `_bindtype _T_MACRO X` | Slot verlangt einen Makro-Wert |
+| `char X` | `_bindtype _T_CHAR X` | Slot verlangt einen char |
+| `int X` | `_bindtype _T_INT X` | Slot verlangt einen int, kein float, kein char |
+| `float X` | `_bindtype _T_FLOAT X` | Slot verlangt einen float, keinen int |
+| `string X` | `_bindtype _T_STRING X` | Slot verlangt einen String |
+| `seq X` | `_bindtype _T_SEQ X` | Slot verlangt irgendeine Sequenz, String eingeschlossen |
 | `defer X` | `_binddefer X` | geparst, aber unausgewertet (konzept.md §3.4b) |
 | `body X` | `_bindbody X` | Folge von Units bis zum nächsten Terminal (konzept.md §3.4c) |
 | `collect X` | `_collect _bind X` | sammelt jeden Treffer in eine Liste |
 
 `'x'` gibt es, damit ein Terminal `"` schreibbar ist: `'"'`. Die Slot-Sorten-Wörter (`place`, `raw`, `macro`,
-`char`, `defer`, `body`, `collect`), `eol` und `|` sind innerhalb von `ebnf … end` reserviert.
+`char`, `int`, `float`, `string`, `seq`, `defer`, `body`, `collect`), `eol` und `|` sind innerhalb von `ebnf … end` reserviert.
 
 Grenzen von `|`. Sie stammen aus dem Kern-`_alt` (konzept.md §3.4) und aus den Regeln für
 Wiederholungen:
@@ -204,7 +208,7 @@ _activate _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _e
 Der Slot (konzept.md §3.4, ADR 0141/0146) findet sein Ende per Token-Bilanz über die Host-Tokens, ohne zu
 parsen, chunkt den Text unter den lexikalischen Regeln von `EB_G` allein neu und liest ihn unter `EB_G` plus der
 Regel `ebnf` selbst. `_collect` bindet die Liste der Werte, die seine Elemente auswerten; `EBNF_M` zerlegt sie
-an den `|`-Markern und faltet sie. `EB_G` ist eine Liste von sechzehn Werten, einmal gebaut: zwölf lexikalische
+an den `|`-Markern und faltet sie. `EB_G` ist eine Liste von zwanzig Werten, einmal gebaut: sechzehn lexikalische
 Regeln (Klammern und `|` als Einzelzeichen, ein Wort als `_bind`-Slot, die Slot-Sorten-Wörter, die Terminale in
 `"…"` und `'…'`) und vier Syntax-Regeln (`( )`, `[ ]`, `{ }`, `eol`). Die Konstruktoren installieren nichts, es gibt
 weder ein Aufräumen noch eine Regel, die im Host lebte.
@@ -547,28 +551,14 @@ Ein relativer Pfad löst gegen das Verzeichnis der importierenden Datei auf (ADR
 Position: ein Token trägt seinen Quellennamen, ein Fehler in einer importierten Datei benennt also diese
 Datei und ihre Zeile, nicht die des Importeurs (konzept.md §6.5).
 
-## `_typeof`-Id-Aliase
+## `_typeof`-Ids
 
-```
-T_NIL     = 0
-T_PLACE   = 1
-T_MACRO   = 2
-T_PATTERN = 3
-T_BINDING = 4
-T_INT     = 5
-T_FLOAT   = 6
-T_CHAR    = 7
-T_RULE    = 8
-T_SEQ     = 16
-T_STRING  = 23
-```
-
-Reine Zahlen-Aliase auf die `_typeof`-Id-Tabelle (konzept.md §2, ADR 0067) — SHOUTY geschrieben wie `MINUS_ONE`
-weiter unten, weil eine nackte `nil`/`place`/`macro` hier wie ein Sort-Wort läse, obwohl die Pattern-Sprache
-keine Sort-Wörter kennt. `T_CHAR` und `T_RULE` sind die Ids der Wertformen char und rule,
-`T_SEQ` ist der Stride für rekursive Sequenz-Ids (`16 + <Element-Id>`), `T_STRING` der häufigste konkrete
-Fall. Sie stehen so weit oben, weil sie nichts außer Zuweisung brauchen — die einzige Voraussetzung, die
-bereits über ihnen installiert ist — und weil jede spätere Schicht sie potenziell zum Debuggen braucht.
+ProScript definiert keine eigenen Id-Aliase: der Prelude legt die `_typeof`-Id-Tabelle als Schlüssel `_T_NIL` 0,
+`_T_PLACE` 1, `_T_MACRO` 2, `_T_PATTERN` 3, `_T_NT` 4, `_T_INT` 5, `_T_FLOAT` 6, `_T_CHAR` 7, `_T_RULE` 8,
+`_T_SEQ` 16 und `_T_STRING` 23 neben die Modus-Schlüssel (konzept.md §2, ADR 0067, ADR 0176). Dieselben Schlüssel
+typen einen Slot (`_bindtype _T_INT X`), und ProScript liest sie als gewöhnliche Variablen. `_T_CHAR` und `_T_RULE`
+sind die Ids der Wertformen char und rule, `_T_SEQ` ist der Stride für rekursive Sequenz-Ids
+(`16 + <Element-Id>`), `_T_STRING` der häufigste konkrete Fall.
 
 `_typeof x` nimmt genau einen Operanden (ADR 0078).
 
@@ -581,7 +571,7 @@ rule ebnf "tochar" VALUE end prec 85 run { _char VALUE }
 
 Präfix-Wrapper um die Kern-Ops, prec 85 wie `lengthof`: sie binden fester als jede Arithmetik. `tochar` nimmt
 einen Codepoint oder einen einelementigen String (konzept.md §1.4). `typeof` vergleicht man gegen die Aliase
-oben (`typeof s == T_STRING`); eine Liste ist `T_SEQ`, unabhängig von ihren Elementen. `toint`/`tofloat`
+oben (`typeof s == _T_STRING`); eine Liste ist `_T_SEQ`, unabhängig von ihren Elementen. `toint`/`tofloat`
 lesen Text und brauchen dafür `if`, `while` und Vergleiche — sie kommen mit `numbers.prs`.
 
 ## Arithmetik-/Bitwise-Regeln
@@ -1001,9 +991,9 @@ eigenen Sequenz, komponierbar wie jedes andere Listen-Literal.
 ```
 PLUS_M = {
     local RES = NIL
-    if typeof A >= T_SEQ then {
+    if typeof A >= _T_SEQ then {
         RES = A
-        if typeof B >= T_SEQ then {
+        if typeof B >= _T_SEQ then {
             for ITEM in B do { RES = _append RES ITEM }
         } else {
             RES = _append RES B

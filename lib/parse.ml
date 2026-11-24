@@ -880,11 +880,20 @@ and guard slot node =
   | NSeq _ -> ()
   (* `_get X` yields a key, `_nth` whatever the element is *)
   | NCore _ -> ()
-  | NLit _ -> (
+  | NLit v -> (
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
       match slot.sort with
       | Raw | Sort (TNil | TChar) -> ()
-      | Sort (TInt | TFloat) -> failwith "T-080: guard: a number literal against an int/float slot"
+      | Sort TInt -> (
+          match v with
+          | Val (Int _) -> ()
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+              raise (parse_error "type guard: an int slot takes only an int"))
+      | Sort TFloat -> (
+          match v with
+          | Val (Flt _) -> ()
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+              raise (parse_error "type guard: a float slot takes only a float"))
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
           raise (parse_error "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild _ -> (

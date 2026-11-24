@@ -36,9 +36,9 @@ _print D
 _print E
 _store V 0
 _store RUN_M _macro _exec B _end
-_activate _rule 5 _pattern _word run2 _bindmacro B _end RUN_M
+_activate _rule 5 _pattern _word run2 _bindtype _T_MACRO B _end RUN_M
 _store WRAP_M _macro run2 C _end
-_activate _rule 5 _pattern _word wrap _bindmacro C _bind V _end WRAP_M
+_activate _rule 5 _pattern _word wrap _bindtype _T_MACRO C _bind V _end WRAP_M
 _store SITE_M _scope _macro
     _local V 1
     wrap _macro _store V 2 _end 0
@@ -47,7 +47,7 @@ _end
 _exec SITE_M
 _print V
 _store KEEP_M _macro _store KEPT C _end
-_activate _rule 5 _pattern _word keep _bindmacro C _end KEEP_M
+_activate _rule 5 _pattern _word keep _bindtype _T_MACRO C _end KEEP_M
 _store FIRST_M _scope _macro
     _local V 1
     keep _macro _store V 3 _end
@@ -72,7 +72,7 @@ _print F
 _del SRC
 _store G 0
 _store LOC_M _macro _local _get VAR VAL _end
-_activate _rule 5 _pattern _word loc _bindplace VAR _word = _bind VAL _end LOC_M
+_activate _rule 5 _pattern _word loc _bindtype _T_PLACE VAR _word = _bind VAL _end LOC_M
 _store LOCB_M _scope _macro
     loc G = 4
     _print G

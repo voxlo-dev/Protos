@@ -310,3 +310,29 @@ let string_of_seq (s : seq) =
     | _ -> Buffer.add_char b '?'
   done;
   Buffer.contents b
+
+(* The one id space for value forms and element tags (ADR 0067/0176), a sequence composing as
+   16 + <element id>. A char value and the [TChar] tag share id 7. Here, not in [Eval], because
+   [Build] names a typed slot by its id. *)
+let rec tag_id = function
+  | TNil -> 0
+  | TPlace -> 1
+  | TMacro -> 2
+  | TPattern -> 3
+  | TNT -> 4
+  | TInt -> 5
+  | TFloat -> 6
+  | TChar -> 7
+  | TRule -> 8
+  | TSeq t -> 16 + tag_id t
+
+(* The inverse of [tag_id] over the ids a slot can be typed by: 0–8 but the native (9), and 16 + e
+   for a sequence of such an e. *)
+let rec tag_of_id id =
+  if id < 0 then None
+  else if id >= 16 then Option.map (fun t -> TSeq t) (tag_of_id (id - 16))
+  else
+    match id with
+    | 0 -> Some TNil | 1 -> Some TPlace | 2 -> Some TMacro | 3 -> Some TPattern | 4 -> Some TNT
+    | 5 -> Some TInt | 6 -> Some TFloat | 7 -> Some TChar | 8 -> Some TRule
+    | _ -> None

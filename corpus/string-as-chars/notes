@@ -19,7 +19,7 @@ Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
 Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
 
   `string` ist kein eigener Typ, sondern der char-Fall der Sequenz (ADR 0039):
-  TSeq TChar, gespannt durch `_collect _bindchar`. Ein String entsteht aus Codepoints.
+  TSeq TChar, gespannt durch `_collect _bindtype _T_CHAR`. Ein String entsteht aus Codepoints.
   dieselben vier Ops wie auf jeder anderen Sequenz; nur ein Place-Schreiben (`_store` auf `_nth`, ADR 0128) schreibt zurueck
   ein Codepoint jenseits von ASCII
   leerer String

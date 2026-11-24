@@ -242,9 +242,10 @@ carry as their source.
   (same id, own cache) whose `cap` is extended by the rule itself, so the body sees its own rule
   (ADR 0113) — the one place a macro's `cap` is written after construction. Its two operands
   arrive already evaluated and `coerce`d by `Eval.eval_core`'s Rule/Ruleright arm, so a sort
-  mismatch is a `RunError` raised there, not here. `bind_kws` maps a binding keyword to its
-  `(slotsort, bindmode)` pair (`_bindraw` is sort `Raw`; `_bindin` is a `Body` slot with a grammar),
-  `bind_kw_of` names a pair back for errors, and `mk_slot` builds the slot. `_collect` is not a
+  mismatch is a `RunError` raised there, not here. `bind_kws` maps the words that fix a mode to
+  their `(slotsort, bindmode)` pair (`_bind`, `_binddefer`, `_bindbody`, `_bindraw` is sort `Raw`; `_bindin` is a `Body` slot with a grammar;
+  every other sort is `_bindtype <id>`, resolved by `Types.tag_of_id`, ADR 0176),
+  `bind_kw_of` names a pair back for errors and dumps (a typed slot as `_bindtype <id>`), and `mk_slot` builds the slot. `_collect` is not a
   keyword but the core op `Collect` on a slot value (`Eval`): it marks the slot collecting, wraps
   one `TSeq` per further level, and turns a body slot into a raw collecting one — so one path
   builds every slot, literal or evaluated. `check_body_slots` is the guard that
@@ -297,7 +298,7 @@ carry as their source.
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, activation and the
   top-level driver (spec §6); the ops themselves are `native.ml`'s. `type_id : value -> int`
   backs `_typeof` (ADR 0067): a leaf id 0–9 per value form (9 a native macro), a sequence
-  recursively as `16 + <element-id>`.
+  recursively as `16 + <element-id>`; `Types.tag_id`/`tag_of_id` are the same space over slot tags.
 - **Native macros** (ADR 0157, 0169): an `NCore` node and a rule whose body is a `Native` share one
   calling convention — operands resolved by the prim's operand sorts, then `run`. Such a rule binds
   its slots like any rule, coerces each slot value once more by the prim's operand sort and runs

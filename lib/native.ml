@@ -486,7 +486,19 @@ let op_bindin =
 
 (* `_bindtype T X`: the slot X typed by the tag T names (ADR 0176) *)
 let op_bindtype =
-  op2 ~delta:false "_bindtype" (OValue, ORaw) (fun _ _ -> failwith "T-080: op_bindtype")
+  op2 ~delta:false "_bindtype" (OValue, ORaw) (fun t x ->
+      let tag =
+        match t with
+        | Val (Int id) -> (
+            match tag_of_id id with
+            | Some tag -> tag
+            | None -> raise (RunError (Printf.sprintf "_bindtype: no type id %d" id)))
+        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+            raise (RunError (Printf.sprintf "_bindtype: expects an int type id, got a %s" (sort_name t)))
+      in
+      match x with
+      | NT s -> NT { s with sort = Sort tag }
+      | Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> raise (RunError "_bindtype expects a slot name"))
 
 (* `_collect S`: the slot S collecting (ADR 0164) *)
 let op_collect =

@@ -18,7 +18,7 @@ BF_G = [_lexsplit _chars "+-<>.,[]" NIL, _lexskip _pattern _word ; _till EOL _en
 
 define bfrun P = {
     for OP in P do {
-        if typeof OP == T_MACRO then { run OP } else { while ARR[CUR] != 0 do { run bfrun OP } }
+        if typeof OP == _T_MACRO then { run OP } else { while ARR[CUR] != 0 do { run bfrun OP } }
     }
 }
 

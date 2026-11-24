@@ -202,8 +202,9 @@ _macro … _end                      Makro-Literal, roh gefangen bis zum balanci
 _pattern … _end  _opt … _end       Pattern-Blöcke, Elemente als Nud-Atome (§3.4)
 _rep … _end      _alt … _end
 _word <token>                      String-Literal aus genau einem Token
-_bind <name>  _bindplace  _bindmacro  _bindraw  _binddefer  _bindbody  _bindchar
+_bind <name>  _bindraw  _binddefer  _bindbody
                                    Slot-Literal; der Name ist das nächste Token oder `_get X` (§3.3)
+_bindtype <id> <name>              Slot, getypt durch die `_typeof`-Id (§3.3, ADR 0176)
 _bindin <grammatik> <name>         Slot unter einer anderen Grammatik (§3.4e)
 _collect <slot>                    Sammel-Slot (§3.4)
 
@@ -355,7 +356,7 @@ Weil ein Rechner keinen Zielort mehr kennt, komponieren seine Operanden restlos 
 die den Write-Back einst vor einem geschachtelten Op in der ersten, Target-Position schützte, ist für Rechner
 mit ihm gefallen. Sie überlebt an genau einer Stelle: der Zielort eines Effekt-Ops muss ein **Place** sein
 (ein Key plus Index-Pfad, §2). Der Ziel-Operand wird ausgewertet und ungelesen genommen, wie ein
-`_bindplace`-Slot ihn bindet (§4.4, ADR 0157): ein nackter Key, `_get X`, ein Regel-Ausdruck oder ein `_exec`,
+`_bindtype _T_PLACE`-Slot ihn bindet (§4.4, ADR 0157): ein nackter Key, `_get X`, ein Regel-Ausdruck oder ein `_exec`,
 das einen Place liefert, sind Ziele; `_store _add 1 2 v` und `_store _float a 0 v` sind RunErrors
 (`expected a place, got a int`), weil ein Ergebnis keine Zelle benennt. Die Operanden werden von links
 nach rechts ausgewertet, das Ziel also vor dem Wert (ADR 0169). Ein nicht-leerer Pfad schreibt durch jede Ebene und zurück in den Key (der
@@ -442,7 +443,7 @@ weil eine solche Led-Regel nie falten könnte. Ein `0`-Boden schlösse willkürl
 jedem terminal-gefolgten Slot aus.
 
 **Anker-Terminals** (ADR 0126). Ein Slot endet vor dem nächsten Token, wenn es eines seiner Anker-Terminals
-ist — auch wenn dieses Token eine led-Regel hat. So ist `"local" _bindplace VAR "=" _bind VAL` eine Regel,
+ist — auch wenn dieses Token eine led-Regel hat. So ist `"local" _bindtype _T_PLACE VAR "=" _bind VAL` eine Regel,
 obwohl `=` auch Zuweisung ist. Die Anker eines Slots sind:
 
 - das Terminal direkt hinter ihm;
@@ -581,13 +582,16 @@ verschiedene Sorts tragen.
 | Keyword | Sort | defer | Bemerkung |
 | --- | --- | --- | --- |
 | `_bind X` | `nil` | nein | Default, ein Deref |
-| `_bindplace X` | `place` | nein | bindet einen Place ungelesen (lvalue, §4.4) |
-| `_bindmacro X` | `macro` | nein | Deref plus Tag-Check |
-| `_bindchar X` | `char` | nein | wertartig; `coerce` nimmt einen char, ein int im Skalarbereich wird zum char |
+| `_bindtype T X` | der Sort, den die Id T nennt | nein | T ein Nud-Atom, zur Laufzeit zur `_typeof`-Id ausgewertet (die Schlüssel `_T_*` der Prelude); jede andere Id ist ein RunError `_bindtype: no type id N` |
 | `_binddefer X` | `macro` | ja | geparst, aber unausgewertet (§3.4b) |
 | `_bindbody X` | `macro` | ja | Folge von Units, Ausdehnung per Token-Bilanz (§3.4c) |
 | `_bindin G X` | `macro` | ja | wie `_bindbody`, der Inhalt aber neu gechunkt und geparst unter der Grammatik G (§3.4e) |
 | `_bindraw X` | roh | nein | liest wie `_bind`, bindet aber ohne Koerzierung: ein nacktes Wort kommt als sein Place an, ein Wert als er selbst |
+
+Die Ids: 0 nil, 1 place (bindet ungelesen, lvalue, §4.4), 2 macro, 3 pattern, 4 nt, 5 int, 6 float, 7 char, 8 rule,
+16 + e eine Sequenz mit Elementid e (16 irgendeine Sequenz, ein String eingeschlossen, ihr Elementtag bleibt; 23
+ein String). `int` und `float` nehmen genau einen int bzw. float, einen Key durchgelesen, ohne Promotion;
+`char` nimmt einen char oder wandelt einen int im Skalarbereich. `_bind X` ist die Id 0.
 
 ```
 _pattern _word ACC = _bind VAL _end
@@ -668,8 +672,8 @@ Ein Slot, ein slot-geführtes `_alt` oder ein `_opt` an dieser Stelle machen das
   Rang ist keine Eigenschaft, die diese Sprache kennt, sondern das Ergebnis dessen, was ein Slot über seine
   Elemente *sagt*. Auf einem Rumpf-Slot (`_bindbody`, `_bindin`) sammelt `_collect` genau einmal und
   roh (§3.4e); ein zweites `_collect` dort ist ein RunError, ebenso `_collect` vor einem Nicht-Slot. Der Rumpf braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren). Macht
-  Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindchar <key>` —
-  `string` ist kein eigener Typwort, sondern genau dieses Muster.
+  Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar; ein String ist `_collect _bindtype _T_CHAR <key>`
+  (die Id `_T_STRING` nennt ihn als Ganzes).
 
   Der Rumpf darf ein `_alt` und ein `_opt` mit `_collect`-Slots enthalten; jede Iteration hängt nur die
   anwesenden Slots an, Collect-Slots mit gemeinsamem `dst` sammeln in Iterationsreihenfolge in eine Sequenz.
@@ -970,7 +974,7 @@ Mit aktivem `place`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifie
 leerem Pfad (kein Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim
 **Bind**, typgesteuert:
 
-- Slot-Typ `place` (`_bindplace`) → bindet den Place **ungelesen** (lvalue). Alles andere ist ein RunError
+- Slot-Typ `place` (`_bindtype _T_PLACE`) → bindet den Place **ungelesen** (lvalue). Alles andere ist ein RunError
   `expected a place, got a <sort>`.
 - Slot-Typ `nil` (`_bind`, Default) → **liest den Place durch** beim Bind (Deref des Keys, dann Index entlang
   des Pfads), gelesen vor jedem Store desselben Bind-Schritts (§4.2); undefinierter Key = Laufzeitfehler.
@@ -1272,7 +1276,7 @@ das äussere `X`, ein nacktes `local x` deklariert `NIL` (ADR 0102/0126).
 Jeder **Writer** — `=`, die acht Verbundzuweisungen, `++`/`--` als Prä- und Postfix, `local`, `delete` und die
 Schleifenvariable von `for` — bindet sein Ziel als `place`, der Getter `a[i]` seinen Lead als `raw` (ADR 0128).
 `=` schreibt damit durch den Place des Getters, ein eigener Setter existiert nicht. `=` bindet bei 10, eine
-Zuweisung in `print` braucht also Klammern: `print (d[0] = 5)`. `_typeof`-Id 1 heisst in ProScript `T_PLACE`.
+Zuweisung in `print` braucht also Klammern: `print (d[0] = 5)`. `_typeof`-Id 1 heisst in ProScript `_T_PLACE`.
 
 `ebnf.prs` bietet `|` für Alternativen in einer Sequenz, einer Gruppe `( )`, einer Option `[ ]` und einer
 Wiederholung `{ }` (ADR 0127); eine Sequenz bindet enger als `|`, Wiederholungen nesten, und `|` ist innerhalb
