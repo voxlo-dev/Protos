@@ -2862,9 +2862,9 @@ let probe ?(operands = [ OValue; OValue ]) () =
 let t_native_rule_adds () =
   run_core
     (String.concat "\n"
-       [ "_activate _rule 0 _pattern _word plus _bind a _bind b _end __ADD__"
+       [ "_activate _rule 0 _pattern _word plus _bind a _bind b _end _fix __ARITH__ 0 _ARITH_ADD"
        ; "_store R plus 2 3"; "" ]);
-  Alcotest.(check string) "plus 2 3 reduces by __ADD__" "int:5" (val_str (memv "R"))
+  Alcotest.(check string) "plus 2 3 reduces by __ARITH__" "int:5" (val_str (memv "R"))
 
 let t_native_rule_no_frame () =
   let p, seen = probe () in
@@ -2954,22 +2954,22 @@ let t_native_rule_loop () =
     [ val_str (memv "N"); val_str (memv "C") ]
 
 let t_native_runs_only_as_a_rule_body () =
-  expect_run_msg "a native macro runs only as a rule body" (fun () -> run_core "_exec __ADD__\n");
+  expect_run_msg "a native macro runs only as a rule body" (fun () -> run_core "_exec __ARITH__\n");
   expect_run_msg "a native macro runs only as a rule body" (fun () ->
       run_core
         (String.concat "\n"
            [ "_activate _rule 0 _pattern _word m _bindtype 2 f _end __SIGN__"
-           ; "m __ADD__"; "" ]));
+           ; "m __ARITH__"; "" ]));
   expect_run_msg "a native macro runs only as a rule body" (fun () ->
-      run_core "_store L _lexrule _pattern _word x _end __ADD__\n");
+      run_core "_store L _lexrule _pattern _word x _end __ARITH__\n");
   expect_run_msg "a native macro runs only as a rule body" (fun () ->
-      run_core "_if 1 __ADD__ NIL\n")
+      run_core "_if 1 __ARITH__ NIL\n")
 
 let t_native_typeof () =
-  run_core "_store T _typeof __ADD__\n";
+  run_core "_store T _typeof __ARITH__\n";
   Alcotest.(check string) "a native is id 9" "int:9" (val_str (memv "T"));
-  Alcotest.(check string) "its sort name" "native macro" (Eval.sort_name (memv "__ADD__"));
-  Alcotest.(check string) "its dump form" "native __ARITH__ 0=0" (Eval.value_str (memv "__ADD__"))
+  Alcotest.(check string) "its sort name" "native macro" (Eval.sort_name (memv "__ARITH__"));
+  Alcotest.(check string) "its dump form" "native __ARITH__" (Eval.value_str (memv "__ARITH__"))
 
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
@@ -3524,7 +3524,7 @@ let t_dispatch_int_add_runs_no_activation () =
       run_core
         (String.concat "\n"
            (disp_setup
-            @ [ disp_rule "_bind A" "_bind B" "M_ANY"; disp_rule "_bindtype 5 A" "_bindtype 5 B" "__ADD__"
+            @ [ disp_rule "_bind A" "_bind B" "M_ANY"; disp_rule "_bindtype 5 A" "_bindtype 5 B" "_fix __ARITH__ 0 _ARITH_ADD"
               ; "VI <+> VI"; "" ]));
       Alcotest.(check string) "the native adds" "int:2" (val_str (eb "VI <+> VI"));
       Alcotest.(check (list int)) "no macro body was parsed, so none activated" []
@@ -3567,8 +3567,8 @@ let t_native_sorted_slots_fast_path () =
 "
               [ "_activate _rule 0 _pattern _word pf _bindtype 6 a _end PROBE"; "_store K 1"; "pf K"; "" ])))
 
-(* `int + int` over the loaded ProScript: the dispatch picks `__ADD__`, no frame is pushed; a mixed pair
-   and a char take the fallback macro, a sequence and a value append natively, two sequences concatenate *)
+(* `+` over the loaded ProScript: every member of the dispatch group is a macro body, so an int, a float,
+   a mixed pair and a sequence with a value each push one frame; two sequences concatenate in a loop *)
 let t_proscript_plus_activations () =
   fresh ();
   Eval.run_toplevel
@@ -3586,10 +3586,10 @@ _store S1 _word ab
 _store S2 _word cd
 _store C1 _char 99
 ");
-  Alcotest.(check (pair string int)) "int + int" ("int:5", 0) (frames "2 + 3");
-  Alcotest.(check (pair string int)) "float + float" ("flt:4", 0) (frames "F1 + F2");
+  Alcotest.(check (pair string int)) "int + int" ("int:5", 1) (frames "2 + 3");
+  Alcotest.(check (pair string int)) "float + float" ("flt:4", 1) (frames "F1 + F2");
   Alcotest.(check (pair string int)) "int + float takes the fallback" ("flt:8", 1) (frames "I1 + F2");
-  Alcotest.(check (pair string int)) "string + char appends natively" ("list[3]", 0) (frames "S1 + C1");
+  Alcotest.(check (pair string int)) "string + char appends" ("list[3]", 1) (frames "S1 + C1");
   let v, n = frames "S1 + S2" in
   Alcotest.(check string) "string + string" "list[4]" v;
   Alcotest.(check bool) "concatenation is a macro body" true (n > 0)
@@ -4088,7 +4088,7 @@ let suite =
       t_dispatch_int_add_runs_no_activation
   ; Alcotest.test_case "dispatch: a covering rule shadows" `Quick t_dispatch_covering_rule_shadows
   ; Alcotest.test_case "native body: sorted slots take the fast path" `Quick t_native_sorted_slots_fast_path
-  ; Alcotest.test_case "ProScript `+`: int + int runs no activation" `Quick t_proscript_plus_activations
+  ; Alcotest.test_case "ProScript `+`: one activation per operand pair" `Quick t_proscript_plus_activations
   ; Alcotest.test_case "native patterns: one slot per operand, default raw atoms" `Quick t_every_native_has_a_pattern
   ; Alcotest.test_case "_fix drops the fixed operand's slot" `Quick t_fix_drops_the_slot
   ; Alcotest.test_case "_fix drops a slot inside _alt and _cap" `Quick t_fix_inside_alt_and_cap

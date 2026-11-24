@@ -117,7 +117,7 @@ at eval (`Lex.num_of_chunk`), not a ParseError, since the name pattern takes any
 applications, judged at coerce). Bubblesort n=200 unchanged (0.72–0.73 s), ProScript load
 +0.01 s.
 
-## 0178 — `__ARITH__` and `__ELEM__`; the old native names stay as prelude aliases
+## 0178 — `__ARITH__` and `__ELEM__`; `__X__` names stay inside the prelude
 
 - **Ticket:** `T-091`; applies 0175
 
@@ -128,9 +128,12 @@ ADR 0175's one-native-per-family rule reaches the last two families split by sur
 marker every binary op has to reject. The mode keys are `_ARITH_*`/`_ELEM_*`, family-prefixed like
 `_LEX_*` and `_PARSE_*`; the ticket's `_OP_ADD` would read as a sibling of `_OP_PREC`.
 
-The prelude stores `__ADD__` … `__TILL__` as `_fix`-derived natives (`_store __ADD__ _fix __ARITH__
-0 _ARITH_ADD`), so its rule lines, ProScript's `run __ADD__` overloads (T-090) and programs keep
-their names; a `__`-keyed native stays out of the dump, and a derived one dumps as `native
-__ARITH__ 0=0`. Inlining `_fix __ARITH__ 0 _ARITH_ADD` at every use, as `__SCOPE__` and
-`__LEXRULE__` are, was weighed and rejected for these 14 widely used names. Behaviour-neutral:
-the dump gains the 14 mode keys, bubblesort n=200 0.707 s → 0.708 s in one session.
+Every mode is spelled by its key: the prelude stores all mode keys right after `_store` is
+bootstrapped, so the reader lines read `_fix __PATTERN__ 0 _PAT_OPT`, `_fix __SLOT__ 0 _SLOT_RAW`,
+`_fix __RULE__ 0 _ASSOC_RIGHT` (the `_fix` index stays a number: it counts operands). The derived
+natives are inlined into their rule lines (`… _end _fix __ARITH__ 0 _ARITH_ADD`), as `__SCOPE__` and
+`__LEXRULE__` are: a `__X__` name does not leave the prelude. Prelude aliases (`_store __ADD__ _fix
+…`) were built first and dropped for that reason. ProScript's `+` members therefore run macro bodies
+(`{ _add A B }`, `{ _append A B }`) and pay one activation each, which T-090's native overloads
+avoided: bubblesort n=200 0.707 s → 0.765 s in one session, accepted. The dump gains the 14 mode
+keys; macro ids shift by the three new bodies.

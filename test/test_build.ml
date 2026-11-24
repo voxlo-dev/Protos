@@ -817,20 +817,20 @@ let native_rule src =
   | _ -> Alcotest.fail "expected a rule value"
 
 let t_native_body_is_kept () =
-  let r = native_rule "_rule 0 _pattern _word p _bind a _bind b _end __ADD__" in
+  let r = native_rule "_rule 0 _pattern _word p _bind a _bind b _end _fix __ARITH__ 0 _ARITH_ADD" in
   match r.macro with
   | Native p -> Alcotest.(check string) "the prim itself, no copy" "__ARITH__ 0=0" p.name
   | _ -> Alcotest.fail "the body stays a native"
 
 let t_native_body_counts_distinct_dsts () =
   ignore (native_rule "_rule 0 _pattern _word p _bind a _bind a _end __SIGN__");
-  ignore (native_rule "_rule 0 _pattern _word p _bind a _opt _bind b _end _end __ADD__");
+  ignore (native_rule "_rule 0 _pattern _word p _bind a _opt _bind b _end _end _fix __ARITH__ 0 _ARITH_ADD");
   ignore (native_rule "_rule 0 _pattern _word p _end __INPUT__")
 
 let t_native_body_arity_mismatch () =
   fresh (); boot ();
-  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end __ADD__");
-  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _bind c _end __ADD__");
+  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end _fix __ARITH__ 0 _ARITH_ADD");
+  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _bind c _end _fix __ARITH__ 0 _ARITH_ADD");
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _end __INPUT__")
 
 let t_native_body_variadic_is_rejected () =

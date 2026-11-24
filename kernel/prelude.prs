@@ -1,21 +1,5 @@
 __bootstrap__ _fix __FIX__
 __bootstrap__ _store __STORE__
-__bootstrap__ _word __WORD__
-__bootstrap__ _macro __MACRO__
-__bootstrap__ _pattern _fix __PATTERN__ 0 0
-__bootstrap__ _opt _fix __PATTERN__ 0 1
-__bootstrap__ _rep _fix __PATTERN__ 0 2
-__bootstrap__ _alt _fix __PATTERN__ 0 3
-__bootstrap__ _bind _fix _fix __SLOT__ 0 0 0 0
-__bootstrap__ _bindtype _fix __SLOT__ 0 0
-__bootstrap__ _bindraw _fix _fix __SLOT__ 0 1 0 __NIL__
-__bootstrap__ _binddefer _fix _fix __SLOT__ 0 2 0 __NIL__
-__bootstrap__ _bindbody _fix _fix __SLOT__ 0 3 0 __NIL__
-__bootstrap__ _bindin _fix __SLOT__ 0 3
-__bootstrap__ _collect __COLLECT__
-__bootstrap__ _rule _fix __RULE__ 0 0
-__bootstrap__ _ruleright _fix __RULE__ 0 1
-__bootstrap__ _activate __ACTIVATE__
 _store _OP_PREC 4611686018427387903
 _store _ASSOC_LEFT 0
 _store _ASSOC_RIGHT 1
@@ -46,20 +30,6 @@ _store _ELEM_CHARS 0
 _store _ELEM_NOTCHARS 1
 _store _ELEM_NOTWORD 2
 _store _ELEM_TILL 3
-_store __ADD__ _fix __ARITH__ 0 _ARITH_ADD
-_store __SUB__ _fix __ARITH__ 0 _ARITH_SUB
-_store __MUL__ _fix __ARITH__ 0 _ARITH_MUL
-_store __DIV__ _fix __ARITH__ 0 _ARITH_DIV
-_store __MOD__ _fix __ARITH__ 0 _ARITH_MOD
-_store __AND__ _fix __ARITH__ 0 _ARITH_AND
-_store __OR__ _fix __ARITH__ 0 _ARITH_OR
-_store __XOR__ _fix __ARITH__ 0 _ARITH_XOR
-_store __LSHIFT__ _fix __ARITH__ 0 _ARITH_LSHIFT
-_store __RSHIFT__ _fix __ARITH__ 0 _ARITH_RSHIFT
-_store __CHARS__ _fix __ELEM__ 0 _ELEM_CHARS
-_store __NOTCHARS__ _fix __ELEM__ 0 _ELEM_NOTCHARS
-_store __NOTWORD__ _fix __ELEM__ 0 _ELEM_NOTWORD
-_store __TILL__ _fix __ELEM__ 0 _ELEM_TILL
 _store _T_NIL 0
 _store _T_PLACE 1
 _store _T_MACRO 2
@@ -71,19 +41,35 @@ _store _T_CHAR 7
 _store _T_RULE 8
 _store _T_SEQ 16
 _store _T_STRING 23
+__bootstrap__ _word __WORD__
+__bootstrap__ _macro __MACRO__
+__bootstrap__ _pattern _fix __PATTERN__ 0 _PAT_PATTERN
+__bootstrap__ _opt _fix __PATTERN__ 0 _PAT_OPT
+__bootstrap__ _rep _fix __PATTERN__ 0 _PAT_REP
+__bootstrap__ _alt _fix __PATTERN__ 0 _PAT_ALT
+__bootstrap__ _bind _fix _fix __SLOT__ 0 _SLOT_TYPE 0 _T_NIL
+__bootstrap__ _bindtype _fix __SLOT__ 0 _SLOT_TYPE
+__bootstrap__ _bindraw _fix _fix __SLOT__ 0 _SLOT_RAW 0 __NIL__
+__bootstrap__ _binddefer _fix _fix __SLOT__ 0 _SLOT_DEFER 0 __NIL__
+__bootstrap__ _bindbody _fix _fix __SLOT__ 0 _SLOT_IN 0 __NIL__
+__bootstrap__ _bindin _fix __SLOT__ 0 _SLOT_IN
+__bootstrap__ _collect __COLLECT__
+__bootstrap__ _rule _fix __RULE__ 0 _ASSOC_LEFT
+__bootstrap__ _ruleright _fix __RULE__ 0 _ASSOC_RIGHT
+__bootstrap__ _activate __ACTIVATE__
 _activate _rule _OP_PREC _pattern _word _del _bindraw A _end __DEL__
 _activate _rule _OP_PREC _pattern _word _local _bindraw A _bindraw B _end __LOCAL__
 _activate _rule _OP_PREC _pattern _word _get _bindraw A _end __GET__
-_activate _rule _OP_PREC _pattern _word _add _bindraw A _bindraw B _end __ADD__
-_activate _rule _OP_PREC _pattern _word _sub _bindraw A _bindraw B _end __SUB__
-_activate _rule _OP_PREC _pattern _word _mul _bindraw A _bindraw B _end __MUL__
-_activate _rule _OP_PREC _pattern _word _div _bindraw A _bindraw B _end __DIV__
-_activate _rule _OP_PREC _pattern _word _mod _bindraw A _bindraw B _end __MOD__
-_activate _rule _OP_PREC _pattern _word _and _bindraw A _bindraw B _end __AND__
-_activate _rule _OP_PREC _pattern _word _or _bindraw A _bindraw B _end __OR__
-_activate _rule _OP_PREC _pattern _word _xor _bindraw A _bindraw B _end __XOR__
-_activate _rule _OP_PREC _pattern _word _lshift _bindraw A _bindraw B _end __LSHIFT__
-_activate _rule _OP_PREC _pattern _word _rshift _bindraw A _bindraw B _end __RSHIFT__
+_activate _rule _OP_PREC _pattern _word _add _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_ADD
+_activate _rule _OP_PREC _pattern _word _sub _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_SUB
+_activate _rule _OP_PREC _pattern _word _mul _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_MUL
+_activate _rule _OP_PREC _pattern _word _div _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_DIV
+_activate _rule _OP_PREC _pattern _word _mod _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_MOD
+_activate _rule _OP_PREC _pattern _word _and _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_AND
+_activate _rule _OP_PREC _pattern _word _or _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_OR
+_activate _rule _OP_PREC _pattern _word _xor _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_XOR
+_activate _rule _OP_PREC _pattern _word _lshift _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_LSHIFT
+_activate _rule _OP_PREC _pattern _word _rshift _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_RSHIFT
 _activate _rule _OP_PREC _pattern _word _sign _bindraw A _end __SIGN__
 _activate _rule _OP_PREC _pattern _word _exec _bindraw A _end __EXEC__
 _activate _rule _OP_PREC _pattern _word _while _bindraw A _bindraw B _end __WHILE__
@@ -104,10 +90,10 @@ _activate _rule _OP_PREC _pattern _word _eval _bindraw A _bindraw B _end __EVAL_
 _activate _rule _OP_PREC _pattern _word _float _bindraw A _bindraw B _end __FLOAT__
 _activate _rule _OP_PREC _pattern _word _int _bindraw A _end __INT__
 _activate _rule _OP_PREC _pattern _word _char _bindraw A _end __CHAR__
-_activate _rule _OP_PREC _pattern _word _chars _bindraw A _end __CHARS__
-_activate _rule _OP_PREC _pattern _word _notchars _bindraw A _end __NOTCHARS__
-_activate _rule _OP_PREC _pattern _word _notword _bindraw A _end __NOTWORD__
-_activate _rule _OP_PREC _pattern _word _till _bindraw A _end __TILL__
+_activate _rule _OP_PREC _pattern _word _chars _bindraw A _end _fix __ELEM__ 0 _ELEM_CHARS
+_activate _rule _OP_PREC _pattern _word _notchars _bindraw A _end _fix __ELEM__ 0 _ELEM_NOTCHARS
+_activate _rule _OP_PREC _pattern _word _notword _bindraw A _end _fix __ELEM__ 0 _ELEM_NOTWORD
+_activate _rule _OP_PREC _pattern _word _till _bindraw A _end _fix __ELEM__ 0 _ELEM_TILL
 _activate _rule _OP_PREC _pattern _word _cap _bindraw A _bindraw B _end __CAP__
 _activate _rule _OP_PREC _pattern _word _lexrule _bindraw A _bindraw B _end _fix __LEXRULE__ 0 _LEX_CHUNK
 _activate _rule _OP_PREC _pattern _word _lexsplit _bindraw A _bindraw B _end _fix __LEXRULE__ 0 _LEX_SPLIT
