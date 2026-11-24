@@ -350,7 +350,7 @@ let rec tag_equal (a : value) (b : value) : bool =
   | Val (Flt x), Val (Flt y) -> Float.equal x y
   | Place p, Place q -> String.equal p.key q.key && p.path = q.path
   | Macro m, Macro n -> m.id = n.id
-  | Native p, Native q -> String.equal p.word q.word
+  | Native p, Native q -> String.equal p.word q.word && String.equal p.name q.name
   | RuleV (Syntax r), RuleV (Syntax s) -> r.rv = s.rv
   | RuleV (Lexical l), RuleV (Lexical k) -> l.lv = k.lv
   | Pat p, Pat q -> p == q

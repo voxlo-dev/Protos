@@ -5,8 +5,13 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-LIST_M : macro#1 cap=v94
+LIST_M : macro#1 cap=v96
 N : value = 3
 NIL : nil
 OUT : seq(nil) = [ [ [ 5 ] ] ]
+_ASSOC_LEFT : value = 0
+_ASSOC_RIGHT : value = 1
+_LEX_CHUNK : value = 0
+_LEX_SKIP : value = 2
+_LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903

@@ -2954,32 +2954,123 @@ let t_native_typeof () =
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
   let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
-  Alcotest.(check int) "47 delta natives" 47 (List.length names);
+  Alcotest.(check int) "44 delta natives" 44 (List.length names);
   List.iter
     (fun n ->
       match Hashtbl.find_opt Build.mem n with
       | Some (Native p) -> Alcotest.(check string) ("native under " ^ n) n p.name
       | Some _ | None -> Alcotest.failf "%s is not a native after preload" n)
     names;
+  List.iter
+    (fun n -> Alcotest.(check bool) (n ^ " is folded into its family") false (Hashtbl.mem Build.mem n))
+    [ "__CATCHING__"; "__RULERIGHT__"; "__LEXSPLIT__"; "__LEXSKIP__" ];
   Alcotest.(check int) "no body id allocated" 1 !Build.next_body_id
 
-(* The prelude gives every named native one nud rule under its kernel word, with that native as its
-   body; the reader forms and `_collect` (no dict name) stay out of it. *)
+(* The prelude gives every surface word one nud rule whose native body — a named native or one
+   derived by `_fix` (ADR 0175) — takes one operand per slot, and every named native is the body, or
+   the base of a body, of at least one of them; the reader forms and `_collect` stay out of it. *)
 let t_prelude_rule_per_native () =
   Eval.reset (); boot ();
+  let named = List.filter (fun (p : prim) -> p.name <> "") Native.all in
+  let words = List.map (fun (p : prim) -> p.word) named @ [ "_ruleright"; "_lexsplit"; "_lexskip" ] in
+  let bodies =
+    List.map
+      (fun w ->
+        match Grammar.find_nud !Grammar.current w with
+        | [ { macro = Native q; pattern; _ } ] ->
+            let slots = List.length (List.filter (function PSlot _ -> true | _ -> false) pattern) in
+            Alcotest.(check int) (w ^ " binds one slot per operand")
+              (match q.operands with Some l -> List.length l | None -> -1) slots;
+            q.name
+        | [] | _ :: _ -> Alcotest.failf "%s: expected exactly one prelude rule over a native" w)
+      (List.sort_uniq String.compare words)
+  in
   List.iter
     (fun (p : prim) ->
-      if p.name <> "" then
-        match Grammar.find_nud !Grammar.current p.word with
-        | [ { macro = Native q; pattern; _ } ] ->
-            Alcotest.(check string) (p.word ^ " rule runs its own native") p.name q.name;
-            let slots = List.length (List.filter (function PSlot _ -> true | _ -> false) pattern) in
-            Alcotest.(check int) (p.word ^ " binds one slot per operand")
-              (match p.operands with Some l -> List.length l | None -> -1) slots
-        | [] | _ :: _ -> Alcotest.failf "%s: expected exactly one prelude rule over its native" p.word)
-    Native.all;
+      Alcotest.(check bool) (p.name ^ " backs a prelude rule") true
+        (List.exists (fun b -> b = p.name || String.starts_with ~prefix:(p.name ^ " ") b) bodies))
+    named;
   Alcotest.(check bool) "_OP_PREC is stored once" true
     (match memv "_OP_PREC" with Val (Int n) -> n = max_int | _ -> false)
+
+(* --- constant operands (ADR 0175) --------------------------------------------------- *)
+
+let t_fix_dump_and_nesting () =
+  run_core "_store F _fix __SCOPE__ 0 NIL\n_store G _fix _fix __LEXRULE__ 0 2 1 NIL\n";
+  Alcotest.(check string) "one fixing" "native __SCOPE__ 0=nil" (Eval.value_str (memv "F"));
+  Alcotest.(check string) "fixings stack, each index into what is left" "native __LEXRULE__ 0=2 1=nil"
+    (Eval.value_str (memv "G"));
+  match memv "G" with
+  | Native { operands = Some [ OValue ]; _ } -> ()
+  | v -> Alcotest.failf "expected a one-operand native, got %s" (Eval.value_str v)
+
+let t_fix_equality () =
+  run_core "_store A _fix __SCOPE__ 0 NIL\n_store B _fix __SCOPE__ 0 NIL\n_store C _fix __RULE__ 0 1\n";
+  Alcotest.(check bool) "two equal fixings are one tag" true (Eval.tag_equal (memv "A") (memv "B"));
+  Alcotest.(check bool) "a fixing is not its base" false (Eval.tag_equal (memv "A") (memv "__SCOPE__"));
+  Alcotest.(check bool) "nor another family's" false (Eval.tag_equal (memv "A") (memv "C"))
+
+let t_fix_run_errors () =
+  expect_run_msg "expected a native macro" (fun () -> run_core "_fix 5 0 1\n");
+  expect_run_msg "no operand 2" (fun () -> run_core "_fix __SCOPE__ 2 1\n");
+  expect_run_msg "no operand -1" (fun () -> run_core "_fix __SCOPE__ _sub 0 1 1\n");
+  expect_run_msg "must be an int" (fun () -> run_core "_fix __SCOPE__ NIL 1\n");
+  expect_run_msg "variable number" (fun () -> ignore (Native.fix Native.op_pattern 0 Nil))
+
+(* A fixed body keeps the native path: no frame, the constant at its position, uncoerced. *)
+let t_fix_body_no_frame () =
+  let p, seen = probe () in
+  Eval.reset (); boot ();
+  Eval.store "PROBE" (Native p);
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          [ "_activate _rule 0 _pattern _word probe _bind b _end _fix PROBE 0 NIL"
+          ; "probe 1"
+          ; "_store M _macro probe 2 _end"
+          ; "_exec M"; "" ]));
+  Alcotest.(check (list int)) "depth at each call is the caller's" [ 1; 2 ] (List.rev_map fst !seen);
+  Alcotest.(check (list string)) "the constant first, as it was fixed" [ "nil"; "int:1" ]
+    (List.map val_str (snd (List.nth (List.rev !seen) 0)))
+
+let t_rule_family () =
+  run_core
+    "_store L _rule 5 _pattern _bind A _word ^ _bind B _end _macro _end\n\
+     _store R _ruleright 5 _pattern _bind A _word ^ _bind B _end _macro _end\n";
+  let right v = match v with RuleV (Syntax r) -> r.right | _ -> Alcotest.fail "expected a rule" in
+  Alcotest.(check bool) "_rule is left" false (right (memv "L"));
+  Alcotest.(check bool) "_ruleright is right" true (right (memv "R"));
+  expect_run_msg "associativity"
+    (fun () ->
+      run_core
+        "_activate _rule 0 _pattern _word badrule _bindraw A _bindraw B _bindraw C _end _fix __RULE__ 0 7\n\
+         badrule 5 _pattern _word x _end _macro _end\n")
+
+let t_lexrule_family () =
+  run_core
+    "_store C _lexrule _chars _word a NIL\n_store S _lexsplit _chars _word a NIL\n_store K _lexskip _chars _word a\n";
+  let kind v = match v with RuleV (Lexical l) -> l.lkind | _ -> Alcotest.fail "expected a lexical rule" in
+  Alcotest.(check bool) "_lexrule chunks" true (kind (memv "C") = Chunk);
+  Alcotest.(check bool) "_lexsplit splits" true (kind (memv "S") = Split);
+  Alcotest.(check bool) "_lexskip skips" true (kind (memv "K") = Skip);
+  expect_run_msg "kind must be"
+    (fun () ->
+      run_core
+        "_activate _rule 0 _pattern _word badlex _bindraw A _bindraw B _end _fix __LEXRULE__ 0 9\n\
+         badlex _chars _word a NIL\n");
+  expect_run_msg "takes no action"
+    (fun () ->
+      run_core
+        "_activate _rule 0 _pattern _word badskip _bindraw A _bindraw B _end _fix __LEXRULE__ 0 2\n\
+         badskip _chars _word a _macro _end\n")
+
+let t_scope_family () =
+  run_core "_store M _scope _macro _end\n_store C _catching K _macro _end\n";
+  let scope v = match v with Macro m -> m.scope | _ -> Alcotest.fail "expected a macro" in
+  Alcotest.(check bool) "_scope scopes" true (scope (memv "M") = Scoped);
+  Alcotest.(check bool) "_catching catches at K" true (scope (memv "C") = Catching "K");
+  expect_run (fun () -> run_core "_catching 5 _macro _end\n");
+  expect_run_msg "_scope: expected a macro" (fun () -> run_core "_scope 5\n")
 
 (* --- loading the prelude (ADR 0170) ----------------------------------------------- *)
 
@@ -3355,6 +3446,13 @@ let suite =
   ; Alcotest.test_case "native: Defaults.preload fills every delta native" `Quick t_preload_fills_the_natives
   ; Alcotest.test_case "native: tag equality" `Quick t_native_in_a_catch_tag
   ; Alcotest.test_case "prelude: one rule per named native" `Quick t_prelude_rule_per_native
+  ; Alcotest.test_case "_fix: dump form and nesting" `Quick t_fix_dump_and_nesting
+  ; Alcotest.test_case "_fix: tag equality" `Quick t_fix_equality
+  ; Alcotest.test_case "_fix: RunErrors" `Quick t_fix_run_errors
+  ; Alcotest.test_case "_fix: a fixed body pushes no frame" `Quick t_fix_body_no_frame
+  ; Alcotest.test_case "families: _rule and _ruleright over __RULE__" `Quick t_rule_family
+  ; Alcotest.test_case "families: the lexical words over __LEXRULE__" `Quick t_lexrule_family
+  ; Alcotest.test_case "families: _scope and _catching over __SCOPE__" `Quick t_scope_family
   ; Alcotest.test_case "prelude: found beside the executable" `Quick t_prelude_beside
   ; Alcotest.test_case "prelude: --prelude PATH replaces it" `Quick t_prelude_explicit_path
   ; Alcotest.test_case "prelude: --bare is the syntax inventory" `Quick t_prelude_bare

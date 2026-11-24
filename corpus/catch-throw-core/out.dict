@@ -14,4 +14,9 @@ NIL : nil
 PASS : value = 9
 PLAIN : value = 7
 T : value = 3
+_ASSOC_LEFT : value = 0
+_ASSOC_RIGHT : value = 1
+_LEX_CHUNK : value = 0
+_LEX_SKIP : value = 2
+_LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903

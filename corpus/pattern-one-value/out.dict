@@ -6,8 +6,8 @@ EOL : string =
 ERROR : string = ERROR
 L : seq(nil) = [ pattern = [ _chars "<" ] pattern = [ _chars ">" ] ]
 LOG : seq(nil) = [ 1 2 ]
-M1 : macro#1 cap=v94
-M2 : macro#2 cap=v94
+M1 : macro#1 cap=v96
+M2 : macro#2 cap=v96
 NIL : nil
 P : pattern = [ _word + _opt[ _word - ] ]
 Q : pattern = [ _opt[ _word - ] ]
@@ -16,4 +16,9 @@ S : pattern = [ _alt[ _word - | _word * ] ]
 T : pattern = [ _chars "ab" ]
 U : pattern = [ _notword[ ; ] ]
 V : pattern = [ _notchars "ab" ]
+_ASSOC_LEFT : value = 0
+_ASSOC_RIGHT : value = 1
+_LEX_CHUNK : value = 0
+_LEX_SKIP : value = 2
+_LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903

@@ -206,7 +206,7 @@ let t_till_anchor_dump () =
     (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
   Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
     (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
-  Alcotest.(check string) "opcode names" "_till _lexskip" (Native.op_till.word ^ " " ^ Native.op_lexskip.word)
+  Alcotest.(check string) "opcode names" "_till _lexrule" (Native.op_till.word ^ " " ^ Native.op_lexrule.word)
 
 (* The natives Defaults.preload fills are not the program's: the dump leaves a `__`-keyed one out,
    and shows a program's own key, whatever it holds. *)

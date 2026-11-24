@@ -41,7 +41,8 @@ the key derefs to the int when the line runs.
   step). Two natives are equal when word and name are.
 - **`__SCOPE__ K M`** — K `OPlace`, M `OValue`. A fixed Nil K yields M scoped (today's `_scope`);
   a place K yields M catching at K (today's `_catching`). Prelude: `_scope M` = `_fix __SCOPE__ 0
-  __NIL__`, `_catching K M` = `__SCOPE__`. `_catching NIL M` stays a RunError (K is coerced there).
+  __NIL__`, `_catching K M` = `__SCOPE__`. A Nil K only ever arrives fixed: `_catching` coerces its
+  K to a place (a raw `NIL` is the key `NIL`, as before).
 - **`__RULE__ ASSOC PREC PAT M`** — ASSOC `_ASSOC_LEFT` 0 / `_ASSOC_RIGHT` 1, else RunError.
   `_rule` = `_fix __RULE__ 0 _ASSOC_LEFT`, `_ruleright` = `_fix __RULE__ 0 _ASSOC_RIGHT`. The parser
   words `__rule__`/`__ruleright__` run the same family through prims derived in OCaml (no dict
@@ -56,8 +57,8 @@ the key derefs to the int when the line runs.
   rule`, `_parse: expected a grammar, got a lexical rule`).
 - **Natives: 44** — `__CATCHING__`, `__RULERIGHT__`, `__LEXSPLIT__`, `__LEXSKIP__` go, `__FIX__`
   comes. Every surface word keeps one prelude rule; `_match` is new.
-- Every other observable behaviour is unchanged; error messages of the family natives name
-  their surface words joined by `/` as today (`_lexrule/_lexsplit/_lexskip: expected a pattern`).
+- Every other observable behaviour is unchanged, error messages included: a family native names
+  the surface word its mode stands for (`_scope:` / `_catching:`), or the joined words as today.
 
 ## Components
 

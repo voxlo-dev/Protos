@@ -6,80 +6,80 @@ EOL : string =
 
 ERROR : string = ERROR
 HEX : pattern = [ _chars "0123456789ABCDEFabcdef" ]
-LEX_M : macro#72 cap=v122
+LEX_M : macro#72 cap=v124
 NIL : nil
-NUM : lexrule@v123 token [ _cap INT[ _chars "0123456789" _rep[ _chars "0123456789" ] ] _opt[ _word . _cap FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ]
+NUM : lexrule@v125 token [ _cap INT[ _chars "0123456789" _rep[ _chars "0123456789" ] ] _opt[ _word . _cap FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ]
 RX_AI : value = 3
 RX_AN : value = 0
-RX_ANY_M : macro#23 cap=v96
+RX_ANY_M : macro#23 cap=v98
 RX_ANY_P : pattern = [ _word . ]
 RX_BR : seq(nil) = [ pattern = [ _word a _chars "
 " _word b ] pattern = [ _word a _word 	 _word c ] pattern = [ _word a _chars "	
  " _rep[ _chars "	
  " ] _word d ] ]
 RX_BS : string = \
-RX_BUILD_M : macro#24 cap=v96
+RX_BUILD_M : macro#24 cap=v98
 RX_C1 : nil
 RX_CH : char = z
-RX_CHAR_M : macro#2 cap=v96
+RX_CHAR_M : macro#2 cap=v98
 RX_CHAR_P : pattern = [ _cap RX_C[ _notchars " " ] ]
-RX_CLS_M : macro#20 cap=v96
+RX_CLS_M : macro#20 cap=v98
 RX_CLS_P : pattern = [ _word [ _cap RX_K[ _rep[ _notword[ ] ] ] ] _word ] ]
 RX_DIGITS : string = 0123456789
 RX_E : pattern = [ _word d ]
 RX_ESC_K : string = ntrdws
-RX_ESC_M : macro#3 cap=v96
+RX_ESC_M : macro#3 cap=v98
 RX_ESC_P : pattern = [ _chars "\" _cap RX_C[ _alt[ _notchars " " | _chars " " ] ] ]
 RX_ESC_V : seq(nil) = [ 
  	  0123456789 abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_  	
  ]
 RX_F1 : value = 0
 RX_F2 : value = 0
-RX_FLUSH_M : macro#8 cap=v96
-RX_FOLD_M : macro#16 cap=v96
-RX_G : seq(nil) = [ lexrule@v97 split [ _cap RX_C[ _notchars " " ] ] lexrule@v98 split [ _chars "\" _cap RX_C[ _alt[ _notchars " " | _chars " " ] ] ] rule@v99 nud "!" rule@v100 nud """ rule@v101 nud "#" rule@v102 nud "%" rule@v103 nud "&" rule@v104 nud "'" rule@v105 nud "," rule@v106 nud "-" rule@v107 nud "/" rule@v108 nud ":" rule@v109 nud "(" rule@v110 nud ")" rule@v111 nud "^" rule@v112 nud "$" rule@v113 nud "[" rule@v114 nud "{" rule@v115 nud "." rule@v116 nud "?" rule@v117 nud "*" rule@v118 nud "+" rule@v119 nud "|" ]
-RX_GRP_M : macro#21 cap=v96
+RX_FLUSH_M : macro#8 cap=v98
+RX_FOLD_M : macro#16 cap=v98
+RX_G : seq(nil) = [ lexrule@v99 split [ _cap RX_C[ _notchars " " ] ] lexrule@v100 split [ _chars "\" _cap RX_C[ _alt[ _notchars " " | _chars " " ] ] ] rule@v101 nud "!" rule@v102 nud """ rule@v103 nud "#" rule@v104 nud "%" rule@v105 nud "&" rule@v106 nud "'" rule@v107 nud "," rule@v108 nud "-" rule@v109 nud "/" rule@v110 nud ":" rule@v111 nud "(" rule@v112 nud ")" rule@v113 nud "^" rule@v114 nud "$" rule@v115 nud "[" rule@v116 nud "{" rule@v117 nud "." rule@v118 nud "?" rule@v119 nud "*" rule@v120 nud "+" rule@v121 nud "|" ]
+RX_GRP_M : macro#21 cap=v98
 RX_GRP_P : pattern = [ _word ( _opt[ _word ? _alt[ _word < _cap RX_GN[ _rep[ _notword[ > ] ] ] _word > | _cap RX_TL[ _word ~ ] ] ] _rep[ _collect _bind nil@RX_GX ] _word ) ]
 RX_GV : pattern = [ _chars "abcdefghijklmnopqrstuvwxyz" ]
 RX_I : value = 12
 RX_IS : value = 0
 RX_J : value = 3
 RX_L : seq(nil) = [ pattern = [ _word a ] 
- pattern = [ _word b ] macro#9 cap=v96 pattern = [ _word a ] 	 pattern = [ _word c ] macro#9 cap=v96 pattern = [ _word a ]  	
- macro#7 cap=v96 pattern = [ _word d ] ]
+ pattern = [ _word b ] macro#9 cap=v98 pattern = [ _word a ] 	 pattern = [ _word c ] macro#9 cap=v98 pattern = [ _word a ]  	
+ macro#7 cap=v98 pattern = [ _word d ] ]
 RX_LAST : nil
 RX_LC : char = s
 RX_LD : value = 0
 RX_LE : value = 0
 RX_LI : value = 6
 RX_LN : value = 0
-RX_LOOK_M : macro#1 cap=v96
+RX_LOOK_M : macro#1 cap=v98
 RX_LV : string =  	
 
-RX_M : macro#34 cap=v96
+RX_M : macro#34 cap=v98
 RX_N : value = 0
 RX_NEG : value = 0
 RX_O : seq(nil) = [  ]
-RX_ON : seq(nil) = [ macro#11 cap=v96 macro#11 cap=v96 macro#12 cap=v96 macro#13 cap=v96 macro#11 cap=v96 macro#14 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#11 cap=v96 macro#15 cap=v96 ]
-RX_ONE_M : macro#19 cap=v96
+RX_ON : seq(nil) = [ macro#11 cap=v98 macro#11 cap=v98 macro#12 cap=v98 macro#13 cap=v98 macro#11 cap=v98 macro#14 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#11 cap=v98 macro#15 cap=v98 ]
+RX_ONE_M : macro#19 cap=v98
 RX_P : pattern = [ _alt[ _word a _chars "
 " _word b | _word a _word 	 _word c | _word a _chars "	
  " _rep[ _chars "	
  " ] _word d ] ]
 RX_PREV : nil
 RX_PUNCT : string = !"#%&',-/:
-RX_QCHK_M : macro#4 cap=v96
-RX_Q_BAR : macro#9 cap=v96
-RX_Q_ONE : macro#7 cap=v96
-RX_Q_OPT : macro#5 cap=v96
-RX_Q_REP : macro#6 cap=v96
+RX_QCHK_M : macro#4 cap=v98
+RX_Q_BAR : macro#9 cap=v98
+RX_Q_ONE : macro#7 cap=v98
+RX_Q_OPT : macro#5 cap=v98
+RX_Q_REP : macro#6 cap=v98
 RX_R : value = 123
-RX_RAW_M : macro#18 cap=v96
-RX_REF_M : macro#22 cap=v96
+RX_RAW_M : macro#18 cap=v98
+RX_REF_M : macro#22 cap=v98
 RX_REF_P : pattern = [ _word { _cap RX_GN[ _rep[ _notword[ } ] ] ] _word } ]
 RX_RNG : value = 0
 RX_S : string = abcdefghijklmnopqrstuvwxyz
-RX_SEQ_M : macro#17 cap=v96
+RX_SEQ_M : macro#17 cap=v98
 RX_SP : string =  
 RX_SPACES : string =  	
 
@@ -91,10 +91,15 @@ RX_X : nil
 RX_Y : value = 45
 RX_Z : value = 0
 T : string = a	 d
-WORD : lexrule@v126 token [ _alt[ _word 0 _word x _cap H[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] | _cap Q[ _word " _rep[ _notchars """ ] _word " ] | _cap W[ _chars "abcdefghijklmnopqrstuvwxyz" _rep[ _chars "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz" ] ] ] ]
-WS : lexrule@v129 split [ _alt[ _word a _chars "
+WORD : lexrule@v128 token [ _alt[ _word 0 _word x _cap H[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] | _cap Q[ _word " _rep[ _notchars """ ] _word " ] | _cap W[ _chars "abcdefghijklmnopqrstuvwxyz" _rep[ _chars "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz" ] ] ] ]
+WS : lexrule@v131 split [ _alt[ _word a _chars "
 " _word b | _word a _word 	 _word c | _word a _chars "	
  " _rep[ _chars "	
  " ] _word d ] ]
+_ASSOC_LEFT : value = 0
+_ASSOC_RIGHT : value = 1
+_LEX_CHUNK : value = 0
+_LEX_SKIP : value = 2
+_LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
-cmt : lexrule@v95 skip [ _word ; _till[ EOL ] ]
+cmt : lexrule@v97 skip [ _word ; _till[ EOL ] ]

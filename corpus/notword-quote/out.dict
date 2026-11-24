@@ -1,6 +1,6 @@
 A : string = a  b
 AFTER : value = 7
-BC_M : macro#1 cap=v94
+BC_M : macro#1 cap=v96
 BLK : string = first  line
    second line
 BOL : string = 
@@ -9,8 +9,13 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-LC_M : macro#3 cap=v98
+LC_M : macro#3 cap=v100
 LINEC : string = one  two // three
 NIL : nil
-VC_M : macro#2 cap=v96
+VC_M : macro#2 cap=v98
+_ASSOC_LEFT : value = 0
+_ASSOC_RIGHT : value = 1
+_LEX_CHUNK : value = 0
+_LEX_SKIP : value = 2
+_LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903

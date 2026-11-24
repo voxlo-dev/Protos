@@ -12,4 +12,9 @@ NIL : nil
 S : string = Hi!
 T : value = 16
 W : string = !
+_ASSOC_LEFT : value = 0
+_ASSOC_RIGHT : value = 1
+_LEX_CHUNK : value = 0
+_LEX_SKIP : value = 2
+_LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903

@@ -33,6 +33,31 @@ let op2 ?(delta = true) word (s1, s2) run =
 let op3 ?(delta = true) word (s1, s2, s3) run =
   mk ~delta word (Some [ s1; s2; s3 ]) (function [ a; b; c ] -> run a b c | _ -> count_bug word)
 
+(* Partial application (ADR 0175): [p] with operand [i] fixed to [v], so one native serves several
+   surface words. The fixed value reaches [run] as it is, past the operand's coercion. The default
+   name stacks `<i>=<v>` onto the base's, so the dump tells two fixings apart. *)
+let fix ?word ?name (p : prim) i v =
+  let label = if p.name = "" then p.word else p.name in
+  match p.operands with
+  | None -> raise (RunError (Printf.sprintf "_fix: %s takes a variable number of operands" label))
+  | Some ops ->
+      if i < 0 || i >= List.length ops then
+        raise (RunError (Printf.sprintf "_fix: %s has no operand %d" label i));
+      let const_str =
+        match v with
+        | Nil -> "nil"
+        | Val n -> Eval.num_str n
+        | (Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v -> Eval.value_str v
+      in
+      let rec insert j args =
+        if j = i then v :: args
+        else match args with a :: rest -> a :: insert (j + 1) rest | [] -> count_bug p.word
+      in
+      { word = Option.value word ~default:p.word;
+        name = Option.value name ~default:(Printf.sprintf "%s %d=%s" label i const_str);
+        operands = Some (List.filteri (fun j _ -> j <> i) ops);
+        run = (fun args -> p.run (insert 0 args)) }
+
 (* The place an [OPlace] operand resolved to; another sort is the prim's RunError (a rule slot of
    the wrong sort meets it here). *)
 let place_arg = function
@@ -220,22 +245,21 @@ let op_throw =
       then raise (Thrown (tag, payload))
       else raise (RunError "_throw: no matching _catch is running"))
 
-(* `_scope M` yields M as a scoped macro (ADR 0101/0105); a catching one is scoped already. *)
+(* `__SCOPE__ K M`, the scope family (ADR 0175). A Nil K — only ever fixed, since a K operand is
+   coerced to a place — yields M scoped (`_scope`, ADR 0101/0105; a catching one is scoped
+   already); a place K yields M catching: each activation declares K with a fresh tag in its own
+   scope and is the target of a throw to it (`_catching`, ADR 0172). *)
 let op_scope =
-  op1 "_scope" OValue (function
-    | Macro ({ scope = Unscoped | Scoped; _ } as m) -> Macro { m with scope = Scoped }
-    | Macro ({ scope = Catching _; _ } as m) -> Macro m
-    | (Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v ->
-        raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v))))
-
-(* `_catching K M` yields M as a catching macro: each activation declares K with a fresh tag in its
-   own scope and is the target of a throw to it (ADR 0172). *)
-let op_catching =
-  op2 "_catching" (OPlace, OValue) (fun k m ->
-      let k = bare_key (place_arg k) in
-      match m with
-      | Macro m -> Macro { m with scope = Catching k }
-      | (Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v ->
+  op2 "_scope" (OPlace, OValue) (fun k m ->
+      match k, m with
+      | Nil, Macro ({ scope = Unscoped | Scoped; _ } as m) -> Macro { m with scope = Scoped }
+      | Nil, Macro ({ scope = Catching _; _ } as m) -> Macro m
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), Macro m ->
+          Macro { m with scope = Catching (bare_key (place_arg k)) }
+      | Nil, ((Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v) ->
+          raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v)))
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _),
+        ((Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v) ->
           raise (RunError (Printf.sprintf "_catching: expected a macro, got a %s" (sort_name v))))
 
 (* --- sequences (ADR 0036–0038) ---------------------------------------------------- *)
@@ -469,11 +493,19 @@ let op_collect =
 
 (* --- rules (§7) ------------------------------------------------------------------ *)
 
-(* `_rule`/`_ruleright <prec> <pattern> <macro>`: [coerce] pattern and macro (a sort mismatch is a
-   RunError) and build via [Build.build_rule]. The rule is a value; `_activate` makes it visible. *)
-let rule_op word ~right =
-  mk ~delta:true word (Some [ OValue; ORaw; ORaw ]) (function
-    | [ prec; pattern; macro ] ->
+(* `__RULE__ <assoc> <prec> <pattern> <macro>`, the rule family (ADR 0175): assoc 0 is `_rule`, 1
+   `_ruleright`. [coerce] pattern and macro (a sort mismatch is a RunError) and build via
+   [Build.build_rule]. The rule is a value; `_activate` makes it visible. *)
+let op_rule =
+  mk ~delta:true "_rule" (Some [ OValue; OValue; ORaw; ORaw ]) (function
+    | [ assoc; prec; pattern; macro ] ->
+        let right =
+          match assoc with
+          | Val (Int 0) -> false
+          | Val (Int 1) -> true
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+              raise (RunError "_rule/_ruleright: associativity must be _ASSOC_LEFT or _ASSOC_RIGHT")
+        in
         let prec =
           (* below [Grammar.loosest] a led rule could never fold *)
           match prec with
@@ -489,10 +521,12 @@ let rule_op word ~right =
           | v -> Eval.unsite_v (coerce TMacro v)
         in
         RuleV (Syntax (Build.build_rule ~right ~prec pattern_v macro_v))
-    | _ -> count_bug word)
+    | _ -> count_bug "_rule")
 
-let op_rule = rule_op "_rule" ~right:false
-let op_ruleright = rule_op "_ruleright" ~right:true
+(* The parser words `__rule__`/`__ruleright__` (ADR 0170): the family with assoc fixed and no dict
+   name; the prelude spells its own pair with `_fix`. *)
+let syn_rule = fix ~word:"_rule" ~name:"" op_rule 0 (Val (Int 0))
+let syn_ruleright = fix ~word:"_ruleright" ~name:"" op_rule 0 (Val (Int 1))
 
 (* Install / withdraw a rule value, or a list of them, in the current grammar. *)
 let op_activate =
@@ -533,9 +567,8 @@ let op_deactivate =
 
 (* --- lexical rules and `_parse` (ADR 0129–0133) ------------------------------------- *)
 
-(* `_lexrule`/`_lexsplit <pattern> <macro or NIL>` and `_lexskip <pattern>` (ADR 0132/0133): the
-   rule is yielded, not installed — `_activate` does that, on the live grammar, with no
-   propagation: a lexical rule steers no parse of a running body. *)
+(* A lexical rule of [kind] (ADR 0132/0133), yielded, not installed — `_activate` does that, on the
+   live grammar, with no propagation: a lexical rule steers no parse of a running body. *)
 let lexical_rule kind pat_v macro_v =
   let lpat =
     match pat_v with
@@ -550,9 +583,18 @@ let lexical_rule kind pat_v macro_v =
   in
   RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick () })
 
-let op_lexrule = op2 "_lexrule" (OValue, OValue) (fun p m -> lexical_rule Chunk p (Some m))
-let op_lexsplit = op2 "_lexsplit" (OValue, OValue) (fun p m -> lexical_rule Split p (Some m))
-let op_lexskip = op1 "_lexskip" OValue (fun p -> lexical_rule Skip p None)
+(* `__LEXRULE__ <kind> <pattern> <macro or NIL>`, the lexical family (ADR 0175): kind 0 is
+   `_lexrule`, 1 `_lexsplit`, 2 `_lexskip`, which takes no action. *)
+let op_lexrule =
+  op3 "_lexrule" (OValue, OValue, OValue) (fun kind p m ->
+      match kind, m with
+      | Val (Int 0), _ -> lexical_rule Chunk p (Some m)
+      | Val (Int 1), _ -> lexical_rule Split p (Some m)
+      | Val (Int 2), Nil -> lexical_rule Skip p None
+      | Val (Int 2), (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) ->
+          raise (RunError "_lexskip: a skip rule takes no action")
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), _ ->
+          raise (RunError "_lexrule/_lexsplit/_lexskip: kind must be _LEX_CHUNK, _LEX_SPLIT or _LEX_SKIP"))
 
 (* `_parse L S` for a lexical rule: a pattern covering all of S yields the action's value, or S
    when there is no action or it yields Nil; anything else is a ParseError *)
@@ -582,12 +624,24 @@ let op_parse =
       | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _) as v ->
           raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v))))
 
+(* --- constant operands (ADR 0175) ---------------------------------------------------- *)
+
+(* `_fix N I V`: native N with its operand I fixed to V *)
+let op_fix =
+  op3 "_fix" (OValue, OValue, OValue) (fun n i v ->
+      match n, i with
+      | Native p, Val (Int i) -> Native (fix p i v)
+      | Native _, (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) ->
+          raise (RunError "_fix: the operand index must be an int")
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _), _ ->
+          raise (RunError (Printf.sprintf "_fix: expected a native macro, got a %s" (sort_name n))))
+
 (* --- the parser table ------------------------------------------------------------- *)
 
 (* The prims the parser reads (ADR 0170): `__rule__`/`__ruleright__`/`__activate__`, the pattern
    blocks, `_bind _get X`, `_bindin` and `_collect`. It builds a node for each, finding it by word. *)
 let syntax =
-  [ op_rule; op_ruleright; op_activate; op_get; op_collect; op_pattern; op_opt; op_rep; op_alt;
+  [ syn_rule; syn_ruleright; op_activate; op_get; op_collect; op_pattern; op_opt; op_rep; op_alt;
     op_mkslot; op_bindin ]
 
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
@@ -595,8 +649,8 @@ let ops =
   [ op_store; op_del; op_add; op_sub; op_mul; op_div; op_mod; op_and; op_or; op_xor; op_lshift;
     op_rshift; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_input; op_read; op_write;
     op_len; op_nth; op_append; op_typeof; op_deactivate; op_chars; op_notchars; op_notword;
-    op_cap; op_till; op_lexrule; op_lexsplit; op_lexskip; op_parse; op_scope; op_catching; op_local;
-    op_catch; op_throw; op_float; op_int; op_char ]
+    op_cap; op_till; op_lexrule; op_parse; op_scope; op_local; op_catch; op_throw; op_float;
+    op_int; op_char; op_rule; op_fix ]
 
 (* Every prim: [Defaults.preload] stores a [Native] for each one that has a [name]. *)
 let all = ops @ syntax
