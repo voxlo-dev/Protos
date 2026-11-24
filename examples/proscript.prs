@@ -33,11 +33,11 @@ _register _lexrule _pattern _word ' _cap TEXT _till _word ' _word ' _end _macro 
 _register _lexrule _pattern _word " _cap TEXT _till _word " _word " _end _macro TEXT _end
 
 /* --- Saubere Regeldefinition --- */
-_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" macro BODY end
+_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" BODY end
 _macro
     _register _rule PRECEDENCE PATTERN BODY
 _end
-_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" macro BODY end
+_register _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" BODY end
 _macro
     _register _ruleright PRECEDENCE PATTERN BODY
 _end
@@ -118,8 +118,8 @@ MINUS_ONE = _sub 0 1
 //`+` is a dispatch group, fallback first (youngest wins): int/float pairs run the native without an activation, sequences join below
 rule ebnf A "+" B end
 prec 60 run { _add A B }
-_register _rule 60 ebnf int A "+" int B end __ADD__
-_register _rule 60 ebnf float A "+" float B end __ADD__
+rule ebnf int A "+" int B end prec 60 run __ADD__
+rule ebnf float A "+" float B end prec 60 run __ADD__
 
 rule ebnf A "-" B end
 prec 60 run { _sub A B }
@@ -342,7 +342,7 @@ _deactivate BREAKABLE_RULE
 /* --- `+` auf Sequenzen --- */
 //installed after the rules above, so every `+` in their bodies stays the numeric one; any sequence on the left, strings included
 //seq + val appends one element (native, no activation), seq + seq concatenates
-_register _rule 60 ebnf seq A "+" B end __APPEND__
+rule ebnf seq A "+" B end prec 60 run __APPEND__
 CONCAT_M = {
     local RES = A
     for ITEM in B do {
