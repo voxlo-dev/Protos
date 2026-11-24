@@ -60,6 +60,7 @@ let tag_ok ttag v =
   | TMacro, Macro _ | TPattern, Pat _ | TNT, NT _ | TRule, RuleV _
   | TChar, Val (Chr _) -> true
   | TSeq want, VSeq (got, _) -> want = got
+  | (TInt | TFloat), _ -> failwith "T-080: tag_ok TInt/TFloat"
   | (TNil | TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _), _ -> false
 
 (* Runtime "what is this" (ADR 0067): one id space for value forms and element tags, a sequence
@@ -85,7 +86,12 @@ and tag_id = function
   | TNT -> 4
   | TRule -> 8
   | TChar -> 7
+  | TInt | TFloat -> failwith "T-080: tag_id TInt/TFloat"
   | TSeq t -> 16 + tag_id t
+
+(* The inverse of [tag_id] over the ids a slot can be typed by (ADR 0176): 0–8 but the native (9),
+   and 16 + e for a sequence of such an e. *)
+let tag_of_id (_ : int) : ttag option = failwith "T-080: tag_of_id"
 
 (* --- sequence access shared by places and the sequence ops ---------------- *)
 
@@ -134,6 +140,7 @@ let coerce ttag value =
       | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
           raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name value))))
   | TNil -> (match value with Place p -> read_place p (* rvalue default: read through, permissive *) | v -> v)
+  | TInt | TFloat -> failwith "T-080: coerce TInt/TFloat"
   | TMacro | TPattern | TNT | TRule | TChar | TSeq _ ->
       (* deref a key, keep a raw value; then tag-check *)
       let v = match value with Place p -> read_place p | v -> v in
@@ -145,6 +152,9 @@ let coerce ttag value =
             raise
               (RunError
                  (match ttag, v with TMacro, Native _ -> native_only_msg | _ -> "type mismatch on bind"))
+
+(* Whether [coerce_slot] would bind [value] to the slot, without raising. *)
+let accepts (_ : slotsort) (_ : value) : bool = failwith "T-080: accepts"
 
 (* Write a value to a place: an empty path is [store]; a path rewrites the sequences functionally,
    range and element sort checked per level, and writes the new outer sequence back to the key
@@ -223,6 +233,7 @@ let num_str = function
 let rec ttag_str = function
   | TNil -> "nil" | TPlace -> "place" | TMacro -> "macro"
   | TPattern -> "pattern" | TNT -> "nt" | TRule -> "rule" | TChar -> "char"
+  | TInt | TFloat -> failwith "T-080: ttag_str TInt/TFloat"
   | TSeq TChar -> "string"   (* the char case has a name, not a separate type (ADR 0039) *)
   | TSeq t -> Printf.sprintf "seq(%s)" (ttag_str t)
 
@@ -297,7 +308,7 @@ let rec value_str = function
   | RuleV (Lexical l) ->
       Printf.sprintf "lexrule@v%d %s [ %s ]" l.lv (match l.lkind with Chunk -> "token" | Split -> "split" | Skip -> "skip") (lex_str l.lpat)
   | VSeq (TChar, s) -> Printf.sprintf "string = %s" (string_of_seq s)
-  | VSeq (((TNil | TPlace | TMacro | TPattern | TNT | TRule | TSeq _) as et), s) ->
+  | VSeq (((TNil | TPlace | TMacro | TPattern | TNT | TRule | TInt | TFloat | TSeq _) as et), s) ->
       Printf.sprintf "%s = [ %s ]" (ttag_str (TSeq et))
         (String.concat " " (List.map elem_str (seq_list s)))
 
@@ -456,6 +467,7 @@ let rec eval_node = function
       v
   (* A native body over plain raw slots, one operand each: the slot values are the evaluated
      operands, so the generic path's tables and lists are skipped. Same order, same coercion. *)
+  | NDispatch _ -> failwith "T-080: eval NDispatch"
   | NRule ({ macro = Native ({ operands = Some ops; _ } as p); _ }, bs) when plain_raw_slots bs ->
       p.run (coerce_operands ops (List.map (function BVal (_, n) -> eval_node n | BNil _ | BCollect _ -> Nil) bs))
   | NRule (r, bs) ->
@@ -694,6 +706,7 @@ and eval_unit = function
   | NCore _ as n -> eval_node n
   | NLit _ as n -> eval_node n
   | NRule _ as n -> eval_node n
+  | NDispatch _ as n -> eval_node n
   | NSeq _ as n -> eval_node n
   | NBuild _ as n -> eval_node n
 

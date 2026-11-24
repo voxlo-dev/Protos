@@ -36,7 +36,7 @@ let t_coerce_list () =
 let t_ttag_parametric () =
   Alcotest.(check string) "flat" "seq(nil)" (Oracle.ttag_str (TSeq TNil));
   Alcotest.(check string) "nested" "seq(seq(nil))" (Oracle.ttag_str (TSeq (TSeq TNil)));
-  (* the char case gets its surface name back, so a dump round-trips through `_bindchar`/`_collect` *)
+  (* the char case gets its surface name back, so a dump round-trips through `_bindtype 7`/`_collect` *)
   Alcotest.(check string) "string is the char case" "string" (Oracle.ttag_str (TSeq TChar));
   Alcotest.(check bool) "distinct element types are distinct tags" false
     (TSeq TNil = TSeq TChar)
@@ -125,8 +125,10 @@ let t_nested_sequence () =
     (Oracle.value_str (memv "N"));
   Alcotest.(check bool) "and it tag-checks at the nested type" true
     (Eval.tag_ok (TSeq (TSeq TNil)) (memv "N"));
-  Alcotest.(check bool) "one level off is a mismatch" false
-    (Eval.tag_ok (TSeq TNil) (memv "N"))
+  Alcotest.(check bool) "TSeq TNil takes any sequence, so the nested one too" true
+    (Eval.tag_ok (TSeq TNil) (memv "N"));
+  Alcotest.(check bool) "but one level off at a nested tag is a mismatch" false
+    (Eval.tag_ok (TSeq (TSeq TNil)) (memv "A"))
 
 (* type_id (ADR 0067): every value form and the recursive sequence case. *)
 
@@ -147,7 +149,7 @@ let t_type_id_sequences () =
     ; "_store D_M _macro D _end"
     ; "_store IN_M _macro IN _end"
     ; "_store OUT_M _macro OUT _end"
-    ; "_activate _rule 90 _pattern _word chars[ _rep _collect _bindchar CH _end _word ] _end CH_M"
+    ; "_activate _rule 90 _pattern _word chars[ _rep _collect _bindtype 7 CH _end _word ] _end CH_M"
     ; "_activate _rule 90 _pattern _word macs[ _rep _collect _binddefer D _end _word ] _end D_M"
     ; "_activate _rule 90 _pattern _word in[ _rep _collect _bind IN _end _word ] _end IN_M"
     ; "_activate _rule 90 _pattern _word out[ _rep _collect _collect _bind OUT _end _word ] _end OUT_M"
@@ -172,7 +174,7 @@ let t_typeof_on_bound_key_answers_key () =
   Eval.reset (); boot ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_store ASKEY_M _macro _store T _typeof K _end"
-    ; "_activate _rule 90 _pattern _word askey _bindplace K _end ASKEY_M"
+    ; "_activate _rule 90 _pattern _word askey _bindtype 1 K _end ASKEY_M"
     ; "askey Z"
     ; "" ]));
   Alcotest.(check string) "one deref does not flatten a key into its value" "value = 1"
@@ -242,7 +244,7 @@ let run_str extra =
   boot ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
     [ "_store CS_M _macro CS _end"
-    ; "_activate _rule 90 _pattern _word cs[ _rep _collect _bindchar CS _end _word ] _end CS_M"
+    ; "_activate _rule 90 _pattern _word cs[ _rep _collect _bindtype 7 CS _end _word ] _end CS_M"
     ; extra ]))
 
 (* Nothing about it is a special case — only the OUTPUT differs. *)
@@ -259,11 +261,12 @@ let t_string_is_a_sequence () =
 let t_string_element_type_is_checked () =
   (* the collect slot coerces per element against TChar, so a float is not a codepoint *)
   expect_run (fun () -> run_str "cs[ _float 3 0 ]\n");
-  (* and a char sequence is not interchangeable with a value sequence *)
+  (* a string is a sequence: TSeq TNil takes it (ADR 0176), while a list is no string *)
   run_str "_store S cs[ 65 ]\n";
-  Alcotest.(check bool) "TSeq TNil does not accept a string" false
-    (Eval.tag_ok (TSeq TNil) (memv "S"));
-  Alcotest.(check bool) "TSeq TChar does" true (Eval.tag_ok (TSeq TChar) (memv "S"))
+  Alcotest.(check bool) "TSeq TNil accepts a string" true (Eval.tag_ok (TSeq TNil) (memv "S"));
+  Alcotest.(check bool) "TSeq TChar does" true (Eval.tag_ok (TSeq TChar) (memv "S"));
+  Alcotest.(check bool) "a list is no string" false
+    (Eval.tag_ok (TSeq TChar) (Types.seq_of_list TNil [ Val (Chr 65) ]))
 
 let t_string_non_ascii () =
   run_str "_store S cs[ 955 ]\n";
@@ -1112,7 +1115,7 @@ let inline_prelude =
 _store _get VAR VAL
 VAL
 _end"
-    ; "_activate _ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_activate _ruleright 0 _pattern _bindtype 1 VAR _word = _bind VAL _end ASSIGN_M"
     ; ""
     ]
 
@@ -1155,7 +1158,7 @@ let t_inline_cap_is_parse_time () =
     String.concat "\n"
       [ "_store NOOP_M _macro _end"
       ; "_store HOLD_M _macro _store GOT_SLOT SLOT _end"
-      ; "_activate _rule 95 _pattern _word hold _bindmacro SLOT _end HOLD_M"
+      ; "_activate _rule 95 _pattern _word hold _bindtype 2 SLOT _end HOLD_M"
       ; "_store OUTER _macro"
       ; "_activate _rule 30 _pattern _word zzz _end NOOP_M" (* runs on activation ⇒ bumps gv mid-body *)
       ; "hold _macro _end" (* inline macro, built only when execution reaches it *)
@@ -1416,7 +1419,7 @@ say 5";
 (* EBNF pattern layer (spec_ebnf-patterns.md): a raw slot keeps a bare word as its key, so the
    tests stash keys through this rule. *)
 
-let raw_rule = "_activate _rule 51 _pattern _word raw _bindraw RV _word as _bindplace RT _end _macro _store _get RT RV _end
+let raw_rule = "_activate _rule 51 _pattern _word raw _bindraw RV _word as _bindtype 1 RT _end _macro _store _get RT RV _end
 "
 
 let pat_str k = Oracle.value_str (memv k)
@@ -1444,12 +1447,12 @@ twin K b";
 let t_sequence_and_key_elements () =
   run_core (raw_rule
     ^ "raw ACC as K
-_store L _append _append _append EMPTY_LIST _word a _bindplace X _pattern _word b _end
+_store L _append _append _append EMPTY_LIST _word a _bindtype 1 X _pattern _word b _end
 "
     ^ "_store P _pattern L _word c K _end
 _store E _pattern EMPTY_LIST _word d _end");
   Alcotest.(check string) "a list splices, a key value is a plain slot"
-    "pattern = [ _word a _bindplace place@X _word b _word c _bind nil@ACC ]" (pat_str "P");
+    "pattern = [ _word a _bindtype 1 place@X _word b _word c _bind nil@ACC ]" (pat_str "P");
   Alcotest.(check string) "the empty list contributes nothing" "pattern = [ _word d ]" (pat_str "E")
 
 let t_collect_raw_builds_a_pattern () =
@@ -1576,7 +1579,7 @@ let t_local_targets_callers_scope () =
   run_core
     (String.concat "\n"
        [ "_store LOC_M _macro _local _get VAR VAL _end"
-       ; "_activate _rule 5 _pattern _word loc _bindplace VAR _word = _bind VAL _end LOC_M"
+       ; "_activate _rule 5 _pattern _word loc _bindtype 1 VAR _word = _bind VAL _end LOC_M"
        ; "_store M _scope _macro"
        ; "    loc V = 4"
        ; "    _print V"
@@ -1603,9 +1606,9 @@ let t_write_through_to_outer_local () =
    passed it on; it must run at the user's call site instead, and keep that site through a re-bind. *)
 let wrap_prelude =
   [ "_store RUN_M _macro _exec B _end"
-  ; "_activate _rule 5 _pattern _word run2 _bindmacro B _end RUN_M"
+  ; "_activate _rule 5 _pattern _word run2 _bindtype 2 B _end RUN_M"
   ; "_store WRAP_M _macro run2 C _end"
-  ; "_activate _rule 5 _pattern _word wrap _bindmacro C _bind V _end WRAP_M" ]
+  ; "_activate _rule 5 _pattern _word wrap _bindtype 2 C _bind V _end WRAP_M" ]
 
 let t_site_kept_across_rebind () =
   run_core
@@ -1642,7 +1645,7 @@ let t_store_drops_site () =
   run_core
     (String.concat "\n"
        [ "_store KEEP_M _macro _store KEPT C _end"
-       ; "_activate _rule 5 _pattern _word keep _bindmacro C _end KEEP_M"
+       ; "_activate _rule 5 _pattern _word keep _bindtype 2 C _end KEEP_M"
        ; "_store M1 _scope _macro"
        ; "    _local V 1"
        ; "    keep _macro _store V 2 _end"
@@ -1661,7 +1664,7 @@ let t_rule_drops_site () =
   run_core
     (String.concat "\n"
        [ "_store INST_M _macro _store RV _activate _rule 5 _pattern _word zap _end C _end"
-       ; "_activate _rule 5 _pattern _word inst _bindmacro C _end INST_M"
+       ; "_activate _rule 5 _pattern _word inst _bindtype 2 C _end INST_M"
        ; "_store M _scope _macro"
        ; "    _local V 1"
        ; "    inst _macro _store V 2 _end"
@@ -2899,7 +2902,7 @@ let t_native_rule_coerces_by_operand_sort () =
   Eval.run_toplevel
     (Lex.tokenize
        (String.concat "\n"
-          [ "_activate _rule 0 _pattern _word probe _bindplace x _bindplace y _bindplace z _end PROBE"
+          [ "_activate _rule 0 _pattern _word probe _bindtype 1 x _bindtype 1 y _bindtype 1 z _end PROBE"
           ; "probe K K K"; "" ]));
   match !seen with
   | [ (_, [ a; b; c ]) ] ->
@@ -2910,9 +2913,9 @@ let t_native_rule_coerces_by_operand_sort () =
 let t_native_rule_store_place () =
   run_core
     (String.concat "\n"
-       [ "_activate _rule 0 _pattern _word st _bindplace k _bind v _end __STORE__"
+       [ "_activate _rule 0 _pattern _word st _bindtype 1 k _bind v _end __STORE__"
        ; "st X 5"; "" ]);
-  Alcotest.(check string) "a _bindplace target writes the key" "int:5" (val_str (memv "X"))
+  Alcotest.(check string) "a place-typed target writes the key" "int:5" (val_str (memv "X"))
 
 let t_native_rule_store_sort_mismatch () =
   expect_run_msg "expected a place, got a int" (fun () ->
@@ -2938,7 +2941,7 @@ let t_native_rule_collect_slot () =
 let t_native_rule_loop () =
   run_core
     (String.concat "\n"
-       [ "_activate _rule 0 _pattern _word wh _bindplace k _bindmacro m _end __WHILE__"
+       [ "_activate _rule 0 _pattern _word wh _bindtype 1 k _bindtype 2 m _end __WHILE__"
        ; "_store N 3"
        ; "_store C 0"
        ; "wh N _macro"
@@ -2953,7 +2956,7 @@ let t_native_runs_only_as_a_rule_body () =
   expect_run_msg "a native macro runs only as a rule body" (fun () ->
       run_core
         (String.concat "\n"
-           [ "_activate _rule 0 _pattern _word m _bindmacro f _end __SIGN__"
+           [ "_activate _rule 0 _pattern _word m _bindtype 2 f _end __SIGN__"
            ; "m __ADD__"; "" ]));
   expect_run_msg "a native macro runs only as a rule body" (fun () ->
       run_core "_store L _lexrule _pattern _word x _end __ADD__\n");
@@ -3182,6 +3185,341 @@ let t_native_in_a_catch_tag () =
   Alcotest.(check bool) "two natives differ" false
     (Eval.tag_equal (Native Native.op_add) (Native Native.op_sub))
 
+(* --- typed slots (ADR 0176, T-080): int/float tags, `_bindtype`, `TSeq TNil`, dispatch ------------- *)
+
+(* The type ids a slot can be typed by, and the tag each names. *)
+let all_tags =
+  [ TNil; TPlace; TMacro; TPattern; TNT; TInt; TFloat; TChar; TRule; TSeq TNil; TSeq TChar; TSeq TInt;
+    TSeq TFloat; TSeq (TSeq TNil) ]
+
+let t_tag_id_int_float () =
+  Alcotest.(check int) "int is id 5" 5 (Eval.tag_id TInt);
+  Alcotest.(check int) "float is id 6" 6 (Eval.tag_id TFloat);
+  Alcotest.(check int) "a list of ints is 16 + 5" 21 (Eval.tag_id (TSeq TInt));
+  Alcotest.(check int) "the tag space is _typeof's: an int value" (Eval.tag_id TInt) (Eval.type_id (Val (Int 0)));
+  Alcotest.(check int) "the tag space is _typeof's: a float value" (Eval.tag_id TFloat) (Eval.type_id (Val (Flt 0.0)));
+  Alcotest.(check string) "int names itself" "int" (Oracle.ttag_str TInt);
+  Alcotest.(check string) "float names itself" "float" (Oracle.ttag_str TFloat);
+  Alcotest.(check string) "a nested one" "seq(int)" (Oracle.ttag_str (TSeq TInt))
+
+let t_tag_of_id () =
+  let check id expected =
+    Alcotest.(check bool) (Printf.sprintf "id %d" id) true (Eval.tag_of_id id = expected)
+  in
+  check 0 (Some TNil); check 1 (Some TPlace); check 2 (Some TMacro); check 3 (Some TPattern);
+  check 4 (Some TNT); check 5 (Some TInt); check 6 (Some TFloat); check 7 (Some TChar);
+  check 8 (Some TRule);
+  check 16 (Some (TSeq TNil)); check 21 (Some (TSeq TInt)); check 23 (Some (TSeq TChar));
+  check 32 (Some (TSeq (TSeq TNil)));
+  List.iter (fun id -> check id None) [ -1; 9; 10; 15; 25; 41 ];
+  List.iter
+    (fun t ->
+      Alcotest.(check bool) (Printf.sprintf "id %d round-trips" (Eval.tag_id t)) true
+        (Eval.tag_of_id (Eval.tag_id t) = Some t))
+    all_tags
+
+let t_coerce_int_float () =
+  Eval.reset ();
+  Eval.store "i" (Val (Int 3));
+  Eval.store "f" (Val (Flt 1.5));
+  Alcotest.(check string) "TInt derefs a key" "int:3" (val_str (Eval.coerce TInt (pk "i")));
+  Alcotest.(check string) "TInt keeps an int" "int:7" (val_str (Eval.coerce TInt (Val (Int 7))));
+  Alcotest.(check string) "TFloat derefs a key" "flt:1.5" (val_str (Eval.coerce TFloat (pk "f")));
+  Alcotest.(check string) "TFloat keeps a float" "flt:2.5" (val_str (Eval.coerce TFloat (Val (Flt 2.5))));
+  expect_run (fun () -> Eval.coerce TInt (pk "f"));
+  expect_run (fun () -> Eval.coerce TInt (Val (Chr 65)));
+  expect_run (fun () -> Eval.coerce TInt Nil);
+  expect_run (fun () -> Eval.coerce TFloat (pk "i"));
+  expect_run (fun () -> Eval.coerce TFloat (Val (Int 1)));
+  expect_run (fun () -> Eval.coerce TFloat (Val (Chr 65)));
+  Alcotest.(check bool) "tag_ok: int takes an int" true (Eval.tag_ok TInt (Val (Int 1)));
+  Alcotest.(check bool) "tag_ok: int rejects a float" false (Eval.tag_ok TInt (Val (Flt 1.0)));
+  Alcotest.(check bool) "tag_ok: float takes a float" true (Eval.tag_ok TFloat (Val (Flt 1.0)));
+  Alcotest.(check bool) "tag_ok: float rejects an int, no promotion" false (Eval.tag_ok TFloat (Val (Int 1)));
+  Alcotest.(check string) "char still converts an int" "chr:65" (val_str (Eval.coerce TChar (Val (Int 65))))
+
+(* [TSeq TNil] is the one sequence tag that is no exact comparison: any sequence, its element tag kept. *)
+let t_tseq_nil_takes_any_sequence () =
+  Eval.reset ();
+  let s = seq_of_string "hi"
+  and l = Types.seq_of_list TNil [ Val (Int 1) ]
+  and pl = Types.seq_of_list TPlace [ pk "a" ] in
+  Eval.store "S" s;
+  List.iter
+    (fun (name, v) ->
+      Alcotest.(check bool) ("tag_ok: TSeq TNil takes " ^ name) true (Eval.tag_ok (TSeq TNil) v))
+    [ ("a string", s); ("a list", l); ("a list of places", pl) ];
+  Alcotest.(check bool) "but no value" false (Eval.tag_ok (TSeq TNil) (Val (Int 1)));
+  Alcotest.(check bool) "nor nil" false (Eval.tag_ok (TSeq TNil) Nil);
+  (match Eval.coerce (TSeq TNil) s with
+   | VSeq (TChar, _) -> ()
+   | v -> Alcotest.failf "a string stays a string, got %s" (val_str v));
+  (match Eval.coerce (TSeq TNil) (pk "S") with
+   | VSeq (TChar, _) -> ()
+   | v -> Alcotest.failf "a key derefs to the string, got %s" (val_str v));
+  Alcotest.(check bool) "every other tag compares exactly: string vs list" false (Eval.tag_ok (TSeq TChar) l);
+  Alcotest.(check bool) "string vs places" false (Eval.tag_ok (TSeq TChar) pl);
+  Alcotest.(check bool) "places vs string" false (Eval.tag_ok (TSeq TPlace) s);
+  Alcotest.(check bool) "a nested tag is exact" false (Eval.tag_ok (TSeq (TSeq TNil)) s)
+
+let t_accepts () =
+  Eval.reset ();
+  Eval.store "i" (Val (Int 3));
+  Eval.store "s" (seq_of_string "hi");
+  let acc sort v = Eval.accepts sort v in
+  Alcotest.(check bool) "int takes an int" true (acc (Sort TInt) (Val (Int 1)));
+  Alcotest.(check bool) "int takes a key holding one" true (acc (Sort TInt) (pk "i"));
+  Alcotest.(check bool) "int rejects a float, without raising" false (acc (Sort TInt) (Val (Flt 1.0)));
+  Alcotest.(check bool) "float rejects an int" false (acc (Sort TFloat) (Val (Int 1)));
+  Alcotest.(check bool) "char takes an in-range int" true (acc (Sort TChar) (Val (Int 65)));
+  Alcotest.(check bool) "char rejects an out-of-range int" false (acc (Sort TChar) (Val (Int (-1))));
+  Alcotest.(check bool) "TSeq TNil takes a string" true (acc (Sort (TSeq TNil)) (pk "s"));
+  Alcotest.(check bool) "nil takes anything" true (acc (Sort TNil) (Val (Flt 1.0)));
+  Alcotest.(check bool) "an undefined key fails a dereferencing sort" false (acc (Sort TInt) (pk "UNDEF"));
+  Alcotest.(check bool) "nil derefs too" false (acc (Sort TNil) (pk "UNDEF"));
+  Alcotest.(check bool) "an undefined key passes a place slot" true (acc (Sort TPlace) (pk "UNDEF"));
+  Alcotest.(check bool) "a value is no place" false (acc (Sort TPlace) (Val (Int 1)));
+  Alcotest.(check bool) "an undefined key passes a raw slot" true (acc Raw (pk "UNDEF"));
+  Alcotest.(check bool) "a native is no macro" false
+    (acc (Sort TMacro) (Native { word = "_x"; name = ""; operands = Some []; run = (fun _ -> Nil) }))
+
+(* The values `bt ARG` is tried with: one key per sort, the macro storing the slot K to GOT. *)
+let bt_setup =
+  [ "_store VI 5"; "_store VF _float 3 0"; "_store VC _char 65"; "_store VS _word hi"
+  ; "_store VL _append EMPTY_LIST 1"; "_store VM _macro _end"; "_store VP _pattern _word x _end"
+  ; "_store VNT _bind Q"; "_store VR _rule 10 _pattern _word zzr _end VM"
+  ; "_store BT_M _macro _store GOT K\n_store TYP _typeof K _end" ]
+
+let bt_run id arg =
+  run_core
+    (String.concat "\n"
+       (bt_setup
+        @ [ Printf.sprintf "_activate _rule 90 _pattern _word bt _bindtype %d K _end BT_M" id
+          ; "bt " ^ arg; "" ]))
+
+(* `_bindtype T X` per id: what its slot accepts (`GOT` holds a value of the sort of the key
+   passed, the key itself for a place slot) and what it rejects. *)
+let t_bindtype_ids () =
+  List.iter
+    (fun (id, accepts, rejects) ->
+      List.iter
+        (fun key ->
+          bt_run id key;
+          (* a place slot holds the key, every other the value the key held *)
+          let expected = if id = 1 then 1 else Eval.type_id (memv key) in
+          Alcotest.(check int) (Printf.sprintf "id %d takes %s" id key) expected (Eval.type_id (memv "GOT")))
+        accepts;
+      List.iter
+        (fun arg ->
+          Alcotest.(check bool) (Printf.sprintf "id %d rejects %s" id arg) true
+            (match bt_run id arg with () -> false | exception RunError _ -> true))
+        rejects)
+    [ (0, [ "VI"; "VS"; "VL"; "VM" ], [])
+    ; (1, [ "VI" ], [ "_add 1 2" ])
+    ; (2, [ "VM" ], [ "VI" ])
+    ; (3, [ "VP" ], [ "VI" ])
+    ; (4, [ "VNT" ], [ "VI" ])
+    ; (5, [ "VI" ], [ "VF"; "VC"; "VS" ])
+    ; (6, [ "VF" ], [ "VI"; "VC"; "VS" ])
+    ; (7, [ "VC" ], [ "VF"; "VS" ])
+    ; (8, [ "VR" ], [ "VI" ])
+    ; (16, [ "VL"; "VS" ], [ "VI" ])
+    ; (23, [ "VS" ], [ "VL"; "VI" ]) ]
+
+let t_bindtype_place_is_the_key () =
+  bt_run 1 "VI";
+  Alcotest.(check string) "id 1 binds the key itself: _typeof answers 1, not the pointee's 5" "int:1"
+    (val_str (memv "TYP"));
+  bt_run 0 "VI";
+  Alcotest.(check string) "id 0 derefs it" "int:5" (val_str (memv "TYP"))
+
+let t_bindtype_char_converts_an_int () =
+  bt_run 7 "VI";
+  Alcotest.(check string) "an in-range int becomes a char" "chr:5" (val_str (memv "GOT"))
+
+(* No promotion: the float slot refuses an int and the int slot a float, the same as at `coerce`. *)
+let t_bindtype_int_float_no_promotion () =
+  bt_run 5 "VI";
+  Alcotest.(check string) "int slot keeps the int" "int:5" (val_str (memv "GOT"));
+  bt_run 6 "VF";
+  Alcotest.(check string) "float slot keeps the float" "flt:3" (val_str (memv "GOT"));
+  expect_run_msg "type mismatch on bind" (fun () -> bt_run 6 "VI");
+  expect_run_msg "type mismatch on bind" (fun () -> bt_run 5 "VF")
+
+let t_bindtype_unknown_id () =
+  let prog id = Printf.sprintf "_activate _rule 90 _pattern _word bt _bindtype %s K _end BT_M\n" id in
+  List.iter
+    (fun id ->
+      expect_run_msg (Printf.sprintf "_bindtype: no type id %s" id) (fun () ->
+          run_core (String.concat "\n" bt_setup ^ "\n" ^ prog id)))
+    [ "9"; "10"; "15"; "25"; "41" ];
+  expect_run_msg "_bindtype:" (fun () -> run_core (String.concat "\n" bt_setup ^ "\n" ^ prog "_float 3 0"));
+  expect_run_msg "_bindtype:" (fun () -> run_core (String.concat "\n" bt_setup ^ "\n" ^ prog "VS"))
+
+(* T is any one nud atom: a key holding the id, as the prelude's `_T_*` are; X may be `_get K`. *)
+let t_bindtype_operands () =
+  run_core
+    (String.concat "\n"
+       (bt_setup
+        @ [ "_store TID 5"; "_store NM _word K"
+          ; "_activate _rule 90 _pattern _word bt _bindtype TID _get NM _end BT_M"
+          ; "bt VI"; "_store R1 GOT"; "" ]));
+  Alcotest.(check string) "a key holding the id types the slot, a _get names it" "int:5" (val_str (memv "R1"));
+  expect_run_msg "type mismatch on bind" (fun () ->
+      run_core
+        (String.concat "\n"
+           (bt_setup
+            @ [ "_store TID 5"; "_store NM _word K"
+              ; "_activate _rule 90 _pattern _word bt _bindtype TID _get NM _end BT_M"; "bt VF"; "" ])))
+
+(* `_collect _bindtype 5 X` collects ints; the list is typed by its element, which `_bindtype 16+5`
+   then takes and `_bindtype 16` takes with every other list. *)
+let ints_rules =
+  [ "_store IN_M _macro _store GOT X _end"
+  ; "_activate _rule 90 _pattern _word ints[ _rep _collect _bindtype 5 X _end _word ] _end IN_M"
+  ; "_store TK_M _macro _store GOT2 K _end"
+  ; "_activate _rule 90 _pattern _word takes21 _bindtype 21 K _end TK_M"
+  ; "_activate _rule 90 _pattern _word takes16 _bindtype 16 K _end TK_M"
+  ; "_store VL _append EMPTY_LIST 1"; "_store VF _float 3 0" ]
+
+let t_collect_bindtype_collects_ints () =
+  run_core (String.concat "\n" (ints_rules @ [ "ints[ 1 2 3 ]"; "_store INTS GOT"; "" ]));
+  Alcotest.(check int) "a list of ints is 16 + 5" 21 (Eval.type_id (memv "INTS"));
+  (match memv "INTS" with
+   | VSeq (TInt, s) -> Alcotest.(check int) "three of them" 3 s.len
+   | v -> Alcotest.failf "expected a list of ints, got %s" (val_str v));
+  expect_run (fun () -> run_core (String.concat "\n" (ints_rules @ [ "ints[ 1 VF ]"; "" ])))
+
+let t_bindtype_sequence_ids () =
+  let run tail = run_core (String.concat "\n" (ints_rules @ [ "ints[ 1 2 ]"; "_store INTS GOT" ] @ tail @ [ "" ])) in
+  run [ "takes21 INTS" ];
+  Alcotest.(check string) "id 21 takes a list of ints" "list[2]" (val_str (memv "GOT2"));
+  expect_run (fun () -> run [ "takes21 VL" ]);
+  run [ "takes16 INTS" ];
+  Alcotest.(check int) "id 16 takes it too, element tag kept" 21 (Eval.type_id (memv "GOT2"));
+  run [ "takes16 VL" ];
+  Alcotest.(check int) "and an untyped list" 16 (Eval.type_id (memv "GOT2"))
+
+let t_bindtype_16_takes_a_string () =
+  bt_run 16 "VS";
+  Alcotest.(check int) "a string through id 16 is still a string" 23 (Eval.type_id (memv "GOT"))
+
+let t_bindtype_dump () =
+  run_core "_store P _pattern _word a _bindtype 5 X _bindtype 6 Y _bindtype 1 Z _bind W _bindraw R _end\n";
+  Alcotest.(check string) "int@X and float@Y, every existing slot as before"
+    "pattern = [ _word a _bindtype 5 int@X _bindtype 6 float@Y _bindtype 1 place@Z _bind nil@W _bindraw nil@R ]"
+    (Oracle.value_str (memv "P"))
+
+(* The prelude stores the type ids beside the mode keys. *)
+let t_type_id_keys () =
+  fresh ();
+  List.iter
+    (fun (k, id) ->
+      Alcotest.(check string) (k ^ " is the id") (Printf.sprintf "int:%d" id) (val_str (memv k)))
+    [ ("_T_NIL", 0); ("_T_PLACE", 1); ("_T_MACRO", 2); ("_T_PATTERN", 3); ("_T_NT", 4); ("_T_INT", 5)
+    ; ("_T_FLOAT", 6); ("_T_CHAR", 7); ("_T_RULE", 8); ("_T_SEQ", 16); ("_T_STRING", 23) ];
+  run_core
+    (String.concat "\n"
+       [ "_store IN_M _macro _store GOT X _end"
+       ; "_activate _rule 90 _pattern _word ints[ _rep _collect _bindtype _T_INT X _end _word ] _end IN_M"
+       ; "ints[ 1 2 ]"; "" ]);
+  Alcotest.(check int) "`_collect _bindtype _T_INT X` collects ints" 21 (Eval.type_id (memv "GOT"))
+
+(* --- dispatch groups (ADR 0176): hand-written rules, no ProScript --------------------------------- *)
+
+let disp_setup =
+  [ "_store VI 1"; "_store VF _float 3 0"
+  ; "_store M_ANY _macro _print 0 _end"; "_store M_INT _macro _print 1 _end"
+  ; "_store M_FLT _macro _print 2 _end" ]
+
+let disp_rule ?(prec = 60) a b body =
+  Printf.sprintf "_activate _rule %d _pattern %s _word <+> %s _end %s" prec a b body
+
+(* a fallback written first, overloads after: each operand pair reaches the youngest rule that takes it *)
+let t_dispatch_youngest_first () =
+  let rules =
+    [ disp_rule "_bind A" "_bind B" "M_ANY"; disp_rule "_bindtype 5 A" "_bindtype 5 B" "M_INT"
+    ; disp_rule "_bindtype 6 A" "_bindtype 6 B" "M_FLT" ]
+  in
+  run_core
+    (String.concat "\n"
+       (disp_setup @ rules @ [ "VI <+> VI"; "VF <+> VF"; "VI <+> VF"; "VF <+> VI"; "1 <+> 2"; "_float 3 0 <+> _float 5 0"; "" ]));
+  Alcotest.(check (list int)) "int, float, then the fallback twice; literals alike" [ 1; 2; 0; 0; 1; 2 ]
+    (printed_ints ())
+
+(* two rules that both take a pair: the younger wins; the older answers where the younger declines *)
+let t_dispatch_both_accept_younger_wins () =
+  let rules =
+    [ disp_rule "_bindtype 5 A" "_bind B" "M_INT"; disp_rule "_bind A" "_bindtype 5 B" "M_FLT" ]
+  in
+  run_core (String.concat "\n" (disp_setup @ rules @ [ "VI <+> VI"; "VI <+> VF"; "VF <+> VI"; "" ]));
+  Alcotest.(check (list int)) "(int,int): the younger; (int,float): the older; (float,int): the younger"
+    [ 2; 1; 2 ] (printed_ints ())
+
+let t_dispatch_no_match_names_the_sorts () =
+  let rules =
+    [ disp_rule "_bindtype 5 A" "_bind B" "M_INT"; disp_rule "_bind A" "_bindtype 5 B" "M_FLT" ]
+  in
+  expect_run_msg "no rule \"<+>\" for (float, float): (nil, int), (int, nil)" (fun () ->
+      run_core
+        (String.concat "\n" (disp_setup @ rules @ [ "_float 3 0 <+> _float 3 0"; "" ])))
+
+(* §4.2: the operands are evaluated once, whichever candidate ends up binding them *)
+let t_dispatch_evaluates_operands_once () =
+  let rules = [ disp_rule "_bind A" "_bind B" "M_ANY"; disp_rule "_bindtype 5 A" "_bindtype 5 B" "M_INT" ] in
+  run_core
+    (String.concat "\n"
+       (disp_setup @ rules
+        @ [ "_store C _float 1 0"; "_store D _float 1 0"
+          ; "_store C _add C _float 1 0 <+> _store D _add D _float 1 0"; "" ]));
+  Alcotest.(check (list string)) "the int candidate declined, the fallback bound: each operand ran once"
+    [ "flt:2"; "flt:2"; "0" ]
+    [ val_str (memv "C"); val_str (memv "D"); string_of_int (List.hd (printed_ints ())) ]
+
+(* a macro candidate beside a native one; the native runs in the caller's frame, no activation *)
+let t_dispatch_native_candidate () =
+  let p, seen = probe () in
+  Eval.reset (); boot ();
+  Eval.store "PROBE" (Native p);
+  Eval.run_toplevel
+    (Lex.tokenize
+       (String.concat "\n"
+          (disp_setup
+           @ [ disp_rule "_bind A" "_bind B" "M_ANY"; disp_rule "_bindtype 5 A" "_bindtype 5 B" "PROBE"
+             ; "VI <+> VI"; "VI <+> VF"; "" ])));
+  (match !seen with
+   | [ (depth, [ a; b ]) ] ->
+       Alcotest.(check int) "the native adds no frame: frame 0 only" 1 depth;
+       Alcotest.(check (list string)) "it got both ints" [ "int:1"; "int:1" ] [ val_str a; val_str b ]
+   | l -> Alcotest.failf "the native ran %d times, expected once" (List.length l));
+  Alcotest.(check (list int)) "the macro candidate ran for the float operand only" [ 0 ] (printed_ints ())
+
+(* the stated aim: `int + int` reaches the arithmetic native with no activation anywhere *)
+let t_dispatch_int_add_runs_no_activation () =
+  with_parse_log (fun () ->
+      run_core
+        (String.concat "\n"
+           (disp_setup
+            @ [ disp_rule "_bind A" "_bind B" "M_ANY"; disp_rule "_bindtype 5 A" "_bindtype 5 B" "__ADD__"
+              ; "VI <+> VI"; "" ]));
+      Alcotest.(check string) "the native adds" "int:2" (val_str (eb "VI <+> VI"));
+      Alcotest.(check (list int)) "no macro body was parsed, so none activated" []
+        (List.filter_map (fun (b, _, _, _) -> if b <> 0 then Some b else None) !Eval.parse_log);
+      run_core
+        (String.concat "\n"
+           (disp_setup
+            @ [ disp_rule "_bind A" "_bind B" "M_ANY"; disp_rule "_bindtype 5 A" "_bindtype 5 B" "M_INT"
+              ; "VI <+> VI"; "" ]));
+      Alcotest.(check bool) "the macro candidate does activate (control)" true
+        (List.exists (fun (b, _, _, _) -> b <> 0) !Eval.parse_log))
+
+(* a covering younger rule shadows: only it is in the group, so no dispatch is left *)
+let t_dispatch_covering_rule_shadows () =
+  let rules = [ disp_rule "_bindtype 5 A" "_bindtype 5 B" "M_INT"; disp_rule "_bind A" "_bind B" "M_ANY" ] in
+  run_core (String.concat "\n" (disp_setup @ rules @ [ "VI <+> VI"; "" ]));
+  Alcotest.(check (list int)) "the covering rule answers the ints too" [ 0 ] (printed_ints ())
+
+
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
   ; Alcotest.test_case "_bindraw keeps a bare word as its key" `Quick t_bindraw_keeps_the_key
@@ -3266,7 +3604,7 @@ let suite =
   ; Alcotest.test_case "type_id: sequences, incl. the recursive case" `Quick t_type_id_sequences
   ; Alcotest.test_case "_typeof leaves its operand untouched" `Quick
       t_typeof_leaves_src_untouched
-  ; Alcotest.test_case "_typeof on a _bindplace slot answers key, not the pointee" `Quick
+  ; Alcotest.test_case "_typeof on a place slot answers key, not the pointee" `Quick
       t_typeof_on_bound_key_answers_key
   ; Alcotest.test_case "_typeof's old 2-operand form is a ParseError" `Quick
       t_typeof_old_two_operand_form_is_error
@@ -3474,4 +3812,28 @@ let suite =
   ; Alcotest.test_case "prelude: --bare is the syntax inventory" `Quick t_prelude_bare
   ; Alcotest.test_case "prelude: a missing or broken one is fatal" `Quick t_prelude_errors_are_fatal
   ; Alcotest.test_case "kernel gate: a rule over a native under --bare" `Quick t_kernel_gate_bare
+  ; Alcotest.test_case "typed slots: int/float tag ids and names" `Quick t_tag_id_int_float
+  ; Alcotest.test_case "typed slots: tag_of_id inverts tag_id" `Quick t_tag_of_id
+  ; Alcotest.test_case "typed slots: int and float coerce, no promotion" `Quick t_coerce_int_float
+  ; Alcotest.test_case "typed slots: TSeq TNil takes any sequence" `Quick t_tseq_nil_takes_any_sequence
+  ; Alcotest.test_case "typed slots: accepts is coerce without the raise" `Quick t_accepts
+  ; Alcotest.test_case "_bindtype: what each id accepts and rejects" `Quick t_bindtype_ids
+  ; Alcotest.test_case "_bindtype: id 1 binds the key, id 0 derefs" `Quick t_bindtype_place_is_the_key
+  ; Alcotest.test_case "_bindtype: id 7 converts an int" `Quick t_bindtype_char_converts_an_int
+  ; Alcotest.test_case "_bindtype: int and float, no promotion" `Quick t_bindtype_int_float_no_promotion
+  ; Alcotest.test_case "_bindtype: an unknown id or a non-int is a RunError" `Quick t_bindtype_unknown_id
+  ; Alcotest.test_case "_bindtype: a key for T, _get for X" `Quick t_bindtype_operands
+  ; Alcotest.test_case "_collect _bindtype 5 collects ints" `Quick t_collect_bindtype_collects_ints
+  ; Alcotest.test_case "_bindtype: sequence ids 21 and 16" `Quick t_bindtype_sequence_ids
+  ; Alcotest.test_case "_bindtype: id 16 keeps a string a string" `Quick t_bindtype_16_takes_a_string
+  ; Alcotest.test_case "_bindtype: dumps spell int@X and float@X" `Quick t_bindtype_dump
+  ; Alcotest.test_case "prelude: the _T_* type id keys" `Quick t_type_id_keys
+  ; Alcotest.test_case "dispatch: youngest first, fallback written first" `Quick t_dispatch_youngest_first
+  ; Alcotest.test_case "dispatch: both accept, the younger wins" `Quick t_dispatch_both_accept_younger_wins
+  ; Alcotest.test_case "dispatch: no match names the sorts" `Quick t_dispatch_no_match_names_the_sorts
+  ; Alcotest.test_case "dispatch: operands evaluated once" `Quick t_dispatch_evaluates_operands_once
+  ; Alcotest.test_case "dispatch: a native candidate beside a macro one" `Quick t_dispatch_native_candidate
+  ; Alcotest.test_case "dispatch: int add over a native runs no activation" `Quick
+      t_dispatch_int_add_runs_no_activation
+  ; Alcotest.test_case "dispatch: a covering rule shadows" `Quick t_dispatch_covering_rule_shadows
   ]

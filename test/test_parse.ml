@@ -663,6 +663,97 @@ let t_parse_text () =
     (List.map node_str (Parse.parse_text g_test "1+2"));
   expect_parse (fun () -> Parse.parse_text g_test "( 1")
 
+(* --- dispatch groups (ADR 0176): one node holding every surviving candidate -------------------- *)
+
+let plus sa sb = mk ~prec:60 ~right:false ~role:Led ~head:"+" ~pattern:[ sl sa "A"; PTerm "+"; sl sb "B" ]
+
+let g_of rules = List.fold_left Grammar.install Grammar.empty rules
+
+let slot_sorts bs = List.map (function BVal (s, _) | BNil s | BCollect (s, _) -> s.sort) bs
+
+let operand = function BVal (_, n) -> n | BNil _ | BCollect _ -> Alcotest.fail "expected a value binding"
+
+let px g s = Parse.parse_expr g (Lex.tokenize s)
+
+(* `a + b` over two number literals; the kernel lexer reads only ints, so a float literal is a
+   token set by hand *)
+let pxn g (a : num) (b : num) =
+  let toks = Lex.tokenize "1 + 2" in
+  toks.(0) <- { (toks.(0)) with k = TNum a };
+  toks.(2) <- { (toks.(2)) with k = TNum b };
+  Parse.parse_expr g toks
+
+(* the rules a node chose, youngest first: one for an [NRule], every candidate for a dispatch *)
+let chosen = function
+  | NRule (r, _) -> [ r.rv ]
+  | NDispatch cs -> List.map (fun ((r : rule), _) -> r.rv) cs
+  | n -> Alcotest.failf "expected a rule node, got %s" (node_str n)
+
+let t_dispatch_group_parses_to_one_node () =
+  let any = plus TNil TNil and i = plus TInt TInt and f = plus TFloat TFloat in
+  let g = g_of [ any; i; f ] in
+  match px g "a + b" with
+  | NDispatch [ (rf, bf); (ri, bi); (ra, ba) ] ->
+      Alcotest.(check (list int)) "every candidate, youngest first" [ f.rv; i.rv; any.rv ] [ rf.rv; ri.rv; ra.rv ];
+      Alcotest.(check bool) "each re-slotted to its own sorts" true
+        (slot_sorts bf = [ Sort TFloat; Sort TFloat ]
+         && slot_sorts bi = [ Sort TInt; Sort TInt ]
+         && slot_sorts ba = [ Sort TNil; Sort TNil ]);
+      Alcotest.(check bool) "the operand nodes are the same physical nodes" true
+        (operand (List.nth bf 0) == operand (List.nth bi 0)
+         && operand (List.nth bi 0) == operand (List.nth ba 0)
+         && operand (List.nth bf 1) == operand (List.nth bi 1)
+         && operand (List.nth bi 1) == operand (List.nth ba 1));
+      Alcotest.(check string) "the operands are the parsed ones" "a b"
+        (node_str (operand (List.nth bf 0)) ^ " " ^ node_str (operand (List.nth bf 1)))
+  | n -> Alcotest.failf "expected a three-way NDispatch, got %s" (node_str n)
+
+let t_dispatch_nests_left () =
+  let any = plus TNil TNil and i = plus TInt TInt in
+  match px (g_of [ any; i ]) "a + b + c" with
+  | NDispatch [ (_, [ BVal (_, NDispatch [ _; _ ]); BVal (_, NKey "c") ]); _ ] -> ()
+  | n -> Alcotest.failf "expected (a + b) + c as nested dispatches, got %s" (node_str n)
+
+let t_dispatch_nud_group () =
+  let f sort = mk ~prec:50 ~right:false ~role:Nud ~head:"f" ~pattern:[ PTerm "f"; sl sort "X" ] in
+  let any = f TNil and i = f TInt in
+  match px (g_of [ any; i ]) "f k" with
+  | NDispatch [ (r1, [ BVal (s1, n1) ]); (r2, [ BVal (s2, n2) ]) ] ->
+      Alcotest.(check (list int)) "youngest first" [ i.rv; any.rv ] [ r1.rv; r2.rv ];
+      Alcotest.(check bool) "own sorts, one operand" true (s1.sort = Sort TInt && s2.sort = Sort TNil && n1 == n2)
+  | n -> Alcotest.failf "expected a nud dispatch, got %s" (node_str n)
+
+let t_group_of_one_is_a_rule_node () =
+  let any = plus TNil TNil in
+  Alcotest.(check (list int)) "one rule: an NRule, as before" [ any.rv ] (chosen (px (g_of [ any ]) "a + b"));
+  let i = plus TInt TInt in
+  Alcotest.(check (list int)) "a covered rule leaves a group of one" [ any.rv ] (chosen (px (g_of [ i; any ]) "a + b"))
+
+(* A literal that one candidate's sort rejects drops that candidate at parse time. *)
+let t_static_guard_drops_candidates () =
+  let any = plus TNil TNil and i = plus TInt TInt and f = plus TFloat TFloat in
+  let g = g_of [ any; i; f ] in
+  Alcotest.(check (list int)) "an int literal drops the float candidate" [ i.rv; any.rv ] (chosen (px g "1 + 2"));
+  Alcotest.(check (list int)) "a float literal drops the int candidate" [ f.rv; any.rv ] (chosen (pxn g (Flt 1.5) (Flt 2.5)));
+  Alcotest.(check (list int)) "a mix drops both overloads: the fallback is a group of one" [ any.rv ]
+    (chosen (pxn g (Int 1) (Flt 2.5)));
+  Alcotest.(check (list int)) "a key is a runtime question: all three stay" [ f.rv; i.rv; any.rv ]
+    (chosen (px g "a + b"));
+  Alcotest.(check (list int)) "a key beside a literal: the literal still drops the float candidate"
+    [ i.rv; any.rv ] (chosen (px g "a + 2"));
+  Alcotest.(check (list int)) "a string literal drops both numeric overloads" [ any.rv ]
+    (chosen (px g "_word x + 2"));
+  let g2 = g_of [ i; f ] in
+  Alcotest.(check (list int)) "with no fallback one candidate is left: an NRule" [ i.rv ] (chosen (px g2 "1 + 2"))
+
+let t_static_guard_rejects_all () =
+  let g = g_of [ plus TInt TInt; plus TFloat TFloat ] in
+  (match pxn g (Int 1) (Flt 2.5) with
+   | exception ParseError (m, _) -> Alcotest.(check bool) "the guard's message" true (contains_sub m "type guard")
+   | n -> Alcotest.failf "expected a ParseError, got %s" (node_str n));
+  expect_parse (fun () -> px g "_word x + 2")
+
+
 let suite =
   [ Alcotest.test_case "atoms" `Quick t_atoms
   ; Alcotest.test_case "precedence" `Quick t_precedence
@@ -738,4 +829,10 @@ let suite =
       t_parse_error_position_trailing_token
   ; Alcotest.test_case "ParseError at a stray _end: its line" `Quick t_parse_error_position_stray_end
   ; Alcotest.test_case "ParseError with no token: no position" `Quick t_parse_error_position_absent
+  ; Alcotest.test_case "dispatch: a group parses to one node, re-slotted" `Quick t_dispatch_group_parses_to_one_node
+  ; Alcotest.test_case "dispatch: a left fold nests dispatches" `Quick t_dispatch_nests_left
+  ; Alcotest.test_case "dispatch: a nud group" `Quick t_dispatch_nud_group
+  ; Alcotest.test_case "dispatch: a group of one is an NRule" `Quick t_group_of_one_is_a_rule_node
+  ; Alcotest.test_case "static guard: drops the candidates a literal rejects" `Quick t_static_guard_drops_candidates
+  ; Alcotest.test_case "static guard: a ParseError when every candidate rejects" `Quick t_static_guard_rejects_all
   ]

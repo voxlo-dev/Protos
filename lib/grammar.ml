@@ -50,6 +50,14 @@ and same_pels x y = List.length x = List.length y && List.for_all2 same_pelem x 
 let same_shape (a : rule) (b : rule) =
   a.role = b.role && String.equal a.head b.head && same_pels a.pattern b.pattern
 
+(* Slot [a] covers slot [b]: every value [b] accepts, [a] accepts too (ADR 0176). *)
+let covers (_ : slot) (_ : slot) : bool = failwith "T-080: covers"
+
+(* Rule [younger] shadows rule [older] of one head and role: same shape, and their [prec] or [right]
+   differ or [younger] covers [older] at every slot position. [active] will use it where it uses
+   [same_shape] today. *)
+let shadows (_ : rule) (_ : rule) : bool = failwith "T-080: shadows"
+
 (* --- divergence of a group --------------------------------------------------- *)
 
 (* A group member in a lockstep walk: the rule and the part of its pattern not yet consumed. *)

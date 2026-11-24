@@ -484,6 +484,10 @@ let op_bindin =
       | NT s -> NT { s with mode = Body (Some (Grammar.of_rules rules)) }
       | Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> raise (RunError "_bindin expects a slot name"))
 
+(* `_bindtype T X`: the slot X typed by the tag T names (ADR 0176) *)
+let op_bindtype =
+  op2 ~delta:false "_bindtype" (OValue, ORaw) (fun _ _ -> failwith "T-080: op_bindtype")
+
 (* `_collect S`: the slot S collecting (ADR 0164) *)
 let op_collect =
   op1 ~delta:false "_collect" ORaw (function
@@ -644,10 +648,10 @@ let op_fix =
 (* --- the parser table ------------------------------------------------------------- *)
 
 (* The prims the parser reads (ADR 0170): `__rule__`/`__ruleright__`/`__activate__`, the pattern
-   blocks, `_bind _get X`, `_bindin` and `_collect`. It builds a node for each, finding it by word. *)
+   blocks, `_bind _get X`, `_bindin`, `_bindtype` and `_collect`. It builds a node for each, finding it by word. *)
 let syntax =
   [ syn_rule; syn_ruleright; op_activate; op_get; op_collect; op_pattern; op_opt; op_rep; op_alt;
-    op_mkslot; op_bindin ]
+    op_mkslot; op_bindin; op_bindtype ]
 
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =

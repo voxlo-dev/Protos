@@ -51,10 +51,11 @@ type role = Nud | Led
 
 (* Type tag: the bind-guard/coercion target (§4.4, §6.2). [TSeq] carries its element type
    (ADR 0036), so `string` is [TSeq TChar]. [TChar] accepts a char, or an int in scalar range
-   converted on bind. [TNil] is the permissive tag: any value. *)
+   converted on bind; [TInt] and [TFloat] accept exactly an int resp. a float, no promotion.
+   [TNil] is the permissive tag: any value; [TSeq TNil] accepts any sequence (ADR 0176). *)
 type ttag =
   | TNil | TPlace | TMacro | TPattern | TNT | TRule
-  | TChar
+  | TChar | TInt | TFloat
   | TSeq of ttag
 
 (* How a prim's operand is resolved before [run] sees it (ADR 0157): [OValue] is a value position
@@ -212,6 +213,10 @@ and node =
   | NLit of value                    (* number literal *)
   | NKey of string                   (* bare identifier: key atom, coerced at bind (§4.4) *)
   | NRule of rule * binding list     (* one binding per slot, in pattern order *)
+  | NDispatch of (rule * binding list) list
+      (* ≥ 2 candidates of one parser-equal group, youngest first, each with its own re-slotted
+         bindings over the same (physically shared) operand nodes; eval picks the first whose
+         sorts accept the evaluated operands (ADR 0176) *)
   | NSeq of node list                (* a nested `_rep`'s per-iteration sequence: its elements
                                         evaluate uncoerced, so raw keys stay keys (T-044) *)
   | NBuild of tok array * grammar * value option ref

@@ -59,6 +59,7 @@ let rec node_str = function
       let cs = List.map binding_str bs in
       Printf.sprintf "(rule %s%s)" r.head
         (if cs = [] then "" else " " ^ String.concat " " cs)
+  | NDispatch _ -> failwith "T-080: node_str NDispatch"
   | NSeq ns -> Printf.sprintf "(seq%s)" (String.concat "" (List.map (fun n -> " " ^ node_str n) ns))
   | NBuild _ -> "(build _macro)"
 

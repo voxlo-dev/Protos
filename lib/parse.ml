@@ -29,8 +29,8 @@ type rep_pos = Outside | Separated | Adjacent
 
 (* The prims the parser builds a node for, by kernel-layer word, filled by [Native] at
    initialisation (ADR 0159) — this module sits below it. They are the syntax inventory's ops:
-   `__rule__`/`__ruleright__`/`__activate__`, the pattern blocks, `_bind _get X`, `_bindin` and
-   `_collect`. Every other op is a rule of the prelude, found through the grammar. Each operand is
+   `__rule__`/`__ruleright__`/`__activate__`, the pattern blocks, `_bind _get X`, `_bindin`, `_bindtype`
+   and `_collect`. Every other op is a rule of the prelude, found through the grammar. Each operand is
    one nud atom ([Grammar.tightest], ADR 0075). *)
 let prim_tbl : (string, prim) Hashtbl.t = Hashtbl.create 16
 
@@ -256,6 +256,7 @@ and nud st =
       advance st;
       slot_literal st (Option.get (Build.bind_kw_typ w)) w
   | Some (TWord "_bindin") -> advance st; bindin_literal st
+  | Some (TWord "_bindtype") -> advance st; bindtype_literal st
   (* `__rule__`/`__ruleright__`/`__activate__` are the three words the prelude's first rule is
      written in, built in ahead of the grammar lookup, so no installed rule can shadow how a rule
      is written. Each operand is one nud atom (ADR 0075). *)
@@ -313,6 +314,12 @@ and slot_literal st sort kw =
 and bindin_literal st =
   let g = parse st Grammar.tightest in
   NCore (prim_of "_bindin", [ g; slot_literal st (Sort TMacro, Body None) "_bindin" ])
+
+(* `_bindtype T X` after its keyword: T is one nud atom evaluated to a type id, X the slot name as
+   in `_bind X`. The node yields the slot once T is evaluated ([Native]'s `_bindtype`). *)
+and bindtype_literal st =
+  let t = parse st Grammar.tightest in
+  NCore (prim_of "_bindtype", [ t; slot_literal st (Sort TNil, Plain) "_bindtype" ])
 
 (* `_pattern`/`_opt`/`_rep`/`_alt … _end` (ADR 0077): element operands up to `_end`, each one nud
    atom (ADR 0075). Newlines between elements are layout, skipped before the `_end` check.
@@ -683,7 +690,7 @@ and body_unit st ~stop =
 and defer_wrap st start node =
   match node with
   | NBuild _ -> node
-  | NCore _ | NLit _ | NKey _ | NRule _ | NSeq _ ->
+  | NCore _ | NLit _ | NKey _ | NRule _ | NDispatch _ | NSeq _ ->
       NBuild (Array.sub st.toks start (st.pos - start), st.g, ref None)
 
 (* An `_alt` (T-044): the branch the next token selects, in [diverge]'s order; absent branches
@@ -865,11 +872,11 @@ and guard slot node =
   | NLit (VSeq (TChar, _)) -> (
       match slot.sort with
       | Raw | Sort (TNil | TSeq TChar) -> ()
-      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TSeq _) ->
+      | Sort (TPlace | TMacro | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _) ->
           raise (parse_error "type guard: a string literal binds only to a string/nil slot"))
   (* a rule may yield any value form, a key included, so `1 + 1 = 5` is a RunError, not a
      ParseError (ADR 0064/0070) *)
-  | NRule _ -> ()
+  | NRule _ | NDispatch _ -> ()
   | NSeq _ -> ()
   (* `_get X` yields a key, `_nth` whatever the element is *)
   | NCore _ -> ()
@@ -877,13 +884,14 @@ and guard slot node =
       (* TChar is value-like: a literal may be a codepoint; [coerce] converts it to a char *)
       match slot.sort with
       | Raw | Sort (TNil | TChar) -> ()
+      | Sort (TInt | TFloat) -> failwith "T-080: guard: a number literal against an int/float slot"
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
           raise (parse_error "type guard: a value expression cannot bind to a non-value slot"))
   | NBuild _ -> (
       (* an [NBuild] is always a macro body (§7c) *)
       match slot.sort with
       | Raw | Sort (TMacro | TNil) -> ()
-      | Sort (TPlace | TPattern | TNT | TRule | TChar | TSeq _) ->
+      | Sort (TPlace | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _) ->
           raise (parse_error "type guard: an inline _macro binds only to a macro/nil slot"))
 
 (* Read ONE unit out of [toks] at [pos] — the entry point for the top-level driver and a macro

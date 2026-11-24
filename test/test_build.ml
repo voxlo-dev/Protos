@@ -163,14 +163,28 @@ let t_ntdefer_gating () =
   setup ();
   expect_build (fun () -> eb "_activate _rule 30 _pattern _word qq _rep _binddefer D _end _word ww _end NOOP_M")
 
-(* ADR 0065: all five _bind* keywords are standalone build values, matching _bind (which already
-   did this). Reuses bind_kw_typ/mk_slot, so this pins the (typ, defer) table once for the value
-   position rather than re-deriving it. *)
+(* ADR 0065, 0176: the keyword table holds the words that fix a slot's mode and `_bind`'s sort
+   (`_bind`, `_binddefer`, `_bindbody`, `_bindraw`); every other sort is `_bindtype <id>`, which
+   [bind_kw_of] names back with the tag's id. *)
 
-let t_bindkw_place_replaces_key () =
-  Alcotest.(check bool) "_bindplace is a bind keyword" true (Build.bind_kw_typ "_bindplace" = Some (Sort TPlace, Plain));
-  Alcotest.(check bool) "_bindkey is gone" true (Build.bind_kw_typ "_bindkey" = None);
-  Alcotest.(check string) "the sort names back to _bindplace" "_bindplace" (Build.bind_kw_of (Sort TPlace, Plain))
+let t_bindkw_table () =
+  List.iter
+    (fun w -> Alcotest.(check bool) (w ^ " is no bind keyword") true (Build.bind_kw_typ w = None))
+    [ "_bindplace"; "_bindmacro"; "_bindchar"; "_bindkey" ];
+  Alcotest.(check bool) "_bind is id 0" true (Build.bind_kw_typ "_bind" = Some (Sort TNil, Plain));
+  Alcotest.(check bool) "_binddefer stays" true (Build.bind_kw_typ "_binddefer" = Some (Sort TMacro, Defer));
+  Alcotest.(check bool) "_bindbody stays" true (Build.bind_kw_typ "_bindbody" = Some (Sort TMacro, Body None));
+  Alcotest.(check bool) "_bindraw stays" true (Build.bind_kw_typ "_bindraw" = Some (Raw, Plain))
+
+let t_bindkw_names_back () =
+  let name t = Build.bind_kw_of (Sort t, Plain) in
+  Alcotest.(check string) "nil is _bind" "_bind" (name TNil);
+  Alcotest.(check string) "raw is _bindraw" "_bindraw" (Build.bind_kw_of (Raw, Plain));
+  Alcotest.(check string) "defer" "_binddefer" (Build.bind_kw_of (Sort TMacro, Defer));
+  Alcotest.(check string) "body" "_bindbody" (Build.bind_kw_of (Sort TMacro, Body None));
+  List.iter
+    (fun (id, t) -> Alcotest.(check string) (Printf.sprintf "type id %d" id) (Printf.sprintf "_bindtype %d" id) (name t))
+    [ (1, TPlace); (2, TMacro); (3, TPattern); (4, TNT); (5, TInt); (6, TFloat); (7, TChar); (8, TRule) ]
 
 let t_bindkw_standalone_values () =
   fresh ();
@@ -179,9 +193,18 @@ let t_bindkw_standalone_values () =
     match find "X" with NT s -> (s.sort, s.mode) | v -> Alcotest.failf "not an NT: %s" (val_str v)
   in
   Alcotest.(check bool) "_bind -> TNil, strict" true (typ_of "_store X _bind K" = (Sort TNil, Plain));
-  Alcotest.(check bool) "_bindplace -> TPlace, strict" true (typ_of "_store X _bindplace K" = (Sort TPlace, Plain));
-  Alcotest.(check bool) "_bindmacro -> TMacro, strict" true (typ_of "_store X _bindmacro K" = (Sort TMacro, Plain));
-  Alcotest.(check bool) "_bindchar -> TChar, strict" true (typ_of "_store X _bindchar K" = (Sort TChar, Plain));
+  Alcotest.(check bool) "_bindtype 1 -> TPlace, strict" true (typ_of "_store X _bindtype 1 K" = (Sort TPlace, Plain));
+  Alcotest.(check bool) "_bindtype 2 -> TMacro, strict" true (typ_of "_store X _bindtype 2 K" = (Sort TMacro, Plain));
+  Alcotest.(check bool) "_bindtype 7 -> TChar, strict" true (typ_of "_store X _bindtype 7 K" = (Sort TChar, Plain));
+  Alcotest.(check bool) "_bindtype 5 -> TInt, strict" true (typ_of "_store X _bindtype 5 K" = (Sort TInt, Plain));
+  Alcotest.(check bool) "_bindtype 6 -> TFloat, strict" true (typ_of "_store X _bindtype 6 K" = (Sort TFloat, Plain));
+  Alcotest.(check bool) "_bindtype 23 -> string, strict" true (typ_of "_store X _bindtype 23 K" = (Sort (TSeq TChar), Plain));
+  Alcotest.(check bool) "_bindtype 0 is _bind" true (typ_of "_store X _bindtype 0 K" = (Sort TNil, Plain));
+  Alcotest.(check bool) "_bindtype takes a _get name" true
+    (ignore (eb "_store N _word K2"); ignore (eb "_store X _bindtype 5 _get N");
+     match find "X" with NT s -> s.dst = "K2" && s.sort = Sort TInt | _ -> false);
+  Alcotest.(check bool) "_bindtype takes a key holding the id" true
+    (ignore (eb "_store TID 6"); typ_of "_store X _bindtype TID K" = (Sort TFloat, Plain));
   Alcotest.(check bool) "_binddefer -> TMacro, deferred" true (typ_of "_store X _binddefer K" = (Sort TMacro, Defer))
 
 (* ADR 0164: `_collect` is an op on a slot value — one sequence level per `_collect`, through a
@@ -192,7 +215,7 @@ let t_collect_is_an_op () =
   let slot_of s = ignore (eb ("_store X " ^ s)); match find "X" with NT s -> s | v -> Alcotest.failf "not an NT: %s" (val_str v) in
   let s = slot_of "_collect _bind K" in
   Alcotest.(check bool) "one level: collect, element sort as the keyword's" true (s.collect && s.sort = Sort TNil);
-  let s = slot_of "_collect _collect _bindchar K" in
+  let s = slot_of "_collect _collect _bindtype 7 K" in
   Alcotest.(check bool) "two levels: one sequence around the element sort" true (s.collect && s.sort = Sort (TSeq TChar));
   ignore (eb "_store N _word K");
   let s = slot_of "_collect _bind _get N" in
@@ -210,8 +233,8 @@ let t_collect_is_an_op () =
 let t_same_key_different_sorts_in_different_rules () =
   fresh ();
   ignore (eb "_store NOOP_M _macro _end");
-  ignore (eb "_activate _rule 90 _pattern _word askey _bindplace K _end NOOP_M");
-  ignore (eb "_activate _rule 90 _pattern _word asmacro _bindmacro K _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word askey _bindtype 1 K _end NOOP_M");
+  ignore (eb "_activate _rule 90 _pattern _word asmacro _bindtype 2 K _end NOOP_M");
   let typ_at head =
     match Grammar.find_nud !Grammar.current head with
     | { pattern = [ PTerm _; PSlot s ]; _ } :: _ -> s.sort
@@ -831,7 +854,8 @@ let suite =
   ; Alcotest.test_case "ntdefer gating errors" `Quick t_ntdefer_gating
   ; Alcotest.test_case "all five _bind* keywords are standalone build values" `Quick
       t_bindkw_standalone_values
-  ; Alcotest.test_case "_bindplace replaces _bindkey" `Quick t_bindkw_place_replaces_key
+  ; Alcotest.test_case "bind keyword table: the three typed words are gone" `Quick t_bindkw_table
+  ; Alcotest.test_case "bind keyword names back as _bindtype N" `Quick t_bindkw_names_back
   ; Alcotest.test_case "the same key carries different sorts in different rules" `Quick
       t_same_key_different_sorts_in_different_rules
   ; Alcotest.test_case "a _rep needs a slot or a terminal, not a collect slot" `Quick

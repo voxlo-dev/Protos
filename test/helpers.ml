@@ -74,6 +74,7 @@ let rec node_str = function
   | NLit _ -> "lit?"
   | NKey k -> k
   | NRule (r, bs) -> "(" ^ String.concat " " (r.head :: List.map bnode_str bs) ^ ")"
+  | NDispatch cs -> "<" ^ String.concat " | " (List.map (fun (r, bs) -> node_str (NRule (r, bs))) cs) ^ ">"
   | NSeq ns -> "{" ^ String.concat " " (List.map node_str ns) ^ "}"
   | NBuild _ -> "<_macro>"
 
@@ -155,7 +156,7 @@ let mini_prelude =
 _store _get VAR VAL
 VAL
 _end"
-    ; "_activate _ruleright 0 _pattern _bindplace VAR _word = _bind VAL _end ASSIGN_M"
+    ; "_activate _ruleright 0 _pattern _bindtype 1 VAR _word = _bind VAL _end ASSIGN_M"
     ; "_activate _rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M"
     ; "_activate _rule 61 _pattern _bind ACC _word * _bind OP _end MUL_M"
     ; ""
