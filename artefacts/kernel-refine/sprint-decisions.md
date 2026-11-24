@@ -63,3 +63,24 @@ are ints behind `_`-keys stored by the prelude (`_ASSOC_RIGHT`, `_LEX_SKIP`, …
 call and plain values underneath. With the mode a constant, `_parse` splits by purpose (ADR 0153)
 into `_match L S` (lexical rule) and `_parse G S` (grammar) over one `__PARSE__ MODE R S`, which
 ADR 0158 F3 held back only to avoid a kernel word. Natives 47 → 44.
+
+## 0176 — One slot word `_bindtype`, dispatch groups by slot sort
+
+- **Ticket:** `T-080`, settled in its spec (`spec_typed-slots-dispatch.md`)
+
+The slot sort was one axis inside but four words outside, int and float had no tag, and a sort only
+checked, so ProScript's `+` and `==` branched on `_typeof` inside one macro (88 activations for a
+numeric `a + b`). Parsing cannot choose an overload, since values exist only at eval; binding can,
+because every operand is evaluated before any slot binds and parser-equal rules already parse as
+one lockstep group.
+
+Decided: `_bindtype T X` over the `_typeof` id space, `_bind` staying as id 0, the three other
+words gone; the ids are `_T_*` keys stored by the prelude, so ProScript's `T_*` block goes. int and
+float get tags; id 16 accepts any sequence, so `seq` is one sort. Rules of one shape and equal
+prec/assoc whose slot sorts differ stay active together and are tried youngest first at bind; a
+younger rule covering an older one slot by slot shadows it as before; none accepting is a RunError
+naming the sorts. Most-specific-first was rejected: it needs a partial order on sorts and a rule
+for ambiguous pairs (`(int, nil)` against `(nil, int)`), while youngest first is today's shadowing
+order and lets a program write the fallback first and the overloads after. Promotion (an int
+accepted by a float slot) was rejected with it: hidden conversions would make the order matter
+beyond what a reader sees.

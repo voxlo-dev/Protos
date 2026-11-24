@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0176`**
+**Next decision: `0177`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0176** One slot word `_bindtype T X` over type ids (`_bindplace`/`_bindmacro`/`_bindchar` go, `_bind` is id 0, the ids are `_T_*` prelude keys); int and float are tags, id 16 takes any sequence; parser-equal rules of equal prec differing in slot sorts form a group dispatched at bind, youngest first, a covering rule shadows (T-080, refines 0065, 0157, 0164) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0175** Constant operands are `_fix N I V`, a value op deriving a native with operand I fixed; one native per family (`__SCOPE__`, `__RULE__`, `__LEXRULE__`), modes as ints behind prelude keys; `_parse` splits into `_match`/`_parse` over `__PARSE__`; natives 47 → 44 (T-088, refines 0158, 0161) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0174** `_bindbody` and `_bindin` stay two surface words over one native `__BINDIN__`, `_bindbody X` as `__BINDIN__ NIL X` through constant operands; a use-site `LIVE` grammar value was rejected (T-081, built in T-089) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0173** `__bootstrap__ K N` is the interpreter's only grammar, adopted in full: every reader form becomes a native carrying its pattern, installed by the prelude's first lines; the value-readers-only variant was rejected (T-079, built in T-089, revisits 0170) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
