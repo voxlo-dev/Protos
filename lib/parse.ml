@@ -29,8 +29,8 @@ type rep_pos = Outside | Separated | Adjacent
 
 (* The prims the parser builds a node for, by kernel-layer word, filled by [Native] at
    initialisation (ADR 0159) — this module sits below it. They are the syntax inventory's ops:
-   `__rule__`/`__ruleright__`/`__activate__`, the pattern blocks, `_bind _get X`, `_bindin`, `_bindtype`
-   and `_collect`. Every other op is a rule of the prelude, found through the grammar. Each operand is
+   `__bootstrap__`, `__rule__`/`__ruleright__`/`__activate__`, the pattern blocks, `_bind _get X`,
+   `_bindin`, `_bindtype` and `_collect`. Every other op is a rule of the prelude, found through the grammar. Each operand is
    one nud atom ([Grammar.tightest], ADR 0075). *)
 let prim_tbl : (string, prim) Hashtbl.t = Hashtbl.create 16
 
@@ -109,6 +109,9 @@ let peek_nl st =
 
 (* Runs a lexical rule's action on a word token's captures and text (ADR 0124/0133): set by [Eval],
    which owns activation. The parser stays side-effect-free by contract — an action must be pure. *)
+(* The message [reading] last tagged with a reader's head, compared physically. *)
+let reader_tagged = ref ""
+
 let literal_hook : (lexhit -> string -> value) ref =
   ref (fun _ _ -> raise (parse_error "internal: no literal hook installed"))
 
@@ -236,6 +239,17 @@ and nud st =
         (parse_error ?at:(tok_at st.toks.(st.pos))
            (Printf.sprintf "unexpected %s: no _macro/_pattern/_opt/_rep/_alt is open here"
               (describe_tok st.toks.(st.pos))))
+  (* `__bootstrap__ K N` (ADR 0173) is the one word the parser knows: K one token taken raw, N
+     one nud atom. Every other reader form is a rule installed through it. *)
+  | Some (TWord "__bootstrap__") ->
+      advance st;
+      let k =
+        match peek st with
+        | Some (TWord w) -> advance st; w
+        | Some (TNum _ | TNL) | None -> raise (parse_error "__bootstrap__ expects a word and a native")
+      in
+      let n = parse st Grammar.tightest in
+      NCore (prim_of "__bootstrap__", [ NLit (seq_of_string k); n ])
   | Some (TWord "_macro") -> capture_build st
   (* A pattern block reads its elements as nodes right here (ADR 0077), unlike `_macro`'s raw
      captured slice. *)
@@ -394,7 +408,8 @@ and lockstep st ~veto ~finish (cands : Grammar.cand list) prefix : (rule * bindi
   | [ (r, rest) ] ->
       check_veto r;
       let shared = reslot r (List.rev prefix) in
-      [ (r, finish r (shared @ walk st r rest ~rep:Outside ~outer:Grammar.tset_none [])) ]
+      let walked = reading r (fun () -> walk st r rest ~rep:Outside ~outer:Grammar.tset_none []) in
+      [ (r, finish r (shared @ walked)) ]
   | (r0, rest0) :: _ -> (
       match Grammar.partition cands with
       | [ _ ] -> (
@@ -426,6 +441,19 @@ and lockstep st ~veto ~finish (cands : Grammar.cand list) prefix : (rule * bindi
               let bs = step ?anchor ~own:(List.map fst cands) st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
               lockstep st ~veto ~finish tails (List.rev_append bs prefix))
       | parts -> lockstep st ~veto ~finish (diverge st parts) prefix)
+
+(* A rule whose body is a native is a reader (ADR 0173): a ParseError raised while it reads says
+   which one, `_macro: expected terminal "_end"`. The innermost reader names it, once: the message
+   it tagged is the one an outer reader finds unchanged. *)
+and reading r f =
+  match r.macro with
+  | Native _ -> (
+      try f ()
+      with ParseError (msg, at) when not (msg == !reader_tagged) ->
+        let tagged = r.head ^ ": " ^ msg in
+        reader_tagged := tagged;
+        raise (ParseError (tagged, at)))
+  | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> f ()
 
 (* Is terminal [t] next? The newline terminal is the line end itself; any other is seen across a
    newline, like [walk_opt]'s gate. Shared by [diverge] and [walk_alt]. *)
@@ -524,6 +552,10 @@ and step ?anchor ?own st r el rest ~rep ~outer =
       let at = List.length r.pattern - List.length rest - 1 in
       let opener = match List.nth_opt r.pattern (at - 1) with Some (PTerm t) when at > 0 -> Some t | _ -> None in
       let slice = body_slice st ~opener ~stop in
+      (* a reader's body, or the body of a `_macro` rule, is the content itself: a whole inner
+         `_macro ... _end` is part of it, never the body *)
+      let literal = (match r.macro with Native _ -> true | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> false)
+                    || opener = Some "_macro" in
       (* `_bindin`: the slice chunked again under G's lexical rules, read under G plus the rule(s)
          holding the slot, and no host rule *)
       let g, toks =
@@ -541,7 +573,7 @@ and step ?anchor ?own st r el rest ~rep ~outer =
       in
       if slot.collect then [ BCollect (slot, parse_seq g toks) ]
       else begin
-        let node = wrap_body g toks in
+        let node = wrap_body ~literal g toks in
         guard slot node;
         [ BVal (slot, node) ]
       end
@@ -631,10 +663,15 @@ and body_slice st ~opener ~stop =
     | Some t, TWord w -> String.equal t w
     | Some _, TNum _ | None, (TWord _ | TNum _ | TNL) -> false
   in
+  (* a body that ends at `_end` balances every `_end` opener, not only the terminal before the
+     slot: a nested `_pattern ... _end` must not cut it short *)
+  let ends_at_end = (match stop with Some t -> String.equal t "_end" | None -> false) in
   let is_opener k =
-    match opener, k with
-    | Some t, TWord w -> String.equal t w
-    | Some _, (TNum _ | TNL) | None, (TWord _ | TNum _ | TNL) -> false
+    match k with
+    | TWord w ->
+        (match opener with Some t -> String.equal t w | None -> false)
+        || (ends_at_end && Lex.is_end_opener w)
+    | TNum _ | TNL -> false
   in
   let depth = ref 0 and fin = ref false in
   while not !fin do
@@ -656,11 +693,12 @@ and body_slice st ~opener ~stop =
 
 (* A body slice as a macro body like a deferred slot's (ADR 0085), parsed under [g] when it
    runs, one unit at a time. An explicit inline `_macro ... _end` as the whole body passes through
-   as itself, same as a deferred slot accepts both forms. *)
-and wrap_body g slice =
+   as itself, same as a deferred slot accepts both forms — unless the slot is [literal]. *)
+and wrap_body ~literal g slice =
   let n = Array.length slice in
   match (if n > 0 then Some slice.(0).k else None) with
-  | Some (TWord "_macro") when is_whole_macro slice -> NBuild (Array.sub slice 1 (n - 2), g, ref None)
+  | Some (TWord "_macro") when (not literal) && is_whole_macro slice ->
+      NBuild (Array.sub slice 1 (n - 2), g, ref None)
   | Some _ | None -> NBuild (slice, g, ref None)
 
 (* The expressions of [toks] under [g], in sequence: each a maximal parse at the loosest

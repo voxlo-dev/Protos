@@ -18,8 +18,17 @@ let count_bug word = failwith (word ^ ": operand count not checked by the resolv
 (* `_add` -> `__ADD__`: the dict key a δ-op's native macro is pre-filled under. *)
 let name_of word = "__" ^ String.uppercase_ascii (String.sub word 1 (String.length word - 1)) ^ "__"
 
-let mk ~delta word operands run =
-  { word; name = (if delta then name_of word else ""); operands; run }
+(* The pattern a native reads when it has none of its own (ADR 0177): one `_bindraw` atom per
+   operand, named A, B, C ... in operand order; a variadic native has none. *)
+let default_pat (operands : operand list option) : pel list =
+  match operands with
+  | None -> []
+  | Some ops ->
+      List.mapi (fun i _ -> ESlot (Build.mk_slot (Raw, Plain) (String.make 1 (Char.chr (Char.code 'A' + i))))) ops
+
+let mk ~delta ?pat word operands run =
+  { word; name = (if delta then name_of word else ""); operands;
+    pat = (match pat with Some p -> p | None -> default_pat operands); run }
 
 let op0 ?(delta = true) word run =
   mk ~delta word (Some []) (function [] -> run () | _ -> count_bug word)
@@ -33,9 +42,35 @@ let op2 ?(delta = true) word (s1, s2) run =
 let op3 ?(delta = true) word (s1, s2, s3) run =
   mk ~delta word (Some [ s1; s2; s3 ]) (function [ a; b; c ] -> run a b c | _ -> count_bug word)
 
+(* The names a pattern binds, in order of first appearance, one per operand of a native-bodied
+   rule (ADR 0161), through `_opt`/`_rep`/`_alt`/`_cap` alike. *)
+let rec pel_dsts = function
+  | ESlot s -> [ s.dst ]
+  | ECap (x, sub) -> x :: List.concat_map pel_dsts sub
+  | EOpt sub | ERep sub | ETill sub -> List.concat_map pel_dsts sub
+  | EAlt bs -> List.concat_map (List.concat_map pel_dsts) bs
+  | EStr _ | EChars _ | ENotword _ -> []
+
+let pat_dsts pat =
+  List.fold_left (fun acc d -> if List.mem d acc then acc else acc @ [ d ]) [] (List.concat_map pel_dsts pat)
+
+(* [pat] without the slots binding [d]; a dropped `_cap` leaves its sub-pattern, which still has
+   to be read. *)
+let rec drop_dst d pat =
+  List.concat_map
+    (function
+      | ESlot s when String.equal s.dst d -> []
+      | ECap (x, sub) -> let sub = drop_dst d sub in if String.equal x d then sub else [ ECap (x, sub) ]
+      | EOpt sub -> [ EOpt (drop_dst d sub) ]
+      | ERep sub -> [ ERep (drop_dst d sub) ]
+      | EAlt bs -> [ EAlt (List.map (drop_dst d) bs) ]
+      | (ESlot _ | EStr _ | EChars _ | ENotword _ | ETill _) as e -> [ e ])
+    pat
+
 (* Partial application (ADR 0175): [p] with operand [i] fixed to [v], so one native serves several
-   surface words. The fixed value reaches [run] as it is, past the operand's coercion. The default
-   name stacks `<i>=<v>` onto the base's, so the dump tells two fixings apart. *)
+   surface words. The fixed value reaches [run] as it is, past the operand's coercion, and the
+   pattern loses the slot of that operand (ADR 0177). The default name stacks `<i>=<v>` onto the
+   base's, so the dump tells two fixings apart. *)
 let fix ?word ?name (p : prim) i v =
   let label = if p.name = "" then p.word else p.name in
   match p.operands with
@@ -56,6 +91,7 @@ let fix ?word ?name (p : prim) i v =
       { word = Option.value word ~default:p.word;
         name = Option.value name ~default:(Printf.sprintf "%s %d=%s" label i const_str);
         operands = Some (List.filteri (fun j _ -> j <> i) ops);
+        pat = (match List.nth_opt (pat_dsts p.pat) i with Some d -> drop_dst d p.pat | None -> p.pat);
         run = (fun args -> p.run (insert 0 args)) }
 
 (* The place an [OPlace] operand resolved to; another sort is the prim's RunError (a rule slot of
@@ -415,23 +451,24 @@ let pat els = Pat { els }
    the layer-neutral checks only; the layer's own checks run when the pattern is installed. *)
 let block word run = mk ~delta:false word None run
 
+(* `_alt`'s branches: each element one branch, an `_alt` element spliced in as its branches. *)
+let alt_of vs =
+  let branches =
+    List.rev
+      (List.fold_left
+         (fun acc v ->
+           match pel_of_value v with
+           | [ EAlt bs ] -> List.rev_append bs acc
+           | b -> b :: acc)
+         [] vs)
+  in
+  if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
+  pat [ EAlt branches ]
+
 let op_pattern = block "_pattern" (fun vs -> pat (List.concat_map pel_of_value vs))
 let op_opt = block "_opt" (fun vs -> pat [ EOpt (List.concat_map pel_of_value vs) ])
 let op_rep = block "_rep" (fun vs -> pat [ ERep (List.concat_map pel_of_value vs) ])
-
-let op_alt =
-  block "_alt" (fun vs ->
-      let branches =
-        List.rev
-          (List.fold_left
-             (fun acc v ->
-               match pel_of_value v with
-               | [ EAlt bs ] -> List.rev_append bs acc
-               | b -> b :: acc)
-             [] vs)
-      in
-      if List.length branches < 2 then raise (BuildError "_alt takes at least two branches");
-      pat [ EAlt branches ])
+let op_alt = block "_alt" alt_of
 
 (* `_chars S` / `_notchars S`: one character of the class, or of everything but it *)
 let chars word ~neg =
@@ -502,10 +539,92 @@ let op_bindtype =
 
 (* `_collect S`: the slot S collecting (ADR 0164) *)
 let op_collect =
-  op1 ~delta:false "_collect" ORaw (function
+  op1 "_collect" ORaw (function
     | NT s -> NT (Build.collect_slot s)
     | (Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
         raise (RunError (Printf.sprintf "_collect expects a slot, got a %s" (sort_name v))))
+
+(* --- the reader natives (ADR 0173, 0177) ------------------------------------------ *)
+
+(* Each reader form is a native carrying the pattern it is read by; `__bootstrap__` turns one into
+   the rule of its word. A pattern names one slot per operand, in operand order. *)
+let raw_slot dst = ESlot (Build.mk_slot (Raw, Plain) dst)
+
+(* `_macro ... _end`: the body slot's tokens as an inline macro. A raw slot, so the macro keeps no
+   call site: it runs where it is used, as the inline literal always did. *)
+let op_macro =
+  mk ~delta:true "_macro" (Some [ OValue ])
+    ~pat:[ ESlot (Build.mk_slot (Raw, Body None) "BODY"); EStr "_end" ]
+    (function
+      | [ Macro _ as m ] -> m
+      | [ v ] -> raise (RunError (Printf.sprintf "_macro: expected a macro body, got a %s" (sort_name v)))
+      | _ -> count_bug "_macro")
+
+(* `__PATTERN__ KIND ELEMS`, the four pattern blocks (KIND 0 `_pattern`, 1 `_opt`, 2 `_rep`, 3
+   `_alt`) over the element atoms up to `_end`. *)
+let op_pattern_family =
+  mk ~delta:true "_pattern" (Some [ OValue; OValue ])
+    ~pat:[ raw_slot "KIND";
+           ERep [ ESlot { (Build.mk_slot (Sort TNil, Plain) "E") with collect = true } ];
+           EStr "_end" ]
+    (function
+      | [ Val (Int kind); VSeq (_, s) ] -> (
+          let vs = Eval.seq_list s in
+          match kind with
+          | 0 -> pat (List.concat_map pel_of_value vs)
+          | 1 -> pat [ EOpt (List.concat_map pel_of_value vs) ]
+          | 2 -> pat [ ERep (List.concat_map pel_of_value vs) ]
+          | 3 -> alt_of vs
+          | _ -> raise (RunError "_pattern: the kind must be _PAT_PATTERN, _PAT_OPT, _PAT_REP or _PAT_ALT"))
+      | [ _; _ ] -> raise (RunError "_pattern: the kind must be an int and the elements a list")
+      | _ -> count_bug "_pattern")
+
+(* `_word T`: the text of the one token after it, as a string (ADR 0056). *)
+let op_word =
+  mk ~delta:true "_word" (Some [ OValue ])
+    ~pat:[ ECap ("X", [ ENotword [ "\n" ] ]) ]
+    (function
+      | [ VSeq (TChar, _) as v ] -> v
+      | _ -> count_bug "_word")
+
+(* `__SLOT__ MODE A NAME KEY`, the slot words (ADR 0177). MODE 0 is a typed slot (A the type id;
+   `_bind` is A 0), 1 raw, 2 deferred, 3 a body read under the grammar A names (`_bindbody` is A
+   nil). The name is the raw token after the word, or, behind `_get`, the key KEY's value holds. *)
+let op_slot =
+  mk ~delta:true "_slot" (Some [ OValue; OValue; OValue; OValue ])
+    ~pat:[ raw_slot "MODE"; raw_slot "A";
+           EAlt [ [ ECap ("NAME", [ ENotword [ "\n"; "_get" ] ]) ]; [ EStr "_get"; raw_slot "KEY" ] ] ]
+    (function
+      | [ Val (Int mode); a; name; key ] ->
+          let dst =
+            match name with
+            | VSeq (TChar, sq) ->
+                (* the name was read as a raw token, so a number token needs the lexer's say *)
+                let text = string_of_seq sq in
+                (match Eval.tokenize_live text with
+                 | [| { k = TNum _; _ } |] ->
+                     raise (RunError (Printf.sprintf "a slot name must be a word, got the number %s" text))
+                 | _ -> text)
+            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+                bare_key (get_place key)
+          in
+          let sort, mode =
+            match mode, a with
+            | 0, Val (Int id) -> (
+                match tag_of_id id with
+                | Some tag -> (Sort tag, Plain)
+                | None -> raise (RunError (Printf.sprintf "_bindtype: no type id %d" id)))
+            | 0, _ ->
+                raise (RunError (Printf.sprintf "_bindtype: expects an int type id, got a %s" (sort_name a)))
+            | 1, _ -> (Raw, Plain)
+            | 2, _ -> (Sort TMacro, Defer)
+            | 3, Nil -> (Sort TMacro, Body None)
+            | 3, g -> (Sort TMacro, Body (Some (Grammar.of_rules (Build.rules_of_value g))))
+            | _ -> raise (RunError "_slot: the mode must be _SLOT_TYPE, _SLOT_RAW, _SLOT_DEFER or _SLOT_IN")
+          in
+          NT (Build.mk_slot (sort, mode) dst)
+      | [ _; _; _; _ ] -> raise (RunError "_slot: the mode must be an int")
+      | _ -> count_bug "_slot")
 
 (* --- rules (§7) ------------------------------------------------------------------ *)
 
@@ -566,6 +685,26 @@ let op_activate =
        | Some n -> n.rules <- List.rev_append rules n.rules
        | None -> ());
       operand)
+
+(* `__bootstrap__ K N` (ADR 0173): the nud rule of the word K over the native N, read by N's own
+   pattern, at the tightest precedence, installed and yielded. The one rule the interpreter
+   writes without a reader: the prelude's first lines install every other reader with it. *)
+let op_bootstrap =
+  mk ~delta:false "__bootstrap__" (Some [ ORaw; ORaw ]) (function
+    | [ VSeq (TChar, k); n ] ->
+        let n =
+          try coerce TNil n with RunError m -> raise (RunError ("__bootstrap__: " ^ m))
+        in
+        (match n with
+         | Native p ->
+             let r =
+               Build.build_rule ~right:false ~prec:Grammar.tightest
+                 (Pat { els = EStr (string_of_seq k) :: p.pat }) n
+             in
+             op_activate.run [ RuleV (Syntax r) ]
+         | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+             raise (RunError (Printf.sprintf "__bootstrap__: expected a native macro, got a %s" (sort_name n))))
+    | _ -> count_bug "__bootstrap__")
 
 let op_deactivate =
   op1 "_deactivate" OValue (fun operand ->
@@ -663,7 +802,10 @@ let op_fix =
    blocks, `_bind _get X`, `_bindin`, `_bindtype` and `_collect`. It builds a node for each, finding it by word. *)
 let syntax =
   [ syn_rule; syn_ruleright; op_activate; op_get; op_collect; op_pattern; op_opt; op_rep; op_alt;
-    op_mkslot; op_bindin; op_bindtype ]
+    op_mkslot; op_bindin; op_bindtype; op_bootstrap ]
+
+(* The natives the prelude installs the reader words over (ADR 0173). *)
+let readers = [ op_macro; op_pattern_family; op_word; op_slot ]
 
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =
@@ -674,6 +816,6 @@ let ops =
     op_int; op_char; op_rule; op_fix ]
 
 (* Every prim: [Defaults.preload] stores a [Native] for each one that has a [name]. *)
-let all = ops @ syntax
+let all = ops @ readers @ syntax
 
 let () = List.iter Parse.register syntax

@@ -87,13 +87,15 @@ and seq = { len : int; elems : value IntMap.t }
 
 (* One core op (§1.4, ADR 0159): a function over resolved values. [word] is the parser word
    (`_add`), [name] the dict key of its native macro (`__ADD__`; "" for a syntax-only prim),
-   [operands] the sort of each operand in order, [None] for a variadic one (a pattern block). The
-   evaluator resolves a node's operands by [operands] and calls [run]; the ops themselves live in
-   native.ml. *)
+   [operands] the sort of each operand in order, [None] for a variadic one (a pattern block),
+   [pat] the pattern a rule over it reads after its head (ADR 0177): one slot per operand in
+   operand order, empty for a variadic prim. The evaluator resolves a node's operands by
+   [operands] and calls [run]; the ops themselves live in native.ml. *)
 and prim = {
   word : string;
   name : string;
   operands : operand list option;
+  pat : pel list;
   run : value list -> value;
 }
 

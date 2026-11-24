@@ -2852,7 +2852,7 @@ let t_fallback_names_any_other_value () =
 let probe ?(operands = [ OValue; OValue ]) () =
   let seen = ref [] in
   let p =
-    { word = "_probe"; name = ""; operands = Some operands;
+    { word = "_probe"; name = ""; operands = Some operands; pat = Native.default_pat (Some operands);
       run = (fun vs -> seen := (!Frame.depth, vs) :: !seen; Val (Int 0)) }
   in
   (p, seen)
@@ -2972,7 +2972,7 @@ let t_native_typeof () =
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
   let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
-  Alcotest.(check int) "44 delta natives" 44 (List.length names);
+  Alcotest.(check int) "49 natives: the delta set and the five readers" 49 (List.length names);
   List.iter
     (fun n ->
       match Hashtbl.find_opt Build.mem n with
@@ -2989,7 +2989,8 @@ let t_preload_fills_the_natives () =
    the base of a body, of at least one of them; the reader forms and `_collect` stay out of it. *)
 let t_prelude_rule_per_native () =
   Eval.reset (); boot ();
-  let named = List.filter (fun (p : prim) -> p.name <> "") Native.all in
+  let readers = [ "__MACRO__"; "__PATTERN__"; "__WORD__"; "__SLOT__"; "__COLLECT__" ] in
+  let named = List.filter (fun (p : prim) -> p.name <> "" && not (List.mem p.name readers)) Native.all in
   let words = List.map (fun (p : prim) -> p.word) named @ [ "_ruleright"; "_lexsplit"; "_lexskip" ] in
   let bodies =
     List.map
@@ -3281,7 +3282,7 @@ let t_accepts () =
   Alcotest.(check bool) "a value is no place" false (acc (Sort TPlace) (Val (Int 1)));
   Alcotest.(check bool) "an undefined key passes a raw slot" true (acc Raw (pk "UNDEF"));
   Alcotest.(check bool) "a native is no macro" false
-    (acc (Sort TMacro) (Native { word = "_x"; name = ""; operands = Some []; run = (fun _ -> Nil) }))
+    (acc (Sort TMacro) (Native { word = "_x"; name = ""; operands = Some []; pat = []; run = (fun _ -> Nil) }))
 
 (* The values `bt ARG` is tried with: one key per sort, the macro storing the slot K to GOT. *)
 let bt_setup =
@@ -3570,6 +3571,181 @@ _store C1 _char 99
   Alcotest.(check string) "string + string" "list[4]" v;
   Alcotest.(check bool) "concatenation is a macro body" true (n > 0)
 
+
+(* --- native patterns and `__bootstrap__` (ADR 0173, 0177) ----------------------------------- *)
+
+let dsts (p : prim) = Native.pat_dsts p.pat
+
+let t_every_native_has_a_pattern () =
+  List.iter
+    (fun (p : prim) ->
+      match p.operands with
+      | Some ops ->
+          Alcotest.(check int) (p.word ^ ": one bound name per operand") (List.length ops)
+            (List.length (dsts p));
+          Alcotest.(check bool) (p.word ^ ": a pattern when it takes operands") true
+            (ops = [] || p.pat <> [])
+      | None -> Alcotest.(check bool) (p.word ^ ": a variadic native has none") true (p.pat = []))
+    Native.all;
+  Alcotest.(check (list string)) "the default is a raw atom per operand, A B" [ "A"; "B" ] (dsts Native.op_add);
+  (match Native.op_add.pat with
+   | [ ESlot { sort = Raw; mode = Plain; collect = false; _ }; ESlot { sort = Raw; _ } ] -> ()
+   | _ -> Alcotest.fail "_add has two raw plain atoms as its default pattern")
+
+let t_fix_drops_the_slot () =
+  let fixed = Native.fix Native.op_rule 0 (Val (Int 0)) in
+  Alcotest.(check (list string)) "slot 0 gone, the rest keep their names" [ "B"; "C"; "D" ] (dsts fixed);
+  let twice = Native.fix fixed 1 Nil in
+  Alcotest.(check (list string)) "an index counts what is left" [ "B"; "D" ] (dsts twice);
+  Alcotest.(check int) "operands and slots stay in step" 2
+    (match twice.operands with Some l -> List.length l | None -> -1)
+
+let t_fix_inside_alt_and_cap () =
+  let slot = Native.op_slot in
+  Alcotest.(check (list string)) "the custom pattern, left to right" [ "MODE"; "A"; "NAME"; "KEY" ] (dsts slot);
+  Alcotest.(check (list string)) "a slot of an _alt branch drops" [ "MODE"; "A"; "NAME" ]
+    (dsts (Native.fix slot 3 Nil));
+  (match (Native.fix slot 3 Nil).pat with
+   | [ _; _; EAlt [ [ ECap ("NAME", _) ]; [ EStr "_get" ] ] ] -> ()
+   | _ -> Alcotest.fail "the _get branch keeps its terminal and loses its slot");
+  (match (Native.fix slot 2 Nil).pat with
+   | [ _; _; EAlt [ [ ENotword _ ]; [ EStr "_get"; ESlot _ ] ] ] -> ()
+   | _ -> Alcotest.fail "a dropped _cap leaves its sub-pattern to be read");
+  Alcotest.(check (list string)) "MODE then A" [ "NAME"; "KEY" ]
+    (dsts (Native.fix (Native.fix slot 0 (Val (Int 0))) 0 (Val (Int 0))))
+
+(* The rule `__bootstrap__` installs: nud, at the tightest precedence, over the native itself. *)
+let t_bootstrap_installs () =
+  run_core "_store R __bootstrap__ mymacro __MACRO__\n";
+  (match memv "R" with
+   | RuleV (Syntax r) ->
+       Alcotest.(check string) "head" "mymacro" r.head;
+       Alcotest.(check int) "prec" max_int r.prec;
+       Alcotest.(check bool) "nud" true (r.role = Nud);
+       Alcotest.(check bool) "left" false r.right;
+       (match r.macro with
+        | Native p -> Alcotest.(check string) "body" "__MACRO__" p.name
+        | _ -> Alcotest.fail "a native body")
+   | v -> Alcotest.failf "expected a rule, got %s" (val_str v));
+  Alcotest.(check int) "active" 1 (List.length (Grammar.find_nud !Grammar.current "mymacro"));
+  (* an ordinary rule: a younger one shadows it, and it can be deactivated *)
+  Eval.run_toplevel
+    (Lex.tokenize "_activate _rule 0 _pattern _word mymacro _end _macro 7 _end\n_store S mymacro\n");
+  Alcotest.(check string) "a younger rule shadows it" "int:7" (val_str (memv "S"));
+  run_core "_store R __bootstrap__ mymacro __MACRO__\n_deactivate R\n";
+  Alcotest.(check int) "deactivated" 0 (List.length (Grammar.find_nud !Grammar.current "mymacro"))
+
+let t_bootstrap_needs_a_native () =
+  expect_run_msg "__bootstrap__" (fun () -> run_core "__bootstrap__ w 5\n");
+  expect_run_msg "__bootstrap__" (fun () -> run_core "__bootstrap__ w NIL\n");
+  expect_run_msg "__bootstrap__" (fun () -> run_core "_store M _macro _end\n__bootstrap__ w M\n");
+  expect_run_msg "__bootstrap__" (fun () -> run_core "__bootstrap__ w NOPE\n");
+  expect_parse (fun () -> Parse.parse_expr !Grammar.current (Lex.tokenize "__bootstrap__\n"))
+
+(* A value built by a bootstrapped reader equals the old spelling's. *)
+let same_value name setup a b =
+  run_core (setup ^ Printf.sprintf "_store L %s\n_store R %s\n" a b);
+  Alcotest.(check string) name (Eval.value_str (memv "R")) (Eval.value_str (memv "L"))
+
+let t_readers_match_the_old_arms () =
+  let p kind w = Printf.sprintf "__bootstrap__ %s _fix __PATTERN__ 0 %d\n" w kind in
+  let setup =
+    p 0 "xpattern" ^ p 1 "xopt" ^ p 2 "xrep" ^ p 3 "xalt"
+    ^ "__bootstrap__ xword __WORD__\n__bootstrap__ xcollect __COLLECT__\n"
+  in
+  same_value "_pattern" setup "xpattern _word a _bindraw X _end" "_pattern _word a _bindraw X _end";
+  same_value "_opt" setup "xopt _word a _bindraw X _end" "_opt _word a _bindraw X _end";
+  same_value "_rep" setup "xrep _word a _collect _bindraw X _end"
+    "_rep _word a _collect _bindraw X _end";
+  same_value "_alt" setup "xalt _word a _word b _end" "_alt _word a _word b _end";
+  same_value "an empty block" setup "xpattern _end" "_pattern _end";
+  same_value "nested blocks" setup "xpattern xopt _word a _end xrep _word b _bindraw Y _end _end"
+    "_pattern _opt _word a _end _rep _word b _bindraw Y _end _end";
+  same_value "a list element, a key element"
+    (setup ^ "_store EL _pattern _word k _end\n") "xpattern EL _bindraw Z _end" "_pattern EL _bindraw Z _end";
+  same_value "_word" setup "xword hello" "_word hello";
+  same_value "_word of a number" setup "xword 42" "_word 42";
+  same_value "_collect" setup "xcollect _bind X" "_collect _bind X";
+  run_core (setup ^ "_store L xword hello\n");
+  Alcotest.(check string) "_word's value" "string = hello" (Eval.value_str (memv "L"))
+
+let t_slot_readers_match_the_old_arms () =
+  let b w spec = Printf.sprintf "__bootstrap__ %s %s\n" w spec in
+  let setup =
+    b "xbind" "_fix _fix __SLOT__ 0 0 0 0" ^ b "xraw" "_fix _fix __SLOT__ 0 1 0 0"
+    ^ b "xdefer" "_fix _fix __SLOT__ 0 2 0 0" ^ b "xbody" "_fix _fix __SLOT__ 0 3 0 NIL"
+    ^ b "xtype" "_fix __SLOT__ 0 0" ^ b "xin" "_fix __SLOT__ 0 3"
+    ^ "_store K1 _word Q\n_store G _rule 5 _pattern _word zz _end _macro 1 _end\n"
+  in
+  same_value "_bind" setup "xbind X" "_bind X";
+  same_value "_bindraw" setup "xraw X" "_bindraw X";
+  same_value "_binddefer" setup "xdefer X" "_binddefer X";
+  same_value "_bindbody" setup "xbody X" "_bindbody X";
+  same_value "_bindtype" setup "xtype 5 X" "_bindtype 5 X";
+  same_value "_bindtype by a key" (setup ^ "_store T _T_STRING\n") "xtype T X" "_bindtype T X";
+  same_value "_bindin" setup "xin G X" "_bindin G X";
+  same_value "_collect _bindtype" (setup ^ "__bootstrap__ xcollect __COLLECT__\n")
+    "xcollect xtype 5 X" "_collect _bindtype 5 X";
+  same_value "_bind _get names by the held key" setup "xbind _get K1" "_bind _get K1";
+  same_value "_bindtype _get" setup "xtype 5 _get K1" "_bindtype 5 _get K1";
+  Alcotest.(check string) "the key's value names it" "Q" (match memv "L" with NT s -> s.dst | _ -> "?");
+  expect_run_msg "no type id" (fun () -> run_core (setup ^ "_store L xtype 9 X\n"));
+  expect_run_msg "int type id" (fun () -> run_core (setup ^ "_store L xtype NIL X\n"));
+  expect_run_msg "must be a word" (fun () -> run_core (setup ^ "_store L xbind 5\n"))
+
+let body_of name =
+  match memv name with
+  | Macro m -> String.concat " " (List.map tok_str (Array.to_list m.toks))
+  | v -> Alcotest.failf "%s: expected a macro, got %s" name (val_str v)
+
+(* A body slot that ends at `_end` balances every `_end` opener; a reader never passes an inner
+   whole macro through. *)
+let t_body_balance () =
+  run_core
+    "__bootstrap__ mymacro __MACRO__\n\
+     _store M1 mymacro _pattern _word x _end y _end\n\
+     _store M2 mymacro _opt _rep _alt _word q _end _end _end _end\n\
+     _store M3 mymacro _macro x _end _end\n\
+     _store M4 _macro _macro x _end _end\n\
+     _store M5 _macro _pattern _word x _end _end\n";
+  Alcotest.(check string) "a nested pattern does not cut a native's body" "_pattern _word x _end y" (body_of "M1");
+  Alcotest.(check string) "every opener balances" "_opt _rep _alt _word q _end _end _end" (body_of "M2");
+  Alcotest.(check string) "a reader's body keeps an inner whole macro" "_macro x _end" (body_of "M3");
+  Alcotest.(check string) "so does _macro's" "_macro x _end" (body_of "M4");
+  Alcotest.(check string) "_macro over a pattern block" "_pattern _word x _end" (body_of "M5")
+
+let t_body_balance_user_rule () =
+  run_core
+    "_activate _rule 0 _pattern _word blk _bindbody B _word _end _end _macro B _end\n\
+     _store M1 blk _pattern _word x _end y _end\n\
+     _store M2 blk _macro x _end _end\n\
+     _store M3 blk _macro x _end _macro y _end _end\n";
+  Alcotest.(check string) "user rule: nested pattern" "_pattern _word x _end y" (body_of "M1");
+  Alcotest.(check string) "user rule: a whole inner macro still passes through" "x" (body_of "M2");
+  Alcotest.(check string) "two inner macros are a body" "_macro x _end _macro y _end" (body_of "M3")
+
+(* A ParseError of a reader rule names its head, the innermost once. *)
+let parse_msg src =
+  match Parse.parse_expr !Grammar.current (Lex.tokenize src) with
+  | _ -> Alcotest.failf "%S parsed" src
+  | exception ParseError (m, _) -> m
+
+let t_reader_diagnostics () =
+  run_core
+    "__bootstrap__ mymacro __MACRO__\n__bootstrap__ mypat _fix __PATTERN__ 0 0\n\
+     __bootstrap__ mybind _fix _fix __SLOT__ 0 0 0 0\n";
+  Alcotest.(check string) "unterminated macro" "mymacro: expected terminal \"_end\"" (parse_msg "mymacro _add 1 2");
+  Alcotest.(check string) "unterminated pattern" "mypat: expected terminal \"_end\"" (parse_msg "mypat _word x");
+  Alcotest.(check string) "the innermost reader, once" "mymacro: expected terminal \"_end\""
+    (parse_msg "mypat mymacro foo");
+  Alcotest.(check bool) "a slot word at a line end" true
+    (contains_sub (parse_msg "mybind\n") "mybind: expected a token other than");
+  Alcotest.(check bool) "a slot word at the end of input" true
+    (contains_sub (parse_msg "mybind") "mybind: ");
+  Alcotest.(check bool) "a stray _end keeps today's message" true
+    (contains_sub (parse_msg "_end") "unexpected \"_end\"");
+  Alcotest.(check bool) "a stray _end inside an operand" true
+    (contains_sub (parse_msg "_store X _end") "unexpected \"_end\"")
 
 let suite =
   [ Alcotest.test_case "coerce table" `Quick t_coerce
@@ -3889,4 +4065,14 @@ let suite =
   ; Alcotest.test_case "dispatch: a covering rule shadows" `Quick t_dispatch_covering_rule_shadows
   ; Alcotest.test_case "native body: sorted slots take the fast path" `Quick t_native_sorted_slots_fast_path
   ; Alcotest.test_case "ProScript `+`: int + int runs no activation" `Quick t_proscript_plus_activations
+  ; Alcotest.test_case "native patterns: one slot per operand, default raw atoms" `Quick t_every_native_has_a_pattern
+  ; Alcotest.test_case "_fix drops the fixed operand's slot" `Quick t_fix_drops_the_slot
+  ; Alcotest.test_case "_fix drops a slot inside _alt and _cap" `Quick t_fix_inside_alt_and_cap
+  ; Alcotest.test_case "__bootstrap__ installs a nud rule at tightest" `Quick t_bootstrap_installs
+  ; Alcotest.test_case "__bootstrap__ needs a native" `Quick t_bootstrap_needs_a_native
+  ; Alcotest.test_case "readers: pattern, word, collect equal the old arms" `Quick t_readers_match_the_old_arms
+  ; Alcotest.test_case "readers: the slot words equal the old arms" `Quick t_slot_readers_match_the_old_arms
+  ; Alcotest.test_case "body slot: every _end opener balances" `Quick t_body_balance
+  ; Alcotest.test_case "body slot: a user rule keeps the macro pass-through" `Quick t_body_balance_user_rule
+  ; Alcotest.test_case "readers: errors name the innermost reader" `Quick t_reader_diagnostics
   ]
