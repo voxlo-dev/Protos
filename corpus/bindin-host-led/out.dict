@@ -1,11 +1,11 @@
-ADD_M : macro#1 cap=v96
+ADD_M : macro#1 cap=v98
 BOL : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
-GR : rule@v99 nud "nop"
+GR : rule@v101 nud "nop"
 NIL : nil
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
@@ -13,3 +13,5 @@ _LEX_CHUNK : value = 0
 _LEX_SKIP : value = 2
 _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
+_PARSE_GRAMMAR : value = 1
+_PARSE_LEX : value = 0

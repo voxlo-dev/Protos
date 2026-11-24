@@ -13,10 +13,12 @@ ERROR : string = ERROR
 F : string =  1.50 
 FN : value = 6
 NIL : nil
-STR_M : macro#1 cap=v96
+STR_M : macro#1 cap=v98
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
 _LEX_CHUNK : value = 0
 _LEX_SKIP : value = 2
 _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
+_PARSE_GRAMMAR : value = 1
+_PARSE_LEX : value = 0

@@ -8,8 +8,8 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-J : lexrule@v101 split [ _chars "+" _rep[ _chars "+" ] ]
-K : lexrule@v103 split [ _chars "+" ]
+J : lexrule@v103 split [ _chars "+" _rep[ _chars "+" ] ]
+K : lexrule@v105 split [ _chars "+" ]
 LOG : seq(nil) = [ 2 1 2 ]
 NIL : nil
 _ASSOC_LEFT : value = 0
@@ -18,3 +18,5 @@ _LEX_CHUNK : value = 0
 _LEX_SKIP : value = 2
 _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
+_PARSE_GRAMMAR : value = 1
+_PARSE_LEX : value = 0

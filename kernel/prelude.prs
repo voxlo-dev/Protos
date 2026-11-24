@@ -5,6 +5,8 @@ _store _ASSOC_RIGHT 1
 _store _LEX_CHUNK 0
 _store _LEX_SPLIT 1
 _store _LEX_SKIP 2
+_store _PARSE_LEX 0
+_store _PARSE_GRAMMAR 1
 __activate__ __rule__ _OP_PREC _pattern _word _fix _bindraw A _bindraw B _bindraw C _end __FIX__
 __activate__ __rule__ _OP_PREC _pattern _word _del _bindraw A _end __DEL__
 __activate__ __rule__ _OP_PREC _pattern _word _local _bindraw A _bindraw B _end __LOCAL__
@@ -47,7 +49,8 @@ __activate__ __rule__ _OP_PREC _pattern _word _cap _bindraw A _bindraw B _end __
 __activate__ __rule__ _OP_PREC _pattern _word _lexrule _bindraw A _bindraw B _end _fix __LEXRULE__ 0 _LEX_CHUNK
 __activate__ __rule__ _OP_PREC _pattern _word _lexsplit _bindraw A _bindraw B _end _fix __LEXRULE__ 0 _LEX_SPLIT
 __activate__ __rule__ _OP_PREC _pattern _word _lexskip _bindraw A _end _fix _fix __LEXRULE__ 0 _LEX_SKIP 1 __NIL__
-__activate__ __rule__ _OP_PREC _pattern _word _parse _bindraw A _bindraw B _end __PARSE__
+__activate__ __rule__ _OP_PREC _pattern _word _match _bindraw A _bindraw B _end _fix __PARSE__ 0 _PARSE_LEX
+__activate__ __rule__ _OP_PREC _pattern _word _parse _bindraw A _bindraw B _end _fix __PARSE__ 0 _PARSE_GRAMMAR
 __activate__ __rule__ _OP_PREC _pattern _word _rule _bindraw A _bindraw B _bindraw C _end _fix __RULE__ 0 _ASSOC_LEFT
 __activate__ __rule__ _OP_PREC _pattern _word _ruleright _bindraw A _bindraw B _bindraw C _end _fix __RULE__ 0 _ASSOC_RIGHT
 __activate__ __rule__ _OP_PREC _pattern _word _activate _bindraw A _end __ACTIVATE__

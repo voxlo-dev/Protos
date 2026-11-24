@@ -596,7 +596,7 @@ let op_lexrule =
       | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), _ ->
           raise (RunError "_lexrule/_lexsplit/_lexskip: kind must be _LEX_CHUNK, _LEX_SPLIT or _LEX_SKIP"))
 
-(* `_parse L S` for a lexical rule: a pattern covering all of S yields the action's value, or S
+(* `_match L S`: a pattern of the lexical rule L covering all of S yields the action's value, or S
    when there is no action or it yields Nil; anything else is a ParseError *)
 let parse_lexical (rule : lexrule) text =
   match List.find_opt (fun (e, _) -> e = String.length text) (Lex.matches rule.lpat text 0) with
@@ -608,21 +608,26 @@ let parse_lexical (rule : lexrule) text =
           | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v -> v)
       | Native _ -> raise (RunError Eval.native_only_msg)
       | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
-  | None -> raise (ParseError (Printf.sprintf "_parse: no match for \"%s\"" text, None))
+  | None -> raise (ParseError (Printf.sprintf "_match: no match for \"%s\"" text, None))
 
+(* `__PARSE__ <mode> <rule> <text>` (ADR 0175): mode 0 is `_match`, a string under one lexical
+   rule; mode 1 is `_parse`, under exactly a grammar — a syntax rule or a list. There the text is
+   chunked by G's lexical rules and its units are the raw elements of a `_collect _bindin` slot; a
+   ParseError propagates, so it becomes a throw to ERROR in the innermost frame (ADR 0166). *)
 let op_parse =
-  op2 "_parse" (OValue, OValue) (fun r t ->
+  op3 "_parse" (OValue, OValue, OValue) (fun mode r t ->
       let text () = as_text t in
-      match r with
-      | RuleV (Lexical rule) -> parse_lexical rule (text ())
-      | (RuleV (Syntax _) | VSeq _) as g ->
-          (* under exactly G: the text is chunked by G's lexical rules and its units are the
-             raw elements of a `_collect _bindin` slot; a ParseError propagates, so it
-             becomes a throw to ERROR in the innermost frame (ADR 0166) *)
+      match mode, r with
+      | Val (Int 0), RuleV (Lexical rule) -> parse_lexical rule (text ())
+      | Val (Int 0), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV (Syntax _) | VSeq _) as v) ->
+          raise (RunError (Printf.sprintf "_match: expected a lexical rule, got a %s" (sort_name v)))
+      | Val (Int 1), ((RuleV (Syntax _) | VSeq _) as g) ->
           let g = Grammar.of_rules (Build.rules_of_value g) in
           seq_of_list TNil (List.map Eval.eval_node (Parse.parse_text g (text ())))
-      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _) as v ->
-          raise (RunError (Printf.sprintf "_parse: expected a rule, got a %s" (sort_name v))))
+      | Val (Int 1), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV (Lexical _)) as v) ->
+          raise (RunError (Printf.sprintf "_parse: expected a grammar, got a %s" (sort_name v)))
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), _ ->
+          raise (RunError "_match/_parse: mode must be _PARSE_LEX or _PARSE_GRAMMAR"))
 
 (* --- constant operands (ADR 0175) ---------------------------------------------------- *)
 

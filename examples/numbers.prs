@@ -146,7 +146,7 @@ NUMBER_PARSE_M = {
         BODY = _append BODY (TEXT[I])
         ++I
     }
-    local RES = try { _parse NUMBER_RULE BODY } catch ERR {
+    local RES = try { _match NUMBER_RULE BODY } catch ERR {
         if ERR[0] != "ParseError" then {
             throw ERR
         }

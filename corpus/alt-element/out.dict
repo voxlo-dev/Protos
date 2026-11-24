@@ -4,11 +4,11 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-M1 : macro#1 cap=v96
-M2 : macro#2 cap=v98
-M3 : macro#3 cap=v100
-M4 : macro#4 cap=v102
-M5 : macro#5 cap=v104
+M1 : macro#1 cap=v98
+M2 : macro#2 cap=v100
+M3 : macro#3 cap=v102
+M4 : macro#4 cap=v104
+M5 : macro#5 cap=v106
 NIL : nil
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
@@ -16,3 +16,5 @@ _LEX_CHUNK : value = 0
 _LEX_SKIP : value = 2
 _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
+_PARSE_GRAMMAR : value = 1
+_PARSE_LEX : value = 0

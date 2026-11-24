@@ -6,8 +6,8 @@ EOL : string =
 ERROR : string = ERROR
 L : seq(nil) = [ pattern = [ _chars "<" ] pattern = [ _chars ">" ] ]
 LOG : seq(nil) = [ 1 2 ]
-M1 : macro#1 cap=v96
-M2 : macro#2 cap=v96
+M1 : macro#1 cap=v98
+M2 : macro#2 cap=v98
 NIL : nil
 P : pattern = [ _word + _opt[ _word - ] ]
 Q : pattern = [ _opt[ _word - ] ]
@@ -22,3 +22,5 @@ _LEX_CHUNK : value = 0
 _LEX_SKIP : value = 2
 _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
+_PARSE_GRAMMAR : value = 1
+_PARSE_LEX : value = 0

@@ -7,14 +7,16 @@ ERROR : string = ERROR
 GOT : value = 3
 LOG : seq(nil) = [ none 12 abc ]
 NIL : nil
-PLUS_M : macro#2 cap=v98
+PLUS_M : macro#2 cap=v100
 REST : string = 
 
-SHOW_M : macro#1 cap=v96
-TAKE_M : macro#3 cap=v100
+SHOW_M : macro#1 cap=v98
+TAKE_M : macro#3 cap=v102
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
 _LEX_CHUNK : value = 0
 _LEX_SKIP : value = 2
 _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
+_PARSE_GRAMMAR : value = 1
+_PARSE_LEX : value = 0

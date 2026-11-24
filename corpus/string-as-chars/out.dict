@@ -1,6 +1,6 @@
 BOL : string = 
 C : char = H
-CHARS_M : macro#1 cap=v96
+CHARS_M : macro#1 cap=v98
 E : value = 0
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
@@ -19,3 +19,5 @@ _LEX_CHUNK : value = 0
 _LEX_SKIP : value = 2
 _LEX_SPLIT : value = 1
 _OP_PREC : value = 4611686018427387903
+_PARSE_GRAMMAR : value = 1
+_PARSE_LEX : value = 0

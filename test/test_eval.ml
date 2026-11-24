@@ -2016,7 +2016,7 @@ let t_lexical_run_errors () =
   expect_run (fun () -> run_live "_chars 5");
   expect_run (fun () -> run_live "_activate _lexrule 5 NIL");
   expect_run (fun () -> run_live "_activate _lexrule _chars ' a ' 5");
-  expect_run (fun () -> run_live "_parse 5 ' a '")
+  expect_run (fun () -> run_live "_match 5 ' a '")
 
 let t_deactivate_lexical () =
   run_live ("G = " ^ run_of "+");
@@ -2087,7 +2087,7 @@ let t_lexrule_captures_bind () =
   Alcotest.(check string) "an _opt not taken binds Nil, which declines to a key" "int:5"
     (val_str (memv "B"))
 
-(* --- _parse (ADR 0133) ----------------------------------------------------- *)
+(* --- _match (ADR 0133, 0175) ------------------------------------------------- *)
 
 let text_of = function
   | VSeq (TChar, s) -> string_of_seq s
@@ -2122,8 +2122,8 @@ let t_parse () =
 "
          [ "SELF = _activate _lexrule _cap N _pattern _chars ' ab ' _rep _chars ' ab ' _end _end _macro N _end"
          ; "_deactivate SELF"
-         ; "A = _parse D ' abba '"; "C = _parse NA ' ab '"; "E = _parse DEC ' ab '"
-         ; "G = _parse SELF ' abba '" ]);
+         ; "A = _match D ' abba '"; "C = _match NA ' ab '"; "E = _match DEC ' ab '"
+         ; "G = _match SELF ' abba '" ]);
   Alcotest.(check string) "a full match yields the action's value" "int:4" (val_str (memv "A"));
   Alcotest.(check string) "no action: the text comes back" "ab" (text_k "C");
   Alcotest.(check string) "a declining action: the text comes back" "ab" (text_k "E");
@@ -2135,13 +2135,13 @@ let t_parse_no_match_throws () =
     (lm_setup
      ^ String.concat "
 "
-         [ "B = _catch ERROR _macro _parse D ' abx ' _end"
-         ; "F = _catch ERROR _macro _parse D ' ' _end" ]);
+         [ "B = _catch ERROR _macro _match D ' abx ' _end"
+         ; "F = _catch ERROR _macro _match D ' ' _end" ]);
   Alcotest.(check (list string)) "a prefix is no match"
-    [ "ParseError"; "_parse: no match for \"abx\"" ] (List.filteri (fun i _ -> i < 2) (triple_of "B"));
+    [ "ParseError"; "_match: no match for \"abx\"" ] (List.filteri (fun i _ -> i < 2) (triple_of "B"));
   Alcotest.(check (list string)) "empty text is no match"
-    [ "ParseError"; "_parse: no match for \"\"" ] (List.filteri (fun i _ -> i < 2) (triple_of "F"));
-  expect_parse (fun () -> run_live (lm_setup ^ "X = _parse D ' abx '"))
+    [ "ParseError"; "_match: no match for \"\"" ] (List.filteri (fun i _ -> i < 2) (triple_of "F"));
+  expect_parse (fun () -> run_live (lm_setup ^ "X = _match D ' abx '"))
 
 (* an error raised by the action itself is not turned into a no-match *)
 let t_parse_action_error_passes () =
@@ -2151,15 +2151,15 @@ let t_parse_action_error_passes () =
 "
          [ "BAD = _activate _lexrule _pattern _chars ' ab ' _end _macro _add 1 _word a _end"
          ; "_deactivate BAD"
-         ; "R = _catch ERROR _macro _parse BAD ' a ' _end" ]);
+         ; "R = _catch ERROR _macro _match BAD ' a ' _end" ]);
   Alcotest.(check string) "the action's RunError arrives as it is" "RunError" (List.hd (triple_of "R"))
 
 let t_parse_captures () =
   run_live
     (lm_setup
      ^ String.concat "\n"
-         [ "A = _parse OP ' ab '"; "B = _parse OP ' a '"; "C = _parse EC ' b '"
-         ; "D2 = _parse EC ' ab '" ]);
+         [ "A = _match OP ' ab '"; "B = _match OP ' a '"; "C = _match EC ' b '"
+         ; "D2 = _match EC ' ab '" ]);
   Alcotest.(check string) "a taken capture binds its text" "b" (text_k "A");
   Alcotest.(check string) "an absent capture is Nil, so the action declines" "a" (text_k "B");
   Alcotest.(check string) "an empty capture binds the empty string" "int:0" (val_str (memv "C"));
@@ -2274,6 +2274,21 @@ let t_parse_errors () =
   expect_run (fun () ->
       run_live (ps_src ^ "DIV = _activate _rule 50 _pattern _word dv _bind V _end _macro _div V 0 _end\n_deactivate DIV\nX = _parse DIV ' dv 1 '"));
   expect_run (fun () -> run_live (ps_src ^ "L = _append _append EMPTY_LIST ITEM 5\nX = _parse L ' item 1 '"))
+
+(* `_match` and `_parse` split by rule kind over one `__PARSE__` (ADR 0175) *)
+let t_match_parse_wrong_kind () =
+  expect_run_msg "_parse: expected a grammar, got a rule"
+    (fun () -> run_live (lm_setup ^ "X = _parse D ' abba '"));
+  expect_run_msg "_match: expected a lexical rule, got a rule"
+    (fun () -> run_live (ps_src ^ "X = _match ITEM ' item 3 '"));
+  expect_run_msg "_match: expected a lexical rule, got a list"
+    (fun () -> run_live (ps_src ^ "L = _append EMPTY_LIST ITEM\nX = _match L ' item 3 '"));
+  expect_run_msg "mode must be"
+    (fun () ->
+      run_live
+        (lm_setup
+         ^ "_activate _rule 0 _pattern _word badparse _bindraw A _bindraw B _end _fix __PARSE__ 0 5\n\
+            X = badparse D ' ab '"))
 
 (* --- _till, _lexskip, BOL (T-062) ---------------------------------------------------------- *)
 
@@ -3381,6 +3396,7 @@ let suite =
   ; Alcotest.test_case "_parse: a list of rules" `Quick t_parse_list_of_rules
   ; Alcotest.test_case "_parse: elements are raw" `Quick t_parse_raw_elements
   ; Alcotest.test_case "_parse: RunError cases" `Quick t_parse_errors
+  ; Alcotest.test_case "_match/_parse: the wrong rule kind is a RunError" `Quick t_match_parse_wrong_kind
   ; Alcotest.test_case "_till builds a neutral element" `Quick t_till_op
   ; Alcotest.test_case "BOL is a dict default" `Quick t_bol_default
   ; Alcotest.test_case "_lexskip installs a Skip rule" `Quick t_lexskip_op
