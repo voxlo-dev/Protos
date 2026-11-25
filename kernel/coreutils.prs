@@ -1,0 +1,57 @@
+_store _CU_CMT _activate _lexskip _pattern _word ; _till EOL _end
+
+; coreutils - the language-neutral layer below every language (ADR 0161), kernel-layer code only
+; loaded once by a language or program: _eval _read _word coreutils.prs _word coreutils.prs
+
+; --- ruleset manager ---
+; a ruleset is a list of rules under the private key "_RS <name>"; the space keeps it apart from every word
+; rule bodies are raw macros: an activation lives as long as the innermost open scope (ADR 0163), the caller's
+
+; _CU_NAME (string) -> the key string its ruleset lives under, `_get` turns it into the key
+_store _CU_KEY_M _macro
+    _store _CU_S _append _word _RS _char 32
+    _store _CU_I 0
+    _store _CU_N _len _CU_NAME
+    _while _CU_N _macro
+        _store _CU_S _append _CU_S _nth _CU_NAME _CU_I
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _CU_S
+_end
+
+_store _CU_CREATE_M _macro
+    _store _CU_NAME NAME
+    _store _get _exec _CU_KEY_M EMPTY_LIST
+_end
+
+_store _CU_SET_M _macro
+    _activate RULE
+    _store _CU_NAME _CU_CUR
+    _store _CU_K _exec _CU_KEY_M
+    _store _get _CU_K _append _get _CU_K RULE
+    RULE
+_end
+
+_store _CU_UNLOAD_M _macro
+    _store _CU_NAME NAME
+    _store _CU_K _exec _CU_KEY_M
+    _store _CU_I 0
+    _store _CU_N _len _get _CU_K
+    _while _CU_N _macro
+        _deactivate _nth _get _CU_K _CU_I
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _del _get _CU_K
+_end
+
+_activate _rule 95 _pattern _word create_ruleset _cap NAME _notword EOL _end _CU_CREATE_M
+_activate _rule 95 _pattern _word ruleset _cap NAME _notword EOL _end _macro _store _CU_CUR NAME _end
+_activate _rule 5 _pattern _word set _bind RULE _end _CU_SET_M
+_activate _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _CU_UNLOAD_M
+
+create_ruleset main
+ruleset main
+
+_deactivate _CU_CMT
