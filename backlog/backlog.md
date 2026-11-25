@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-092`**
+**Next ticket: `T-093`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -12,20 +12,18 @@ elsewhere" section.
 ## Roadmap to v1.0
 
 The tickets on this board are the v1.0 scope: no new feature tickets until it ships (bugs and
-refinements still welcome). Sprints 1–7 (`pattern-elements`, `lexical-rules`, `grammar-values`,
-`minimal-kernel`, `usable-speed`, `kernel-prep`, `kernel-build`) are shipped; sprint 8 `kernel-refine` is running; the kernel is built (ADR 0153–0161). Rule of the
-order from here: clear the ground with refactorings, then build the kernel; what builds on its
-layer model or calling convention comes after.
+refinements still welcome). Sprints 1–8 (`pattern-elements`, `lexical-rules`, `grammar-values`,
+`minimal-kernel`, `usable-speed`, `kernel-prep`, `kernel-build`, `kernel-refine`) are shipped;
+sprint 9 `coreutils` is running; the kernel is built and refined (ADR 0153–0178). Rule of the
+order from here: what builds on the kernel's layer model or calling convention comes after the
+layer it stands on.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 8 | `kernel-refine` | `T-079`, `T-081`, `T-088`, `T-080`, `T-089` | on the finished kernel: one native per op family with constant operands, dispatch by slot sort, the reader forms as natives under `__bootstrap__` (ADR 0173, 0174) |
-| 9 | `coreutils` | `T-053`, `T-042` | the kernel's language-neutral sublayer (ADR 0161) and the notations; the warning channel lands with its error layer |
-| 10 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build (0.775 s against 0.495 s); re-measured after `T-080`, shaped at its `open-sprint` |
+| 9 | `coreutils` | `T-053`, `T-092`, `T-042`, `T-071`, `T-049` | the kernel's language-neutral sublayer (ADR 0161) and the notations; ProScript split into the efficient, complete implementation and the demo (ADR 0179) |
+| 10 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, shaped at its `open-sprint` |
 | 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 12 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
-| 13 | `surface-completion` | `T-049` | the ProScript surface last, once everything it covers exists |
-| 14 | `fast-proscript` | `T-071` | the optimised ProScript, written once against the complete surface (ADR 0162) |
 
 Unscheduled: `T-085` (`_glued` back?), once a surface need shows up.
 
@@ -34,12 +32,8 @@ Unscheduled: `T-085` (`_glued` back?), once a surface need shows up.
 - [`T-085`](T-085-glued-return.md) Does `_glued` come back? — `_glued` left the kernel for the build in one revertible commit (ADR 0165); once the kernel stands, decide whether a surface need (`a[i]` against `f [list]`) brings it back, as a kernel word or through the lexical layer · decision · low · S · depends on `T-038`
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, in the programs layer (ADR 0161) · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
-- [`T-053`](T-053-base-layer.md) coreutils — The kernel's second sublayer (ADR 0161): quote, comment, import with a module manager, a ruleset manager, Set/Map, formatting, REPL, corpus runner; `numbers.prs` rewritten into the notation layer · feature · low · L · depends on `T-038`
 - [`T-077`](T-077-compiled-bodies.md) Compiled bodies: inline trivial rule bodies, resolve slots ahead of time — If the interpreter is still too slow after `T-069` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index · feature · high · XL · depends on the kernel build
 
 ## Backlog
 
-- [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — `int + int` costs one activation, `a == b` 6, `a < b` 6 and the other operators one each; write ProScript a second time, directly on core ops with `_if` and `_sign`, as the implementation programs load, and keep today's `proscript.prs` as the demo of the language growing itself · refactor · high · L · depends on `T-076`, `T-049`
 - [`T-050`](T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · depends on `T-032`
-- [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — Still missing: flexible `for` (`of`, bare count) and `switch` · feature · medium · L
-- [`T-042`](T-042-shadowing-warning.md) Should shadowing a rule warn? — A younger rule silently shadows every older rule of its shape or that it conflicts with (ADR 0093); a warning needs a diagnostic channel the interpreter does not have · decision · low · S
