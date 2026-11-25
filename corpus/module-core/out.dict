@@ -2,6 +2,7 @@ A : value = 8
 B : value = 12
 BOL : string = 
 C : seq(nil) = [ ParseError trailing token "4" after expression unit  (line 9 in corpus\module-core\in.src) ]
+COREUTILS : string = coreutils.prs
 D : value = 8
 E : value = 12
 EMPTY_LIST : seq(nil) = [  ]
@@ -9,10 +10,13 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
+F : seq(nil) = [ ParseError trailing token "inner.prs" after expression unit  (line 15 in corpus\module-core\in.src) ]
+INNER : string = inner.prs
 INNER_LOADS : value = 2
 LOADS : value = 1
 LOADS_AFTER : value = 2
 NIL : nil
+OUTER : string = outer.prs
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3
@@ -25,19 +29,22 @@ _ARITH_SUB : value = 1
 _ARITH_XOR : value = 7
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
-_CU_BASE_M : macro#6 cap=v126
-_CU_CLOSE_M : macro#14 cap=v138
+_CU_BASE_M : macro#7 cap=v126
+_CU_CLOSE_M : macro#9 cap=v126
 _CU_CMT : lexrule@v125 skip [ _word ; _till[ EOL ] ]
-_CU_COMMENT_M : macro#15 cap=v138
+_CU_COMMENT_M : macro#10 cap=v126
 _CU_CREATE_M : macro#2 cap=v126
 _CU_CUR : string = main
 _CU_D : value = 115
-_CU_I : value = 0
-_CU_IMPORT_M : macro#7 cap=v126
-_CU_K : string = _RS inner.prs
+_CU_ENTER_M : macro#5 cap=v126
+_CU_GROUP_M : macro#12 cap=v126
+_CU_I : value = 10
+_CU_IMPORT_M : macro#8 cap=v126
+_CU_K : string = _RS coreutils.prs
 _CU_KEY_M : macro#1 cap=v126
+_CU_LEAVE_M : macro#6 cap=v126
 _CU_N : value = 0
-_CU_NAME : string = inner.prs
+_CU_NAME : string = coreutils.prs
 _CU_NOT_EOL : seq(nil) = [ 
  EOL ]
 _CU_OLD : seq(nil) = [  ]
@@ -45,12 +52,12 @@ _CU_PAIR_P : pattern = [ _cap O[ _notword[
  ] ] _alt[ _word EOL | _cap C[ _notword[ 
  EOL ] ] ] ]
 _CU_PATH : string = inner.prs
-_CU_POP_M : macro#5 cap=v126
-_CU_QUOTE_M : macro#16 cap=v138
+_CU_QUOTE_M : macro#11 cap=v126
 _CU_REST : seq(nil) = [  ]
-_CU_RULE : rule@v149 nud "thrice"
-_CU_S : string = _RS inner.prs
+_CU_RULE : rule@v153 nud "thrice"
+_CU_S : string = _RS coreutils.prs
 _CU_SET_M : macro#3 cap=v126
+_CU_SINGLE_M : macro#13 cap=v126
 _CU_STACK : seq(nil) = [  ]
 _CU_UNLOAD_M : macro#4 cap=v126
 _ELEM_CHARS : value = 0
@@ -67,9 +74,9 @@ _PAT_ALT : value = 3
 _PAT_OPT : value = 1
 _PAT_PATTERN : value = 0
 _PAT_REP : value = 2
-_RS inner.prs : seq(nil) = [ rule@v149 nud "thrice" ]
+_RS inner.prs : seq(nil) = [ rule@v153 nud "thrice" ]
 _RS main : seq(nil) = [  ]
-_RS outer.prs : seq(nil) = [ rule@v146 nud "twice" ]
+_RS outer.prs : seq(nil) = [ rule@v150 nud "twice" ]
 _SLOT_DEFER : value = 2
 _SLOT_IN : value = 3
 _SLOT_RAW : value = 1

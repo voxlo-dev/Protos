@@ -1,10 +1,10 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 // Die Aktionen einer DSL entstehen unter ProScript (Operatoren, print, if), die Syntax danach in Kernsyntax;
 // nach dem Entladen gibt es auch keine Kommentare mehr.
 TWICE_M = { print TW * 2 }
 SIGN_M = { if SG < 0 then { print - 1 } else { print 1 } }
 
-run UNLOAD_PROSCRIPT
+unload PROSCRIPT
 
 _activate _rule 10 _pattern _word twice _bind TW _end TWICE_M
 _activate _rule 10 _pattern _word sign _bind SG _end SIGN_M

@@ -1,5 +1,6 @@
-Haelt das saubere Uebernehmen fest (Spec rule-groups, Paket 4): ProScript sammelt jede Regel,
-die es installiert, in PROSCRIPT_RULES, UNLOAD_PROSCRIPT nimmt sie alle zurueck. Die DSL-Aktionen
+Haelt das saubere Uebernehmen fest (Spec rule-groups, Paket 4): ProScript legt jede Regel,
+die es installiert, per `set` in sein Ruleset; geladen liefert es dessen Handle, `unload PROSCRIPT`
+nimmt sie alle zurueck. Die DSL-Aktionen
 sind Makros, die unter ProScript geschrieben wurden (`*`, `print`, `if`, `<`); ihr `cap` haelt
 das ProScript-Grammar, sodass sie nach dem Entladen weiterlaufen, waehrend `twice`/`sign` in
 Kernsyntax installiert sind (`_rule … _pattern _word … _end`).

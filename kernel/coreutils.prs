@@ -1,10 +1,12 @@
 _store _CU_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
 ; coreutils - the language-neutral layer below every language (ADR 0161), kernel-layer code only
-; loaded once by a language or program: _eval _read _word coreutils.prs _word coreutils.prs
+; loaded once by a language or program, its value is the handle of its own ruleset:
+; _store COREUTILS _eval _read _word coreutils.prs _word coreutils.prs ... unload COREUTILS
 
 ; --- ruleset manager ---
 ; a ruleset is a list of rules under the private key "_RS <name>"; the space keeps it apart from every word
+; its handle is the name, a string: what `import` and loading a language yield, what `unload` takes
 ; rule bodies are raw macros: an activation lives as long as the innermost open scope (ADR 0163), the caller's
 
 ; _CU_NAME (string) -> the key string its ruleset lives under, `_get` turns it into the key
@@ -53,8 +55,14 @@ _end
 ; the path resolves like _read: against the importing file's directory; two files of one name count as one module
 ; the ruleset's key doubles as the load-once mark, so `unload` makes a module importable again
 
-; _CU_STACK holds the outer current rulesets while modules load inside each other
-_store _CU_POP_M _macro
+; _CU_ENTER_M makes the ruleset _CU_NAME current, _CU_LEAVE_M brings back the one before;
+; _CU_STACK holds the outer ones while modules load inside each other; a language loaded by _eval brackets itself with both
+_store _CU_ENTER_M _macro
+    _exec _CU_CREATE_M
+    _store _CU_STACK _append _CU_STACK _CU_CUR
+    _store _CU_CUR _CU_NAME
+_end
+_store _CU_LEAVE_M _macro
     _store _CU_N _sub _len _CU_STACK 1
     _store _CU_CUR _nth _CU_STACK _CU_N
     _store _CU_REST EMPTY_LIST
@@ -81,45 +89,22 @@ _store _CU_BASE_M _macro
     _end
 _end
 
-; imports the file _CU_PATH; _del yields NIL for a missing key, so a module's ruleset is probed without an error and put back
+; imports the file _CU_PATH and yields its handle; _del yields NIL for a missing key, so a module's ruleset is probed
+; without an error and put back; after the load the module's own name is current again, nested loads clobber _CU_NAME
 _store _CU_IMPORT_M _macro
     _exec _CU_BASE_M
     _store _CU_K _exec _CU_KEY_M
     _store _CU_OLD _del _get _CU_K
     _if _typeof _CU_OLD _macro _store _get _CU_K _CU_OLD _end _macro
-        _exec _CU_CREATE_M
-        _store _CU_STACK _append _CU_STACK _CU_CUR
-        _store _CU_CUR _CU_NAME
+        _exec _CU_ENTER_M
         _eval _read _CU_PATH _CU_PATH
-        _exec _CU_POP_M
+        _store _CU_NAME _CU_CUR
+        _exec _CU_LEAVE_M
     _end
-    NIL
+    _CU_NAME
 _end
 
-_activate _rule 95 _pattern _word create_ruleset _cap NAME _notword EOL _end _macro
-    _store _CU_NAME NAME
-    _exec _CU_CREATE_M
-_end
-_activate _rule 95 _pattern _word ruleset _cap NAME _notword EOL _end _macro _store _CU_CUR NAME _end
-_activate _rule 5 _pattern _word set _bind RULE _end _macro
-    _store _CU_RULE RULE
-    _exec _CU_SET_M
-_end
-_activate _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _macro
-    _store _CU_NAME NAME
-    _exec _CU_UNLOAD_M
-_end
-_activate _rule 95 _pattern _word import _cap P _notword EOL _end _macro
-    _store _CU_PATH P
-    _exec _CU_IMPORT_M
-_end
-_activate _rule 95 _pattern _word unload _cap P _notword EOL _end _macro
-    _store _CU_PATH P
-    _exec _CU_BASE_M
-    _exec _CU_UNLOAD_M
-_end
-
-; --- delimiter pairs ---
+; --- delimiter pairs and token groups ---
 ; `comment O C` skips O to C as trivia, `quote O C` reads the text between as a string; both yield the rule
 ; O and C are bare tokens; the word EOL as C is the line-end anchor
 _store _CU_CLOSE_M _macro
@@ -138,11 +123,52 @@ _store _CU_QUOTE_M _macro
 _end
 _store _CU_NOT_EOL _append _append EMPTY_LIST EOL _word EOL
 _store _CU_PAIR_P _pattern _cap O _notword EOL _alt _word EOL _cap C _notword _CU_NOT_EOL _end _end
-_activate _rule 95 _pattern _word comment _CU_PAIR_P _end _CU_COMMENT_M
-_activate _rule 95 _pattern _word quote _CU_PAIR_P _end _CU_QUOTE_M
 
+; `tokengroup S`: a run of chars from S is one token; `tokensingle S`: each char of S stands alone; both yield the rule
+_store _CU_GROUP_M _macro
+    _store _CU_RULE _lexsplit _pattern _chars S _rep _chars S _end _end NIL
+    _exec _CU_SET_M
+_end
+_store _CU_SINGLE_M _macro
+    _store _CU_RULE _lexsplit _chars S NIL
+    _exec _CU_SET_M
+_end
+
+; --- the surface, itself the ruleset coreutils.prs ---
 _store _CU_STACK EMPTY_LIST
-create_ruleset main
-ruleset main
+_store _CU_NAME _word coreutils.prs
+_exec _CU_CREATE_M
+_store _CU_CUR _CU_NAME
+_store _CU_RULE _rule 5 _pattern _word set _bind RULE _end _macro
+    _store _CU_RULE RULE
+    _exec _CU_SET_M
+_end
+_exec _CU_SET_M
+set _rule 95 _pattern _word create_ruleset _cap NAME _notword EOL _end _macro
+    _store _CU_NAME NAME
+    _exec _CU_CREATE_M
+_end
+set _rule 95 _pattern _word ruleset _cap NAME _notword EOL _end _macro _store _CU_CUR NAME _end
+set _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _macro
+    _store _CU_NAME NAME
+    _exec _CU_UNLOAD_M
+_end
+set _rule 95 _pattern _word import _cap P _notword EOL _end _macro
+    _store _CU_PATH P
+    _exec _CU_IMPORT_M
+_end
+set _rule 95 _pattern _word unload _bind HANDLE _end _macro
+    _store _CU_NAME HANDLE
+    _exec _CU_UNLOAD_M
+_end
+set _rule 95 _pattern _word comment _CU_PAIR_P _end _CU_COMMENT_M
+set _rule 95 _pattern _word quote _CU_PAIR_P _end _CU_QUOTE_M
+set _rule 95 _pattern _word tokengroup _cap S _notword EOL _end _CU_GROUP_M
+set _rule 95 _pattern _word tokensingle _cap S _notword EOL _end _CU_SINGLE_M
+
+_store _CU_NAME _word main
+_exec _CU_CREATE_M
+_store _CU_CUR _CU_NAME
 
 _deactivate _CU_CMT
+_word coreutils.prs
