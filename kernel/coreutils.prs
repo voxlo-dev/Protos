@@ -25,12 +25,15 @@ _store _CU_CREATE_M _macro
     _store _get _exec _CU_KEY_M EMPTY_LIST
 _end
 
+; activates _CU_RULE and files it in the current ruleset, which an unload may have dropped: a missing one starts empty
 _store _CU_SET_M _macro
-    _activate RULE
+    _activate _CU_RULE
     _store _CU_NAME _CU_CUR
     _store _CU_K _exec _CU_KEY_M
-    _store _get _CU_K _append _get _CU_K RULE
-    RULE
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD NIL _macro _store _CU_OLD EMPTY_LIST _end
+    _store _get _CU_K _append _CU_OLD _CU_RULE
+    _CU_RULE
 _end
 
 _store _CU_UNLOAD_M _macro
@@ -84,7 +87,10 @@ _activate _rule 95 _pattern _word create_ruleset _cap NAME _notword EOL _end _ma
     _exec _CU_CREATE_M
 _end
 _activate _rule 95 _pattern _word ruleset _cap NAME _notword EOL _end _macro _store _CU_CUR NAME _end
-_activate _rule 5 _pattern _word set _bind RULE _end _CU_SET_M
+_activate _rule 5 _pattern _word set _bind RULE _end _macro
+    _store _CU_RULE RULE
+    _exec _CU_SET_M
+_end
 _activate _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _macro
     _store _CU_NAME NAME
     _exec _CU_UNLOAD_M
@@ -94,6 +100,28 @@ _activate _rule 95 _pattern _word unload _cap P _notword EOL _end _macro
     _store _CU_NAME P
     _exec _CU_UNLOAD_M
 _end
+
+; --- delimiter pairs ---
+; `comment O C` skips O to C as trivia, `quote O C` reads the text between as a string; both yield the rule
+; O and C are bare tokens; the word EOL as C is the line-end anchor
+_store _CU_CLOSE_M _macro
+    _store _CU_C EOL
+    _if _typeof C _macro _store _CU_C C _end NIL
+_end
+_store _CU_COMMENT_M _macro
+    _exec _CU_CLOSE_M
+    _store _CU_RULE _lexskip _pattern O _till _CU_C _CU_C _end
+    _exec _CU_SET_M
+_end
+_store _CU_QUOTE_M _macro
+    _exec _CU_CLOSE_M
+    _store _CU_RULE _lexrule _pattern O _cap TEXT _till _CU_C _CU_C _end _macro TEXT _end
+    _exec _CU_SET_M
+_end
+_store _CU_NOT_EOL _append _append EMPTY_LIST EOL _word EOL
+_store _CU_PAIR_P _pattern _cap O _notword EOL _alt _word EOL _cap C _notword _CU_NOT_EOL _end _end
+_activate _rule 95 _pattern _word comment _CU_PAIR_P _end _CU_COMMENT_M
+_activate _rule 95 _pattern _word quote _CU_PAIR_P _end _CU_QUOTE_M
 
 _store _CU_STACK EMPTY_LIST
 create_ruleset main

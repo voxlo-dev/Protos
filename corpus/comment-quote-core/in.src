@@ -1,0 +1,13 @@
+_eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
+comment # EOL
+_store A 1 # a line comment
+comment <!-- -->
+_store B <!-- spans
+two lines --> 2
+quote << >>
+_store S << two words >>
+_store L _len S
+unload_ruleset main
+_store C _catch ERROR _macro _store D << x >> _end
+comment # EOL
+_store E 5 # main starts empty again

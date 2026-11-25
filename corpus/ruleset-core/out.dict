@@ -1,7 +1,7 @@
 A : value = 8
 B : value = 12
 BOL : string = 
-C : seq(nil) = [ RunError twice: undefined key  (line 10 in corpus\ruleset-core\in.src) in macro#15 (line 10) <- top-level (corpus\ruleset-core\in.src) ]
+C : seq(nil) = [ RunError twice: undefined key  (line 10 in corpus\ruleset-core\in.src) in macro#21 (line 10) <- top-level (corpus\ruleset-core\in.src) ]
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
@@ -20,7 +20,9 @@ _ARITH_SUB : value = 1
 _ARITH_XOR : value = 7
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
+_CU_CLOSE_M : macro#12 cap=v138
 _CU_CMT : lexrule@v125 skip [ _word ; _till[ EOL ] ]
+_CU_COMMENT_M : macro#13 cap=v138
 _CU_CREATE_M : macro#2 cap=v126
 _CU_CUR : string = main
 _CU_I : value = 2
@@ -29,7 +31,15 @@ _CU_K : string = _RS arrows
 _CU_KEY_M : macro#1 cap=v126
 _CU_N : value = 0
 _CU_NAME : string = arrows
+_CU_NOT_EOL : seq(nil) = [ 
+ EOL ]
+_CU_OLD : seq(nil) = [ rule@v144 nud "twice" ]
+_CU_PAIR_P : pattern = [ _cap O[ _notword[ 
+ ] ] _alt[ _word EOL | _cap C[ _notword[ 
+ EOL ] ] ] ]
 _CU_POP_M : macro#5 cap=v126
+_CU_QUOTE_M : macro#14 cap=v138
+_CU_RULE : rule@v146 nud "thrice"
 _CU_S : string = _RS arrows
 _CU_SET_M : macro#3 cap=v126
 _CU_STACK : seq(nil) = [  ]

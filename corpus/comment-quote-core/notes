@@ -1,0 +1,4 @@
+coreutils' delimiter pairs in bare core (T-053): `comment # EOL` (the word EOL is the line-end anchor),
+`comment <!-- -->` spanning lines, `quote << >>` reading the exact text between (S, L = 11 with its
+padding). Both rules are filed in the current ruleset: `unload_ruleset main` drops them (C: `<<` is a
+plain word again), and a later `comment` refills `main` from empty (E = 5).
