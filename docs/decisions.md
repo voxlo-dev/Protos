@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0180`**
+**Next decision: `0181`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0180** coreutils (`kernel/coreutils.prs`) is loaded on demand, `_`-forms over values only: `_set`, `_ruleset`, `_unload HANDLE`, `_import PATH` (load-once, module = file name, relative path only), `_comment`, `_tokengroup`, `_tokensingle`; a handle is the ruleset's name, yielded by loading coreutils, a language or a module; `_quote` is a pattern in `ebnf.prs`; `numbers.prs`/`ebnf.prs`/`regex.prs` are modules in `kernel/`; Set/Map move to `T-055`; `UNLOAD_PROSCRIPT` goes (T-053, applies 0161) · `accepted` 2026-11-25 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0179** ProScript splits: `examples/proscript.prs` is the efficient, complete implementation on core ops, `examples/proscript-demo.prs` the simpler tutorial `docs/proscript.md` explains, the language specified in `konzept.md` §9; `T-049` follows `T-071`, in the efficient source only (amends 0162) · `accepted` 2026-11-25 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0178** Arithmetic and unary pattern elements are two families, `__ARITH__ OP A B` (ten binary ops) and `__ELEM__ KIND A` (`_chars` `_notchars` `_notword` `_till`), modes as `_ARITH_*`/`_ELEM_*` prelude keys, stored before the bootstrap lines so no mode is a bare number; `__X__` names stay inside the prelude (ProScript's `+` drops its native int/float members until `T-071`, `seq + val` runs `{ _append A B }`); `_sign` stays apart; natives 49 → 37 (T-091, applies 0175, revises 0177's bootstrap spelling) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)
 - **0177** Natives carry a pattern, one slot per operand (default `_bindraw` atoms), `_fix` drops the fixed slot; reader natives `__MACRO__`, `__PATTERN__`, `__WORD__`, `__SLOT__` (all six slot words, widening 0174's `__BINDIN__`), `__COLLECT__`, natives 44 → 49; slot names stay raw tokens; `_end`-closed body slots balance every `_end` opener (T-089, refines 0065, 0173, 0174) · `accepted` 2026-11-24 · [kernel-refine](../artefacts/kernel-refine/sprint-decisions.md)

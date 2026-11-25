@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** The second sublayer of the Protos kernel (ADR 0161): a ruleset manager, `import` with a module manager, `quote`, `comment`, Set/Map, loaded after the prelude and before the notations, surviving any language's unload; `numbers.prs`, `ebnf.prs` and `regex.prs` become the notation layer, loaded as modules
+- **Summary:** The second sublayer of the Protos kernel (ADR 0161): a ruleset manager, `_import` with a module manager, `_comment` and token groups, loaded on demand below every language and surviving its unload; `numbers.prs`, `ebnf.prs` and `regex.prs` become the notation layer, loaded as modules
 - **Category:** feature
 - **Importance:** medium
 - **Effort:** L
@@ -21,12 +21,14 @@ naming convention of ADR 0161 (a leading `_` in a program).
 Written in kernel-layer code (`_name`), imported only from below (the prelude):
 
 - **Ruleset manager:** rules registered into named sets instead of one hand-kept list:
-  `create_ruleset NAME`, `ruleset NAME`, `set RULE`, `unload_ruleset NAME`. ProScript's rules
+  `_ruleset NAME`, `_set RULE`, `_unload HANDLE`; a handle is the ruleset's name. ProScript's rules
   become one ruleset.
-- **Module manager:** `import " src "`, `unload " src "` over `_eval _read`; a file's rules are
-  a ruleset named after it, search paths and load-once live here.
-- **`comment O C` and `quote O C`:** delimiter pairs, moved out of `proscript.prs`.
-- **Set and Map.**
+- **Module manager:** `_import PATH` over `_eval _read`, load-once; a file's rules are a ruleset
+  named after its file name, and loading yields the handle.
+- **`_comment O C`, `_tokengroup S`, `_tokensingle S`:** moved out of `proscript.prs`; `_quote O C`
+  becomes a pattern in `ebnf.prs`.
+- Every form is a `_name` over values, so a language keeps the plain words (ADR 0180). Set and Map
+  moved to `T-055`.
 - **Notation layer:** `numbers.prs` rewritten in kernel-layer code, so a DSL gets `3.14` and
   `0xFF` without ProScript (reverses `T-039`'s "without `numbers.prs`, `3.14` is a word");
   `toint`/`tofloat` stay ProScript surface. `ebnf.prs` and `regex.prs` move beside it, loaded
@@ -36,5 +38,5 @@ The tools (formatting, REPL, corpus runner, dumps) are `T-092`.
 
 ## Links
 
-ADR 0156, 0161. `T-038` (the kernel build), `T-092` (the tools on top), `T-055` (the libraries
+ADR 0156, 0161, 0180. `T-038` (the kernel build), `T-092` (the tools on top), `T-055` (the libraries
 above), `T-056` (token groups fall under the ruleset manager), `T-039`, `T-058` (number literals).

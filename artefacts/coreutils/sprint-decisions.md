@@ -24,3 +24,33 @@ tutorial should hold.
 Consequences: the corpus and the examples run against the efficient source; a demo-only
 regression shows in its smoke test, not in the corpus. Amends 0162 (the order `T-071` after
 `T-049`); 0058 holds for both sources, neither is part of the interpreter.
+
+## 0180 — coreutils: rulesets by handle, modules by file name, `_`-forms over values
+
+- **Ticket:** `T-053` — settled in the cowork run
+
+A DSL that drops ProScript started from bare core ops, and `_register`/`PROSCRIPT_RULES` were a
+ruleset hand-built inside one language. The layer below every language had to give each one
+rules it can load and drop as a unit, a way to load files, and its delimiters, without taking any
+word a language may want.
+
+Decided: `kernel/coreutils.prs`, kernel-layer code, is loaded on demand by a language or program
+(`_store COREUTILS _eval _read _word …/coreutils.prs _word …`), never by the prelude. Every word is a
+`_name` and every operand a value (`_word x` in core), so the plain words stay free: `_set RULE`
+activates and files a rule in the current ruleset, `_ruleset NAME` switches (creating it empty),
+`_unload HANDLE` takes a ruleset back, `_import PATH` loads a file once with its own ruleset
+current. A handle is the ruleset's name; loading coreutils, a language (`proscript.prs`) or a
+module yields it. A module is named by its file name without directories — `regex.prs` imported
+from `numbers.prs` and from ProScript is one module — and its path resolves only against the
+importing file. `_comment`, `_tokengroup`, `_tokensingle` are rules; `_quote O C` is a pattern in
+`ebnf.prs`, so a char literal and a string literal build their own `_lexrule`. `numbers.prs`,
+`ebnf.prs`, `regex.prs` move to `kernel/` as modules, numbers in kernel code; `toint`/`tofloat`
+stay ProScript. Set/Map leave the ticket for `T-055` (hash-based, maybe on `T-061`).
+
+Rejected: loading coreutils from the prelude (every run pays for it); a search path (needs a native
+exposing the stream's directory); bare-token operands (they split under a language's groups and
+need a second overload per word); keying modules by the written path (one file, two modules).
+
+Consequences: a module is read under the importer's live grammar, so the notations load before
+ProScript's groups and ProScript re-activates the number rule after them to stay younger; boot
+grows by ~60 ms. `UNLOAD_PROSCRIPT` goes, a program unloads with `_unload PROSCRIPT`.

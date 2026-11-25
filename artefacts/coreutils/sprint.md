@@ -46,10 +46,17 @@ shadowing warns.
 - **§9 ProScript.** Today: one source, `docs/proscript.md` its guided reading. Shall change:
   `proscript.prs` the efficient implementation, specified in §9 incl. `for … of`, `for i in n`,
   `switch`; `proscript-demo.prs` the tutorial `docs/proscript.md` explains.
+- **Shipped by `T-053` (ADR 0180), no spec:** coreutils is loaded on demand, not by the prelude;
+  its forms are `_set`/`_ruleset`/`_unload HANDLE`/`_import PATH`/`_comment`/`_tokengroup`/
+  `_tokensingle`, all over values; loading coreutils, ProScript or a module yields its handle, and a
+  program drops ProScript with `_unload PROSCRIPT`; ProScript keeps only its `import "…"` surface
+  (no `comment`/`quote`/`tokengroup`/`tokensingle`); `_quote` is an `ebnf.prs` pattern; Set/Map
+  moved to `T-055`.
 - **ADR 0093 shadowing.** Today: silent. Open (`T-042`): a stderr warning channel.
 
 ## Decisions
 
+- [0180](sprint-decisions.md#0180--coreutils-rulesets-by-handle-modules-by-file-name-_-forms-over-values) — coreutils: rulesets by handle, modules by file name, `_`-forms over values; Set/Map to `T-055`
 - [0179](sprint-decisions.md#0179--proscript-splits-into-the-efficient-implementation-and-the-demo) — ProScript splits: `proscript.prs` efficient and complete, `proscript-demo.prs` the simpler tutorial `docs/proscript.md` explains; `T-049` lands after `T-071`, in the efficient source only
 
 ## Pipeline
@@ -67,8 +74,9 @@ shadowing warns.
 
 ### Tickets
 
-- [`T-053`](../../backlog/T-053-base-layer.md) coreutils: the language-neutral layer below every language — The second sublayer of the Protos kernel (ADR 0161): a ruleset manager, `import` with a module manager, `quote`, `comment`, Set/Map, loaded after the prelude and before the notations, surviving any language's unload; `numbers.prs`, `ebnf.prs` and `regex.prs` become the notation layer, loaded as modules · active
+- [`T-053`](../../backlog/T-053-base-layer.md) coreutils: the language-neutral layer below every language — The second sublayer of the Protos kernel (ADR 0161): a ruleset manager, `_import` with a module manager, `_comment` and token groups, loaded on demand below every language and surviving its unload; `numbers.prs`, `ebnf.prs` and `regex.prs` become the notation layer, loaded as modules · to test
 - [`T-092`](../../backlog/T-092-coreutils-tools.md) coreutils tools: formatting, REPL, corpus runner, dumps — The tools ADR 0156 moved out of OCaml get their home in coreutils: value formatting (what `_print` streams, dispatching on `_typeof`), the REPL, the corpus runner with `--bless`, and dict dumps, over two new natives `__KEYS__` and `__STR__` · open
+- [`T-093`](../../backlog/T-093-notation-modules-refactor.md) Notation modules on coreutils conventions — `ebnf.prs`, `regex.prs` and `numbers.prs` became coreutils modules in `T-053` but kept their own shape; bring them to the coreutils conventions and loosen what ties their load order to the importing language · open
 - [`T-042`](../../backlog/T-042-shadowing-warning.md) Should shadowing a rule warn? — A younger rule silently shadows every older rule of its shape or that it conflicts with (ADR 0093) — a warning would catch accidental redefinitions, but the interpreter has no diagnostic channel at all; adding one is a new principle · open
 - [`T-071`](../../backlog/T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Split ProScript in two (ADR 0179): `proscript.prs` becomes the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`; today's source moves to `proscript-demo.prs`, kept simpler as the Protos tutorial that `docs/proscript.md` explains · open
 - [`T-049`](../../backlog/T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the demo stays as it is (ADR 0179) · open
