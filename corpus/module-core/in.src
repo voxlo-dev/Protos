@@ -1,0 +1,13 @@
+_eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
+_store INNER_LOADS 0
+import outer.prs
+_store A twice 4
+_store B thrice 4
+import inner.prs
+_store LOADS INNER_LOADS
+unload inner.prs
+_store C _catch ERROR _macro thrice 4 _end
+_store D twice 4
+import inner.prs
+_store E thrice 4
+_store LOADS_AFTER INNER_LOADS

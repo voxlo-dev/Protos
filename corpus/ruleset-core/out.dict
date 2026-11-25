@@ -1,7 +1,7 @@
 A : value = 8
 B : value = 12
 BOL : string = 
-C : seq(nil) = [ RunError twice: undefined key  (line 10 in corpus\ruleset-core\in.src) in macro#10 (line 10) <- top-level (corpus\ruleset-core\in.src) ]
+C : seq(nil) = [ RunError twice: undefined key  (line 10 in corpus\ruleset-core\in.src) in macro#15 (line 10) <- top-level (corpus\ruleset-core\in.src) ]
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
@@ -24,12 +24,15 @@ _CU_CMT : lexrule@v125 skip [ _word ; _till[ EOL ] ]
 _CU_CREATE_M : macro#2 cap=v126
 _CU_CUR : string = main
 _CU_I : value = 2
+_CU_IMPORT_M : macro#6 cap=v126
 _CU_K : string = _RS arrows
 _CU_KEY_M : macro#1 cap=v126
 _CU_N : value = 0
 _CU_NAME : string = arrows
+_CU_POP_M : macro#5 cap=v126
 _CU_S : string = _RS arrows
 _CU_SET_M : macro#3 cap=v126
+_CU_STACK : seq(nil) = [  ]
 _CU_UNLOAD_M : macro#4 cap=v126
 _ELEM_CHARS : value = 0
 _ELEM_NOTCHARS : value = 1

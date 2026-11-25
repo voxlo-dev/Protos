@@ -20,8 +20,8 @@ _store _CU_KEY_M _macro
     _CU_S
 _end
 
+; the rule bodies hand their name over in _CU_NAME
 _store _CU_CREATE_M _macro
-    _store _CU_NAME NAME
     _store _get _exec _CU_KEY_M EMPTY_LIST
 _end
 
@@ -34,7 +34,6 @@ _store _CU_SET_M _macro
 _end
 
 _store _CU_UNLOAD_M _macro
-    _store _CU_NAME NAME
     _store _CU_K _exec _CU_KEY_M
     _store _CU_I 0
     _store _CU_N _len _get _CU_K
@@ -46,11 +45,57 @@ _store _CU_UNLOAD_M _macro
     _del _get _CU_K
 _end
 
-_activate _rule 95 _pattern _word create_ruleset _cap NAME _notword EOL _end _CU_CREATE_M
+; --- module manager ---
+; a module is a file loaded once; its ruleset is named by the path as written and is current while it loads
+; the path resolves like _read: against the importing file's directory
+; the ruleset's key doubles as the load-once mark, so `unload` makes a module importable again
+
+; _CU_STACK holds the outer current rulesets while modules load inside each other
+_store _CU_POP_M _macro
+    _store _CU_N _sub _len _CU_STACK 1
+    _store _CU_CUR _nth _CU_STACK _CU_N
+    _store _CU_REST EMPTY_LIST
+    _store _CU_I 0
+    _while _CU_N _macro
+        _store _CU_REST _append _CU_REST _nth _CU_STACK _CU_I
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _store _CU_STACK _CU_REST
+_end
+
+; _del yields NIL for a missing key, so a module's ruleset is probed without an error and put back
+_store _CU_IMPORT_M _macro
+    _store _CU_NAME P
+    _store _CU_K _exec _CU_KEY_M
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD _macro _store _get _CU_K _CU_OLD _end _macro
+        _exec _CU_CREATE_M
+        _store _CU_STACK _append _CU_STACK _CU_CUR
+        _store _CU_CUR P
+        _eval _read P P
+        _exec _CU_POP_M
+    _end
+    NIL
+_end
+
+_activate _rule 95 _pattern _word create_ruleset _cap NAME _notword EOL _end _macro
+    _store _CU_NAME NAME
+    _exec _CU_CREATE_M
+_end
 _activate _rule 95 _pattern _word ruleset _cap NAME _notword EOL _end _macro _store _CU_CUR NAME _end
 _activate _rule 5 _pattern _word set _bind RULE _end _CU_SET_M
-_activate _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _CU_UNLOAD_M
+_activate _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _macro
+    _store _CU_NAME NAME
+    _exec _CU_UNLOAD_M
+_end
+_activate _rule 95 _pattern _word import _cap P _notword EOL _end _CU_IMPORT_M
+_activate _rule 95 _pattern _word unload _cap P _notword EOL _end _macro
+    _store _CU_NAME P
+    _exec _CU_UNLOAD_M
+_end
 
+_store _CU_STACK EMPTY_LIST
 create_ruleset main
 ruleset main
 
