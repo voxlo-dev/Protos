@@ -157,6 +157,11 @@ set _rule 95 _pattern _word import _cap P _notword EOL _end _macro
     _store _CU_PATH P
     _exec _CU_IMPORT_M
 _end
+; the kernel-layer form takes the path as a value, for a language whose own `import` reads a string
+set _rule 95 _pattern _word _import _bind P _end _macro
+    _store _CU_PATH P
+    _exec _CU_IMPORT_M
+_end
 set _rule 95 _pattern _word unload _bind HANDLE _end _macro
     _store _CU_NAME HANDLE
     _exec _CU_UNLOAD_M
