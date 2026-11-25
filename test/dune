@@ -6,4 +6,5 @@
  (libraries protos alcotest)
  (deps
   prelude.prs
-  (glob_files ../examples/*.prs)))
+  (glob_files ../examples/*.prs)
+  (glob_files ../kernel/*.prs)))

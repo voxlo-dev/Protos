@@ -7,9 +7,10 @@
   (source_tree corpus)
   bin/prelude.prs
   examples/proscript.prs
-  examples/ebnf.prs
-  examples/regex.prs
-  examples/numbers.prs
+  kernel/coreutils.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
   examples/brainfck.prs)
  (action
   (run %{exe:bin/main.exe} --corpus corpus)))

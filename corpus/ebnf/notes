@@ -1,4 +1,4 @@
-Acceptance for spec_ebnf-patterns.md: `examples/ebnf.prs` loaded core-only (no ProScript). The
+Acceptance for spec_ebnf-patterns.md: `kernel/ebnf.prs` imported core-only over coreutils (no ProScript). The
 `ebnf … end` scope turns EBNF notation into patterns — bare word = `_bind` slot, quoted text =
 terminal, `( )` group, `[ ]` `_opt`, `{ }` `_rep` (terminal-only too), `defer`/`macro`/`collect`
 slot sorts, `' … '` terminals — and the built patterns install

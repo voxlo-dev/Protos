@@ -1,6 +1,6 @@
 _store cmt _activate _lexskip _pattern _word ; _till EOL _end
 
-; EBNF-Notation fuer Patterns, nur Kern-Befehle: laedt mit und ohne ProScript
+; EBNF-Notation fuer Patterns, nur Kern-Befehle: ein coreutils-Modul, `import ebnf.prs`
 ; ebnf <elemente> end liefert ein Pattern und schachtelt; der Inhalt wird unter EB_G gelesen (_bindin)
 ; nacktes Wort = _bind-Slot, "x" oder ' x ' = Terminal, eol = Zeilenende
 ; ( ) Gruppe, [ ] Option, { } Wiederholung
@@ -184,5 +184,5 @@ _store EB_BUILD_M _macro
     _store EB_G _append EB_G EB_R4
 _end
 _exec EB_BUILD_M
-_activate _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
+set _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
 _deactivate cmt

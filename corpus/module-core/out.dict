@@ -25,13 +25,15 @@ _ARITH_SUB : value = 1
 _ARITH_XOR : value = 7
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
-_CU_CLOSE_M : macro#12 cap=v138
+_CU_BASE_M : macro#6 cap=v126
+_CU_CLOSE_M : macro#14 cap=v138
 _CU_CMT : lexrule@v125 skip [ _word ; _till[ EOL ] ]
-_CU_COMMENT_M : macro#13 cap=v138
+_CU_COMMENT_M : macro#15 cap=v138
 _CU_CREATE_M : macro#2 cap=v126
 _CU_CUR : string = main
+_CU_D : value = 115
 _CU_I : value = 0
-_CU_IMPORT_M : macro#6 cap=v126
+_CU_IMPORT_M : macro#7 cap=v126
 _CU_K : string = _RS inner.prs
 _CU_KEY_M : macro#1 cap=v126
 _CU_N : value = 0
@@ -42,8 +44,9 @@ _CU_OLD : seq(nil) = [  ]
 _CU_PAIR_P : pattern = [ _cap O[ _notword[ 
  ] ] _alt[ _word EOL | _cap C[ _notword[ 
  EOL ] ] ] ]
+_CU_PATH : string = inner.prs
 _CU_POP_M : macro#5 cap=v126
-_CU_QUOTE_M : macro#14 cap=v138
+_CU_QUOTE_M : macro#16 cap=v138
 _CU_REST : seq(nil) = [  ]
 _CU_RULE : rule@v149 nud "thrice"
 _CU_S : string = _RS inner.prs

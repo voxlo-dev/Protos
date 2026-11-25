@@ -49,8 +49,8 @@ _store _CU_UNLOAD_M _macro
 _end
 
 ; --- module manager ---
-; a module is a file loaded once; its ruleset is named by the path as written and is current while it loads
-; the path resolves like _read: against the importing file's directory
+; a module is a file loaded once; its ruleset is named by the file name without directories and is current while it loads
+; the path resolves like _read: against the importing file's directory; two files of one name count as one module
 ; the ruleset's key doubles as the load-once mark, so `unload` makes a module importable again
 
 ; _CU_STACK holds the outer current rulesets while modules load inside each other
@@ -67,16 +67,30 @@ _store _CU_POP_M _macro
     _store _CU_STACK _CU_REST
 _end
 
-; _del yields NIL for a missing key, so a module's ruleset is probed without an error and put back
+; _CU_PATH -> its file name in _CU_NAME: the text after the last slash or backslash
+_store _CU_BASE_M _macro
+    _store _CU_NAME EMPTY_STRING
+    _store _CU_I 0
+    _store _CU_N _len _CU_PATH
+    _while _CU_N _macro
+        _store _CU_D _int _nth _CU_PATH _CU_I
+        _store _CU_NAME _append _CU_NAME _nth _CU_PATH _CU_I
+        _if _mul _sub _CU_D 47 _sub _CU_D 92 NIL _macro _store _CU_NAME EMPTY_STRING _end
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+_end
+
+; imports the file _CU_PATH; _del yields NIL for a missing key, so a module's ruleset is probed without an error and put back
 _store _CU_IMPORT_M _macro
-    _store _CU_NAME P
+    _exec _CU_BASE_M
     _store _CU_K _exec _CU_KEY_M
     _store _CU_OLD _del _get _CU_K
     _if _typeof _CU_OLD _macro _store _get _CU_K _CU_OLD _end _macro
         _exec _CU_CREATE_M
         _store _CU_STACK _append _CU_STACK _CU_CUR
-        _store _CU_CUR P
-        _eval _read P P
+        _store _CU_CUR _CU_NAME
+        _eval _read _CU_PATH _CU_PATH
         _exec _CU_POP_M
     _end
     NIL
@@ -95,9 +109,13 @@ _activate _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _ma
     _store _CU_NAME NAME
     _exec _CU_UNLOAD_M
 _end
-_activate _rule 95 _pattern _word import _cap P _notword EOL _end _CU_IMPORT_M
+_activate _rule 95 _pattern _word import _cap P _notword EOL _end _macro
+    _store _CU_PATH P
+    _exec _CU_IMPORT_M
+_end
 _activate _rule 95 _pattern _word unload _cap P _notword EOL _end _macro
-    _store _CU_NAME P
+    _store _CU_PATH P
+    _exec _CU_BASE_M
     _exec _CU_UNLOAD_M
 _end
 
