@@ -1,11 +1,11 @@
-AND_M : macro#244 cap=v315
+AND_M : macro#245 cap=v315
 BOL : string = 
 BREAKABLE_RULE : rule@v288 nud "_breakable"
 BREAK_TAG : nil
-CALL_PATTERN_M : macro#313 cap=v374
-COMPOUND_M : macro#284 cap=v354
-CONCAT_M : macro#269 cap=v340
-DEFINE_M : macro#314 cap=v374
+CALL_PATTERN_M : macro#314 cap=v374
+COMPOUND_M : macro#285 cap=v354
+CONCAT_M : macro#270 cap=v340
+DEFINE_M : macro#315 cap=v374
 EBNF_M : macro#41 cap=v149
 EB_BUILD_M : macro#42 cap=v149
 EB_DQ : string = "
@@ -122,18 +122,18 @@ EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
-EQUAL_M : macro#283 cap=v354
+EQUAL_M : macro#284 cap=v354
 ERROR : string = ERROR
-FOR_LOOP_M : macro#264 cap=v335
-FOR_M : macro#265 cap=v335
+FOR_LOOP_M : macro#265 cap=v335
+FOR_M : macro#266 cap=v335
 IS0_RULE : rule@v296 nud "_is0"
 LESS0_RULE : rule@v298 nud "_less0"
 MINUS_ONE : value = -1
 NEXT_TAG : value = 134
 NIL : nil
-NUMBER_PARSE_M : macro#259 cap=v331
+NUMBER_PARSE_M : macro#260 cap=v331
 OPERATOR_CHARS : string = +-*/=%&|<>!^~
-OR_M : macro#245 cap=v315
+OR_M : macro#246 cap=v315
 PUNCTUATION_CHARS : string = "'.()[]{},;:
 RETURN_TAG : nil
 RX_AI : value = 1
@@ -207,13 +207,13 @@ RX_WORDC : string = abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567
 RX_X : char = -
 RX_Y : value = 45
 RX_Z : value = 0
-TOKENS_M : macro#311 cap=v374
+TOKENS_M : macro#312 cap=v374
 TOKEN_SPLIT : lexrule@v375 token [ _cap TOKEN_HEAD[ _alt[ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] | _chars ""'(),.:;[]{}" | _notchars "!"%&'()*+,-./:;<=>[]^{|}~" _rep[ _notchars "!"%&'()*+,-./:;<=>[]^{|}~" ] ] ] _cap TOKEN_REST[ _opt[ _notchars " " _rep[ _notchars " " ] ] ] ]
-TRY_M : macro#250 cap=v321
-UNTIL_M : macro#306 cap=v370
-UNTIL_STEP_M : macro#308 cap=v372
-WHILE_M : macro#221 cap=v289
-WORDS_M : macro#312 cap=v374
+TRY_M : macro#251 cap=v321
+UNTIL_M : macro#307 cap=v370
+UNTIL_STEP_M : macro#309 cap=v372
+WHILE_M : macro#222 cap=v289
+WORDS_M : macro#313 cap=v374
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3
@@ -227,6 +227,7 @@ _ARITH_XOR : value = 7
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
 _CU_BASE_M : macro#7 cap=v126
+_CU_C : string = "
 _CU_CLOSE_M : macro#9 cap=v126
 _CU_CMT : lexrule@v125 skip [ _word ; _till[ EOL ] ]
 _CU_COMMENT_M : macro#10 cap=v126
@@ -235,16 +236,16 @@ _CU_CUR : string = main
 _CU_D : value = 115
 _CU_ENTER_M : macro#5 cap=v126
 _CU_GROUP_M : macro#12 cap=v126
-_CU_I : value = 0
+_CU_I : value = 9
 _CU_IMPORT_M : macro#8 cap=v126
-_CU_K : string = _RS proscript.prs
+_CU_K : string = _RS proscript
 _CU_KEY_M : macro#1 cap=v126
 _CU_LEAVE_M : macro#6 cap=v126
 _CU_N : value = 0
-_CU_NAME : string = proscript.prs
+_CU_NAME : string = proscript
 _CU_NOT_EOL : seq(nil) = [ 
  EOL ]
-_CU_OLD : seq(nil) = [ lexrule@v206 skip [ _word /* _till[ _word */ ] _word */ ] lexrule@v208 skip [ _word // _till[ EOL ] ] lexrule@v210 split [ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] ] lexrule@v212 split [ _chars ""'(),.:;[]{}" ] lexrule@v214 token [ _word ' _cap TEXT[ _till[ _word ' ] ] _word ' ] lexrule@v216 token [ _word " _cap TEXT[ _till[ _word " ] ] _word " ] rule@v218 nud "rule" rule@v220 nud "rule" rule@v222 nud "{" rule@v224 nud "run" rule@v226 nud "delete" rule@v228 led ";" rule@v230 nud "print" rule@v232 nud "input" rule@v234 nud "readfile" rule@v236 nud "writefile" rule@v238 led "=" rule@v240 nud "local" rule@v242 nud "import" rule@v244 nud "typeof" rule@v246 nud "tochar" rule@v248 led "+" rule@v250 led "-" rule@v252 led "*" rule@v254 led "/" rule@v256 led "%" rule@v258 led "|" rule@v260 led "^" rule@v262 led "&" rule@v264 led "<<" rule@v266 led ">>" rule@v268 nud "-" rule@v270 nud "~" rule@v272 nud "(" rule@v274 nud "++" rule@v276 nud "--" rule@v278 led "++" rule@v280 led "--" rule@v282 nud "break" rule@v284 nud "return" rule@v286 nud "return" rule@v290 nud "while" rule@v292 nud "if" rule@v294 nud "if" rule@v300 nud "not" rule@v302 led "==" rule@v304 led "!=" rule@v306 led "<" rule@v308 led ">=" rule@v310 led "<=" rule@v312 led ">" rule@v316 led "and" rule@v318 led "or" rule@v320 nud "throw" rule@v322 nud "try" rule@v324 nud "[" rule@v326 nud "lengthof" rule@v328 led "[" rule@v332 nud "toint" rule@v334 nud "tofloat" rule@v336 nud "for" rule@v339 led "+" rule@v341 led "+" rule@v343 led "==" rule@v345 led "==" rule@v347 led "==" rule@v349 led "!=" rule@v351 led "!=" rule@v353 led "!=" rule@v355 led "+=" rule@v357 led "-=" rule@v359 led "*=" rule@v361 led "/=" rule@v363 led "%=" rule@v365 led "&=" rule@v367 led "|=" rule@v369 led "^=" rule@v371 led "until" rule@v373 led "until" ]
+_CU_OLD : seq(nil) = [ lexrule@v206 skip [ _word /* _till[ _word */ ] _word */ ] lexrule@v208 skip [ _word // _till[ EOL ] EOL ] lexrule@v210 split [ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] ] lexrule@v212 split [ _chars ""'(),.:;[]{}" ] lexrule@v214 token [ _word ' _cap TEXT[ _till[ _word ' ] ] _word ' ] lexrule@v216 token [ _word " _cap TEXT[ _till[ _word " ] ] _word " ] rule@v218 nud "rule" rule@v220 nud "rule" rule@v222 nud "{" rule@v224 nud "run" rule@v226 nud "delete" rule@v228 led ";" rule@v230 nud "print" rule@v232 nud "input" rule@v234 nud "readfile" rule@v236 nud "writefile" rule@v238 led "=" rule@v240 nud "local" rule@v242 nud "import" rule@v244 nud "typeof" rule@v246 nud "tochar" rule@v248 led "+" rule@v250 led "-" rule@v252 led "*" rule@v254 led "/" rule@v256 led "%" rule@v258 led "|" rule@v260 led "^" rule@v262 led "&" rule@v264 led "<<" rule@v266 led ">>" rule@v268 nud "-" rule@v270 nud "~" rule@v272 nud "(" rule@v274 nud "++" rule@v276 nud "--" rule@v278 led "++" rule@v280 led "--" rule@v282 nud "break" rule@v284 nud "return" rule@v286 nud "return" rule@v290 nud "while" rule@v292 nud "if" rule@v294 nud "if" rule@v300 nud "not" rule@v302 led "==" rule@v304 led "!=" rule@v306 led "<" rule@v308 led ">=" rule@v310 led "<=" rule@v312 led ">" rule@v316 led "and" rule@v318 led "or" rule@v320 nud "throw" rule@v322 nud "try" rule@v324 nud "[" rule@v326 nud "lengthof" rule@v328 led "[" rule@v332 nud "toint" rule@v334 nud "tofloat" rule@v336 nud "for" rule@v339 led "+" rule@v341 led "+" rule@v343 led "==" rule@v345 led "==" rule@v347 led "==" rule@v349 led "!=" rule@v351 led "!=" rule@v353 led "!=" rule@v355 led "+=" rule@v357 led "-=" rule@v359 led "*=" rule@v361 led "/=" rule@v363 led "%=" rule@v365 led "&=" rule@v367 led "|=" rule@v369 led "^=" rule@v371 led "until" rule@v373 led "until" ]
 _CU_PAIR_P : pattern = [ _cap O[ _notword[ 
  ] ] _alt[ _word EOL | _cap C[ _notword[ 
  EOL ] ] ] ]
@@ -252,7 +253,7 @@ _CU_PATH : string = regex.prs
 _CU_QUOTE_M : macro#11 cap=v126
 _CU_REST : seq(nil) = [  ]
 _CU_RULE : rule@v376 nud "define"
-_CU_S : string = _RS proscript.prs
+_CU_S : string = _RS proscript
 _CU_SET_M : macro#3 cap=v126
 _CU_SINGLE_M : macro#13 cap=v126
 _CU_STACK : seq(nil) = [  ]
@@ -287,7 +288,7 @@ _RS coreutils.prs : seq(nil) = [ rule@v127 nud "set" rule@v129 nud "create_rules
 _RS ebnf.prs : seq(nil) = [ rule@v170 nud "ebnf" ]
 _RS main : seq(nil) = [  ]
 _RS numbers.prs : seq(nil) = [ lexrule@v203 token [ _cap NUM_ALL[ _alt[ _word 0 _chars "Xx" _opt[ _word _ ] _cap NUM_HEX[ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] _rep[ _word _ _chars "0123456789ABCDEFabcdef" _rep[ _chars "0123456789ABCDEFabcdef" ] ] ] | _word 0 _chars "Bb" _opt[ _word _ ] _cap NUM_BIN[ _chars "01" _rep[ _chars "01" ] _rep[ _word _ _chars "01" _rep[ _chars "01" ] ] ] | _cap NUM_INT[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] _opt[ _word . _cap NUM_FRAC[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] _opt[ _chars "Ee" _opt[ _cap NUM_ESIGN[ _chars "+-" ] ] _cap NUM_EXP[ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ] ] ] ] ]
-_RS proscript.prs : seq(nil) = [ lexrule@v206 skip [ _word /* _till[ _word */ ] _word */ ] lexrule@v208 skip [ _word // _till[ EOL ] ] lexrule@v210 split [ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] ] lexrule@v212 split [ _chars ""'(),.:;[]{}" ] lexrule@v214 token [ _word ' _cap TEXT[ _till[ _word ' ] ] _word ' ] lexrule@v216 token [ _word " _cap TEXT[ _till[ _word " ] ] _word " ] rule@v218 nud "rule" rule@v220 nud "rule" rule@v222 nud "{" rule@v224 nud "run" rule@v226 nud "delete" rule@v228 led ";" rule@v230 nud "print" rule@v232 nud "input" rule@v234 nud "readfile" rule@v236 nud "writefile" rule@v238 led "=" rule@v240 nud "local" rule@v242 nud "import" rule@v244 nud "typeof" rule@v246 nud "tochar" rule@v248 led "+" rule@v250 led "-" rule@v252 led "*" rule@v254 led "/" rule@v256 led "%" rule@v258 led "|" rule@v260 led "^" rule@v262 led "&" rule@v264 led "<<" rule@v266 led ">>" rule@v268 nud "-" rule@v270 nud "~" rule@v272 nud "(" rule@v274 nud "++" rule@v276 nud "--" rule@v278 led "++" rule@v280 led "--" rule@v282 nud "break" rule@v284 nud "return" rule@v286 nud "return" rule@v290 nud "while" rule@v292 nud "if" rule@v294 nud "if" rule@v300 nud "not" rule@v302 led "==" rule@v304 led "!=" rule@v306 led "<" rule@v308 led ">=" rule@v310 led "<=" rule@v312 led ">" rule@v316 led "and" rule@v318 led "or" rule@v320 nud "throw" rule@v322 nud "try" rule@v324 nud "[" rule@v326 nud "lengthof" rule@v328 led "[" rule@v332 nud "toint" rule@v334 nud "tofloat" rule@v336 nud "for" rule@v339 led "+" rule@v341 led "+" rule@v343 led "==" rule@v345 led "==" rule@v347 led "==" rule@v349 led "!=" rule@v351 led "!=" rule@v353 led "!=" rule@v355 led "+=" rule@v357 led "-=" rule@v359 led "*=" rule@v361 led "/=" rule@v363 led "%=" rule@v365 led "&=" rule@v367 led "|=" rule@v369 led "^=" rule@v371 led "until" rule@v373 led "until" rule@v376 nud "define" ]
+_RS proscript : seq(nil) = [ lexrule@v206 skip [ _word /* _till[ _word */ ] _word */ ] lexrule@v208 skip [ _word // _till[ EOL ] EOL ] lexrule@v210 split [ _chars "!%&*+-/<=>^|~" _rep[ _chars "!%&*+-/<=>^|~" ] ] lexrule@v212 split [ _chars ""'(),.:;[]{}" ] lexrule@v214 token [ _word ' _cap TEXT[ _till[ _word ' ] ] _word ' ] lexrule@v216 token [ _word " _cap TEXT[ _till[ _word " ] ] _word " ] rule@v218 nud "rule" rule@v220 nud "rule" rule@v222 nud "{" rule@v224 nud "run" rule@v226 nud "delete" rule@v228 led ";" rule@v230 nud "print" rule@v232 nud "input" rule@v234 nud "readfile" rule@v236 nud "writefile" rule@v238 led "=" rule@v240 nud "local" rule@v242 nud "import" rule@v244 nud "typeof" rule@v246 nud "tochar" rule@v248 led "+" rule@v250 led "-" rule@v252 led "*" rule@v254 led "/" rule@v256 led "%" rule@v258 led "|" rule@v260 led "^" rule@v262 led "&" rule@v264 led "<<" rule@v266 led ">>" rule@v268 nud "-" rule@v270 nud "~" rule@v272 nud "(" rule@v274 nud "++" rule@v276 nud "--" rule@v278 led "++" rule@v280 led "--" rule@v282 nud "break" rule@v284 nud "return" rule@v286 nud "return" rule@v290 nud "while" rule@v292 nud "if" rule@v294 nud "if" rule@v300 nud "not" rule@v302 led "==" rule@v304 led "!=" rule@v306 led "<" rule@v308 led ">=" rule@v310 led "<=" rule@v312 led ">" rule@v316 led "and" rule@v318 led "or" rule@v320 nud "throw" rule@v322 nud "try" rule@v324 nud "[" rule@v326 nud "lengthof" rule@v328 led "[" rule@v332 nud "toint" rule@v334 nud "tofloat" rule@v336 nud "for" rule@v339 led "+" rule@v341 led "+" rule@v343 led "==" rule@v345 led "==" rule@v347 led "==" rule@v349 led "!=" rule@v351 led "!=" rule@v353 led "!=" rule@v355 led "+=" rule@v357 led "-=" rule@v359 led "*=" rule@v361 led "/=" rule@v363 led "%=" rule@v365 led "&=" rule@v367 led "|=" rule@v369 led "^=" rule@v371 led "until" rule@v373 led "until" rule@v376 nud "define" ]
 _RS regex.prs : seq(nil) = [ rule@v198 nud "regex" ]
 _SLOT_DEFER : value = 2
 _SLOT_IN : value = 3
@@ -304,7 +305,7 @@ _T_PLACE : value = 1
 _T_RULE : value = 8
 _T_SEQ : value = 16
 _T_STRING : value = 23
-blk : macro#317 cap=v377
+blk : macro#318 cap=v377
 cmt : lexrule@v173 skip [ _word ; _till[ EOL ] ]
 false : value = 0
 i : value = 4

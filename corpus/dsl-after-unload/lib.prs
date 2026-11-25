@@ -1,0 +1,5 @@
+# a DSL module in core syntax: a token group, a single char and a rule over each
+tokengroup <=>
+tokensingle @
+set _rule 95 _pattern _word cmp _bindraw X _word <=> _bindraw Y _end _macro _sub X Y _end
+set _rule 95 _pattern _word pair _bindraw X _word @ _bindraw Y _end _macro _append _append EMPTY_LIST X Y _end

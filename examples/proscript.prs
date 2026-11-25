@@ -2,10 +2,10 @@ _eval _read _word ../kernel/coreutils.prs _word ../kernel/coreutils.prs
 import ../kernel/ebnf.prs
 import ../kernel/regex.prs
 import ../kernel/numbers.prs
-_store _CU_NAME _word proscript.prs
-_exec _CU_ENTER_M
-set _lexskip _pattern _word /* _till _word */ _word */ _end
-set _lexskip _pattern _word // _till EOL _end
+create_ruleset proscript
+ruleset proscript
+comment /* */
+comment // EOL
 // ^^^ Kommentare sind Trivia: ueberall, wo ein Token beginnen darf.
 
 /* ============================================================ *
@@ -17,15 +17,16 @@ set _lexskip _pattern _word // _till EOL _end
 
 /* --- Token-Gruppen: Operatorzeichen laufen zusammen, Satzzeichen stehen einzeln --- */
 // nach dem Laden, sonst zerfielen `ebnf.prs` und `regex.prs`; jede Deklaration wird unter den Gruppen davor gelesen
+//die Zeichen auch als Keys, vor den Gruppen gelesen: define schneidet sein Pattern mit ihnen (TOKEN_SPLIT), beide Listen gleich halten
 _store OPERATOR_CHARS _word +-*/=%&|<>!^~
 _store PUNCTUATION_CHARS _word "'.()[]{},;:
-set _lexsplit _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end NIL
-set _lexsplit _chars PUNCTUATION_CHARS NIL
+tokengroup +-*/=%&|<>!^~
+tokensingle "'.()[]{},;:
 
 /* --- Char- und String-Literal: der Text zwischen den Begrenzern, exakt --- */
 // nach den Gruppen, sonst schnitte `_lexsplit` die Begrenzer ab; erst das Char-Literal, damit die String-Zeile kein `'` enthaelt
 set _lexrule _pattern _word ' _cap TEXT _till _word ' _word ' _end _macro _char TEXT _end
-set _lexrule _pattern _word " _cap TEXT _till _word " _word " _end _macro TEXT _end
+quote " "
 
 /* --- Saubere Regeldefinition --- */
 set _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" BODY end
@@ -547,7 +548,7 @@ _macro
     _activate _exec DEFINE_M
 _end
 
-/* --- Ende: das vorige Ruleset wieder aktuell, der Wert ist ProScripts Handle --- */
+/* --- Ende: das Programm schreibt wieder nach main, der Wert ist ProScripts Handle --- */
 //ein Programm laedt mit `PROSCRIPT = _eval ...` und entlaedt mit `unload PROSCRIPT`; mit define gebaute Funktionen bleiben
-_exec _CU_LEAVE_M
-"proscript.prs"
+ruleset main
+"proscript"
