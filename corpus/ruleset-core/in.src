@@ -1,10 +1,9 @@
 _eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
-create_ruleset arrows
-ruleset arrows
-set _rule 95 _pattern _word twice _bindraw X _end _macro _mul X 2 _end
-set _rule 95 _pattern _word thrice _bindraw X _end _macro _mul X 3 _end
-ruleset main
+_ruleset _word arrows
+_set _rule 95 _pattern _word twice _bindraw X _end _macro _mul X 2 _end
+_set _rule 95 _pattern _word thrice _bindraw X _end _macro _mul X 3 _end
+_ruleset _word main
 _store A twice 4
 _store B thrice 4
-unload_ruleset arrows
+_unload _word arrows
 _store C _catch ERROR _macro twice _end

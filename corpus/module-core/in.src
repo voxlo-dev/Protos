@@ -1,15 +1,15 @@
 _store COREUTILS _eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
 _store INNER_LOADS 0
-_store OUTER import outer.prs
+_store OUTER _import _word outer.prs
 _store A twice 4
 _store B thrice 4
-_store INNER import inner.prs
+_store INNER _import _word inner.prs
 _store LOADS INNER_LOADS
-unload INNER
+_unload INNER
 _store C _catch ERROR _macro thrice 4 _end
 _store D twice 4
-import inner.prs
+_import _word inner.prs
 _store E thrice 4
 _store LOADS_AFTER INNER_LOADS
-unload COREUTILS
-_store F _catch ERROR _macro _store G import inner.prs _end
+_unload COREUTILS
+_store F _catch ERROR _macro _store G _import _word inner.prs _end

@@ -1,11 +1,10 @@
 _eval _read _word ../kernel/coreutils.prs _word ../kernel/coreutils.prs
-import ../kernel/ebnf.prs
-import ../kernel/regex.prs
-import ../kernel/numbers.prs
-create_ruleset proscript
-ruleset proscript
-comment /* */
-comment // EOL
+_import _word ../kernel/ebnf.prs
+_import _word ../kernel/regex.prs
+_import _word ../kernel/numbers.prs
+_ruleset _word proscript.prs
+_comment _word /* _word */
+_comment _word // EOL
 // ^^^ Kommentare sind Trivia: ueberall, wo ein Token beginnen darf.
 
 /* ============================================================ *
@@ -17,25 +16,25 @@ comment // EOL
 
 /* --- Token-Gruppen: Operatorzeichen laufen zusammen, Satzzeichen stehen einzeln --- */
 // nach dem Laden, sonst zerfielen `ebnf.prs` und `regex.prs`; jede Deklaration wird unter den Gruppen davor gelesen
-//die Zeichen auch als Keys, vor den Gruppen gelesen: define schneidet sein Pattern mit ihnen (TOKEN_SPLIT), beide Listen gleich halten
+//die Zeichen als Keys: die Gruppen und define (TOKEN_SPLIT) schneiden mit denselben
 _store OPERATOR_CHARS _word +-*/=%&|<>!^~
 _store PUNCTUATION_CHARS _word "'.()[]{},;:
-tokengroup +-*/=%&|<>!^~
-tokensingle "'.()[]{},;:
+_tokengroup OPERATOR_CHARS
+_tokensingle PUNCTUATION_CHARS
 
 /* --- Char- und String-Literal: der Text zwischen den Begrenzern, exakt --- */
 // nach den Gruppen, sonst schnitte `_lexsplit` die Begrenzer ab; erst das Char-Literal, damit die String-Zeile kein `'` enthaelt
-set _lexrule _pattern _word ' _cap TEXT _till _word ' _word ' _end _macro _char TEXT _end
-quote " "
+_set _lexrule _quote _word ' _word ' _macro _char TEXT _end
+_set _lexrule _quote _word " _word " _macro TEXT _end
 
 /* --- Saubere Regeldefinition --- */
-set _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" BODY end
+_set _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" BODY end
 _macro
-    set _rule PRECEDENCE PATTERN BODY
+    _set _rule PRECEDENCE PATTERN BODY
 _end
-set _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" BODY end
+_set _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "assoc" "right" "run" BODY end
 _macro
-    set _ruleright PRECEDENCE PATTERN BODY
+    _set _ruleright PRECEDENCE PATTERN BODY
 _end
 
 /* --- Ausdrucks-Block `{ … }` (Makro-Literal, eigener Scope) --- */
@@ -486,7 +485,7 @@ TOKEN_SPLIT = _lexrule _pattern
 _end _macro [TOKEN_HEAD, TOKEN_REST] _end
 
 //WORD -> seine Tokens an WORDS, geschnitten wie ein Aufruf unter ProScripts Token-Gruppen
-//(eigene tokengroup-Regeln eines Programms und Zahlliterale wie 3.14 kennt der Schnitt nicht)
+//(eigene _tokengroup-Regeln eines Programms und Zahlliterale wie 3.14 kennt der Schnitt nicht)
 TOKENS_M = {
     local PARTS = NIL
     while lengthof WORD > 0 do {
@@ -540,12 +539,12 @@ DEFINE_M = {
     local ELEMENTS = run CALL_PATTERN_M
     _rule 95 _pattern ELEMENTS _end _catching RETURN_TAG BODY
 }
-set _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end
+_set _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end
 _macro
     _activate _exec DEFINE_M
 _end
 
 /* --- Ende: das Programm schreibt wieder nach main, der Wert ist ProScripts Handle --- */
-//ein Programm laedt mit `PROSCRIPT = _eval ...` und entlaedt mit `unload PROSCRIPT`; mit define gebaute Funktionen bleiben
-ruleset main
-"proscript"
+//ein Programm laedt mit `PROSCRIPT = _eval ...` und entlaedt mit `_unload PROSCRIPT`; mit define gebaute Funktionen bleiben
+_ruleset "main"
+"proscript.prs"

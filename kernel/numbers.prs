@@ -1,8 +1,8 @@
-import regex.prs
+_import _word regex.prs
 _store _NUM_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
 ; numbers.prs - number literals as one lexical rule (ADR 0123-0125, 0132-0134, 0140), kernel-layer code
-; a coreutils module: `import numbers.prs`; it imports the regex notation it is written in first, before `;` is trivia
+; a coreutils module: `_import _word numbers.prs`; it imports the regex notation it is written in first, before `;` is trivia
 ; the rule matches hex, binary and decimal with `_` separators, its action folds the captured digit runs
 ; read it after any token group that would cut a literal (`.` in 3.14), the younger rule wins the word
 ; comparisons are `_sign _sub A B`: A > B is `_rshift _add S 1 1`, A < B is `_and _rshift S 1 1`
@@ -131,6 +131,6 @@ _store _NUM_RULE _lexrule regex (?<NUM_ALL>
     | 0 [bB] _? (?<NUM_BIN> {_NUM_BINS})
     | (?<NUM_INT> {_NUM_DECS}) ( \. (?<NUM_FRAC> {_NUM_DECS}) )? ( [eE] (?<NUM_ESIGN> [+-])? (?<NUM_EXP> {_NUM_DECS}) )?
 ) end _macro _exec _NUM_LIT_M _end
-set _NUM_RULE
+_set _NUM_RULE
 
 _deactivate _NUM_CMT

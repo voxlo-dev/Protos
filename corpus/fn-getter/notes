@@ -1,1 +1,1 @@
-T-032: `define answer = { 42 }` is called as `run answer`; the definition adds no rule to the program's ruleset `main` (ADR 0114), so a user function survives `unload PROSCRIPT`. trace 42 43 0.
+T-032: `define answer = { 42 }` is called as `run answer`; the definition adds no rule to the program's ruleset `main` (ADR 0114), so a user function survives `_unload PROSCRIPT`. trace 42 43 0.

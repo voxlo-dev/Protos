@@ -1,13 +1,14 @@
 _eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
-comment # EOL
+_import _word ../../kernel/ebnf.prs
+_comment _word # EOL
 _store A 1 # a line comment
-comment <!-- -->
+_comment _word <!-- _word -->
 _store B <!-- spans
 two lines --> 2
-quote << >>
+_set _lexrule _quote _word << _word >> _macro TEXT _end
 _store S << two words >>
 _store L _len S
-unload_ruleset main
+_unload _word main
 _store C _catch ERROR _macro _store D << x >> _end
-comment # EOL
+_comment _word # EOL
 _store E 5 # main starts empty again

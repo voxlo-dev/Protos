@@ -4,7 +4,7 @@ _store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../exam
 TWICE_M = { print TW * 2 }
 SIGN_M = { if SG < 0 then { print - 1 } else { print 1 } }
 
-unload PROSCRIPT
+_unload PROSCRIPT
 
 _activate _rule 10 _pattern _word twice _bind TW _end TWICE_M
 _activate _rule 10 _pattern _word sign _bind SG _end SIGN_M

@@ -1,15 +1,15 @@
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// T-062: `comment O C` und `quote O C` sind Begrenzerpaare statt `_quote`-Tripel; seit T-053 coreutils, Begrenzer nackt
+// T-062: `comment O C` und `quote O C` sind Begrenzerpaare statt `_quote`-Tripel; seit T-053 `_comment` aus coreutils, `_quote` aus ebnf.prs
 
-comment # EOL
+_comment "#" EOL
 a = 1 # Zeilenkommentar
 print a
 
-comment <!-- -->
+_comment "<!--" "-->"
 b = 2 <!-- Blockkommentar --> + 1
 print b
 
-quote << >>
+_set _lexrule _quote "<<" ">>" _macro TEXT _end
 s = <<ein Text mit  Leerzeichen>>
 print s
 print lengthof s

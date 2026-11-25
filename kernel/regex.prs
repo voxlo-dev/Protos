@@ -1,6 +1,6 @@
 _store cmt _activate _lexskip _pattern _word ; _till EOL _end
 
-; Regex-Notation fuer Patterns, nur Kern-Befehle: ein coreutils-Modul, `import regex.prs`, vor jeder Token-Gruppe
+; Regex-Notation fuer Patterns, nur Kern-Befehle: ein coreutils-Modul, `_import _word regex.prs`, vor jeder Token-Gruppe
 ; regex <ausdruck> end liefert ein Pattern; kein `end` im Inneren, Leerraum (auch Zeilenende) zaehlt nicht
 ; c Zeichen, [a-z_] [^ ] Klasse, . jedes Zeichen, \c Escape (\n \t \r \d \w \s), ( ) Gruppe
 ; (?<NAME> ) Capture, (?~ P ) alles bis vor das erste P, {NAME} gespeichertes Pattern, ? * + Quantoren, | trennt Alternativen
@@ -376,6 +376,6 @@ _store RX_M _macro
     _exec RX_SEQ_M
     RX_P
 _end
-set _rule 95 _pattern _word regex _collect _bindin RX_G RX_SRC _word end _end RX_M
+_set _rule 95 _pattern _word regex _collect _bindin RX_G RX_SRC _word end _end RX_M
 
 _deactivate cmt

@@ -2,11 +2,12 @@ _store _CU_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
 ; coreutils - the language-neutral layer below every language (ADR 0161), kernel-layer code only
 ; loaded once by a language or program, its value is the handle of its own ruleset:
-; _store COREUTILS _eval _read _word coreutils.prs _word coreutils.prs ... unload COREUTILS
+; _store COREUTILS _eval _read _word coreutils.prs _word coreutils.prs ... _unload COREUTILS
+; every word is a `_name`, so a language keeps the plain words; every operand is a value (`_word x` in core)
 
 ; --- ruleset manager ---
 ; a ruleset is a list of rules under the private key "_RS <name>"; the space keeps it apart from every word
-; its handle is the name, a string: what `import` and loading a language yield, what `unload` takes
+; its handle is the name, a string: what `_import` and loading a language yield, what `_unload` takes
 ; rule bodies are raw macros: an activation lives as long as the innermost open scope (ADR 0163), the caller's
 
 ; _CU_NAME (string) -> the key string its ruleset lives under, `_get` turns it into the key
@@ -22,9 +23,12 @@ _store _CU_KEY_M _macro
     _CU_S
 _end
 
-; the rule bodies hand their name over in _CU_NAME
+; the rule bodies hand their name over in _CU_NAME; a ruleset that exists keeps its rules
 _store _CU_CREATE_M _macro
-    _store _get _exec _CU_KEY_M EMPTY_LIST
+    _store _CU_K _exec _CU_KEY_M
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD NIL _macro _store _CU_OLD EMPTY_LIST _end
+    _store _get _CU_K _CU_OLD
 _end
 
 ; activates _CU_RULE and files it in the current ruleset, which an unload may have dropped: a missing one starts empty
@@ -104,27 +108,13 @@ _store _CU_IMPORT_M _macro
     _CU_NAME
 _end
 
-; --- delimiter pairs and token groups ---
-; `comment O C` skips O to C as trivia, `quote O C` reads the text between as a string; both yield the rule
-; O and C are bare tokens; the word EOL as C is the line-end anchor
-_store _CU_CLOSE_M _macro
-    _store _CU_C EOL
-    _if _typeof C _macro _store _CU_C C _end NIL
-_end
+; --- delimiter pairs and token groups: rules, filed in the current ruleset ---
+; `_comment O C` skips O to the first C as trivia (EOL as C is the line-end anchor)
+; `_tokengroup S`: a run of chars from S is one token; `_tokensingle S`: each char of S stands alone
 _store _CU_COMMENT_M _macro
-    _exec _CU_CLOSE_M
-    _store _CU_RULE _lexskip _pattern O _till _CU_C _CU_C _end
+    _store _CU_RULE _lexskip _pattern O _till C C _end
     _exec _CU_SET_M
 _end
-_store _CU_QUOTE_M _macro
-    _exec _CU_CLOSE_M
-    _store _CU_RULE _lexrule _pattern O _cap TEXT _till _CU_C _CU_C _end _macro TEXT _end
-    _exec _CU_SET_M
-_end
-_store _CU_NOT_EOL _append _append EMPTY_LIST EOL _word EOL
-_store _CU_PAIR_P _pattern _cap O _notword EOL _alt _word EOL _cap C _notword _CU_NOT_EOL _end _end
-
-; `tokengroup S`: a run of chars from S is one token; `tokensingle S`: each char of S stands alone; both yield the rule
 _store _CU_GROUP_M _macro
     _store _CU_RULE _lexsplit _pattern _chars S _rep _chars S _end _end NIL
     _exec _CU_SET_M
@@ -135,45 +125,34 @@ _store _CU_SINGLE_M _macro
 _end
 
 ; --- the surface, itself the ruleset coreutils.prs ---
+; `_ruleset NAME` makes NAME current, created empty if missing; `_unload HANDLE` takes back every rule of that ruleset
 _store _CU_STACK EMPTY_LIST
 _store _CU_NAME _word coreutils.prs
 _exec _CU_CREATE_M
 _store _CU_CUR _CU_NAME
-_store _CU_RULE _rule 5 _pattern _word set _bind RULE _end _macro
+_store _CU_RULE _rule 5 _pattern _word _set _bind RULE _end _macro
     _store _CU_RULE RULE
     _exec _CU_SET_M
 _end
 _exec _CU_SET_M
-set _rule 95 _pattern _word create_ruleset _cap NAME _notword EOL _end _macro
+_set _rule 95 _pattern _word _ruleset _bind NAME _end _macro
     _store _CU_NAME NAME
     _exec _CU_CREATE_M
+    _store _CU_CUR NAME
 _end
-set _rule 95 _pattern _word ruleset _cap NAME _notword EOL _end _macro _store _CU_CUR NAME _end
-set _rule 95 _pattern _word unload_ruleset _cap NAME _notword EOL _end _macro
-    _store _CU_NAME NAME
-    _exec _CU_UNLOAD_M
-_end
-set _rule 95 _pattern _word import _cap P _notword EOL _end _macro
-    _store _CU_PATH P
-    _exec _CU_IMPORT_M
-_end
-; the kernel-layer form takes the path as a value, for a language whose own `import` reads a string
-set _rule 95 _pattern _word _import _bind P _end _macro
-    _store _CU_PATH P
-    _exec _CU_IMPORT_M
-_end
-set _rule 95 _pattern _word unload _bind HANDLE _end _macro
+_set _rule 95 _pattern _word _unload _bind HANDLE _end _macro
     _store _CU_NAME HANDLE
     _exec _CU_UNLOAD_M
 _end
-set _rule 95 _pattern _word comment _CU_PAIR_P _end _CU_COMMENT_M
-set _rule 95 _pattern _word quote _CU_PAIR_P _end _CU_QUOTE_M
-set _rule 95 _pattern _word tokengroup _cap S _notword EOL _end _CU_GROUP_M
-set _rule 95 _pattern _word tokensingle _cap S _notword EOL _end _CU_SINGLE_M
+_set _rule 95 _pattern _word _import _bind P _end _macro
+    _store _CU_PATH P
+    _exec _CU_IMPORT_M
+_end
+_set _rule 95 _pattern _word _comment _bind O _bind C _end _CU_COMMENT_M
+_set _rule 95 _pattern _word _tokengroup _bind S _end _CU_GROUP_M
+_set _rule 95 _pattern _word _tokensingle _bind S _end _CU_SINGLE_M
 
-_store _CU_NAME _word main
-_exec _CU_CREATE_M
-_store _CU_CUR _CU_NAME
+_ruleset _word main
 
 _deactivate _CU_CMT
 _word coreutils.prs

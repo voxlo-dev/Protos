@@ -1,6 +1,6 @@
 _store cmt _activate _lexskip _pattern _word ; _till EOL _end
 
-; EBNF-Notation fuer Patterns, nur Kern-Befehle: ein coreutils-Modul, `import ebnf.prs`
+; EBNF-Notation fuer Patterns, nur Kern-Befehle: ein coreutils-Modul, `_import _word ebnf.prs`
 ; ebnf <elemente> end liefert ein Pattern und schachtelt; der Inhalt wird unter EB_G gelesen (_bindin)
 ; nacktes Wort = _bind-Slot, "x" oder ' x ' = Terminal, eol = Zeilenende
 ; ( ) Gruppe, [ ] Option, { } Wiederholung
@@ -184,5 +184,7 @@ _store EB_BUILD_M _macro
     _store EB_G _append EB_G EB_R4
 _end
 _exec EB_BUILD_M
-set _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
+; `_quote O C` liefert das Pattern eines Begrenzerpaars, O, den Text bis zum ersten C als TEXT, C - fuer eine _lexrule, deren Aktion TEXT wandelt
+_set _rule 95 _pattern _word _quote _bind O _bind C _end _macro _pattern O _cap TEXT _till C C _end _end
+_set _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
 _deactivate cmt

@@ -8,5 +8,5 @@ define wrap N = {
     R
 }
 print run wrap 1
-unload PROSCRIPT
+_unload PROSCRIPT
 _print run twice 21

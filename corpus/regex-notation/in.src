@@ -1,5 +1,5 @@
 _eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
-import ../../kernel/regex.prs
+_import _word ../../kernel/regex.prs
 
 _print regex ab 7 end
 _print regex \. \  \d \w end
