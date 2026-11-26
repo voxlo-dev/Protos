@@ -85,3 +85,33 @@ Consequences: a rule body cannot call itself or a younger rule, so `_eq` and the
 stored macros run by `_exec`. A language that `_eval`s coreutils again resets it, which breaks
 `_import` of `proscript.prs` and keeps the REPL from shadowing `_print` (it reads `_CU_LAST`); the
 load-once guard is `T-093`'s. Relative paths in the REPL resolve against `kernel/`.
+
+## 0182 — coreutils loads once from the prelude; `_import` reads a module in isolation
+
+- **Ticket:** `T-093` — settled in the cowork run; amends 0180, 0181
+
+A language that `_eval`ed coreutils a second time reset it and installed every rule twice (0181).
+A module was read under the importer's live grammar, so ProScript had to import the notations
+before its token groups and re-activate the number rule after them, and `;` in a module broke
+under a host's trivia.
+
+Decided: the prelude reads coreutils' text into `__COREUTILS__`; `_coreutils` evaluates it on first
+use and yields the handle `coreutils.prs` after that, path-free (`_CU_ON` is the mark, coreutils'
+own unload clears it). A dump hides every `__` key, like `_keys` (whether it stays is `T-094`'s).
+`_import` hides every filed rule but coreutils' own (`_CU_ORDER`, in activation order) while the
+module loads, then restores them and re-activates the module's rules after them: a module sees the
+prelude, coreutils and its own imports alone, and a module imported later is younger. Importing a
+loaded module shows it and, transitively, what it imported (`"_DP <ruleset>"`). The handle is the
+module's name; a failed load restores the host and unloads what it filed. A module written in a
+language imports that language itself. coreutils names the blanks (`_SPACE`, `_TAB`, `_CR`,
+`_BLANKS`); ebnf/regex/numbers use `_EB_`/`_RX_`/`_NUM_` keys, `_if`/`_each` and an unfiled `;` rule.
+
+Rejected: a probe line in coreutils (every loading line grows) or a guard file; isolation of
+kernel/ modules only; two import forms (`_import` isolated, `_include` under the host's grammar);
+tracking every `_activate` in the prelude (scope-ended activations leave the list stale); `_esc`
+escapes (named keys suffice beside `EOL`).
+
+Consequences: rules activated outside any ruleset stay visible to a module; coreutils itself is
+read under whatever grammar is live when `_coreutils` first runs. A path under a language's token
+groups has to be a key stored before them. ProScript's `import` has a raw body (a `{ }` scope would
+withdraw the restored rules). Classes in `regex` keep `!`.

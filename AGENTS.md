@@ -17,18 +17,18 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
 - Interpreter structure & module contract: `docs/architecture.md`
 - Prelude: `kernel/prelude.prs` installs the reader forms through `__bootstrap__`, the parser's only
   word, then binds every kernel op `_name` as a rule over its `__NAME__` native; the binary drives
-  it before every program (ADR 0161, 0170, 0173, 0177)
-- coreutils: `kernel/coreutils.prs`, the layer a language or program loads on demand — list and
-  string utilities, rulesets by handle, `_import` of modules, `_comment`/`_tokengroup`/`_tokensingle`,
+  it before every program; its `_coreutils` loads coreutils once (ADR 0161, 0170, 0173, 0177, 0182)
+- coreutils: `kernel/coreutils.prs`, the layer a language or program loads on demand with `_coreutils` — list and
+  string utilities, named blanks, rulesets by handle, `_import` of modules (each read in isolation), `_comment`/`_tokengroup`/`_tokensingle`,
   what `_print` streams (`_string`), `_keys`/`_dump`; the notation modules
   `kernel/ebnf.prs`, `kernel/regex.prs`, `kernel/numbers.prs` (number literals beyond `digit+`) sit on
-  it (ADR 0123, 0140, 0180, 0181)
+  it (ADR 0123, 0140, 0180, 0181, 0182)
 - REPL: `kernel/repl.prs`, a program on coreutils — `dune exec bin/main.exe -- kernel/repl.prs` (ADR 0181)
 - Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), built on
   coreutils and the notation modules, explained layer by layer in `docs/proscript.md`. Not part of
   the interpreter: a program loads it itself (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 610 unit tests (one module per suite in `test/`) + a 157-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 610 unit tests (one module per suite in `test/`) + a 159-case `corpus/` acceptance suite, all via `dune test`)
 
 ## Build / test / run
 

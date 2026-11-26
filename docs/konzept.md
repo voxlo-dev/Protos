@@ -1316,9 +1316,9 @@ Zuweisung in `print` braucht also Klammern: `print (d[0] = 5)`. `_typeof`-Id 1 h
 `ebnf.prs` bietet `|` für Alternativen in einer Sequenz, einer Gruppe `( )`, einer Option `[ ]` und einer
 Wiederholung `{ }` (ADR 0127); eine Sequenz bindet enger als `|`, Wiederholungen nesten, und `|` ist innerhalb
 `ebnf … end` reserviert. Seine Slot-Sorten heissen `place X` und `raw X`. `ebnf … end` ist die Regel
-`ebnf _collect _bindin EB_G EB_SRC end` (ADR 0146): der Inhalt parst nur unter EBNFs eigener Grammatik
-`EB_G`, kein Host-Operator faltet darin, und `ebnf` schachtelt in sich selbst. Terminal-Strings, Klammern
-und `|` sind lexikalische Regeln von `EB_G`, `"x"` und `" x "` gelten also gleich, mit oder ohne ProScript.
+`ebnf _collect _bindin _EB_G _EB_SRC end` (ADR 0146): der Inhalt parst nur unter EBNFs eigener Grammatik
+`_EB_G`, kein Host-Operator faltet darin, und `ebnf` schachtelt in sich selbst. Terminal-Strings, Klammern
+und `|` sind lexikalische Regeln von `_EB_G`, `"x"` und `" x "` gelten also gleich, mit oder ohne ProScript.
 
 Eine **Funktion** ist eine Regel
 (ADR 0103/0106): `define <Pattern> = { <Rumpf> }` installiert eine nud im Kopf `run`, deren Parameter (Wörter
@@ -1352,7 +1352,7 @@ für `_lexrule`/`_lexsplit` — und für `_rule`, wo kein Zeichen-Element vorkom
 - `(?~P)` ist `_till P` („alles vor dem ersten P"), `^` ist `BOL`, `$` ist `EOL`; die Zeichen selbst heissen
   ausserhalb einer Klasse `\^` und `\$`.
 
-Wie `ebnf … end` ist `regex … end` ein `_collect _bindin`-Slot unter der eigenen Grammatik `RX_G`; eine Gruppe
+Wie `ebnf … end` ist `regex … end` ein `_collect _bindin`-Slot unter der eigenen Grammatik `_RX_G`; eine Gruppe
 `( … )` ist eine Regel und darf Zeilen überspannen (ADR 0147). Die Grenzen sind die von `ebnf … end`: das Wort
 `end` kommt darin nicht vor, und `regex.prs` muss vor jeder Zeichengruppe gelesen sein.
 
