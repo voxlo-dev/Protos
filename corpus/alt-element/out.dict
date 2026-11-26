@@ -4,11 +4,11 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-M1 : macro#1 cap=v124
-M2 : macro#2 cap=v126
-M3 : macro#3 cap=v128
-M4 : macro#4 cap=v130
-M5 : macro#5 cap=v132
+M1 : macro#1 cap=v128
+M2 : macro#2 cap=v130
+M3 : macro#3 cap=v132
+M4 : macro#4 cap=v134
+M5 : macro#5 cap=v136
 NIL : nil
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5

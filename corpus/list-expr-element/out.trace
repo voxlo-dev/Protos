@@ -1,2 +1,1 @@
-seq(nil) = [ 5 3 7 ]
-seq(nil) = [  ]
+seq(nil) = [ 5 3 7 ]seq(nil) = [  ]

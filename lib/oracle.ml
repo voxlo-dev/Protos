@@ -1,6 +1,6 @@
 (* Dict/trace/parse dumps — see docs/architecture.md, "Oracle / corpus runner".
-   Three deterministic artifacts: out.dict (end dict, keys sorted), out.trace (_print outputs
-   one per line, in order), out.parse (optional per-unit node dump — a parser regression net,
+   Three deterministic artifacts: out.dict (end dict, keys sorted), out.trace (the text the
+   _print outputs make, in order), out.parse (optional per-unit node dump — a parser regression net,
    not a conformance criterion). Reads the one dict (Build.mem) and the print log (Eval.printed).
    Macro identities (body_id) are run-deterministic in allocation order, so all dumps diff. *)
 
@@ -42,8 +42,9 @@ let dump_dict () =
 
 (* --- out.trace: _print log in emission order (§8) ------------------------- *)
 
+(* The text the program printed: `_print` adds no line break, so the outputs join as they are. *)
 let dump_trace () =
-  !Eval.printed |> List.rev |> List.map trace_line |> String.concat "\n"
+  !Eval.printed |> List.rev |> List.map trace_line |> String.concat ""
 
 (* --- out.parse: optional node dump (§8) ----------------------------------- *)
 

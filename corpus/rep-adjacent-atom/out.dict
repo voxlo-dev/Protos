@@ -6,9 +6,9 @@ EOL : string =
 ERROR : string = ERROR
 NIL : nil
 OUT : seq(nil) = [  ]
-RUN : macro#3 cap=v128
-SUB_M : macro#1 cap=v124
-TICK : macro#2 cap=v126
+RUN : macro#3 cap=v132
+SUB_M : macro#1 cap=v128
+TICK : macro#2 cap=v130
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

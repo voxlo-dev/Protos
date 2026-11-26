@@ -4,8 +4,8 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-HASH_M : macro#1 cap=v124
-M : macro#2 cap=v124
+HASH_M : macro#1 cap=v128
+M : macro#2 cap=v128
 NIL : nil
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5

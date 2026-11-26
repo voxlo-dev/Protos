@@ -91,7 +91,7 @@ let t_dict_list () =
 
 let t_trace_order () =
   run_src countdown_whilenz;
-  Alcotest.(check string) "trace is print order, one per line" "2\n1\n0" (Oracle.dump_trace ())
+  Alcotest.(check string) "trace is the printed text, in print order" "210" (Oracle.dump_trace ())
 
 let t_node_str () =
   Alcotest.(check string) "lit/key/rule node dump"

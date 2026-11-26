@@ -12,3 +12,4 @@ pattern = [ _alt[ _word p | _word q ] ]
 2
 1
 1
+

@@ -152,6 +152,133 @@ _set _rule 95 _pattern _word _comment _bind O _bind C _end _CU_COMMENT_M
 _set _rule 95 _pattern _word _tokengroup _bind S _end _CU_GROUP_M
 _set _rule 95 _pattern _word _tokensingle _bind S _end _CU_SINGLE_M
 
+; --- formatting: what `_print` streams ---
+; the kernel's printer, renderer and key list under private words; `_print`/`_string`/`_keys` below shadow them
+; the helpers are scoped rules: their slots and locals stay their own, so a nested list formats recursively
+_set _rule _OP_PREC _pattern _word _CU_EMIT _bindraw A _end __PRINT__
+_set _rule _OP_PREC _pattern _word _CU_STR _bindraw A _end __STRING__
+_set _rule _OP_PREC _pattern _word _CU_KEYS _end __KEYS__
+
+; the type names by id, as the kernel spells them; the pieces of a list's form
+_store _CU_TNAMES _append _append _append _append _append EMPTY_LIST _word nil _word place _word macro _word pattern _word nt
+_store _CU_TNAMES _append _append _append _append _append _CU_TNAMES _word int _word float _word char _word rule _word native
+_store _CU_EQ _append _append _append EMPTY_STRING _char 32 _char 61 _char 32
+_store _CU_OPEN _append _append EMPTY_STRING _char 91 _char 32
+_store _CU_CLOSE _append _append EMPTY_STRING _char 32 _char 93
+_store _CU_COLON _append _append _append EMPTY_STRING _char 32 _char 58 _char 32
+
+; A and B joined, two strings
+_set _rule _OP_PREC _pattern _word _CU_CAT _bind A _bind B _end _scope _macro
+    _local _CU_S A
+    _local _CU_I 0
+    _local _CU_N _len B
+    _while _CU_N _macro
+        _store _CU_S _append _CU_S _nth B _CU_I
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _CU_S
+_end
+
+; a type id -> its name: `int`, `string`, `seq(seq(int))`; a sequence id is 16 + its element's
+_set _rule _OP_PREC _pattern _word _CU_TNAME _bind T _end _scope _macro
+    _local _CU_T T
+    _local _CU_D 0
+    _local _CU_W _rshift _CU_T 4
+    _while _CU_W _macro
+        _store _CU_T _sub _CU_T 16
+        _store _CU_D _add _CU_D 1
+        _store _CU_W _rshift _CU_T 4
+    _end
+    _local _CU_S _nth _CU_TNAMES _CU_T
+    _if _CU_D _macro _if _sub _CU_T 7 NIL _macro
+        _store _CU_S _word string
+        _store _CU_D _sub _CU_D 1
+    _end _end NIL
+    _while _CU_D _macro
+        _store _CU_S _append _CU_CAT _append _word seq _char 40 _CU_S _char 41
+        _store _CU_D _sub _CU_D 1
+    _end
+    _CU_S
+_end
+
+; a list's elements between `[ ` and ` ]`, each bare: a string as its text, a nested list as `[ … ]`
+; a stored macro, since a rule's body cannot reach the rule itself (a body parses under the grammar it captured); its list comes in _CU_ARG
+_store _CU_ELEMS_M _scope _macro
+    _local _CU_L _CU_ARG
+    _local _CU_S _CU_OPEN
+    _local _CU_E NIL
+    _local _CU_T 0
+    _local _CU_I 0
+    _local _CU_N _len _CU_L
+    _while _CU_N _macro
+        _store _CU_E _nth _CU_L _CU_I
+        _store _CU_T _typeof _CU_E
+        _if _CU_I _macro _store _CU_S _append _CU_S _char 32 _end NIL
+        _if _rshift _CU_T 4 _macro _if _sub _CU_T 23 _macro
+            _store _CU_ARG _CU_E
+            _store _CU_E _exec _CU_ELEMS_M
+        _end NIL _end _macro
+            _store _CU_E _CU_STR _CU_E
+        _end
+        _store _CU_S _CU_CAT _CU_S _CU_E
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _CU_CAT _CU_S _CU_CLOSE
+_end
+
+; `_string V`: V as text, dispatching on `_typeof`: a string is itself, a list `seq(int) = [ 1 2 ]`, the rest the kernel's form
+_set _rule _OP_PREC _pattern _word _string _bind V _end _scope _macro
+    _local _CU_T _typeof V
+    _if _rshift _CU_T 4 _macro _if _sub _CU_T 23 _macro
+        _store _CU_ARG V
+        _CU_CAT _CU_CAT _CU_TNAME _CU_T _CU_EQ _exec _CU_ELEMS_M
+    _end _macro V _end _end _macro _CU_STR V _end
+_end
+
+; `_print V` streams `_string V` and a line break, and yields V
+_set _rule _OP_PREC _pattern _word _print _bind V _end _macro
+    _CU_EMIT _append _string V _nth EOL 0
+    V
+_end
+
+; --- dumps ---
+; `_keys`: every key the program and the layers wrote, sorted; the kernel's list without the pre-filled `__` keys
+_set _rule _OP_PREC _pattern _word _keys _end _scope _macro
+    _local _CU_K _CU_KEYS
+    _local _CU_R EMPTY_LIST
+    _local _CU_I 0
+    _local _CU_N _len _CU_K
+    _while _CU_N _macro
+        _local _CU_KK _nth _CU_K _CU_I
+        _local _CU_KEEP 1
+        _if _rshift _len _CU_KK 1 _macro _if _sub _int _nth _CU_KK 0 95 NIL _macro _if _sub _int _nth _CU_KK 1 95 NIL _macro
+            _store _CU_KEEP 0
+        _end _end _end NIL
+        _if _CU_KEEP _macro _store _CU_R _append _CU_R _CU_KK _end NIL
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _CU_R
+_end
+
+; `_dump`: the dict as text, one `KEY : VALUE` line per key of `_keys`; the form is provisional (T-094)
+_set _rule _OP_PREC _pattern _word _dump _end _scope _macro
+    _local _CU_DUMP_K _keys
+    _local _CU_DUMP_S EMPTY_STRING
+    _local _CU_DUMP_I 0
+    _local _CU_DUMP_N _len _CU_DUMP_K
+    _while _CU_DUMP_N _macro
+        _store _CU_DUMP_S _CU_CAT _CU_DUMP_S _nth _CU_DUMP_K _CU_DUMP_I
+        _store _CU_DUMP_S _CU_CAT _CU_DUMP_S _CU_COLON
+        _store _CU_DUMP_S _append _CU_CAT _CU_DUMP_S _string _get _nth _CU_DUMP_K _CU_DUMP_I _nth EOL 0
+        _store _CU_DUMP_I _add _CU_DUMP_I 1
+        _store _CU_DUMP_N _sub _CU_DUMP_N 1
+    _end
+    _CU_DUMP_S
+_end
+
 _ruleset _word main
 
 _deactivate _CU_CMT

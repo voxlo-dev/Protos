@@ -11,7 +11,7 @@ LN : value = 3
 N : value = 7
 NIL : nil
 S : string =  Hallo 
-STR_M : macro#1 cap=v124
+STR_M : macro#1 cap=v128
 T : string =  Hallo !
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5

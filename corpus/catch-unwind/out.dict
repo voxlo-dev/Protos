@@ -1,22 +1,22 @@
 AGAIN : value = 4
-BAR_M : macro#4 cap=v128
-BAR_R : rule@v129 nud "bar"
+BAR_M : macro#4 cap=v132
+BAR_R : rule@v133 nud "bar"
 BOL : string = 
-DEEP_M : macro#7 cap=v130
+DEEP_M : macro#7 cap=v134
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
-FOO_M : macro#1 cap=v124
-FOO_R : rule@v125 nud "foo"
+FOO_M : macro#1 cap=v128
+FOO_R : rule@v129 nud "foo"
 GOT : value = 3
-MID_M : macro#8 cap=v130
+MID_M : macro#8 cap=v134
 N : value = 0
 NIL : nil
-OPEN_M : macro#5 cap=v128
+OPEN_M : macro#5 cap=v132
 R : value = 7
-SCOPED_M : macro#2 cap=v124
+SCOPED_M : macro#2 cap=v128
 W : value = 4
 W2 : value = 7
 _ARITH_ADD : value = 0

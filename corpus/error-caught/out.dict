@@ -1,14 +1,14 @@
 AFTER : value = 1
-BAD : macro#5 cap=v126
+BAD : macro#5 cap=v130
 BOL : string = 
-BOOM_M : macro#2 cap=v124
+BOOM_M : macro#2 cap=v128
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
 NIL : nil
-TAKE_M : macro#1 cap=v124
+TAKE_M : macro#1 cap=v128
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

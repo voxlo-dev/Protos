@@ -2974,7 +2974,7 @@ let t_native_typeof () =
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
   let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
-  Alcotest.(check int) "37 natives: the delta set and the five readers" 37 (List.length names);
+  Alcotest.(check int) "39 natives: the delta set and the five readers" 39 (List.length names);
   List.iter
     (fun n ->
       match Hashtbl.find_opt Build.mem n with

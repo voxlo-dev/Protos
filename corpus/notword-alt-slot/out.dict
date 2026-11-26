@@ -7,11 +7,11 @@ ERROR : string = ERROR
 GOT : value = 3
 LOG : seq(nil) = [ none 12 abc ]
 NIL : nil
-PLUS_M : macro#2 cap=v126
+PLUS_M : macro#2 cap=v130
 REST : string = 
 
-SHOW_M : macro#1 cap=v124
-TAKE_M : macro#3 cap=v128
+SHOW_M : macro#1 cap=v128
+TAKE_M : macro#3 cap=v132
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

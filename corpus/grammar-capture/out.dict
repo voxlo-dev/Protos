@@ -5,10 +5,10 @@ EOL : string =
 
 ERROR : string = ERROR
 NIL : nil
-PLUS_M : macro#1 cap=v124
+PLUS_M : macro#1 cap=v128
 RESULT : value = 30
-TIMES_M : macro#3 cap=v126
-USER_M : macro#2 cap=v126
+TIMES_M : macro#3 cap=v130
+USER_M : macro#2 cap=v130
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

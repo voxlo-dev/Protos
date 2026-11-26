@@ -65,9 +65,9 @@ let run_source ?dir ~name flags src =
 
 (* --- single-file mode ------------------------------------------------------ *)
 
-(* Write one `_print` to stdout the moment it happens — flushed, so it precedes a later error on
-   stderr and a prompt is visible before `_input` blocks. *)
-let stream_print v = print_endline (Oracle.trace_line v); flush stdout
+(* Write one `_print` to stdout the moment it happens, as is (a line break is the program's `EOL`);
+   flushed, so it precedes a later error on stderr and a prompt is visible before `_input` blocks. *)
+let stream_print v = print_string (Oracle.trace_line v); flush stdout
 
 (* No bootstrap is prepended: a program says for itself which language it speaks, by reading
    and _eval'ing ProScript (see examples/helloworld.prs). *)
