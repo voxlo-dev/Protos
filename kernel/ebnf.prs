@@ -1,190 +1,116 @@
-_store cmt _activate _lexskip _pattern _word ; _till EOL _end
+_store _EB_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
-; EBNF-Notation fuer Patterns, nur Kern-Befehle: ein coreutils-Modul, `_import _word ebnf.prs`
-; ebnf <elemente> end liefert ein Pattern und schachtelt; der Inhalt wird unter EB_G gelesen (_bindin)
-; nacktes Wort = _bind-Slot, "x" oder ' x ' = Terminal, eol = Zeilenende
-; ( ) Gruppe, [ ] Option, { } Wiederholung
-; place/raw/macro/char/int/float/string/seq/defer/body/collect X = Slot dieser Sorte; | trennt Alternativen (Folge, Gruppe, Option, Wiederholung)
+; ebnf.prs - EBNF notation for patterns, kernel-layer code: a coreutils module, `_import _word ebnf.prs`
+; `ebnf <elements> end` yields a pattern and nests; its content is read under _EB_G (_bindin)
+; a bare word is a _bind slot, "x" or ' x ' a terminal, eol the line end; ( ) group, [ ] option, { } repetition
+; place/raw/macro/char/int/float/string/seq/defer/body/collect X is a slot of that sort; | separates alternatives
+; `_quote O C` yields a delimiter pair's pattern for a _lexrule
 
-; Alternativen falten: A allein, sonst _alt ueber A und jede Teilfolge aus B
-; FM=1 (Option): ohne leere Alternative kommt eine dazu, statt _opt vor einem _alt
-_store EB_FOLD_M _macro
-    _store EB_FP _pattern EB_FA _end
-    _store EB_FL _len EB_FB
-    _store EB_FC 0
-    _store EB_FT _len EB_FA
-    _while EB_FT _macro
-        _store EB_FT 0
-        _store EB_FC 1
+; alternatives folded into one pattern: _EB_FA alone, else an _alt over it and each sequence of _EB_FB;
+; _EB_FM = 1 (option) adds an empty alternative unless there is one, instead of an _opt around an _alt
+_store _EB_FOLD_M _scope _macro
+    _local _EB_P _pattern _EB_FA _end
+    _local _EB_C _if _len _EB_FA _macro 1 _end _macro 0 _end
+    _local _EB_B NIL
+    _each _EB_B _EB_FB _macro
+        _store _EB_P _alt _EB_P _pattern _EB_B _end _end
+        _if _len _EB_B _macro _store _EB_C _add _EB_C 1 _end NIL
     _end
-    _store EB_FI 0
-    _store EB_FN EB_FL
-    _while EB_FN _macro
-        _store EB_FP _alt EB_FP _pattern _nth EB_FB EB_FI _end _end
-        _store EB_FT _len _nth EB_FB EB_FI
-        _while EB_FT _macro
-            _store EB_FT 0
-            _store EB_FC _add EB_FC 1
+    _if _EB_FM _macro _if _len _EB_FB _macro
+        _if _sub _EB_C _len _EB_FB _macro _store _EB_P _alt _EB_P _pattern _end _end _end NIL
+    _end _macro
+        _store _EB_P _opt _EB_P _end
+    _end _end NIL
+    _EB_P
+_end
+
+; ( ) group, [ ] option, { } repetition: `O elements | ... C` from _EB_O and _EB_C, its first alternative
+; collected in _EB_FIRST, each further one in _EB_MORE; the actions fold them, the option and repetition on top
+_store _EB_SPAN_M _macro _pattern _EB_O _rep _collect _bindraw _EB_FIRST _end _rep _word | _rep _collect _bindraw _EB_MORE _end _end _EB_C _end _end
+_store _EB_GROUP_M _macro
+    _store _EB_FA _EB_FIRST
+    _store _EB_FB _EB_MORE
+    _store _EB_FM 0
+    _exec _EB_FOLD_M
+_end
+_store _EB_OPTION_M _macro
+    _store _EB_FA _EB_FIRST
+    _store _EB_FB _EB_MORE
+    _store _EB_FM 1
+    _exec _EB_FOLD_M
+_end
+_store _EB_REPEAT_M _macro
+    _store _EB_FA _EB_FIRST
+    _store _EB_FB _EB_MORE
+    _store _EB_FM 0
+    _rep _exec _EB_FOLD_M _end
+_end
+
+; the element list _EB_SRC split at each `|` (the int 124 the lexer makes of it) into alternatives, then folded
+_store _EB_M _scope _macro
+    _local _EB_SEQ EMPTY_LIST
+    _local _EB_ALTS EMPTY_LIST
+    _local _EB_E NIL
+    _each _EB_E _EB_SRC _macro
+        _if _sub _typeof _EB_E _T_INT _macro
+            _store _EB_SEQ _append _EB_SEQ _EB_E
+        _end _macro
+            _store _EB_ALTS _append _EB_ALTS _EB_SEQ
+            _store _EB_SEQ EMPTY_LIST
         _end
-        _store EB_FI _add EB_FI 1
-        _store EB_FN _sub EB_FN 1
     _end
-    _while EB_FM _macro
-        _store EB_FM 0
-        _store EB_FQ 1
-        _store EB_FJ EB_FL
-        _while EB_FJ _macro
-            _store EB_FJ 0
-            _store EB_FQ 0
-            _store EB_FG _sub EB_FC EB_FL
-            _while EB_FG _macro
-                _store EB_FG 0
-                _store EB_FP _alt EB_FP _pattern _end _end
-            _end
-        _end
-        _while EB_FQ _macro
-            _store EB_FQ 0
-            _store EB_FP _opt EB_FP _end
-        _end
-    _end
-    EB_FP
+    _store _EB_ALTS _append _EB_ALTS _EB_SEQ
+    _store _EB_FA _nth _EB_ALTS 0
+    _store _EB_FB _slice _EB_ALTS 1 _len _EB_ALTS
+    _store _EB_FM 0
+    _exec _EB_FOLD_M
 _end
 
-; Gruppierung
-_store EB_GRP_P _pattern _word ( _rep _collect _bindraw EB_GRP _end _rep _word | _rep _collect _bindraw EB_GRPB _end _end _word ) _end
-_store EB_GRP_M _macro
-    _store EB_FA EB_GRP
-    _store EB_FB EB_GRPB
-    _store EB_FM 0
-    _exec EB_FOLD_M
+; _EB_G: the lexical rules (brackets, `|`, words, slot sorts, terminals) and the syntax rules, built once as values;
+; a word is a _bind slot, so the list holds no places; a younger lexical rule wins, so the sorts follow the bare word
+_store _EB_WS _text 32 9 10 13
+_store _EB_NOWORD _text 34 39 40 41 91 93 123 125 124
+_store _EB_WORD _pattern _notchars _EB_NOWORD _rep _notchars _EB_NOWORD _end _end
+_store _EB_SEP _pattern _chars _EB_WS _rep _chars _EB_WS _end _end
+_store _EB_G _list _lexsplit _chars _word ()[]{} NIL
+_store _EB_G _append _EB_G _lexsplit _chars _word | _macro _int 124 _end
+_store _EB_G _append _EB_G _lexrule _pattern _cap _EB_W _EB_WORD _end _macro _bind _get _EB_W _end
+
+; `_EB_SORT KIND ACT` files the rule for `KIND NAME`, a slot ACT builds from the word in _EB_W; active while this file loads
+_store _EB_SORT_R _activate _rule _OP_PREC _pattern _word _EB_SORT _bind KIND _bind ACT _end _macro
+    _store _EB_G _append _EB_G _lexrule _pattern KIND _EB_SEP _cap _EB_W _EB_WORD _end ACT
 _end
+_EB_SORT _word place _macro _bindtype _T_PLACE _get _EB_W _end
+_EB_SORT _word raw _macro _bindraw _get _EB_W _end
+_EB_SORT _word macro _macro _bindtype _T_MACRO _get _EB_W _end
+_EB_SORT _word char _macro _bindtype _T_CHAR _get _EB_W _end
+_EB_SORT _word defer _macro _binddefer _get _EB_W _end
+_EB_SORT _word body _macro _bindbody _get _EB_W _end
+_EB_SORT _word collect _macro _collect _bind _get _EB_W _end
 
-; Option
-_store EB_OPT_P _pattern _word [ _rep _collect _bindraw EB_OPT _end _rep _word | _rep _collect _bindraw EB_OPTB _end _end _word ] _end
-_store EB_OPT_M _macro
-    _store EB_FA EB_OPT
-    _store EB_FB EB_OPTB
-    _store EB_FM 1
-    _exec EB_FOLD_M
-_end
+; "x" and ' x ': a terminal, the text between the quotes without the blanks at its ends
+_store _EB_DQ _text 34
+_store _EB_SQ _text 39
+_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_DQ _rep _chars _EB_WS _end _cap _EB_T _pattern _notchars _EB_DQ _rep _notchars _EB_DQ _end _end _rep _chars _EB_WS _end _chars _EB_DQ _end _macro _EB_T _end
+_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_SQ _rep _chars _EB_WS _end _cap _EB_T _pattern _notchars _EB_SQ _rep _notchars _EB_SQ _end _end _rep _chars _EB_WS _end _chars _EB_SQ _end _macro _EB_T _end
 
-; Optionale Wiederholung
-_store EB_REP_P _pattern _word { _rep _collect _bindraw EB_REP _end _rep _word | _rep _collect _bindraw EB_REPB _end _end _word } _end
-_store EB_REP_M _macro
-    _store EB_FA EB_REP
-    _store EB_FB EB_REPB
-    _store EB_FM 0
-    _rep _exec EB_FOLD_M _end
-_end
+_EB_SORT _word int _macro _bindtype _T_INT _get _EB_W _end
+_EB_SORT _word float _macro _bindtype _T_FLOAT _get _EB_W _end
+_EB_SORT _word string _macro _bindtype _T_STRING _get _EB_W _end
+_EB_SORT _word seq _macro _bindtype _T_SEQ _get _EB_W _end
+_deactivate _EB_SORT_R
 
-_store EB_EOL_P _pattern _word eol _end
-_store EB_EOL_M _macro EOL _end
+_store _EB_O _word (
+_store _EB_C _word )
+_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_GROUP_M
+_store _EB_O _word [
+_store _EB_C _word ]
+_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_OPTION_M
+_store _EB_O _word {
+_store _EB_C _word }
+_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_REPEAT_M
+_store _EB_G _append _EB_G _rule 95 _pattern _word eol _end _macro EOL _end
 
-; Alternativenfolge EB_TA in EB_FA (erste) oder EB_FB (weitere) ablegen
-_store EB_FLUSH_M _macro
-    _store EB_TX EB_TF
-    _while EB_TX _macro
-        _store EB_TX 0
-        _store EB_FB _append EB_FB EB_TA
-    _end
-    _store EB_TX _sub 1 EB_TF
-    _while EB_TX _macro
-        _store EB_TX 0
-        _store EB_FA EB_TA
-        _store EB_TF 1
-    _end
-    _store EB_TA EMPTY_LIST
-_end
-
-; Scope: die Elementliste an `|` (Int-Marker, typeof 5) in Alternativen zerlegen und falten
-_store EBNF_M _macro
-    _store EB_FA EMPTY_LIST
-    _store EB_FB EMPTY_LIST
-    _store EB_TA EMPTY_LIST
-    _store EB_TF 0
-    _store EB_TI 0
-    _store EB_TN _len EB_SRC
-    _while EB_TN _macro
-        _store EB_TK _sub _typeof _nth EB_SRC EB_TI 5
-        _store EB_TM 1
-        _while EB_TK _macro
-            _store EB_TK 0
-            _store EB_TM 0
-        _end
-        _store EB_TX EB_TM
-        _while EB_TX _macro
-            _store EB_TX 0
-            _exec EB_FLUSH_M
-        _end
-        _store EB_TX _sub 1 EB_TM
-        _while EB_TX _macro
-            _store EB_TX 0
-            _store EB_TA _append EB_TA _nth EB_SRC EB_TI
-        _end
-        _store EB_TI _add EB_TI 1
-        _store EB_TN _sub EB_TN 1
-    _end
-    _exec EB_FLUSH_M
-    _store EB_FM 0
-    _exec EB_FOLD_M
-_end
-
-; EB_G: lexikalische Regeln (Terminale, Einzelzeichen, `|`, Woerter, Slot-Sorten) und die Syntax-Elemente,
-; einmal als Werte gebaut; `|` ist der Int 124, ein Wort ein _bind-Slot (keine Places in der Liste)
-_store EB_BUILD_M _macro
-    _store EB_DQ _append EMPTY_STRING _char 34
-    _store EB_SQ _append EMPTY_STRING _char 39
-    _store EB_WS _append _append _append _append EMPTY_STRING _char 32 _char 9 _char 10 _char 13
-    _store EB_NOWORD _append _append _append _append _append _append _append _append _append EMPTY_STRING _char 34 _char 39 _char 40 _char 41 _char 91 _char 93 _char 123 _char 125 _char 124
-    _store EB_WORD _pattern _notchars EB_NOWORD _rep _notchars EB_NOWORD _end _end
-    _store EB_SEP _pattern _chars EB_WS _rep _chars EB_WS _end _end
-
-    _store EB_L1 _lexsplit _chars _word ()[]{} NIL
-    _store EB_L2 _lexsplit _chars _word | _macro _int 124 _end
-    _store EB_L3 _lexrule _pattern _cap EB_W EB_WORD _end _macro _bind _get EB_W _end
-    _store EB_L4 _lexrule _pattern _word place EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_PLACE _get EB_W _end
-    _store EB_L5 _lexrule _pattern _word raw EB_SEP _cap EB_W EB_WORD _end _macro _bindraw _get EB_W _end
-    _store EB_L6 _lexrule _pattern _word macro EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_MACRO _get EB_W _end
-    _store EB_L7 _lexrule _pattern _word char EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_CHAR _get EB_W _end
-    _store EB_L8 _lexrule _pattern _word defer EB_SEP _cap EB_W EB_WORD _end _macro _binddefer _get EB_W _end
-    _store EB_L9 _lexrule _pattern _word body EB_SEP _cap EB_W EB_WORD _end _macro _bindbody _get EB_W _end
-    _store EB_L10 _lexrule _pattern _word collect EB_SEP _cap EB_W EB_WORD _end _macro _collect _bind _get EB_W _end
-    _store EB_L11 _lexrule _pattern _chars EB_DQ _rep _chars EB_WS _end _cap EB_T _pattern _notchars EB_DQ _rep _notchars EB_DQ _end _end _rep _chars EB_WS _end _chars EB_DQ _end _macro EB_T _end
-    _store EB_L12 _lexrule _pattern _chars EB_SQ _rep _chars EB_WS _end _cap EB_T _pattern _notchars EB_SQ _rep _notchars EB_SQ _end _end _rep _chars EB_WS _end _chars EB_SQ _end _macro EB_T _end
-    _store EB_L13 _lexrule _pattern _word int EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_INT _get EB_W _end
-    _store EB_L14 _lexrule _pattern _word float EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_FLOAT _get EB_W _end
-    _store EB_L15 _lexrule _pattern _word string EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_STRING _get EB_W _end
-    _store EB_L16 _lexrule _pattern _word seq EB_SEP _cap EB_W EB_WORD _end _macro _bindtype _T_SEQ _get EB_W _end
-
-    _store EB_R1 _rule 90 EB_GRP_P EB_GRP_M
-    _store EB_R2 _rule 90 EB_OPT_P EB_OPT_M
-    _store EB_R3 _rule 90 EB_REP_P EB_REP_M
-    _store EB_R4 _rule 95 EB_EOL_P EB_EOL_M
-
-    _store EB_G EMPTY_LIST
-    _store EB_G _append EB_G EB_L1
-    _store EB_G _append EB_G EB_L2
-    _store EB_G _append EB_G EB_L3
-    _store EB_G _append EB_G EB_L4
-    _store EB_G _append EB_G EB_L5
-    _store EB_G _append EB_G EB_L6
-    _store EB_G _append EB_G EB_L7
-    _store EB_G _append EB_G EB_L8
-    _store EB_G _append EB_G EB_L9
-    _store EB_G _append EB_G EB_L10
-    _store EB_G _append EB_G EB_L11
-    _store EB_G _append EB_G EB_L12
-    _store EB_G _append EB_G EB_L13
-    _store EB_G _append EB_G EB_L14
-    _store EB_G _append EB_G EB_L15
-    _store EB_G _append EB_G EB_L16
-    _store EB_G _append EB_G EB_R1
-    _store EB_G _append EB_G EB_R2
-    _store EB_G _append EB_G EB_R3
-    _store EB_G _append EB_G EB_R4
-_end
-_exec EB_BUILD_M
-; `_quote O C` liefert das Pattern eines Begrenzerpaars, O, den Text bis zum ersten C als TEXT, C - fuer eine _lexrule, deren Aktion TEXT wandelt
 _set _rule 95 _pattern _word _quote _bind O _bind C _end _macro _pattern O _cap TEXT _till C C _end _end
-_set _rule 95 _pattern _word ebnf _collect _bindin EB_G EB_SRC _word end _end EBNF_M
-_deactivate cmt
+_set _rule 95 _pattern _word ebnf _collect _bindin _EB_G _EB_SRC _word end _end _EB_M
+_deactivate _EB_CMT
