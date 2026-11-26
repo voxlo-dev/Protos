@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-095`**
+**Next ticket: `T-097`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -25,7 +25,7 @@ layer it stands on.
 | 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 12 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 
-Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-042` (diagnostics) and
+Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-042` (diagnostics) and
 `T-094` (the new corpus), placed once shaped.
 
 ## Draft
@@ -35,8 +35,10 @@ Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-042` (di
 - [`T-085`](T-085-glued-return.md) Does `_glued` come back? — `_glued` left the kernel for the build in one revertible commit (ADR 0165); once the kernel stands, decide whether a surface need (`a[i]` against `f [list]`) brings it back, as a kernel word or through the lexical layer · decision · low · S · depends on `T-038`
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String, Set/Map) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, in the programs layer (ADR 0161); Set and Map come here, hash-based · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
+- [`T-096`](T-096-end-terminal-bootstrappable.md) `_end` as a bootstrappable terminal — The interpreter knows `_end` and a fixed set of openers (`_macro`, `_pattern`, `_opt`, `_rep`, `_alt`) that the macro reader balances; a layer cannot add an `_end`-closed form like `_list … _end`, so make the block terminal bootstrappable and find a form that a layer can extend · decision · medium · M · depends on `T-092`
 - [`T-077`](T-077-compiled-bodies.md) Compiled bodies: inline trivial rule bodies, resolve slots ahead of time — If the interpreter is still too slow after `T-069` and the kernel build, stop paying one activation per rule reduction: inline bodies that are a single op over their slots, and compile cached units to closures with slots resolved by index · feature · high · XL · depends on the kernel build
 
 ## Backlog
 
+- [`T-095`](T-095-sequence-concat-native.md) Concatenating two sequences natively — coreutils' `_cat` joins two sequences element by element in Protos, and every `_print` pays for it; make concatenation native — a new `__CAT__`, or `__APPEND__` taking a second sequence · refactor · medium · S · depends on `T-092`
 - [`T-050`](T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · depends on `T-032`
