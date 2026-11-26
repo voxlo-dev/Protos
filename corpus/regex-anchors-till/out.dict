@@ -8,77 +8,6 @@ ERROR : string = ERROR
 LIT : lexrule@v224 token [ _word a _word ^ _word b _word $ ]
 LN : lexrule@v222 token [ BOL _cap WORD[ _chars "abcdefghijklmnopqrstuvwxyz" _rep[ _chars "abcdefghijklmnopqrstuvwxyz" ] ] EOL ]
 NIL : nil
-RX_AI : value = 1
-RX_AN : value = 0
-RX_ANY_M : macro#78 cap=v191
-RX_ANY_P : pattern = [ _word . ]
-RX_BR : seq(nil) = [ pattern = [ _word a _word ^ _word b _word $ ] ]
-RX_BS : string = \
-RX_BUILD_M : macro#79 cap=v191
-RX_C1 : nil
-RX_CH : char = z
-RX_CHAR_M : macro#57 cap=v191
-RX_CHAR_P : pattern = [ _cap RX_C[ _notchars " " ] ]
-RX_CLS_M : macro#75 cap=v191
-RX_CLS_P : pattern = [ _word [ _cap RX_K[ _rep[ _notword[ ] ] ] ] _word ] ]
-RX_DIGITS : string = 0123456789
-RX_E : string = $
-RX_ESC_K : string = ntrdws
-RX_ESC_M : macro#58 cap=v191
-RX_ESC_P : pattern = [ _chars "\" _cap RX_C[ _alt[ _notchars " " | _chars " " ] ] ]
-RX_ESC_V : seq(nil) = [ 
- 	  0123456789 abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_  	
- ]
-RX_F1 : value = 0
-RX_F2 : value = 0
-RX_FLUSH_M : macro#63 cap=v191
-RX_FOLD_M : macro#71 cap=v191
-RX_G : seq(nil) = [ lexrule@v192 split [ _cap RX_C[ _notchars " " ] ] lexrule@v193 split [ _chars "\" _cap RX_C[ _alt[ _notchars " " | _chars " " ] ] ] rule@v194 nud "!" rule@v195 nud """ rule@v196 nud "#" rule@v197 nud "%" rule@v198 nud "&" rule@v199 nud "'" rule@v200 nud "," rule@v201 nud "-" rule@v202 nud "/" rule@v203 nud ":" rule@v204 nud "(" rule@v205 nud ")" rule@v206 nud "^" rule@v207 nud "$" rule@v208 nud "[" rule@v209 nud "{" rule@v210 nud "." rule@v211 nud "?" rule@v212 nud "*" rule@v213 nud "+" rule@v214 nud "|" ]
-RX_GRP_M : macro#76 cap=v191
-RX_GRP_P : pattern = [ _word ( _opt[ _word ? _alt[ _word < _cap RX_GN[ _rep[ _notword[ > ] ] ] _word > | _cap RX_TL[ _word ~ ] ] ] _rep[ _collect _bind nil@RX_GX ] _word ) ]
-RX_GV : pattern = [ _chars "abcdefghijklmnopqrstuvwxyz" ]
-RX_I : value = 4
-RX_IS : value = 0
-RX_J : value = 3
-RX_L : seq(nil) = [ pattern = [ _word a ] ^ pattern = [ _word b ] $ ]
-RX_LAST : nil
-RX_LC : char = $
-RX_LD : value = 0
-RX_LE : value = 0
-RX_LI : value = 6
-RX_LN : value = 0
-RX_LOOK_M : macro#56 cap=v191
-RX_LV : string = $
-RX_M : macro#89 cap=v191
-RX_N : value = 0
-RX_NEG : value = 0
-RX_O : seq(nil) = [  ]
-RX_ON : seq(nil) = [ macro#66 cap=v191 macro#66 cap=v191 macro#67 cap=v191 macro#68 cap=v191 macro#66 cap=v191 macro#69 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#70 cap=v191 ]
-RX_ONE_M : macro#74 cap=v191
-RX_P : pattern = [ _word a _word ^ _word b _word $ ]
-RX_PREV : nil
-RX_PUNCT : string = !"#%&',-/:
-RX_QCHK_M : macro#59 cap=v191
-RX_Q_BAR : macro#64 cap=v191
-RX_Q_ONE : macro#62 cap=v191
-RX_Q_OPT : macro#60 cap=v191
-RX_Q_REP : macro#61 cap=v191
-RX_R : value = 123
-RX_RAW_M : macro#73 cap=v191
-RX_REF_M : macro#77 cap=v191
-RX_REF_P : pattern = [ _word { _cap RX_GN[ _rep[ _notword[ } ] ] ] _word } ]
-RX_RNG : value = 0
-RX_S : string = abcdefghijklmnopqrstuvwxyz
-RX_SEQ_M : macro#72 cap=v191
-RX_SP : string =  
-RX_SPACES : string =  	
-
-RX_T : value = 0
-RX_U : seq(nil) = [ a - z ]
-RX_WORDC : string = abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_
-RX_X : nil
-RX_Y : value = 45
-RX_Z : value = 0
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3
@@ -160,6 +89,62 @@ _PAT_REP : value = 2
 _RS coreutils.prs : seq(nil) = [ rule@v133 nud "_CU_DEF" rule@v135 nud "_CU_EMIT" rule@v137 nud "_CU_STR" rule@v139 nud "_CU_KEYS" rule@v141 nud "_list" rule@v143 nud "_each" rule@v145 nud "_text" rule@v147 nud "_cat" rule@v149 nud "_slice" rule@v151 nud "_init" rule@v153 nud "_last" rule@v155 nud "_join" rule@v157 nud "_not" rule@v159 nud "_eq" rule@v161 nud "_prefix" rule@v163 nud "_contains" rule@v165 nud "_set" rule@v167 nud "_ruleset" rule@v169 nud "_unload" rule@v171 nud "_import" rule@v173 nud "_comment" rule@v175 nud "_tokengroup" rule@v177 nud "_tokensingle" rule@v179 nud "_CU_TNAME" rule@v181 nud "_string" rule@v183 nud "_print" rule@v185 nud "_keys" rule@v187 nud "_dump" ]
 _RS main : seq(nil) = [  ]
 _RS regex.prs : seq(nil) = [ rule@v215 nud "regex" ]
+_RX_BR : seq(nil) = [ pattern = [ _word a _word ^ _word b _word $ ] ]
+_RX_BS : string = \
+_RX_C1 : char = z
+_RX_CH : char = z
+_RX_CHAR_M : macro#57 cap=v191
+_RX_CHAR_P : pattern = [ _cap _RX_C[ _notchars " " ] ]
+_RX_CLS_M : macro#75 cap=v191
+_RX_CLS_P : pattern = [ _word [ _cap _RX_K[ _rep[ _notword[ ] ] ] ] _word ] ]
+_RX_CMT : lexrule@v190 skip [ _word ; _till[ EOL ] ]
+_RX_DIGITS : string = 0123456789
+_RX_E : string = $
+_RX_ESC_K : string = ntrdws
+_RX_ESC_M : macro#58 cap=v191
+_RX_ESC_P : pattern = [ _chars "\" _cap _RX_C[ _alt[ _notchars " " | _chars " " ] ] ]
+_RX_ESC_V : seq(nil) = [ 
+ 	  0123456789 abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_  	
+ ]
+_RX_FLUSH_M : macro#63 cap=v191
+_RX_FOLD_M : macro#71 cap=v191
+_RX_G : seq(nil) = [ lexrule@v192 split [ _cap _RX_C[ _notchars " " ] ] lexrule@v193 split [ _chars "\" _cap _RX_C[ _alt[ _notchars " " | _chars " " ] ] ] rule@v194 nud "!" rule@v195 nud """ rule@v196 nud "#" rule@v197 nud "%" rule@v198 nud "&" rule@v199 nud "'" rule@v200 nud "," rule@v201 nud "-" rule@v202 nud "/" rule@v203 nud ":" rule@v204 nud "(" rule@v205 nud ")" rule@v206 nud "^" rule@v207 nud "$" rule@v208 nud "[" rule@v209 nud "{" rule@v210 nud "." rule@v211 nud "?" rule@v212 nud "*" rule@v213 nud "+" rule@v214 nud "|" ]
+_RX_GRP_M : macro#76 cap=v191
+_RX_GRP_P : pattern = [ _word ( _opt[ _word ? _alt[ _word < _cap _RX_GN[ _rep[ _notword[ > ] ] ] _word > | _cap _RX_TL[ _word ~ ] ] ] _rep[ _collect _bind nil@_RX_GX ] _word ) ]
+_RX_I : value = 3
+_RX_IS : value = 1
+_RX_J : value = 3
+_RX_L : seq(nil) = [ pattern = [ _word a ] ^ pattern = [ _word b ] $ ]
+_RX_LAST : nil
+_RX_LC : char = $
+_RX_LOOK_M : macro#56 cap=v191
+_RX_M : macro#88 cap=v191
+_RX_N : value = 0
+_RX_NEG : value = 0
+_RX_O : seq(nil) = [  ]
+_RX_ON : seq(nil) = [ macro#66 cap=v191 macro#66 cap=v191 macro#67 cap=v191 macro#68 cap=v191 macro#66 cap=v191 macro#69 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#66 cap=v191 macro#70 cap=v191 ]
+_RX_ONE_M : macro#74 cap=v191
+_RX_P : pattern = [ _word a _word ^ _word b _word $ ]
+_RX_PREV : nil
+_RX_PUNCT : string = !"#%&',-/:
+_RX_Q : char = :
+_RX_QCHK_M : macro#59 cap=v191
+_RX_Q_BAR : macro#64 cap=v191
+_RX_Q_ONE : macro#62 cap=v191
+_RX_Q_OPT : macro#60 cap=v191
+_RX_Q_REP : macro#61 cap=v191
+_RX_R : value = 123
+_RX_RAW_M : macro#73 cap=v191
+_RX_REF_M : macro#77 cap=v191
+_RX_REF_P : pattern = [ _word { _cap _RX_GN[ _rep[ _notword[ } ] ] ] _word } ]
+_RX_RNG : value = 7
+_RX_S : string = abcdefghijklmnopqrstuvwxyz
+_RX_SEQ_M : macro#72 cap=v191
+_RX_U : seq(nil) = [ a - z ]
+_RX_WORDC : string = abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_
+_RX_X : char = z
+_RX_Y : value = 45
+_RX_Z : value = 0
 _SLOT_DEFER : value = 2
 _SLOT_IN : value = 3
 _SLOT_RAW : value = 1
@@ -177,4 +162,3 @@ _T_PLACE : value = 1
 _T_RULE : value = 8
 _T_SEQ : value = 16
 _T_STRING : value = 23
-cmt : lexrule@v190 skip [ _word ; _till[ EOL ] ]
