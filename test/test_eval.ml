@@ -170,6 +170,27 @@ let t_typeof_leaves_src_untouched () =
   Alcotest.(check string) "T holds the id (5, an int)" "value = 5" (Oracle.value_str (memv "T"));
   Alcotest.(check string) "X is untouched" "value = 42" (Oracle.value_str (memv "X"))
 
+(* `_string` is the fallback printer's text; `_keys` every dict key, sorted *)
+let t_string_is_the_printer_text () =
+  Eval.reset (); boot ();
+  Eval.run_toplevel (Lex.tokenize "_store X 42
+_store S _string X
+_store L _string _append EMPTY_LIST X
+");
+  Alcotest.(check string) "an int as its digits" "string = 42" (Oracle.value_str (memv "S"));
+  Alcotest.(check string) "a list in its dump form" "string = seq(nil) = [ 42 ]" (Oracle.value_str (memv "L"))
+
+let t_keys_lists_the_dict_sorted () =
+  Eval.reset (); boot ();
+  Eval.run_toplevel (Lex.tokenize "_store ZZ 1
+_store AA 2
+_store K _keys
+");
+  let keys = match memv "K" with VSeq (_, s) -> List.map Eval.trace_line (Eval.seq_list s) | _ -> [] in
+  Alcotest.(check bool) "sorted" true (keys = List.sort String.compare keys);
+  Alcotest.(check bool) "holds the program's keys and the pre-filled ones" true
+    (List.for_all (fun k -> List.mem k keys) [ "AA"; "ZZ"; "__PRINT__" ])
+
 let t_typeof_on_bound_key_answers_key () =
   Eval.reset (); boot ();
   Eval.run_toplevel (Lex.tokenize (String.concat "\n"
@@ -3854,6 +3875,8 @@ let suite =
   ; Alcotest.test_case "type_id: sequences, incl. the recursive case" `Quick t_type_id_sequences
   ; Alcotest.test_case "_typeof leaves its operand untouched" `Quick
       t_typeof_leaves_src_untouched
+  ; Alcotest.test_case "_string is the fallback printer's text" `Quick t_string_is_the_printer_text
+  ; Alcotest.test_case "_keys lists the dict, sorted" `Quick t_keys_lists_the_dict_sorted
   ; Alcotest.test_case "_typeof on a place slot answers key, not the pointee" `Quick
       t_typeof_on_bound_key_answers_key
   ; Alcotest.test_case "_typeof's old 2-operand form is a ParseError" `Quick
