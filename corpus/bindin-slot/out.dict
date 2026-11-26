@@ -247,6 +247,7 @@ _CU_GROUP_M : macro#25 cap=v162
 _CU_IMPORT_M : macro#23 cap=v162
 _CU_K : string = _RS main
 _CU_KEY_M : macro#16 cap=v162
+_CU_LAST : value = 2
 _CU_LEAVE_M : macro#21 cap=v162
 _CU_NAME : string = main
 _CU_OLD : seq(nil) = [  ]

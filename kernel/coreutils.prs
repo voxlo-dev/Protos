@@ -326,10 +326,10 @@ _set _rule _OP_PREC _pattern _word _string _bind V _end _scope _macro
     _end _macro V _end _end _macro _CU_STR V _end
 _end
 
-; `_print V` streams `_string V` and a line break, and yields V
+; `_print V` streams `_string V` and a line break, and yields V; _CU_LAST keeps V, for the REPL's echo
 _set _rule _OP_PREC _pattern _word _print _bind V _end _macro
     _CU_EMIT _append _string V _nth EOL 0
-    V
+    _store _CU_LAST V
 _end
 
 ; --- dumps ---

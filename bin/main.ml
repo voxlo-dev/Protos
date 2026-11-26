@@ -1,6 +1,6 @@
 (* CLI + corpus runner — see docs/architecture.md, "Oracle / corpus runner".
-   Three modes — run one FILE, `--corpus DIR [--bless]`, `--repl`; flags and the corpus case
-   layout are in docs/dev.md, "CLI flags" and "Corpus runner". *)
+   Two modes — run one FILE, `--corpus DIR [--bless]`; the REPL is a program (`kernel/repl.prs`).
+   Flags and the corpus case layout are in docs/dev.md, "CLI flags" and "Corpus runner". *)
 
 open Protos
 open Types
@@ -156,102 +156,24 @@ let run_corpus ~bless ~global root =
   Printf.printf "\n%d/%d passed\n" (List.length results - List.length failed) (List.length results);
   if failed <> [] then exit 1
 
-(* --- REPL ------------------------------------------------------------------ *)
-
-(* An input is incomplete while an `_end`-closed block is still open, so the REPL keeps reading
-   continuation lines until the block closes. *)
-let block_balance src =
-  Eval.tokenize_live src
-  |> Array.fold_left
-       (fun bal t ->
-         match t.k with
-         | TWord "_end" -> bal - 1
-         | TWord w when Lex.is_end_opener w -> bal + 1
-         | _ -> bal)
-       0
-
-(* Evaluate one complete input against the *persisting* dict/grammar, returning its result.
-   Frame resets each input (fresh control state), while the dict, grammar and body-id counter
-   carry over — that persistence is what makes it a REPL. *)
-let repl_name = "<repl>"
-
-let eval_input ?(name = repl_name) src =
-  Frame.reset ();
-  Eval.drive_frame0 ~src:name (Eval.tokenize_live ~src:name src)
-
-(* The REPL starts on the prelude's kernel — no surface grammar; ProScript loads like in any program
-   (`_eval _read _word examples/proscript.prs _word examples/proscript.prs`). *)
-let run_repl flags =
-  Eval.reset ();
-  Defaults.boot flags.prelude;
-  print_endline "protos REPL — Strg-D (bzw. Strg-Z) beendet.";
-  let buf = Buffer.create 64 in
-  let prompt () =
-    print_string (if Buffer.length buf = 0 then "protos> " else "   ...> ");
-    flush stdout
-  in
-  (* `_print` streams as it happens, even ahead of an error; [last] keeps this input's latest
-     print for the echo check below *)
-  let last = ref None in
-  Eval.emit := (fun v -> last := Some v; stream_print v);
-  let show src =
-    last := None;
-    match eval_input src with
-    | exception LexError m -> Printf.printf "! LexError: %s\n" m
-    | exception ParseError (m, _) -> Printf.printf "! ParseError: %s\n" m
-    | exception BuildError m -> Printf.printf "! BuildError: %s\n" m
-    | exception RunError m -> Printf.printf "! RunError: %s\n" m
-    | result ->
-        (* Every op yields, so skip the echo when the result IS the value just printed
-           (physical equality: `_print` returns the object it emitted), and cap a long line. *)
-        let just_printed = match !last with Some v -> v == result | None -> false in
-        let max_len = 200 in
-        if (not (Eval.is_nil result)) && not just_printed then begin
-          let line = Oracle.trace_line result in
-          let shown =
-            if String.length line > max_len then String.sub line 0 max_len ^ " …" else line
-          in
-          Printf.printf "=> %s\n" shown
-        end
-  in
-  prompt ();
-  (try
-     while true do
-       let line = input_line stdin in
-       if Buffer.length buf > 0 then Buffer.add_char buf '\n';
-       Buffer.add_string buf line;
-       let src = Buffer.contents buf in
-       (* an unterminated block waits for more *)
-       if (try block_balance src <= 0 with LexError _ -> true) then begin
-         if String.trim src <> "" then show src;
-         Buffer.clear buf
-       end;
-       prompt ()
-     done
-   with End_of_file -> print_newline ())
-
 (* --- entry ----------------------------------------------------------------- *)
 
 let usage () =
   prerr_endline "usage: protos [--trace] [--parse-dump] [--max-depth N] [--prelude PATH | --bare] FILE";
-  prerr_endline "       protos --repl [--prelude PATH | --bare]";
   prerr_endline "       protos --corpus DIR [--bless] [flags]";
   exit 2
 
 let main () =
   let args = Array.to_list Sys.argv |> List.tl in
   let bless = List.mem "--bless" args in
-  let repl = List.mem "--repl" args in
-  let args = List.filter (fun a -> a <> "--bless" && a <> "--repl") args in
-  if repl then run_repl (fst (parse_flags ~init:default_flags args))
-  else
-    match args with
-    | "--corpus" :: dir :: rest ->
-        let global, _ = parse_flags ~init:default_flags rest in
-        run_corpus ~bless ~global dir
-    | _ ->
-        let flags, files = parse_flags ~init:default_flags args in
-        (match files with [ f ] -> run_file flags f | _ -> usage ())
+  let args = List.filter (fun a -> a <> "--bless") args in
+  match args with
+  | "--corpus" :: dir :: rest ->
+      let global, _ = parse_flags ~init:default_flags rest in
+      run_corpus ~bless ~global dir
+  | _ ->
+      let flags, files = parse_flags ~init:default_flags args in
+      (match files with [ f ] -> run_file flags f | _ -> usage ())
 
 (* A broken prelude stops the run before any program: nothing downstream can mean what it says. *)
 let () =
