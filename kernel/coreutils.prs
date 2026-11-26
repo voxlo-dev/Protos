@@ -59,6 +59,12 @@ _CU_DEF _rule _OP_PREC _pattern _word _cat _bind A _bind B _end _scope _macro
     _CU_CAT_S
 _end
 
+; the blanks by name, as EOL is the line feed, since no word can hold them; `_BLANKS` is all four
+_store _SPACE _text 32
+_store _TAB _text 9
+_store _CR _text 13
+_store _BLANKS _cat _cat _cat _SPACE _TAB EOL _CR
+
 ; `_slice L FROM TO`: the elements FROM to TO-1, a string from a string, a list from anything else; `_init`/`_last` on it
 _CU_DEF _rule _OP_PREC _pattern _word _slice _bind L _bind FROM _bind TO _end _scope _macro
     _local _CU_SLICE_S _if _sub _typeof L _T_STRING _macro EMPTY_LIST _end _macro EMPTY_STRING _end
@@ -403,12 +409,10 @@ _set _rule 95 _pattern _word _tokensingle _bind S _end _CU_SINGLE_M
 ; --- formatting: what `_print` streams ---
 ; the type names by id, as the kernel spells them; the pieces of a list's form
 _store _CU_TNAMES _list _word nil _word place _word macro _word pattern _word nt _word int _word float _word char _word rule _word native
-_store _CU_SEP_EQ _text 32 61 32
-_store _CU_SEP_COLON _text 32 58 32
-_store _CU_OPEN _text 91 32
-_store _CU_CLOSE _text 32 93
-_store _CU_SP _text 32
-_store _CU_UU _text 95 95
+_store _CU_SEP_EQ _cat _cat _SPACE _word = _SPACE
+_store _CU_SEP_COLON _cat _cat _SPACE _word : _SPACE
+_store _CU_OPEN _cat _word [ _SPACE
+_store _CU_CLOSE _cat _SPACE _word ]
 
 ; a type id -> its name: `int`, `string`, `seq(seq(int))`; a sequence id is 16 + its element's
 _set _rule _OP_PREC _pattern _word _CU_TNAME _bind T _end _scope _macro
@@ -444,7 +448,7 @@ _store _CU_ELEMS_M _scope _macro
         _store _CU_ARG _CU_E
         _store _CU_R _append _CU_R _if _rshift _CU_T 4 _macro _if _sub _CU_T _T_STRING _macro _exec _CU_ELEMS_M _end _macro _CU_E _end _end _macro _CU_STR _CU_E _end
     _end
-    _cat _cat _CU_OPEN _join _CU_R _CU_SP _CU_CLOSE
+    _cat _cat _CU_OPEN _join _CU_R _SPACE _CU_CLOSE
 _end
 
 ; `_string V`: V as text, dispatching on `_typeof`: a string is itself, a list `seq(int) = [ 1 2 ]`, the rest the kernel's form
@@ -468,7 +472,7 @@ _set _rule _OP_PREC _pattern _word _keys _end _scope _macro
     _local _CU_KEYS_R EMPTY_LIST
     _local _CU_KEYS_K NIL
     _each _CU_KEYS_K _CU_KEYS _macro
-        _if _prefix _CU_UU _CU_KEYS_K NIL _macro _store _CU_KEYS_R _append _CU_KEYS_R _CU_KEYS_K _end
+        _if _prefix _word __ _CU_KEYS_K NIL _macro _store _CU_KEYS_R _append _CU_KEYS_R _CU_KEYS_K _end
     _end
     _CU_KEYS_R
 _end

@@ -68,10 +68,9 @@ _end
 
 ; _EB_G: the lexical rules (brackets, `|`, words, slot sorts, terminals) and the syntax rules, built once as values;
 ; a word is a _bind slot, so the list holds no places; a younger lexical rule wins, so the sorts follow the bare word
-_store _EB_WS _text 32 9 10 13
-_store _EB_NOWORD _text 34 39 40 41 91 93 123 125 124
+_store _EB_NOWORD _word "'()[]{}|
 _store _EB_WORD _pattern _notchars _EB_NOWORD _rep _notchars _EB_NOWORD _end _end
-_store _EB_SEP _pattern _chars _EB_WS _rep _chars _EB_WS _end _end
+_store _EB_SEP _pattern _chars _BLANKS _rep _chars _BLANKS _end _end
 _store _EB_G _list _lexsplit _chars _word ()[]{} NIL
 _store _EB_G _append _EB_G _lexsplit _chars _word | _macro _int 124 _end
 _store _EB_G _append _EB_G _lexrule _pattern _cap _EB_W _EB_WORD _end _macro _bind _get _EB_W _end
@@ -89,10 +88,10 @@ _EB_SORT _word body _macro _bindbody _get _EB_W _end
 _EB_SORT _word collect _macro _collect _bind _get _EB_W _end
 
 ; "x" and ' x ': a terminal, the text between the quotes without the blanks at its ends
-_store _EB_DQ _text 34
-_store _EB_SQ _text 39
-_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_DQ _rep _chars _EB_WS _end _cap _EB_T _pattern _notchars _EB_DQ _rep _notchars _EB_DQ _end _end _rep _chars _EB_WS _end _chars _EB_DQ _end _macro _EB_T _end
-_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_SQ _rep _chars _EB_WS _end _cap _EB_T _pattern _notchars _EB_SQ _rep _notchars _EB_SQ _end _end _rep _chars _EB_WS _end _chars _EB_SQ _end _macro _EB_T _end
+_store _EB_DQ _word "
+_store _EB_SQ _word '
+_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_DQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_DQ _rep _notchars _EB_DQ _end _end _rep _chars _BLANKS _end _chars _EB_DQ _end _macro _EB_T _end
+_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_SQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_SQ _rep _notchars _EB_SQ _end _end _rep _chars _BLANKS _end _chars _EB_SQ _end _macro _EB_T _end
 
 _EB_SORT _word int _macro _bindtype _T_INT _get _EB_W _end
 _EB_SORT _word float _macro _bindtype _T_FLOAT _get _EB_W _end

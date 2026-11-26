@@ -9,23 +9,23 @@ _store _REPL_CMT _comment _word ; EOL
 _set _rule _OP_PREC _pattern _word _REPL_SAY _bind S _end _macro _CU_EMIT _append S _nth EOL 0 _end
 
 _store _REPL_BANNER _list _word protos _word REPL _word - _word Strg-D _word (bzw. _word Strg-Z) _word beendet.
-_store _REPL_PROMPT _text 112 114 111 116 111 115 62 32
-_store _REPL_MORE _text 32 32 32 46 46 46 62 32
-_store _REPL_ECHO _text 61 62 32
-_store _REPL_BANG _text 33 32
-_store _REPL_COLON _text 58 32
-_store _REPL_CUT _text 32 8230
+_store _REPL_PROMPT _cat _word protos> _SPACE
+_store _REPL_MORE _cat _cat _cat _cat _SPACE _SPACE _SPACE _word ...> _SPACE
+_store _REPL_ECHO _cat _word => _SPACE
+_store _REPL_BANG _cat _word ! _SPACE
+_store _REPL_COLON _cat _word : _SPACE
+_store _REPL_CUT _cat _SPACE _text 8230
 _store _REPL_OPEN _list _word expected _word terminal
-_store _REPL_OPEN _join _REPL_OPEN _CU_SP
+_store _REPL_OPEN _join _REPL_OPEN _SPACE
 _store _REPL_UNCAUGHT _list _word uncaught _word throw _word to _word ERROR:
-_store _REPL_UNCAUGHT _join _REPL_UNCAUGHT _CU_SP
+_store _REPL_UNCAUGHT _join _REPL_UNCAUGHT _SPACE
 _store _REPL_NAME _word repl
 
 ; R, the value an input threw to ERROR -> _REPL_KIND, _REPL_MSG (message and location): a kernel error is its
 ; [KIND MESSAGE WHERE] triple, any other value a RunError showing it
 _store _REPL_ERROR_M _macro
     _store _REPL_KIND _word RunError
-    _store _REPL_MSG _cat _cat _REPL_UNCAUGHT _CU_SP _string _REPL_R
+    _store _REPL_MSG _cat _cat _REPL_UNCAUGHT _SPACE _string _REPL_R
     _if _mul _not _sub _typeof _REPL_R _T_SEQ _not _sub _len _REPL_R 3 _macro
         _store _REPL_KIND _nth _REPL_R 0
         _store _REPL_MSG _cat _nth _REPL_R 1 _nth _REPL_R 2
@@ -75,7 +75,7 @@ _store _REPL_TURN_M _macro
     _end
 _end
 
-_REPL_SAY _join _REPL_BANNER _CU_SP
+_REPL_SAY _join _REPL_BANNER _SPACE
 _store _REPL_BUF EMPTY_STRING
 _store _REPL_ON 1
 _deactivate _REPL_CMT
