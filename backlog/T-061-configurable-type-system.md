@@ -32,7 +32,8 @@ Decide whether and how a program declares types:
 - Objects: whether they are structs plus lambdas, or a form of their own.
 - How a user type meets the rest: `_typeof`, slot sorts (a rule demanding a type), `==`, `_print`.
 - The rest of value formatting in Protos (T-092 / ADR 0181 left it at dispatch + lists): per-type
-  `_string` hooks, and places, patterns, rules and macros spelled out in coreutils instead of `__STRING__`.
+  `_string` hooks, and places, patterns, rules and macros spelled out in coreutils instead of `__STRING__`;
+  with that, whether coreutils still needs its private kernel aliases `_CU_STR`/`_CU_EMIT`/`_CU_KEYS` (see `T-094`).
 
 ## Links
 

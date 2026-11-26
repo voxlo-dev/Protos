@@ -26,6 +26,8 @@ To be shaped before it is pulled:
 - The runner and `--bless` written in coreutils, over the formatting and dumps of `T-092`.
 - How the existing 156 cases migrate, or which are dropped.
 - Whether a dump keeps hiding every `__` key (since `T-093`: the prelude keeps coreutils' text in `__COREUTILS__`), or shows what a program writes there.
+- Whether coreutils keeps reaching the kernel's printer, renderer and key list under private aliases (`_CU_EMIT`, `_CU_STR`, `_CU_KEYS`) beside the `_print`/`_string`/`_keys` that shadow them, once the runner writes its output in coreutils (with `T-061` if per-type `_string` hooks change the picture).
+- Whether coreutils keeps reaching the kernel's printer, renderer and key list under private aliases (`_CU_EMIT`, `_CU_STR`, `_CU_KEYS`) beside the `_print`/`_string`/`_keys` that shadow them, now that the REPL and the runner write output in coreutils.
 
 ## Links
 
