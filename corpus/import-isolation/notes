@@ -1,0 +1,7 @@
+coreutils' `_import` reads a module under the prelude, coreutils and its own imports alone (T-093). The host's
+`#` comment, `.` token and rule `twice` are hidden while mod.prs loads: DOTTED = "a.b" is one word, HOST holds the
+error of `twice`; afterwards they are back (A = 8, B = 10). numbers.prs imported after `_tokensingle .` is younger
+than it, so PI = 3.14 is a float. uses.prs imports the loaded numbers.prs, which shows it and the regex.prs it
+imported: CLS is the class `!abc` (`!` counts as a class char), HALF = 0.5. bad.prs fails to parse: E holds its
+error, BAD = 1 shows it ran up to there, the host's rules are in force again (B = 10), and the failed module is
+unloaded, so a second import loads it afresh and fails again (E2).

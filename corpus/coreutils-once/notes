@@ -1,0 +1,4 @@
+The prelude's `_coreutils` loads coreutils once (T-093): a second call yields the handle and leaves its
+state alone, so the rule `twice` filed in `main` before it still works (A = 8) and LOADED = 1.
+`_unload C1` drops coreutils (GONE holds the error of the next `_import`); `_coreutils` then loads it afresh
+(C3 = coreutils.prs, BACK = mod.prs), and the rule activated before stays (B = 10).
