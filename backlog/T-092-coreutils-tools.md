@@ -1,8 +1,8 @@
-# T-092 — coreutils tools: formatting, REPL, corpus runner, dumps
+# T-092 — coreutils tools: formatting, REPL, dumps
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** The tools ADR 0156 moved out of OCaml get their home in coreutils: value formatting (what `_print` streams, dispatching on `_typeof`), the REPL, the corpus runner with `--bless`, and dict dumps, over two new natives `__KEYS__` and `__STR__`
+- **Summary:** The tools ADR 0156 moved out of OCaml get their home in coreutils: value formatting (what `_print` streams, dispatching on `_typeof`), the REPL and dict dumps, over two new natives `__KEYS__` and `__STR__`; the corpus runner is `T-094`
 - **Category:** feature
 - **Importance:** medium
 - **Effort:** M
@@ -19,15 +19,16 @@ once the ruleset and module managers stand.
 
 - **Value formatting:** what `_print` streams, dispatching on `_typeof`, written in kernel-layer
   code.
-- **REPL** and **corpus runner** (including `--bless`) as coreutils modules; the binary's role
-  in starting them stays as small as the module manager allows.
-- **Dumps:** the dict listing the corpus `out.dict` files pin.
+- **REPL** as a coreutils module; the binary's role in starting it stays as small as the module
+  manager allows.
+- **Dumps:** the dict listing, in coreutils.
 - **Natives:** `__KEYS__` (the dict's keys, for dumps) and `__STR__` (a value as text through
   the fallback printer, for formatting); moved here from `T-084` (ADR 0169).
 
-Done when the corpus runs through the coreutils runner with unchanged `out.*` files, unless a
-change is reviewed case by case.
+The corpus runner and `--bless` are out: the corpus is redesigned from scratch in `T-094`, on
+these tools. The existing corpus stays green through this ticket, every `out.*` change reviewed
+case by case.
 
 ## Links
 
-ADR 0156, 0169. `T-053`, `corpus/`, `docs/dev.md` (`--bless`).
+ADR 0156, 0169. `T-053`, `T-094` (the new corpus).

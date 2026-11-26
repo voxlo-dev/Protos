@@ -8,16 +8,16 @@ Date: 2026-11-25 · template: `~/.agents/skills/shape/templates/SPRINT_TEMPLATE.
 DSL that unloads ProScript starts from bare core ops — no comments, no imports, no way to load or
 drop its rules as a unit — and `_register`/`PROSCRIPT_RULES` are a hand-rolled ruleset in a
 language file. coreutils (`T-053`) is the kernel's second sublayer (ADR 0161): rulesets, modules,
-delimiter pairs, Set/Map, and the notations as modules; its tools (`T-092`) take formatting, the
-REPL and the corpus runner out of the binary (ADR 0156). On that layer ProScript splits in two
-(ADR 0179): an efficient `proscript.prs` on core ops (`T-071`) that also gets the missing surface
-(`T-049`), and `proscript-demo.prs`, today's source, kept as the tutorial. `T-042` settles whether
-shadowing warns.
+delimiter pairs, and the notations as modules (`T-093` brings them to its conventions); its
+tools (`T-092`) take formatting, the REPL and dumps out of the binary (ADR 0156). On that layer
+ProScript splits in two (ADR 0179): an efficient `proscript.prs` on core ops (`T-071`) that also
+gets the missing surface (`T-049`), and `proscript-demo.prs`, today's source, kept as the
+tutorial.
 
 **Acceptance signal:**
-- `T-053`, `T-092`, `T-071`, `T-049` shipped, `T-042` settled (and built if yes); unit tests and
+- `T-053`, `T-092`, `T-093`, `T-071`, `T-049` shipped; unit tests and
   corpus green after each run, every corpus change reviewed case by case, blessed per run.
-- A DSL after `UNLOAD_PROSCRIPT` still has `comment`, `import` and number literals.
+- A DSL after `_unload PROSCRIPT` still has `_comment`, `_import` and number literals.
 - Bubblesort n=200 measured on the old and the new `proscript.prs` in one session — the figure
   `compiled-bodies` (`T-077`) is shaped against.
 
@@ -25,10 +25,14 @@ shadowing warns.
 
 - **Compiled bodies** (`T-077`): the next sprint, shaped on the new measurement.
 - **Lambdas, user types, libraries** (`T-050`, `T-061`, `T-055`): later sprints; Set/Map stay
-  plain kernel-layer code, no type of their own.
+  out of the sprint too (`T-055`).
 - **New demo surface:** `proscript-demo.prs` keeps today's forms; `T-049` lands in `proscript.prs`
   only.
 - **Whether `_glued` returns** (`T-085`).
+- **Diagnostics** (`T-042`): widened to warning channels and exception handling, back to Draft for
+  a sprint of its own.
+- **The corpus runner:** the corpus is redesigned from scratch (`T-094`, Draft); this sprint keeps
+  the OCaml runner and the existing cases green.
 
 ## Behaviour context
 
@@ -52,7 +56,6 @@ shadowing warns.
   program drops ProScript with `_unload PROSCRIPT`; ProScript keeps only its `import "…"` surface
   (no `comment`/`quote`/`tokengroup`/`tokensingle`); `_quote` is an `ebnf.prs` pattern; Set/Map
   moved to `T-055`.
-- **ADR 0093 shadowing.** Today: silent. Open (`T-042`): a stderr warning channel.
 
 ## Decisions
 
@@ -63,9 +66,9 @@ shadowing warns.
 
 | # | Tickets | Workflow | Strategy | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `T-053` | cowork-workflow | — | — | — |
+| 1 | `T-053` | cowork-workflow | — | — | done |
 | 2 | `T-092` | cowork-workflow | — | — | — |
-| 3 | `T-042` | minimal-workflow | — | — | — |
+| 3 | `T-093` | cowork-workflow | — | — | — |
 | 4 | `T-071`, `T-049` | cowork-workflow | — | — | — |
 
 ---
@@ -74,9 +77,8 @@ shadowing warns.
 
 ### Tickets
 
-- [`T-053`](../../backlog/T-053-base-layer.md) coreutils: the language-neutral layer below every language — The second sublayer of the Protos kernel (ADR 0161): a ruleset manager, `_import` with a module manager, `_comment` and token groups, loaded on demand below every language and surviving its unload; `numbers.prs`, `ebnf.prs` and `regex.prs` become the notation layer, loaded as modules · to test
-- [`T-092`](../../backlog/T-092-coreutils-tools.md) coreutils tools: formatting, REPL, corpus runner, dumps — The tools ADR 0156 moved out of OCaml get their home in coreutils: value formatting (what `_print` streams, dispatching on `_typeof`), the REPL, the corpus runner with `--bless`, and dict dumps, over two new natives `__KEYS__` and `__STR__` · open
+- [`T-053`](../../backlog/T-053-base-layer.md) coreutils: the language-neutral layer below every language — The second sublayer of the Protos kernel (ADR 0161): a ruleset manager, `_import` with a module manager, `_comment` and token groups, loaded on demand below every language and surviving its unload; `numbers.prs`, `ebnf.prs` and `regex.prs` become the notation layer, loaded as modules · done
+- [`T-092`](../../backlog/T-092-coreutils-tools.md) coreutils tools: formatting, REPL, dumps — The tools ADR 0156 moved out of OCaml get their home in coreutils: value formatting (what `_print` streams, dispatching on `_typeof`), the REPL and dict dumps, over two new natives `__KEYS__` and `__STR__`; the corpus runner is `T-094` · open
 - [`T-093`](../../backlog/T-093-notation-modules-refactor.md) Notation modules on coreutils conventions — `ebnf.prs`, `regex.prs` and `numbers.prs` became coreutils modules in `T-053` but kept their own shape; bring them to the coreutils conventions and loosen what ties their load order to the importing language · open
-- [`T-042`](../../backlog/T-042-shadowing-warning.md) Should shadowing a rule warn? — A younger rule silently shadows every older rule of its shape or that it conflicts with (ADR 0093) — a warning would catch accidental redefinitions, but the interpreter has no diagnostic channel at all; adding one is a new principle · open
 - [`T-071`](../../backlog/T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Split ProScript in two (ADR 0179): `proscript.prs` becomes the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`; today's source moves to `proscript-demo.prs`, kept simpler as the Protos tutorial that `docs/proscript.md` explains · open
 - [`T-049`](../../backlog/T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the demo stays as it is (ADR 0179) · open

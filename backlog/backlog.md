@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-094`**
+**Next ticket: `T-095`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -20,15 +20,18 @@ layer it stands on.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 9 | `coreutils` | `T-053`, `T-092`, `T-093`, `T-042`, `T-071`, `T-049` | the kernel's language-neutral sublayer (ADR 0161) and the notations; ProScript split into the efficient, complete implementation and the demo (ADR 0179) |
+| 9 | `coreutils` | `T-053`, `T-092`, `T-093`, `T-071`, `T-049` | the kernel's language-neutral sublayer (ADR 0161) and the notations; ProScript split into the efficient, complete implementation and the demo (ADR 0179) |
 | 10 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, shaped at its `open-sprint` |
 | 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 12 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 
-Unscheduled: `T-085` (`_glued` back?), once a surface need shows up.
+Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-042` (diagnostics) and
+`T-094` (the new corpus), placed once shaped.
 
 ## Draft
 
+- [`T-042`](T-042-shadowing-warning.md) Diagnostics: warning channels and exception handling — The interpreter has no diagnostic channel: a younger rule silently shadows older ones (ADR 0093), and errors only abort; decide warning channels (shadowing their first user, others alongside) and how a program handles exceptions, then cut the build tickets · decision · medium · XL · depends on `T-053`
+- [`T-094`](T-094-corpus-redesign.md) A new corpus, designed from scratch — The acceptance corpus grew case by case since the v2 migration and its runner is OCaml; redesign it from the ground up — what a case pins, how cases are organised and how the runner and `--bless` work as coreutils code (ADR 0156) · feature · medium · XL · depends on `T-092`
 - [`T-085`](T-085-glued-return.md) Does `_glued` come back? — `_glued` left the kernel for the build in one revertible commit (ADR 0165); once the kernel stands, decide whether a surface need (`a[i]` against `f [list]`) brings it back, as a kernel word or through the lexical layer · decision · low · S · depends on `T-038`
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String, Set/Map) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, in the programs layer (ADR 0161); Set and Map come here, hash-based · feature · low · M · depends on `T-053`, `T-050`
 - [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
