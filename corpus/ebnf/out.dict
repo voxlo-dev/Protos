@@ -1,9 +1,9 @@
 BEEP : value = 1
 BOL : string = 
-EBNF_M : macro#54 cap=v191
-EB_BUILD_M : macro#55 cap=v191
+EBNF_M : macro#62 cap=v191
+EB_BUILD_M : macro#63 cap=v191
 EB_DQ : string = "
-EB_EOL_M : macro#52 cap=v191
+EB_EOL_M : macro#60 cap=v191
 EB_EOL_P : pattern = [ _word eol ]
 EB_FA : seq(nil) = [ m pattern = [ _alt[ _word a _alt[ _word b | _word c ] | _word d _alt[ _word e | _word f ] ] ] ; ]
 EB_FB : seq(nil) = [  ]
@@ -12,10 +12,10 @@ EB_FG : value = 0
 EB_FI : value = 0
 EB_FJ : value = 0
 EB_FL : value = 0
-EB_FLUSH_M : macro#53 cap=v191
+EB_FLUSH_M : macro#61 cap=v191
 EB_FM : value = 0
 EB_FN : value = 0
-EB_FOLD_M : macro#48 cap=v191
+EB_FOLD_M : macro#56 cap=v191
 EB_FP : pattern = [ _word m _alt[ _word a _alt[ _word b | _word c ] | _word d _alt[ _word e | _word f ] ] _word ; ]
 EB_FQ : value = 0
 EB_FT : value = 0
@@ -46,7 +46,7 @@ EB_G : seq(nil) = [ lexrule@v192 split [ _chars "()[]{}" ] lexrule@v193 split [ 
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v207 token [ _word seq _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] rule@v208 nud "(" rule@v209 nud "[" rule@v210 nud "{" rule@v211 nud "eol" ]
-EB_GRP_M : macro#49 cap=v191
+EB_GRP_M : macro#57 cap=v191
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_GRPB ] ] _word ) ]
 EB_L1 : lexrule@v192 split [ _chars "()[]{}" ]
 EB_L10 : lexrule@v201 token [ _word collect _chars "	
@@ -91,13 +91,13 @@ EB_L9 : lexrule@v200 token [ _word body _chars "
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
 EB_NOWORD : string = "'()[]{}|
-EB_OPT_M : macro#50 cap=v191
+EB_OPT_M : macro#58 cap=v191
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _rep[ _word | _rep[ _collect _bindraw nil@EB_OPTB ] ] _word ] ]
 EB_R1 : rule@v208 nud "("
 EB_R2 : rule@v209 nud "["
 EB_R3 : rule@v210 nud "{"
 EB_R4 : rule@v211 nud "eol"
-EB_REP_M : macro#51 cap=v191
+EB_REP_M : macro#59 cap=v191
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_REPB ] ] _word } ]
 EB_SEP : pattern = [ _chars "	
  " _rep[ _chars "	
@@ -120,7 +120,7 @@ EOL : string =
 ERROR : string = ERROR
 L0 : seq(nil) = [  ]
 L3 : seq(nil) = [ 1 2 3 ]
-MA : macro#92 cap=v222
+MA : macro#107 cap=v226
 NIL : nil
 NN : value = 1
 PALT : pattern = [ _word a _alt[ _word b | _word c _bind nil@X ] ]
@@ -152,36 +152,53 @@ _CU_BASE_M : macro#25 cap=v164
 _CU_C : char = s
 _CU_CLOSE : string =  ]
 _CU_CMT : lexrule@v131 skip [ _word ; _till[ EOL ] ]
-_CU_COMMENT_M : macro#27 cap=v164
+_CU_COMMENT_M : macro#32 cap=v164
 _CU_CREATE_M : macro#20 cap=v164
 _CU_CUR : string = main
 _CU_D : value = 115
 _CU_DEF_M : macro#4 cap=v132
+_CU_DEP : string = ebnf.prs
+_CU_DEPKEY_M : macro#28 cap=v164
 _CU_EARLY : seq(nil) = [ rule@v133 nud "_CU_DEF" rule@v135 nud "_CU_EMIT" rule@v137 nud "_CU_STR" rule@v139 nud "_CU_KEYS" rule@v141 nud "_list" rule@v143 nud "_each" rule@v145 nud "_text" rule@v147 nud "_cat" rule@v149 nud "_slice" rule@v151 nud "_init" rule@v153 nud "_last" rule@v155 nud "_join" rule@v157 nud "_not" rule@v159 nud "_eq" rule@v161 nud "_prefix" rule@v163 nud "_contains" ]
-_CU_ELEMS_M : macro#39 cap=v180
+_CU_ELEMS_M : macro#44 cap=v180
 _CU_ENTER_M : macro#23 cap=v164
 _CU_EQ_M : macro#15 cap=v158
-_CU_GROUP_M : macro#28 cap=v164
-_CU_IMPORT_M : macro#26 cap=v164
+_CU_ERR : value = 1
+_CU_FAILED : value = 0
+_CU_FRAMES : seq(nil) = [  ]
+_CU_GROUP_M : macro#33 cap=v164
+_CU_HELD : seq(nil) = [  ]
+_CU_HIDE_M : macro#26 cap=v164
+_CU_I : value = 2
+_CU_IMPORT_M : macro#31 cap=v164
 _CU_K : string = _RS ebnf.prs
 _CU_KEY_M : macro#19 cap=v164
 _CU_LAST : value = 1
 _CU_LEAVE_M : macro#24 cap=v164
+_CU_LOADED : value = 1
+_CU_N : value = 0
 _CU_NAME : string = ebnf.prs
+_CU_NEW : seq(nil) = [ rule@v212 nud "_quote" rule@v214 nud "ebnf" ]
+_CU_OFF : value = 1
 _CU_OLD : seq(nil) = [ rule@v212 nud "_quote" ]
 _CU_ON : value = 1
 _CU_OPEN : string = [ 
+_CU_ORDER : seq(nil) = [ rule@v212 nud "_quote" rule@v214 nud "ebnf" ]
 _CU_PATH : string = ../../kernel/ebnf.prs
+_CU_REVEAL_M : macro#30 cap=v164
 _CU_RULE : rule@v214 nud "ebnf"
+_CU_SEEN_M : macro#29 cap=v164
 _CU_SEP_COLON : string =  : 
 _CU_SEP_EQ : string =  = 
 _CU_SET_M : macro#21 cap=v164
-_CU_SINGLE_M : macro#29 cap=v164
+_CU_SHOW_M : macro#27 cap=v164
+_CU_SINGLE_M : macro#34 cap=v164
 _CU_SP : string =  
 _CU_STACK : seq(nil) = [  ]
 _CU_TNAMES : seq(nil) = [ nil place macro pattern nt int float char rule native ]
 _CU_UNLOAD_M : macro#22 cap=v164
 _CU_UU : string = __
+_DP main : seq(nil) = [ ebnf.prs ]
 _ELEM_CHARS : value = 0
 _ELEM_NOTCHARS : value = 1
 _ELEM_NOTWORD : value = 2

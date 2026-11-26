@@ -166,12 +166,15 @@ _store _CU_CREATE_M _macro
     _store _get _CU_K _CU_OLD
 _end
 
-; activates _CU_RULE and files it in the current ruleset, which an unload may have dropped: a missing one starts empty
+; activates _CU_RULE and files it in the current ruleset, which an unload may have dropped: a missing one starts empty;
+; _CU_ORDER lists every filed rule but coreutils' own in activation order, what an import suspends
+_store _CU_ORDER EMPTY_LIST
 _store _CU_SET_M _macro
     _activate _CU_RULE
     _store _CU_NAME _CU_CUR
     _exec _CU_CREATE_M
     _store _get _CU_K _append _get _CU_K _CU_RULE
+    _store _CU_ORDER _append _CU_ORDER _CU_RULE
     _CU_RULE
 _end
 
@@ -212,17 +215,142 @@ _store _CU_BASE_M _macro
     _end
 _end
 
+; a module is read under the prelude, coreutils and its own imports alone, so one written in a language imports it
+; first; _CU_HIDE_M deactivates every rule of _CU_ORDER still active (an unload or a closing scope took the rest)
+; and keeps them in _CU_HELD, in age order; _CU_SHOW_M activates them again, then moves what the module filed
+; (_CU_ORDER since the hide) behind them, so a module imported later is younger than everything before its import;
+; the loops are `_while`, since an activation inside `_each`'s scope would end with it (ADR 0163)
+_store _CU_HIDE_M _macro
+    _store _CU_HELD EMPTY_LIST
+    _store _CU_I 0
+    _store _CU_N _len _CU_ORDER
+    _while _CU_N _macro
+        _store _CU_RULE _nth _CU_ORDER _CU_I
+        _store _CU_OFF 0
+        _catch ERROR _macro
+            _deactivate _CU_RULE
+            _store _CU_OFF 1
+        _end
+        _if _CU_OFF _macro _store _CU_HELD _append _CU_HELD _CU_RULE _end NIL
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _store _CU_ORDER EMPTY_LIST
+_end
+
+; a held rule the module's imports showed already is active and stays where they filed it
+_store _CU_SHOW_M _macro
+    _store _CU_NEW _CU_ORDER
+    _store _CU_ORDER EMPTY_LIST
+    _store _CU_I 0
+    _store _CU_N _len _CU_HELD
+    _while _CU_N _macro
+        _store _CU_RULE _nth _CU_HELD _CU_I
+        _catch ERROR _macro
+            _activate _CU_RULE
+            _store _CU_ORDER _append _CU_ORDER _CU_RULE
+        _end
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _store _CU_I 0
+    _store _CU_N _len _CU_NEW
+    _while _CU_N _macro
+        _store _CU_RULE _nth _CU_NEW _CU_I
+        _store _CU_OFF 0
+        _catch ERROR _macro
+            _deactivate _CU_RULE
+            _store _CU_OFF 1
+        _end
+        _if _CU_OFF _macro
+            _activate _CU_RULE
+            _store _CU_ORDER _append _CU_ORDER _CU_RULE
+        _end NIL
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+_end
+
+; importing a loaded module shows its hidden rules to the importer, and those of every module it imported in turn:
+; "_DP <name>" lists what was imported while the ruleset <name> was current; _CU_REVEAL_M activates each rule of
+; _CU_NAME and of its imports that is not active, filing it in _CU_ORDER; _CU_SEEN guards against an import cycle
+_store _CU_DEPKEY_M _macro _cat _append _word _DP _char 32 _CU_NAME _end
+_store _CU_SEEN_M _scope _macro
+    _local _CU_R 0
+    _local _CU_E NIL
+    _each _CU_E _CU_SEEN _macro _if _eq _CU_E _CU_NAME _macro _store _CU_R 1 _end NIL _end
+    _CU_R
+_end
+_store _CU_REVEAL_M _macro
+    _store _CU_TODO _append EMPTY_LIST _CU_NAME
+    _store _CU_SEEN EMPTY_LIST
+    _store _CU_LEFT 1
+    _while _CU_LEFT _macro
+        _store _CU_NAME _nth _CU_TODO 0
+        _store _CU_TODO _slice _CU_TODO 1 _len _CU_TODO
+        _if _exec _CU_SEEN_M NIL _macro
+            _store _CU_SEEN _append _CU_SEEN _CU_NAME
+            _store _CU_K _exec _CU_KEY_M
+            _store _CU_OLD _del _get _CU_K
+            _if _typeof _CU_OLD _macro _store _get _CU_K _CU_OLD _end _macro _store _CU_OLD EMPTY_LIST _end
+            _store _CU_I 0
+            _store _CU_N _len _CU_OLD
+            _while _CU_N _macro
+                _store _CU_RULE _nth _CU_OLD _CU_I
+                _catch ERROR _macro
+                    _activate _CU_RULE
+                    _store _CU_ORDER _append _CU_ORDER _CU_RULE
+                _end
+                _store _CU_I _add _CU_I 1
+                _store _CU_N _sub _CU_N 1
+            _end
+            _store _CU_K _exec _CU_DEPKEY_M
+            _store _CU_OLD _del _get _CU_K
+            _if _typeof _CU_OLD _macro
+                _store _get _CU_K _CU_OLD
+                _store _CU_TODO _cat _CU_TODO _CU_OLD
+            _end NIL
+        _end
+        _store _CU_LEFT _len _CU_TODO
+    _end
+_end
+
 ; imports the file _CU_PATH and yields its handle; _del yields NIL for a missing key, so a module's ruleset is probed
-; without an error and put back; after the load the module's own name is current again, nested loads clobber _CU_NAME
+; without an error and put back; the import is listed under the current ruleset first; nested loads clobber the
+; scratch keys, so _CU_FRAMES keeps each load's name and held rules, and the handle is the name, whatever ruleset
+; the module leaves current; a load that fails brings the host's rules back before its error goes on
+_store _CU_FRAMES EMPTY_LIST
 _store _CU_IMPORT_M _macro
     _exec _CU_BASE_M
+    _store _CU_DEP _CU_NAME
+    _store _CU_NAME _CU_CUR
+    _store _CU_K _exec _CU_DEPKEY_M
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD NIL _macro _store _CU_OLD EMPTY_LIST _end
+    _store _get _CU_K _append _CU_OLD _CU_DEP
+    _store _CU_NAME _CU_DEP
     _store _CU_K _exec _CU_KEY_M
     _store _CU_OLD _del _get _CU_K
-    _if _typeof _CU_OLD _macro _store _get _CU_K _CU_OLD _end _macro
+    _if _typeof _CU_OLD _macro
+        _store _get _CU_K _CU_OLD
+        _exec _CU_REVEAL_M
+        _store _CU_NAME _CU_DEP
+    _end _macro
+        _exec _CU_HIDE_M
+        _store _CU_FRAMES _append _CU_FRAMES _append _append EMPTY_LIST _CU_NAME _CU_HELD
         _exec _CU_ENTER_M
-        _eval _read _CU_PATH _CU_PATH
-        _store _CU_NAME _CU_CUR
+        _store _CU_LOADED 0
+        _store _CU_ERR _catch ERROR _macro
+            _eval _read _CU_PATH _CU_PATH
+            _store _CU_LOADED 1
+        _end
+        _store _CU_FAILED _not _CU_LOADED
         _exec _CU_LEAVE_M
+        _store _CU_NAME _nth _last _CU_FRAMES 0
+        _store _CU_HELD _nth _last _CU_FRAMES 1
+        _store _CU_FRAMES _init _CU_FRAMES
+        _exec _CU_SHOW_M
+        _if _CU_FAILED _macro _throw ERROR _CU_ERR _end NIL
     _end
     _CU_NAME
 _end
@@ -359,5 +487,6 @@ _end
 _ruleset _word main
 
 _deactivate _CU_CMT
+_store _CU_ORDER EMPTY_LIST
 _store _CU_ON 1
 _word coreutils.prs

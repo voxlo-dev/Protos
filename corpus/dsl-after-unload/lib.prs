@@ -1,3 +1,4 @@
+_comment _word # EOL
 # a DSL module in core syntax: a token group, a single char and a rule over each
 _tokengroup _word <=>
 _tokensingle _word @

@@ -1,3 +1,4 @@
+_import _word ../../examples/proscript.prs
 // Fixture für corpus/import-prelude. Wächst Syntax: die `#`-Regel gilt danach auch für den
 // importierenden Strom — genau das, was `import` liefern muss, um mehr als ein Dateikopierer zu sein.
 HASH_M = _macro _store LACC _add LACC LOP _end
