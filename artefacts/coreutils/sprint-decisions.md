@@ -54,3 +54,34 @@ need a second overload per word); keying modules by the written path (one file, 
 Consequences: a module is read under the importer's live grammar, so the notations load before
 ProScript's groups and ProScript re-activates the number rule after them to stay younger; boot
 grows by ~60 ms. `UNLOAD_PROSCRIPT` goes, a program unloads with `_unload PROSCRIPT`.
+
+## 0181 — `_print` streams text as is; formatting, utilities and the REPL in coreutils
+
+- **Ticket:** `T-092` — settled in the cowork run; amends 0156, 0169
+
+ADR 0156 put formatting, the REPL and dumps in Protos code, but they still lived in OCaml
+(`trace_line`, the REPL in `bin/main.ml`). coreutils (0180) is their layer. A REPL in Protos needs a
+prompt without a line break, and writing these tools by hand-counted `_while` loops kept bloating
+coreutils.
+
+Decided: the kernel's `_print` streams its value's text **without** a line break; a line break is
+`EOL`, and `out.trace` is the text a run printed. coreutils' `_print V` emits `_string V` plus `EOL`,
+so ProScript output is unchanged; kernel-only programs that print several times print one line.
+Two natives, named after their words: `__STRING__` (the fallback printer's text, the ticket's
+`__STR__`) and `__KEYS__` (the dict's keys, sorted). coreutils' `_string` dispatches on `_typeof`:
+a string is itself, a list is built in Protos (`seq(int) = [ 1 2 ]`), the rest is `__STRING__`; per-type
+hooks wait for user types (`T-061`). coreutils opens with list and string utilities (`_list`, `_text`,
+`_each`, `_cat`, `_slice`, `_init`, `_last`, `_join`, `_not`, `_eq`, `_prefix`, `_contains`) and is
+written in them; `_list`/`_text` run to the end of the line, because the macro reader balances `_end`
+against a fixed set of openers. `_keys` and a provisional `_dump` (its form is `T-094`'s). The REPL is
+`kernel/repl.prs`, started as a program; `--repl` goes. An input whose ParseError waits for a closing
+terminal reads the next line and runs again from its start.
+
+Rejected: a no-newline variant of `_print` beside the line-printing one (two print ops for one job);
+keeping `--repl` as a flag that loads the file; counting `_end` openers in the REPL (kernel-only, a
+copy of `lex.ml`'s list); `__CAT__` as a native for now (a δ-set change to be measured first).
+
+Consequences: a rule body cannot call itself or a younger rule, so `_eq` and the list formatter are
+stored macros run by `_exec`. A language that `_eval`s coreutils again resets it, which breaks
+`_import` of `proscript.prs` and keeps the REPL from shadowing `_print` (it reads `_CU_LAST`); the
+load-once guard is `T-093`'s. Relative paths in the REPL resolve against `kernel/`.

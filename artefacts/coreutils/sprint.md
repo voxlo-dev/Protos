@@ -56,6 +56,11 @@ tutorial.
   program drops ProScript with `_unload PROSCRIPT`; ProScript keeps only its `import "…"` surface
   (no `comment`/`quote`/`tokengroup`/`tokensingle`); `_quote` is an `ebnf.prs` pattern; Set/Map
   moved to `T-055`.
+- **Shipped by `T-092` (ADR 0181), no spec:** the kernel's `_print` streams text without a line
+  break and `out.trace` is the printed text; coreutils' `_print` adds `EOL` and formats through
+  `_string` (dispatch on `_typeof`, lists in Protos); coreutils carries list/string utilities
+  (`_list`, `_text`, `_each`, `_cat`, `_slice`, `_init`, `_last`, `_join`, `_not`, `_eq`, `_prefix`,
+  `_contains`), `_keys` and a provisional `_dump`; the REPL is `kernel/repl.prs`, `--repl` is gone.
 
 ## Decisions
 

@@ -16,7 +16,7 @@ document is its home, not a frozen artefact.
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`, `--prelude PATH`, `--bare`), boots the interpreter with `Defaults.boot` before any program, corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
+| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`, `--prelude PATH`, `--bare`), boots the interpreter with `Defaults.boot` before any program, corpus runner (holds the wired ProScript path, ADR 0058); the REPL is the program `kernel/repl.prs` (ADR 0181) | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs, the `prim` record a native macro and an `NCore` node carry + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): the lexical-rule matcher (`matches`, with `_till` and the `BOL`/`EOL` anchors) and the chunker over the rules a caller passes (ADR 0132, 0148), `_lexskip` trivia folded into `sep` (ADR 0149), `digit+` as the one number form (`classify_chunk`), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no grammar access — and it cannot fail | `tokenize` |
 | `lib/grammar.ml` | Persistent grammar map (nud/led, lexical rules), the rule clock (`tick`), rule install/withdraw (`install`/`remove`, `add_lex`/`remove_lex` for lexical ones), grammar values (`of_rules`, `with_rules`; ADR 0141/0146), slot precedence, token sets (`tset`: *only W* / *all but W*, ADR 0137), and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |

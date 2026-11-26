@@ -81,14 +81,14 @@
 
 ### REPL
 
-`dune exec bin/main.exe -- --repl` starts an interactive
-read-eval-print loop. The dict, grammar and body-id counter persist across inputs (only the
-frame stack and unit cache reset each input); an `_end`-closed block (`_macro`/`_pattern`/`_opt`/`_rep`/`_alt`) spanning lines keeps
-reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
-then `=> <result>` (the result register, suppressed when nil). Protos errors are reported and
-the session continues. The REPL starts **bare** — core only, no grammar (ADR 0058); to speak
-ProScript, load it the way a program does: `_eval _read _word examples/proscript.prs _word examples/proscript.prs`.
-Exit with Ctrl-D/Ctrl-Z.
+`dune exec bin/main.exe -- kernel/repl.prs` starts the read-eval-print loop, a Protos program on
+coreutils (ADR 0181). The dict and grammar persist across inputs, each `_eval`'d in turn; an input
+whose ParseError waits for a closing terminal (`_end`, ProScript's `}`) keeps reading on a `...>`
+prompt and then runs again from its start. Each input echoes any `_print` output, then
+`=> <result>` unless it is nil or the value just printed; errors print as `! KIND: MESSAGE` and the
+session continues. It starts on the kernel and coreutils, no surface grammar; relative paths
+resolve against `kernel/`, so ProScript loads with
+`_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs`. Exit with Ctrl-D/Ctrl-Z.
 
 ### CLI flags (`bin/main.ml`, spec §9)
 

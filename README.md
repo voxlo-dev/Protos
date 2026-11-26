@@ -71,17 +71,18 @@ parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags and the corpus runn
 Or start an interactive session (state persists across inputs):
 
 ```sh
-dune exec bin/main.exe -- --repl
+dune exec bin/main.exe -- kernel/repl.prs
 ```
 
-The REPL starts bare — core only. Load ProScript with the same two lines to get the surface syntax.
+The REPL is itself a Protos program on coreutils, with no surface syntax. Load ProScript with
+`_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs` (paths resolve against `kernel/`).
 Exit with Ctrl-D/Ctrl-Z.
 
 ## Project outline
 
 ```
 protos/
-├── bin/main.ml          ← CLI entry point (run a file, --repl, --corpus, flags)
+├── bin/main.ml          ← CLI entry point (run a file, --corpus, flags)
 ├── lib/                 ← the interpreter
 │   ├── types.ml         ← value & element model (ADT-heavy, exhaustive matching)
 │   ├── lex.ml           ← tokeniser
