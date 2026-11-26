@@ -1,8 +1,8 @@
 _store _CU_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
 ; coreutils - the language-neutral layer below every language (ADR 0161), kernel-layer code only
-; loaded once by a language or program, its value is the handle of its own ruleset:
-; _store COREUTILS _eval _read _word coreutils.prs _word coreutils.prs ... _unload COREUTILS
+; loaded by the prelude's `_coreutils` on first use, which yields the handle of its ruleset from then on:
+; _store COREUTILS _coreutils ... _unload COREUTILS; _CU_ON marks it loaded, its unload clears the mark
 ; every word is a `_name`, so a language keeps the plain words; every operand is a value (`_word x` in core)
 ; a rule body parses under the grammar it captured, so every section uses only the ones above it
 
@@ -175,7 +175,9 @@ _store _CU_SET_M _macro
     _CU_RULE
 _end
 
+; the mark is cleared first: unloading coreutils takes `_eq` and `_each` with it
 _store _CU_UNLOAD_M _macro
+    _if _eq _CU_NAME _word coreutils.prs _macro _store _CU_ON 0 _end NIL
     _store _CU_K _exec _CU_KEY_M
     _each _CU_RULE _get _CU_K _macro
         _deactivate _CU_RULE
@@ -357,4 +359,5 @@ _end
 _ruleset _word main
 
 _deactivate _CU_CMT
+_store _CU_ON 1
 _word coreutils.prs

@@ -1,10 +1,12 @@
 ; The unit tests load the prelude from beside the test executable, like the binary does.
 (copy_files ../kernel/prelude.prs)
+(copy_files ../kernel/coreutils.prs)
 
 (test
  (name test_protos)
  (libraries protos alcotest)
  (deps
   prelude.prs
+  coreutils.prs
   (glob_files ../examples/*.prs)
   (glob_files ../kernel/*.prs)))

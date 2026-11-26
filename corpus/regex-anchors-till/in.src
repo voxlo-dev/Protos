@@ -1,4 +1,4 @@
-_eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
+_coreutils
 _import _word ../../kernel/regex.prs
 
 _store BLK _activate _lexrule regex /\* (?~ \* / ) \* / end _macro _word BLOCK _end

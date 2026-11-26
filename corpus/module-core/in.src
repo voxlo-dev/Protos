@@ -1,4 +1,4 @@
-_store COREUTILS _eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
+_store COREUTILS _coreutils
 _store INNER_LOADS 0
 _store OUTER _import _word outer.prs
 _store A twice 4

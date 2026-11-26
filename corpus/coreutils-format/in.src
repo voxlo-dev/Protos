@@ -1,4 +1,4 @@
-_store COREUTILS _eval _read _word ../../kernel/coreutils.prs _word ../../kernel/coreutils.prs
+_store COREUTILS _coreutils
 _comment _word ; EOL
 ; T-092: what _print streams - _string dispatches on _typeof: a string is itself, a list is built in Protos
 _print _word text

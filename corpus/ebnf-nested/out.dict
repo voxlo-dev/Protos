@@ -1,100 +1,100 @@
 BOL : string = 
 DEEP : value = 1
-EBNF_M : macro#51 cap=v189
-EB_BUILD_M : macro#52 cap=v189
+EBNF_M : macro#54 cap=v191
+EB_BUILD_M : macro#55 cap=v191
 EB_DQ : string = "
-EB_EOL_M : macro#49 cap=v189
+EB_EOL_M : macro#52 cap=v191
 EB_EOL_P : pattern = [ _word eol ]
 EB_FA : seq(nil) = [ go pattern = [ _word a _word b _word c ] ]
 EB_FB : seq(nil) = [  ]
 EB_FC : value = 1
 EB_FI : value = 0
 EB_FL : value = 0
-EB_FLUSH_M : macro#50 cap=v189
+EB_FLUSH_M : macro#53 cap=v191
 EB_FM : value = 0
 EB_FN : value = 0
-EB_FOLD_M : macro#45 cap=v189
+EB_FOLD_M : macro#48 cap=v191
 EB_FP : pattern = [ _word go _word a _word b _word c ]
 EB_FT : value = 0
-EB_G : seq(nil) = [ lexrule@v190 split [ _chars "()[]{}" ] lexrule@v191 split [ _chars "|" ] lexrule@v192 token [ _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v193 token [ _word place _chars "	
+EB_G : seq(nil) = [ lexrule@v192 split [ _chars "()[]{}" ] lexrule@v193 split [ _chars "|" ] lexrule@v194 token [ _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v195 token [ _word place _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v194 token [ _word raw _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v196 token [ _word raw _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v195 token [ _word macro _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v197 token [ _word macro _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v196 token [ _word char _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v198 token [ _word char _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v197 token [ _word defer _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v199 token [ _word defer _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v198 token [ _word body _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v200 token [ _word body _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v199 token [ _word collect _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v201 token [ _word collect _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v200 token [ _chars """ _rep[ _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v202 token [ _chars """ _rep[ _chars "	
  " ] _cap EB_T[ _notchars """ _rep[ _notchars """ ] ] _rep[ _chars "	
- " ] _chars """ ] lexrule@v201 token [ _chars "'" _rep[ _chars "	
+ " ] _chars """ ] lexrule@v203 token [ _chars "'" _rep[ _chars "	
  " ] _cap EB_T[ _notchars "'" _rep[ _notchars "'" ] ] _rep[ _chars "	
- " ] _chars "'" ] lexrule@v202 token [ _word int _chars "	
+ " ] _chars "'" ] lexrule@v204 token [ _word int _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v203 token [ _word float _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v205 token [ _word float _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v204 token [ _word string _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v206 token [ _word string _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v205 token [ _word seq _chars "	
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] lexrule@v207 token [ _word seq _chars "	
  " _rep[ _chars "	
- " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] rule@v206 nud "(" rule@v207 nud "[" rule@v208 nud "{" rule@v209 nud "eol" ]
-EB_GRP_M : macro#46 cap=v189
+ " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ] rule@v208 nud "(" rule@v209 nud "[" rule@v210 nud "{" rule@v211 nud "eol" ]
+EB_GRP_M : macro#49 cap=v191
 EB_GRP_P : pattern = [ _word ( _rep[ _collect _bindraw nil@EB_GRP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_GRPB ] ] _word ) ]
-EB_L1 : lexrule@v190 split [ _chars "()[]{}" ]
-EB_L10 : lexrule@v199 token [ _word collect _chars "	
+EB_L1 : lexrule@v192 split [ _chars "()[]{}" ]
+EB_L10 : lexrule@v201 token [ _word collect _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L11 : lexrule@v200 token [ _chars """ _rep[ _chars "	
+EB_L11 : lexrule@v202 token [ _chars """ _rep[ _chars "	
  " ] _cap EB_T[ _notchars """ _rep[ _notchars """ ] ] _rep[ _chars "	
  " ] _chars """ ]
-EB_L12 : lexrule@v201 token [ _chars "'" _rep[ _chars "	
+EB_L12 : lexrule@v203 token [ _chars "'" _rep[ _chars "	
  " ] _cap EB_T[ _notchars "'" _rep[ _notchars "'" ] ] _rep[ _chars "	
  " ] _chars "'" ]
-EB_L13 : lexrule@v202 token [ _word int _chars "	
+EB_L13 : lexrule@v204 token [ _word int _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L14 : lexrule@v203 token [ _word float _chars "	
+EB_L14 : lexrule@v205 token [ _word float _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L15 : lexrule@v204 token [ _word string _chars "	
+EB_L15 : lexrule@v206 token [ _word string _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L16 : lexrule@v205 token [ _word seq _chars "	
+EB_L16 : lexrule@v207 token [ _word seq _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L2 : lexrule@v191 split [ _chars "|" ]
-EB_L3 : lexrule@v192 token [ _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L4 : lexrule@v193 token [ _word place _chars "	
+EB_L2 : lexrule@v193 split [ _chars "|" ]
+EB_L3 : lexrule@v194 token [ _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
+EB_L4 : lexrule@v195 token [ _word place _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L5 : lexrule@v194 token [ _word raw _chars "	
+EB_L5 : lexrule@v196 token [ _word raw _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L6 : lexrule@v195 token [ _word macro _chars "	
+EB_L6 : lexrule@v197 token [ _word macro _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L7 : lexrule@v196 token [ _word char _chars "	
+EB_L7 : lexrule@v198 token [ _word char _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L8 : lexrule@v197 token [ _word defer _chars "	
+EB_L8 : lexrule@v199 token [ _word defer _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
-EB_L9 : lexrule@v198 token [ _word body _chars "	
+EB_L9 : lexrule@v200 token [ _word body _chars "	
  " _rep[ _chars "	
  " ] _cap EB_W[ _notchars ""'()[]{|}" _rep[ _notchars ""'()[]{|}" ] ] ]
 EB_NOWORD : string = "'()[]{}|
-EB_OPT_M : macro#47 cap=v189
+EB_OPT_M : macro#50 cap=v191
 EB_OPT_P : pattern = [ _word [ _rep[ _collect _bindraw nil@EB_OPT ] _rep[ _word | _rep[ _collect _bindraw nil@EB_OPTB ] ] _word ] ]
-EB_R1 : rule@v206 nud "("
-EB_R2 : rule@v207 nud "["
-EB_R3 : rule@v208 nud "{"
-EB_R4 : rule@v209 nud "eol"
-EB_REP_M : macro#48 cap=v189
+EB_R1 : rule@v208 nud "("
+EB_R2 : rule@v209 nud "["
+EB_R3 : rule@v210 nud "{"
+EB_R4 : rule@v211 nud "eol"
+EB_REP_M : macro#51 cap=v191
 EB_REP_P : pattern = [ _word { _rep[ _collect _bindraw nil@EB_REP ] _rep[ _word | _rep[ _collect _bindraw nil@EB_REPB ] ] _word } ]
 EB_SEP : pattern = [ _chars "	
  " _rep[ _chars "	
@@ -131,38 +131,39 @@ _ARITH_SUB : value = 1
 _ARITH_XOR : value = 7
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
-_CU_BASE_M : macro#22 cap=v162
+_CU_BASE_M : macro#25 cap=v164
 _CU_C : char = s
 _CU_CLOSE : string =  ]
-_CU_CMT : lexrule@v129 skip [ _word ; _till[ EOL ] ]
-_CU_COMMENT_M : macro#24 cap=v162
-_CU_CREATE_M : macro#17 cap=v162
+_CU_CMT : lexrule@v131 skip [ _word ; _till[ EOL ] ]
+_CU_COMMENT_M : macro#27 cap=v164
+_CU_CREATE_M : macro#20 cap=v164
 _CU_CUR : string = main
 _CU_D : value = 115
-_CU_DEF_M : macro#1 cap=v130
-_CU_EARLY : seq(nil) = [ rule@v131 nud "_CU_DEF" rule@v133 nud "_CU_EMIT" rule@v135 nud "_CU_STR" rule@v137 nud "_CU_KEYS" rule@v139 nud "_list" rule@v141 nud "_each" rule@v143 nud "_text" rule@v145 nud "_cat" rule@v147 nud "_slice" rule@v149 nud "_init" rule@v151 nud "_last" rule@v153 nud "_join" rule@v155 nud "_not" rule@v157 nud "_eq" rule@v159 nud "_prefix" rule@v161 nud "_contains" ]
-_CU_ELEMS_M : macro#36 cap=v178
-_CU_ENTER_M : macro#20 cap=v162
-_CU_EQ_M : macro#12 cap=v156
-_CU_GROUP_M : macro#25 cap=v162
-_CU_IMPORT_M : macro#23 cap=v162
+_CU_DEF_M : macro#4 cap=v132
+_CU_EARLY : seq(nil) = [ rule@v133 nud "_CU_DEF" rule@v135 nud "_CU_EMIT" rule@v137 nud "_CU_STR" rule@v139 nud "_CU_KEYS" rule@v141 nud "_list" rule@v143 nud "_each" rule@v145 nud "_text" rule@v147 nud "_cat" rule@v149 nud "_slice" rule@v151 nud "_init" rule@v153 nud "_last" rule@v155 nud "_join" rule@v157 nud "_not" rule@v159 nud "_eq" rule@v161 nud "_prefix" rule@v163 nud "_contains" ]
+_CU_ELEMS_M : macro#39 cap=v180
+_CU_ENTER_M : macro#23 cap=v164
+_CU_EQ_M : macro#15 cap=v158
+_CU_GROUP_M : macro#28 cap=v164
+_CU_IMPORT_M : macro#26 cap=v164
 _CU_K : string = _RS ebnf.prs
-_CU_KEY_M : macro#16 cap=v162
+_CU_KEY_M : macro#19 cap=v164
 _CU_LAST : value = 1
-_CU_LEAVE_M : macro#21 cap=v162
+_CU_LEAVE_M : macro#24 cap=v164
 _CU_NAME : string = ebnf.prs
-_CU_OLD : seq(nil) = [ rule@v210 nud "_quote" ]
+_CU_OLD : seq(nil) = [ rule@v212 nud "_quote" ]
+_CU_ON : value = 1
 _CU_OPEN : string = [ 
 _CU_PATH : string = ../../kernel/ebnf.prs
-_CU_RULE : rule@v212 nud "ebnf"
+_CU_RULE : rule@v214 nud "ebnf"
 _CU_SEP_COLON : string =  : 
 _CU_SEP_EQ : string =  = 
-_CU_SET_M : macro#18 cap=v162
-_CU_SINGLE_M : macro#26 cap=v162
+_CU_SET_M : macro#21 cap=v164
+_CU_SINGLE_M : macro#29 cap=v164
 _CU_SP : string =  
 _CU_STACK : seq(nil) = [  ]
 _CU_TNAMES : seq(nil) = [ nil place macro pattern nt int float char rule native ]
-_CU_UNLOAD_M : macro#19 cap=v162
+_CU_UNLOAD_M : macro#22 cap=v164
 _CU_UU : string = __
 _ELEM_CHARS : value = 0
 _ELEM_NOTCHARS : value = 1
@@ -178,8 +179,8 @@ _PAT_ALT : value = 3
 _PAT_OPT : value = 1
 _PAT_PATTERN : value = 0
 _PAT_REP : value = 2
-_RS coreutils.prs : seq(nil) = [ rule@v131 nud "_CU_DEF" rule@v133 nud "_CU_EMIT" rule@v135 nud "_CU_STR" rule@v137 nud "_CU_KEYS" rule@v139 nud "_list" rule@v141 nud "_each" rule@v143 nud "_text" rule@v145 nud "_cat" rule@v147 nud "_slice" rule@v149 nud "_init" rule@v151 nud "_last" rule@v153 nud "_join" rule@v155 nud "_not" rule@v157 nud "_eq" rule@v159 nud "_prefix" rule@v161 nud "_contains" rule@v163 nud "_set" rule@v165 nud "_ruleset" rule@v167 nud "_unload" rule@v169 nud "_import" rule@v171 nud "_comment" rule@v173 nud "_tokengroup" rule@v175 nud "_tokensingle" rule@v177 nud "_CU_TNAME" rule@v179 nud "_string" rule@v181 nud "_print" rule@v183 nud "_keys" rule@v185 nud "_dump" ]
-_RS ebnf.prs : seq(nil) = [ rule@v210 nud "_quote" rule@v212 nud "ebnf" ]
+_RS coreutils.prs : seq(nil) = [ rule@v133 nud "_CU_DEF" rule@v135 nud "_CU_EMIT" rule@v137 nud "_CU_STR" rule@v139 nud "_CU_KEYS" rule@v141 nud "_list" rule@v143 nud "_each" rule@v145 nud "_text" rule@v147 nud "_cat" rule@v149 nud "_slice" rule@v151 nud "_init" rule@v153 nud "_last" rule@v155 nud "_join" rule@v157 nud "_not" rule@v159 nud "_eq" rule@v161 nud "_prefix" rule@v163 nud "_contains" rule@v165 nud "_set" rule@v167 nud "_ruleset" rule@v169 nud "_unload" rule@v171 nud "_import" rule@v173 nud "_comment" rule@v175 nud "_tokengroup" rule@v177 nud "_tokensingle" rule@v179 nud "_CU_TNAME" rule@v181 nud "_string" rule@v183 nud "_print" rule@v185 nud "_keys" rule@v187 nud "_dump" ]
+_RS ebnf.prs : seq(nil) = [ rule@v212 nud "_quote" rule@v214 nud "ebnf" ]
 _RS main : seq(nil) = [  ]
 _SLOT_DEFER : value = 2
 _SLOT_IN : value = 3
@@ -196,4 +197,4 @@ _T_PLACE : value = 1
 _T_RULE : value = 8
 _T_SEQ : value = 16
 _T_STRING : value = 23
-cmt : lexrule@v188 skip [ _word ; _till[ EOL ] ]
+cmt : lexrule@v190 skip [ _word ; _till[ EOL ] ]

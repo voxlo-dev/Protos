@@ -1,4 +1,4 @@
-_store COREUTILS _eval _read _word coreutils.prs _word coreutils.prs
+_store COREUTILS _coreutils
 _ruleset _word repl.prs
 _store _REPL_CMT _comment _word ; EOL
 

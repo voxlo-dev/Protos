@@ -20,8 +20,6 @@ let constants : (string * value) list =
     ("__EMPTY_LIST__", VSeq (TNil, Eval.empty_seq));
     ("__ERROR__", seq_of_string "ERROR") ]
 
-let is_constant k = List.mem_assoc k constants
-
 let preload () =
   List.iter (fun (k, v) -> Eval.store k v) constants;
   (* No body id is allocated: a native is not built from tokens. *)

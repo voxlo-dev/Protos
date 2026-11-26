@@ -141,8 +141,9 @@ let t_dump_parse_lists_body_units () =
       | [ a; b; c ] ->
           Alcotest.(check bool) "unit 0 of the top level" true (starts_with a (Printf.sprintf "(unit 0 gv=%d " gv));
           Alcotest.(check bool) "unit 1 of the top level" true (starts_with b (Printf.sprintf "(unit 1 gv=%d " gv));
+          (* the prelude's own macros take the first body ids *)
           Alcotest.(check bool) "then the body's unit, once it runs" true
-            (starts_with c (Printf.sprintf "(body#1 unit 0 gv=%d " gv))
+            (starts_with c "(body#" && contains_sub c (Printf.sprintf " unit 0 gv=%d " gv))
       | l -> Alcotest.failf "expected 3 parse lines, got %d" (List.length l))
 
 (* --- oracle: lexical patterns and rules (ADR 0129) --------------------------- *)
@@ -208,8 +209,8 @@ let t_till_anchor_dump () =
     (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
   Alcotest.(check string) "opcode names" "_elem _lexrule" (Native.op_elem.word ^ " " ^ Native.op_lexrule.word)
 
-(* The natives Defaults.preload fills are not the program's: the dump leaves a `__`-keyed one out,
-   and shows a program's own key, whatever it holds. *)
+(* A `__` key is the kernel's: the dump leaves it out whatever it holds, and shows a program's own
+   key, a native included. *)
 
 let t_dict_skips_prefilled_natives () =
   Eval.reset (); Defaults.preload ();
@@ -219,7 +220,7 @@ let t_dict_skips_prefilled_natives () =
   Eval.store "__ADD__" (Val (Int 2));
   Eval.store "MY_ADD" (Native Native.op_arith);
   let dump = Oracle.dump_dict () in
-  Alcotest.(check bool) "a program's overwrite shows" true (contains_sub dump "__ADD__ : value = 2");
+  Alcotest.(check bool) "a `__` key stays out, whatever it holds" false (contains_sub dump "__ADD__");
   Alcotest.(check bool) "a native under another key shows" true
     (contains_sub dump "MY_ADD : native __ARITH__")
 

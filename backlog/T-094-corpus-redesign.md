@@ -25,6 +25,7 @@ To be shaped before it is pulled:
 - How cases are organised — by layer (kernel, coreutils, notations, ProScript, demo) or otherwise.
 - The runner and `--bless` written in coreutils, over the formatting and dumps of `T-092`.
 - How the existing 156 cases migrate, or which are dropped.
+- Whether a dump keeps hiding every `__` key (since `T-093`: the prelude keeps coreutils' text in `__COREUTILS__`), or shows what a program writes there.
 
 ## Links
 

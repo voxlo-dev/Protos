@@ -109,3 +109,6 @@ _store BOL __BOL__
 _store EMPTY_STRING __EMPTY_STRING__
 _store EMPTY_LIST __EMPTY_LIST__
 _store ERROR __ERROR__
+_store __COREUTILS__ _read _word coreutils.prs
+_store _CU_ON 0
+_activate _rule _OP_PREC _pattern _word _coreutils _end _macro _if _CU_ON _macro _word coreutils.prs _end _macro _eval __COREUTILS__ _word coreutils.prs _end _end

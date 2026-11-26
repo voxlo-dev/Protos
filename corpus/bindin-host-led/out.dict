@@ -1,11 +1,11 @@
-ADD_M : macro#1 cap=v128
+ADD_M : macro#2 cap=v130
 BOL : string = 
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
-GR : rule@v131 nud "nop"
+GR : rule@v133 nud "nop"
 NIL : nil
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
@@ -19,6 +19,7 @@ _ARITH_SUB : value = 1
 _ARITH_XOR : value = 7
 _ASSOC_LEFT : value = 0
 _ASSOC_RIGHT : value = 1
+_CU_ON : value = 0
 _ELEM_CHARS : value = 0
 _ELEM_NOTCHARS : value = 1
 _ELEM_NOTWORD : value = 2
