@@ -1,4 +1,0 @@
-T-053 acceptance: a DSL after `_unload PROSCRIPT` still has coreutils and the notation modules.
-ProScript's syntax is gone (E: `x = 2` no longer parses), but `_comment`, number literals (A = 3.14,
-B = 255), `_import` (LIB, the handle `lib.prs`) and the module's `_tokengroup`/`_tokensingle` rules
-(C = 5 from `7<=>2`, D = [3, 4] from `3@4`) all work. x = 3.0 was set under ProScript.

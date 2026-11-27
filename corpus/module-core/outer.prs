@@ -1,2 +1,0 @@
-_import _word inner.prs
-_set _rule 95 _pattern _word twice _bindraw X _end _macro _mul X 2 _end

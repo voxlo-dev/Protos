@@ -26,3 +26,17 @@
   kernel/test.prs)
  (action
   (run %{exe:bin/main.exe} tests/test.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree tests)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} tests/coreutils.prs)))

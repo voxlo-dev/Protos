@@ -81,4 +81,11 @@ _test _word report_throws_on_a_failure _macro
     _expect _nth E 1 _join WORDS _SPACE
 _end
 
+_test _word a_text_literal_keeps_blanks_and_line_breaks _macro
+    _expect <<<a  b
+c>>> _cat _cat _word a _cat _SPACE _SPACE _cat _cat _word b EOL _word c
+    _expect _output _macro _print 42 _end <<<42
+>>>
+_end
+
 _report _word test

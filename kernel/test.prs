@@ -9,6 +9,10 @@ _store _TS_RUN 0
 _store _TS_FAILED 0
 _store _TS_BAD 0
 
+; `<<<TEXT>>>`: a string literal for expected text, line breaks included; `_quote` of ebnf.prs, inlined to keep
+; this module free of the notations it tests
+_set _lexrule _pattern _word <<< _cap _TS_TEXT _till _word >>> _word >>> _end _macro _TS_TEXT _end
+
 ; a failure line for the current test from the list _TS_WORDS, joined by blanks; marks the test failed
 _store _TS_FAIL_M _macro
     _store _TS_BAD 1

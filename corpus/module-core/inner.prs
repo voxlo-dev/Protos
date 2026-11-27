@@ -1,2 +1,0 @@
-_store INNER_LOADS _add INNER_LOADS 1
-_set _rule 95 _pattern _word thrice _bindraw X _end _macro _mul X 3 _end

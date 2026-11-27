@@ -1,5 +1,0 @@
-Delimiter pairs in bare core (T-053): coreutils' `_comment _word # EOL` (EOL is the line-end anchor) and
-`_comment _word <!-- _word -->` spanning lines; ebnf.prs' `_quote` yields the pattern a program builds
-its own `_lexrule` from (S, the exact text, L = 11 with its padding). The rules are filed in the
-current ruleset: `_unload _word main` drops them (C: `<<` is a plain word again), and a later
-`_comment` refills `main` from empty (E = 5).

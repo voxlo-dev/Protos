@@ -1,2 +1,0 @@
-_store DOTTED _word a.b
-_store HOST _catch ERROR _macro _store H twice 2 _end

@@ -1,9 +1,0 @@
-coreutils' module manager in bare core (T-053). `outer.prs` imports `inner.prs`, the program imports
-it again: load-once, INNER_LOADS stays 1. Each file's `_set` rules land in the ruleset named after its
-file (`_RS outer.prs`, `_RS inner.prs`), `main` is current again afterwards.
-
-Loading coreutils and every `_import` yield a handle, the ruleset's name. `_unload INNER` drops `thrice`
-(C: the bare `thrice 4` no longer parses) and leaves outer's `twice` (D = 8); a second `_import`
-loads the file afresh (E = 12, LOADS_AFTER = 2).
-
-`_unload COREUTILS` takes coreutils' own surface with it: F holds the error of the next `_import`.

@@ -1,6 +1,0 @@
-coreutils' ruleset manager in bare core (T-053): `_ruleset _word arrows` makes a fresh ruleset current,
-`_set` activates a rule and files it there, `_ruleset _word main` switches back, `_unload _word arrows`
-deactivates exactly that set's rules (a handle is the ruleset's name).
-
-trace: A = 8, B = 12 while both rules live; after the unload `twice` is a plain word again, so C
-holds the caught RunError. `_RS main` and the deleted `_RS arrows` show where a ruleset lives.
