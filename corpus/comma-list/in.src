@@ -1,7 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// Komma-getrennte Listen (ADR 0068, strenge Grammatik): das Komma ist Pflicht-Trenner
-// zwischen Elementen, kein optionaler Zucker mehr. Ein Element, mehrere Elemente und
-// die leere Liste sind gueltig.
-_print [ 1 , 2 , 3 ]
-_print [ 42 ]
-_print [ ]

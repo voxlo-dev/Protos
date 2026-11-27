@@ -1,2 +1,0 @@
-T-049: `delete x` wraps `_del` and yields the old value; deleting a local works the same
-from inside a block. x is absent from out.dict.

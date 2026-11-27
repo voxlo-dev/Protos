@@ -1,1 +1,0 @@
-PLUS_M: a sequence on the left appends — a value as one element, a sequence element by element (a list of words grows with `+ [ w ]`). trace "abc", [1 2 3] twice, [[1] [2]], 1.

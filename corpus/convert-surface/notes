@@ -1,3 +1,0 @@
-T-049: the prefix forms bind at 85 like `lengthof`, so `toint " 42 " + 1` converts
-before adding and `tofloat 3 / 2` forces a float division. Covers string→int, int→char,
-string→char, float truncation, char→codepoint, and `typeof` against the T_* aliases.

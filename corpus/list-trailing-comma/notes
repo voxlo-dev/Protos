@@ -1,8 +1,0 @@
-NEGATIVFALL — die zweite Haelfte von ADR 0068's Row-Tabelle: `[ a, b, ]` war unter der
-alten Grammatik (`_collect _bind LIST _opt _word , _end` je Iteration, ADR 0016) gueltig,
-weil das Komma reiner Zucker vor jedem Element war und auch nach dem letzten stehen durfte.
-Die neue Grammatik (`_rep _word , _collect _bind LIST _end`) verlangt nach dem Komma ein
-weiteres Element; `]` direkt danach scheitert am `_rep`-Rumpf und faellt auf `expected
-terminal "]"` im _rep-Stop zurueck (der ausgeschriebene Loop haelt nach dem zweiten
-Element an, sieht `,` statt `]`, versucht eine dritte Iteration und erwartet dort ein
-weiteres Element). Positivfall (kein trailing comma) steht in `comma-list`.

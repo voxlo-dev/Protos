@@ -1,1 +1,0 @@
-T-019: value + sequence is not an append; only a sequence on the left appends, so the kernel's _add raises (class RunError).

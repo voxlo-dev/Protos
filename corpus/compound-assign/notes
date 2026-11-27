@@ -1,4 +1,0 @@
-`+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=`: each is one token and one rule, generated from source
-text when proscript.prs loads. The right side is a whole expression (`a *= 2 + 1` multiplies by 3),
-the result is the stored value (`b = a += 10` chains), `+=` follows the sequence `+` (string and
-list append), and a `local` is updated in place.

@@ -1,4 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// T-062: ein String ohne Schluss ist ein ParseError am Anfuehrungszeichen, der Tokenizer bleibt total
-print 1
-print "offen

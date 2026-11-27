@@ -1,1 +1,0 @@
-T-062 package 3: `comment O C` (trivia) and `quote O C` (string-like literal) as delimiter pairs instead of the `_quote` triple; since T-053 coreutils' `_comment` rule and ebnf.prs' `_quote` pattern, built into a `_lexrule` by the program.
