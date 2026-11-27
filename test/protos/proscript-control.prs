@@ -1,0 +1,710 @@
+_coreutils
+_ruleset _word tests
+_import _word ../../kernel/test.prs
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+_unload _word notes
+_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+
+// ProScript control flow (T-097, from the corpus): blocks and their scopes, `if`, `while`, `for`, `until`,
+// `break`, `try`, statement units. The whole file runs under ProScript, so `//` is the notes comment and
+// `<<<TEXT>>>` is out of reach: expected text is built with EOL. Names carry a prefix per section because
+// all sections share one dictionary; a `define` or `rule` stays installed, so its head word is named apart
+// too. What a program prints is captured through `_output`; loops that would only print log into a list
+
+// --- a define in a block (block-define-local, T-070, ADR 0163): any block is a scope, also `if … then { … }`
+// at top level; the function defined in it is gone after the block
+bd_out = _output _macro
+    if 1 == 1 then {
+        define bdtwice X = { X * 2 }
+        print run bdtwice 4
+    }
+_end
+bd_text = "print run bdtwice 4"
+_test _word a_define_in_a_top_level_block_is_gone_after_it _macro
+    _store W _join [ "8" , "" ] EOL
+    _expect bd_out W
+    _expect_error _word ParseError _macro _eval bd_text _word bd_src _end
+_end
+
+// --- parse errors in blocks (block-error-activation, block-error-lazy, T-004, ADR 0108, 0110): a block is
+// read by token balance and its units are parsed at activation: the bad line is a ParseError at the first
+// run, after the lines before it ran, and never reported while the block is not run
+be_f = {
+    print 1
+    print 2 3
+}
+be_out = _output _macro
+    _expect_error _word ParseError _macro run be_f _end
+_end
+el_f = {
+    print 1
+    print 2 3
+}
+el_out = _output _macro
+    print 9
+_end
+_test _word a_parse_error_in_a_block_surfaces_at_its_first_run _macro
+    _store W _join [ "1" , "" ] EOL
+    _expect be_out W
+    _store W _join [ "9" , "" ] EOL
+    _expect el_out W
+_end
+
+// --- locals (block-local, local-reads-outer, T-048, ADR 0126): `local x = v` declares in the innermost block
+// and dies with it; the right side is evaluated before the declaration, so it reads the outer key; a bare
+// `local` is NIL and a later `=` writes into it
+lo_x = 1
+lo_z = 7
+lo_out = _output _macro
+    run {
+        local lo_x = 2
+        local lo_z = 5
+        lo_z = lo_z + 1
+        print lo_x + lo_z
+    }
+_end
+_test _word a_local_lives_in_its_block _macro
+    _store W _join [ "8" , "" ] EOL
+    _expect lo_out W
+    _expect lo_x 1
+    _expect lo_z 7
+_end
+lr_x = 5
+lr_inc = {
+    local lr_x = lr_x + 1
+    print lr_x
+}
+lr_decl = {
+    local lr_x
+    print lr_x
+    lr_x = 7
+    print lr_x
+}
+lr_inc_out = _output _macro
+    run lr_inc
+_end
+lr_after_inc = lr_x
+lr_decl_out = _output _macro
+    run lr_decl
+_end
+lr_after_decl = lr_x
+_test _word a_local_reads_the_outer_key_before_it_declares _macro
+    _store W _join [ "6" , "" ] EOL
+    _expect lr_inc_out W
+    _expect lr_after_inc 5
+    _store W _join [ "nil" , "7" , "" ] EOL
+    _expect lr_decl_out W
+    _expect lr_after_decl 5
+_end
+
+// --- explicit macro bodies (body-passthrough-newlines, exec-macro, inline-loop, cond-inline): `_macro … _end`
+// passes through `{ }` on one line or several, `_exec` runs a stored macro as a subroutine, `_while` re-runs
+// an inline body, `if` takes inline macros for both branches and an absent `else` is a no-op
+bp_m = { _macro _print 7 _end }
+bp_n = {
+    _macro _print 8 _end
+}
+bp_out = _output _macro
+    _exec bp_m
+    _exec bp_n
+_end
+ex_acc = 10
+ex_op = 5
+_store EX_ADD _macro _add ex_acc ex_op _end
+_store EX_RESULT _exec EX_ADD
+_store IL_N 3
+_store IL_SUM 0
+_store IL_M 0
+_store IL_M _sub IL_M 4
+_while IL_M _macro
+    IL_STEP = _macro _store IL_SUM _add IL_SUM IL_N _end
+    _exec IL_STEP
+    _store IL_N _sub IL_N 1
+    _store IL_M _add IL_M 1
+_end
+ci_out = _output _macro
+    if 1 < 2 then _macro _print 111 _end else _macro _print 222 _end
+    if 2 < 1 then _macro _print 333 _end else _macro _print 444 _end
+    if 1 < 2 then _macro _print 555 _end
+    if 2 < 1 then _macro _print 666 _end
+_end
+_test _word explicit_macro_bodies_run_as_subroutines _macro
+    _store W _join [ "7" , "8" , "" ] EOL
+    _expect bp_out W
+    _expect EX_RESULT 15
+    _expect IL_SUM 6
+    _store W _join [ "111" , "444" , "555" , "" ] EOL
+    _expect ci_out W
+_end
+
+// --- `if` and its condition (cond-clobber, ADR 0046, if-writes-outer): a branch that does arithmetic must
+// not leak into the loop key of the `if`, also nested; an undeclared write in a branch reaches the outer key
+cc_a = 5
+if 1 then _macro
+    cc_a = cc_a + 1
+_end else _macro
+    cc_a = 99
+_end
+cc_1 = cc_a
+cc_b = 0
+if cc_b then _macro
+    cc_a = 1000
+_end else _macro
+    cc_a = cc_a * 2
+_end
+cc_2 = cc_a
+if cc_a > 10 then _macro
+    if cc_a > 11 then _macro
+        cc_a = cc_a + 100
+    _end
+    cc_a = cc_a + 1
+_end
+cc_3 = cc_a
+iw_y = 0
+iw_c = 1
+if iw_c then { iw_y = 1 }
+iw_1 = iw_y
+if iw_c - 1 then { iw_y = 5 } else { iw_y = 2 }
+iw_2 = iw_y
+_test _word an_if_branch_does_not_clobber_its_own_condition _macro
+    _expect cc_1 6
+    _expect cc_2 12
+    _expect cc_3 113
+    _expect iw_1 1
+    _expect iw_2 2
+_end
+
+// --- block literals as values (expr-block, macro-result, ADR 0018, 0020, 0064): `{ e }` is a storable macro
+// that runs any number of times and takes assignments, `run` lifts its result in expression position at
+// prec 95, and a block binds directly into the branch slot of `if` and the body slot of `while`
+eb_a = 0
+eb_x = { eb_a ++ }
+eb_r1 = run eb_x
+eb_r2 = run eb_x
+eb_a1 = eb_a
+eb_y = { eb_a = 1 + 1 }
+eb_r3 = run eb_y
+eb_a2 = eb_a
+eb_p = ( eb_a = 7 )
+eb_a3 = eb_a
+eb_out = _output _macro
+    if 1 < 2 then { print 11 } else { print 22 }
+    if 1 > 2 then { print 33 } else { print 44 }
+    eb_n = 0
+    while eb_n < 2 do { print eb_n ; ++ eb_n }
+_end
+mr_inc = _macro mr_i ++ _end
+mr_i = 0
+mr_x = run mr_inc
+mr_y = run mr_inc
+mr_z = run mr_inc + 100
+_test _word a_block_literal_is_a_storable_macro _macro
+    _expect eb_r1 0
+    _expect eb_r2 1
+    _expect eb_a1 2
+    _expect eb_r3 2
+    _expect eb_a2 2
+    _expect eb_p 7
+    _expect eb_a3 7
+    _store W _join [ "11" , "44" , "0" , "1" , "" ] EOL
+    _expect eb_out W
+    _expect mr_x 0
+    _expect mr_y 1
+    _expect mr_z 102
+    _expect mr_i 3
+_end
+
+// --- statement units (multiline-units, stmt-sequence, stmt-sequence-trailing, valueless-trailing-unit,
+// ADR 0021, 0066, 0079, 0085, 0087, 0149): an open construct reads on over the line end, a finished one ends
+// at it (`- 1` after `B = 9` is a unit of its own), a comment after a statement is trivia, a block holds one
+// unit per line, `;` chains units and may end a unit, a trailing comment does not blank a body's value
+mu_A = ( 1
+    + 2 )
+mu_B = 9
+- 1
+mu_C = 7 /* no separator needed */
+mu_log = [ ]
+if mu_C > 3 then {
+    mu_log += 100
+    mu_log += 200 /* no separator needed here either */
+    mu_D = 9
+    - 1
+    mu_log += mu_D
+} else {
+    mu_log += 300
+}
+mu_L = [ 1 ,
+      2 ,
+      3 ]
+mu_S = "zwei
+zeilen"
+mu_len = lengthof mu_S
+mu_E = 42 // no separator needed
+_test _word an_open_construct_reads_over_the_line_end _macro
+    _expect mu_A 3
+    _expect mu_B 9
+    _expect mu_C 7
+    _store W _list 100 200 9
+    _expect mu_log W
+    _store W _list 1 2 3
+    _expect mu_L W
+    _expect mu_S "zwei
+zeilen"
+    _expect mu_len 11
+    _expect mu_E 42
+_end
+ss_x = 0
+ss_i = 0
+ss_out = _output _macro
+    ss_x = 1 ; print 5 ; ss_x = ss_x + 41
+_end
+ss_r = ( 7 ; 8 ; 9 )
+ss_blk = { ss_i ++ ; print ss_i ; ss_i ++ }
+ss_blk_out = _output _macro
+    run ss_blk
+    run ss_blk
+_end
+st_x = 1 ; st_x = 2 ;
+vt_m = {
+    vt_r = 7   // trailing
+}
+vt_run = run vt_m
+vt_and = 1 and 1
+_test _word the_unit_separator_chains_and_may_end_a_unit _macro
+    _store W _join [ "5" , "" ] EOL
+    _expect ss_out W
+    _expect ss_x 42
+    _expect ss_r 9
+    _store W _join [ "1" , "3" , "" ] EOL
+    _expect ss_blk_out W
+    _expect ss_i 4
+    _expect st_x 2
+    _expect vt_run 7
+    _expect vt_and 1
+_end
+
+// --- `while` (while-loop, nested-while, nested-loop-slots): the condition is deferred and re-read each round,
+// as an explicit macro or a bare expression with `and`; nested loops each keep their own state; an `if` in
+// the body takes both branches and does not replace the body; `lengthof` and the getter bind tighter than
+// the operators; bubble sort runs through `for` > `while` > `if`
+wl_log = [ ]
+wl_i = 10
+while _macro wl_i > 0 _end do _macro
+    -- wl_i
+    wl_log += wl_i
+_end
+wl_i = 0
+while wl_i < 10 do _macro
+    wl_i ++
+    wl_log += wl_i
+_end
+wl_k = 0
+while wl_k < 3 and true do _macro
+    wl_k ++
+_end
+_test _word while_takes_an_explicit_or_a_bare_condition _macro
+    _store W _list 9 8 7 6 5 4 3 2 1 0 1 2 3 4 5 6 7 8 9 10
+    _expect wl_log W
+    _expect wl_k 3
+_end
+nw_log = [ ]
+nw_i = 0
+while nw_i < 2 do {
+    nw_j = 0
+    while nw_j < 2 do {
+        nw_log += nw_j
+        ++ nw_j
+    }
+    ++ nw_i
+}
+_test _word nested_while_loops_keep_their_own_state _macro
+    _store W _list 0 1 0 1
+    _expect nw_log W
+    _expect nw_i 2
+_end
+nl_n = 0
+nl_s = 0
+while nl_n < 5 do _macro
+    if nl_n > 2 then _macro
+        nl_s = nl_s + 100
+    _end else _macro
+        nl_s = nl_s + 1
+    _end
+    ++ nl_n
+_end
+nl_a = [ 4 , 5 , 6 , 7 ]
+nl_len = lengthof nl_a - 1
+nl_j = 0
+nl_pick = 0
+if nl_a [ nl_j ] > nl_a [ nl_j + 1 ] then _macro nl_pick = 1 _end else _macro nl_pick = 2 _end
+nl_sum = nl_a [ 1 ] + nl_a [ 2 ] * 2
+nl_array = [ 7 , 3 , 9 , 5 , 6 , 1 , 8 , 2 , 4 ]
+for nl_i in 0 until lengthof nl_array do _macro
+    nl_k = 0
+    while nl_k < lengthof nl_array - nl_i - 1 do _macro
+        if nl_array [ nl_k ] > nl_array [ nl_k + 1 ] then _macro
+            nl_temp = nl_array [ nl_k ]
+            nl_array [ nl_k ] = nl_array [ nl_k + 1 ]
+            nl_array [ nl_k + 1 ] = nl_temp
+        _end
+        ++ nl_k
+    _end
+_end
+_test _word an_if_in_a_while_body_and_the_access_precedences _macro
+    _expect nl_n 5
+    _expect nl_s 203
+    _expect nl_len 3
+    _expect nl_pick 2
+    _expect nl_sum 17
+    _store W _list 1 2 3 4 5 6 7 8 9
+    _expect nl_array W
+_end
+
+// --- `for` over sequences (seq-iteration, string-iteration, nested-for, plus-in-for, ADR 0037, 0039): the sum
+// of a list, the loop key holds the last element at top level, the sequence stays untouched, a list literal
+// iterates directly, the empty list runs zero rounds, `for` sits in a `while` body and in a `for`, a string
+// iterates by codepoint and `_store` on `_nth` rebuilds one, `+` works on strings and numbers in the body
+si_l = [ 10 , 20 , 30 , 40 ]
+si_sum = 0
+for si_x in si_l do _macro
+    si_sum = si_sum + si_x
+_end
+si_log = [ ]
+for si_y in si_l do { si_log += si_y }
+si_d = 0
+for si_w in [ 1 , 2 , 3 ] do _macro
+    si_d = si_d + si_w
+_end
+si_e = [ ]
+si_n = 0
+for si_z in si_e do _macro
+    si_n = si_n + 1
+_end
+si_i = 0
+si_t = 0
+while si_i < 2 do _macro
+    for si_x in si_l do _macro
+        si_t = si_t + si_x
+    _end
+    si_i = si_i + 1
+_end
+_test _word for_sums_a_list_and_leaves_it_untouched _macro
+    _expect si_sum 100
+    _expect si_x 40
+    _store W _list 10 20 30 40
+    _expect si_l W
+    _expect si_log W
+    _expect si_d 6
+    _expect si_n 0
+    _expect si_t 200
+_end
+fi_log = [ ]
+for fi_x in [ 1 , 2 ] do {
+    for fi_y in [ 3 , 4 ] do {
+        fi_log += fi_y
+    }
+    fi_log += fi_x
+}
+_test _word an_inner_for_leaves_the_outer_one_alone _macro
+    _store W _list 3 4 1 3 4 2
+    _expect fi_log W
+_end
+sr_s = "Hallo"
+sr_text = ""
+for sr_c in sr_s do _macro
+    sr_text = sr_text + sr_c
+_end
+sr_sum = 0
+for sr_c in sr_s do _macro
+    sr_sum = sr_sum + sr_c
+_end
+sr_n = 0
+for sr_c in "abc" do _macro
+    sr_n = sr_n + 1
+_end
+_store SR_R sr_s
+_store _nth SR_R 0 74
+_test _word a_string_iterates_by_codepoint _macro
+    _expect sr_text "Hallo"
+    _expect sr_sum 496
+    _expect sr_n 3
+    _expect SR_R "Jallo"
+    _expect sr_s "Hallo"
+_end
+pf_s = "x"
+for pf_w in [ "ab" , "cd" ] do {
+    pf_s = pf_s + pf_w + "."
+}
+pf_t = 0
+for pf_v in [ 1 , 2 , 3 ] do {
+    pf_t = pf_t + pf_v
+}
+_test _word plus_inside_a_for_body _macro
+    _expect pf_s "xab.cd."
+    _expect pf_t 6
+_end
+
+// --- the loop variable is a local of its block (for-loop-variable-local, T-054, ADR 0104): an outer key of
+// that name stays untouched, the variable holds the last element inside the block, and a function with a
+// `for` writes no loop variable into the dictionary
+fl_x = 1
+fl_b = {
+    for fl_x in [ 5 , 6 ] do { fl_log += fl_x }
+    fl_log += fl_x
+}
+fl_log = [ ]
+run fl_b
+fl_after = fl_x
+define flsumof L = {
+    local S = 0
+    for fl_item in L do { S = S + fl_item }
+    S
+}
+fl_n = [ 1 , 2 , 3 ]
+fl_sum = run flsumof fl_n
+_test _word the_loop_variable_is_local_to_the_block _macro
+    _store W _list 5 6 6
+    _expect fl_log W
+    _expect fl_after 1
+    _expect fl_sum 6
+    _expect_error _word RunError _macro fl_chk = fl_item _end
+_end
+
+// --- a rule whose body is a `for`, called inside a `for` (for-rule-for): the inner loop belongs to the rule's
+// activation, so the outer variable survives
+fr_log = [ ]
+rule ebnf "frshow" FR_SW end
+prec 40 run { for fr_k in FR_SW do { fr_log += fr_k } }
+for fr_x in [ 1 , 2 ] do {
+    frshow [ 5 , 6 ]
+    fr_log += fr_x
+}
+_test _word a_rule_with_a_for_runs_inside_a_for _macro
+    _store W _list 5 6 1 5 6 2
+    _expect fr_log W
+_end
+
+// --- `until` ranges (until-step, until-step-zero, T-049): `FROM until TO step S` counts up while below, a
+// negative step counts down, a step against the direction is empty, float steps work, plain `until` is
+// unchanged; a zero step is a RunError, not an endless loop
+us_a = 0 until 10 step 3
+us_b = 10 until 0 step - 3
+us_c = 0 until 1 step 0.25
+us_d = 5 until 0 step 1
+us_e = 0 until 4
+us_log = [ ]
+for us_i in 0 until 6 step 2 do {
+    us_log += us_i * us_i
+}
+us_zero = "us_z = 0 until 3 step 0"
+_test _word until_counts_with_a_step _macro
+    _store W _list 0 3 6 9
+    _expect us_a W
+    _store W _list 10 7 4 1
+    _expect us_b W
+    _store W _list 0 0.25 0.5 0.75
+    _expect us_c W
+    _expect _len us_d 0
+    _store W _list 0 1 2 3
+    _expect us_e W
+    _store W _list 0 4 16
+    _expect us_log W
+    _expect_error _word RunError _macro _eval us_zero _word us_src _end
+_end
+
+// --- `break` (loop-break, T-082, ADR 0154): a fresh tag per loop activation; `while` and `for … until` leave
+// at once, an inner `break` leaves only the inner loop, a block passed to a function that loops itself leaves
+// the loop it was written in, a `break` after an inner loop finds the outer tag again, and `break` passes
+// through `try` as no throw
+lb_log = [ ]
+lb_i = 0
+while true do {
+    lb_i = lb_i + 1
+    if lb_i == 3 then { break }
+}
+for lb_x in 0 until 10 do {
+    if lb_x == 4 then { break }
+    lb_log += lb_x
+}
+for lb_a in [ 1 , 2 , 3 ] do {
+    for lb_b in [ 10 , 20 , 30 ] do {
+        if lb_b == 20 then { break }
+        lb_log += lb_a * 100 + lb_b
+    }
+    if lb_a == 2 then { break }
+}
+define lbeach L do F = {
+    for lb_y in L do { run F }
+    0
+}
+lb_n = 0
+while true do {
+    run lbeach [ 1 , 2 , 3 ] do {
+        lb_n = lb_n + 1
+        if lb_n == 2 then { break }
+    }
+    lb_log += 999
+}
+lb_k = 0
+while lb_k < 5 do {
+    lb_k = lb_k + 1
+    while true do { break }
+    if lb_k == 2 then { break }
+}
+for lb_z in [ 1 , 2 ] do {
+    try { break } catch lb_e { lb_log += 555 }
+}
+_test _word break_leaves_the_loop_it_was_written_in _macro
+    _expect lb_i 3
+    _expect lb_x 4
+    _expect lb_a 2
+    _expect lb_n 2
+    _expect lb_k 2
+    _expect lb_z 1
+    _store W _list 0 1 2 3 110 210
+    _expect lb_log W
+_end
+
+// --- short-circuit (short-circuit, ADR 0019): `and`/`or` evaluate the right operand only while the result is
+// open, seen on a counter; precedence stays, an unbound right operand is never read, and `true or …` is true
+sc_z = 0
+sc_bump = _macro sc_z ++ _end
+sc_a = false and run sc_bump
+sc_z1 = sc_z
+sc_c = true and run sc_bump
+sc_z2 = sc_z
+sc_e = true or run sc_bump
+sc_z3 = sc_z
+sc_g = false or run sc_bump
+sc_z4 = sc_z
+sc_p = 1
+sc_q = 0
+sc_t1 = sc_p and sc_q and sc_r
+sc_t2 = sc_p and sc_q or sc_p
+sc_t3 = sc_q or sc_p and sc_p
+sc_t4 = not sc_p and sc_p
+_test _word and_or_evaluate_the_right_side_only_when_needed _macro
+    _expect sc_z1 0
+    _expect sc_z2 1
+    _expect sc_z3 1
+    _expect sc_z4 2
+    _expect sc_e 1
+    _expect sc_t1 0
+    _expect sc_t2 1
+    _expect sc_t3 1
+    _expect sc_t4 0
+_end
+
+// --- `try` and `throw` (try-catch, T-082, ADR 0154): `try` yields the body's result, a kernel error arrives as
+// `[KIND, MESSAGE, WHERE]` and skips the rest of the body, a thrown value arrives as it is, also out of a
+// called function, a throw from a handler reaches the next `try` out, and the run goes on
+tc_r1 = try { 5 + 1 } catch tc_e { 0 }
+tc_ran = 0
+tc_r2 = try {
+    _add 1 "a"
+    tc_ran = 1
+} catch tc_e {
+    tc_kind = tc_e[0]
+    tc_msg = tc_e[1]
+    7
+}
+tc_r3 = try { throw "boom" ; 3 } catch tc_e { tc_e }
+define tccheck X = {
+    if X < 0 then { throw [ X , "negative" ] }
+    X * 2
+}
+tc_r4 = try { run tccheck 4 } catch tc_e { 0 }
+tc_r5 = try { run tccheck ( - 3 ) } catch tc_e { tc_e [ 1 ] }
+tc_r6 = try {
+    try { throw 1 } catch tc_inner { throw tc_inner + 1 }
+} catch tc_outer { tc_outer * 10 }
+tc_after = 1
+_test _word try_catches_kernel_errors_and_thrown_values _macro
+    _expect tc_r1 6
+    _expect tc_r2 7
+    _expect tc_ran 0
+    _expect tc_kind "RunError"
+    _expect tc_msg "_add: int and string"
+    _expect tc_r3 "boom"
+    _expect tc_r4 8
+    _expect tc_r5 "negative"
+    _expect tc_r6 20
+    _expect tc_after 1
+_end
+
+// --- errors of the loop and the call forms (for-scalar-error, return-dead-tag, T-086, ADR 0038, 0172): a
+// scalar has length 1, so `for` starts one round and `_nth` rejects it, a limit the rule leaves uncaught; a
+// block kept past its function's end returns to a dead tag, a RunError instead of a silent return
+fs_text = "for fs_x in 5 do { print fs_x }"
+define rdkeep = {
+    [ { return 1 } ]
+}
+rd_kept = run rdkeep
+define rdhost = {
+    run ( rd_kept [ 0 ] )
+    5
+}
+_test _word a_scalar_for_and_a_dead_return_tag_are_run_errors _macro
+    _expect_error _word RunError _macro _eval fs_text _word fs_src _end
+    _expect_error _word RunError _macro rd_res = run rdhost _end
+_end
+
+// --- hygiene of writer rules (writer-hygiene, increment): a rule that writes a caller-named key (`=`, `+=`,
+// `++`, `a [ i ] = v`, `for`) resolves it from its own activation, so the program's own VALUE, TARGET, NAME,
+// INDEX, LENGTH and RESULT take every write; post and pre `++`/`--` yield the old and the new value, write
+// back at once (`a ++ * a` reads the new `a`) and bind tighter than `+`
+VALUE = 3
+TARGET = 4
+NAME = [ 0 , 0 ]
+wh_sum = VALUE + TARGET
+VALUE += 1
+++ TARGET
+NAME [ 1 ] = 9
+for INDEX in 0 until 3 do {
+    LENGTH = INDEX
+}
+define whdouble VALUE = {
+    local RESULT = VALUE
+    RESULT *= 2
+    RESULT
+}
+wh_double = run whdouble 21
+_test _word writer_rules_write_the_callers_names _macro
+    _expect wh_sum 7
+    _expect VALUE 4
+    _expect TARGET 5
+    _store W _list 0 9
+    _expect NAME W
+    _expect INDEX 2
+    _expect LENGTH 2
+    _expect wh_double 42
+_end
+in_x = 5
+in_y = in_x ++
+in_z = 10
+in_w = ++ in_z
+in_p = 3
+in_q = in_p --
+in_r = 8
+in_s = -- in_r
+in_a = 5
+in_b = in_a ++ * in_a
+in_c = 10
+in_d = in_c ++ + 1
+_test _word post_and_pre_increment_and_decrement _macro
+    _expect in_y 5
+    _expect in_x 6
+    _expect in_w 11
+    _expect in_z 11
+    _expect in_q 3
+    _expect in_p 2
+    _expect in_s 7
+    _expect in_r 7
+    _expect in_b 30
+    _expect in_a 6
+    _expect in_d 11
+    _expect in_c 11
+_end
+_report _word proscript_control

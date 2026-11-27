@@ -1,1 +1,0 @@
-local X = X + 1 in a block reads the outer X (6, outer stays 5); a bare local declares NIL and = writes into it (T-048, ADR 0126).

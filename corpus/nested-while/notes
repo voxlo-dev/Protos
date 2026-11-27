@@ -1,3 +1,0 @@
-Nested `while`: today the inner loop clobbers the shared EVAL_M/WBODY_M/ACC slots and the outer
-loop runs once (trace 0 1 99). With per-activation slots and block scopes both loops run:
-0 1 0 1, then 99.

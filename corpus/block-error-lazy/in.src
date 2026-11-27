@@ -1,7 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// A parse error inside a block that is never run is never reported.
-f = {
-    print 1
-    print 2 3
-}
-print 9

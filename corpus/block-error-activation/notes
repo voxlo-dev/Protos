@@ -1,1 +1,0 @@
-T-004 (ADR 0108, 0110): the trailing-token error in line 3 of the block is a ParseError raised at the first activation, after `print 1` has run (that ordering is pinned in test_eval, since a negative case checks only the class).

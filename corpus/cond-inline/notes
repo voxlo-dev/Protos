@@ -1,3 +1,0 @@
-Quirk 1 aufgeloest: eine if-Regel via _opt deckt if/then und if/then/else ab.
-then/else nehmen inline _macro-Operanden (kein Pre-Binding). Fehlt else, ist der
-else-Zweig ELSEMACRO=Nil und _exec Nil ein No-op. Trace erwartet: 111, 444, 555.

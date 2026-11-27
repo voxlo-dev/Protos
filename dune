@@ -89,3 +89,17 @@
   examples/proscript.prs)
  (action
   (run %{exe:bin/main.exe} test/protos/proscript-expr.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/proscript-control.prs)))

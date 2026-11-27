@@ -1,1 +1,0 @@
-T-049: a zero step is a RunError (the rule `_exec`s an undefined key), not an endless loop.

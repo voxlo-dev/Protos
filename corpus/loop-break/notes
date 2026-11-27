@@ -1,9 +1,0 @@
-T-082 (ADR 0154): ProScript `break` over a fresh tag per loop activation.
-
-1. `while` left at i = 3; `for … in 0 until 10` left at x = 4 after printing 0..3 (the `until`
-   form is a range, the loop is the `for`).
-2. Nested loops: `break` in the inner `for` leaves only it (110, 210), the outer one ends at a = 2.
-3. A block passed to another function (`each`, which loops itself) leaves the loop it was written
-   in, not `each`'s `for`: 999 is never printed, n = 2.
-4. A `break` after an inner loop in the same body finds the outer loop's tag again: k = 2.
-5. `break` passes through `try` (it is no throw to `ERROR`): 555 is never printed, z = 1.
