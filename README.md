@@ -97,7 +97,8 @@ protos/
 ├── kernel/prelude.prs   ← binds every op `_name` as a rule over its native
 ├── examples/            ← .prs programs
 │   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
-│   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs · brainfck.prs
+│   └── helloworld · fakultaet · bubblesort · quicksort · matrix_mul · brainfck · ebnf-demo ·
+│       return · mixfix · struct (.prs), each pinned by test/protos/examples.prs
 ├── test/
 │   ├── unit/            ← Alcotest unit suite
 │   └── protos/          ← self-checking Protos tests, one file per layer (dune test gate)

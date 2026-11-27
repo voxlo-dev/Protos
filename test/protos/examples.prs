@@ -103,5 +103,58 @@ ProScript gilt wieder
 3
 >>>
 _end
+_store OUT_return _output _macro
+    _eval _read _word ../../examples/return.prs _word ../../examples/return.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word return _macro
+    _expect OUT_return <<<-1
+nil
+1
+8
+-1
+120
+42
+3
+>>>
+_end
+_store OUT_mixfix _output _macro
+    _eval _read _word ../../examples/mixfix.prs _word ../../examples/mixfix.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word mixfix _macro
+    _expect OUT_mixfix <<<7
+7
+3
+9
+4
+6
+42
+7
+>>>
+_end
+_store OUT_struct _output _macro
+    _eval _read _word ../../examples/struct.prs _word ../../examples/struct.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word struct _macro
+    _expect OUT_struct <<<3
+4
+25
+seq(nil) = [ 10 5 ]
+10
+seq(nil) = [ 10 5 ]
+seq(nil) = [ 99 5 ]
+>>>
+_end
 
 _report _word examples
