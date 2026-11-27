@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-099`**
+**Next ticket: `T-100`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -25,10 +25,11 @@ layer it stands on.
 | 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 12 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 
-Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework), after `T-094`; `T-042` (diagnostics) placed once shaped.
+Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework) and `T-099` (one output native), after `T-094`; `T-042` (diagnostics) placed once shaped.
 
 ## Draft
 
+- [`T-099`](T-099-io-family-native.md) One native for the output family — `_print`, `_write` and `T-094`'s `_output` are three natives that each send text somewhere; decide whether they become one native with the destination as an operand (ADR 0175), the three words rules over it, `_CU_EMIT` gone, and whether `_input`/`_read` join · decision · low · M · depends on `T-094`
 - [`T-042`](T-042-shadowing-warning.md) Diagnostics: warning channels and exception handling — The interpreter has no diagnostic channel: a younger rule silently shadows older ones (ADR 0093), and errors only abort; decide warning channels (shadowing their first user, others alongside) and how a program handles exceptions, then cut the build tickets · decision · medium · XL · depends on `T-053`
 - [`T-085`](T-085-glued-return.md) Does `_glued` come back? — `_glued` left the kernel for the build in one revertible commit (ADR 0165); once the kernel stands, decide whether a surface need (`a[i]` against `f [list]`) brings it back, as a kernel word or through the lexical layer · decision · low · S · depends on `T-038`
 - [`T-055`](T-055-proscript-libraries.md) ProScript libraries (Math, Collections, String, Set/Map) — Library functions like `until` become ordinary functions in importable ProScript libraries instead of fixed rules, in the programs layer (ADR 0161); Set and Map come here, hash-based · feature · low · M · depends on `T-053`, `T-050`

@@ -115,3 +115,28 @@ Consequences: rules activated outside any ruleset stay visible to a module; core
 read under whatever grammar is live when `_coreutils` first runs. A path under a language's token
 groups has to be a key stored before them. ProScript's `import` has a raw body (a `{ }` scope would
 withdraw the restored rules). Classes in `regex` keep `!`.
+
+## 0183 — Tests that check themselves, in Protos, replace the snapshot corpus
+
+- **Ticket:** `T-094` — settled while shaping the ticket and its spec
+
+The corpus pins each case as golden files run by OCaml: `out.dict` alone is 28,574 of ~32,800
+fixture lines, so a change to any layer's private keys rewrites dozens of cases, every run needs
+`--bless`, and the diff is too long for a real failure to stand out (CRLF noise and an agent's
+context included). ADR 0156 already moves the runner out of OCaml; porting it would keep the shape.
+
+Decided: acceptance tests are Protos programs under `tests/`, one file per layer, on a coreutils
+module `kernel/test.prs` (`_test`, `_expect`, `_expect_error`, `_report`) that checks values with
+`_eq`; a green test is silent, a red check one line, a red file exits 1. No dictionary dump is an
+oracle any more (`_dump` stays a debug tool, `__` keys stay hidden). Errors need no new native: the
+kernel already throws them to `ERROR` as `[KIND, MESSAGE, WHERE]` (ADR 0166), so `_catch ERROR` pins
+them, a ParseError from a source string included. Printed text is captured by a new native `_output M`
+over the print hook, which sees every printer — shadowing coreutils' `_print` in Protos was rejected,
+it misses the kernel's printer and an `_unrule` reaches running callers. Isolation is one process per
+file, not per test: per-test isolation needed a reset native and a boot per test. Tests use
+`examples/` instead of redefining programs.
+
+Consequences: `T-094` pilots the coreutils cases; `T-097` migrates the rest and removes `corpus/`,
+`--bless` and the OCaml runner; `T-098` makes the benchmark a group of the framework; `T-099` decides
+whether `_print`/`_write`/`_output` become one native, which would also retire `_CU_EMIT`. Amends 0156
+(the runner as Protos code).
