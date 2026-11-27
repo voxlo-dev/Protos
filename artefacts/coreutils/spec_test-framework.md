@@ -1,6 +1,6 @@
 # Spec — Protos test framework
 
-Date: 2026-11-27 · Status: approved · Tickets: `T-094`
+Date: 2026-11-27 · Status: done · Tickets: `T-094`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -54,7 +54,7 @@ OCaml of its own. The old corpus keeps running beside it until `T-097`.
 - **`kernel/prelude.prs`:** binds `_output` at `_OP_PREC` over `__OUTPUT__`, next to `_print`
   (`_bindraw A`).
 - **`kernel/test.prs`:** a coreutils module (coreutils conventions: `_`-words, values as operands,
-  private keys `_TS_*`). State: the current test name, counters for tests run and failed, a flag for
+  private keys `_TS_*`), with a `<<<TEXT>>>` literal for expected text. State: the current test name, counters for tests run and failed, a flag for
   the current test. `_test NAME M` runs M under `_catch ERROR`, turns an escaping error triple into a
   failure line; `_expect A E` compares with `_eq`; `_expect_error KIND M` runs M under `_catch ERROR`,
   passes when the result is an error triple whose kind is KIND, and yields the triple, so a test can
@@ -84,19 +84,20 @@ OCaml of its own. The old corpus keeps running beside it until `T-097`.
    `tests/test.prs`; the dune rule · ticket: `T-094` · files: `lib/native.ml` (`op_catch`, `op_print`,
    `all`), `lib/eval.ml` (`emit`, `trace_line`), `kernel/prelude.prs`, `kernel/coreutils.prs`
    (conventions, `_eq`, `_string`), `test/test_eval.ml`, `dune`
-   - [ ] `_output _macro _print 1 _print 2 _end` yields `12` and prints nothing; the hook is restored after an error in M
-   - [ ] `tests/test.prs` runs green, silently except its `_report` line, and every self-test check above holds
-   - [ ] a deliberately failing `_expect` in a scratch file makes `dune test` red with one readable line
+   - [x] `_output _macro _print 1 _print 2 _end` yields `12` and prints nothing; the hook is restored after an error in M
+   - [x] `tests/test.prs` runs green, silently except its `_report` line, and every self-test check above holds
+   - [x] a deliberately failing `_expect` in a scratch file makes `dune test` red with one readable line
 2. **Pilot: the coreutils cases** — `tests/coreutils.prs` (+ `tests/fixtures/`) covering what the 8
    cases' `notes` say they check; the 8 corpus directories removed · ticket: `T-094` · files:
    `corpus/{the 8}/` (`in.src`, `notes`, fixture `.prs`), `tests/`, `dune`
-   - [ ] every point a removed case's `notes` names maps to a test (listed in the run's report, case → tests)
-   - [ ] `dune test` green: unit tests, the remaining 151 corpus cases, both test files
+   - [x] every point a removed case's `notes` names maps to a test (listed in the run's report, case → tests)
+   - [x] `dune test` green: unit tests, the remaining 152 corpus cases, both test files
 
 ## Acceptance criteria
 
-- [ ] `_output` captures every printer and restores the hook on every exit path (unit test)
-- [ ] a green test file prints only its `_report` line; a red one prints one line per failed check and exits 1
-- [ ] an interpreter error is pinned by kind through `_expect_error`, a ParseError from a source string included
-- [ ] each file under `tests/` runs as its own process from `dune test`
-- [ ] the 8 coreutils cases live as tests; `corpus/` holds 151 cases, all green
+- [x] `_output` captures every printer and restores the hook on every exit path (unit test)
+- [x] a green test file prints only its `_report` line; a red one prints one line per failed check and exits 1
+- [x] an interpreter error is pinned by kind through `_expect_error`, a ParseError from a source string included
+- [x] each file under `tests/` runs as its own process from `dune test`
+- [x] the coreutils cases live as tests; `corpus/` holds 152 cases, all green — 7 of the 8 moved, `quote-comment-rules`
+  pins ProScript surface (`comment "#"`, `quote`) and moves with the ProScript layer in `T-097`

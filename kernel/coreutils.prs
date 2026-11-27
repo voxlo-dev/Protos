@@ -481,7 +481,7 @@ _set _rule _OP_PREC _pattern _word _keys _end _scope _macro
     _CU_KEYS_R
 _end
 
-; `_dump`: the dict as text, one `KEY : VALUE` line per key of `_keys`; the form is provisional (T-094);
+; `_dump`: the dict as text, one `KEY : VALUE` line per key of `_keys`, a debug view (ADR 0183);
 ; its locals are named apart from every key it reads
 _set _rule _OP_PREC _pattern _word _dump _end _scope _macro
     _local _CU_DUMP_R EMPTY_LIST

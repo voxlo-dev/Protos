@@ -28,7 +28,8 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   coreutils and the notation modules, explained layer by layer in `docs/proscript.md`. Not part of
   the interpreter: a program loads it itself (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 610 unit tests (one module per suite in `test/`) + a 159-case `corpus/` acceptance suite, all via `dune test`)
+  module map — implemented; 611 unit tests (one module per suite in `test/`), the self-checking Protos tests in `tests/` (one file per layer, on
+  `kernel/test.prs`, ADR 0183) and the 152-case `corpus/` acceptance suite they replace (`T-097`), all via `dune test`)
 
 ## Build / test / run
 
@@ -73,6 +74,7 @@ Docs are split by **lifespan**, and every fact has exactly one home:
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
 | `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` and the `kernel/ebnf.prs` and `kernel/regex.prs` it loads — every layer in source order, why it sits there, and its limits |
 | `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
+| `tests/` | durable | agent · developer | one file per layer | self-checking Protos tests on `kernel/test.prs`: a green file prints only its `N/M passed` line; module fixtures in `tests/fixtures/` |
 | `corpus/` | durable | agent · developer | per-case dirs | §9 acceptance suite: `in.src` + hand-approved `out.*`; `dune test` gate. Regenerate with `--bless` (see `docs/dev.md`) |
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
 | `artefacts/{sprint}/sprint-decisions.md` | ephemeral (frozen with the sprint) | agent · developer | append-only, one per sprint | the reasoning behind each decision `docs/decisions.md` indexes |
