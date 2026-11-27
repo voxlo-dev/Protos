@@ -13,7 +13,7 @@ ERROR : string = ERROR
 F : string =  1.50 
 FN : value = 6
 NIL : nil
-STR_M : macro#2 cap=v130
+STR_M : macro#2 cap=v132
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

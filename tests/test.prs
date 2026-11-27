@@ -1,0 +1,84 @@
+_coreutils
+_import _word ../kernel/test.prs
+_comment _word ; EOL
+
+; the framework's self-test (ADR 0183): each probe runs under SAVE_M, which keeps its output in OUT, what it
+; threw or yielded in E and the counters' change in DRUN/DFAIL, then puts the counters back, so a deliberate
+; failure stays out of the report
+_store SAVE_M _macro
+    _store R0 _TS_RUN
+    _store F0 _TS_FAILED
+    _store OUT _output _macro _store E _catch ERROR PROBE _end
+    _store DRUN _sub _TS_RUN R0
+    _store DFAIL _sub _TS_FAILED F0
+    _store _TS_RUN R0
+    _store _TS_FAILED F0
+_end
+
+; a line as the framework prints it: words joined by blanks, then a line break
+_store LINE_M _macro _append _join WORDS _SPACE _nth EOL 0 _end
+
+_store PROBE _macro _test _word p _macro _expect 1 1 _end _end
+_exec SAVE_M
+_test _word a_pass_is_silent _macro
+    _expect OUT EMPTY_STRING
+    _expect DRUN 1
+    _expect DFAIL 0
+_end
+
+_store PROBE _macro _test _word p _macro _expect _add 1 1 3 _end _end
+_exec SAVE_M
+_store WORDS _list _word p: _word expected _word 3, _word got _word 2
+_test _word a_failed_expect_is_one_line _macro
+    _expect OUT _exec LINE_M
+    _expect DFAIL 1
+_end
+
+_store PROBE _macro
+    _test _word p _macro _add 1 EOL _end
+    _test _word q _macro _expect 1 1 _end
+_end
+_exec SAVE_M
+_test _word an_error_fails_only_its_test _macro
+    _expect _prefix _word p: OUT 1
+    _expect _contains OUT _word RunError 1
+    _expect _contains OUT _word q: 0
+    _expect DRUN 2
+    _expect DFAIL 1
+_end
+
+_test _word expect_error_matches_the_kind _macro
+    _store E _expect_error _word RunError _macro _add 1 EOL _end
+    _expect _nth E 0 _word RunError
+    _expect _contains _nth E 1 _word int 1
+    _expect_error _word ParseError _macro _store ( _end
+    _expect_error _word ParseError _macro _eval _word _store _word src _end
+_end
+
+_store PROBE _macro _test _word p _macro _expect_error _word RunError _macro 1 _end _end _end
+_exec SAVE_M
+_store WORDS _list _word p: _word expected _word RunError, _word got _word no _word error
+_test _word expect_error_without_an_error_fails _macro
+    _expect OUT _exec LINE_M
+    _expect DFAIL 1
+_end
+
+_store PROBE _macro _report _word p _end
+_exec SAVE_M
+_test _word report_prints_the_count _macro
+    _store WORDS _list _word p: _cat _cat _string _sub R0 F0 _word / _string R0 _word passed
+    _expect OUT _exec LINE_M
+_end
+
+_store PROBE _macro
+    _test _word p _macro _expect 1 2 _end
+    _report _word p
+_end
+_exec SAVE_M
+_store WORDS _list _word p: _word 1 _word failed
+_test _word report_throws_on_a_failure _macro
+    _expect _nth E 0 _word RunError
+    _expect _nth E 1 _join WORDS _SPACE
+_end
+
+_report _word test

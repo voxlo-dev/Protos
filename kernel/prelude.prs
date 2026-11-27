@@ -85,6 +85,7 @@ _activate _rule _OP_PREC _pattern _word _typeof _bindraw A _end __TYPEOF__
 _activate _rule _OP_PREC _pattern _word _string _bindraw A _end __STRING__
 _activate _rule _OP_PREC _pattern _word _keys _end __KEYS__
 _activate _rule _OP_PREC _pattern _word _print _bindraw A _end __PRINT__
+_activate _rule _OP_PREC _pattern _word _output _bindraw A _end __OUTPUT__
 _activate _rule _OP_PREC _pattern _word _input _end __INPUT__
 _activate _rule _OP_PREC _pattern _word _read _bindraw A _end __READ__
 _activate _rule _OP_PREC _pattern _word _write _bindraw A _bindraw B _end __WRITE__

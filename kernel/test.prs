@@ -1,0 +1,73 @@
+_store _TS_CMT _activate _lexskip _pattern _word ; _till EOL _end
+
+; test.prs - tests that check themselves (ADR 0183), kernel-layer code; a coreutils module: `_import _word …/test.prs`
+; a passing test prints nothing, each failed check one line `NAME: expected E, got A`; `_report` ends a red file with exit 1
+; the slots and locals are `_TS_` keys, named apart from every key a test body reads
+
+_store _TS_NAME EMPTY_STRING
+_store _TS_RUN 0
+_store _TS_FAILED 0
+_store _TS_BAD 0
+
+; a failure line for the current test from the list _TS_WORDS, joined by blanks; marks the test failed
+_store _TS_FAIL_M _macro
+    _store _TS_BAD 1
+    _print _join _TS_WORDS _SPACE
+_end
+
+; `_test NAME M`: runs M as one test; an error escaping M fails it with one line `NAME: KIND MESSAGE`
+_set _rule _OP_PREC _pattern _word _test _bind _TS_N _bind _TS_M _end _scope _macro
+    _store _TS_NAME _TS_N
+    _store _TS_BAD 0
+    _store _TS_RUN _add _TS_RUN 1
+    _local _TS_DONE 0
+    _local _TS_E _catch ERROR _macro
+        _exec _TS_M
+        _store _TS_DONE 1
+    _end
+    _if _TS_DONE NIL _macro
+        _store _TS_WORDS _list _cat _TS_NAME _word : _nth _TS_E 0 _nth _TS_E 1
+        _exec _TS_FAIL_M
+    _end
+    _store _TS_FAILED _add _TS_FAILED _TS_BAD
+_end
+
+; `_expect A E`: A equals E by `_eq`, else one failure line; yields A
+_set _rule _OP_PREC _pattern _word _expect _bind _TS_A _bind _TS_X _end _macro
+    _if _eq _TS_A _TS_X NIL _macro
+        _store _TS_WORDS _list _cat _TS_NAME _word : _word expected _cat _string _TS_X _word , _word got _string _TS_A
+        _exec _TS_FAIL_M
+    _end
+    _TS_A
+_end
+
+; `_expect_error KIND M`: M ends in an interpreter error of class KIND (ADR 0166); yields its [KIND, MESSAGE, WHERE]
+_set _rule _OP_PREC _pattern _word _expect_error _bind _TS_K _bind _TS_EM _end _scope _macro
+    _local _TS_EDONE 0
+    _local _TS_EE _catch ERROR _macro
+        _exec _TS_EM
+        _store _TS_EDONE 1
+    _end
+    _if _TS_EDONE _macro
+        _store _TS_WORDS _list _cat _TS_NAME _word : _word expected _cat _TS_K _word , _word got _word no _word error
+        _exec _TS_FAIL_M
+        _store _TS_EE NIL
+    _end _macro
+        _expect _nth _TS_EE 0 _TS_K
+    _end
+    _TS_EE
+_end
+
+; `_report NAME`: prints `NAME: P/T passed`; any failure throws to ERROR, which ends the run with exit 1
+_set _rule _OP_PREC _pattern _word _report _bind _TS_N _end _macro
+    _store _TS_WORDS _list _cat _TS_N _word : _cat _cat _string _sub _TS_RUN _TS_FAILED _word / _string _TS_RUN _word passed
+    _print _join _TS_WORDS _SPACE
+    _if _TS_FAILED _macro
+        _store _TS_WORDS _list _cat _TS_N _word : _string _TS_FAILED _word failed
+        _store _TS_WORDS _list _word RunError _join _TS_WORDS _SPACE EMPTY_STRING
+        _throw ERROR _TS_WORDS
+    _end NIL
+_end
+
+_deactivate _TS_CMT
+_word test.prs

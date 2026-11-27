@@ -6,7 +6,7 @@ EOL : string =
 ERROR : string = ERROR
 LIST : seq(nil) = [ 7 ]
 NIL : nil
-SUM_M : macro#2 cap=v130
+SUM_M : macro#2 cap=v132
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

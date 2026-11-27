@@ -8,8 +8,8 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-J : lexrule@v135 split [ _chars "+" _rep[ _chars "+" ] ]
-K : lexrule@v137 split [ _chars "+" ]
+J : lexrule@v137 split [ _chars "+" _rep[ _chars "+" ] ]
+K : lexrule@v139 split [ _chars "+" ]
 LOG : seq(nil) = [ 2 1 2 ]
 NIL : nil
 _ARITH_ADD : value = 0

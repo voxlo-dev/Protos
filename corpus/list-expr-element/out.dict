@@ -4,10 +4,10 @@ EMPTY_STRING : string =
 EOL : string = 
 
 ERROR : string = ERROR
-LIST_M : macro#3 cap=v132
+LIST_M : macro#3 cap=v134
 NIL : nil
 OUT : seq(nil) = [  ]
-SUB_M : macro#2 cap=v130
+SUB_M : macro#2 cap=v132
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

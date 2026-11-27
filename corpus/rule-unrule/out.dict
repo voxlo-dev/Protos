@@ -1,17 +1,17 @@
 BOL : string = 
-CAP : macro#4 cap=v135
+CAP : macro#4 cap=v137
 EMPTY_LIST : seq(nil) = [  ]
 EMPTY_STRING : string = 
 EOL : string = 
 
 ERROR : string = ERROR
 NIL : nil
-R1 : rule@v131 nud "zz"
-R2 : rule@v133 nud "zz"
-RA : rule@v137 nud "yy"
-RB : rule@v139 nud "yy"
-SET1 : macro#2 cap=v130
-SET2 : macro#3 cap=v130
+R1 : rule@v133 nud "zz"
+R2 : rule@v135 nud "zz"
+RA : rule@v139 nud "yy"
+RB : rule@v141 nud "yy"
+SET1 : macro#2 cap=v132
+SET2 : macro#3 cap=v132
 _ARITH_ADD : value = 0
 _ARITH_AND : value = 5
 _ARITH_DIV : value = 3

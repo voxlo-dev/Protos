@@ -14,3 +14,15 @@
   examples/brainfck.prs)
  (action
   (run %{exe:bin/main.exe} --corpus corpus)))
+
+; Protos tests (ADR 0183): every file under tests/ runs as its own process, one rule per file;
+; a red file prints one line per failed check and exits 1
+(rule
+ (alias runtest)
+ (deps
+  (source_tree tests)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs)
+ (action
+  (run %{exe:bin/main.exe} tests/test.prs)))

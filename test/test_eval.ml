@@ -1439,6 +1439,23 @@ let t_eol_terminal_at_eof () =
 say 5";
   Alcotest.(check (list int)) "the rule matched at end of input" [ 5 ] (printed_ints ())
 
+(* `_output` (ADR 0183): collects every print of its macro as text, nests, and restores the hook
+   when its macro fails. *)
+
+let t_output_captures () =
+  run_core "_store S _output _macro
+    _print 1
+    _print EOL
+    _store I _output _macro _print 3 _end
+_end
+_store E _catch ERROR _macro _output _macro _add 1 EOL _end _end
+_print 7";
+  let str k = match memv k with VSeq (TChar, s) -> string_of_seq s | v -> Oracle.value_str v in
+  Alcotest.(check string) "outer capture, inner excluded" "1
+" (str "S");
+  Alcotest.(check string) "inner capture" "3" (str "I");
+  Alcotest.(check (list int)) "the hook is back after the error" [ 7 ] (printed_ints ())
+
 (* EBNF pattern layer (spec_ebnf-patterns.md): a raw slot keeps a bare word as its key, so the
    tests stash keys through this rule. *)
 
@@ -2995,7 +3012,7 @@ let t_native_typeof () =
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
   let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
-  Alcotest.(check int) "39 natives: the delta set and the five readers" 39 (List.length names);
+  Alcotest.(check int) "40 natives: the delta set and the five readers" 40 (List.length names);
   List.iter
     (fun n ->
       match Hashtbl.find_opt Build.mem n with
@@ -4122,4 +4139,5 @@ let suite =
   ; Alcotest.test_case "body slot: every _end opener balances" `Quick t_body_balance
   ; Alcotest.test_case "body slot: a user rule keeps the macro pass-through" `Quick t_body_balance_user_rule
   ; Alcotest.test_case "readers: errors name the innermost reader" `Quick t_reader_diagnostics
+  ; Alcotest.test_case "_output: captures, nests, restores the hook" `Quick t_output_captures
   ]
