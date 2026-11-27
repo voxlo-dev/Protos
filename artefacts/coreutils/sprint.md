@@ -15,7 +15,7 @@ gets the missing surface (`T-049`), and `proscript-demo.prs`, today's source, ke
 tutorial.
 
 **Acceptance signal:**
-- `T-053`, `T-092`, `T-093`, `T-071`, `T-049` shipped; unit tests and
+- `T-053`, `T-092`, `T-093`, `T-094`, `T-097`, `T-071`, `T-049` shipped; unit tests and
   corpus green after each run, every corpus change reviewed case by case, blessed per run.
 - A DSL after `_unload PROSCRIPT` still has `_comment`, `_import` and number literals.
 - Bubblesort n=200 measured on the old and the new `proscript.prs` in one session — the figure
@@ -77,8 +77,9 @@ tutorial.
 | 1 | `T-053` | cowork-workflow | — | — | done |
 | 2 | `T-092` | cowork-workflow | — | — | done |
 | 3 | `T-093` | cowork-workflow | — | — | done |
-| 4 | `T-094` | cowork-workflow | — | — | — |
-| 5 | `T-071`, `T-049` | cowork-workflow | — | — | — |
+| 4 | `T-094` | dynamic-workflow | — | — | active |
+| 5 | `T-097` | — | — | — | — |
+| 6 | `T-071`, `T-049` | cowork-workflow | — | — | — |
 
 ---
 
@@ -89,6 +90,7 @@ tutorial.
 - [`T-053`](../../backlog/T-053-base-layer.md) coreutils: the language-neutral layer below every language — The second sublayer of the Protos kernel (ADR 0161): a ruleset manager, `_import` with a module manager, `_comment` and token groups, loaded on demand below every language and surviving its unload; `numbers.prs`, `ebnf.prs` and `regex.prs` become the notation layer, loaded as modules · done
 - [`T-092`](../../backlog/T-092-coreutils-tools.md) coreutils tools: formatting, REPL, dumps — The tools ADR 0156 moved out of OCaml get their home in coreutils: value formatting (what `_print` streams, dispatching on `_typeof`), the REPL and dict dumps, over two new natives `__KEYS__` and `__STR__`; the corpus runner is `T-094` · done
 - [`T-093`](../../backlog/T-093-notation-modules-refactor.md) Notation modules on coreutils conventions — `ebnf.prs`, `regex.prs` and `numbers.prs` became coreutils modules in `T-053` but kept their own shape; bring them to the coreutils conventions, loosen what ties their load order to the importing language, and make coreutils load once · done
-- [`T-094`](../../backlog/T-094-corpus-redesign.md) A new corpus, designed from scratch — The acceptance corpus grew case by case since the v2 migration and its runner is OCaml; redesign it from the ground up — what a case pins, how cases are organised and how the runner and `--bless` work as coreutils code (ADR 0156) · open
+- [`T-094`](../../backlog/T-094-corpus-redesign.md) A Protos test framework replaces the snapshot corpus — The acceptance corpus is a golden-file oracle run by OCaml whose `out.dict` dumps flood every diff; replace it with a small test framework written in Protos, where tests check themselves (native `_try` for errors, one process per file), and pilot it on one layer · active
+- [`T-097`](../../backlog/T-097-corpus-migration.md) Migrate the corpus into the Protos test framework, retire the old runner — Rewrite the remaining cases as tests, grow `examples/` with the corpus programs worth showing, remove `corpus/`, `--bless` and the OCaml corpus runner · open
 - [`T-071`](../../backlog/T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Split ProScript in two (ADR 0179): `proscript.prs` becomes the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`; today's source moves to `proscript-demo.prs`, kept simpler as the Protos tutorial that `docs/proscript.md` explains · open
 - [`T-049`](../../backlog/T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the demo stays as it is (ADR 0179) · open

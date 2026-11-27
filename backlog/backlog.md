@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-097`**
+**Next ticket: `T-099`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -20,12 +20,12 @@ layer it stands on.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 9 | `coreutils` | `T-053`, `T-092`, `T-093`, `T-094`, `T-071`, `T-049` | the kernel's language-neutral sublayer (ADR 0161) and the notations; ProScript split into the efficient, complete implementation and the demo (ADR 0179) |
+| 9 | `coreutils` | `T-053`, `T-092`, `T-093`, `T-094`, `T-097`, `T-071`, `T-049` | the kernel's language-neutral sublayer (ADR 0161) and the notations; ProScript split into the efficient, complete implementation and the demo (ADR 0179) |
 | 10 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, shaped at its `open-sprint` |
 | 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 12 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 
-Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-042` (diagnostics) placed once shaped.
+Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework), after `T-094`; `T-042` (diagnostics) placed once shaped.
 
 ## Draft
 
@@ -38,5 +38,6 @@ Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (na
 
 ## Backlog
 
+- [`T-098`](T-098-bench-in-tests.md) The benchmark as a group of the Protos test framework — `bench/bench.py` runs frozen copies of the example algorithms from Python; make the benchmark a group of `T-094`'s test framework that times the real examples and checks their results, so measuring is one command beside the tests · feature · low · S · depends on `T-094`
 - [`T-095`](T-095-sequence-concat-native.md) Concatenating two sequences natively — coreutils' `_cat` joins two sequences element by element in Protos, and every `_print` pays for it; make concatenation native — a new `__CAT__`, or `__APPEND__` taking a second sequence · refactor · medium · S · depends on `T-092`
 - [`T-050`](T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · depends on `T-032`

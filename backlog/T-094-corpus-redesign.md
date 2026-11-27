@@ -1,34 +1,45 @@
-# T-094 — A new corpus, designed from scratch
+# T-094 — A Protos test framework replaces the snapshot corpus
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** The acceptance corpus grew case by case since the v2 migration and its runner is OCaml; redesign it from the ground up — what a case pins, how cases are organised and how the runner and `--bless` work as coreutils code (ADR 0156)
+- **Summary:** The acceptance corpus is a golden-file oracle run by OCaml: 159 directories whose `out.dict` dumps are ~92% of every fixture line, so each coreutils change floods the diff, needs a bless round and hides the real failure; replace it with a small test framework written in Protos, where tests check themselves, and pilot it on one layer
 - **Category:** feature
 - **Importance:** medium
-- **Effort:** XL
-- **Depends on:** `T-092`
+- **Effort:** M
+- **Depends on:** `T-092`, `T-093`
 
 ## Why
 
-The corpus (156 cases) started as the v2 prototype's suite and grew one case per change, pinning
-output in `out.*` files whose shape follows the OCaml runner (`out.dict` dumps print slots via
-the Oracle). ADR 0156 moves the runner out of OCaml, and the language has changed underneath it
-more than once (kernel build, `__bootstrap__`, coreutils, the ProScript split). Porting the old
-runner into coreutils would carry that history along; the user wants the corpus rethought
-instead.
+The corpus grew one case per change since the v2 migration. A case pins the whole dictionary
+(`out.dict`, 28,574 of ~32,800 fixture lines) beside the 672 lines of printed output that carry its
+point, so any change to a layer's private keys rewrites dozens of cases: too many files, `--bless`
+after every run, diffs too long to review, CRLF noise, and a context flood for the agent, in which a
+real failure does not stand out. ADR 0156 moves the runner out of OCaml anyway; porting today's runner
+would carry that shape along.
 
 ## What
 
-To be shaped before it is pulled:
+- A test framework in Protos: a test is a named block of assertions on values (`_expect`) and on the
+  text a program prints (captured, compared against an inline expected string). A passing test is
+  silent; a failing one prints one line naming the test, the expected and the actual value; a run ends
+  with `N/M passed` and fails the build when anything failed.
+- A native `_try` that turns an interpreter error (RunError, ParseError, BuildError) into a value —
+  class and message — so a test can pin an error, a ParseError included (source read from a string).
+  `_catch` stays as it is.
+- Isolation is **one process per test file**: the dune rule runs every file under the tests directory
+  as its own run; tests inside a file share a dictionary and are written not to disturb each other.
+- Files organised by layer (kernel, coreutils, notations, ProScript, examples) — few files, many tests.
+- Tests use the programs in `examples/` instead of redefining them.
+- Pilot: one layer's corpus cases migrated (coreutils proposed) while the old corpus still runs beside.
+- Settled while shaping: no dict dumps as an oracle (`_dump` stays a debug tool); `_keys`/`_dump` keep
+  hiding `__` keys; coreutils keeps `_CU_EMIT`/`_CU_STR`/`_CU_KEYS`, since capturing output shadows
+  `_print` and still needs the kernel's printer (revisit with `T-061` if per-type `_string` hooks change
+  that).
 
-- What a case pins (output, dict state, errors, warnings) and in which form.
-- How cases are organised — by layer (kernel, coreutils, notations, ProScript, demo) or otherwise.
-- The runner and `--bless` written in coreutils, over the formatting and dumps of `T-092`.
-- How the existing 156 cases migrate, or which are dropped.
-- Whether a dump keeps hiding every `__` key (since `T-093`: the prelude keeps coreutils' text in `__COREUTILS__`), or shows what a program writes there.
-- Whether coreutils keeps reaching the kernel's printer, renderer and key list under private aliases (`_CU_EMIT`, `_CU_STR`, `_CU_KEYS`) beside the `_print`/`_string`/`_keys` that shadow them, once the runner writes its output in coreutils (with `T-061` if per-type `_string` hooks change the picture).
-- Whether coreutils keeps reaching the kernel's printer, renderer and key list under private aliases (`_CU_EMIT`, `_CU_STR`, `_CU_KEYS`) beside the `_print`/`_string`/`_keys` that shadow them, now that the REPL and the runner write output in coreutils.
+Out: migrating the remaining cases and removing the old corpus (`T-097`); the benchmark (`T-098`); the
+610 OCaml unit tests stay.
 
 ## Links
 
-ADR 0156. `T-092` (formatting, dumps), `corpus/`, `docs/dev.md` (`--bless`).
+ADR 0156, 0181. `T-097`, `T-098`, `T-042` (exception handling — `_try` is its first brick), `corpus/`,
+`docs/dev.md` (corpus runner, `--bless`).
