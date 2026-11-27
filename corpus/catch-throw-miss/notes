@@ -1,2 +1,0 @@
-T-082 (ADR 0154, 0166) negative: a `_throw` whose tag has no `_catch` running is a RunError at the
-throw. Here the target is dead: its `_catch` returned before M ran. `2` is never printed.

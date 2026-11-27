@@ -1,3 +1,0 @@
-T-063 (ADR 0138): a block comment, a delimiter pair and a line comment written as `_cap`/`_notword`
-rules. The cap carries no edge whitespace (lengths 26, 4) and the line comment is 17. The `//` cap
-rule has no trailing EOL, so the newline stays the unit boundary.

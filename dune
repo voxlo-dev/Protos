@@ -40,3 +40,24 @@
   examples/proscript.prs)
  (action
   (run %{exe:bin/main.exe} test/protos/coreutils.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/kernel.prs)))
+
+; the depth ceiling is a command-line flag, so the depth tests are a file of their own
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs)
+ (action
+  (run %{exe:bin/main.exe} --max-depth 50 test/protos/kernel-depth.prs)))

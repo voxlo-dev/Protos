@@ -1,6 +1,0 @@
-§9: `_word` is a value, never an lvalue — the same rule that makes `_store 1 2` an error.
-
-Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
-Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
-
-  A _word literal names no cell, so it cannot be a store target.

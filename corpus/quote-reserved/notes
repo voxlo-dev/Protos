@@ -1,4 +1,0 @@
-Two limits of the old segmentation stay closed, now on a kernel `_lexrule … _till …` string rule
-(T-062): a reserved core word inside the text (`" _end "`) does not unbalance anything, and a string
-may span two lines, the newline going into the text verbatim (`_len` counts it). The text is exact,
-edge spaces included.

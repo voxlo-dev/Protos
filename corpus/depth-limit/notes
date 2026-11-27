@@ -1,1 +1,0 @@
-§9 negative: unbounded self-recursion must die as a RunError (stack depth limit), not crash. --max-depth 100 keeps it fast.

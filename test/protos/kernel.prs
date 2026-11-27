@@ -1,0 +1,801 @@
+_coreutils
+_ruleset _word tests
+_import _word ../../kernel/test.prs
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+
+; the kernel without a language (T-097, from the corpus): core ops, the rule/pattern layer, scopes and errors.
+; Each section runs its program at the top level, a rule it activates lives in a ruleset of its own that goes
+; right after it; what the kernel prints is captured through `_output`, since coreutils' `_print` adds a line break
+
+; --- core `_alt` (T-044, alt-element): a shared dst binds the taken branch, untaken ones bind nil, `_alt` in a
+; `_rep` gathers in iteration order, a nested `_rep` binds one inner sequence per outer iteration
+_ruleset _word alt
+_store ALT_OUT _output _macro
+    _store M1 _macro _print X _end
+    _activate _rule 10 _pattern _word pick1 _alt _pattern _word a _bind X _end _pattern _word b _bind X _end _end _end M1
+    pick1 a 3
+    pick1 b 7
+    _store M2 _macro
+        _print P
+        _print S
+    _end
+    _activate _rule 10 _pattern _word pick2 _alt _pattern _word a _bind P _end _bind S _pattern _end _end _word % _end M2
+    pick2 a 1 %
+    pick2 5 %
+    pick2 %
+    _store M3 _macro
+        _print L
+        _print N
+    _end
+    _activate _rule 10 _pattern _word pick3 _rep _alt _pattern _word a _collect _bind L _end _pattern _word b _collect _bind L _end _pattern _word c _collect _bind N _end _end _end _word end _end M3
+    pick3 a 1 b 2 a 3 c 9 b 4 end
+    pick3 end
+    _store M4 _macro
+        _print _len A
+        _print _len B
+    _end
+    _activate _rule 10 _pattern _word grp _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B _end _end _word ) _end M4
+    grp ( a b | c | d e )
+    grp ( a )
+    grp ( | | x )
+    grp ( )
+    _store M5 _macro
+        _print _len _nth B 0
+        _print _len _nth B 1
+        _print _len _nth B 2
+    _end
+    _activate _rule 10 _pattern _word grq _word ( _rep _collect _bindraw A _end _rep _word | _rep _collect _bindraw B _end _end _word ) _end M5
+    grq ( a | c d e | | )
+_end
+_ruleset _word main
+_unload _word alt
+_test _word alt_binds_the_taken_branch_and_nests _macro
+    _expect ALT_OUT <<<3
+7
+1
+nil
+nil
+5
+nil
+nil
+seq(nil) = [ 1 2 3 4 ]
+seq(nil) = [ 9 ]
+seq(nil) = [  ]
+seq(nil) = [  ]
+2
+2
+1
+0
+0
+2
+0
+0
+3
+0
+0
+>>>
+_end
+
+; --- a rule's pattern may bind its slot in a layered grammar (T-045, bindin-host-led): `_bindbody` reads the slot
+; under the host grammar, so the host's led `+` folds; `_bindin GR` reads it under GR alone, so it does not
+_ruleset _word bhl
+_store ADD_M _macro _add ACC OP _end
+_activate _rule 60 _pattern _bind ACC _word + _bind OP _end ADD_M
+_store GR _rule 50 _pattern _word nop _end _macro _end
+_activate _rule 40 _pattern _word host _collect _bindbody XS _word fin _end _macro XS _end
+_activate _rule 40 _pattern _word guest _collect _bindin GR XS _word fin _end _macro XS _end
+_store BH1 _len host 1 + 2 fin
+_store BH2 _len guest 1 + 2 fin
+_store BH3 _nth host 1 + 2 fin 0
+_store BH4 _nth guest 1 + 2 fin 0
+_store BH5 _nth guest 1 + 2 fin 2
+_ruleset _word main
+_unload _word bhl
+_test _word bindin_reads_a_slot_under_its_own_grammar _macro
+    _expect BH1 1
+    _expect BH2 3
+    _expect BH3 3
+    _expect BH4 1
+    _expect BH5 2
+_end
+
+; --- `_catch T M` in the core (T-082, catch-throw-core): a throw yields its payload and skips the rest of M, a
+; key operand is its value, the innermost catch wins, a throw passes a catch of another tag, ERROR is a tag
+_store CT_OUT _output _macro
+    _store HIT _catch 1 _macro
+        _print 10
+        _throw 1 42
+        _print 11
+    _end
+    _print HIT
+    _store PLAIN _catch 1 _macro 7 _end
+    _print PLAIN
+    _store T 3
+    _store KEYED _catch T _macro _throw 3 33 _end
+    _print KEYED
+    _store BYSTR _catch _word k _macro _throw _word k _word boom _end
+    _print BYSTR
+    _store NESTED _catch 1 _macro
+        _store INNER _catch 1 _macro _throw 1 1 _end
+        _print INNER
+        _throw 1 2
+        _print 12
+    _end
+    _print NESTED
+    _store PASS _catch 1 _macro
+        _store LOST _catch 2 _macro _throw 1 9 _end
+        _print 13
+    _end
+    _print PASS
+    _store BYERR _catch ERROR _macro _throw ERROR 7 _end
+    _print BYERR
+_end
+_test _word catch_takes_the_payload_of_its_throw _macro
+    _expect CT_OUT <<<10
+42
+7
+33
+boom
+1
+2
+9
+7
+>>>
+    _expect HIT 42
+    _expect PLAIN 7
+    _expect KEYED 33
+    _expect BYSTR _word boom
+    _expect INNER 1
+    _expect NESTED 2
+    _expect PASS 9
+    _expect BYERR 7
+_end
+
+; a throw whose catch already returned has no target (T-082, catch-throw-miss)
+_store DEAD_M _macro _throw 5 1 _end
+_catch 5 _macro _end
+_test _word a_throw_without_a_running_catch_is_a_run_error _macro
+    _expect_error _word RunError _macro _exec DEAD_M _end
+_end
+
+; --- a core op is an expression, so it nests as an operand (ADR 0071, 0072, core-op-nests): a calculator yields
+; its result and writes nothing back
+_store N 1
+_store K _add N 1
+_store S _word abcd
+_store SLEN _len S
+_store M 10
+_store M _add M _mul K 3
+_test _word core_ops_nest_and_write_nothing_back _macro
+    _expect N 1
+    _expect K 2
+    _expect SLEN 4
+    _expect S _word abcd
+    _expect M 16
+_end
+
+; --- `_while` over core ops (ADR 0024-0026, 0155, countdown-core): six rounds, n counts 5 to 0
+_store CD_OUT _output _macro
+    _store n 5
+    _store m 0
+    _store m _sub m 6
+    _while m _macro
+        _print n
+        _store n _sub n 1
+        _store m _add m 1
+    _end
+    _store msg 99
+    _print msg
+_end
+_test _word while_counts_down_over_core_ops _macro
+    _expect CD_OUT <<<5
+4
+3
+2
+1
+0
+99
+>>>
+    _expect n _sub 0 1
+_end
+
+; --- a kernel error is a value `[KIND, MESSAGE, WHERE]` (T-082, ADR 0154, 0166, error-caught); the program runs
+; as text of its own, so WHERE's line numbers stay those of the text: the unit holding the catch for a RunError
+; in a rule body, the offending token's own line for a lazy ParseError, the running unit for a BuildError
+_store EC_SRC <<<_store BOOM_M _macro
+    _add 1 _word a
+_end
+_activate _rule 90 _pattern _word boom _end BOOM_M
+_store R _catch ERROR _macro
+    boom
+_end
+_store AFTER 1
+_store BAD _macro
+    _store a 1
+    _notacoreop a
+    a
+_end
+_store P _catch ERROR _macro _exec BAD _end
+_store B _catch ERROR _macro _alt _word a _end _end
+>>>
+_ruleset _word ec
+_eval EC_SRC _word ec.src
+_ruleset _word main
+_unload _word ec
+_test _word an_error_is_a_value_and_the_run_goes_on _macro
+    _expect _nth R 0 _word RunError
+    _expect _nth R 1 <<<_add: int and string>>>
+    _expect _slice _nth R 2 0 12 <<< (line 5 in >>>
+    _expect AFTER 1
+    _expect _nth P 0 _word ParseError
+    _expect _nth P 1 <<<trailing token "a" after expression unit>>>
+    _expect _slice _nth P 2 0 13 <<< (line 11 in >>>
+    _expect _nth B 0 _word BuildError
+    _expect _nth B 1 <<<_alt takes at least two branches>>>
+    _expect _slice _nth B 2 0 13 <<< (line 15 in >>>
+_end
+
+; `_addf` is no opcode any more (ADR 0035, f-opcode-gone): the unit reaches the expression parser and fails
+_test _word a_removed_float_opcode_is_a_parse_error _macro
+    _expect_error _word ParseError _macro _addf A 2 _end
+_end
+
+; --- a macro keeps the grammar it was written under (§5.1, grammar-capture): USER_M still adds with `#` after the
+; top level redefined `#` as a product
+_ruleset _word gc
+_store PLUS_M _macro _store RESULT _add ACC OP _end
+_activate _rule 60 _pattern _bind ACC _word # _bind OP _end PLUS_M
+_store USER_M _macro
+    3 # 4
+    _store GC1 RESULT
+_end
+_store TIMES_M _macro _store RESULT _mul ACC OP _end
+_activate _rule 60 _pattern _bind ACC _word # _bind OP _end TIMES_M
+_exec USER_M
+5 # 6
+_store GC2 RESULT
+_ruleset _word main
+_unload _word gc
+_test _word a_macro_keeps_the_grammar_it_was_written_under _macro
+    _expect GC1 7
+    _expect GC2 30
+_end
+
+; --- a `_rep` separated by a terminal re-anchors its element, so it may be a full expression (ADR 0069,
+; list-expr-element): both the leading `_opt` element and the `_rep` ones, and the empty list
+_ruleset _word lel
+_store SUB_M _macro _sub A B _end
+_activate _rule 60 _pattern _bind A _word - _bind B _end SUB_M
+_store LIST_M _macro _store OUT L _end
+_activate _rule 90 _pattern _word [ _opt _collect _bind L _end _rep _word , _collect _bind L _end _word ] _end LIST_M
+[ 9 - 4 , 3 , 8 - 1 ]
+_store LE1 OUT
+[ ]
+_store LE2 OUT
+_ruleset _word main
+_unload _word lel
+_test _word a_separated_rep_element_is_a_full_expression _macro
+    _expect _string LE1 <<<seq(nil) = [ 5 3 7 ]>>>
+    _expect _string LE2 <<<seq(nil) = [  ]>>>
+_end
+
+; --- a macro body parses one unit at a time under its own grammar (T-004, ADR 0108, live-body-core): M installs
+; `#` on its first line and uses it on its second, and the change is global
+_ruleset _word lb
+_store LB EMPTY_LIST
+_store HASH_M _macro _store LB _append LB _add LACC LOP _end
+_store LB_M _macro
+    _activate _rule 60 _pattern _bind LACC _word # _bind LOP _end HASH_M
+    3 # 4
+_end
+_exec LB_M
+5 # 6
+_ruleset _word main
+_unload _word lb
+_test _word a_body_parses_one_unit_at_a_time _macro
+    _expect LB _list 7 11
+_end
+
+; --- `_notword` as a slot end and as a branch (T-063, ADR 0137, notword-alt-slot): `show` takes `none` or any other
+; one token; `take` ends its slot at a token outside {plus, end}, so the fold runs through the led `plus`, and a
+; line end that stops it is the one token the `_notword` takes
+_ruleset _word nws
+_store LOG EMPTY_LIST
+_store SHOW_M _macro _store LOG _append LOG X _end
+_activate _rule 95 _pattern _word show _cap X _alt _word none _notword _word none _end _end SHOW_M
+show none
+show 12
+show abc
+_store PLUS_M _macro _add L R _end
+_activate _rule 50 _pattern _bind L _word plus _bind R _end PLUS_M
+_store TAKE_M _macro
+    _store GOT V
+    _store REST X
+_end
+_activate _rule 95 _pattern _word take _bind V _cap X _notword _word plus _word end _end TAKE_M
+take 1 plus 2 plus 4 x end
+_store GOT1 GOT
+_store REST1 REST
+take 1 plus 2
+end
+_store GOT2 GOT
+_store REST2LEN _len REST
+_ruleset _word main
+_unload _word nws
+_test _word notword_ends_a_slot_and_is_a_branch _macro
+    _expect _string LOG <<<seq(nil) = [ none 12 abc ]>>>
+    _expect GOT1 7
+    _expect REST1 _word x
+    _expect GOT2 3
+    _expect REST2LEN 1
+_end
+
+; --- a block comment, a delimiter pair and a line comment written as `_cap`/`_notword` rules (T-063, ADR 0138,
+; notword-quote): the cap carries no edge whitespace, and the `//` rule has no trailing EOL so the line break
+; stays the unit boundary
+_ruleset _word nwq
+_store BC_M _macro _store BLK C _end
+_activate _rule 95 _pattern _word /* _cap C _rep _notword _word */ _end _word */ _end BC_M
+/*  first  line
+   second line  */
+_store VC_M _macro C _end
+_activate _rule 95 _pattern _word < _cap C _rep _notword _word > _end _word > _end VC_M
+_store DELIM <  a  b  >
+_store LC_M _macro _store LINEC C _end
+_activate _rule 95 _pattern _word // _cap C _rep _notword EOL _end _end LC_M
+// one  two // three
+_store AFTER 7
+_ruleset _word main
+_unload _word nwq
+_test _word notword_rules_quote_text_exactly _macro
+    _expect BLK <<<first  line
+   second line>>>
+    _expect _len BLK 26
+    _expect DELIM <<<a  b>>>
+    _expect _len DELIM 4
+    _expect LINEC <<<one  two // three>>>
+    _expect _len LINEC 17
+    _expect AFTER 7
+_end
+
+; --- floats are forced at the operand (ADR 0035, 0042, numeric-coercion): `_float M E` is M * 10^E, so
+; `_div _float A 0 2` is 3.5 against `_div B 2` = 3, and `_int` truncates toward zero
+_store A 7
+_store A _div _float A 0 2
+_store B 7
+_store B _div B 2
+_store F 0
+_store F _sub F 7
+_store F _div _float F 0 2
+_store G _int F
+_store H 0
+_store H _add H 35
+_store H _div _float H 0 10
+_store I _int H
+_test _word operands_force_float_and_int_truncates_toward_zero _macro
+    _expect _typeof A _T_FLOAT
+    _expect A _float 35 _sub 0 1
+    _expect B 3
+    _expect F _float _sub 0 35 _sub 0 1
+    _expect G _sub 0 3
+    _expect I 3
+_end
+
+; --- `_pattern` builds a `_chars` pattern without complaint, the layer error is `_rule`'s (T-063, ADR 0136,
+; pattern-layer-error)
+_store M _macro _end
+_store P _pattern _word go _chars _word ab _end
+_test _word the_layer_error_is_raised_by_rule _macro
+    _expect _typeof P 3
+    _expect_error _word BuildError _macro _activate _rule 95 P M _end
+_end
+
+; --- one pattern value (T-063, ADR 0136, pattern-one-value): every pattern op is `_typeof` 3, and one stored
+; pattern installs as a `_rule` and as a `_lexrule`: `+ -` and `+` under the rule, `+-` one token under the
+; lexrule while `+ -` is still the rule; a list of `_chars` patterns splices into a `_lexrule`
+_ruleset _word pov
+_store LOG EMPTY_LIST
+_store M1 _macro _store LOG _append LOG 1 _end
+_store M2 _macro _store LOG _append LOG 2 _end
+_store P _pattern _word + _opt _word - _end _end
+_store Q _opt _word - _end
+_store R _rep _word - _end
+_store S _alt _word - _word * _end
+_store T _chars _word ab
+_store U _notword _word %
+_store V _notchars _word ab
+_store TYS _list _typeof P _typeof Q _typeof R _typeof S _typeof T _typeof U _typeof V
+_activate _rule 95 P M1
++ -
++
+_activate _lexrule P NIL
+_activate _rule 95 _pattern _word +- _end M2
++-
++ -
+_store LOG1 LOG
+_store L EMPTY_LIST
+_store L _append L _chars _word <
+_store L _append L _chars _word >
+_activate _rule 95 _pattern _word < _word > _end M1
+< >
+_activate _lexrule _pattern L _end NIL
+_store LOG EMPTY_LIST
+_activate _rule 95 _pattern _word <> _end M2
+< >
+<>
+_store LOG2 LOG
+_ruleset _word main
+_unload _word pov
+_test _word one_stored_pattern_serves_rule_and_lexrule _macro
+    _expect TYS _list 3 3 3 3 3 3 3
+    _expect _string LOG1 <<<seq(nil) = [ 1 1 2 1 ]>>>
+    _expect _string LOG2 <<<seq(nil) = [ 1 2 ]>>>
+_end
+
+; --- a kernel string literal is a `_lexrule … _till …` rule (T-062, quote-literal, quote-reserved, quote-whitespace):
+; the text is exact, edge and inner blanks and a reserved word included, a break goes in verbatim, it decodes as
+; UTF-8, a number-like text stays text, and the result is an ordinary sequence of chars with value semantics
+_ruleset _word qt
+_store STR_M _macro STR _end
+_activate _lexrule _pattern _word " _cap STR _till _word " _word " _end STR_M
+_store S " Hallo "
+_store SLEN _len S
+_store S0 _nth S 0
+_store T _append S 33
+_store L " λ "
+_store LLEN _len L
+_store RES " _end "
+_store Z " zwei
+zeilen "
+_store ZLEN _len Z
+_store Q1 " a  b "
+_store Q2 "  a  "
+_store Q3 " "
+_store Q4 " 1.50 "
+_ruleset _word main
+_unload _word qt
+_test _word a_string_literal_is_exact_text _macro
+    _expect S <<< Hallo >>>
+    _expect SLEN 7
+    _expect _int S0 32
+    _expect T <<< Hallo !>>>
+    _expect L <<< λ >>>
+    _expect LLEN 3
+    _expect RES <<< _end >>>
+    _expect Z <<< zwei
+zeilen >>>
+    _expect ZLEN 13
+    _expect Q1 <<< a  b >>>
+    _expect _len Q1 6
+    _expect Q2 <<<  a  >>>
+    _expect _len Q2 5
+    _expect _len Q3 1
+    _expect Q4 <<< 1.50 >>>
+    _expect _typeof Q4 _T_STRING
+_end
+
+; --- a rule recurses through its own syntax and each activation owns its slot (ADR 0101, recursion): `down N`
+; prints N on the way down and again on the way back up, which a single shared N would print as the deepest value
+_ruleset _word rec
+_store DOWN_M _macro _exec BODY_M _end
+_activate _rule 5 _pattern _word down _bind N _end DOWN_M
+_store BODY_M _scope _macro
+    _local GO N
+    _print N
+    _while GO _macro
+        _store GO 0
+        down _sub N 1
+    _end
+    _print N
+_end
+_store REC_OUT _output _macro down 3 _end
+_ruleset _word main
+_unload _word rec
+_test _word each_activation_owns_its_slot _macro
+    _expect REC_OUT <<<3
+2
+1
+0
+0
+1
+2
+3
+>>>
+_end
+
+; --- an unseparated `_rep` element parses as a single atom (ADR 0069, T-024, rep-adjacent-atom): `-` is both a nud
+; (the element) and a led at 60, and must not fold the next element into the previous one
+_ruleset _word rad
+_store SUB_M _macro _sub A B _end
+_activate _rule 60 _pattern _bind A _word - _bind B _end SUB_M
+_store TICK _macro 7 _end
+_activate _rule 3 _pattern _word - _end TICK
+_store RUN _macro _store OUT ITEMS _end
+_activate _rule 2 _pattern _word run _rep _collect _bind ITEMS _end _word stop _end RUN
+run - - - stop
+_store RA1 OUT
+run stop
+_store RA2 OUT
+_ruleset _word main
+_unload _word rad
+_test _word an_unseparated_rep_takes_atoms _macro
+    _expect _string RA1 <<<seq(nil) = [ 7 7 7 ]>>>
+    _expect _string RA2 <<<seq(nil) = [  ]>>>
+_end
+
+; --- a `_rep` may end a pattern, its stop is the end of the unit (T-021, rep-trailing): zero, several and one
+_ruleset _word rt
+_store SUM_M _macro _store LIST E _end
+_activate _rule 90 _pattern _word sum _rep _collect _bind E _end _end SUM_M
+sum
+_store RT1 LIST
+sum 1 2 3
+_store RT2 LIST
+sum 7
+_store RT3 LIST
+_ruleset _word main
+_unload _word rt
+_test _word a_trailing_rep_runs_to_the_unit_end _macro
+    _expect _string RT1 <<<seq(nil) = [  ]>>>
+    _expect _string RT2 <<<seq(nil) = [ 1 2 3 ]>>>
+    _expect _string RT3 <<<seq(nil) = [ 7 ]>>>
+_end
+
+; --- a rule without a head terminal is rejected at install (T-023, rule-headless-error)
+_store HM _macro _end
+_test _word a_rule_needs_a_head_terminal _macro
+    _expect_error _word BuildError _macro _activate _rule 1 _opt _bind A _end HM _end
+_end
+
+; --- `_deactivate` removes exactly one rule (T-040, rule-unrule, rule-unrule-syntax-gone, rule-unrule-twice): the
+; value `_rule` yields is inactive and `_typeof` 8; a younger rule of the same shape shadows an older one and its
+; removal frees it again; a macro written before a removal keeps the rule; in a group only the named alternative
+; goes; the removed syntax leaves its tokens a ParseError; removing twice is a RunError
+_ruleset _word ur
+_store RLOG EMPTY_LIST
+_store SET1 _macro _store RLOG _append RLOG 1 _end
+_store SET2 _macro _store RLOG _append RLOG 2 _end
+_store R1 _activate _rule 10 _pattern _word zz _end SET1
+_store RTYPE _typeof R1
+zz
+_store R2 _activate _rule 10 _pattern _word zz _end SET2
+zz
+_deactivate R2
+zz
+_store CAP _macro zz _end
+_deactivate R1
+_exec CAP
+_store RA _activate _rule 10 _pattern _word yy _end SET1
+_store RB _activate _rule 10 _pattern _word yy _word b _end SET2
+yy
+yy b
+_deactivate RB
+yy
+_store RX _activate _rule 10 _pattern _word zw _word x _end HM
+_deactivate RX
+_store RY _activate _rule 10 _pattern _word zv _end HM
+_deactivate RY
+_ruleset _word main
+_unload _word ur
+_test _word deactivate_removes_exactly_that_rule _macro
+    _expect RTYPE 8
+    _expect _string RLOG <<<seq(nil) = [ 1 2 1 1 1 2 1 ]>>>
+    _expect_error _word ParseError _macro zw x _end
+    _expect_error _word RunError _macro _deactivate RY _end
+_end
+
+; --- activation namespaces and block scopes in the core (ADR 0101-0105, scope-core), one block per rule of the
+; behaviour; SL logs what each block shows: 1. a rule's slot lives in its activation (7, the dict's X stays 100)
+; 2. `_local` shadows and expires, read before the declaration (2, 1) 3. with no scope open it writes the dict (5)
+; 4. each run of a scoped macro is a fresh scope (1, 1, 0) 5. resolution goes innermost-out, an undeclared write
+; lands in the dict (9, 0, 7) 6. a block bound through a macro slot runs at the site of its first bind and keeps it
+; when passed on (2, 0), `_store` forgets the site (3, 0) 7. `_eval` text is a nested top level (1, 2) 8. a rule's
+; `_local` skips its own slots and declares in the caller's scope (4, 0)
+_ruleset _word sc
+_store SL EMPTY_LIST
+_store X 100
+_store R_M _macro _store OUT X _end
+_activate _rule 5 _pattern _word foo _bind X _end R_M
+foo 7
+_store SL _append SL OUT
+_store SL _append SL X
+_store A 1
+_store SHADOW_M _scope _macro
+    _local A _add A 1
+    _store SL _append SL A
+_end
+_exec SHADOW_M
+_store SL _append SL A
+_local B 5
+_store SL _append SL B
+_store C 0
+_store FRESH_M _scope _macro
+    _local C _add C 1
+    _store SL _append SL C
+_end
+_exec FRESH_M
+_exec FRESH_M
+_store SL _append SL C
+_store D 0
+_store HELP_M _macro
+    _store D 9
+    _store E 7
+_end
+_store THRU_M _scope _macro
+    _local D 1
+    _exec HELP_M
+    _store SL _append SL D
+_end
+_exec THRU_M
+_store SL _append SL D
+_store SL _append SL E
+_store V 0
+_store RUN_M _macro _exec B _end
+_activate _rule 5 _pattern _word run2 _bindtype _T_MACRO B _end RUN_M
+_store WRAP_M _macro run2 C _end
+_activate _rule 5 _pattern _word wrap _bindtype _T_MACRO C _bind V _end WRAP_M
+_store SITE_M _scope _macro
+    _local V 1
+    wrap _macro _store V 2 _end 0
+    _store SL _append SL V
+_end
+_exec SITE_M
+_store SL _append SL V
+_store KEEP_M _macro _store KEPT C _end
+_activate _rule 5 _pattern _word keep _bindtype _T_MACRO C _end KEEP_M
+_store FIRST_M _scope _macro
+    _local V 1
+    keep _macro _store V 3 _end
+_end
+_exec FIRST_M
+_store SECOND_M _scope _macro
+    _local V 10
+    _exec KEPT
+    _store SL _append SL V
+_end
+_exec SECOND_M
+_store SL _append SL V
+_store F 0
+_store SRC _read _word fixtures/kernel-str.src
+_store STR_M _scope _macro
+    _local F 1
+    _eval SRC _word str.src
+    _store SL _append SL F
+_end
+_exec STR_M
+_store SL _append SL F
+_del SRC
+_store G 0
+_store LOC_M _macro _local _get VAR VAL _end
+_activate _rule 5 _pattern _word loc _bindtype _T_PLACE VAR _word = _bind VAL _end LOC_M
+_store LOCB_M _scope _macro
+    loc G = 4
+    _store SL _append SL G
+_end
+_exec LOCB_M
+_store SL _append SL G
+_ruleset _word main
+_unload _word sc
+_test _word scopes_resolve_innermost_out _macro
+    _expect SL _list 7 100 2 1 5 1 1 0 9 0 7 2 0 3 0 1 2 4 0
+_end
+
+; --- empty sequences and chars are built by hand (T-015, sequence-core-by-hand): `_char` takes an int, a float, a
+; char or a one-char string, and the empty string and the empty list differ in their tag
+_store S EMPTY_STRING
+_store C _char 72
+_store S _append S C
+_store C _char 105
+_store S _append S C
+_store C _char _float 339 _sub 0 1
+_store S _append S C
+_store W _word !
+_store D _char W
+_store DN _int D
+_store L EMPTY_LIST
+_store L _append L 10
+_store L _append L 20
+_test _word empty_sequences_and_chars_by_hand _macro
+    _expect S <<<Hi!>>>
+    _expect DN 33
+    _expect L _list 10 20
+    _expect _typeof EMPTY_STRING _T_STRING
+    _expect _typeof EMPTY_LIST _T_SEQ
+    _expect _len EMPTY_STRING 0
+    _expect _len EMPTY_LIST 0
+_end
+
+; --- one list rule nests in itself (ADR 0070, T-009, sequence-nests-in-itself): a collect slot is a sequence of
+; unconstrained elements, so a sequence is an element like any other, to any depth
+_ruleset _word sn
+_store LIST_M _macro
+    _store OUT L
+    L
+_end
+_activate _rule 90 _pattern _word [ _opt _collect _bind L _end _rep _word , _collect _bind L _end _word ] _end LIST_M
+[ 1 , [ 2 , 3 ] , 4 ]
+_store SN1 OUT
+_store SN2 _len OUT
+_store SN3 _nth OUT 1
+[ [ [ 5 ] ] ]
+_store SN4 OUT
+_ruleset _word main
+_unload _word sn
+_test _word a_list_rule_nests_in_itself _macro
+    _expect _string SN1 <<<seq(nil) = [ 1 [ 2 3 ] 4 ]>>>
+    _expect SN2 3
+    _expect _string SN3 <<<seq(nil) = [ 2 3 ]>>>
+    _expect _string SN4 <<<seq(nil) = [ [ [ 5 ] ] ]>>>
+_end
+
+; --- a string is `TSeq TChar` and nothing about it is special (ADR 0039, string-as-chars): `_len`, `_nth`,
+; `_append` and a place write apply, `_nth` yields a code point, value semantics hold, a code point beyond ASCII
+; encodes
+_ruleset _word sac
+_store CHARS_M _macro CHARS _end
+_activate _rule 90 _pattern _word chars[ _rep _collect _bindtype _T_CHAR CHARS _end _word ] _end CHARS_M
+_store S chars[ 72 97 108 108 111 ]
+_store N S
+_store N _len N
+_store C S
+_store C _nth C 0
+_store T S
+_store T _append T 33
+_store U S
+_store _nth U 0 104
+_store L chars[ 955 ]
+_store E chars[ ]
+_store EN _len E
+_ruleset _word main
+_unload _word sac
+_test _word a_string_is_a_sequence_of_chars _macro
+    _expect S <<<Hallo>>>
+    _expect N 5
+    _expect _int C 72
+    _expect T <<<Hallo!>>>
+    _expect U <<<hallo>>>
+    _expect L <<<λ>>>
+    _expect E EMPTY_STRING
+    _expect EN 0
+_end
+
+; --- token groups are rule values (T-056, ADR 0116, 0118, token-groups-unrule): each `_word` takes the first token
+; of its line and a led on `+` (logs 1) or `++` (logs 2) eats the rest, so LOG records how each line chunked:
+; A has `+` joining and `++` one token, B the younger single group, C the joining group again after `_deactivate K`,
+; D neither, `+` a word character
+_ruleset _word tgu
+_store LOG EMPTY_LIST
+_activate _rule 95 _pattern _bind X _word + _rep _notword EOL _end _end _macro _store LOG _append LOG 1 _end
+_activate _rule 95 _pattern _bind X _word ++ _rep _notword EOL _end _end _macro _store LOG _append LOG 2 _end
+_store J _activate _lexsplit _pattern _chars _word + _rep _chars _word + _end _end NIL
+_store A _word x++y
+_store K _activate _lexsplit _chars _word + NIL
+_store B _word x++y
+_deactivate K
+_store C _word x++y
+_deactivate J
+_store D _word x++y
+_ruleset _word main
+_unload _word tgu
+_test _word token_groups_come_and_go_with_their_values _macro
+    _expect _string LOG <<<seq(nil) = [ 2 1 2 ]>>>
+    _expect A _word x
+    _expect B _word x
+    _expect C _word x
+    _expect D <<<x++y>>>
+_end
+
+; --- `_word` is a value, never a target (§9, word-not-a-target), and an operand that works before any grammar
+; exists (ADR 0056, word-operand)
+_store WS _word hallo
+_store WT _append WS 33
+_test _word word_is_an_operand_not_a_target _macro
+    _expect_error _word RunError _macro _store _word foo 1 _end
+    _expect WS _word hallo
+    _expect WT <<<hallo!>>>
+_end
+
+; @@REST
+_report _word kernel

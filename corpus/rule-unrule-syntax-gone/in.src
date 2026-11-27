@@ -1,4 +1,0 @@
-_store M _macro _end
-_store R _activate _rule 10 _pattern _word zz _word x _end M
-_deactivate R
-zz x

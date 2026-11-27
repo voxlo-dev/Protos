@@ -1,4 +1,0 @@
-_store S _word hallo
-_print S
-_store S _append S 33
-_print S
