@@ -12,18 +12,18 @@ elsewhere" section.
 ## Roadmap to v1.0
 
 The tickets on this board are the v1.0 scope: no new feature tickets until it ships (bugs and
-refinements still welcome). Sprints 1–8 (`pattern-elements`, `lexical-rules`, `grammar-values`,
-`minimal-kernel`, `usable-speed`, `kernel-prep`, `kernel-build`, `kernel-refine`) are shipped;
-sprint 9 `coreutils` is running; the kernel is built and refined (ADR 0153–0178). Rule of the
+refinements still welcome). Sprints 1–9 (`pattern-elements`, `lexical-rules`, `grammar-values`,
+`minimal-kernel`, `usable-speed`, `kernel-prep`, `kernel-build`, `kernel-refine`, `coreutils`) are
+shipped; the kernel, coreutils and the Protos tests stand (ADR 0153–0183). Rule of the
 order from here: what builds on the kernel's layer model or calling convention comes after the
 layer it stands on.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 9 | `coreutils` | `T-053`, `T-092`, `T-093`, `T-094`, `T-097`, `T-071`, `T-049` | the kernel's language-neutral sublayer (ADR 0161) and the notations; ProScript split into the efficient, complete implementation and the demo (ADR 0179) |
-| 10 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, shaped at its `open-sprint` |
-| 11 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
-| 12 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
+| 10 | `docs-rewrite` | `T-071`, `T-049` | the comprehensive docs rewrite after the kernel is done — folding in `coreutils`' Behaviour context, which that sprint left to it — with the efficient ProScript and the demo split (ADR 0179) it documents; shaped at its `open-sprint` |
+| 11 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, shaped at its `open-sprint` |
+| 12 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
+| 13 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 
 Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework) and `T-099` (one output native), after `T-094`; `T-042` (diagnostics) placed once shaped; `T-103` (final kernel review) before v1.0.
 
@@ -40,6 +40,8 @@ Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (na
 
 ## Backlog
 
+- [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Split ProScript in two (ADR 0179): `proscript.prs` becomes the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`; today's source moves to `proscript-demo.prs`, kept simpler as the Protos tutorial that `docs/proscript.md` explains · refactor · high · L · depends on `T-076`, `T-053`
+- [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the demo stays as it is (ADR 0179) · feature · medium · M · depends on `T-071`
 - [`T-102`](T-102-slot-led-define-captures-run.md) A slot-led `define` captures `run K = 7` — once a slot-led function exists, `run K = 7` reads `K = 7` as `run`'s slot and fails; a define should not change how an unrelated `run` parses · bug · medium · S · depends on none
 - [`T-101`](T-101-proscript-quote-pairs-across-unload.md) A ProScript `"` pairs with a later one across `_unload PROSCRIPT` — an unfinished `"` under ProScript pairs with any later `"` in the file, even after the unload, and swallows the lines between · bug · low · S · depends on none
 - [`T-100`](T-100-coreutils-reload-isolation.md) A coreutils reload reads under the host's lexical rules — `_coreutils` after an unload evaluates coreutils under the host's active lexical rules, so a host `;` comment breaks the reload; make it see the prelude alone, like a first load · bug · low · S · depends on `T-093`
