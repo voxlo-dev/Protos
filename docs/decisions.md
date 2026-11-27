@@ -2,13 +2,14 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0183`**
+**Next decision: `0184`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
-- **0182** The prelude's `_coreutils` loads coreutils once (its text in `__COREUTILS__`, dumps hide `__` keys); `_import` reads a module under the prelude, coreutils and its own imports alone, restores the host after it and makes the module younger, shows a loaded module transitively, unloads a failed one; a module written in a language imports it; named blanks `_SPACE`/`_TAB`/`_CR`/`_BLANKS`; ebnf/regex/numbers on coreutils conventions (T-093, amends 0180, 0181) � `accepted` 2026-11-26 � [coreutils](../artefacts/coreutils/sprint-decisions.md)
+- **0183** Acceptance tests are self-checking Protos programs under `tests/`, one file per layer and one process per file, on `kernel/test.prs` (`_test`/`_expect`/`_expect_error`/`_report`); no dict dump as an oracle; errors pinned through `_catch ERROR` (ADR 0166); new native `_output M` captures printed text; the corpus migrates in `T-097` (T-094, amends 0156) · `accepted` 2026-11-27 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
+- **0182** The prelude's `_coreutils` loads coreutils once (its text in `__COREUTILS__`, dumps hide `__` keys); `_import` reads a module under the prelude, coreutils and its own imports alone, restores the host after it and makes the module younger, shows a loaded module transitively, unloads a failed one; a module written in a language imports it; named blanks `_SPACE`/`_TAB`/`_CR`/`_BLANKS`; ebnf/regex/numbers on coreutils conventions (T-093, amends 0180, 0181) · `accepted` 2026-11-26 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0181** The kernel's `_print` streams text without a line break (`out.trace` is the printed text); natives `__STRING__`/`__KEYS__`; coreutils' `_print`/`_string` format on `_typeof` (lists in Protos), its list/string utilities (`_list`, `_each`, `_eq`, ...) carry the layer, `_keys`/provisional `_dump`; the REPL is `kernel/repl.prs`, `--repl` goes (T-092, amends 0156, 0169) · `accepted` 2026-11-26 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0180** coreutils (`kernel/coreutils.prs`) is loaded on demand, `_`-forms over values only: `_set`, `_ruleset`, `_unload HANDLE`, `_import PATH` (load-once, module = file name, relative path only), `_comment`, `_tokengroup`, `_tokensingle`; a handle is the ruleset's name, yielded by loading coreutils, a language or a module; `_quote` is a pattern in `ebnf.prs`; `numbers.prs`/`ebnf.prs`/`regex.prs` are modules in `kernel/`; Set/Map move to `T-055`; `UNLOAD_PROSCRIPT` goes (T-053, applies 0161) · `accepted` 2026-11-25 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0179** ProScript splits: `examples/proscript.prs` is the efficient, complete implementation on core ops, `examples/proscript-demo.prs` the simpler tutorial `docs/proscript.md` explains, the language specified in `konzept.md` §9; `T-049` follows `T-071`, in the efficient source only (amends 0162) · `accepted` 2026-11-25 · [coreutils](../artefacts/coreutils/sprint-decisions.md)

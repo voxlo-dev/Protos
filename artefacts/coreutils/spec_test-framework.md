@@ -1,6 +1,6 @@
 # Spec — Protos test framework
 
-Date: 2026-11-27 · Status: draft · Tickets: `T-094`
+Date: 2026-11-27 · Status: approved · Tickets: `T-094`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
