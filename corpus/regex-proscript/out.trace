@@ -1,6 +1,0 @@
-pattern = [ _word a _word - _word b _word " _word c _word ' _word ! _word x _word ~ _word y ]
-pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ]
-pattern = [ _cap SIGN[ _alt[ _chars "+-" |  ] ] _cap BODY[ _chars "0123456789" _rep[ _chars "0123456789" ] _opt[ _word . _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ]
-11
-1
-

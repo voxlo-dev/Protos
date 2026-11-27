@@ -1,7 +1,0 @@
-Acceptance for spec_ebnf-patterns.md: `kernel/ebnf.prs` imported core-only over coreutils (no ProScript). The
-`ebnf … end` scope turns EBNF notation into patterns — bare word = `_bind` slot, quoted text =
-terminal, `( )` group, `[ ]` `_opt`, `{ }` `_rep` (terminal-only too), `defer`/`macro`/`collect`
-slot sorts, `' … '` terminals — and the built patterns install
-as rules (SUM = 7, list lengths 0 and 3, BEEP = 1).
-After each scope the EBNF rules are `_deactivate`d again (`examples/ebnf-demo.prs` shows ProScript's
-brackets working after a scope).

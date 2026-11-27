@@ -1,0 +1,271 @@
+_coreutils
+_ruleset _word tests
+_import _word ../../kernel/test.prs
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+
+; the notation modules ebnf.prs, regex.prs and numbers.prs (T-097, from the corpus), each loaded over coreutils
+; without a language, then under ProScript. A section that activates rules runs in a ruleset of its own and
+; unloads it after; `:` stands in for the `;` the notes comment would eat
+
+_import _word ../../kernel/ebnf.prs
+_import _word ../../kernel/regex.prs
+
+; --- `ebnf … end` builds patterns (ebnf): bare word = slot, quoted text = terminal, `( )` group, `[ ]` opt,
+; `{ }` rep, `defer`/`macro`/`collect` slot sorts, `|` alternatives top-level and nested; each built pattern
+; installs as a rule and the rules are in force right after
+_ruleset _word eb
+_store PSUM ebnf ACC " plus " OP end
+_store PLOOP ebnf " loop " defer EVAL_M " do " macro WBODY_M end
+_store PLIST ebnf " <[ " [ collect LIST { " , " collect LIST } ] " ]> " end
+_store PBEEP ebnf " beep " { " ! " } end
+_store PNEST ebnf " g " ( " a " ( " b " X ) ) [ " c " ] end
+_activate _rule 60 PSUM _macro _store SUM _add ACC OP _end
+3 plus 4
+_activate _rule 90 PLIST _macro LIST _end
+_store L0 <[ ]>
+_store L3 <[ 1 , 2 , 3 ]>
+_activate _rule 90 PBEEP _macro _store BEEP 1 _end
+beep ! ! !
+_store PALT ebnf " a " ( " b " | " c " X ) end
+_store MA _macro _print X _end
+_activate _rule 90 PALT MA
+_store ALT_OUT _output _macro
+    a b
+    a c 5
+_end
+_store POPT ebnf " o " [ " x " | Y ] end
+_activate _rule 90 POPT _macro _print Y _end
+_store OPT_OUT _output _macro
+    o x
+    o 7
+_end
+_store PRAL ebnf " r " { " a " | " b " } " : " end
+_activate _rule 90 PRAL _macro _store RAL 1 _end
+r a b b a :
+_store PTOP ebnf " p " | " q " end
+_store PNR ebnf " n " { " a " { collect X } } " : " end
+_activate _rule 90 PNR _macro _store NR_LEN _len X _end
+n a 1 2 a 3 :
+_store PNN ebnf " m " ( " a " ( " b " | " c " ) | " d " ( " e " | " f " ) ) " : " end
+_activate _rule 90 PNN _macro _store NN 1 _end
+m a c :
+_store NN_AC NN
+_store NN 0
+m d f :
+_store NN_DF NN
+_ruleset _word main
+_unload _word eb
+_test _word ebnf_builds_patterns_that_install_as_rules _macro
+    _expect SUM 7
+    _expect _len L0 0
+    _expect _len L3 3
+    _expect BEEP 1
+    _expect ALT_OUT <<<nil
+5
+>>>
+    _expect OPT_OUT <<<nil
+7
+>>>
+    _expect RAL 1
+    _expect _string PTOP <<<pattern = [ _alt[ _word p | _word q ] ]>>>
+    _expect NR_LEN 2
+    _expect NN_AC 1
+    _expect NN_DF 1
+_end
+
+; --- `ebnf … end` nests (ebnf-nested, T-045): the inner scope is read by the slot's own rule and its pattern
+; splices into the outer one, terminals written unspaced
+_ruleset _word ebn
+_store NPSUM ebnf ACC "plus" ebnf "(" OP ")" end end
+_activate _rule 60 NPSUM _macro _store NSUM _add ACC OP _end
+3 plus ( 4 )
+_store NPDEEP ebnf "go" ebnf "a" ebnf "b" end "c" end end
+_activate _rule 90 NPDEEP _macro _store NDEEP 1 _end
+go a b c
+_ruleset _word main
+_unload _word ebn
+_test _word nested_ebnf_splices_into_the_outer_pattern _macro
+    _expect NSUM 7
+    _expect NDEEP 1
+    _expect _string NPSUM <<<pattern = [ _bind nil@ACC _word plus _word ( _bind nil@OP _word ) ]>>>
+    _expect _string NPDEEP <<<pattern = [ _word go _word a _word b _word c ]>>>
+_end
+
+; --- `regex … end` builds patterns (regex-notation, T-062): characters, escapes, classes, `.`, `? * +`, groups with
+; an empty alternative, named captures, `{NAME}` splicing, multi-line expressions (ADR 0147)
+_store RA regex ab 7 end
+_store RB regex \. \  \d \w end
+_store RC regex [a-c_] [^0-9] [ -x- ] [\]\-] [a^] end
+_store RD regex . end
+_store RE regex a? b* c+ end
+_store RF regex ( a | b c | ) d end
+_store RG regex (?<ALL> x (?<IN> y)? ) end
+_store DIGITS regex [0-9]+ end
+_store RH regex {DIGITS} ( _ {DIGITS} )* end
+_store RI regex
+    0 [xX]
+    | 0 [bB] end
+_store RJ regex (?<N>
+    a (
+        b | c
+    )*
+) d end
+_test _word regex_builds_patterns _macro
+    _expect _string RA <<<pattern = [ _word a _word b _word 7 ]>>>
+    _expect _string RB <<<pattern = [ _word . _word   _chars "0123456789" _chars "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz" ]>>>
+    _expect _string RC <<<pattern = [ _chars "_abc" _notchars "0123456789" _chars "-x" _chars "-]" _chars "^a" ]>>>
+    _expect _string RD <<<pattern = [ _notchars " " ]>>>
+    _expect _string RE <<<pattern = [ _opt[ _word a ] _rep[ _word b ] _word c _rep[ _word c ] ]>>>
+    _expect _string RF <<<pattern = [ _alt[ _word a | _word b _word c |  ] _word d ]>>>
+    _expect _string RG <<<pattern = [ _cap ALL[ _word x _opt[ _cap IN[ _word y ] ] ] ]>>>
+    _expect _string RH <<<pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ]>>>
+    _expect _string RI <<<pattern = [ _alt[ _word 0 _chars "Xx" | _word 0 _chars "Bb" ] ]>>>
+    _expect _string RJ <<<pattern = [ _cap N[ _word a _rep[ _alt[ _word b | _word c ] ] ] _word d ]>>>
+_end
+
+; --- a regex as a `_lexrule`/`_lexsplit` pattern probed with `_match` (regex-notation): captures per branch, nil
+; for an untaken one, an error when nothing matches fully, `\n` `\t` `\s+` against texts built with `_char`
+_ruleset _word rxn
+_store LEX_M _macro
+    _store NUM _activate _lexrule regex (?<INT> \d+) ( \. (?<FRAC> \d+) )? end _macro _append _append EMPTY_LIST INT FRAC _end
+    _print _match NUM _word 12.50
+    _print _match NUM _word 7
+    _print _nth _catch ERROR _macro _match NUM _word 12. _end 1
+    _print _nth _catch ERROR _macro _match NUM _word x7 _end 1
+    _deactivate NUM
+    _store HEX regex [0-9a-fA-F] end
+    _store WORD _activate _lexrule regex 0x (?<H> {HEX}+) | (?<Q> " [^"]* ") | (?<W> [a-z]\w*) end _macro _append _append _append EMPTY_LIST H Q W _end
+    _print _match WORD _word 0xFF
+    _print _match WORD _word "ab"
+    _print _match WORD _word abc_1
+    _print _nth _catch ERROR _macro _match WORD _word 0xG _end 1
+    _deactivate WORD
+    _store WS _activate _lexsplit regex a \n b | a \t c | a \s+ d end _macro _word ok _end
+    _store T _append _append _append EMPTY_STRING _nth _word a 0 _char 10 _nth _word b 0
+    _print _match WS T
+    _store T _append _append _append _append EMPTY_STRING _nth _word a 0 _char 9 _char 32 _nth _word d 0
+    _print _match WS T
+    _deactivate WS
+_end
+_store LEX_OUT _output LEX_M
+_ruleset _word main
+_unload _word rxn
+_test _word regex_lexrules_capture_per_branch _macro
+    _expect LEX_OUT <<<seq(nil) = [ 12 50 ]
+seq(nil) = [ 7 nil ]
+_match: no match for "12."
+_match: no match for "x7"
+seq(nil) = [ FF nil nil ]
+seq(nil) = [ nil "ab" nil ]
+seq(nil) = [ nil nil abc_1 ]
+_match: no match for "0xG"
+ok
+ok
+>>>
+_end
+
+; --- regex anchors (regex-anchors-till, T-062): `^` BOL, `$` EOL, `(?~ P)` is `_till P`, `\^` `\$` literals
+_ruleset _word rxa
+_store BLK _activate _lexrule regex /\* (?~ \* / ) \* / end _macro _word BLOCK _end
+_store ANC_BLK _match BLK _word /* a */
+_store ANC_BLK_ERR _nth _catch ERROR _macro _match BLK _word /* _end 1
+_store LN _activate _lexrule regex ^ (?<WORD> [a-z]+ ) $ end _macro WORD _end
+_store ANC_LN _match LN _word abc
+_store LIT _activate _lexrule regex a\^b\$ end _macro _word LIT _end
+_store ANC_LIT _match LIT _word a^b$
+_deactivate BLK
+_deactivate LN
+_deactivate LIT
+_ruleset _word main
+_unload _word rxa
+_test _word regex_anchors_till_and_literals _macro
+    _expect ANC_BLK _word BLOCK
+    _expect ANC_BLK_ERR <<<_match: no match for "/*">>>
+    _expect ANC_LN _word abc
+    _expect ANC_LIT _word LIT
+_end
+
+; --- ProScript (regex-proscript, number-literals, number-text-error): the notations under a language. ProScript
+; loads ebnf, regex and numbers itself, so the ones above go first, as does the `;` notes comment. Characters with
+; a ProScript nud are literals inside `regex � end`, `{NAME}` reads an assigned pattern, regex leaves ProScript's
+; own parsing as it was; number literals beyond digit+ come from numbers.prs; toint of text that is no integer
+; is a RunError. A `"` inside a regex pairs with any later `"` of the file, so the test bodies are stored first
+; and run after the program, whose last line is the regex that holds the quote
+_store T_REGEX_UNDER_PROSCRIPT _macro
+    _expect _string RP1 _cat _append <<<pattern = [ _word a _word - _word b _word >>> _char 34 <<< _word c _word ' _word ! _word x _word ~ _word y ]>>>
+    _expect _string RP2 <<<pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ]>>>
+    _expect _string SIGNED <<<pattern = [ _cap SIGN[ _alt[ _chars "+-" |  ] ] _cap BODY[ _chars "0123456789" _rep[ _chars "0123456789" ] _opt[ _word . _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ]>>>
+    _expect X 11
+    _expect Y 1
+_end
+_store T_NUMBER_LITERALS_BEYOND_DIGITS _macro
+    _expect _string N1 <<<3.14>>>
+    _expect N1T _T_FLOAT
+    _expect _string N2 <<<0.5>>>
+    _expect _string N3 <<<1e-05>>>
+    _expect _string N4 <<<10000000.0>>>
+    _expect _string N5 <<<2500.0>>>
+    _expect N6 255
+    _expect N7 65535
+    _expect N8 10
+    _expect N9 1000
+    _expect N9T _T_INT
+    _expect N10 7
+    _expect N11 4611686018427387903
+    _expect _string N12 <<<-1.5>>>
+    _expect N13 5
+    _expect N14 6
+    _expect N15 _sub 0 42
+    _expect _string N16 <<<1.5>>>
+    _expect N17 3
+_end
+_store T_TOINT_OF_NON_INTEGER_TEXT_IS_A_RUN_ERROR _macro
+    _expect _nth NE 0 _word RunError
+_end
+_unload _word regex.prs
+_unload _word ebnf.prs
+_unload _word notes
+_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+DIGITS = regex [0-9]+ end
+RP2 = regex {DIGITS} ( _ {DIGITS} )* end
+// multi-line, a named group and an empty alternative
+SIGNED = regex (?<SIGN> [+-] | )
+               (?<BODY> {DIGITS} ( \. {DIGITS} )? ) end
+// afterwards ProScript chunks and parses as before
+X = 3 + 4 * 2
+L = [1, 2, 3]
+Y = L[1] - 1
+// number literals
+N1 = 3.14
+N1T = typeof 3.14
+N2 = 0.5
+N3 = 1e-5
+N4 = 10e6
+N5 = 2.5E+3
+N6 = 0xFF
+N7 = 0X_ff_ff
+N8 = 0b1010
+N9 = 1_000
+N9T = typeof 1_000
+N10 = 007
+N11 = 4611686018427387903
+N12 = -1.5
+2nd = 5
+N13 = 2nd
+4611686018427387904 = 6
+N14 = 4611686018427387904
+N15 = toint "-42"
+N16 = tofloat " 1.5 "
+N17 = toint 3.9
+// toint on text that is no integer
+NE = _catch ERROR _macro _store F toint "x" _end
+// characters with a ProScript nud are literals in regex; last, since a later double quote in the file would pair with this one, so every test body is stored before the load
+RP1 = regex a-b "c' !x ~y end
+_unload PROSCRIPT
+_test _word regex_under_proscript T_REGEX_UNDER_PROSCRIPT
+_test _word number_literals_beyond_digits T_NUMBER_LITERALS_BEYOND_DIGITS
+_test _word toint_of_non_integer_text_is_a_run_error T_TOINT_OF_NON_INTEGER_TEXT_IS_A_RUN_ERROR
+
+_report _word notations

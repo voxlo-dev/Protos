@@ -61,3 +61,17 @@
   kernel/test.prs)
  (action
   (run %{exe:bin/main.exe} --max-depth 50 test/protos/kernel-depth.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/notations.prs)))
