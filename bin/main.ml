@@ -1,6 +1,5 @@
-(* CLI + corpus runner — see docs/architecture.md, "Oracle / corpus runner".
-   Two modes — run one FILE, `--corpus DIR [--bless]`; the REPL is a program (`kernel/repl.prs`).
-   Flags and the corpus case layout are in docs/dev.md, "CLI flags" and "Corpus runner". *)
+(* CLI — see docs/architecture.md. Runs one FILE; the REPL is a program (`kernel/repl.prs`).
+   The flags are in docs/dev.md, "CLI flags". *)
 
 open Protos
 open Types
@@ -12,19 +11,10 @@ let read_file path =
   Fun.protect ~finally:(fun () -> close_in ic) (fun () ->
       really_input_string ic (in_channel_length ic))
 
-let write_file path s =
-  let oc = open_out_bin path in
-  Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
-
-(* newline-agnostic comparison: corpus files may be checked out CRLF on Windows (docs/dev.md).
-   Drops every '\r', keeping the '\n' structure. *)
-let norm s = String.split_on_char '\r' s |> String.concat "" |> String.trim
-let same a b = String.equal (norm a) (norm b)
-
 (* --- per-run flags --------------------------------------------------------- *)
 
-(* [trace] is single-file mode only: the sectioned `=== out.dict ===` dump is the corpus
-   oracle's view, not a program's output. A plain run prints what the program printed. *)
+(* [trace] adds the sectioned dict and trace dumps after the run, a debug view; a plain run prints
+   what the program printed. *)
 type flags = { parse_dump : bool; trace : bool; max_depth : int; prelude : Defaults.prelude }
 let default_flags = { parse_dump = false; trace = false; max_depth = 10000; prelude = Defaults.Beside }
 
@@ -60,7 +50,7 @@ let run_source ?dir ~name flags src =
   | ParseError (m, _) -> `Err ("ParseError", m)
   | BuildError m -> `Err ("BuildError", m)
   | RunError m -> `Err ("RunError", m)
-  (* an unfinished stub or an interpreter bug: one case fails, not the whole run *)
+  (* an unfinished stub or an interpreter bug: reported like a kernel error *)
   | Failure m -> `Err ("InternalError", m)
 
 (* --- single-file mode ------------------------------------------------------ *)
@@ -81,99 +71,16 @@ let run_file flags path =
       if flags.parse_dump then section "out.parse" p
   | `Err (cls, m) -> Printf.eprintf "%s: %s\n" cls m; exit 1
 
-(* --- corpus mode ----------------------------------------------------------- *)
-
-let error_class s = match String.split_on_char ':' (String.trim s) with c :: _ -> String.trim c | [] -> ""
-
-(* Run one case dir; return (pass?, one-line report). In --bless mode, (re)write expected files.
-   The run itself happens [chdir]ed into [dir], so a case's fixture files resolve against it (ADR 0051); everything else
-   stays relative to the original cwd. *)
-let run_case ~bless ~global dir =
-  let path f = Filename.concat dir f in
-  let case_args =
-    if Sys.file_exists (path "args")
-    then String.split_on_char ' ' (String.trim (read_file (path "args"))) |> List.filter (( <> ) "")
-    else []
-  in
-  let flags, _ = parse_flags ~init:global case_args in
-  let name = Filename.basename dir in
-  let want_parse = flags.parse_dump || Sys.file_exists (path "out.parse") in
-  let flags = { flags with parse_dump = want_parse } in
-  let src = read_file (path "in.src") in
-  let abs_dir = if Filename.is_relative dir then Filename.concat (Sys.getcwd ()) dir else dir in
-  let outcome =
-    let cwd = Sys.getcwd () in
-    Sys.chdir abs_dir;
-    Fun.protect ~finally:(fun () -> Sys.chdir cwd) (fun () ->
-        run_source ~name:(path "in.src") flags src)
-  in
-  let result =
-    match outcome with
-    | `Err (cls, m) ->
-        if bless then (write_file (path "out.error") (cls ^ "\n"); (true, Printf.sprintf "BLESS %s (%s)" name cls))
-        else if Sys.file_exists (path "out.error") && error_class (read_file (path "out.error")) = cls
-        then (true, Printf.sprintf "PASS  %s (%s)" name cls)
-        else (false, Printf.sprintf "FAIL  %s: unexpected %s: %s" name cls m)
-    | `Ok (d, t, p) ->
-        if bless then begin
-          write_file (path "out.dict") (d ^ "\n");
-          write_file (path "out.trace") (t ^ "\n");
-          if want_parse then write_file (path "out.parse") (p ^ "\n");
-          if Sys.file_exists (path "out.error") then Sys.remove (path "out.error");
-          (true, Printf.sprintf "BLESS %s" name)
-        end
-        else if Sys.file_exists (path "out.error") then
-          (false, Printf.sprintf "FAIL  %s: expected %s, run succeeded" name (error_class (read_file (path "out.error"))))
-        else
-          let checks =
-            [ ("out.dict", d, true); ("out.trace", t, true); ("out.parse", p, want_parse) ]
-            |> List.filter (fun (_, _, on) -> on)
-            |> List.filter_map (fun (f, actual, _) ->
-                   if not (Sys.file_exists (path f)) then Some (Printf.sprintf "%s missing" f)
-                   else if same (read_file (path f)) actual then None
-                   else Some (Printf.sprintf "%s differs" f))
-          in
-          if checks = [] then (true, Printf.sprintf "PASS  %s" name)
-          else (false, Printf.sprintf "FAIL  %s: %s" name (String.concat ", " checks))
-  in
-  (* A case may have _write'd fixtures into its own dir; sweep them so --bless (run from the
-     repo root, unlike `dune test`'s _build copy) never checks in run artifacts. *)
-  Sys.readdir dir
-  |> Array.iter (fun f -> if Filename.check_suffix f ".tmp" then Sys.remove (Filename.concat dir f));
-  result
-
-
-let run_corpus ~bless ~global root =
-  let cases =
-    Sys.readdir root |> Array.to_list |> List.sort String.compare
-    |> List.map (Filename.concat root)
-    |> List.filter (fun d -> Sys.is_directory d && Sys.file_exists (Filename.concat d "in.src"))
-  in
-  if cases = [] then (Printf.eprintf "no corpus cases (dirs with in.src) under %s\n" root; exit 1);
-  let results = List.map (run_case ~bless ~global) cases in
-  List.iter (fun (_, msg) -> print_endline msg) results;
-  let failed = List.filter (fun (ok, _) -> not ok) results in
-  Printf.printf "\n%d/%d passed\n" (List.length results - List.length failed) (List.length results);
-  if failed <> [] then exit 1
-
 (* --- entry ----------------------------------------------------------------- *)
 
 let usage () =
   prerr_endline "usage: protos [--trace] [--parse-dump] [--max-depth N] [--prelude PATH | --bare] FILE";
-  prerr_endline "       protos --corpus DIR [--bless] [flags]";
   exit 2
 
 let main () =
   let args = Array.to_list Sys.argv |> List.tl in
-  let bless = List.mem "--bless" args in
-  let args = List.filter (fun a -> a <> "--bless") args in
-  match args with
-  | "--corpus" :: dir :: rest ->
-      let global, _ = parse_flags ~init:default_flags rest in
-      run_corpus ~bless ~global dir
-  | _ ->
-      let flags, files = parse_flags ~init:default_flags args in
-      (match files with [ f ] -> run_file flags f | _ -> usage ())
+  let flags, files = parse_flags ~init:default_flags args in
+  match files with [ f ] -> run_file flags f | _ -> usage ()
 
 (* A broken prelude stops the run before any program: nothing downstream can mean what it says. *)
 let () =

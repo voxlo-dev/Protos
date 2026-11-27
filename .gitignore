@@ -37,7 +37,5 @@ _build/
 *.merlin
 .opam-switch/
 
-# Corpus fixtures written by _write during a --bless run (second net; the runner cleans these too)
-corpus/*/*.tmp
 # Files the Protos tests write, at the repo root when a test file is run directly
 /*.tmp

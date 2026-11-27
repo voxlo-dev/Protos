@@ -797,5 +797,13 @@ _test _word word_is_an_operand_not_a_target _macro
     _expect WT <<<hallo!>>>
 _end
 
-; @@REST
+; --- the kernel's `_print` streams a value's text with no line break (ADR 0181); coreutils reaches it as `_CU_EMIT`
+_store KP_OUT _output _macro
+    _CU_EMIT 1
+    _CU_EMIT _word ab
+_end
+_test _word kernel_print_adds_no_line_break _macro
+    _expect KP_OUT _word 1ab
+_end
+
 _report _word kernel
