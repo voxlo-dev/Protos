@@ -15,22 +15,22 @@
  (action
   (run %{exe:bin/main.exe} --corpus corpus)))
 
-; Protos tests (ADR 0183): every file under tests/ runs as its own process, one rule per file;
+; Protos tests (ADR 0183): every file under test/protos/ runs as its own process, one rule per file;
 ; a red file prints one line per failed check and exits 1
 (rule
  (alias runtest)
  (deps
-  (source_tree tests)
+  (source_tree test/protos)
   bin/prelude.prs
   kernel/coreutils.prs
   kernel/test.prs)
  (action
-  (run %{exe:bin/main.exe} tests/test.prs)))
+  (run %{exe:bin/main.exe} test/protos/test.prs)))
 
 (rule
  (alias runtest)
  (deps
-  (source_tree tests)
+  (source_tree test/protos)
   bin/prelude.prs
   kernel/coreutils.prs
   kernel/test.prs
@@ -39,4 +39,4 @@
   kernel/numbers.prs
   examples/proscript.prs)
  (action
-  (run %{exe:bin/main.exe} tests/coreutils.prs)))
+  (run %{exe:bin/main.exe} test/protos/coreutils.prs)))

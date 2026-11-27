@@ -125,7 +125,7 @@ fixture lines, so a change to any layer's private keys rewrites dozens of cases,
 `--bless`, and the diff is too long for a real failure to stand out (CRLF noise and an agent's
 context included). ADR 0156 already moves the runner out of OCaml; porting it would keep the shape.
 
-Decided: acceptance tests are Protos programs under `tests/`, one file per layer, on a coreutils
+Decided: acceptance tests are Protos programs under `test/protos/`, one file per layer, on a coreutils
 module `kernel/test.prs` (`_test`, `_expect`, `_expect_error`, `_report`) that checks values with
 `_eq`; a green test is silent, a red check one line, a red file exits 1. No dictionary dump is an
 oracle any more (`_dump` stays a debug tool, `__` keys stay hidden). Errors need no new native: the

@@ -10,7 +10,7 @@
 
 ## Why
 
-Observed in `tests/coreutils.prs`: with `_comment _word ; EOL` active, `_unload C1` then `_store C3 _coreutils`
+Observed in `test/protos/coreutils.prs`: with `_comment _word ; EOL` active, `_unload C1` then `_store C3 _coreutils`
 gives `ParseError: _word: expected a token other than "\n" (line 1 in <…>)`. Expected: coreutils reloads as it
 loads from the prelude, whatever the host defined. The test works around it by unloading its comment ruleset
 first.
@@ -18,8 +18,8 @@ first.
 ## What
 
 A reload of coreutils sees the prelude alone, like a first load, and the workaround in
-`tests/coreutils.prs` goes.
+`test/protos/coreutils.prs` goes.
 
 ## Links
 
-ADR 0182, `kernel/prelude.prs` (`_coreutils`), `tests/coreutils.prs`.
+ADR 0182, `kernel/prelude.prs` (`_coreutils`), `test/protos/coreutils.prs`.

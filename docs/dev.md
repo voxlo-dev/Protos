@@ -67,9 +67,9 @@
 
 - Build: `dune build`
 - Test: `dune test` — runs both the Alcotest unit suite (476 cases) and the corpus gate (141 cases). The unit
-  suite is one executable: `test/test_protos.ml` only calls `Alcotest.run`; each suite lives in
-  `test/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`,
-  `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/helpers.ml`.
+  suite is one executable: `test/unit/test_protos.ml` only calls `Alcotest.run`; each suite lives in
+  `test/unit/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`,
+  `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/unit/helpers.ml`.
   With nothing rebuilt, dune replays nothing and prints nothing — a cached red test stays
   invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`

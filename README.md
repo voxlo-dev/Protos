@@ -99,7 +99,9 @@ protos/
 │   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
 │   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs · brainfck.prs
 ├── corpus/              ← acceptance suite: in.src + hand-approved out.* (dune test gate)
-├── test/                ← Alcotest unit suite
+├── test/
+│   ├── unit/            ← Alcotest unit suite
+│   └── protos/          ← self-checking Protos tests, one file per layer (dune test gate)
 ├── docs/                ← durable docs (konzept, architecture, decisions, proscript, dev)
 ├── backlog/             ← the kanban: backlog.md is the board, T-NNN-*.md the tickets
 └── artefacts/           ← ephemeral per-sprint working docs (sprint file, specs, decisions)

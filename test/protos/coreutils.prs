@@ -1,6 +1,6 @@
 _store C1 _coreutils
 _ruleset _word tests
-_import _word ../kernel/test.prs
+_import _word ../../kernel/test.prs
 _ruleset _word notes
 _comment _word ; EOL
 _ruleset _word main
@@ -128,7 +128,7 @@ _end
 ; `.` stands alone is younger and keeps 3.14 one float; uses.prs shows the loaded numbers.prs and its regex.prs;
 ; bad.prs fails: the host's rules are back, the failed module unloaded, so it fails again; paths before `.`
 _store ISO_PATH _word fixtures/iso.prs
-_store NUMBERS_PATH _word ../kernel/numbers.prs
+_store NUMBERS_PATH _word ../../kernel/numbers.prs
 _store USES_PATH _word fixtures/uses.prs
 _store BAD_PATH _word fixtures/bad.prs
 _ruleset _word iso
@@ -161,7 +161,7 @@ _end
 
 ; --- delimiter pairs: `_comment` line and block, ebnf.prs' `_quote` as a program's `_lexrule`; they are filed in
 ; `main`, so `_unload _word main` drops them and a later `_comment` refills it from empty (T-053)
-_import _word ../kernel/ebnf.prs
+_import _word ../../kernel/ebnf.prs
 _comment _word # EOL
 _store QA 1 # a line comment
 _comment _word <!-- _word -->
@@ -188,7 +188,7 @@ _end
 ; numbers.prs loaded above would stay older than ProScript's `.` group, so it goes, and ProScript imports it afresh
 _unload _word numbers.prs
 _unload _word notes
-_store PROSCRIPT _eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs
+_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 x = 1.5 * 2
 _unload PROSCRIPT
 _comment _word # EOL

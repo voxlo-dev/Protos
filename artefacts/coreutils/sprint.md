@@ -66,7 +66,7 @@ tutorial.
 
 ## Decisions
 
-- [0183](sprint-decisions.md#0183--tests-that-check-themselves-in-protos-replace-the-snapshot-corpus) — self-checking Protos tests under `tests/` replace the snapshot corpus; `_output` native; errors through `_catch ERROR`
+- [0183](sprint-decisions.md#0183--tests-that-check-themselves-in-protos-replace-the-snapshot-corpus) — self-checking Protos tests under `test/protos/` replace the snapshot corpus; `_output` native; errors through `_catch ERROR`
 - [0182](sprint-decisions.md#0182--coreutils-loads-once-from-the-prelude-_import-reads-a-module-in-isolation) — `_coreutils` loads coreutils once from the prelude; `_import` reads a module in isolation; named blanks
 - [0180](sprint-decisions.md#0180--coreutils-rulesets-by-handle-modules-by-file-name-_-forms-over-values) — coreutils: rulesets by handle, modules by file name, `_`-forms over values; Set/Map to `T-055`
 - [0179](sprint-decisions.md#0179--proscript-splits-into-the-efficient-implementation-and-the-demo) — ProScript splits: `proscript.prs` efficient and complete, `proscript-demo.prs` the simpler tutorial `docs/proscript.md` explains; `T-049` lands after `T-071`, in the efficient source only

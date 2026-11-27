@@ -3610,7 +3610,7 @@ let t_native_sorted_slots_fast_path () =
 let t_proscript_plus_activations () =
   fresh ();
   Eval.run_toplevel
-    (Lex.tokenize "_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs
+    (Lex.tokenize "_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 ");
   let frames s =
     let before = !Frame.pushed in
