@@ -1,0 +1,105 @@
+_store C1 _coreutils
+_ruleset _word tests
+_import _word ../../kernel/test.prs
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+
+; examples/: each program runs once, as the program it is, and what it prints is pinned. A program loads ProScript
+; itself through a path relative to its own file (ADR 0099), so its run is captured in core syntax and ProScript
+; is unloaded right after, inside the capture: the next line, `<<<...>>>` included, reads under core syntax again.
+; The ProScript load-once modules go with it (a stale numbers.prs would shadow a fresh load). `;` is
+; ProScript's own separator, so the `;` notes end here
+_unload _word notes
+
+_store OUT_helloworld _output _macro
+    _eval _read _word ../../examples/helloworld.prs _word ../../examples/helloworld.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word helloworld _macro
+    _expect OUT_helloworld <<<Hello, World!
+>>>
+_end
+_store OUT_bubblesort _output _macro
+    _eval _read _word ../../examples/bubblesort.prs _word ../../examples/bubblesort.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word bubblesort _macro
+    _expect OUT_bubblesort <<<seq(nil) = [ 1 2 3 4 5 6 7 8 9 ]
+>>>
+_end
+_store OUT_quicksort _output _macro
+    _eval _read _word ../../examples/quicksort.prs _word ../../examples/quicksort.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word quicksort _macro
+    _expect OUT_quicksort <<<seq(nil) = [ 1 2 3 4 5 6 7 8 9 ]
+>>>
+_end
+_store OUT_fakultaet _output _macro
+    _eval _read _word ../../examples/fakultaet.prs _word ../../examples/fakultaet.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word fakultaet _macro
+    _expect OUT_fakultaet <<<24
+120
+>>>
+_end
+_store OUT_matrix_mul _output _macro
+    _eval _read _word ../../examples/matrix_mul.prs _word ../../examples/matrix_mul.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word matrix_mul _macro
+    _expect OUT_matrix_mul <<<seq(nil) = [ -38.0 32.0 -104.0 38.0 ]
+>>>
+_end
+_store OUT_ebnf_demo _output _macro
+    _eval _read _word ../../examples/ebnf-demo.prs _word ../../examples/ebnf-demo.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word ebnf_demo _macro
+    _expect OUT_ebnf_demo <<<7
+3
+seq(nil) = [ 1 3 3 ]
+seq(nil) = [  ]
+9
+seq(nil) = [ 1 2 ]
+>>>
+_end
+_store OUT_brainfck _output _macro
+    _eval _read _word ../../examples/brainfck.prs _word ../../examples/brainfck.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word brainfck _macro
+    _expect OUT_brainfck <<<4
+1
+3
+3
+5
+7
+4
+ProScript gilt wieder
+3
+>>>
+_end

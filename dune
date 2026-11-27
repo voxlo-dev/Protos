@@ -131,3 +131,18 @@
   examples/proscript.prs)
  (action
   (run %{exe:bin/main.exe} test/protos/proscript-unload.prs)))
+
+; examples/ each run once, in one process; every one loads ProScript and the notation modules itself
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  (source_tree examples))
+ (action
+  (run %{exe:bin/main.exe} test/protos/examples.prs)))
