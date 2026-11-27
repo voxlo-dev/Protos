@@ -1,4 +1,0 @@
-_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-a = 1
-_unload PROSCRIPT
-b = 2

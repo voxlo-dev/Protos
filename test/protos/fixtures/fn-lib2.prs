@@ -1,0 +1,6 @@
+_import _word ../../../examples/proscript.prs
+// a module that grows syntax: the `##` rule holds for the importing stream too
+HASH2_M = _macro _store LACC _add LACC LOP _end
+_activate _rule 60 _pattern _bind LACC _word ## _bind LOP _end HASH2_M
+
+fn_lib2_loaded = 1

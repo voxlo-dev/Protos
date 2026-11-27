@@ -1,1 +1,0 @@
-T-052: a `define` inside a body installs a helper the next unit calls; `_deactivate` on the rule `define` yields removes it, and the next activation defines it again. No key outlives it. trace 11 3.

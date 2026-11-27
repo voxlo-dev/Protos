@@ -1,8 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// after _deactivate, the body's later units no longer parse a call to the helper (T-052)
-define outer X = {
-    local H = define double N = { N * 2 }
-    _deactivate H
-    run double X
-}
-print run outer 5

@@ -1,7 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// T-032: two calls of one function in one expression keep their locals apart
-define f X = {
-    local T = X * 10
-    T + X
-}
-print ( run f 2 ) + ( run f 3 )

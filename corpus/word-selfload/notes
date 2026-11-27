@@ -1,8 +1,0 @@
-§9: the bootstrap without a switch (ADR 0053 + 0056). Unlike the other ProScript cases it
-loads ProScript with the one-line head of examples/helloworld.prs. This is the case that would
-break if `_word` stopped working in operand position, or if `_eval` stopped driving a string.
-
-Aus `in.src` hierher gezogen (T-008): der Tokenizer kennt kein `//` mehr, ein
-Zeilenkommentar ist eine Regel — und dieser Fall laedt kein ProScript, hat also keine.
-
-  A program loads its own language: this is examples/helloworld.prs, as a case.

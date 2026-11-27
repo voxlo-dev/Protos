@@ -1,7 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// T-032: a pattern without parameters is a getter; the rule is not registered (ADR 0114)
-R0 = lengthof _get "_RS main"
-define answer = { 42 }
-print run answer
-print ( run answer ) + 1
-print ( lengthof _get "_RS main" ) - R0

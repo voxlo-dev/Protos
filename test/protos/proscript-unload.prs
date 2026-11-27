@@ -1,0 +1,75 @@
+_coreutils
+_ruleset _word tests
+_import _word ../../kernel/test.prs
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+
+; ProScript unloaded (T-097, from the corpus): what a program keeps of the language after `_unload PROSCRIPT`.
+; Each section loads ProScript afresh into PROSCRIPT, so it starts under ProScript syntax and ends in core
+; syntax; ProScript reads `;` as its own separator, so the `;` notes are unloaded around each load and filed
+; again after the unload. A `define` stays installed for the process, so its head word is named apart per section
+
+; --- the actions of a DSL (proscript-unload, spec rule-groups, ADR 0114): macros written under ProScript keep
+; the grammar they were read with, so they run after the unload while the DSL's own rules are installed in core
+; syntax
+_unload _word notes
+_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+TWICE_M = { print TW * 2 }
+SIGN_M = { if SG < 0 then { print - 1 } else { print 1 } }
+_unload PROSCRIPT
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+_activate _rule 10 _pattern _word twice _bind TW _end TWICE_M
+_activate _rule 10 _pattern _word sign _bind SG _end SIGN_M
+_store OUT _output _macro
+    twice 21
+    sign _sub 0 4
+    sign 4
+_end
+_store L _list _word 42 _word -1 _word 1 EMPTY_STRING
+_store W _join L EOL
+_test _word actions_written_under_proscript_run_after_the_unload _macro
+    _expect OUT W
+_end
+
+; --- ProScript syntax is gone (proscript-unload-syntax-gone): the assignment before the unload ran under
+; ProScript, the same line after it is a ParseError
+_unload _word notes
+_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+sg_a = 1
+_unload PROSCRIPT
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+_store SRC _list _word sg_b _word = _word 2
+_store SRC _join SRC _SPACE
+_test _word an_assignment_after_the_unload_is_a_parse_error _macro
+    _expect sg_a 1
+    _expect_error _word ParseError _macro _eval SRC _word SRC _end
+_end
+
+; --- user functions are not ProScript rules (fn-unload-keeps-functions, ADR 0114): `define` does not `_set`, so
+; a helper removed with `_deactivate` leaves no stale entry in a ruleset, the unload is no error, and a function
+; stays installed and runs on its own grammar
+_unload _word notes
+_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+define ukwice N = { N * 2 }
+define ukwrap N = {
+    local H = define ukinc K = { K + 1 }
+    local R = run ukinc N
+    _deactivate H
+    R
+}
+uk_a = run ukwrap 1
+_unload PROSCRIPT
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+_store uk_b run ukwice 21
+_test _word user_functions_survive_the_unload _macro
+    _expect uk_a 2
+    _expect uk_b 42
+_end
+_report _word proscript_unload

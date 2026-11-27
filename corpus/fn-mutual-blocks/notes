@@ -1,1 +1,0 @@
-Mutual recursion without `declare` (ADR 0115): two stored blocks reach each other through `run KEY`, which reads the key at call time. trace 1 1 0.

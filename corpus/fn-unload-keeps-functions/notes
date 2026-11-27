@@ -1,1 +1,0 @@
-ADR 0114: `define` does not `_set`, so a helper removed with `_deactivate` leaves no stale entry in a ruleset and `_unload PROSCRIPT` is no RunError; `twice` stays installed and runs on its cap. trace 2 42.

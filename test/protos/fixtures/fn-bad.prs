@@ -1,0 +1,2 @@
+// fails: MISSING is bound nowhere, so the unit raises a RunError while the caller's `_eval` drives it
+_add MISSING 1

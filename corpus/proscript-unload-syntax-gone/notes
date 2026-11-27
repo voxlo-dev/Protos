@@ -1,2 +1,0 @@
-Nach `_unload PROSCRIPT` gilt keine ProScript-Syntax mehr: die Zuweisung `b = 2` ist ein
-ParseError (das erste `a = 1` lief noch unter ProScript). Gegenstueck: proscript-unload.
