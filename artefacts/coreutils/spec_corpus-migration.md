@@ -1,6 +1,6 @@
 # Spec — Corpus migration into the Protos tests
 
-Date: 2026-11-27 · Status: approved · Tickets: `T-097`
+Date: 2026-11-27 · Status: done · Tickets: `T-097`
 
 Feature spec for a custom subagent-driven run (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`):
 packages 1–6 go one at a time to a fresh `package-worker`, package 7 and the docs run inline.
@@ -64,17 +64,17 @@ end. Read the memory note `protos-tests-share-one-process` (project memory) befo
 
 1. **kernel** → `test/protos/kernel.prs`; `catch-unwind`, `depth-limit`, `error-depth-caught` (their
    `args` pass `--max-depth`) → `test/protos/kernel-depth.prs` (one dune rule with the flag, or one per
-   depth if they differ and cannot share one) · cases: alt-element bindin-host-led catch-throw-core
+   depth if they differ and cannot share one) — one file at `--max-depth 50`: at 12 loading `test.prs` overflows · cases: alt-element bindin-host-led catch-throw-core
    catch-throw-miss catch-unwind core-op-nests countdown-core depth-limit error-caught error-depth-caught
    f-opcode-gone grammar-capture list-expr-element live-body-core notword-alt-slot notword-quote
    numeric-coercion pattern-layer-error pattern-one-value quote-literal quote-reserved quote-whitespace
    recursion rep-adjacent-atom rep-trailing rule-headless-error rule-unrule-syntax-gone rule-unrule-twice
    rule-unrule scope-core sequence-core-by-hand sequence-nests-in-itself string-as-chars
    token-groups-unrule word-not-a-target word-operand
-   - [ ] each case mapped or merged/dropped with reason; its directory gone; `dune test` green
+   - [x] each case mapped or merged/dropped with reason; its directory gone; `dune test` green
 2. **notations** → `test/protos/notations.prs` · cases: ebnf-nested ebnf regex-anchors-till
    regex-notation regex-proscript number-literals number-text-error
-   - [ ] as package 1
+   - [x] as package 1
 3. **ProScript expressions** → `test/protos/proscript-expr.prs` · cases: arith-precedence assign-chain
    bindin-slot bit-shift canonicalize char-compare comma-list comment-at-eof comment-last-line
    comment-lexical compare-matrix compound-assign convert-surface core-op-in-expression delete-surface
@@ -82,7 +82,7 @@ end. Read the memory note `protos-tests-share-one-process` (project memory) befo
    paren parse-op place-writers plus-concatenates plus-mixed-error plus-seq-value quote-comment-rules
    quote-flat-comment quote-proscript sequence-access sequence-core string-lexical string-unterminated
    token-groups-surface typeof word-expression
-   - [ ] as package 1
+   - [x] as package 1
 4. **ProScript control flow** → `test/protos/proscript-control.prs` · cases: block-define-local
    block-error-activation block-error-lazy block-local body-passthrough-newlines cond-clobber cond-inline
    expr-block for-loop-variable-local for-rule-for for-scalar-error if-writes-outer inline-loop
@@ -90,7 +90,7 @@ end. Read the memory note `protos-tests-share-one-process` (project memory) befo
    nested-while plus-in-for return-dead-tag seq-iteration string-iteration short-circuit stmt-sequence
    stmt-sequence-trailing try-catch until-step until-step-zero while-loop valueless-trailing-unit
    writer-hygiene increment
-   - [ ] as package 1
+   - [x] as package 1
 5. **ProScript functions and modules** → `test/protos/proscript-fn.prs` · cases: fn-factorial
    fn-fibonacci fn-getter fn-glued-pattern fn-local-helper-gone fn-local-helper-scoped-gone
    fn-local-helper-scoped fn-local-helper fn-local-recursive fn-local fn-mixfix fn-mutual-blocks
@@ -99,19 +99,19 @@ end. Read the memory note `protos-tests-share-one-process` (project memory) befo
    file-roundtrip file-surface proscript-unload proscript-unload-syntax-gone rule-group-setter
    rule-inline-macro rule-result-is-key word-selfload struct-fields follow-gate-slot live-block-rule
    pattern-string-terminal
-   - [ ] as package 1
+   - [x] as package 1
 6. **examples** → `test/protos/examples.prs`: every program in `examples/` (`proscript.prs` aside) run
    once, its printed output pinned with `_output` and `<<<…>>>`; the last case `brainfck` migrates here.
    Corpus programs from packages 1–5 that read as a demonstration are proposed in the report (name, why),
    not moved — the orchestrator decides
-   - [ ] every example's output pinned; `brainfck` gone from `corpus/`; `dune test` green
+   - [x] every example's output pinned; `brainfck` gone from `corpus/`; `dune test` green
 7. **Retire the corpus** (inline) — remove `corpus/`, the corpus rule in `dune`, `--corpus`/`--bless` and
    `run_case`/`run_corpus` from `bin/main.ml`, the `.gitignore` corpus line, and what of `lib/oracle.ml`
    only those used (the unit tests keep theirs)
-   - [ ] `dune test` runs the unit tests and the Protos tests only, green
+   - [x] `dune test` runs the unit tests and the Protos tests only, green
 
 ## Acceptance criteria
 
-- [ ] every case of the 152 is a test, merged into one, or dropped with a reason in a report
-- [ ] `corpus/` and the OCaml corpus runner are gone; `dune test` green
-- [ ] each `examples/` program's output is pinned
+- [x] every case of the 152 is a test, merged into one, or dropped with a reason in a report
+- [x] `corpus/` and the OCaml corpus runner are gone; `dune test` green
+- [x] each `examples/` program's output is pinned
