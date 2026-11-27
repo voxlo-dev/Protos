@@ -79,7 +79,7 @@ tutorial.
 | 2 | `T-092` | cowork-workflow | — | — | done |
 | 3 | `T-093` | cowork-workflow | — | — | done |
 | 4 | `T-094` | dynamic-workflow | core | inline | to test |
-| 5 | `T-097` | — | — | — | — |
+| 5 | `T-097` | custom subagent | core | delegated | active |
 | 6 | `T-071`, `T-049` | cowork-workflow | — | — | — |
 
 ---
@@ -92,6 +92,6 @@ tutorial.
 - [`T-092`](../../backlog/T-092-coreutils-tools.md) coreutils tools: formatting, REPL, dumps — The tools ADR 0156 moved out of OCaml get their home in coreutils: value formatting (what `_print` streams, dispatching on `_typeof`), the REPL and dict dumps, over two new natives `__KEYS__` and `__STR__`; the corpus runner is `T-094` · done
 - [`T-093`](../../backlog/T-093-notation-modules-refactor.md) Notation modules on coreutils conventions — `ebnf.prs`, `regex.prs` and `numbers.prs` became coreutils modules in `T-053` but kept their own shape; bring them to the coreutils conventions, loosen what ties their load order to the importing language, and make coreutils load once · done
 - [`T-094`](../../backlog/T-094-corpus-redesign.md) A Protos test framework replaces the snapshot corpus — The acceptance corpus is a golden-file oracle run by OCaml whose `out.dict` dumps flood every diff; replace it with a small test framework written in Protos, where tests check themselves (native `_try` for errors, one process per file), and pilot it on one layer · spec: [spec_test-framework.md](spec_test-framework.md) · to test
-- [`T-097`](../../backlog/T-097-corpus-migration.md) Migrate the corpus into the Protos test framework, retire the old runner — Rewrite the remaining cases as tests, grow `examples/` with the corpus programs worth showing, remove `corpus/`, `--bless` and the OCaml corpus runner · open
+- [`T-097`](../../backlog/T-097-corpus-migration.md) Migrate the corpus into the Protos test framework, retire the old runner — Rewrite the remaining cases as tests, grow `examples/` with the corpus programs worth showing, remove `corpus/`, `--bless` and the OCaml corpus runner · spec: [spec_corpus-migration.md](spec_corpus-migration.md) · active
 - [`T-071`](../../backlog/T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Split ProScript in two (ADR 0179): `proscript.prs` becomes the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`; today's source moves to `proscript-demo.prs`, kept simpler as the Protos tutorial that `docs/proscript.md` explains · open
 - [`T-049`](../../backlog/T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the demo stays as it is (ADR 0179) · open
