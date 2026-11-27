@@ -1,0 +1,115 @@
+_store _EB_CMT _activate _lexskip _pattern _word ; _till EOL _end
+
+; ebnf.prs - EBNF notation for patterns, kernel-layer code: a coreutils module, `_import _word ebnf.prs`
+; `ebnf <elements> end` yields a pattern and nests; its content is read under _EB_G (_bindin)
+; a bare word is a _bind slot, "x" or ' x ' a terminal, eol the line end; ( ) group, [ ] option, { } repetition
+; place/raw/macro/char/int/float/string/seq/defer/body/collect X is a slot of that sort; | separates alternatives
+; `_quote O C` yields a delimiter pair's pattern for a _lexrule
+
+; alternatives folded into one pattern: _EB_FA alone, else an _alt over it and each sequence of _EB_FB;
+; _EB_FM = 1 (option) adds an empty alternative unless there is one, instead of an _opt around an _alt
+_store _EB_FOLD_M _scope _macro
+    _local _EB_P _pattern _EB_FA _end
+    _local _EB_C _if _len _EB_FA _macro 1 _end _macro 0 _end
+    _local _EB_B NIL
+    _each _EB_B _EB_FB _macro
+        _store _EB_P _alt _EB_P _pattern _EB_B _end _end
+        _if _len _EB_B _macro _store _EB_C _add _EB_C 1 _end NIL
+    _end
+    _if _EB_FM _macro _if _len _EB_FB _macro
+        _if _sub _EB_C _len _EB_FB _macro _store _EB_P _alt _EB_P _pattern _end _end _end NIL
+    _end _macro
+        _store _EB_P _opt _EB_P _end
+    _end _end NIL
+    _EB_P
+_end
+
+; ( ) group, [ ] option, { } repetition: `O elements | ... C` from _EB_O and _EB_C, its first alternative
+; collected in _EB_FIRST, each further one in _EB_MORE; the actions fold them, the option and repetition on top
+_store _EB_SPAN_M _macro _pattern _EB_O _rep _collect _bindraw _EB_FIRST _end _rep _word | _rep _collect _bindraw _EB_MORE _end _end _EB_C _end _end
+_store _EB_GROUP_M _macro
+    _store _EB_FA _EB_FIRST
+    _store _EB_FB _EB_MORE
+    _store _EB_FM 0
+    _exec _EB_FOLD_M
+_end
+_store _EB_OPTION_M _macro
+    _store _EB_FA _EB_FIRST
+    _store _EB_FB _EB_MORE
+    _store _EB_FM 1
+    _exec _EB_FOLD_M
+_end
+_store _EB_REPEAT_M _macro
+    _store _EB_FA _EB_FIRST
+    _store _EB_FB _EB_MORE
+    _store _EB_FM 0
+    _rep _exec _EB_FOLD_M _end
+_end
+
+; the element list _EB_SRC split at each `|` (the int 124 the lexer makes of it) into alternatives, then folded
+_store _EB_M _scope _macro
+    _local _EB_SEQ EMPTY_LIST
+    _local _EB_ALTS EMPTY_LIST
+    _local _EB_E NIL
+    _each _EB_E _EB_SRC _macro
+        _if _sub _typeof _EB_E _T_INT _macro
+            _store _EB_SEQ _append _EB_SEQ _EB_E
+        _end _macro
+            _store _EB_ALTS _append _EB_ALTS _EB_SEQ
+            _store _EB_SEQ EMPTY_LIST
+        _end
+    _end
+    _store _EB_ALTS _append _EB_ALTS _EB_SEQ
+    _store _EB_FA _nth _EB_ALTS 0
+    _store _EB_FB _slice _EB_ALTS 1 _len _EB_ALTS
+    _store _EB_FM 0
+    _exec _EB_FOLD_M
+_end
+
+; _EB_G: the lexical rules (brackets, `|`, words, slot sorts, terminals) and the syntax rules, built once as values;
+; a word is a _bind slot, so the list holds no places; a younger lexical rule wins, so the sorts follow the bare word
+_store _EB_NOWORD _word "'()[]{}|
+_store _EB_WORD _pattern _notchars _EB_NOWORD _rep _notchars _EB_NOWORD _end _end
+_store _EB_SEP _pattern _chars _BLANKS _rep _chars _BLANKS _end _end
+_store _EB_G _list _lexsplit _chars _word ()[]{} NIL
+_store _EB_G _append _EB_G _lexsplit _chars _word | _macro _int 124 _end
+_store _EB_G _append _EB_G _lexrule _pattern _cap _EB_W _EB_WORD _end _macro _bind _get _EB_W _end
+
+; `_EB_SORT KIND ACT` files the rule for `KIND NAME`, a slot ACT builds from the word in _EB_W; active while this file loads
+_store _EB_SORT_R _activate _rule _OP_PREC _pattern _word _EB_SORT _bind KIND _bind ACT _end _macro
+    _store _EB_G _append _EB_G _lexrule _pattern KIND _EB_SEP _cap _EB_W _EB_WORD _end ACT
+_end
+_EB_SORT _word place _macro _bindtype _T_PLACE _get _EB_W _end
+_EB_SORT _word raw _macro _bindraw _get _EB_W _end
+_EB_SORT _word macro _macro _bindtype _T_MACRO _get _EB_W _end
+_EB_SORT _word char _macro _bindtype _T_CHAR _get _EB_W _end
+_EB_SORT _word defer _macro _binddefer _get _EB_W _end
+_EB_SORT _word body _macro _bindbody _get _EB_W _end
+_EB_SORT _word collect _macro _collect _bind _get _EB_W _end
+
+; "x" and ' x ': a terminal, the text between the quotes without the blanks at its ends
+_store _EB_DQ _word "
+_store _EB_SQ _word '
+_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_DQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_DQ _rep _notchars _EB_DQ _end _end _rep _chars _BLANKS _end _chars _EB_DQ _end _macro _EB_T _end
+_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_SQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_SQ _rep _notchars _EB_SQ _end _end _rep _chars _BLANKS _end _chars _EB_SQ _end _macro _EB_T _end
+
+_EB_SORT _word int _macro _bindtype _T_INT _get _EB_W _end
+_EB_SORT _word float _macro _bindtype _T_FLOAT _get _EB_W _end
+_EB_SORT _word string _macro _bindtype _T_STRING _get _EB_W _end
+_EB_SORT _word seq _macro _bindtype _T_SEQ _get _EB_W _end
+_deactivate _EB_SORT_R
+
+_store _EB_O _word (
+_store _EB_C _word )
+_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_GROUP_M
+_store _EB_O _word [
+_store _EB_C _word ]
+_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_OPTION_M
+_store _EB_O _word {
+_store _EB_C _word }
+_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_REPEAT_M
+_store _EB_G _append _EB_G _rule 95 _pattern _word eol _end _macro EOL _end
+
+_set _rule 95 _pattern _word _quote _bind O _bind C _end _macro _pattern O _cap TEXT _till C C _end _end
+_set _rule 95 _pattern _word ebnf _collect _bindin _EB_G _EB_SRC _word end _end _EB_M
+_deactivate _EB_CMT

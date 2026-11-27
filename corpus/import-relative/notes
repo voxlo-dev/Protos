@@ -1,2 +1,0 @@
-`import` must keep the origin of the text it drives (ADR 0099): sub/lib.prs imports
-" sibling.prs ", which only resolves against sub/, not against this case dir. The path is the stream name, so it is the base for relative paths inside.

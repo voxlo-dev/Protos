@@ -1,8 +1,0 @@
-A string literal is a kernel lexical rule: `_lexrule _pattern _word " _cap STR _till _word " _word " _end STR_M`
-(T-062). The text between the quotes is exact, edge spaces included, so `" Hallo "` has length 7 and
-`_nth … 0` is the space (32). The result is an ordinary `TSeq TChar`: `_len`, `_nth`, `_append` apply,
-and value semantics hold (S is unchanged after `_append`).
-
-`λ` (U+03BB) shows the content is decoded as UTF-8, not per byte: `" λ "` has length 3.
-
-No `+prelude`: the case installs its own rule.

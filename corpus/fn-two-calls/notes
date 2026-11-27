@@ -1,1 +1,0 @@
-T-032: `( run f 2 ) + ( run f 3 )` is 22 + 33; each activation owns its X and its local T. trace 55.

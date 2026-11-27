@@ -1,1 +1,0 @@
-T-032: recursive factorial through `define`; the body parses after the rule exists, so it can call itself. trace 1 1 120.

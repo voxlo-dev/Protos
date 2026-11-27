@@ -1,3 +1,0 @@
-T-040: `_rule` yields an inactive rule value (storable, `_typeof` 8); `_activate` installs it. `_deactivate` removes exactly that rule: a
-younger same-shape rule shadows an older one and its removal frees it again; a macro defined
-before the removal keeps the rule (cap); in a group only the named alternative goes.

@@ -1,6 +1,6 @@
-(* Dict/trace/parse dumps — see docs/architecture.md, "Oracle / corpus runner".
-   Three deterministic artifacts: out.dict (end dict, keys sorted), out.trace (_print outputs
-   one per line, in order), out.parse (optional per-unit node dump — a parser regression net,
+(* Dict/trace/parse dumps — see docs/architecture.md, "Oracle".
+   Three deterministic artifacts: out.dict (end dict, keys sorted), out.trace (the text the
+   _print outputs make, in order), out.parse (optional per-unit node dump — a parser regression net,
    not a conformance criterion). Reads the one dict (Build.mem) and the print log (Eval.printed).
    Macro identities (body_id) are run-deterministic in allocation order, so all dumps diff. *)
 
@@ -26,24 +26,22 @@ let trace_line = Eval.trace_line
 
 (* --- out.dict: sorted end dictionary (§8) --------------------------------- *)
 
-(* What [Defaults.preload] pre-fills is the interpreter's, not the program's: a `__`-prefixed key
-   holding a native, or one of the pre-filled constants, is left out, so a dump shows what the
-   program (and the prelude) wrote. *)
-let prefilled k v =
-  match v with
-  | Native _ -> String.length k > 2 && String.sub k 0 2 = "__"
-  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ -> Defaults.is_constant k
+(* A `__`-prefixed key is the kernel's, not the program's: the natives and constants
+   [Defaults.preload] pre-fills, and what the prelude keeps there (coreutils' text). A dump leaves
+   them out, like coreutils' `_keys`, so it shows what the program and the layers wrote. *)
+let prefilled k = String.length k > 2 && String.sub k 0 2 = "__"
 
 let dump_dict () =
-  Hashtbl.fold (fun k v acc -> if prefilled k v then acc else (k, v) :: acc) Build.mem []
+  Hashtbl.fold (fun k v acc -> if prefilled k then acc else (k, v) :: acc) Build.mem []
   |> List.sort (fun (a, _) (b, _) -> String.compare a b)
   |> List.map (fun (k, v) -> Printf.sprintf "%s : %s" k (value_str v))
   |> String.concat "\n"
 
 (* --- out.trace: _print log in emission order (§8) ------------------------- *)
 
+(* The text the program printed: `_print` adds no line break, so the outputs join as they are. *)
 let dump_trace () =
-  !Eval.printed |> List.rev |> List.map trace_line |> String.concat "\n"
+  !Eval.printed |> List.rev |> List.map trace_line |> String.concat ""
 
 (* --- out.parse: optional node dump (§8) ----------------------------------- *)
 

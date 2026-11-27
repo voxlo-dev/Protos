@@ -1,5 +1,0 @@
-while-Schleife: der Bedingungs-Slot ist `_binddefer WHILEEXPR_M` (ADR 0019). Er akzeptiert beide
-Formen — ein explizites `_macro … _end` wird unveraendert durchgereicht, eine nackte Bedingung
-wickelt der Parser in ein synthetisches `_macro … _end`. WHILE_M exect sie pro Iteration neu.
-Countdown 9..0 (explizite Form), Count-up 1..10 (Inline-Form), dann k=3 als Beleg, dass die
-Praezedenz der Inline-Bedingung stimmt (`k < 3 and true`, bis zum `do`-Terminal geparst).

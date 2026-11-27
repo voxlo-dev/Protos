@@ -1,7 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-M = { _macro _print 7 _end }
-N = {
-  _macro _print 8 _end
-}
-_exec M
-_exec N

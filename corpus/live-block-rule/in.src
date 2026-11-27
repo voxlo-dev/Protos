@@ -1,7 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// A rule installed on a block's previous line is usable on its next line.
-run {
-    _activate _rule 90 _pattern "foo" _end { print 5 }
-    foo
-    foo
-}

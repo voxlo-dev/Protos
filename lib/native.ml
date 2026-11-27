@@ -352,12 +352,30 @@ let op_append =
 (* `_typeof V`: what-is-this-value, ADR 0067 *)
 let op_typeof = op1 "_typeof" OValue (fun v -> Val (Int (Eval.type_id v)))
 
+(* `_string V`: V as the fallback printer renders it; coreutils formats on top of it *)
+let op_string = op1 "_string" OValue (fun v -> seq_of_string (Eval.trace_line v))
+
+(* `_keys`: every key of the dict, sorted, as a list of strings; coreutils' dumps read it *)
+let op_keys =
+  op0 "_keys" (fun () ->
+      Hashtbl.fold (fun k _ acc -> k :: acc) Build.mem []
+      |> List.sort_uniq String.compare |> List.map seq_of_string |> seq_of_list TNil)
+
 (* --- I/O ------------------------------------------------------------------------- *)
 
 let op_print =
   op1 "_print" OValue (fun v ->
       !Eval.emit v;
       v)
+
+(* `_output M`: run M with every `_print` collected instead of emitted, and yield the collected text;
+   the previous hook comes back on every exit, so captures nest and an error passes on unchanged. *)
+let op_output =
+  op1 "_output" OValue (fun m ->
+      let outer = !Eval.emit and buf = Buffer.create 64 in
+      Eval.emit := (fun v -> Buffer.add_string buf (Eval.trace_line v));
+      Fun.protect ~finally:(fun () -> Eval.emit := outer) (fun () -> ignore (exec_value m));
+      seq_of_string (Buffer.contents buf))
 
 let op_input =
   op0 "_input" (fun () ->
@@ -772,8 +790,8 @@ let readers = [ op_macro; op_pattern_family; op_word; op_slot ]
 
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =
-  [ op_store; op_del; op_get; op_collect; op_activate; op_arith; op_while; op_if; op_sign; op_exec; op_eval; op_print;
-    op_input; op_read; op_write; op_len; op_nth; op_append; op_typeof; op_deactivate; op_elem;
+  [ op_store; op_del; op_get; op_collect; op_activate; op_arith; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_output;
+    op_input; op_read; op_write; op_len; op_nth; op_append; op_typeof; op_string; op_keys; op_deactivate; op_elem;
     op_cap; op_lexrule; op_parse; op_scope; op_local; op_catch;
     op_throw; op_float; op_int; op_char; op_rule; op_fix ]
 

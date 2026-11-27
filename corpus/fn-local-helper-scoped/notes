@@ -1,1 +1,0 @@
-T-070 (ADR 0163): a `define` in a function body activates in the body's scope. It shadows the top-level `tag` while the body runs and is withdrawn when the body returns, so each call defines it anew and the top-level `tag` is in force after each call. trace 20 30 1.

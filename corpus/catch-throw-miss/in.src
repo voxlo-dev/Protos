@@ -1,5 +1,0 @@
-_print 1
-_store M _macro _throw 5 1 _end
-_catch 5 _macro _end
-_exec M
-_print 2

@@ -1,1 +1,0 @@
-T-040: removing a rule twice is a RunError (the second removal names a rule not in the current grammar).

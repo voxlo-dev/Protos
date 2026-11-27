@@ -1,5 +1,0 @@
-_store M _macro _end
-_store P _pattern _word go _chars _word ab _end
-_print _typeof P
-_activate _rule 95 P M
-_print 2

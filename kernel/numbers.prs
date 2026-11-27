@@ -1,0 +1,123 @@
+_import _word regex.prs
+_store _NUM_CMT _activate _lexskip _pattern _word ; _till EOL _end
+
+; numbers.prs - number literals as one lexical rule (ADR 0123-0125, 0132-0134, 0140), kernel-layer code
+; a coreutils module: `_import _word numbers.prs`; it imports the regex notation it is written in first, before `;` is trivia
+; the rule matches hex, binary and decimal with `_` separators, its action folds the captured digit runs
+; imported after a language's token groups it is the younger rule and wins a word they would cut (`.` in 3.14)
+; comparisons are `_sign _sub A B`: A > B is `_rshift _add S 1 1`, A < B is `_and _rshift S 1 1`
+
+
+_store _NUM_MAX _xor _lshift 1 62 _sub 0 1
+
+; digit run _NUM_S in base 1 << _NUM_SHIFT into _NUM_VAL; _NUM_OK = 0 on overflow, which skips the rest
+; digit value of a code D (0-9, a-f, A-F) without char classes: (D & 15) + 9 * (D >> 6)
+_store _NUM_RADIX_M _macro
+    _each _NUM_C _NUM_S _macro
+        _store _NUM_D _int _NUM_C
+        _if _mul _NUM_OK _sub _NUM_D 95 _macro
+            _store _NUM_D _add _and _NUM_D 15 _mul 9 _rshift _NUM_D 6
+            _if _rshift _add _sign _sub _NUM_VAL _rshift _NUM_MAX _NUM_SHIFT 1 1 _macro
+                _store _NUM_OK 0
+            _end _macro
+                _store _NUM_VAL _or _lshift _NUM_VAL _NUM_SHIFT _NUM_D
+            _end
+        _end NIL
+    _end
+_end
+
+; digit run _NUM_S into the mantissa _NUM_M; _NUM_PART 0 = integer part, 1 = fraction
+; on overflow an integer digit bumps the exponent and sets _NUM_LOST, a fraction digit is cut
+_store _NUM_MANT_M _macro
+    _each _NUM_C _NUM_S _macro
+        _store _NUM_D _int _NUM_C
+        _if _sub _NUM_D 95 _macro
+            _store _NUM_D _sub _NUM_D 48
+            _if _rshift _add _sign _sub _NUM_M _div _sub _NUM_MAX _NUM_D 10 1 1 _macro
+                _if _NUM_PART NIL _macro
+                    _store _NUM_EXPO _add _NUM_EXPO 1
+                    _store _NUM_LOST 1
+                _end
+            _end _macro
+                _store _NUM_M _add _mul _NUM_M 10 _NUM_D
+                _if _NUM_PART _macro _store _NUM_EXPO _sub _NUM_EXPO 1 _end NIL
+            _end
+        _end NIL
+    _end
+_end
+
+; exponent digits _NUM_S into _NUM_E, capped at 100000
+_store _NUM_EXP_M _macro
+    _each _NUM_C _NUM_S _macro
+        _store _NUM_D _int _NUM_C
+        _if _sub _NUM_D 95 _macro
+            _if _and _rshift _sign _sub _NUM_E 100000 1 1 _macro
+                _store _NUM_E _add _mul _NUM_E 10 _sub _NUM_D 48
+            _end NIL
+        _end NIL
+    _end
+_end
+
+; hex or binary: _NUM_HEX or _NUM_BIN holds the digits
+_store _NUM_RAD_M _macro
+    _store _NUM_VAL 0
+    _store _NUM_OK 1
+    _store _NUM_SHIFT 4
+    _store _NUM_S _NUM_HEX
+    _if _typeof _NUM_HEX NIL _macro
+        _store _NUM_SHIFT 1
+        _store _NUM_S _NUM_BIN
+    _end
+    _exec _NUM_RADIX_M
+    _if _NUM_OK _macro _store _NUM_RES _NUM_VAL _end NIL
+_end
+
+; decimal: an int unless a fraction or exponent makes it a float; an int that lost digits stays a word
+_store _NUM_DEC_M _macro
+    _store _NUM_M 0
+    _store _NUM_EXPO 0
+    _store _NUM_LOST 0
+    _store _NUM_PART 0
+    _store _NUM_E 0
+    _store _NUM_S _NUM_INT
+    _exec _NUM_MANT_M
+    _store _NUM_PART 1
+    _if _typeof _NUM_FRAC _macro
+        _store _NUM_S _NUM_FRAC
+        _exec _NUM_MANT_M
+    _end NIL
+    _if _typeof _NUM_EXP _macro
+        _store _NUM_S _NUM_EXP
+        _exec _NUM_EXP_M
+        _if _typeof _NUM_ESIGN _macro
+            _if _sub _int _nth _NUM_ESIGN 0 45 NIL _macro _store _NUM_E _sub 0 _NUM_E _end
+        _end NIL
+    _end NIL
+    _if _or _typeof _NUM_FRAC _typeof _NUM_EXP _macro
+        _store _NUM_RES _float _NUM_M _add _NUM_EXPO _NUM_E
+    _end _macro
+        _if _NUM_LOST NIL _macro _store _NUM_RES _NUM_M _end
+    _end
+_end
+
+; the rule's action: the number, else _NUM_ALL, the raw text, which declines (the word stays a word)
+_store _NUM_LIT_M _macro
+    _store _NUM_RES _NUM_ALL
+    _if _typeof _NUM_INT _NUM_DEC_M _NUM_RAD_M
+    _NUM_RES
+_end
+
+; digit runs with `_` only between digits
+_store _NUM_DECS regex \d+ (_\d+)* end
+_store _NUM_HEXS regex [0-9a-fA-F]+ (_[0-9a-fA-F]+)* end
+_store _NUM_BINS regex [01]+ (_[01]+)* end
+
+; hex, binary (`_` also right after the prefix) or decimal with fraction and exponent
+_store _NUM_RULE _lexrule regex (?<_NUM_ALL>
+      0 [xX] _? (?<_NUM_HEX> {_NUM_HEXS})
+    | 0 [bB] _? (?<_NUM_BIN> {_NUM_BINS})
+    | (?<_NUM_INT> {_NUM_DECS}) ( \. (?<_NUM_FRAC> {_NUM_DECS}) )? ( [eE] (?<_NUM_ESIGN> [+-])? (?<_NUM_EXP> {_NUM_DECS}) )?
+) end _macro _exec _NUM_LIT_M _end
+_set _NUM_RULE
+
+_deactivate _NUM_CMT

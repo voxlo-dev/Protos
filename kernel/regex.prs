@@ -1,0 +1,228 @@
+_store _RX_CMT _activate _lexskip _pattern _word ; _till EOL _end
+
+; regex.prs - regex notation for patterns, kernel-layer code: a coreutils module, `_import _word regex.prs`
+; `regex <expression> end` yields a pattern; no `end` inside, blanks (line ends too) do not count
+; c a char, [a-z_] [^ ] a class, . any char, \c an escape (\n \t \r \d \w \s), ( ) a group
+; (?<NAME> ) a capture, (?~ P ) everything up to the first P, {NAME} a stored pattern, ? * + quantifiers, | alternatives
+; ^ line start, $ line end (anchors, they consume nothing); \^ and \$ are the chars themselves
+
+; --- chars, classes and the escape table ---
+_store _RX_BS _text 92
+_store _RX_DIGITS _word 0123456789
+_store _RX_WORDC _word abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_
+_store _RX_PUNCT _word !"#%&',-/:;<=>@_`~
+_store _RX_ESC_K _word ntrdws
+_store _RX_ESC_V _list EOL _TAB _CR _RX_DIGITS _RX_WORDC _BLANKS
+
+; an escape char _RX_LC -> its char set: the table's entry, else the char itself
+_store _RX_LOOK_M _scope _macro
+    _local _RX_V _append EMPTY_STRING _RX_LC
+    _local _RX_I 0
+    _local _RX_K NIL
+    _each _RX_K _RX_ESC_K _macro
+        _if _sub _int _RX_LC _int _RX_K NIL _macro _store _RX_V _nth _RX_ESC_V _RX_I _end
+        _store _RX_I _add _RX_I 1
+    _end
+    _RX_V
+_end
+
+; the tokenizer: each char a token, \c one; an action never yields the raw text (that declines)
+_store _RX_CHAR_P _cap _RX_C _notchars _SPACE
+_store _RX_CHAR_M _macro _pattern _RX_C _end _end
+_store _RX_ESC_P _pattern _chars _RX_BS _cap _RX_C _alt _notchars _SPACE _chars _SPACE _end _end
+_store _RX_ESC_M _macro
+    _store _RX_LC _nth _RX_C 0
+    _exec _RX_LOOK_M
+_end
+
+; quantifiers and | are macro values: they rebuild the open element _RX_LAST or the sequence _RX_O
+_store _RX_QCHK_M _macro _if _typeof _RX_LAST NIL _macro _exec regex_quantifier_without_element _end _end
+_store _RX_Q_OPT _macro
+    _exec _RX_QCHK_M
+    _store _RX_LAST _opt _RX_LAST _end
+_end
+_store _RX_Q_REP _macro
+    _exec _RX_QCHK_M
+    _store _RX_LAST _rep _RX_LAST _end
+_end
+_store _RX_Q_ONE _macro
+    _exec _RX_QCHK_M
+    _store _RX_LAST _pattern _RX_LAST _rep _RX_LAST _end _end
+_end
+_store _RX_FLUSH_M _macro
+    _if _typeof _RX_LAST _macro
+        _store _RX_O _append _RX_O _RX_LAST
+        _store _RX_LAST NIL
+    _end NIL
+_end
+_store _RX_Q_BAR _macro
+    _exec _RX_FLUSH_M
+    _store _RX_BR _append _RX_BR _pattern _RX_O _end
+    _store _RX_O EMPTY_LIST
+_end
+
+; an element _RX_E by its type: a macro (quantifier, |) runs, a pattern is the open element, a digit (the
+; lexer's int) its char, a char set a class, one char a literal; any other type is an error
+_store _RX_ON EMPTY_LIST
+_store _RX_I 24
+_while _RX_I _macro
+    _store _RX_ON _append _RX_ON _macro _exec regex_element_unknown _end
+    _store _RX_I _sub _RX_I 1
+_end
+_store _nth _RX_ON _T_MACRO _macro _exec _RX_E _end
+_store _nth _RX_ON _T_PATTERN _macro
+    _exec _RX_FLUSH_M
+    _store _RX_LAST _RX_E
+_end
+_store _nth _RX_ON _T_INT _macro
+    _exec _RX_FLUSH_M
+    _store _RX_LAST _pattern _append EMPTY_STRING _char _add 48 _RX_E _end
+_end
+_store _nth _RX_ON _T_STRING _macro
+    _exec _RX_FLUSH_M
+    _store _RX_LAST _if _sub _len _RX_E 1 _macro _chars _RX_E _end _macro _pattern _RX_E _end _end
+    ; "\n" as a class: the string "\n" is the EOL anchor, \n must consume a char
+    _if _sub _int _nth _RX_E 0 10 NIL _macro _store _RX_LAST _chars _RX_E _end
+_end
+
+; branches _RX_BR -> pattern _RX_P: several become an _alt in source order
+_store _RX_FOLD_M _macro
+    _store _RX_P _nth _RX_BR 0
+    _each _RX_B _slice _RX_BR 1 _len _RX_BR _macro _store _RX_P _alt _RX_P _RX_B _end _end
+_end
+
+; element list _RX_L -> pattern _RX_P; a group in it is a finished pattern already
+_store _RX_SEQ_M _macro
+    _store _RX_BR EMPTY_LIST
+    _store _RX_O EMPTY_LIST
+    _store _RX_LAST NIL
+    _each _RX_E _RX_L _macro _exec _nth _RX_ON _typeof _RX_E _end
+    _exec _RX_Q_BAR
+    _exec _RX_FOLD_M
+    _RX_P
+_end
+
+; class: _RX_IS = 1 when the unit _RX_X is the raw char with code _RX_Y
+_store _RX_RAW_M _macro
+    _store _RX_IS 0
+    _if _sub _typeof _RX_X _T_CHAR NIL _macro _store _RX_IS _not _sub _int _RX_X _RX_Y _end
+_end
+
+; class: _RX_CH = the one char of the unit _RX_X, else NIL (\d ends no range)
+_store _RX_ONE_M _macro
+    _store _RX_CH _RX_X
+    _if _sub _typeof _RX_X _T_CHAR _macro
+        _store _RX_CH NIL
+        _if _sub _len _RX_X 1 NIL _macro _store _RX_CH _nth _RX_X 0 _end
+    _end NIL
+_end
+
+; class content _RX_K -> _chars/_notchars: blanks drop out, ^ in front negates, a-z is a range
+_store _RX_CLS_M _macro
+    ; units _RX_U: a raw char as a char, an escape as its char set
+    _store _RX_U EMPTY_LIST
+    _store _RX_I 0
+    _store _RX_N _len _RX_K
+    _while _RX_N _macro
+        _store _RX_C1 _nth _RX_K _RX_I
+        _if _add 1 _sign _sub _int _RX_C1 33 _macro
+            _if _sub _int _RX_C1 92 _macro
+                _store _RX_U _append _RX_U _RX_C1
+            _end _macro
+                _store _RX_I _add _RX_I 1
+                _store _RX_N _sub _RX_N 1
+                _store _RX_LC _nth _RX_K _RX_I
+                _store _RX_U _append _RX_U _exec _RX_LOOK_M
+            _end
+        _end NIL
+        _store _RX_I _add _RX_I 1
+        _store _RX_N _sub _RX_N 1
+    _end
+    ; ^ as the first unit negates
+    _store _RX_NEG 0
+    _if _len _RX_U _macro
+        _store _RX_X _nth _RX_U 0
+        _store _RX_Y 94
+        _exec _RX_RAW_M
+        _store _RX_NEG _RX_IS
+    _end NIL
+    ; the units appended to _RX_S; a raw - between two single chars is the range between them
+    _store _RX_S EMPTY_STRING
+    _store _RX_PREV NIL
+    _store _RX_J _RX_NEG
+    _store _RX_N _sub _len _RX_U _RX_NEG
+    _while _RX_N _macro
+        _store _RX_X _nth _RX_U _RX_J
+        _store _RX_Y 45
+        _exec _RX_RAW_M
+        _store _RX_RNG 0
+        _if _mul _RX_IS _mul _typeof _RX_PREV _sub _RX_N 1 _macro
+            _store _RX_X _nth _RX_U _add _RX_J 1
+            _exec _RX_ONE_M
+            _store _RX_RNG _typeof _RX_CH
+        _end NIL
+        _if _RX_RNG _macro
+            _store _RX_Z _sub _int _RX_CH _int _RX_PREV
+            _if _and _rshift _sign _RX_Z 1 1 _macro _exec regex_class_range_reversed _end NIL
+            _store _RX_R _add _int _RX_PREV 1
+            _while _RX_Z _macro
+                _store _RX_S _append _RX_S _char _RX_R
+                _store _RX_R _add _RX_R 1
+                _store _RX_Z _sub _RX_Z 1
+            _end
+            _store _RX_J _add _RX_J 1
+            _store _RX_N _sub _RX_N 1
+            _store _RX_PREV NIL
+        _end _macro
+            _store _RX_X _nth _RX_U _RX_J
+            _if _sub _typeof _RX_X _T_CHAR _macro _store _RX_S _cat _RX_S _RX_X _end _macro _store _RX_S _append _RX_S _RX_X _end
+            _exec _RX_ONE_M
+            _store _RX_PREV _RX_CH
+        _end
+        _store _RX_J _add _RX_J 1
+        _store _RX_N _sub _RX_N 1
+    _end
+    _if _RX_NEG _macro _notchars _RX_S _end _macro _chars _RX_S _end
+_end
+
+; --- rules and lexical splitting ---
+; a group: its elements _RX_GX are evaluated already, inner groups folded
+_store _RX_GRP_P _pattern _word ( _opt _word ? _alt _pattern _word < _cap _RX_GN _pattern _rep _notword _word > _end _end _word > _end _cap _RX_TL _word ~ _end _end _rep _collect _bind _RX_GX _end _word ) _end
+_store _RX_GRP_M _macro
+    _store _RX_L _RX_GX
+    _exec _RX_SEQ_M
+    _if _typeof _RX_GN _macro _store _RX_P _cap _get _RX_GN _RX_P _end NIL
+    _if _typeof _RX_TL _macro _store _RX_P _till _RX_P _end NIL
+    _RX_P
+_end
+_store _RX_CLS_P _pattern _word [ _cap _RX_K _pattern _rep _notword _word ] _end _end _word ] _end
+_store _RX_REF_P _pattern _word { _cap _RX_GN _pattern _rep _notword _word } _end _end _word } _end
+_store _RX_REF_M _macro _get _RX_GN _end
+
+; _RX_G: the lexical rules and the syntax rules, built once as values (a list without places);
+; each punctuation char is a rule yielding its own text, which the element dispatch makes a literal
+_store _RX_G _list _lexsplit _RX_CHAR_P _RX_CHAR_M
+_store _RX_G _append _RX_G _lexsplit _RX_ESC_P _RX_ESC_M
+_each _RX_Q _RX_PUNCT _macro
+    _store _RX_G _append _RX_G _rule 95 _cap _RX_C _pattern _append EMPTY_STRING _RX_Q _end _macro _RX_C _end
+_end
+_store _RX_G _append _RX_G _rule 95 _RX_GRP_P _RX_GRP_M
+_store _RX_G _append _RX_G _rule 95 _pattern _word ) _end _macro _exec regex_group_unopened _end
+_store _RX_G _append _RX_G _rule 95 _pattern _word ^ _end _macro _pattern BOL _end _end
+_store _RX_G _append _RX_G _rule 95 _pattern _word $ _end _macro _pattern EOL _end _end
+_store _RX_G _append _RX_G _rule 95 _RX_CLS_P _RX_CLS_M
+_store _RX_G _append _RX_G _rule 95 _RX_REF_P _RX_REF_M
+_store _RX_G _append _RX_G _rule 95 _pattern _word . _end _macro _notchars _SPACE _end
+_store _RX_G _append _RX_G _rule 95 _pattern _word ? _end _macro _RX_Q_OPT _end
+_store _RX_G _append _RX_G _rule 95 _pattern _word * _end _macro _RX_Q_REP _end
+_store _RX_G _append _RX_G _rule 95 _pattern _word + _end _macro _RX_Q_ONE _end
+_store _RX_G _append _RX_G _rule 95 _pattern _word | _end _macro _RX_Q_BAR _end
+
+; the element list from the slot, folded into one pattern
+_store _RX_M _macro
+    _store _RX_L _RX_SRC
+    _exec _RX_SEQ_M
+_end
+_set _rule 95 _pattern _word regex _collect _bindin _RX_G _RX_SRC _word end _end _RX_M
+
+_deactivate _RX_CMT

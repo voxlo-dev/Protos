@@ -1,4 +1,0 @@
-T-063 (ADR 0136): one pattern value. `_typeof` gives 3 for every pattern op, and one stored pattern
-(`_word + _opt _word - _end`) installs as a `_rule` and as a `_lexrule`: LOG records `+ -` and `+`
-under the rule (1 1), then `+-` as one token under the lexrule (2), and `+ -` still the rule (1).
-A list of `_chars` patterns splices into a `_lexrule`: `< >` stays two tokens (1), `<>` is one (2).

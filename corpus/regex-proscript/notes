@@ -1,5 +1,0 @@
-`examples/regex.prs` under ProScript, which loads it after `ebnf.prs`.
-Characters that have a ProScript nud (`-`, `"`, `'`, `!`, `~`) are literals inside `regex … end`;
-`{NAME}` reads a ProScript-assigned pattern; an expression spans two lines with a named group and
-an empty alternative. After each call the regex rules are gone again: arithmetic, a list literal
-and indexing parse as before (11, 1).

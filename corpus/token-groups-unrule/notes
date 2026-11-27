@@ -1,8 +1,0 @@
-T-056 (ADR 0116/0118): a group is a rule value. Each `_word` takes the first token of its line;
-the rest is eaten by a led on `+` (logs 1) or `++` (logs 2) that takes the line tail, so LOG = [ 2 1 2 ]
-records how each line chunked.
-- A = x: `+` is a joining group, `++` one token.
-- B = x: the younger single group wins, `+` `+` `y`.
-- C = x: `_deactivate K` uncovers the joining group again.
-- D = x++y: with both withdrawn, `+` is a word character as without declarations.
-The dict also shows the two group values (J, K).

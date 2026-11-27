@@ -1,9 +1,0 @@
-T-082 (ADR 0166): the depth limit is an error like any other, so it can be caught, and the run goes on.
---max-depth 50. R and R2 are deleted after printing: their WHERE holds the whole fifty-frame chain.
-
-1. Unbounded recursion under `_catch ERROR`: KIND RunError and the limit's message (R). A normal
-   call afterwards works (AFTER 5).
-2. DOWN_M counts N down from 12, two frames a level (DOWN_M and the `_if` branch), so it reaches
-   depth 24 and ends with N 0. It would hit the ceiling of 50 had the refused push, or the frames the
-   throw left behind, still counted against it.
-3. The same again after a second caught overflow: N is 0 again.

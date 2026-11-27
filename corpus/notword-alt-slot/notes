@@ -1,5 +1,0 @@
-T-063 (ADR 0137): `show` takes `none` (terminal branch) or any other single token (`_notword`
-branch), so 12 and abc are captured. `take` ends its slot with a `_notword plus`: `plus` is in W,
-so the fold runs through the led rule (1 plus 2 plus 4 = 7) and stops at the first token outside W
-(`x`). Where the line ends instead, a newline is not in W, ends the fold (3) and is the one token
-the `_notword` takes (length 1).

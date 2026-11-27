@@ -1,15 +1,131 @@
-; Corpus acceptance suite (§9): run every case under corpus/ and diff
-; each out.dict/out.trace/out.error. Part of `dune test`; regenerate expected files with
-;   dune exec bin/main.exe -- --corpus corpus --bless
+; Protos tests (ADR 0183): every file under test/protos/ runs as its own process, one rule per file;
+; a red file prints one line per failed check and exits 1
 (rule
  (alias runtest)
  (deps
-  (source_tree corpus)
+  (source_tree test/protos)
   bin/prelude.prs
-  examples/proscript.prs
-  examples/ebnf.prs
-  examples/regex.prs
-  examples/numbers.prs
-  examples/brainfck.prs)
+  kernel/coreutils.prs
+  kernel/test.prs)
  (action
-  (run %{exe:bin/main.exe} --corpus corpus)))
+  (run %{exe:bin/main.exe} test/protos/test.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/coreutils.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/kernel.prs)))
+
+; the depth ceiling is a command-line flag, so the depth tests are a file of their own
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs)
+ (action
+  (run %{exe:bin/main.exe} --max-depth 50 test/protos/kernel-depth.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/notations.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/proscript-expr.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/proscript-control.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/proscript-fn.prs)))
+
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  examples/proscript.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/proscript-unload.prs)))
+
+; examples/ each run once, in one process; every one loads ProScript and the notation modules itself
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/regex.prs
+  kernel/numbers.prs
+  (source_tree examples))
+ (action
+  (run %{exe:bin/main.exe} test/protos/examples.prs)))

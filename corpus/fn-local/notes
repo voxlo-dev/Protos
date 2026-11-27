@@ -1,1 +1,0 @@
-T-032: the parameter N is a slot of the call's activation and T a local of the body's scope; the outer N and T are untouched. trace 2 9 5.

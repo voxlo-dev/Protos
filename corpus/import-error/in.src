@@ -1,7 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-// A RunError inside a string driven by _eval surfaces as a RunError here too (P5). The corpus
-// only checks the class (out.error); the source name / doubled-frame-chain regression is a
-// unit test (test_protos.ml), because the corpus never sees the message text.
-_store PATH "bad.prs"
-
-_eval _read PATH PATH

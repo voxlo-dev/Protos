@@ -43,7 +43,7 @@ shadowing, symlink stubs).
 
 ```sh
 dune build
-dune test   # 549 unit tests + a 152-case acceptance corpus
+dune test   # 611 unit tests + the Protos tests in test/protos/
 ```
 
 ## Usage
@@ -66,22 +66,23 @@ next to `proscript.prs` loads it, from any working directory.
 
 A plain run prints only what the program printed, as it prints it. Add `--trace` for the full dump — the final
 dictionary (`out.dict`) and the `_print` trace (`out.trace`) — or `--parse-dump` for the per-unit
-parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags and the corpus runner.
+parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags and the tests.
 
 Or start an interactive session (state persists across inputs):
 
 ```sh
-dune exec bin/main.exe -- --repl
+dune exec bin/main.exe -- kernel/repl.prs
 ```
 
-The REPL starts bare — core only. Load ProScript with the same two lines to get the surface syntax.
+The REPL is itself a Protos program on coreutils, with no surface syntax. Load ProScript with
+`_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs` (paths resolve against `kernel/`).
 Exit with Ctrl-D/Ctrl-Z.
 
 ## Project outline
 
 ```
 protos/
-├── bin/main.ml          ← CLI entry point (run a file, --repl, --corpus, flags)
+├── bin/main.ml          ← CLI entry point (run a file, flags)
 ├── lib/                 ← the interpreter
 │   ├── types.ml         ← value & element model (ADT-heavy, exhaustive matching)
 │   ├── lex.ml           ← tokeniser
@@ -92,13 +93,15 @@ protos/
 │   ├── eval.ml          ← evaluation, activation, the top-level driver
 │   ├── native.ml        ← the kernel ops as native macros
 │   ├── defaults.ml      ← dict pre-fills and prelude boot
-│   └── oracle.ml        ← out.dict / out.trace dumps used by the corpus
+│   └── oracle.ml        ← dict / trace dumps for --trace and the unit tests
 ├── kernel/prelude.prs   ← binds every op `_name` as a rule over its native
 ├── examples/            ← .prs programs
 │   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
-│   ├── helloworld.prs · ps_fakultaet.prs · bubblesort.prs · brainfck.prs
-├── corpus/              ← acceptance suite: in.src + hand-approved out.* (dune test gate)
-├── test/                ← Alcotest unit suite
+│   └── helloworld · fakultaet · bubblesort · quicksort · matrix_mul · brainfck · ebnf-demo ·
+│       return · mixfix · struct (.prs), each pinned by test/protos/examples.prs
+├── test/
+│   ├── unit/            ← Alcotest unit suite
+│   └── protos/          ← self-checking Protos tests, one file per layer (dune test gate)
 ├── docs/                ← durable docs (konzept, architecture, decisions, proscript, dev)
 ├── backlog/             ← the kanban: backlog.md is the board, T-NNN-*.md the tickets
 └── artefacts/           ← ephemeral per-sprint working docs (sprint file, specs, decisions)

@@ -66,34 +66,34 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs both the Alcotest unit suite (476 cases) and the corpus gate (141 cases). The unit
-  suite is one executable: `test/test_protos.ml` only calls `Alcotest.run`; each suite lives in
-  `test/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`,
-  `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/helpers.ml`.
+- Test: `dune test` — runs the Alcotest unit suite (611 cases) and the Protos tests (one run per file under
+  `test/protos/`, see below). The unit
+  suite is one executable: `test/unit/test_protos.ml` only calls `Alcotest.run`; each suite lives in
+  `test/unit/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`,
+  `oracle`) exposing `suite`, and helpers used by more than one suite are in `test/unit/helpers.ml`.
   With nothing rebuilt, dune replays nothing and prints nothing — a cached red test stays
   invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
-- Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints `out.dict`/`out.trace`
-  (and `out.parse` with `--parse-dump`) to stdout. A program that uses surface syntax loads
+- Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints what the program prints (`--trace` adds
+  the dict and trace dumps, `--parse-dump` the parse dump). A program that uses surface syntax loads
   ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. A relative path resolves
   against the running file's directory (ADR 0099), so an example runs from any cwd; the REPL resolves
-  against the cwd, a corpus case against its own directory. A file a test or corpus
-  case reaches this way must be a `deps` of its dune stanza.
+  against the cwd. A file a test reaches this way must be a `deps` of its dune stanza.
 
 ### REPL
 
-`dune exec bin/main.exe -- --repl` starts an interactive
-read-eval-print loop. The dict, grammar and body-id counter persist across inputs (only the
-frame stack and unit cache reset each input); an `_end`-closed block (`_macro`/`_pattern`/`_opt`/`_rep`/`_alt`) spanning lines keeps
-reading on a `...>` continuation prompt until its `_end`. Each input echoes any `_print` output
-then `=> <result>` (the result register, suppressed when nil). Protos errors are reported and
-the session continues. The REPL starts **bare** — core only, no grammar (ADR 0058); to speak
-ProScript, load it the way a program does: `_eval _read _word examples/proscript.prs _word examples/proscript.prs`.
-Exit with Ctrl-D/Ctrl-Z.
+`dune exec bin/main.exe -- kernel/repl.prs` starts the read-eval-print loop, a Protos program on
+coreutils (ADR 0181). The dict and grammar persist across inputs, each `_eval`'d in turn; an input
+whose ParseError waits for a closing terminal (`_end`, ProScript's `}`) keeps reading on a `...>`
+prompt and then runs again from its start. Each input echoes any `_print` output, then
+`=> <result>` unless it is nil or the value just printed; errors print as `! KIND: MESSAGE` and the
+session continues. It starts on the kernel and coreutils, no surface grammar; relative paths
+resolve against `kernel/`, so ProScript loads with
+`_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs`. Exit with Ctrl-D/Ctrl-Z.
 
 ### CLI flags (`bin/main.ml`, spec §9)
 
 - `--trace` — single-file mode: print the sectioned `=== out.dict === / === out.trace ===` dump
-  (the corpus oracle's view). Without it a run prints only what the program itself printed, each `_print` as it happens — output
+  (a debug view). Without it a run prints only what the program itself printed, each `_print` as it happens — output
   before an error stays on screen.
 - `--parse-dump` — also emit `out.parse` (per-unit node dump; a parser regression net, §8). Body units
   are listed beside top-level ones; a body unit served from the cache is not a parse and is not listed.
@@ -103,55 +103,43 @@ Exit with Ctrl-D/Ctrl-Z.
   `kernel/prelude.prs` next to `bin/main.exe` and the test executables, so an edit needs a rebuild to take
   effect. A prelude error is fatal: `prelude error: <path>: <Class>: <msg>`, exit 1.
 
-### Corpus runner (spec §9)
+### Protos tests (ADR 0183)
 
-- Run: `dune exec bin/main.exe -- --corpus corpus`
-- **`dune test` prints the corpus result *before* alcotest's**, so `dune test | tail` shows the unit
-  suite and hides a red corpus. Grep for `N/M passed` as well, always.
-- Regenerate expected files after an intended semantics change: add `--bless` (then hand-review
-  the diff before committing — the corpus is a hand-approved oracle, spec §9). Two checks make that
-  review cheap, and they answer different questions:
-  - **File level, before content:** `git status --short corpus/ | grep -v '^ M'`. `--bless`
-    regenerates `out.error` too, so a case that now dies is silently rewritten into a negative case
-    expecting exactly that — and the next run reports all-green. A modified `out.dict` is ordinary;
-    a *new* or *deleted* file means the case changed class, which is a decision, never a side effect.
-  - **Semantic level:** `git diff --name-only corpus/ | grep -v out.dict`. Empty means no program
-    output moved anywhere. This matters because `out.dict` is noisy by design — it dumps
-    ProScript's own scratch keys, so any edit to `examples/proscript.prs` drifts ~35 goldens on macro
-    ids and residue keys with no behaviour change at all. `out.trace` is the gate; `out.dict` is
-    mostly weather.
-- **Blessing one case:** `--bless` takes a whole corpus directory, so copy the case into a sibling
-  directory of `corpus/` (its `../../examples` paths must still resolve), run
-  `--corpus <dir> --bless` there, then copy the files back. Copy `examples/` fresh beside it each
-  time when the sibling is not under the repo root: a stale copy silently runs the old ProScript.
-- **Writing a core-only case** (one that loads no ProScript) means writing *core*, and core is not the
-  surface language — but since ADR 0071 the difference is the missing *grammar*, not a second
-  parser. A core op is a nud, so it nests freely (`_store N _add N 1` is fine) and stands
-  wherever an expression may. What a core-only case still cannot use is anything a `_rule`
-  installs: `_print 9 - 4` is a trailing-token ParseError because `-` is a ProScript rule, not
-  because `_print`'s operand is special. Each operand is exactly one nud atom (ADR 0075), so a
-  surface operator in operand position needs `( )` — which is itself a rule, hence unavailable
-  here. `KEY = …` needs the `=` rule installed (ASSIGN_M); before that — or for anything not
-  going through `=` — bind with `_store KEY <expr>` (ADR 0076). Install the rules the case is about and drive them from a bare unit.
+- Acceptance tests are Protos programs under `test/protos/`, one file per layer (`kernel`, `coreutils`,
+  `notations`, `proscript-*`, `examples`), each its own process and its own `runtest` rule in the root
+  `dune`. Run one: `dune exec bin/main.exe -- test/protos/kernel.prs`. A green file prints only
+  `NAME: P/T passed`; a red one prints one line per failed check and exits 1. `dune test` prints those
+  lines before alcotest's, so grep for `passed` as well as alcotest's summary.
+- The framework is `kernel/test.prs`, a coreutils module: `_test NAME M`, `_expect ACTUAL EXPECTED`
+  (by `_eq`), `_expect_error KIND M` (yields `[KIND, MESSAGE, WHERE]`, ADR 0166), `_report NAME`, and
+  `<<<TEXT>>>`, a string literal for expected text in core-syntax lines. The kernel's `_output M` yields
+  what M printed. `test/protos/test.prs` tests the framework itself.
+- **A file's shape:** load coreutils, import `test.prs` in a ruleset of its own (`tests`), notes as a
+  `;` comment in another (`notes`); then per section the program at the top level — a rule a line
+  activates is in force from the next line, a lexical rule only for lines read after it — and a `_test`
+  right after it pinning its point, never a dump. Sections share one dictionary and grammar: a section
+  that adds rules files them in its own ruleset and unloads it (`_unload` drops only what `_set` filed;
+  ProScript `define`/`rule … end` forms stay, so give their head words unique names); a module loaded
+  once stays loaded. What cannot share a process gets a file of its own (`proscript-unload.prs`), as
+  does a test needing a CLI flag (`kernel-depth.prs`, run with `--max-depth 50`).
+- **Under ProScript** notes are `//` and `<<<…>>>` does not lex: build expected text with
+  `_join [ … ] EOL`, a `"` with `_char 34`; a path or text with `.` goes in a key first.
+- A test that writes files names them `*.tmp`; relative paths resolve against the test file, which
+  dune copies read-only, so they point at the repo root (`../../x.tmp`, gitignored).
+- **Writing core syntax** means writing *core*, and core is not the surface language — but since
+  ADR 0071 the difference is the missing *grammar*, not a second parser. A core op is a nud, so it
+  nests freely (`_store N _add N 1`) and stands wherever an expression may; what core lacks is
+  anything a `_rule` installs: `_print 9 - 4` is a trailing-token ParseError because `-` is a
+  ProScript rule. Each operand is exactly one nud atom (ADR 0075). `_list`/`_text` collect to the end
+  of their line, so an `_expect` with one puts it last or stores the list first.
 - **One unit per line, unless something is still open.** A unit is a maximal Pratt parse
-  (ADR 0079): a line break ends it when the parse is complete and is skipped when it is not, so a
-  case may spread one expression over several lines. A second op after a *complete* one on the
-  same line is still a trailing token (ADR 0150), and a comment is no unit: it is trivia the lexer drops
-  (ADR 0144). **A core-only case has no comment rule unless it installs a `_lexskip` one**
-  (ProScript's comments are `_lexskip` rules), so put a core case's prose in its `notes`, not its `in.src`.
-  Inside a `{ }` block everything above applies unchanged — a body segments like the top level
-  (ADR 0085). A `( … )` value slot does not: that is one expression, so two statements there still
-  need `;`.
-- A case is a dir with `in.src`; expected `out.dict` and `out.trace` for a positive case, or
-  `out.error` (first token = error class) for a negative one; optional `args` (extra per-case
-  flags). The runner drives the prelude before every case like any run, and nothing else (ADR 0100, 0170): a case that speaks ProScript starts with
-  `_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs` — the path
-  resolves against the case (ADR 0099), and no key holds the source, so it stays out of `out.dict`. Comparison is CRLF-agnostic (Windows
-  checkout-safe). There is no `out.parse` file — the node-dump oracle (`--parse-dump`) is a unit-
-  test surface only, not part of the corpus gate.
-- `dune test` runs the corpus in the build sandbox, which holds only the files the root `dune`
-  rule lists as `deps`. A new `examples/*.prs` that ProScript loads (like `numbers.prs`) goes into
-  that list, or every ProScript case fails there while `dune exec … --corpus corpus` passes.
+  (ADR 0079): a line break ends it when the parse is complete and is skipped when it is not. A second
+  op after a *complete* one on the same line is a trailing token (ADR 0150), and a comment is trivia
+  the lexer drops (ADR 0144). Inside a `{ }` block everything above applies unchanged (ADR 0085); a
+  `( … )` value slot is one expression, so two statements there still need `;`.
+- The sandbox holds only a rule's `deps`: a test file loading a new kernel or example file lists it, or
+  the test fails under `dune test` while a direct run passes.
+- Write test files with LF line endings: a `\r` from a CRLF write lands inside `<<<…>>>`.
 
 ### Benchmark
 

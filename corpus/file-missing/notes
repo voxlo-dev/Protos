@@ -1,4 +1,0 @@
-P4-Akzeptanz fuer die Datei-I/O-Ops (ADR 0051): das Fehlerende. `_read` auf einen Pfad, den es
-im Fallverzeichnis nie gibt, ist ein `RunError` — `out.error` haelt nur die Klasse (der
-Fehlertext mit dem Pfad wird per Unit-Test geprueft, siehe test_protos.ml, weil der Korpus den
-Text nicht sieht, konzept.md §10-Format).

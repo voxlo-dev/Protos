@@ -1,0 +1,211 @@
+_store C1 _coreutils
+_ruleset _word tests
+_import _word ../../kernel/test.prs
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+
+; coreutils (ADR 0180-0182): each section runs its program at the top level, where a rule a line activates
+; is in force on the next, then a test pins what it left; the test framework and these `;` notes live in
+; rulesets of their own, so a section that unloads `main` keeps them
+
+; --- formatting: what `_print` streams, `_string` dispatching on `_typeof` (T-092)
+_store NEST _list 1 _list _word a EMPTY_STRING
+_test _word print_formats_through_string _macro
+    _expect _output _macro
+        _print _word text
+        _print 42
+        _print NEST
+        _print EMPTY_LIST
+    _end <<<text
+42
+seq(nil) = [ 1 [ a  ] ]
+seq(nil) = [  ]
+>>>
+    _expect _string _append EMPTY_LIST _append EMPTY_LIST 3 <<<seq(nil) = [ [ 3 ] ]>>>
+_end
+
+; --- the list and string utilities the layer is written in
+_store L _list 1 2 3
+_store WS _list _word a _word b _word c
+_store SUM 0
+_store TX _text 104 105
+_each E L _macro _store SUM _add SUM E _end
+_store NEST2 _list 1 _list _word a EMPTY_STRING
+_test _word list_and_string_utilities _macro
+    _expect TX _word hi
+    _expect _cat _word ab _word cd _word abcd
+    _expect _slice _word hello 1 4 _word ell
+    _expect _last L 3
+    _expect _join WS _word , _word a,b,c
+    _expect SUM 6
+    _expect _eq NEST NEST2 1
+    _expect _eq _word abc _word abd 0
+    _expect _prefix _word he _word hello 1
+    _expect _contains _word hello _word ll 1
+    _expect _contains _word hello _word lx 0
+    _expect _not 0 1
+    _expect _init L _list 1 2
+_end
+
+; `_keys` leaves out the pre-filled `__` keys
+_store KS _join _keys _word ,
+_test _word keys_hide_prefilled_keys _macro
+    _expect _contains KS _word SUM 1
+    _expect _contains KS _word __PRINT__ 0
+_end
+
+; --- rulesets: `_ruleset` makes one current, `_set` files a rule there, `_unload` drops exactly that set (T-053)
+_ruleset _word arrows
+_set _rule 95 _pattern _word arrow2 _bindraw X _end _macro _mul X 2 _end
+_set _rule 95 _pattern _word arrow3 _bindraw X _end _macro _mul X 3 _end
+_ruleset _word main
+_store RA arrow2 4
+_store RB arrow3 4
+_unload _word arrows
+_test _word a_ruleset_loads_and_unloads_as_a_unit _macro
+    _expect RA 8
+    _expect RB 12
+    _expect_error _word RunError _macro arrow2 _end
+_end
+
+; --- `_coreutils` loads once: a second call yields the handle and leaves the state alone (T-093)
+_set _rule 95 _pattern _word once2 _bindraw X _end _macro _mul X 2 _end
+_store C2 _coreutils
+_store OA once2 4
+_test _word coreutils_loads_once _macro
+    _expect C1 _word coreutils.prs
+    _expect C2 _word coreutils.prs
+    _expect OA 8
+    _expect _CU_ON 1
+_end
+
+; --- modules: load-once, one ruleset per file, `_unload` by handle, a second import loads afresh (T-053)
+_store INNER_LOADS 0
+_store OUTER _import _word fixtures/outer.prs
+_store MA outer2 4
+_store MB inner3 4
+_store INNER _import _word fixtures/inner.prs
+_store LOADS INNER_LOADS
+_unload INNER
+_store MC _catch ERROR _macro inner3 4 _end
+_store MD outer2 4
+_import _word fixtures/inner.prs
+_store ME inner3 4
+_test _word modules_load_once_and_unload_by_handle _macro
+    _expect OUTER _word outer.prs
+    _expect INNER _word inner.prs
+    _expect MA 8
+    _expect MB 12
+    _expect LOADS 1
+    _expect _nth MC 0 _word ParseError
+    _expect MD 8
+    _expect ME 12
+    _expect INNER_LOADS 2
+_end
+
+; --- unloading coreutils takes its surface; `_coreutils` loads it afresh, an earlier rule stays (T-053, T-093)
+; a reload reads coreutils under the host's lexical rules, so the `;` notes go first and come back after
+_unload _word notes
+_unload C1
+_store GONE _catch ERROR _macro _store G _import _word fixtures/once.prs _end
+_store C3 _coreutils
+_ruleset _word notes
+_comment _word ; EOL
+_ruleset _word main
+_store OB once2 5
+_store BACK _import _word fixtures/once.prs
+_test _word coreutils_unloads_and_loads_again _macro
+    _expect _nth GONE 0 _word ParseError
+    _expect C3 _word coreutils.prs
+    _expect OB 10
+    _expect BACK _word once.prs
+    _expect ONCE_MOD 1
+_end
+
+; --- `_import` reads a module under the prelude, coreutils and its own imports alone (T-093)
+; the host's `#` comment, `.` token and rule `host2` are hidden while iso.prs loads; numbers.prs imported after
+; `.` stands alone is younger and keeps 3.14 one float; uses.prs shows the loaded numbers.prs and its regex.prs;
+; bad.prs fails: the host's rules are back, the failed module unloaded, so it fails again; paths before `.`
+_store ISO_PATH _word fixtures/iso.prs
+_store NUMBERS_PATH _word ../../kernel/numbers.prs
+_store USES_PATH _word fixtures/uses.prs
+_store BAD_PATH _word fixtures/bad.prs
+_ruleset _word iso
+_comment _word # EOL
+_tokensingle _word .
+_set _rule 95 _pattern _word host2 _bindraw X _end _macro _mul X 2 _end
+_store ISO _import ISO_PATH
+_store IA host2 4
+_import NUMBERS_PATH
+_store PI 3.14
+_store USES _import USES_PATH
+_store IE _catch ERROR _macro _store F _import BAD_PATH _end
+_store IB host2 5
+_store IE2 _catch ERROR _macro _store F _import BAD_PATH _end
+_ruleset _word main
+_unload _word iso
+_test _word a_module_reads_in_isolation _macro
+    _expect DOTTED _word a.b
+    _expect _nth HOST 0 _word ParseError
+    _expect IA 8
+    _expect _typeof PI _T_FLOAT
+    _expect USES _word uses.prs
+    _expect _string CLS <<<pattern = [ _chars "!abc" ]>>>
+    _expect _typeof HALF _T_FLOAT
+    _expect _nth IE 0 _word ParseError
+    _expect BAD 1
+    _expect IB 10
+    _expect _nth IE2 0 _word ParseError
+_end
+
+; --- delimiter pairs: `_comment` line and block, ebnf.prs' `_quote` as a program's `_lexrule`; they are filed in
+; `main`, so `_unload _word main` drops them and a later `_comment` refills it from empty (T-053)
+_import _word ../../kernel/ebnf.prs
+_comment _word # EOL
+_store QA 1 # a line comment
+_comment _word <!-- _word -->
+_store QB <!-- spans
+two lines --> 2
+_set _lexrule _quote _word << _word >> _macro TEXT _end
+_store QS << two words >>
+_unload _word main
+_store QC _catch ERROR _macro _store QD << x >> _end
+_comment _word # EOL
+_store QE 5 # main starts empty again
+_unload _word main
+_test _word delimiter_pairs_in_core _macro
+    _expect QA 1
+    _expect QB 2
+    _expect QS <<< two words >>>
+    _expect _len QS 11
+    _expect _nth QC 0 _word ParseError
+    _expect QE 5
+_end
+
+; --- a DSL after `_unload PROSCRIPT` keeps coreutils and the notations: `_comment`, number literals, `_import`
+; and a module's `_tokengroup`/`_tokensingle` rules; ProScript's own syntax is gone (T-053)
+; numbers.prs loaded above would stay older than ProScript's `.` group, so it goes, and ProScript imports it afresh
+_unload _word numbers.prs
+_unload _word notes
+_store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
+x = 1.5 * 2
+_unload PROSCRIPT
+_comment _word # EOL
+_store DA 3.14 # number literals outlive ProScript
+_store DB 0xFF
+_store LIB _import _word fixtures/dsl.prs
+_store DC cmp 7<=>2
+_store DD pair 3@4
+_store DE _catch ERROR _macro _store F x = 2 _end
+_test _word a_dsl_after_unload_keeps_coreutils _macro
+    _expect _typeof x _T_FLOAT
+    _expect _typeof DA _T_FLOAT
+    _expect DB 255
+    _expect LIB _word dsl.prs
+    _expect DC 5
+    _expect _nth DE 0 _word ParseError
+    _expect DD _list 3 4
+_end
+
+_report _word coreutils

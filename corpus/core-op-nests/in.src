@@ -1,9 +1,0 @@
-_store N 1
-_store K _add N 1
-_print N
-_print K
-_store S _word abcd
-_print _len S
-_store M 10
-_store M _add M _mul K 3
-_print M

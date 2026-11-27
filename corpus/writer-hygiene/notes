@@ -1,4 +1,0 @@
-Naming hygiene of proscript.prs: a rule that writes a caller-named key (`=`, `+=`, `++`,
-`a [ i ] = v`, `for`) resolves that key from its own activation, so its slots and locals carry a
-`_` prefix. Programs here use the plain names the prelude uses elsewhere (VALUE, TARGET, NAME,
-INDEX, LENGTH, RESULT) as their own keys and parameters; every write must land in them.

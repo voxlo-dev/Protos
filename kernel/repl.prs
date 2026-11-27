@@ -1,0 +1,83 @@
+_store COREUTILS _coreutils
+_ruleset _word repl.prs
+_store _REPL_CMT _comment _word ; EOL
+
+; the REPL - a program on coreutils: `protos kernel/repl.prs` starts it on the prelude's kernel, no surface grammar
+; each input is `_eval`'d against the persisting dict and grammar; a ParseError that waits for a closing terminal reads
+; another line onto the input, which then runs again from its start; `_input` at the end of stdin ends the loop
+
+_set _rule _OP_PREC _pattern _word _REPL_SAY _bind S _end _macro _CU_EMIT _append S _nth EOL 0 _end
+
+_store _REPL_BANNER _list _word protos _word REPL _word - _word Strg-D _word (bzw. _word Strg-Z) _word beendet.
+_store _REPL_PROMPT _cat _word protos> _SPACE
+_store _REPL_MORE _cat _cat _cat _cat _SPACE _SPACE _SPACE _word ...> _SPACE
+_store _REPL_ECHO _cat _word => _SPACE
+_store _REPL_BANG _cat _word ! _SPACE
+_store _REPL_COLON _cat _word : _SPACE
+_store _REPL_CUT _cat _SPACE _text 8230
+_store _REPL_OPEN _list _word expected _word terminal
+_store _REPL_OPEN _join _REPL_OPEN _SPACE
+_store _REPL_UNCAUGHT _list _word uncaught _word throw _word to _word ERROR:
+_store _REPL_UNCAUGHT _join _REPL_UNCAUGHT _SPACE
+_store _REPL_NAME _word repl
+
+; R, the value an input threw to ERROR -> _REPL_KIND, _REPL_MSG (message and location): a kernel error is its
+; [KIND MESSAGE WHERE] triple, any other value a RunError showing it
+_store _REPL_ERROR_M _macro
+    _store _REPL_KIND _word RunError
+    _store _REPL_MSG _cat _cat _REPL_UNCAUGHT _SPACE _string _REPL_R
+    _if _mul _not _sub _typeof _REPL_R _T_SEQ _not _sub _len _REPL_R 3 _macro
+        _store _REPL_KIND _nth _REPL_R 0
+        _store _REPL_MSG _cat _nth _REPL_R 1 _nth _REPL_R 2
+    _end NIL
+_end
+
+; one input: echo its result unless it is the value `_print` printed last, report its error, or keep it for the next line
+_store _REPL_RUN_M _macro
+    _store _CU_LAST NIL
+    _store _REPL_OK 0
+    _store _REPL_R _catch ERROR _macro
+        _store _REPL_V _eval _REPL_BUF _REPL_NAME
+        _store _REPL_OK 1
+        _REPL_V
+    _end
+    _if _REPL_OK _macro
+        _store _REPL_BUF EMPTY_STRING
+        _if _mul _typeof _REPL_R _not _eq _REPL_R _CU_LAST _macro
+            _store _REPL_S _string _REPL_R
+            _if _add 1 _sign _sub _len _REPL_S 201 _macro _store _REPL_S _cat _slice _REPL_S 0 200 _REPL_CUT _end NIL
+            _REPL_SAY _cat _REPL_ECHO _REPL_S
+        _end NIL
+    _end _macro
+        _exec _REPL_ERROR_M
+        _if _mul _eq _REPL_KIND _word ParseError _contains _REPL_MSG _REPL_OPEN NIL _macro
+            _store _REPL_BUF EMPTY_STRING
+            _REPL_SAY _cat _cat _cat _REPL_BANG _REPL_KIND _REPL_COLON _REPL_MSG
+        _end
+    _end
+_end
+
+; one turn: a prompt, a line, then the input it completes unless that is blank; the end of stdin stops the loop
+_store _REPL_TURN_M _macro
+    _CU_EMIT _if _len _REPL_BUF _macro _REPL_MORE _end _macro _REPL_PROMPT _end
+    _store _REPL_IN _catch ERROR _macro _input _end
+    _if _sub _typeof _REPL_IN _T_STRING _macro
+        _CU_EMIT EOL
+        _store _REPL_ON 0
+    _end _macro
+        _if _len _REPL_BUF _macro _store _REPL_BUF _append _REPL_BUF _nth EOL 0 _end NIL
+        _store _REPL_BUF _cat _REPL_BUF _REPL_IN
+        _store _REPL_BLANK 1
+        _each _REPL_C _REPL_BUF _macro
+            _if _mul _sub _int _REPL_C 32 _sub _int _REPL_C 9 _macro _store _REPL_BLANK 0 _end NIL
+        _end
+        _if _REPL_BLANK _macro _store _REPL_BUF EMPTY_STRING _end _REPL_RUN_M
+    _end
+_end
+
+_REPL_SAY _join _REPL_BANNER _SPACE
+_store _REPL_BUF EMPTY_STRING
+_store _REPL_ON 1
+_deactivate _REPL_CMT
+_ruleset _word main
+_while _REPL_ON _REPL_TURN_M

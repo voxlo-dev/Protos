@@ -1,3 +1,0 @@
-migrated projekt/corpus/exec-macro. _exec runs ADD_M as an inline subroutine (no rule fire, no
-slot bind); caller sets ACC/OP. Calculators no longer write back (ADR 0072), so the result is
-captured explicitly via _store rather than read back off ACC. -> 15.

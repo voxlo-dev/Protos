@@ -1,4 +1,0 @@
-_eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
-for x in 5 do _macro
-  print x
-_end

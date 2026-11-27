@@ -1,0 +1,500 @@
+_store _CU_CMT _activate _lexskip _pattern _word ; _till EOL _end
+
+; coreutils - the language-neutral layer below every language (ADR 0161), kernel-layer code only
+; loaded by the prelude's `_coreutils` on first use, which yields the handle of its ruleset from then on:
+; _store COREUTILS _coreutils ... _unload COREUTILS; _CU_ON marks it loaded, its unload clears the mark
+; every word is a `_name`, so a language keeps the plain words; every operand is a value (`_word x` in core)
+; a rule body parses under the grammar it captured, so every section uses only the ones above it
+
+; --- utilities: lists and strings ---
+; defined before the ruleset manager, which is written in them: `_CU_DEF RULE` activates and keeps RULE in
+; _CU_EARLY, filed in the ruleset coreutils.prs once that exists; the scoped bodies keep their counters to themselves
+_store _CU_EARLY EMPTY_LIST
+_store _CU_DEF_M _macro
+    _activate _CU_RULE
+    _store _CU_EARLY _append _CU_EARLY _CU_RULE
+_end
+_store _CU_RULE _rule 5 _pattern _word _CU_DEF _bind RULE _end _macro
+    _store _CU_RULE RULE
+    _exec _CU_DEF_M
+_end
+_exec _CU_DEF_M
+
+; the kernel's printer, renderer and key list under private words: `_print`/`_string`/`_keys` below shadow them
+_CU_DEF _rule _OP_PREC _pattern _word _CU_EMIT _bindraw A _end __PRINT__
+_CU_DEF _rule _OP_PREC _pattern _word _CU_STR _bindraw A _end __STRING__
+_CU_DEF _rule _OP_PREC _pattern _word _CU_KEYS _end __KEYS__
+
+; `_list A B ...` and `_text C ...` (codepoints) run to the end of the line, so either is the last operand there
+_CU_DEF _rule _OP_PREC _pattern _word _list _rep _collect _bind X _end _end _macro X _end
+
+; `_each X L M` runs M once per element of L, the element stored in the key X; M sees its own site, not the loop
+_CU_DEF _rule _OP_PREC _pattern _word _each _bindraw X _bind L _bind M _end _scope _macro
+    _local _CU_EACH_I 0
+    _local _CU_EACH_N _len L
+    _while _CU_EACH_N _macro
+        _store _get X _nth L _CU_EACH_I
+        _exec M
+        _store _CU_EACH_I _add _CU_EACH_I 1
+        _store _CU_EACH_N _sub _CU_EACH_N 1
+    _end
+_end
+
+_CU_DEF _rule _OP_PREC _pattern _word _text _rep _collect _bind X _end _end _scope _macro
+    _local _CU_TEXT_S EMPTY_STRING
+    _local _CU_TEXT_C 0
+    _each _CU_TEXT_C X _macro
+        _store _CU_TEXT_S _append _CU_TEXT_S _char _CU_TEXT_C
+    _end
+    _CU_TEXT_S
+_end
+
+; `_cat A B`: B's elements after A's, of A's sequence type
+_CU_DEF _rule _OP_PREC _pattern _word _cat _bind A _bind B _end _scope _macro
+    _local _CU_CAT_S A
+    _local _CU_CAT_E 0
+    _each _CU_CAT_E B _macro
+        _store _CU_CAT_S _append _CU_CAT_S _CU_CAT_E
+    _end
+    _CU_CAT_S
+_end
+
+; the blanks by name, as EOL is the line feed, since no word can hold them; `_BLANKS` is all four
+_store _SPACE _text 32
+_store _TAB _text 9
+_store _CR _text 13
+_store _BLANKS _cat _cat _cat _SPACE _TAB EOL _CR
+
+; `_slice L FROM TO`: the elements FROM to TO-1, a string from a string, a list from anything else; `_init`/`_last` on it
+_CU_DEF _rule _OP_PREC _pattern _word _slice _bind L _bind FROM _bind TO _end _scope _macro
+    _local _CU_SLICE_S _if _sub _typeof L _T_STRING _macro EMPTY_LIST _end _macro EMPTY_STRING _end
+    _local _CU_SLICE_I FROM
+    _local _CU_SLICE_N _sub TO FROM
+    _while _CU_SLICE_N _macro
+        _store _CU_SLICE_S _append _CU_SLICE_S _nth L _CU_SLICE_I
+        _store _CU_SLICE_I _add _CU_SLICE_I 1
+        _store _CU_SLICE_N _sub _CU_SLICE_N 1
+    _end
+    _CU_SLICE_S
+_end
+_CU_DEF _rule _OP_PREC _pattern _word _init _bind L _end _macro _slice L 0 _sub _len L 1 _end
+_CU_DEF _rule _OP_PREC _pattern _word _last _bind L _end _macro _nth L _sub _len L 1 _end
+
+; `_join L SEP`: the strings of L with SEP between them
+_CU_DEF _rule _OP_PREC _pattern _word _join _bind L _bind SEP _end _scope _macro
+    _local _CU_JOIN_S EMPTY_STRING
+    _local _CU_JOIN_E NIL
+    _local _CU_JOIN_F 0
+    _each _CU_JOIN_E L _macro
+        _if _CU_JOIN_F _macro _store _CU_JOIN_S _cat _CU_JOIN_S SEP _end NIL
+        _store _CU_JOIN_S _cat _CU_JOIN_S _CU_JOIN_E
+        _store _CU_JOIN_F 1
+    _end
+    _CU_JOIN_S
+_end
+
+_CU_DEF _rule _OP_PREC _pattern _word _not _bind A _end _macro _if A _macro 0 _end _macro 1 _end _end
+
+; `_eq A B`: 1 when A and B are equal, else 0: sequences element by element, numbers and chars by value,
+; anything else by its kernel form; a stored macro, since it calls itself, its operands in _CU_EQ_A/_CU_EQ_B
+_store _CU_EQ_M _scope _macro
+    _local _CU_A _CU_EQ_A
+    _local _CU_B _CU_EQ_B
+    _local _CU_T _typeof _CU_A
+    _local _CU_R 0
+    _local _CU_I 0
+    _local _CU_N 0
+    _if _sub _CU_T _typeof _CU_B NIL _macro _if _rshift _CU_T 4 _macro
+        _if _sub _len _CU_A _len _CU_B NIL _macro
+            _store _CU_R 1
+            _store _CU_N _len _CU_A
+            _while _CU_N _macro
+                _store _CU_EQ_A _nth _CU_A _CU_I
+                _store _CU_EQ_B _nth _CU_B _CU_I
+                _if _exec _CU_EQ_M NIL _macro
+                    _store _CU_R 0
+                    _store _CU_N 1
+                _end
+                _store _CU_I _add _CU_I 1
+                _store _CU_N _sub _CU_N 1
+            _end
+        _end
+    _end _macro _if _sub _CU_T _T_CHAR _macro _if _mul _sub _CU_T _T_INT _sub _CU_T _T_FLOAT _macro
+        _store _CU_EQ_A _CU_STR _CU_A
+        _store _CU_EQ_B _CU_STR _CU_B
+        _store _CU_R _exec _CU_EQ_M
+    _end _macro
+        _store _CU_R _not _sub _CU_A _CU_B
+    _end _end _macro
+        _store _CU_R _not _sub _int _CU_A _int _CU_B
+    _end _end _end
+    _CU_R
+_end
+_CU_DEF _rule _OP_PREC _pattern _word _eq _bind A _bind B _end _macro
+    _store _CU_EQ_A A
+    _store _CU_EQ_B B
+    _exec _CU_EQ_M
+_end
+
+; `_prefix P S`: 1 when S starts with P; `_contains S T`: 1 when T occurs in S
+_CU_DEF _rule _OP_PREC _pattern _word _prefix _bind P _bind S _end _macro
+    _if _add 1 _sign _sub _len S _len P _macro _eq P _slice S 0 _len P _end _macro 0 _end
+_end
+_CU_DEF _rule _OP_PREC _pattern _word _contains _bind S _bind T _end _scope _macro
+    _local _CU_CONT_R 0
+    _local _CU_CONT_I 0
+    _local _CU_CONT_N _add 1 _sub _len S _len T
+    _if _add 1 _sign _CU_CONT_N NIL _macro _store _CU_CONT_N 0 _end
+    _while _CU_CONT_N _macro
+        _if _eq T _slice S _CU_CONT_I _add _CU_CONT_I _len T _macro
+            _store _CU_CONT_R 1
+            _store _CU_CONT_N 1
+        _end NIL
+        _store _CU_CONT_I _add _CU_CONT_I 1
+        _store _CU_CONT_N _sub _CU_CONT_N 1
+    _end
+    _CU_CONT_R
+_end
+
+; --- ruleset manager ---
+; a ruleset is a list of rules under the private key "_RS <name>"; the space keeps it apart from every word
+; its handle is the name, a string: what `_import` and loading a language yield, what `_unload` takes
+; rule bodies are raw macros: an activation lives as long as the innermost open scope (ADR 0163), the caller's
+
+; _CU_NAME (string) -> the key string its ruleset lives under, `_get` turns it into the key
+_store _CU_KEY_M _macro _cat _append _word _RS _char 32 _CU_NAME _end
+
+; the rule bodies hand their name over in _CU_NAME; a ruleset that exists keeps its rules
+_store _CU_CREATE_M _macro
+    _store _CU_K _exec _CU_KEY_M
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD NIL _macro _store _CU_OLD EMPTY_LIST _end
+    _store _get _CU_K _CU_OLD
+_end
+
+; activates _CU_RULE and files it in the current ruleset, which an unload may have dropped: a missing one starts empty;
+; _CU_ORDER lists every filed rule but coreutils' own in activation order, what an import suspends
+_store _CU_ORDER EMPTY_LIST
+_store _CU_SET_M _macro
+    _activate _CU_RULE
+    _store _CU_NAME _CU_CUR
+    _exec _CU_CREATE_M
+    _store _get _CU_K _append _get _CU_K _CU_RULE
+    _store _CU_ORDER _append _CU_ORDER _CU_RULE
+    _CU_RULE
+_end
+
+; the mark is cleared first: unloading coreutils takes `_eq` and `_each` with it
+_store _CU_UNLOAD_M _macro
+    _if _eq _CU_NAME _word coreutils.prs _macro _store _CU_ON 0 _end NIL
+    _store _CU_K _exec _CU_KEY_M
+    _each _CU_RULE _get _CU_K _macro
+        _deactivate _CU_RULE
+    _end
+    _del _get _CU_K
+_end
+
+; --- module manager ---
+; a module is a file loaded once; its ruleset is named by the file name without directories and is current while it loads
+; the path resolves like _read: against the importing file's directory; two files of one name count as one module
+; the ruleset's key doubles as the load-once mark, so `unload` makes a module importable again
+
+; _CU_ENTER_M makes the ruleset _CU_NAME current, _CU_LEAVE_M brings back the one before;
+; _CU_STACK holds the outer ones while modules load inside each other; a language loaded by _eval brackets itself with both
+_store _CU_ENTER_M _macro
+    _exec _CU_CREATE_M
+    _store _CU_STACK _append _CU_STACK _CU_CUR
+    _store _CU_CUR _CU_NAME
+_end
+_store _CU_LEAVE_M _macro
+    _store _CU_CUR _last _CU_STACK
+    _store _CU_STACK _init _CU_STACK
+_end
+
+; _CU_PATH -> its file name in _CU_NAME: the text after the last slash or backslash
+_store _CU_BASE_M _macro
+    _store _CU_NAME EMPTY_STRING
+    _each _CU_C _CU_PATH _macro
+        _store _CU_NAME _append _CU_NAME _CU_C
+        _store _CU_D _int _CU_C
+        _if _mul _sub _CU_D 47 _sub _CU_D 92 NIL _macro _store _CU_NAME EMPTY_STRING _end
+    _end
+_end
+
+; a module is read under the prelude, coreutils and its own imports alone, so one written in a language imports it
+; first; _CU_HIDE_M deactivates every rule of _CU_ORDER still active (an unload or a closing scope took the rest)
+; and keeps them in _CU_HELD, in age order; _CU_SHOW_M activates them again, then moves what the module filed
+; (_CU_ORDER since the hide) behind them, so a module imported later is younger than everything before its import;
+; the loops are `_while`, since an activation inside `_each`'s scope would end with it (ADR 0163)
+_store _CU_HIDE_M _macro
+    _store _CU_HELD EMPTY_LIST
+    _store _CU_I 0
+    _store _CU_N _len _CU_ORDER
+    _while _CU_N _macro
+        _store _CU_RULE _nth _CU_ORDER _CU_I
+        _store _CU_OFF 0
+        _catch ERROR _macro
+            _deactivate _CU_RULE
+            _store _CU_OFF 1
+        _end
+        _if _CU_OFF _macro _store _CU_HELD _append _CU_HELD _CU_RULE _end NIL
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _store _CU_ORDER EMPTY_LIST
+_end
+
+; a held rule the module's imports showed already is active and stays where they filed it
+_store _CU_SHOW_M _macro
+    _store _CU_NEW _CU_ORDER
+    _store _CU_ORDER EMPTY_LIST
+    _store _CU_I 0
+    _store _CU_N _len _CU_HELD
+    _while _CU_N _macro
+        _store _CU_RULE _nth _CU_HELD _CU_I
+        _catch ERROR _macro
+            _activate _CU_RULE
+            _store _CU_ORDER _append _CU_ORDER _CU_RULE
+        _end
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+    _store _CU_I 0
+    _store _CU_N _len _CU_NEW
+    _while _CU_N _macro
+        _store _CU_RULE _nth _CU_NEW _CU_I
+        _store _CU_OFF 0
+        _catch ERROR _macro
+            _deactivate _CU_RULE
+            _store _CU_OFF 1
+        _end
+        _if _CU_OFF _macro
+            _activate _CU_RULE
+            _store _CU_ORDER _append _CU_ORDER _CU_RULE
+        _end NIL
+        _store _CU_I _add _CU_I 1
+        _store _CU_N _sub _CU_N 1
+    _end
+_end
+
+; importing a loaded module shows its hidden rules to the importer, and those of every module it imported in turn:
+; "_DP <name>" lists what was imported while the ruleset <name> was current; _CU_REVEAL_M activates each rule of
+; _CU_NAME and of its imports that is not active, filing it in _CU_ORDER; _CU_SEEN guards against an import cycle
+_store _CU_DEPKEY_M _macro _cat _append _word _DP _char 32 _CU_NAME _end
+_store _CU_SEEN_M _scope _macro
+    _local _CU_R 0
+    _local _CU_E NIL
+    _each _CU_E _CU_SEEN _macro _if _eq _CU_E _CU_NAME _macro _store _CU_R 1 _end NIL _end
+    _CU_R
+_end
+_store _CU_REVEAL_M _macro
+    _store _CU_TODO _append EMPTY_LIST _CU_NAME
+    _store _CU_SEEN EMPTY_LIST
+    _store _CU_LEFT 1
+    _while _CU_LEFT _macro
+        _store _CU_NAME _nth _CU_TODO 0
+        _store _CU_TODO _slice _CU_TODO 1 _len _CU_TODO
+        _if _exec _CU_SEEN_M NIL _macro
+            _store _CU_SEEN _append _CU_SEEN _CU_NAME
+            _store _CU_K _exec _CU_KEY_M
+            _store _CU_OLD _del _get _CU_K
+            _if _typeof _CU_OLD _macro _store _get _CU_K _CU_OLD _end _macro _store _CU_OLD EMPTY_LIST _end
+            _store _CU_I 0
+            _store _CU_N _len _CU_OLD
+            _while _CU_N _macro
+                _store _CU_RULE _nth _CU_OLD _CU_I
+                _catch ERROR _macro
+                    _activate _CU_RULE
+                    _store _CU_ORDER _append _CU_ORDER _CU_RULE
+                _end
+                _store _CU_I _add _CU_I 1
+                _store _CU_N _sub _CU_N 1
+            _end
+            _store _CU_K _exec _CU_DEPKEY_M
+            _store _CU_OLD _del _get _CU_K
+            _if _typeof _CU_OLD _macro
+                _store _get _CU_K _CU_OLD
+                _store _CU_TODO _cat _CU_TODO _CU_OLD
+            _end NIL
+        _end
+        _store _CU_LEFT _len _CU_TODO
+    _end
+_end
+
+; imports the file _CU_PATH and yields its handle; _del yields NIL for a missing key, so a module's ruleset is probed
+; without an error and put back; the import is listed under the current ruleset first; nested loads clobber the
+; scratch keys, so _CU_FRAMES keeps each load's name and held rules, and the handle is the name, whatever ruleset
+; the module leaves current; a load that fails brings the host's rules back and unloads what it filed, so a
+; later import tries afresh, before its error goes on
+_store _CU_FRAMES EMPTY_LIST
+_store _CU_IMPORT_M _macro
+    _exec _CU_BASE_M
+    _store _CU_DEP _CU_NAME
+    _store _CU_NAME _CU_CUR
+    _store _CU_K _exec _CU_DEPKEY_M
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD NIL _macro _store _CU_OLD EMPTY_LIST _end
+    _store _get _CU_K _append _CU_OLD _CU_DEP
+    _store _CU_NAME _CU_DEP
+    _store _CU_K _exec _CU_KEY_M
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD _macro
+        _store _get _CU_K _CU_OLD
+        _exec _CU_REVEAL_M
+        _store _CU_NAME _CU_DEP
+    _end _macro
+        _exec _CU_HIDE_M
+        _store _CU_FRAMES _append _CU_FRAMES _append _append EMPTY_LIST _CU_NAME _CU_HELD
+        _exec _CU_ENTER_M
+        _store _CU_LOADED 0
+        _store _CU_ERR _catch ERROR _macro
+            _eval _read _CU_PATH _CU_PATH
+            _store _CU_LOADED 1
+        _end
+        _store _CU_FAILED _not _CU_LOADED
+        _exec _CU_LEAVE_M
+        _store _CU_NAME _nth _last _CU_FRAMES 0
+        _store _CU_HELD _nth _last _CU_FRAMES 1
+        _store _CU_FRAMES _init _CU_FRAMES
+        _exec _CU_SHOW_M
+        _if _CU_FAILED _macro
+            _exec _CU_UNLOAD_M
+            _throw ERROR _CU_ERR
+        _end NIL
+    _end
+    _CU_NAME
+_end
+
+; --- delimiter pairs and token groups: rules, filed in the current ruleset ---
+; `_comment O C` skips O to the first C as trivia (EOL as C is the line-end anchor)
+; `_tokengroup S`: a run of chars from S is one token; `_tokensingle S`: each char of S stands alone
+_store _CU_COMMENT_M _macro
+    _store _CU_RULE _lexskip _pattern O _till C C _end
+    _exec _CU_SET_M
+_end
+_store _CU_GROUP_M _macro
+    _store _CU_RULE _lexsplit _pattern _chars S _rep _chars S _end _end NIL
+    _exec _CU_SET_M
+_end
+_store _CU_SINGLE_M _macro
+    _store _CU_RULE _lexsplit _chars S NIL
+    _exec _CU_SET_M
+_end
+
+; --- the surface, itself the ruleset coreutils.prs, which starts with the utilities ---
+; `_ruleset NAME` makes NAME current, created empty if missing; `_unload HANDLE` takes back every rule of that ruleset
+_store _CU_STACK EMPTY_LIST
+_store _CU_NAME _word coreutils.prs
+_exec _CU_CREATE_M
+_store _get _CU_K _CU_EARLY
+_store _CU_CUR _CU_NAME
+_store _CU_RULE _rule 5 _pattern _word _set _bind RULE _end _macro
+    _store _CU_RULE RULE
+    _exec _CU_SET_M
+_end
+_exec _CU_SET_M
+_set _rule 95 _pattern _word _ruleset _bind NAME _end _macro
+    _store _CU_NAME NAME
+    _exec _CU_CREATE_M
+    _store _CU_CUR NAME
+_end
+_set _rule 95 _pattern _word _unload _bind HANDLE _end _macro
+    _store _CU_NAME HANDLE
+    _exec _CU_UNLOAD_M
+_end
+_set _rule 95 _pattern _word _import _bind P _end _macro
+    _store _CU_PATH P
+    _exec _CU_IMPORT_M
+_end
+_set _rule 95 _pattern _word _comment _bind O _bind C _end _CU_COMMENT_M
+_set _rule 95 _pattern _word _tokengroup _bind S _end _CU_GROUP_M
+_set _rule 95 _pattern _word _tokensingle _bind S _end _CU_SINGLE_M
+
+; --- formatting: what `_print` streams ---
+; the type names by id, as the kernel spells them; the pieces of a list's form
+_store _CU_TNAMES _list _word nil _word place _word macro _word pattern _word nt _word int _word float _word char _word rule _word native
+_store _CU_SEP_EQ _cat _cat _SPACE _word = _SPACE
+_store _CU_SEP_COLON _cat _cat _SPACE _word : _SPACE
+_store _CU_OPEN _cat _word [ _SPACE
+_store _CU_CLOSE _cat _SPACE _word ]
+
+; a type id -> its name: `int`, `string`, `seq(seq(int))`; a sequence id is 16 + its element's
+_set _rule _OP_PREC _pattern _word _CU_TNAME _bind T _end _scope _macro
+    _local _CU_T T
+    _local _CU_D 0
+    _local _CU_W _rshift _CU_T 4
+    _while _CU_W _macro
+        _store _CU_T _sub _CU_T 16
+        _store _CU_D _add _CU_D 1
+        _store _CU_W _rshift _CU_T 4
+    _end
+    _local _CU_S _nth _CU_TNAMES _CU_T
+    _if _CU_D _macro _if _sub _CU_T _T_CHAR NIL _macro
+        _store _CU_S _word string
+        _store _CU_D _sub _CU_D 1
+    _end _end NIL
+    _while _CU_D _macro
+        _store _CU_S _append _cat _append _word seq _char 40 _CU_S _char 41
+        _store _CU_D _sub _CU_D 1
+    _end
+    _CU_S
+_end
+
+; a list's elements between `[ ` and ` ]`, each bare: a string as its text, a nested list as `[ ... ]`;
+; a stored macro, since it calls itself; its list comes in _CU_ARG
+_store _CU_ELEMS_M _scope _macro
+    _local _CU_L _CU_ARG
+    _local _CU_R EMPTY_LIST
+    _local _CU_E NIL
+    _local _CU_T 0
+    _each _CU_E _CU_L _macro
+        _store _CU_T _typeof _CU_E
+        _store _CU_ARG _CU_E
+        _store _CU_R _append _CU_R _if _rshift _CU_T 4 _macro _if _sub _CU_T _T_STRING _macro _exec _CU_ELEMS_M _end _macro _CU_E _end _end _macro _CU_STR _CU_E _end
+    _end
+    _cat _cat _CU_OPEN _join _CU_R _SPACE _CU_CLOSE
+_end
+
+; `_string V`: V as text, dispatching on `_typeof`: a string is itself, a list `seq(int) = [ 1 2 ]`, the rest the kernel's form
+_set _rule _OP_PREC _pattern _word _string _bind V _end _scope _macro
+    _local _CU_T _typeof V
+    _if _rshift _CU_T 4 _macro _if _sub _CU_T _T_STRING _macro
+        _store _CU_ARG V
+        _cat _cat _CU_TNAME _CU_T _CU_SEP_EQ _exec _CU_ELEMS_M
+    _end _macro V _end _end _macro _CU_STR V _end
+_end
+
+; `_print V` streams `_string V` and a line break, and yields V; _CU_LAST keeps V, for the REPL's echo
+_set _rule _OP_PREC _pattern _word _print _bind V _end _macro
+    _CU_EMIT _append _string V _nth EOL 0
+    _store _CU_LAST V
+_end
+
+; --- dumps ---
+; `_keys`: every key the program and the layers wrote, sorted; the kernel's list without the pre-filled `__` keys
+_set _rule _OP_PREC _pattern _word _keys _end _scope _macro
+    _local _CU_KEYS_R EMPTY_LIST
+    _local _CU_KEYS_K NIL
+    _each _CU_KEYS_K _CU_KEYS _macro
+        _if _prefix _word __ _CU_KEYS_K NIL _macro _store _CU_KEYS_R _append _CU_KEYS_R _CU_KEYS_K _end
+    _end
+    _CU_KEYS_R
+_end
+
+; `_dump`: the dict as text, one `KEY : VALUE` line per key of `_keys`, a debug view (ADR 0183);
+; its locals are named apart from every key it reads
+_set _rule _OP_PREC _pattern _word _dump _end _scope _macro
+    _local _CU_DUMP_R EMPTY_LIST
+    _local _CU_DUMP_K NIL
+    _each _CU_DUMP_K _keys _macro
+        _store _CU_DUMP_R _append _CU_DUMP_R _cat _cat _CU_DUMP_K _CU_SEP_COLON _string _get _CU_DUMP_K
+    _end
+    _join _CU_DUMP_R EOL
+_end
+
+_ruleset _word main
+
+_deactivate _CU_CMT
+_store _CU_ORDER EMPTY_LIST
+_store _CU_ON 1
+_word coreutils.prs

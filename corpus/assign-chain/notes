@@ -1,4 +1,0 @@
-§9: chained assign writes through both keys (right-assoc), then a+b via bind-deref of both paths. trace 5,5,10.
-
-P2 (ADR 0072): _add no longer writes back, so the sum is captured explicitly via _store
-rather than read back off ACC (which is just "a", the left operand of "+", afterward).

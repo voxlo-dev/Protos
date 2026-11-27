@@ -16,7 +16,7 @@ document is its home, not a frozen artefact.
 
 | Module / path | Responsibility | Entry point |
 | --- | --- | --- |
-| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`, `--prelude PATH`, `--bare`), boots the interpreter with `Defaults.boot` before any program, corpus runner (holds the wired ProScript path, ADR 0058), `--repl` — which starts bare | `main` |
+| `bin/main.ml` | CLI (`--trace`, `--parse-dump`, `--max-depth`, `--prelude PATH`, `--bare`), boots the interpreter with `Defaults.boot` before any program and runs one file; the REPL is the program `kernel/repl.prs` (ADR 0181) | `main` |
 | `lib/types.ml` | Value/macro/slot/pattern/rule/grammar/node/frame ADTs, the `prim` record a native macro and an `NCore` node carry + the value-representation constructors (`seq_of_list`, `seq_of_string`/`string_of_seq`) | type defs only |
 | `lib/lex.ml` | Tokenizer and nothing else (ADR 0079): the lexical-rule matcher (`matches`, with `_till` and the `BOL`/`EOL` anchors) and the chunker over the rules a caller passes (ADR 0132, 0148), `_lexskip` trivia folded into `sep` (ADR 0149), `digit+` as the one number form (`classify_chunk`), and `is_end_opener` for the two consumers that balance `_end` themselves. No delimiter list, no segmentation, no grammar access — and it cannot fail | `tokenize` |
 | `lib/grammar.ml` | Persistent grammar map (nud/led, lexical rules), the rule clock (`tick`), rule install/withdraw (`install`/`remove`, `add_lex`/`remove_lex` for lexical ones), grammar values (`of_rules`, `with_rules`; ADR 0141/0146), slot precedence, token sets (`tset`: *only W* / *all but W*, ADR 0137), and `follow_of` — the one FOLLOW notion both `build.ml` and `parse.ml` read | — |
@@ -26,12 +26,14 @@ document is its home, not a frozen artefact.
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, places, activation, the top-level driver; an `NCore` node and a rule with a native body resolve their operands by the prim's operand sorts and call its `run` — no op semantics of its own | — |
 | `lib/native.ml` | The δ-set (ADR 0157, 0159, 0169): every op as a `prim` record — word, dict name `__NAME__`, operand sorts (value · place · raw), its pattern (one slot per operand, ADR 0177), `run` over values — one native per family with modes as operands (ADR 0175, 0178), `fix` for `_fix`, the reader natives (`__MACRO__`, `__PATTERN__`, `__WORD__`, `__SLOT__`, `__COLLECT__`, `__RULE__`, `__ACTIVATE__`, `__FIX__`) and `__bootstrap__`, the one prim the parser builds a node for | `all` |
 | `lib/defaults.ml` | The dict defaults: `NIL`, `EOL`, `BOL`, `EMPTY_STRING`, `EMPTY_LIST`, `ERROR`, and one native macro per δ-op under its `__NAME__`; `boot` runs `preload`, then drives the prelude (beside the binary, `--prelude PATH`, or none under `--bare`) as its own stream; a prelude error is fatal | `boot` |
-| `lib/oracle.ml` | Dict/trace/parse-dump serialization for corpus conformance | — |
+| `lib/oracle.ml` | Dict/trace/parse-dump serialization for `--trace`, `--parse-dump` and the unit tests | — |
 | `kernel/prelude.prs` | The kernel layer's first file (ADR 0161, 0170, 0173): installs the reader forms with `__bootstrap__` lines (`_fix` and `_store` first, then the mode and type keys), binds every op `_name` as a native-bodied rule at `_OP_PREC`, and aliases the pre-filled constants under their plain names. Copied beside the binary by the build | — |
 | `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `examples/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, and `toint`/`tofloat` over it via `_match`; imported by ProScript (ADR 0123, 0140) | — |
-| `examples/regex.prs` | Regex notation for patterns, `regex … end` (ADR 0140): core instructions only, loaded by ProScript after `ebnf.prs` | — |
-| `corpus/` | §9 acceptance suite (152 cases); each dir has `in.src` + expected `out.dict`/`out.trace`/`out.error`, optional `args` and any fixture files the case reads | run via `dune test` |
+| `kernel/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, and `toint`/`tofloat` over it via `_match`; imported by ProScript (ADR 0123, 0140) | — |
+| `kernel/regex.prs` | Regex notation for patterns, `regex … end` (ADR 0140): core instructions only, loaded by ProScript after `ebnf.prs` | — |
+| `kernel/test.prs` | The test framework, a coreutils module: `_test`, `_expect`, `_expect_error`, `_report`, the `<<<TEXT>>>` literal (ADR 0183) | — |
+| `test/protos/` | The acceptance tests: one Protos file per layer, each its own process; fixtures in `fixtures/` | run via `dune test` |
+| `test/unit/` | The Alcotest unit suite, one module per suite | run via `dune test` |
 
 Two globals live outside `types.ml` where §12 leaves no home (ADR 0006): the dict `mem` and the
 body-id counter in `build.ml`, the grammar `current` in
@@ -186,7 +188,7 @@ carry as their source.
   Core instructions **are** expressions (ADR 0071): each is a prelude rule at `_OP_PREC`
   reading its fixed arity of operands — exactly one nud atom each (ADR 0075)
   — so they nest freely while a surface led operator in operand position needs `( )`.
-  `corpus/core-op-nests` and `corpus/operand-is-one-atom` pin both halves.
+  `test/protos/kernel.prs` pins both halves.
   The slot words read their name as a raw token (`_cap … _notword`, never parsed, so no rule
   shadows a slot name; `_bind _get X` the alternative) and build the slot at eval over `__SLOT__`.
   The pattern blocks read their elements as one atom each over `__PATTERN__` (ADR 0077); each
@@ -389,14 +391,12 @@ carry as their source.
   0037); only the write stores it back under the place's key, `_append` just yields it.
   Only `oracle.ml` treats `TSeq TChar` specially, by decoding it to UTF-8.
 
-### Oracle / corpus runner
+### Oracle
 
 - **Status:** implemented
-- **Purpose:** deterministic conformance artifacts (`out.dict`, `out.trace`, optional
-  `out.parse`) for the test corpus (spec §8, §9).
-- **Interface:** invoked from `main.ml`'s corpus runner (`--corpus DIR [--bless]`; every case loads
-  its own language, ADR 0100) and formats `Eval.parse_log` for `out.parse`.
-  The runner is a `dune test` gate; unit tests run through Alcotest.
+- **Purpose:** deterministic dumps of the dict, the printed trace and the parse log (spec §8).
+- **Interface:** `main.ml`'s `--trace` and `--parse-dump`, and the unit tests; formats `Eval.parse_log`
+  for the parse dump. Acceptance tests check themselves in Protos (`test/protos/`, ADR 0183).
 - **Depends on:** `build.ml` (dict), `eval.ml` (print + parse logs).
 
 ## Structural data flow
@@ -425,9 +425,6 @@ carry as their source.
   **`LexError` has no raise site** (ADR 0079, T-012): the tokenizer is total. The class stays
   in the taxonomy rather than being deleted, so a future lexical failure has a home.
   Every message carries the line **and the source name** the failing token was lexed from (ADR 0057);
-  `out.error` stores only the error *class*, so the corpus can never be the net for a message-shaped
-  change — unit tests are.
+  A Protos test catches an error as `[KIND, MESSAGE, WHERE]` and pins its kind, its message where it matters.
 - I/O: `_print`, `_input` (stdin), `_read`/`_write` (whole files, ADR 0051) and the CLI's file read.
-  No external services. Paths resolve against the working directory, which is why the corpus runner
-  `chdir`s into each case dir around the run — that is what lets a case ship fixture files beside its
-  `in.src` and write without leaking into the repo (it sweeps `*.tmp` afterwards).
+  No external services. A relative path resolves against the running file's directory (ADR 0099).

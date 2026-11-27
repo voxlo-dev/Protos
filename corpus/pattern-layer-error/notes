@@ -1,2 +1,0 @@
-T-063 (ADR 0136): `_pattern` builds a `_chars` pattern without complaint; the layer error
-is raised by `_rule`, at line 4, and `_print 2` never runs.

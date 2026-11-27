@@ -1,4 +1,4 @@
-# T-055 — ProScript libraries (Math, Collections, String)
+# T-055 — ProScript libraries (Math, Collections, String, Set/Map)
 
 - **Summary:** ProScript bakes things like `until` into the language as fixed rules; a library layer of ordinary functions — Math, Collections (`until` lives here), String — keeps the language small and lets a program import only what it uses
 - **Category:** feature
@@ -24,6 +24,8 @@ ProScript programs.
   - **Math** — e.g. `abs`, `min`/`max`, `pow`, integer helpers.
   - **Collections** — ranges (`until`, `until … step`), and with lambdas `map`/`filter`/`reduce`.
   - **String** — e.g. split, join, find, case.
+  - **Set and Map** — hash-based, not linear lists; moved here from `T-053` (ADR 0180). Their
+    representation may need user types (`T-061`).
 - `until` moves out of `proscript.prs` into Collections, keeping its semantics and the zero-step
   error; the corpus cases using it import the library.
 - The split rule between language and library is written down: what stays in `proscript.prs`, what
@@ -37,5 +39,5 @@ own head), and whether a library may install rules at all.
 
 ## Links
 
-`examples/proscript.prs` (`UNTIL_M`, `UNTIL_STEP_M`), `docs/proscript.md`. Related: `T-053`
+`examples/proscript.prs` (`UNTIL_M`, `UNTIL_STEP_M`), `docs/proscript.md`. Related: `T-053`, `T-061`
 (coreutils, module manager), `T-050` (lambdas for `map`/`filter`), `T-049` (ProScript surface).

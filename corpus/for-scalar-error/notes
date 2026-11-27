@@ -1,2 +1,0 @@
-§9: a scalar has length 1 (ADR 0038), so `for` starts one iteration and `_nth` then rejects
-the scalar. A documented limit, deliberately not caught by the rule.

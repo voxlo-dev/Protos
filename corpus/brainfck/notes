@@ -1,5 +1,0 @@
-§9: examples/brainfck.prs run whole, as the program it is. It loads ProScript itself through a
-path relative to its own file (ADR 0099), so this also covers a nested relative load. The BF
-program is a `bf … end` section read under BF_G only (`_collect _bindin`, ADR 0150): dense
-commands without unit marks, a nested loop, and a host line after the block that ProScript
-still parses (`X = 1`, `X += 2`, `print X`). Expected tape output: 4 · 1 3 · 3 5 7 · 4, then the host string, then 3.
