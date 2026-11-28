@@ -43,5 +43,7 @@ The path is relative to the program file — here a program in a folder next to 
 
 ## Pages
 
+- **[Tutorial — Build a ProScript](tutorials/proscript.md)** — start here: a small ProScript built
+  step by step in the REPL, from one rule to functions, ending as `examples/proscript-demo.prs`.
 - **Reference** — every word of every layer: its form, operands, result and an example that runs.
   Start at the layer you write in; each page links to the natives the words stand on.

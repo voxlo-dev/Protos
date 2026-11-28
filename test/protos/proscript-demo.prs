@@ -1,0 +1,127 @@
+_coreutils
+_ruleset _word tests
+_import _word ../../kernel/test.prs
+_ruleset _word main
+_import _word ../../examples/proscript-demo.prs
+
+// The tutorial's ProScript demo: one section per layer of examples/proscript-demo.prs, in its order.
+// The whole file runs under the demo, so expected text is built with EOL; printing is captured with `_output`
+
+// --- lexing: comments, token groups, strings, number literals
+lx_a = 2+3 /* inline */ // to the line end
+lx_s = "two words"
+_test _word comments_groups_strings_and_numbers _macro
+    _expect lx_a 5
+    _expect lx_s _cat _cat _word two _SPACE _word words
+    _expect (1.5*2) 3.0
+    _expect 0xFF 255
+_end
+
+// --- rule: a form written with the language's own rule form
+rule ebnf A "squared" end prec 70 run { A * A }
+_test _word rule_builds_a_new_form _macro
+    _expect (3 squared) 9
+_end
+
+// --- arithmetic: * and / bind tighter than + and -
+_test _word arithmetic_precedence _macro
+    _expect ((1 + 2) * 3 - 4 / 2) 7
+    _expect (10 - 2 - 3) 5
+_end
+
+// --- blocks, assignment, local, ++
+as_x = 6
+as_r = run {
+    local as_y = 2
+    as_x * as_y
+}
+_test _word a_local_ends_with_its_block _macro
+    _expect as_r 12
+    _expect_error _word RunError _macro as_y _end
+_end
+as_n = 1
+as_m = as_n++
+_test _word increment_writes_back_and_yields_the_new_value _macro
+    _expect as_n 2
+    _expect as_m 2
+_end
+
+// --- comparison, if, logic
+_test _word comparisons_yield_one_or_zero _macro
+    _expect (1 < 2) 1
+    _expect (2 < 1) 0
+    _expect (2 > 1) 1
+    _expect (2 <= 2) 1
+    _expect (1 >= 2) 0
+    _expect (3 == 3) 1
+    _expect (3 != 3) 0
+    _expect ([1, 2] == [1, 2]) 1
+_end
+if_a = if 2 > 1 then { "yes" } else { "no" }
+if_b = if 2 < 1 then { "yes" } else { "no" }
+_test _word if_runs_one_branch _macro
+    _expect if_a _word yes
+    _expect if_b _word no
+_end
+_test _word and_or_run_the_right_operand_only_when_it_decides _macro
+    _expect (0 and undefined_key) 0
+    _expect (1 or undefined_key) 1
+    _expect (1 and 2) 1
+    _expect (0 or 0) 0
+    _expect (not 0) 1
+_end
+
+// --- while, lists, for, until
+wh_out = _output {
+    wh_n = 3
+    while wh_n > 0 do {
+        print wh_n
+        wh_n = wh_n - 1
+    }
+}
+_test _word while_loops_while_its_condition_holds _macro
+    _expect wh_out _cat _cat _cat _cat _cat _word 3 EOL _word 2 EOL _word 1 EOL
+_end
+ls_xs = [1, 2, 3]
+_test _word list_literal_index_and_length _macro
+    _expect ls_xs _list 1 2 3
+    _expect (ls_xs[1]) 2
+    _expect (lengthof ls_xs) 3
+    _expect (lengthof []) 0
+_end
+fr_sum = 0
+fr_res = for fr_v in ls_xs do { fr_sum = fr_sum + fr_v * 10 }
+_test _word for_visits_each_element_and_yields_the_sequence _macro
+    _expect fr_sum 60
+    _expect fr_res ls_xs
+_end
+_test _word until_counts_up_to_its_limit _macro
+    _expect (0 until 4) _list 0 1 2 3
+    _expect (3 until 3) EMPTY_LIST
+_end
+
+// --- define: parameters, terminals, recursion
+define dfdouble N = { N * 2 }
+define A dfmax B = {
+    if A > B then { A } else { B }
+}
+define dffact N = {
+    if N < 2 then { 1 } else { N * run dffact (N - 1) }
+}
+_test _word define_builds_a_function_called_with_run _macro
+    _expect (run dfdouble 21) 42
+    _expect (run 3 dfmax 7) 7
+    _expect (run 9 dfmax 7) 9
+    _expect (run dffact 5) 120
+_end
+
+// --- the tutorial's closing program
+cl_total = 0
+for cl_i in 1 until 5 do {
+    cl_total = cl_total + run cl_i dfmax 3
+}
+_test _word the_tutorials_closing_program _macro
+    _expect cl_total 13
+_end
+
+_report _word proscript_demo
