@@ -61,7 +61,7 @@ rulebook, precedences in brackets:
   `break` (95) leaves the innermost loop; `throw V` (40), `try B catch E H` (100), E declared in
   the caller's scope.
 - Lists: `[a, b, …]` (90), `lengthof S` (85), `S[I]` (92); `A until B` and `A until B step S`
-  (80), a step of 0 is an error.
+  (55, see *Changed*), a step of 0 is an error.
 - Loading: `PROSCRIPT = _eval _read P P` yields the handle, `_unload PROSCRIPT` takes every rule
   back; functions built with `define` stay.
 
@@ -77,8 +77,13 @@ rulebook, precedences in brackets:
 
 - `T-101`: a `"` or `'` with no partner on its own line starts no literal; it chunks as a plain
   token. A quote can no longer pair with one on a later line, so a stray `"` inside an unfinished
-  construct (`regex … "c' … end`) leaves the following lines and `_unload PROSCRIPT` alone. A
-  string spans no line break.
+  construct (`regex … "c' … end`) leaves the following lines and `_unload PROSCRIPT` alone. Text
+  spanning lines is written `"""…"""`, which closes at the next `"""` anywhere.
+- `until` binds at 55, below `+ -` and above the comparisons: `0 until n - 1` ends at `n - 1`,
+  `i + 1 until n` starts at `i + 1`. At 80 the `T-102` reparse would read `0 until n - 1` as
+  `(0 until n) - 1`.
+- Loading reads the notations and the literal rules last, so ProScript's own lines lex under the
+  token groups alone (every active lexical rule costs per token).
 - `T-102` (kernel, ADR 0187): a slot whose anchor is optional — a terminal-led `_opt` behind it,
   or a group divergence in which one branch ends there — is reparsed at its rule's own
   precedence when none of the anchoring terminals follows it. `run K = 7` is an assignment to the

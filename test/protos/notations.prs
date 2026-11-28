@@ -191,10 +191,9 @@ _end
 ; loads ebnf, regex and numbers itself, so the ones above go first, as does the `;` notes comment. Characters with
 ; a ProScript nud are literals inside `regex … end`, `{NAME}` reads an assigned pattern, regex leaves ProScript's
 ; own parsing as it was; number literals beyond digit+ come from numbers.prs; toint of text that is no integer
-; is a RunError. A `"` inside a regex pairs with any later `"` of the file, so the test bodies are stored first
-; and run after the program, whose last line is the regex that holds the quote
+; is a RunError. The test bodies are stored first, while `<<<TEXT>>>` is still in reach, and run after the program
 _store T_REGEX_UNDER_PROSCRIPT _macro
-    _expect _string RP1 _cat _append <<<pattern = [ _word a _word - _word b _word >>> _char 34 <<< _word c _word ' _word ! _word x _word ~ _word y ]>>>
+    _expect _string RP1 <<<pattern = [ _word a _word - _word b _word " _word c _word ' _word ! _word x _word ~ _word y ]>>>
     _expect _string RP2 <<<pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ]>>>
     _expect _string SIGNED <<<pattern = [ _cap SIGN[ _alt[ _chars "+-" |  ] ] _cap BODY[ _chars "0123456789" _rep[ _chars "0123456789" ] _opt[ _word . _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ]>>>
     _expect X 11
@@ -229,6 +228,8 @@ _unload _word ebnf.prs
 _unload _word notes
 _store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 DIGITS = regex [0-9]+ end
+// characters with a ProScript nud are literals in regex; a quote there pairs with nothing on a later line
+RP1 = regex a-b "c' !x ~y end
 RP2 = regex {DIGITS} ( _ {DIGITS} )* end
 // multi-line, a named group and an empty alternative
 SIGNED = regex (?<SIGN> [+-] | )
@@ -261,8 +262,6 @@ N16 = tofloat " 1.5 "
 N17 = toint 3.9
 // toint on text that is no integer
 NE = _catch ERROR _macro _store F toint "x" _end
-// characters with a ProScript nud are literals in regex; last, since a later double quote in the file would pair with this one, so every test body is stored before the load
-RP1 = regex a-b "c' !x ~y end
 _unload PROSCRIPT
 _test _word regex_under_proscript T_REGEX_UNDER_PROSCRIPT
 _test _word number_literals_beyond_digits T_NUMBER_LITERALS_BEYOND_DIGITS

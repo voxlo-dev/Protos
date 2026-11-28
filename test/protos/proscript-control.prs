@@ -238,8 +238,8 @@ if mu_C > 3 then {
 mu_L = [ 1 ,
       2 ,
       3 ]
-mu_S = "zwei
-zeilen"
+mu_S = """zwei
+zeilen"""
 mu_len = lengthof mu_S
 mu_E = 42 // no separator needed
 _test _word an_open_construct_reads_over_the_line_end _macro
@@ -250,8 +250,8 @@ _test _word an_open_construct_reads_over_the_line_end _macro
     _expect mu_log W
     _store W _list 1 2 3
     _expect mu_L W
-    _expect mu_S "zwei
-zeilen"
+    _expect mu_S """zwei
+zeilen"""
     _expect mu_len 11
     _expect mu_E 42
 _end

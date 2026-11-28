@@ -2,7 +2,7 @@ _eval _read _word proscript.prs _word proscript.prs
 // ^^^ ProScript laden (bringt die EBNF-Notation mit)
 
 rule ebnf LEFT "plus" RIGHT end prec 60 run { _add LEFT RIGHT }
-rule ebnf "loop" defer COND "do" macro BODY end prec 100 run WHILE_M
+rule ebnf "loop" defer COND "do" macro BODY end prec 100 run { while run COND do BODY }
 rule ebnf "<|" [collect ITEMS { "," collect ITEMS }] "|>" end prec 90 run { ITEMS }
 
 SUM = 3 plus 4

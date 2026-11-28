@@ -78,10 +78,13 @@ The string rule `_quote " "` matched the shortest text up to the next `"` anywhe
 a stray `"` in an unfinished construct paired across lines and through `_unload PROSCRIPT`.
 
 Decided: `"` and `'` literals match up to the next quote or the line end, and only a quote closes
-them; an unpaired quote starts no literal and chunks as a plain token. Ending an unclosed string
+them; an unpaired quote starts no literal and chunks as a plain token. Text spanning lines gets a
+form of its own, `"""…"""`, closed by the next triple quote anywhere. Ending an unclosed string
 at the line end with an error was rejected: the `"` inside `regex … end` is a legitimate token.
+Keeping `"` multi-line and closing `T-101` as a limitation was rejected too.
 
-Consequences: no ProScript string spans a line break.
+Consequences: a `"…"` string spans no line break; the tests that wrote one across lines use the
+triple quote.
 
 ## 0189 — ProScript's operator bodies are raw macros, with no native members
 

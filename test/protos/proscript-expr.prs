@@ -589,8 +589,8 @@ _end
 // whole last line (the texts end without one)
 ce_src_a = "ce_a = 1 // no newline after this"
 _eval ce_src_a _word cea
-ce_src_b = "ce_b = 2
-// a last line without newline"
+ce_src_b = """ce_b = 2
+// a last line without newline"""
 _eval ce_src_b _word ceb
 _test _word a_comment_at_the_end_of_input_needs_no_newline _macro
     _expect ce_a 1
@@ -672,15 +672,15 @@ _test _word tokens_split_without_blanks _macro
 _end
 
 // --- string and char literals (string-lexical, string-unterminated, T-062): the text is exact between the
-// delimiters (edge blanks, empty, `//` inside, line breaks); an unterminated string is a ParseError at the
-// quote and the tokenizer stays total. Last in the file: a `"` left open pairs with a later one
+// delimiters (edge blanks, empty, `//` inside, line breaks in a triple-quoted one); an unterminated string is a
+// ParseError at the quote and the tokenizer stays total
 sl_s = " Hallo "
 sl_len = lengthof sl_s
 sl_e = ""
 sl_e_len = lengthof sl_e
 sl_slash = "a // b"
-sl_t = "eins
-zwei"
+sl_t = """eins
+zwei"""
 sl_t_len = lengthof sl_t
 sl_c = 'x'
 sl_c_type = _typeof sl_c
