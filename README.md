@@ -1,31 +1,37 @@
 # Protos
 
-**Protos** (Greek *πρῶτος*, "the first") is a language that grows its own syntax at runtime. The
-interpreter knows a handful of `_` words; everything else — operators, loops, functions, whole
-languages — is a program that adds rules, each usable the moment it exists.
+**Protos** (Greek *πρῶτος*, "the first") is a language that starts with almost nothing: its parser
+knows exactly one word, `__bootstrap__`, and the interpreter offers a few dozen native functions.
+Everything else is written in Protos itself, at runtime. Operators, loops, functions, string
+literals and comments are rules a program adds, each usable on the very next line.
+
+Because no syntax is built in, none is fixed. The same interpreter runs C-like code, EBNF and regex
+notations, a calculator language or Brainfuck, and a program can hand a section of itself to a
+different grammar halfway through.
 
 ```prs
 _coreutils
 _import _word proscript.prs
 
-define fac N = {
-    if N < 2 then { 1 } else { N * run fac (N - 1) }
+define factorial N = {
+    if N < 2 then { 1 } else { N * run factorial (N - 1) }
 }
-rule ebnf N "!" end prec 80 run { run fac N }
+rule ebnf N "!" end prec 80 run { run factorial N }
 
 for i in 6 do { print i ! }
 ```
 
 This program loads **ProScript**, a surface language written in Protos (`examples/proscript.prs`),
-defines a function, makes `N !` a new operator with it, and prints the factorials `0 !` to `5 !`, one per line.
+defines a function, turns it into a new postfix operator `N !`, and prints the factorials of 0 to
+5, one per line.
 
 ## Documentation
 
-- **[Tutorial — Build a ProScript](docs/product/tutorials/proscript.md)** — start here: a small
+- **[Tutorial: Build a ProScript](docs/product/tutorials/proscript.md).** Start here: a small
   language built step by step in the REPL, from one rule to functions.
-- **[Reference](docs/product/index.md)** — every word of every layer: kernel natives, prelude,
+- **[Reference](docs/product/index.md).** Every word of every layer: kernel natives, prelude,
   coreutils, the notation modules, ProScript.
-- **[Examples](examples/)** — programs that each show one idea, from `helloworld.prs` to a
+- **[Examples](examples/).** Programs that each show one idea, from `helloworld.prs` to a
   Brainfuck takeover (`brainfck.prs`).
 
 ## Installation
@@ -55,7 +61,7 @@ opam install dune alcotest
 ```
 
 Two directories must be on `PATH`: `<opam-root>\proto\bin` and `<opam-root>\.cygwin\root\bin`
-(the mingw linker). Keep `<opam-root>` on a short path — opam is not long-path-aware.
+(the mingw linker). Keep `<opam-root>` on a short path, since opam is not long-path-aware.
 [docs/dev.md](docs/dev.md) covers the known Windows traps.
 
 ### Build
