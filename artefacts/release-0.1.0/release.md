@@ -70,7 +70,7 @@ grows every other form at runtime through rules. Pre-1.0: any release may break 
 - **Migration test:** n/a, stateless.
 - **Production go:** n/a, no production target.
 - **Waivers applied:** none.
-- **Audit findings:** —
+- **Audit findings:** the repository had no licence; MIT added before the tag (`LICENSE`, README). Version consistent (`dune-project` 0.1.0, tag `v0.1.0`), no secrets, debug output or temporary logging; the `eprintf`s in `bin/main.ml` are the CLI's error output.
 
 ## Outcome
 
