@@ -210,66 +210,6 @@ _set _rule 85 _pattern _word lengthof _bind SEQ _end _macro _len SEQ _end
 // a read binds tighter than any operator; the raw slot lets `S[I] = V` write the element
 _set _rule 92 _pattern _bindraw SEQ _word [ _bind INDEX _word ] _end _macro _nth SEQ INDEX _end
 
-/* --- toint and tofloat: text is read by numbers.prs --- */
-// _NUMBER_TEXT -> its number, else the trimmed text; blanks at the ends and one sign allowed
-_store _BLANK_M _macro _xor _and _rshift _sign _sub 32 _int _nth _T _AT 1 1 1 _end
-_store _NUMBER_PARSE_M _scope _macro
-    _local _T _NUMBER_TEXT
-    _local _I 0
-    _local _N _len _T
-    _local _AT 0
-    _local _GO _and _rshift _sign _sub _I _N 1 1
-    _while _GO _macro
-        _store _AT _I
-        _if _exec _BLANK_M _macro _store _I _add _I 1 _end _macro _store _GO 0 _end
-        _if _GO _macro _store _GO _and _rshift _sign _sub _I _N 1 1 _end NIL
-    _end
-    _store _GO _and _rshift _sign _sub _I _N 1 1
-    _while _GO _macro
-        _store _AT _sub _N 1
-        _if _exec _BLANK_M _macro _store _N _sub _N 1 _end _macro _store _GO 0 _end
-        _if _GO _macro _store _GO _and _rshift _sign _sub _I _N 1 1 _end NIL
-    _end
-    _local _NEG 0
-    _if _and _rshift _sign _sub _I _N 1 1 _macro
-        _store _AT _int _nth _T _I
-        _if _sub _AT 45 NIL _macro _store _NEG 1 _end
-        _if _mul _sub _AT 45 _sub _AT 43 NIL _macro _store _I _add _I 1 _end
-    _end NIL
-    _local _BODY _slice _T _I _N
-    _local _DONE 0
-    _local _OK NIL
-    _local _RES _catch ERROR _macro
-        _store _OK _match _NUM_RULE _BODY
-        _store _DONE 1
-        _OK
-    _end
-    _if _DONE NIL _macro
-        _if _eq _nth _RES 0 _word ParseError NIL _macro _throw ERROR _RES _end
-        _store _RES _BODY
-    _end
-    _if _mul _NEG _sub _typeof _RES _T_STRING _macro _store _RES _mul _RES MINUS_ONE _end NIL
-    _RES
-_end
-_set _rule 85 _pattern _word toint _bind VALUE _end _scope _macro
-    _local _RES VALUE
-    _if _sub _typeof VALUE _T_STRING NIL _macro
-        _store _NUMBER_TEXT VALUE
-        _store _RES _exec _NUMBER_PARSE_M
-        _if _sub _typeof _RES _T_INT _macro _exec toint_needs_an_integer_text _end NIL
-    _end
-    _int _RES
-_end
-_set _rule 85 _pattern _word tofloat _bind VALUE _end _scope _macro
-    _local _RES VALUE
-    _if _sub _typeof VALUE _T_STRING NIL _macro
-        _store _NUMBER_TEXT VALUE
-        _store _RES _exec _NUMBER_PARSE_M
-        _if _sub _typeof _RES _T_STRING NIL _macro _exec tofloat_needs_a_number_text _end
-    _end
-    _float _RES 0
-_end
-
 /* --- `+`, `==` and `!=` on sequences --- */
 // after the rules above, so their bodies keep the scalar forms; seq + val appends, seq + seq concatenates
 _set _rule 60 _pattern _bindtype _T_SEQ A _word + _bind B _end _macro _append A B _end
@@ -396,6 +336,24 @@ _end
 _import EBNF_PATH
 _import REGEX_PATH
 _import NUMBERS_PATH
+
+/* --- toint and tofloat: text is read by `_number`, so they follow the notations --- */
+_set _rule 85 _pattern _word toint _bind VALUE _end _scope _macro
+    _local _RES VALUE
+    _if _sub _typeof VALUE _T_STRING NIL _macro
+        _store _RES _number VALUE
+        _if _sub _typeof _RES _T_INT _macro _exec toint_needs_an_integer_text _end NIL
+    _end
+    _int _RES
+_end
+_set _rule 85 _pattern _word tofloat _bind VALUE _end _scope _macro
+    _local _RES VALUE
+    _if _sub _typeof VALUE _T_STRING NIL _macro
+        _store _RES _number VALUE
+        _if _sub _typeof _RES _T_STRING NIL _macro _exec tofloat_needs_a_number_text _end
+    _end
+    _float _RES 0
+_end
 
 /* --- char and string literals: the exact text between the quotes --- */
 // 'c' and "text" close on their own line, an unpaired quote is no literal; """text""" may span lines

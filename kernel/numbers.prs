@@ -3,7 +3,8 @@ _store _NUM_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
 ; numbers.prs - number literals as one lexical rule (ADR 0123-0125, 0132-0134, 0140), kernel-layer code
 ; a coreutils module: `_import _word numbers.prs`; it imports the regex notation it is written in first, before `;` is trivia
-; the rule matches hex, binary and decimal with `_` separators, its action folds the captured digit runs
+; the rule matches hex, binary and decimal with `_` separators, its action folds the captured digit runs;
+; `_number TEXT` reads a number from text with the same rule
 ; imported after a language's token groups it is the younger rule and wins a word they would cut (`.` in 3.14)
 ; comparisons are `_sign _sub A B`: A > B is `_rshift _add S 1 1`, A < B is `_and _rshift S 1 1`
 
@@ -119,5 +120,29 @@ _store _NUM_RULE _lexrule regex (?<_NUM_ALL>
     | (?<_NUM_INT> {_NUM_DECS}) ( \. (?<_NUM_FRAC> {_NUM_DECS}) )? ( [eE] (?<_NUM_ESIGN> [+-])? (?<_NUM_EXP> {_NUM_DECS}) )?
 ) end _macro _exec _NUM_LIT_M _end
 _set _NUM_RULE
+
+; `_number TEXT`: the number TEXT spells, blanks at its ends and one sign allowed, else TEXT itself;
+; an error other than a ParseError from the match goes on
+_store _NUM_TEXT_RULE _lexrule _pattern _rep _chars _BLANKS _end _cap _NUM_TSIGN _opt _chars _word +- _end _cap _NUM_TBODY _pattern _notchars _BLANKS _rep _notchars _BLANKS _end _end _rep _chars _BLANKS _end _end _macro _append _append EMPTY_LIST _NUM_TSIGN _NUM_TBODY _end
+_store _NUM_NUMBER_M _macro
+    _store _NUM_OUT _NUM_TEXT
+    _store _NUM_DONE 0
+    _store _NUM_ERR _catch ERROR _macro
+        _store _NUM_PARTS _match _NUM_TEXT_RULE _NUM_TEXT
+        _store _NUM_OUT _match _NUM_RULE _nth _NUM_PARTS 1
+        _store _NUM_DONE 1
+    _end
+    _if _NUM_DONE _macro
+        _if _eq _nth _NUM_PARTS 0 _word - _macro _store _NUM_OUT _mul _NUM_OUT _sub 0 1 _end NIL
+    _end _macro
+        _if _eq _nth _NUM_ERR 0 _word ParseError NIL _macro _throw ERROR _NUM_ERR _end
+        _store _NUM_OUT _NUM_TEXT
+    _end
+    _NUM_OUT
+_end
+_set _rule 95 _pattern _word _number _bind TEXT _end _macro
+    _store _NUM_TEXT TEXT
+    _exec _NUM_NUMBER_M
+_end
 
 _deactivate _NUM_CMT

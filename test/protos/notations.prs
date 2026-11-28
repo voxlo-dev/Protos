@@ -187,6 +187,26 @@ _test _word regex_anchors_till_and_literals _macro
     _expect ANC_LIT _word LIT
 _end
 
+; --- `_number TEXT` (numbers.prs): the number a text spells, blanks at its ends and one sign allowed, by the
+; literal rule itself; anything else is the text unchanged. The module is unloaded after, so the lines below lex
+; without its rule again
+_import _word ../../kernel/numbers.prs
+_store NT_INT _number _word 42
+_store NT_NEG _number _cat _cat _SPACE _word -1.5 _TAB
+_store NT_HEX _number _word +0x1F
+_store NT_WORD _number _word abc
+_store NT_EMPTY _number EMPTY_STRING
+_store NT_TWO _number _cat _cat _word 1 _SPACE _word 2
+_unload _word numbers.prs
+_test _word number_reads_a_number_from_text _macro
+    _expect NT_INT 42
+    _expect _string NT_NEG <<<-1.5>>>
+    _expect NT_HEX 31
+    _expect NT_WORD _word abc
+    _expect _len NT_EMPTY 0
+    _expect NT_TWO <<<1 2>>>
+_end
+
 ; --- ProScript (regex-proscript, number-literals, number-text-error): the notations under a language. ProScript
 ; loads ebnf, regex and numbers itself, so the ones above go first, as does the `;` notes comment. Characters with
 ; a ProScript nud are literals inside `regex … end`, `{NAME}` reads an assigned pattern, regex leaves ProScript's

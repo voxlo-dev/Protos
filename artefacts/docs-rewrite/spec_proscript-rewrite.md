@@ -82,6 +82,8 @@ rulebook, precedences in brackets:
 - `until` binds at 55, below `+ -` and above the comparisons: `0 until n - 1` ends at `n - 1`,
   `i + 1 until n` starts at `i + 1`. At 80 the `T-102` reparse would read `0 until n - 1` as
   `(0 until n) - 1`.
+- `numbers.prs` offers `_number TEXT`: the number TEXT spells by the literal rule, blanks at its
+  ends and one sign allowed, else TEXT unchanged; ProScript's `toint`/`tofloat` read text with it.
 - Loading reads the notations and the literal rules last, so ProScript's own lines lex under the
   token groups alone (every active lexical rule costs per token).
 - `T-102` (kernel, ADR 0187): a slot whose anchor is optional — a terminal-led `_opt` behind it,
