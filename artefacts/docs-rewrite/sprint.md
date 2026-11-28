@@ -47,8 +47,9 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 - **Programs.** Shall change: every `.prs` comment English and general, no ticket/ADR references;
   `examples/` holds one idea per file: `fakultaet`, `mixfix` and `return` become `functions` and
   `control`; new are `calc` (a language on coreutils without ProScript), `regex-demo`,
-  `numbers-demo` and `helloworld-bare` (`say` built from `__bootstrap__` under `--bare`); every
-  ProScript program loads it with `_coreutils` + `_import _word proscript.prs`.
+  `numbers-demo` and `helloworld-bare` (`say` built from `__bootstrap__` under `--bare`). The
+  `ebnf`, `regex` and `numbers` demos run on coreutils and their one module alone, no ProScript;
+  every ProScript program loads it with `_coreutils` + `_import _word proscript.prs`.
 - **Docs.** Shall change: rules in `docs/behaviour/` per layer (English); `konzept.md`,
   `proscript.md`, `Projektdokumentation.md` frozen in `artefacts/docs-rewrite/`; user docs in
   `docs/product/` (reference 0–4, tutorial); a new `examples/proscript-demo.prs`.
