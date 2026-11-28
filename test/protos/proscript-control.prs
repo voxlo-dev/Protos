@@ -635,9 +635,9 @@ _test _word try_catches_kernel_errors_and_thrown_values _macro
 _end
 
 // --- errors of the loop and the call forms (for-scalar-error, return-dead-tag, T-086, ADR 0038, 0172): a
-// scalar has length 1, so `for` starts one round and `_nth` rejects it, a limit the rule leaves uncaught; a
+// scalar other than an int (which `for I in N` counts) has no length, a RunError the rule leaves uncaught; a
 // block kept past its function's end returns to a dead tag, a RunError instead of a silent return
-fs_text = "for fs_x in 5 do { print fs_x }"
+fs_text = "for fs_x in 'c' do { print fs_x }"
 define rdkeep = {
     [ { return 1 } ]
 }
@@ -706,5 +706,56 @@ _test _word post_and_pre_increment_and_decrement _macro
     _expect in_a 6
     _expect in_d 11
     _expect in_c 11
+_end
+// --- more loop forms and switch (T-049, ADR 0190): `for I of S` runs over the indices and yields S, `for I in N`
+// counts 0 to N - 1 and yields N, none for N <= 0; `break` leaves each; `switch` runs the first case whose value
+// `==` its value, evaluated in order up to it, else the else body, else NIL; cases chain on the closing lines
+lf_L = [ 10 , 20 , 30 ]
+lf_idx = []
+lf_res = for lf_i of lf_L do { lf_idx += lf_i }
+lf_none = 0
+for lf_i of [] do { lf_none = 1 }
+lf_cnt = []
+lf_n = for lf_k in 4 do { lf_cnt += lf_k }
+for lf_k in 0 do { lf_none = 2 }
+for lf_k in 0 - 3 do { lf_none = 3 }
+lf_brk = []
+for lf_k in 10 do { if lf_k == 2 then { break }; lf_brk += lf_k }
+for lf_i of lf_L do { if lf_i == 1 then { break }; lf_brk += lf_i }
+lf_sum = 0
+for lf_k in 2 + 1 do { lf_sum = lf_sum + lf_k }
+_test _word for_of_iterates_indices_and_for_in_n_counts _macro
+    _expect lf_idx _list 0 1 2
+    _expect lf_res lf_L
+    _expect lf_none 0
+    _expect lf_cnt _list 0 1 2 3
+    _expect lf_n 4
+    _expect lf_brk _list 0 1 0
+    _expect lf_sum 3
+_end
+sw_x = 2
+sw_a = switch sw_x case 1 then { "one" } case 1 + 1 then { "two" } else { "many" }
+sw_b = switch 9 case 1 then { "one" } else { "many" }
+sw_c = switch 9 case 1 then { "one" }
+sw_seen = []
+sw_d = switch 2 case run { sw_seen += 1; 1 } then { "a" } case run { sw_seen += 2; 2 } then { "b" } case run { sw_seen += 3; 3 } then { "c" }
+sw_e = switch [ 1 , 2 ] case [ 1 ] then { "short" } case [ 1 , 2 ] then { "pair" }
+sw_f = switch 'b' case 'a' then {
+    "first"
+} case 'b' then {
+    "second"
+} else {
+    "other"
+}
+sw_g = switch 1 case 1 then { "first" } case 1 then { "second" }
+_test _word switch_runs_the_first_matching_case _macro
+    _expect sw_a "two"
+    _expect sw_b "many"
+    _expect _typeof sw_c _T_NIL
+    _expect sw_d "b"
+    _expect sw_seen _list 1 2
+    _expect sw_e "pair"
+    _expect sw_f "second"
+    _expect sw_g "first"
 _end
 _report _word proscript_control

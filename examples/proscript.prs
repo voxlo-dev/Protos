@@ -136,6 +136,38 @@ _set _rule 100 _pattern _word for _bindtype _T_PLACE _NAME _word in _bind _SEQ _
         _SEQ
     _end
 _end
+// for I of S: each index of S in turn; yields S
+_set _rule 100 _pattern _word for _bindtype _T_PLACE _NAME _word of _bind _SEQ _word do _bindtype _T_MACRO _BODY _end _macro
+    _local _get _NAME NIL
+    _local BREAK_TAG BREAK_TAG
+    _breakable _scope _macro
+        _local _INDEX 0
+        _local _COUNT _len _SEQ
+        _while _COUNT _macro
+            _store _get _NAME _INDEX
+            _exec _BODY
+            _store _INDEX _add _INDEX 1
+            _store _COUNT _sub _COUNT 1
+        _end
+        _SEQ
+    _end
+_end
+// for I in N with an int N: I counts 0 to N - 1, none for N <= 0; a dispatch member of `for … in`, yields N
+_set _rule 100 _pattern _word for _bindtype _T_PLACE _NAME _word in _bindtype _T_INT _SEQ _word do _bindtype _T_MACRO _BODY _end _macro
+    _local _get _NAME NIL
+    _local BREAK_TAG BREAK_TAG
+    _breakable _scope _macro
+        _local _INDEX 0
+        _local _COUNT _if _and _rshift _sign _SEQ 1 1 _macro 0 _end _macro _SEQ _end
+        _while _COUNT _macro
+            _store _get _NAME _INDEX
+            _exec _BODY
+            _store _INDEX _add _INDEX 1
+            _store _COUNT _sub _COUNT 1
+        _end
+        _SEQ
+    _end
+_end
 _deactivate BREAKABLE_RULE
 
 /* --- logic: 1 or 0; the sign formulas inline, `_xor … 1` negates a known 0/1 --- */
@@ -262,6 +294,30 @@ _store EQUAL_M _scope _macro
         _store _INDEX _add _INDEX 1
     _end
     _RES
+_end
+
+/* --- `switch V case A then { … } case B then { … } else { … }` --- */
+// the case values run in order up to the first one `==` V, whose body is the result; no match runs the
+// else body, or yields NIL without one; after the sequence `==`, so a list is a case value too
+// SWITCH_M yields the matching body or 0; VALUE, CASES and BODIES are the switch rule's
+_store SWITCH_M _scope _macro
+    _local _INDEX 0
+    _local _COUNT _len CASES
+    _local _HIT 0
+    _while _COUNT _macro
+        _if ( VALUE == _exec _nth CASES _INDEX ) _macro
+            _store _HIT _nth BODIES _INDEX
+            _store _COUNT 0
+        _end _macro
+            _store _INDEX _add _INDEX 1
+            _store _COUNT _sub _COUNT 1
+        _end
+    _end
+    _HIT
+_end
+// one unit, so a missing else yields NIL: a body of several units never does
+_set _rule 100 _pattern _word switch _bind VALUE _word case _collect _binddefer CASES _word then _collect _bindtype _T_MACRO BODIES _rep _word case _collect _binddefer CASES _word then _collect _bindtype _T_MACRO BODIES _end _alt _pattern _word else _bindtype _T_MACRO ELSE_BODY _end _pattern _end _end _end _macro
+    _if _sub _typeof _store SWITCH_HIT _exec SWITCH_M _T_INT _macro _exec SWITCH_HIT _end ELSE_BODY
 _end
 
 /* --- compound assignment `a += b`, and -= *= /= %= &= |= ^= --- */
