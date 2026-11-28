@@ -10,13 +10,16 @@ _store _NUM_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
 
 _store _NUM_MAX _xor _lshift 1 62 _sub 0 1
+_store _NUM_UNDERSCORE _int _nth _word _ 0
+_store _NUM_ZERO _int _nth _word 0 0
+_store _NUM_MINUS _int _nth _word - 0
 
 ; digit run _NUM_S in base 1 << _NUM_SHIFT into _NUM_VAL; _NUM_OK = 0 on overflow, which skips the rest
 ; digit value of a code D (0-9, a-f, A-F) without char classes: (D & 15) + 9 * (D >> 6)
 _store _NUM_RADIX_M _macro
     _each _NUM_C _NUM_S _macro
         _store _NUM_D _int _NUM_C
-        _if _mul _NUM_OK _sub _NUM_D 95 _macro
+        _if _mul _NUM_OK _sub _NUM_D _NUM_UNDERSCORE _macro
             _store _NUM_D _add _and _NUM_D 15 _mul 9 _rshift _NUM_D 6
             _if _rshift _add _sign _sub _NUM_VAL _rshift _NUM_MAX _NUM_SHIFT 1 1 _macro
                 _store _NUM_OK 0
@@ -32,8 +35,8 @@ _end
 _store _NUM_MANT_M _macro
     _each _NUM_C _NUM_S _macro
         _store _NUM_D _int _NUM_C
-        _if _sub _NUM_D 95 _macro
-            _store _NUM_D _sub _NUM_D 48
+        _if _sub _NUM_D _NUM_UNDERSCORE _macro
+            _store _NUM_D _sub _NUM_D _NUM_ZERO
             _if _rshift _add _sign _sub _NUM_M _div _sub _NUM_MAX _NUM_D 10 1 1 _macro
                 _if _NUM_PART NIL _macro
                     _store _NUM_EXPO _add _NUM_EXPO 1
@@ -51,9 +54,9 @@ _end
 _store _NUM_EXP_M _macro
     _each _NUM_C _NUM_S _macro
         _store _NUM_D _int _NUM_C
-        _if _sub _NUM_D 95 _macro
+        _if _sub _NUM_D _NUM_UNDERSCORE _macro
             _if _and _rshift _sign _sub _NUM_E 100000 1 1 _macro
-                _store _NUM_E _add _mul _NUM_E 10 _sub _NUM_D 48
+                _store _NUM_E _add _mul _NUM_E 10 _sub _NUM_D _NUM_ZERO
             _end NIL
         _end NIL
     _end
@@ -91,7 +94,7 @@ _store _NUM_DEC_M _macro
         _store _NUM_S _NUM_EXP
         _exec _NUM_EXP_M
         _if _typeof _NUM_ESIGN _macro
-            _if _sub _int _nth _NUM_ESIGN 0 45 NIL _macro _store _NUM_E _sub 0 _NUM_E _end
+            _if _sub _int _nth _NUM_ESIGN 0 _NUM_MINUS NIL _macro _store _NUM_E _sub 0 _NUM_E _end
         _end NIL
     _end NIL
     _if _or _typeof _NUM_FRAC _typeof _NUM_EXP _macro

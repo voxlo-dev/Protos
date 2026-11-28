@@ -14,7 +14,9 @@ _store _REPL_MORE _cat _cat _cat _cat _SPACE _SPACE _SPACE _word ...> _SPACE
 _store _REPL_ECHO _cat _word => _SPACE
 _store _REPL_BANG _cat _word ! _SPACE
 _store _REPL_COLON _cat _word : _SPACE
-_store _REPL_CUT _cat _SPACE _text 8230
+_store _REPL_CUT _cat _SPACE _word …
+_store _REPL_SP _int _nth _SPACE 0
+_store _REPL_HT _int _nth _TAB 0
 _store _REPL_OPEN _list _word expected _word terminal
 _store _REPL_OPEN _join _REPL_OPEN _SPACE
 _store _REPL_UNCAUGHT _list _word uncaught _word throw _word to _word ERROR:
@@ -69,7 +71,7 @@ _store _REPL_TURN_M _macro
         _store _REPL_BUF _cat _REPL_BUF _REPL_IN
         _store _REPL_BLANK 1
         _each _REPL_C _REPL_BUF _macro
-            _if _mul _sub _int _REPL_C 32 _sub _int _REPL_C 9 _macro _store _REPL_BLANK 0 _end NIL
+            _if _mul _sub _int _REPL_C _REPL_SP _sub _int _REPL_C _REPL_HT _macro _store _REPL_BLANK 0 _end NIL
         _end
         _if _REPL_BLANK _macro _store _REPL_BUF EMPTY_STRING _end _REPL_RUN_M
     _end

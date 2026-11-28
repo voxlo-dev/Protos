@@ -162,7 +162,7 @@ _end
 ; rule bodies are raw macros: an activation lives as long as the innermost open scope (ADR 0163), the caller's
 
 ; _CU_NAME (string) -> the key string its ruleset lives under, `_get` turns it into the key
-_store _CU_KEY_M _macro _cat _append _word _RS _char 32 _CU_NAME _end
+_store _CU_KEY_M _macro _cat _cat _word _RS _SPACE _CU_NAME _end
 
 ; the rule bodies hand their name over in _CU_NAME; a ruleset that exists keeps its rules
 _store _CU_CREATE_M _macro
@@ -212,12 +212,14 @@ _store _CU_LEAVE_M _macro
 _end
 
 ; _CU_PATH -> its file name in _CU_NAME: the text after the last slash or backslash
+_store _CU_SLASH _int _nth _word / 0
+_store _CU_BACKSLASH _int _nth _word \ 0
 _store _CU_BASE_M _macro
     _store _CU_NAME EMPTY_STRING
     _each _CU_C _CU_PATH _macro
         _store _CU_NAME _append _CU_NAME _CU_C
         _store _CU_D _int _CU_C
-        _if _mul _sub _CU_D 47 _sub _CU_D 92 NIL _macro _store _CU_NAME EMPTY_STRING _end
+        _if _mul _sub _CU_D _CU_SLASH _sub _CU_D _CU_BACKSLASH NIL _macro _store _CU_NAME EMPTY_STRING _end
     _end
 _end
 
@@ -280,7 +282,7 @@ _end
 ; importing a loaded module shows its hidden rules to the importer, and those of every module it imported in turn:
 ; "_DP <name>" lists what was imported while the ruleset <name> was current; _CU_REVEAL_M activates each rule of
 ; _CU_NAME and of its imports that is not active, filing it in _CU_ORDER; _CU_SEEN guards against an import cycle
-_store _CU_DEPKEY_M _macro _cat _append _word _DP _char 32 _CU_NAME _end
+_store _CU_DEPKEY_M _macro _cat _cat _word _DP _SPACE _CU_NAME _end
 _store _CU_SEEN_M _scope _macro
     _local _CU_R 0
     _local _CU_E NIL
@@ -436,7 +438,7 @@ _set _rule _OP_PREC _pattern _word _CU_TNAME _bind T _end _scope _macro
         _store _CU_D _sub _CU_D 1
     _end _end NIL
     _while _CU_D _macro
-        _store _CU_S _append _cat _append _word seq _char 40 _CU_S _char 41
+        _store _CU_S _cat _cat _cat _word seq _word ( _CU_S _word )
         _store _CU_D _sub _CU_D 1
     _end
     _CU_S

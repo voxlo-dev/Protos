@@ -7,7 +7,11 @@ _store _RX_CMT _activate _lexskip _pattern _word ; _till EOL _end
 ; ^ line start, $ line end (anchors, they consume nothing); \^ and \$ are the chars themselves
 
 ; --- chars, classes and the escape table ---
-_store _RX_BS _text 92
+_store _RX_BS _word \
+_store _RX_BS_CODE _int _nth _RX_BS 0
+_store _RX_SPACE_CODE _int _nth _SPACE 0
+_store _RX_CARET_CODE _int _nth _word ^ 0
+_store _RX_DASH_CODE _int _nth _word - 0
 _store _RX_DIGITS _word 0123456789
 _store _RX_WORDC _word abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_
 _store _RX_PUNCT _word !"#%&',-/:;<=>@_`~
@@ -76,7 +80,7 @@ _store _nth _RX_ON _T_PATTERN _macro
 _end
 _store _nth _RX_ON _T_INT _macro
     _exec _RX_FLUSH_M
-    _store _RX_LAST _pattern _append EMPTY_STRING _char _add 48 _RX_E _end
+    _store _RX_LAST _pattern _append EMPTY_STRING _nth _RX_DIGITS _RX_E _end
 _end
 _store _nth _RX_ON _T_STRING _macro
     _exec _RX_FLUSH_M
@@ -125,8 +129,8 @@ _store _RX_CLS_M _macro
     _store _RX_N _len _RX_K
     _while _RX_N _macro
         _store _RX_C1 _nth _RX_K _RX_I
-        _if _add 1 _sign _sub _int _RX_C1 33 _macro
-            _if _sub _int _RX_C1 92 _macro
+        _if _rshift _add _sign _sub _int _RX_C1 _RX_SPACE_CODE 1 1 _macro
+            _if _sub _int _RX_C1 _RX_BS_CODE _macro
                 _store _RX_U _append _RX_U _RX_C1
             _end _macro
                 _store _RX_I _add _RX_I 1
@@ -142,7 +146,7 @@ _store _RX_CLS_M _macro
     _store _RX_NEG 0
     _if _len _RX_U _macro
         _store _RX_X _nth _RX_U 0
-        _store _RX_Y 94
+        _store _RX_Y _RX_CARET_CODE
         _exec _RX_RAW_M
         _store _RX_NEG _RX_IS
     _end NIL
@@ -153,7 +157,7 @@ _store _RX_CLS_M _macro
     _store _RX_N _sub _len _RX_U _RX_NEG
     _while _RX_N _macro
         _store _RX_X _nth _RX_U _RX_J
-        _store _RX_Y 45
+        _store _RX_Y _RX_DASH_CODE
         _exec _RX_RAW_M
         _store _RX_RNG 0
         _if _mul _RX_IS _mul _typeof _RX_PREV _sub _RX_N 1 _macro

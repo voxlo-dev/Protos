@@ -46,7 +46,7 @@ _store _EB_REPEAT_M _macro
     _rep _exec _EB_FOLD_M _end
 _end
 
-; the element list _EB_SRC split at each `|` (the int 124 the lexer makes of it) into alternatives, then folded
+; the element list _EB_SRC split at each `|` (the int _EB_BAR the lexer makes of it) into alternatives, then folded
 _store _EB_M _scope _macro
     _local _EB_SEQ EMPTY_LIST
     _local _EB_ALTS EMPTY_LIST
@@ -72,7 +72,8 @@ _store _EB_NOWORD _word "'()[]{}|
 _store _EB_WORD _pattern _notchars _EB_NOWORD _rep _notchars _EB_NOWORD _end _end
 _store _EB_SEP _pattern _chars _BLANKS _rep _chars _BLANKS _end _end
 _store _EB_G _list _lexsplit _chars _word ()[]{} NIL
-_store _EB_G _append _EB_G _lexsplit _chars _word | _macro _int 124 _end
+_store _EB_BAR _int _nth _word | 0
+_store _EB_G _append _EB_G _lexsplit _chars _word | _macro _EB_BAR _end
 _store _EB_G _append _EB_G _lexrule _pattern _cap _EB_W _EB_WORD _end _macro _bind _get _EB_W _end
 
 ; `_EB_SORT KIND ACT` files the rule for `KIND NAME`, a slot ACT builds from the word in _EB_W; active while this file loads

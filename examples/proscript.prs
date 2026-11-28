@@ -17,7 +17,10 @@ _store REGEX_PATH _word ../kernel/regex.prs
 _store NUMBERS_PATH _word ../kernel/numbers.prs
 _store OPERATOR_CHARS _word +-*/=%&|<>!^~
 _store PUNCTUATION_CHARS _word "'.()[]{},;:
-_store TRIPLE_QUOTE _cat _cat _word " _word " _word "
+_store DOUBLE_QUOTE _word "
+_store SINGLE_QUOTE _word '
+_store BACKSLASH _word \
+_store TRIPLE_QUOTE _cat _cat DOUBLE_QUOTE DOUBLE_QUOTE DOUBLE_QUOTE
 _tokengroup OPERATOR_CHARS
 _tokensingle PUNCTUATION_CHARS
 
@@ -303,6 +306,8 @@ _end
 // UPPERCASE words are parameters, the rest terminals; the body sees its own rule, define yields it
 // the pattern text is cut into tokens in one parse, as a call is chunked under the groups above
 _store TOKEN_STOP _cat _cat OPERATOR_CHARS PUNCTUATION_CHARS _BLANKS
+_store CODE_A _int _nth _word A 0
+_store CODE_Z _int _nth _word Z 0
 _store TOKEN_GRAMMAR _list _lexsplit _pattern _cap _W _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end _end _macro _append EMPTY_LIST _W _end
 _store TOKEN_GRAMMAR _append TOKEN_GRAMMAR _lexsplit _pattern _cap _W _chars PUNCTUATION_CHARS _end _macro _append EMPTY_LIST _W _end
 _store TOKEN_GRAMMAR _append TOKEN_GRAMMAR _lexsplit _pattern _cap _W _pattern _notchars TOKEN_STOP _rep _notchars TOKEN_STOP _end _end _end _macro _append EMPTY_LIST _W _end
@@ -315,7 +320,7 @@ _store DEFINE_M _scope _macro
     _each _WORD _parse TOKEN_GRAMMAR PATTERN _macro
         _store _WORD _nth _WORD 0
         _store _CODE _int _nth _WORD 0
-        _if _mul _xor _and _rshift _sign _sub _CODE 65 1 1 1 _xor _and _rshift _sign _sub 90 _CODE 1 1 1 _macro
+        _if _mul _xor _and _rshift _sign _sub _CODE CODE_A 1 1 1 _xor _and _rshift _sign _sub CODE_Z _CODE 1 1 1 _macro
             _store _ELEMENTS _append _ELEMENTS _bind _get _WORD
         _end _macro
             _store _ELEMENTS _append _ELEMENTS _WORD
@@ -359,12 +364,12 @@ _end
 // 'c' and "text" close on their own line, an unpaired quote is no literal; \n \t \r \0 \\ \" \' in them stand for
 // line feed, tab, carriage return, NUL, backslash and the quotes, an unknown escape is an error when the literal
 // is read; """text""" may span lines and is verbatim
-_store ESCAPE_KEYS _text 110 116 114 48 92 34 39
-_store ESCAPE_CHARS _text 10 9 13 0 92 34 39
-_store DOUBLE_QUOTE _text 34
-_store SINGLE_QUOTE _text 39
-_store BACKSLASH _text 92
+// NUL and SOH have no name a word could hold; SOH occurs in no source, so `_notchars SOH` is any char
+_store NUL _text 0
 _store SOH _text 1
+_store ESCAPE_KEYS _cat _cat _word ntr0\ DOUBLE_QUOTE SINGLE_QUOTE
+_store ESCAPE_CHARS _cat _cat _cat _cat _cat _cat EOL _TAB _CR NUL BACKSLASH DOUBLE_QUOTE SINGLE_QUOTE
+_store BACKSLASH_CODE _int _nth BACKSLASH 0
 _store LITERAL_BLANKS _cat _SPACE _TAB
 _store ESCAPED _alt _notchars SOH _chars LITERAL_BLANKS _end
 _store STRING_PART _alt _notchars _cat DOUBLE_QUOTE BACKSLASH _chars LITERAL_BLANKS _end
@@ -391,7 +396,7 @@ _store UNESCAPE_M _scope _macro
             _store _OUT _append _OUT _nth ESCAPE_CHARS _K
             _store _ESC 0
         _end _macro
-            _if _sub _int _C 92 _macro _store _OUT _append _OUT _C _end _macro _store _ESC 1 _end
+            _if _sub _int _C BACKSLASH_CODE _macro _store _OUT _append _OUT _C _end _macro _store _ESC 1 _end
         _end
     _end
     _OUT
