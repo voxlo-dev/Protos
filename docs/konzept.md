@@ -485,7 +485,9 @@ schon nutzt. Ein Slot mit eigener Menge (der Inhalt einer Klammer bis `)`) über
 **zwingender** Anker (ein einfaches Terminal oder das FOLLOW eines umschliessenden `_opt`/`_rep`) hält die
 Unit über einen Zeilenumbruch offen. Ein optionaler (ein terminal-geführtes `_opt`, die Divergenz einer Gruppe,
 ein `_alt` mit leerem Zweig) stoppt Folds, lässt den Umbruch aber Unit-Grenze: `if c then M` und ein `++ k` auf
-der Folgezeile bleiben zwei Units.
+der Folgezeile bleiben zwei Units. Folgt keines seiner Terminals, wird ein Slot mit optionalem Anker (terminal-geführtes
+`_opt`, Divergenz mit endendem Zweig) neu mit der Präzedenz seiner Regel geparst (ADR 0187): `run K = 7` weist neben
+`run A mxmax B` zu, `run 1 + 2 mxmax 4` bindet weiter `1 + 2`.
 
 **Elemente einer `_rep`-Wiederholung** bekommen ihre Präzedenz nicht von der Regel, sondern vom **Trenner**
 (ADR 0069). Ist der Rumpf terminal-geführt (`_rep _word , _collect _bind L _end`), ist jede Iterationsgrenze

@@ -43,7 +43,7 @@ shadowing, symlink stubs).
 
 ```sh
 dune build
-dune test   # 611 unit tests + the Protos tests in test/protos/
+dune test   # 612 unit tests + the Protos tests in test/protos/
 ```
 
 ## Usage

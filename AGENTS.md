@@ -28,7 +28,7 @@ surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implem
   coreutils and the notation modules, explained layer by layer in `docs/proscript.md`. Not part of
   the interpreter: a program loads it itself (ADR 0058)
 - Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 611 unit tests (one module per suite in `test/unit/`) and the self-checking Protos tests in `test/protos/` (one file
+  module map — implemented; 612 unit tests (one module per suite in `test/unit/`) and the self-checking Protos tests in `test/protos/` (one file
   per layer, on `kernel/test.prs`, ADR 0183), all via `dune test`)
 
 ## Build / test / run

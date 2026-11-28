@@ -131,7 +131,8 @@ carry as their source.
   time and `parse.ml` gates on it at match time, so the two can never disagree about where an
   `_opt`, `_alt` or `_rep` ends. `slot_anchor` answers *which terminals end a slot* (ADR 0126): an
   `anchor` is a terminal set plus `closed` (one of them must follow, so a newline stays inside the
-  unit); `shared_anchor` is the same answer for a slot a rule group shares.
+  unit); `shared_anchor` is the same answer for a slot a rule group shares. `reopen_prec` gives the
+  precedence a slot falls back to when its optional anchor is absent (ADR 0187).
   Rules sharing a head form a group (ADR 0093). `conflicts` decides whether two rules of one head
   and role can never be told apart: it walks their patterns in lockstep (behind a led rule's lead
   slot, which is parsed before the rule is known), shares parser-equal elements, and where they
@@ -215,7 +216,9 @@ carry as their source.
   of a nested pattern gates on (ADR 0066) and what stops a led fold (ADR 0126). Only the innermost
   entry stops folds; a slot without an anchor of its own pushes nothing and so inherits it.
   Pushed and popped in the `PSlot` branch around the recursive `parse`, including on the
-  exception path. `walk_alt` picks an `_alt` branch LL(1) — terminal lead, else the slot-led
+  exception path. A slot parsed at `loosest` for an optional anchor (a terminal-led `_opt`, a
+  divergence with an ending branch) that finds none of its terminals next is parsed again from its
+  start at `Grammar.reopen_prec` (ADR 0187), so `run K = 7` beside `run A mxmax B` assigns. `walk_alt` picks an `_alt` branch LL(1) — terminal lead, else the slot-led
   branch under `slot_gate`, else the empty branch — and binds the other branches' slots absent; an
   absent binding never overwrites a present one of the same `dst`. A `_rep` body nests: an inner
   `_rep` contributes one sequence per outer iteration (`NSeq`).

@@ -66,7 +66,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs the Alcotest unit suite (611 cases) and the Protos tests (one run per file under
+- Test: `dune test` — runs the Alcotest unit suite (612 cases) and the Protos tests (one run per file under
   `test/protos/`, see below). The unit
   suite is one executable: `test/unit/test_protos.ml` only calls `Alcotest.run`; each suite lives in
   `test/unit/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`,

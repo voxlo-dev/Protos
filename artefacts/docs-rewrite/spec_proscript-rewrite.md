@@ -1,6 +1,6 @@
 # Spec — ProScript rewrite on core ops
 
-Date: 2026-11-28 · Status: draft · Tickets: `T-071`, `T-049`, `T-101`, `T-102`
+Date: 2026-11-28 · Status: done · Tickets: `T-071`, `T-049`, `T-101`, `T-102`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`.
 
@@ -119,36 +119,38 @@ rulebook, precedences in brackets:
 1. **Optional-anchor reparse** — the `T-102` parser fix · ticket: `T-102` · files:
    `lib/grammar.ml` (`shared_anchor`, `slot_anchor`), `lib/parse.ml` (`PSlot` walk), the unit
    parse suite, `test/protos/proscript-fn.prs`
-   - [ ] `run rk_K = 7` after `define A mxmax B = { A }` assigns 7 to `rk_target`; the test sits
+   - [x] `run rk_K = 7` after `define A mxmax B = { A }` assigns 7 to `rk_target`; the test sits
      after a slot-led define
-   - [ ] unit tests: divergence and terminal-led `_opt`, anchor present (loosest) and absent
+   - [x] unit tests: divergence and terminal-led `_opt`, anchor present (loosest) and absent
      (rule precedence)
-   - [ ] `dune test` green
+   - [x] `dune test` green
 2. **ProScript on core ops** — the rewrite of today's surface plus the line-bound literals ·
    tickets: `T-071`, `T-101` · files: `examples/proscript.prs`, `test/protos/notations.prs`
-   - [ ] every Behaviour-delta *Kept* item holds: all `test/protos/*.prs` and `examples/*.prs`
+   - [x] every Behaviour-delta *Kept* item holds: all `test/protos/*.prs` and `examples/*.prs`
      green against the new source
-   - [ ] no `rule ebnf`, `{ }` block, `_is0`/`_less0`, `PLUS_M`-style type switch or per-char
+   - [x] no `rule ebnf`, `{ }` block, `_is0`/`_less0`, `PLUS_M`-style type switch or per-char
      loop in the source
-   - [ ] the regex `"c'` line runs in the middle of `notations.prs`, every later `"` written
+   - [x] the regex `"c'` line runs in the middle of `notations.prs`, every later `"` written
      plainly
 3. **Loop forms and switch** — `for … of`, `for I in N`, `switch` · ticket: `T-049` · files:
    `examples/proscript.prs`, `test/protos/proscript-control.prs`
-   - [ ] each *New* item has a Protos test: indices, an empty list, N = 0, `break` inside each
+   - [x] each *New* item has a Protos test: indices, an empty list, N = 0, `break` inside each
      for form, switch first-match, else, no match without else, a multi-line chain
-   - [ ] `dune test` green
+   - [x] `dune test` green
 4. **Measure** — old against new, one session · ticket: `T-071` · files: `bench/bench.py`,
    `artefacts/docs-rewrite/perf-proscript.md`
-   - [ ] bench table old/new (load, bubblesort, quicksort, matrix_mul, parse), activations per
+   - [x] bench table old/new (load, bubblesort, quicksort, matrix_mul, parse), activations per
      bubblesort inner iteration, the perf-diagnosis Factor 1 price list re-measured
 
 ## Acceptance criteria
 
-- [ ] `dune test` green: 611+ unit tests and every `test/protos/` file
-- [ ] the Kept surface unchanged (the existing tests pass without edits beyond the two
+- [x] `dune test` green: 611+ unit tests and every `test/protos/` file
+- [x] the Kept surface unchanged (the existing tests pass without edits beyond the two
   workarounds)
-- [ ] `for I of S`, `for I in N`, `switch … case … then … else` behave as the New items say
-- [ ] an unpaired `"` or `'` pairs with nothing on a later line; text after `_unload PROSCRIPT`
+- [x] `for I of S`, `for I in N`, `switch … case … then … else` behave as the New items say
+- [x] an unpaired `"` or `'` pairs with nothing on a later line; text after `_unload PROSCRIPT`
   lexes without ProScript's rules
-- [ ] `run K = 7` parses as an assignment with a slot-led `define` in force
-- [ ] measured: load and bubblesort n=200 old vs new in one session, recorded
+- [x] `run K = 7` parses as an assignment with a slot-led `define` in force
+- [x] measured: load and bubblesort n=200 old vs new in one session, recorded
+  (`perf-proscript.md`: load 0.36 → 0.21 s, bubblesort n=200 0.90 → 0.41 s, 60.7 → 14.1
+  activations per inner iteration)
