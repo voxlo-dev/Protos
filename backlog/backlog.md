@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-108`**
+**Next ticket: `T-109`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -19,7 +19,7 @@ the kernel's layer model or calling convention comes after the layer it stands o
 
 | # | Sprint | Version | Tickets | Why together |
 | --- | --- | --- | --- | --- |
-| 10 | `docs-rewrite` | 1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-107` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial (ADR 0184–0186); running, `artefacts/docs-rewrite/sprint.md` |
+| 10 | `docs-rewrite` | 1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-108` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial, entry files (ADR 0184–0186); running, `artefacts/docs-rewrite/sprint.md` |
 | 11 | `compiled-bodies` | 1.1+ | `T-077`, `T-103` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, with the final kernel review beside it; shaped at its `open-sprint` |
 | 12 | `lambdas-types` | 1.1+ | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 13 | `libraries` | 1.1+ | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |

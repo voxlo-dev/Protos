@@ -10,10 +10,10 @@ the efficient implementation every program loads (`T-071`), completed (`T-049`) 
 parse bugs (`T-101`, `T-102`); the examples are brought up to it and every program's comments cleaned (`T-104`). The docs move to the
 workspace schema (ADR 0184): `docs/behaviour.md` becomes the rulebook and `konzept.md` an artefact
 (`T-105`), and the user gets real product docs under `docs/product/` — a reference per layer
-(`T-106`) and a tutorial that builds a simpler ProScript step by step (`T-107`, ADR 0185).
+(`T-106`) and a tutorial that builds a simpler ProScript step by step (`T-107`, ADR 0185); `AGENTS.md` and `README.md` are rewritten over them (`T-108`).
 
 **Acceptance signal:**
-- `T-071`, `T-049`, `T-101`, `T-102`, `T-104`, `T-105`, `T-106`, `T-107` shipped; unit tests and
+- `T-071`, `T-049`, `T-101`, `T-102`, `T-104`, `T-105`, `T-106`, `T-107`, `T-108` shipped; unit tests and
   Protos tests green after each run.
 - Bubblesort n=200 measured on the old and the new `proscript.prs` in one session (`T-077`'s
   baseline).
@@ -64,6 +64,7 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 | 3 | `T-105` | minimal-workflow | — | — | — |
 | 4 | `T-106` | minimal-workflow | — | — | — |
 | 5 | `T-107` | cowork-workflow | — | — | — |
+| 6 | `T-108` | minimal-workflow | — | — | — |
 
 ---
 
@@ -79,3 +80,4 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 - [`T-105`](../../backlog/T-105-behaviour-rulebook.md) `docs/behaviour.md`: the rulebook, and `konzept.md` as an artefact — Write `docs/behaviour.md` to the workspace schema — the declarative rulebook of the shipped language, split per layer under `docs/behaviour/` (kernel, prelude, coreutils, notation modules, ProScript) — and freeze `docs/konzept.md` into `artefacts/docs-rewrite/`, with 2–3 earlier milestone versions from the git history filed in their sprints' artefacts (ADR 0184) · open
 - [`T-106`](../../backlog/T-106-product-reference.md) Product reference: natives, prelude, coreutils, modules, ProScript — End-user reference under `docs/product/reference/`, one page per layer — 0 kernel natives, 1 prelude, 2 coreutils, 3 notation modules (ebnf, regex, numbers), 4 ProScript — each word with its form, operands, result and a short example, dry and complete (ADR 0184) · open
 - [`T-107`](../../backlog/T-107-proscript-tutorial.md) ProScript tutorial: build a simpler ProScript step by step — An interactive tutorial `docs/product/tutorials/proscript.md` that builds a simplified ProScript from the core up — REPL-driven, short steps, in the style of `Projektdokumentation.md` — together with its source `examples/proscript-demo.prs`, smaller than today's ProScript; `docs/proscript.md` and `Projektdokumentation.md` retire into artefacts (ADR 0184, 0185) · open
+- [`T-108`](../../backlog/T-108-agents-readme-rewrite.md) Rewrite `AGENTS.md` and `README.md` for 1.0 — Rewrite the two entry files for 1.0 once the new docs stand: `README.md` as the user's front door (what Protos is, install, first run, where the docs are), `AGENTS.md` as a lean contributor guide over the new doc map — no stale counts, ADR trails or pointers into frozen docs · open

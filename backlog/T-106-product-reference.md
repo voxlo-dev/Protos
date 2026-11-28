@@ -24,8 +24,7 @@ user needs a lookup.
   example that runs. Complete against the sources — a word missing from a page is a bug.
 - Each page says which layer it is and what loading it takes (`--bare`, prelude, `_coreutils`,
   `_import`, ProScript).
-- `README.md` points to `docs/product/`.
 
 ## Links
 
-ADR 0184, `T-105`, `T-107`.
+ADR 0184, `T-105`, `T-107`, `T-108`.
