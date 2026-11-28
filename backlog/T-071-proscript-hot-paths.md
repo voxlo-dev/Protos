@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** Split ProScript in two (ADR 0179): `proscript.prs` becomes the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`; today's source moves to `proscript-demo.prs`, kept simpler as the Protos tutorial that `docs/proscript.md` explains
+- **Summary:** Rewrite `proscript.prs` as the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`, same surface and behaviour; the tutorial's simpler `proscript-demo.prs` is written fresh in `T-107` (ADR 0179, 0185)
 - **Category:** refactor
 - **Importance:** high
 - **Effort:** L
@@ -30,8 +30,6 @@ goal and speed pull apart, so they get one source each.
 
 ## What
 
-- `examples/proscript.prs` → `examples/proscript-demo.prs`, the tutorial: readable over fast,
-  surface frozen at today's forms, its own smoke test.
 - A new `examples/proscript.prs`, hand-written on core ops: each rule on `_if`/`_sign` with the
   `_is0`/`_less0` formulas inline and `_xor … 1` for negating a known `0`/`1`, raw `_macro`
   bodies where no scope is needed, `_local`/`_exec` directly, `until` and `define` without
@@ -43,8 +41,9 @@ goal and speed pull apart, so they get one source each.
 - Estimated from the price list, to be measured: 15–20 activations per bubblesort inner iteration
   (about 30x fewer), and a load near the August figure of 0.03 s; the price list of
   `perf-diagnosis.md` re-measured for it.
-- `docs/proscript.md` explains the demo only; the language ProScript is specified in
-  `docs/konzept.md` §9.
+- `T-101` and `T-102`, the two ProScript parse bugs, are fixed in the new source.
+- The surface it keeps or changes is recorded in its spec; `T-105` writes the ProScript rulebook
+  from it. The demo is not this ticket's: `T-107` writes it fresh (ADR 0185).
 
 Open: whether the new source still loads the EBNF and regex notations for user programs, or
 offers them as imports.
@@ -52,4 +51,4 @@ offers them as imports.
 ## Links
 
 `artefacts/minimal-kernel/perf-diagnosis.md` (Factor 1), `T-068`, `T-076`, `T-049`, ADR 0155,
-0058, 0162, 0179.
+0058, 0162, 0179, 0185; `T-101`, `T-102`, `T-107`.

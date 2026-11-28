@@ -1,6 +1,6 @@
 # T-049 — ProScript covers every core instruction
 
-- **Summary:** A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the demo stays as it is (ADR 0179)
+- **Summary:** A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the tutorial's demo leaves them out (ADR 0179, 0185)
 - **Category:** feature
 - **Importance:** medium
 - **Effort:** M
@@ -16,7 +16,7 @@ element in order" goes back to `while` with a hand-kept counter.
 
 `input`, `readfile`/`writefile … to`, `delete`, `+=` and its siblings, `toint`/`tofloat`/`tochar`,
 `typeof` and `until … step` exist. What is left, as rules in the efficient `proscript.prs` only
-(`proscript-demo.prs` keeps its smaller surface), with no core changes:
+(`T-107`'s `proscript-demo.prs` keeps a smaller surface), with no core changes:
 
 - **More flexible `for`:**
   - `for … of …` as a second iteration form beside `for … in …`; the spec settles what it
@@ -24,7 +24,8 @@ element in order" goes back to `while` with a hand-kept counter.
   - `for i in n` without `until`: a number as the sequence counts `0 … n-1`.
 - **`switch`** — a multi-way branch on one value, with a default case.
 
-Done when each form has a corpus case and is specified in `docs/konzept.md` §9.
+Done when each form has a Protos test and is recorded in the spec, for `T-105` to write into the
+ProScript rulebook.
 
 ## Links
 

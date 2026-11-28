@@ -2,12 +2,14 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0184`**
+**Next decision: `0186`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0185** The ProScript demo `examples/proscript-demo.prs` is a new, simpler implementation written with the tutorial; `T-071` rewrites `proscript.prs` in place, today's source is not kept (T-107, T-071, amends 0179) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0184** Docs follow the workspace schema: `docs/behaviour.md` (one file per layer in `docs/behaviour/`) is the rulebook, `docs/product/` the English user docs (reference 0–4, ProScript tutorial); `konzept.md`, `proscript.md`, `Projektdokumentation.md` freeze in `artefacts/docs-rewrite/` (T-105, T-106, T-107) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0183** Acceptance tests are self-checking Protos programs under `test/protos/`, one file per layer and one process per file, on `kernel/test.prs` (`_test`/`_expect`/`_expect_error`/`_report`); no dict dump as an oracle; errors pinned through `_catch ERROR` (ADR 0166); new native `_output M` captures printed text; the corpus migrates in `T-097` (T-094, amends 0156) · `accepted` 2026-11-27 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0182** The prelude's `_coreutils` loads coreutils once (its text in `__COREUTILS__`, dumps hide `__` keys); `_import` reads a module under the prelude, coreutils and its own imports alone, restores the host after it and makes the module younger, shows a loaded module transitively, unloads a failed one; a module written in a language imports it; named blanks `_SPACE`/`_TAB`/`_CR`/`_BLANKS`; ebnf/regex/numbers on coreutils conventions (T-093, amends 0180, 0181) · `accepted` 2026-11-26 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0181** The kernel's `_print` streams text without a line break (`out.trace` is the printed text); natives `__STRING__`/`__KEYS__`; coreutils' `_print`/`_string` format on `_typeof` (lists in Protos), its list/string utilities (`_list`, `_each`, `_eq`, ...) carry the layer, `_keys`/provisional `_dump`; the REPL is `kernel/repl.prs`, `--repl` goes (T-092, amends 0156, 0169) · `accepted` 2026-11-26 · [coreutils](../artefacts/coreutils/sprint-decisions.md)

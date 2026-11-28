@@ -85,4 +85,4 @@ Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG
 
 ## Current sprint
 
-`coreutils` — `artefacts/coreutils/sprint.md`.
+`docs-rewrite` — `artefacts/docs-rewrite/sprint.md`.

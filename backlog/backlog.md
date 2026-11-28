@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-104`**
+**Next ticket: `T-108`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -20,7 +20,7 @@ layer it stands on.
 
 | # | Sprint | Tickets | Why together |
 | --- | --- | --- | --- |
-| 10 | `docs-rewrite` | `T-071`, `T-049` | the comprehensive docs rewrite after the kernel is done — folding in `coreutils`' Behaviour context, which that sprint left to it — with the efficient ProScript and the demo split (ADR 0179) it documents; shaped at its `open-sprint` |
+| 10 | `docs-rewrite` | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-107` | the efficient ProScript and the docs on the workspace schema — rulebook, reference, tutorial (ADR 0184, 0185); running, `artefacts/docs-rewrite/sprint.md` |
 | 11 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, shaped at its `open-sprint` |
 | 12 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
 | 13 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
@@ -40,10 +40,6 @@ Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (na
 
 ## Backlog
 
-- [`T-071`](T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Split ProScript in two (ADR 0179): `proscript.prs` becomes the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`; today's source moves to `proscript-demo.prs`, kept simpler as the Protos tutorial that `docs/proscript.md` explains · refactor · high · L · depends on `T-076`, `T-053`
-- [`T-049`](T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the demo stays as it is (ADR 0179) · feature · medium · M · depends on `T-071`
-- [`T-102`](T-102-slot-led-define-captures-run.md) A slot-led `define` captures `run K = 7` — once a slot-led function exists, `run K = 7` reads `K = 7` as `run`'s slot and fails; a define should not change how an unrelated `run` parses · bug · medium · S · depends on none
-- [`T-101`](T-101-proscript-quote-pairs-across-unload.md) A ProScript `"` pairs with a later one across `_unload PROSCRIPT` — an unfinished `"` under ProScript pairs with any later `"` in the file, even after the unload, and swallows the lines between · bug · low · S · depends on none
 - [`T-100`](T-100-coreutils-reload-isolation.md) A coreutils reload reads under the host's lexical rules — `_coreutils` after an unload evaluates coreutils under the host's active lexical rules, so a host `;` comment breaks the reload; make it see the prelude alone, like a first load · bug · low · S · depends on `T-093`
 - [`T-098`](T-098-bench-in-tests.md) The benchmark as a group of the Protos test framework — `bench/bench.py` runs frozen copies of the example algorithms from Python; make the benchmark a group of `T-094`'s test framework that times the real examples and checks their results, so measuring is one command beside the tests · feature · low · S · depends on `T-094`
 - [`T-095`](T-095-sequence-concat-native.md) Concatenating two sequences natively — coreutils' `_cat` joins two sequences element by element in Protos, and every `_print` pays for it; make concatenation native — a new `__CAT__`, or `__APPEND__` taking a second sequence · refactor · medium · S · depends on `T-092`
