@@ -126,11 +126,13 @@ _end
 ; --- `_import` reads a module under the prelude, coreutils and its own imports alone (T-093)
 ; the host's `#` comment, `.` token and rule `host2` are hidden while iso.prs loads; numbers.prs imported after
 ; `.` stands alone is younger and keeps 3.14 one float; uses.prs shows the loaded numbers.prs and its regex.prs;
-; bad.prs fails: the host's rules are back, the failed module unloaded, so it fails again; paths before `.`
+; bad.prs fails: the host's rules are back, the failed module unloaded, so it fails again; bad-nested.prs fails
+; after an import of its own and still reports it; paths before `.`
 _store ISO_PATH _word fixtures/iso.prs
 _store NUMBERS_PATH _word ../../kernel/numbers.prs
 _store USES_PATH _word fixtures/uses.prs
 _store BAD_PATH _word fixtures/bad.prs
+_store BADN_PATH _word fixtures/bad-nested.prs
 _ruleset _word iso
 _comment _word # EOL
 _tokensingle _word .
@@ -143,6 +145,7 @@ _store USES _import USES_PATH
 _store IE _catch ERROR _macro _store F _import BAD_PATH _end
 _store IB host2 5
 _store IE2 _catch ERROR _macro _store F _import BAD_PATH _end
+_store IE3 _catch ERROR _macro _store F _import BADN_PATH _end
 _ruleset _word main
 _unload _word iso
 _test _word a_module_reads_in_isolation _macro
@@ -157,6 +160,9 @@ _test _word a_module_reads_in_isolation _macro
     _expect BAD 1
     _expect IB 10
     _expect _nth IE2 0 _word ParseError
+    _expect _nth IE3 0 _word ParseError
+    _expect BADN 1
+    _expect PLAIN 1
 _end
 
 ; --- delimiter pairs: `_comment` line and block, ebnf.prs' `_quote` as a program's `_lexrule`; they are filed in

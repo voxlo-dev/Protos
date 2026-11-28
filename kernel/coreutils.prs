@@ -324,8 +324,9 @@ _end
 ; imports the file _CU_PATH and yields its handle; _del yields NIL for a missing key, so a module's ruleset is probed
 ; without an error and put back; the import is listed under the current ruleset first; nested loads clobber the
 ; scratch keys, so _CU_FRAMES keeps each load's name and held rules, and the handle is the name, whatever ruleset
-; the module leaves current; a load that fails brings the host's rules back and unloads what it filed, so a
-; later import tries afresh, before its error goes on
+; the module leaves current; _CU_LOADED is cleared after each load, so an enclosing load reads as unfinished
+; until it ends; a load that fails brings the host's rules back and unloads what it filed, so a later import
+; tries afresh, before its error goes on
 _store _CU_FRAMES EMPTY_LIST
 _store _CU_IMPORT_M _macro
     _exec _CU_BASE_M
@@ -352,6 +353,7 @@ _store _CU_IMPORT_M _macro
             _store _CU_LOADED 1
         _end
         _store _CU_FAILED _not _CU_LOADED
+        _store _CU_LOADED 0
         _exec _CU_LEAVE_M
         _store _CU_NAME _nth _last _CU_FRAMES 0
         _store _CU_HELD _nth _last _CU_FRAMES 1
