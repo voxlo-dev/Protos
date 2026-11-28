@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-111`**
+**Next ticket: `T-113`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -27,6 +27,9 @@ the kernel's layer model or calling convention comes after the layer it stands o
 Unscheduled (1.1+): `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework) and `T-099` (one output native), after `T-094`; `T-042` (diagnostics) placed once shaped; `T-100` (coreutils reload isolation).
 
 ## Draft
+
+- [`T-112`](T-112-ruleset-builder.md) Open a ruleset and write rules into it without activating them — Let a program open a ruleset, write rules into it with the normal `rule` (and `T-111`'s lexical) forms without activating them, nest and reopen such sets, and use the result as a grammar for `_bindin` · feature · medium · L
+- [`T-111`](T-111-proscript-lexical-rules.md) ProScript syntax for lexical rules — ProScript's `rule` writes syntax rules only; a program that adds a literal, a token split or a comment drops to the core `_lexrule`/`_lexsplit`/`_lexskip`; give ProScript a surface form for all three · feature · medium · M
 
 - [`T-110`](T-110-proscript-continue.md) `continue` in ProScript loops — ProScript has `break` and `return` but no `continue`; add it to every loop form without slowing down loops that never use it · feature · low · S
 - [`T-103`](T-103-final-kernel-review.md) A final review of the minimal kernel: what can shrink, what can be faster — once coreutils, the Protos tests and the efficient ProScript stand, review the OCaml kernel and prelude as a whole (`oracle.ml`, `--trace`, natives, aliases, hot paths) and cut the findings into tickets · refactor · medium · L · depends on `T-097`, `T-071`
