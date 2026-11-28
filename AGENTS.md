@@ -1,90 +1,86 @@
 # AGENTS.md
 
-Agent-agnostic project guide. Single source of truth for domain, structure, and code style. README.md is for users; this file is for contributors and AI agents.
+Agent-agnostic project guide: domain, structure, code style, conventions, where each doc lives.
+`README.md` is for users; this file is for contributors and AI agents.
 
 ## Domain
 
-None (no matching domain master exists yet — see `~/.claude/domains/`). Standalone OCaml project; frameworks/toolchain are documented directly in `docs/dev.md`.
+None — no domain master fits. A standalone OCaml project; its toolchain is in `docs/dev.md`.
 
 ## Project outline
 
-Protos — a self-extending rewriting language: a minimal dictionary-based core, grown at
-runtime through a meta layer (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) into a user-extensible
-surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implementation
-(no port of any prior prototype — see `docs/decisions.md` 0002).
+Protos is a self-extending rewriting language: a small kernel of natives over a dictionary and a
+frame stack, grown at runtime through rules into surface languages of the program's choosing. This
+repo is its OCaml interpreter, written from scratch.
 
-- Language rules: `docs/behaviour.md`, one file per layer under `docs/behaviour/`; rationale in
-  `docs/decisions.md`
-- Interpreter structure & module contract: `docs/architecture.md`
-- Prelude: `kernel/prelude.prs` installs the reader forms through `__bootstrap__`, the parser's only
-  word, then binds every kernel op `_name` as a rule over its `__NAME__` native; the binary drives
-  it before every program; its `_coreutils` loads coreutils once (ADR 0161, 0170, 0173, 0177, 0182)
-- coreutils: `kernel/coreutils.prs`, the layer a language or program loads on demand with `_coreutils` — list and
-  string utilities, named blanks, rulesets by handle, `_import` of modules (each read in isolation), `_comment`/`_tokengroup`/`_tokensingle`,
-  what `_print` streams (`_string`), `_keys`/`_dump`; the notation modules
-  `kernel/ebnf.prs`, `kernel/regex.prs`, `kernel/numbers.prs` (number literals beyond `digit+`) sit on
-  it (ADR 0123, 0140, 0180, 0181, 0182)
-- REPL: `kernel/repl.prs`, a program on coreutils — `dune exec bin/main.exe -- kernel/repl.prs` (ADR 0181)
-- Bootstrap program: `examples/proscript.prs` — **ProScript** (`.prs` = Protos source), built on
-  coreutils and the notation modules, documented in `docs/product/reference/4-proscript.md`. Not part of
-  the interpreter: a program loads it itself (ADR 0058)
-- Tutorial program: `examples/proscript-demo.prs`, a small ProScript built step by step in
-  `docs/product/tutorials/proscript.md`, with its own Protos test (ADR 0185)
-- Entry point: `bin/main.ml`; core modules under `lib/` (see `docs/architecture.md` for the
-  module map — implemented; 612 unit tests (one module per suite in `test/unit/`) and the self-checking Protos tests in `test/protos/` (one file
-  per layer, on `kernel/test.prs`, ADR 0183), all via `dune test`)
+A program runs on a stack of layers, each ordinary Protos code over the one below:
+
+- **Kernel** — `lib/`, entered from `bin/main.ml`: tokeniser, unit boundary, runtime grammar,
+  parser, evaluator and the natives. The parser knows one word, `__bootstrap__`; every other form
+  is installed by a layer.
+- **Prelude** — `kernel/prelude.prs`, driven before every program (`--bare` skips it): installs the
+  reader forms and binds each kernel op `_name` as a rule over its native.
+- **coreutils** — `kernel/coreutils.prs`, loaded on demand with `_coreutils`: rulesets by handle,
+  modules through `_import`, comments and token groups, list and string utilities, value
+  formatting for `_print`.
+- **Notation modules** — `kernel/ebnf.prs`, `kernel/regex.prs`, `kernel/numbers.prs`: EBNF and
+  regex patterns, number literals; imported by the languages that use them.
+- **Languages and programs** — `examples/proscript.prs` (ProScript, the efficient surface language
+  programs load), `examples/proscript-demo.prs` (the small ProScript the tutorial builds),
+  `kernel/repl.prs` (the REPL), `kernel/test.prs` (the test framework) and the example programs.
 
 ## Build / test / run
 
 - Build: `dune build`
-- Test:  `dune test`
-- Run:   `dune exec bin/main.exe`
+- Test: `dune test` — the unit suite in `test/unit/` (one module per suite) and the
+  self-checking Protos tests in `test/protos/` (one file per layer, one process per file)
+- Run: `dune exec bin/main.exe -- FILE`; the REPL is `kernel/repl.prs`
 
-See `docs/dev.md` for the Windows PATH setup needed before these work.
+`docs/dev.md` has the Windows PATH setup these need, the CLI flags and the benchmark.
 
 ## Conventions
 
-Solo dev project. Conventional Commits (`feat`/`fix`/`docs`/`refactor`/`test`/`chore`),
-simple one-branch-per-sprint workflow — see global CLAUDE.md.
+Solo project. Conventional Commits (`feat`/`fix`/`docs`/`refactor`/`test`/`chore`), one branch
+per sprint, merged to `main` at sprint close — see the global `AGENTS.md`.
 
 ### Code style
 
-- OCaml: exhaustive pattern matching (no wildcard `_` catch-alls on ADTs central to the
-  interpreter — the whole point of the ADT-heavy design is that missing element×role×type
-  combinations become compile errors).
-- Module boundaries follow the **Module map** in `docs/architecture.md` exactly — don't merge or
-  split modules ad hoc; if the boundary is wrong, that's a decision (`docs/decisions.md`),
-  not a refactor.
-- Comments: short and precise; skip restating what the type/name already says.
+- OCaml: exhaustive pattern matching — no wildcard `_` catch-all on an ADT central to the
+  interpreter, so a missing element×role×type combination is a compile error.
+- Module boundaries follow the module map in `docs/architecture.md`; moving one is a decision
+  (`docs/decisions.md`), not a refactor.
+- Comments: English, short, one level above the code — what a part is for and why, nothing the
+  name already says. In `.prs` programs no ticket, ADR or sprint references.
 
 ## Doc map
 
 Docs are split by **lifespan**, and every fact has exactly one home:
 
-- **durable** — `docs/`, truth about the shipped system, versioned with the code. Stands on its own: no durable doc links into `artefacts/`, the one exception being `docs/decisions.md`
-- **living** — `backlog/`, open work, carried across sprints, editable throughout, dissolved once shipped
-- **ephemeral** — `artefacts/`, process memory: live for the running sprint, frozen when `close-sprint` closes it
+- **durable** — `docs/`, truth about the shipped system, versioned with the code. No durable doc
+  links into `artefacts/`, except `docs/decisions.md`
+- **living** — `backlog/`, open work carried across sprints, dissolved once shipped
+- **ephemeral** — `artefacts/`, process memory: live for the running sprint, frozen at its close
 
 | Doc | Tier | Audience | Form | Content |
 | --- | --- | --- | --- | --- |
-| `README.md` | — | user | single | user-facing entry point |
-| `AGENTS.md` | — | coding agent | single | this file: domain, structure, code style, conventions |
-| `backlog/backlog.md` | living | agent · developer | single | the index of everything not yet pulled into a sprint: Draft · Backlog, one line per ticket; carries the `Next ticket` counter |
-| `backlog/T-NNN-*.md` | living | agent · developer | per-ticket files | one unit of work in full (*what* and *why*), sharpened as understanding improves; stays put until `close-sprint` dissolves it. IDs match the old "BACKLOG N" numbering |
+| `README.md` | — | user | single | the entry point: what Protos is, install, run, links into the product docs |
+| `AGENTS.md` | — | coding agent | single | this file |
+| `docs/product/` | durable | user | index + pages | the user docs: `index.md`, a reference page per layer under `reference/`, the ProScript tutorial under `tutorials/` |
 | `docs/behaviour.md` | durable | agent · developer | index | the rulebook of the shipped language: the layer stack, running a program, one link per layer |
 | `docs/behaviour/*.md` | durable | agent · developer | one file per layer | declarative rules per layer — machine, parsing, prelude, coreutils, notations, ProScript; present tense, no rationale |
-| `docs/decisions.md` | durable | agent · developer | append-only index | one flat line per settled decision, newest on top, linking the sprint that settled it; carries the `Next decision` counter |
-| `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
-| `docs/product/` | durable | user | index + pages | the user docs, English: `index.md`, a reference page per layer under `reference/`, the ProScript tutorial under `tutorials/` |
-| `docs/dev.md` | durable | developer · agent | self-splitting | setup, env, build/debug workflows, dependency quirks |
-| `test/protos/` | durable | agent · developer | one file per layer | self-checking Protos tests on `kernel/test.prs`: a green file prints only its `N/M passed` line; module fixtures in `test/protos/fixtures/` |
+| `docs/architecture.md` | durable | developer · agent | self-splitting | the interpreter's structure and module map |
+| `docs/decisions.md` | durable | agent · developer | append-only index | one line per settled decision, newest on top, linking the sprint that settled it; carries the `Next decision` counter |
+| `docs/dev.md` | durable | developer · agent | self-splitting | setup, environment, build/debug workflows, CLI flags, benchmark, dependency quirks |
+| `test/protos/` | durable | agent · developer | one file per layer | self-checking Protos tests on `kernel/test.prs`: a green file prints only its `N/M passed` line; module fixtures in `fixtures/` |
+| `backlog/backlog.md` | living | agent · developer | single | the roadmap and the index of every ticket not on a sprint: Draft · Backlog; carries the `Next ticket` counter |
+| `backlog/T-NNN-*.md` | living | agent · developer | per-ticket files | one unit of work (*what* and *why*); stays put until `close-sprint` dissolves it |
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
-| `artefacts/{sprint}/sprint-decisions.md` | ephemeral (frozen with the sprint) | agent · developer | append-only, one per sprint | the reasoning behind each decision `docs/decisions.md` indexes |
-| `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | specs and the rest of a sprint's run artifacts, bound to their sprint |
-| `artefacts/interpreter-init/` | ephemeral (frozen) | agent · developer | stacking | the phase before the sprint cycle: `spec-interpreter1.md` (the original Interpreter #1 sketch), ADR 0001–0012 and the concept papers `konzept-v1.md`–`konzept-v3.md`. A **historical snapshot** — it describes modules that were never built (`cache.ml`) and names that are gone (`unit_parse`, `eval_build`); nothing durable may cite it |
-| `.temp/` | ephemeral | agent | scratch | the one gitignored scratch root (e2e output, dispatch briefs/reports), cleared at `close-sprint`; nothing durable may point into it |
+| `artefacts/{sprint}/sprint-decisions.md` | ephemeral | agent · developer | append-only, one per sprint | the reasoning behind each decision `docs/decisions.md` indexes |
+| `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | specs and the other run artifacts of a sprint; frozen concept papers (`konzept*.md`) and course write-ups are historical snapshots that nothing durable cites |
+| `.temp/` | ephemeral | agent | scratch | the gitignored scratch root, cleared at `close-sprint`; nothing durable points into it |
 
-Deliberately absent: `CHANGELOG.md` (no releases — the git history is the record), `ASSETS.md` and `docs/design/` (no frontend).
+Deliberately absent: `CHANGELOG.md` (the git history and the sprint boards are the record),
+`ASSETS.md` and `docs/design/` (no frontend).
 
 ## Current sprint
 

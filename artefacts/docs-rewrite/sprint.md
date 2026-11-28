@@ -73,7 +73,7 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 | 3 | `T-105` | minimal-workflow | — | inline | done |
 | 4 | `T-106` | minimal-workflow | — | inline | done |
 | 5 | `T-107` | cowork-workflow | — | inline | done |
-| 6 | `T-108` | minimal-workflow | — | — | — |
+| 6 | `T-108` | minimal-workflow | — | inline | done |
 
 ---
 
@@ -90,4 +90,4 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 - [`T-105`](../../backlog/T-105-behaviour-rulebook.md) `docs/behaviour.md`: the rulebook, and `konzept.md` as an artefact — Write `docs/behaviour.md` to the workspace schema — the declarative rulebook of the shipped language, split per layer under `docs/behaviour/` (kernel, prelude, coreutils, notation modules, ProScript) — and freeze `docs/konzept.md` into `artefacts/docs-rewrite/`, with 2–3 earlier milestone versions from the git history filed in their sprints' artefacts (ADR 0184) · to test
 - [`T-106`](../../backlog/T-106-product-reference.md) Product reference: natives, prelude, coreutils, modules, ProScript — End-user reference under `docs/product/reference/`, one page per layer — 0 kernel natives, 1 prelude, 2 coreutils, 3 notation modules (ebnf, regex, numbers), 4 ProScript — each word with its form, operands, result and a short example, dry and complete (ADR 0184) · to test
 - [`T-107`](../../backlog/T-107-proscript-tutorial.md) ProScript tutorial: build a simpler ProScript step by step — An interactive tutorial `docs/product/tutorials/proscript.md` that builds a simplified ProScript from the core up — REPL-driven, short steps, in the style of `Projektdokumentation.md` — together with its source `examples/proscript-demo.prs`, smaller than today's ProScript; `docs/proscript.md` and `Projektdokumentation.md` retire into artefacts (ADR 0184, 0185) · to test
-- [`T-108`](../../backlog/T-108-agents-readme-rewrite.md) Rewrite `AGENTS.md` and `README.md` for 1.0 — Rewrite the two entry files for 1.0 once the new docs stand: `README.md` as the user's front door (what Protos is, install, first run, where the docs are), `AGENTS.md` as a lean contributor guide over the new doc map — no stale counts, ADR trails or pointers into frozen docs · open
+- [`T-108`](../../backlog/T-108-agents-readme-rewrite.md) Rewrite `AGENTS.md` and `README.md` for 1.0 — Rewrite the two entry files for 1.0 once the new docs stand: `README.md` as the user's front door (what Protos is, install, first run, where the docs are), `AGENTS.md` as a lean contributor guide over the new doc map — no stale counts, ADR trails or pointers into frozen docs · to test
