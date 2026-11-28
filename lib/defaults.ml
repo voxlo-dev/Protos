@@ -1,4 +1,4 @@
-(* The dict defaults (konzept §2, §9.1; ADR 0159, 0170): what the interpreter writes before a
+(* The dict defaults (behaviour/prelude.md; ADR 0159, 0170): what the interpreter writes before a
    program runs. [preload] pre-fills `__` names only — the constants and one native macro per δ-op
    under its `__NAME__` (ADR 0161); `kernel/prelude.prs` then gives them their surface names
    (`NIL`) and rules. Every entry point that runs or parses goes through [preload] or [boot], which

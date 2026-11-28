@@ -101,7 +101,7 @@ resolve against `kernel/`, so ProScript loads with
   are listed beside top-level ones; a body unit served from the cache is not a parse and is not listed.
 - `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
 - `--prelude PATH` — drive this file instead of the `prelude.prs` beside the binary; `--bare` drives none,
-  leaving the interpreter's syntax words and `__` pre-fills alone (konzept §1.4). dune copies
+  leaving the interpreter's syntax words and `__` pre-fills alone (`docs/behaviour/prelude.md`). dune copies
   `kernel/prelude.prs` next to `bin/main.exe` and the test executables, so an edit needs a rebuild to take
   effect. A prelude error is fatal: `prelude error: <path>: <Class>: <msg>`, exit 1.
 

@@ -13,7 +13,8 @@ runtime through a meta layer (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) into 
 surface syntax. This repo builds **Interpreter #1**, a from-scratch OCaml implementation
 (no port of any prior prototype — see `docs/decisions.md` 0002).
 
-- Language design & rationale: `docs/konzept.md` (v3 concept paper)
+- Language rules: `docs/behaviour.md`, one file per layer under `docs/behaviour/`; rationale in
+  `docs/decisions.md`
 - Interpreter structure & module contract: `docs/architecture.md`
 - Prelude: `kernel/prelude.prs` installs the reader forms through `__bootstrap__`, the parser's only
   word, then binds every kernel op `_name` as a rule over its `__NAME__` native; the binary drives
@@ -69,7 +70,8 @@ Docs are split by **lifespan**, and every fact has exactly one home:
 | `Projektdokumentation.md` | — | examiner | single | German course write-up (THM). A snapshot of the project, not a maintained doc — never a source of truth |
 | `backlog/backlog.md` | living | agent · developer | single | the index of everything not yet pulled into a sprint: Draft · Backlog, one line per ticket; carries the `Next ticket` counter |
 | `backlog/T-NNN-*.md` | living | agent · developer | per-ticket files | one unit of work in full (*what* and *why*), sharpened as understanding improves; stays put until `close-sprint` dissolves it. IDs match the old "BACKLOG N" numbering |
-| `docs/konzept.md` | durable | agent · developer | single | language design & semantics — fills the SSOT/rulebook role of `behaviour.md` for this project |
+| `docs/behaviour.md` | durable | agent · developer | index | the rulebook of the shipped language: the layer stack, running a program, one link per layer |
+| `docs/behaviour/*.md` | durable | agent · developer | one file per layer | declarative rules per layer — machine, parsing, prelude, coreutils, notations, ProScript; present tense, no rationale |
 | `docs/decisions.md` | durable | agent · developer | append-only index | one flat line per settled decision, newest on top, linking the sprint that settled it; carries the `Next decision` counter |
 | `docs/architecture.md` | durable | developer · agent | self-splitting | planned/implemented software structure |
 | `docs/proscript.md` | durable | agent · developer | single | guided reading of `examples/proscript.prs` and the `kernel/ebnf.prs` and `kernel/regex.prs` it loads — every layer in source order, why it sits there, and its limits |
@@ -78,10 +80,10 @@ Docs are split by **lifespan**, and every fact has exactly one home:
 | `artefacts/{sprint}/sprint.md` | ephemeral | agent · developer | one per sprint | the sprint file: frame (goal, non-goals, decisions) above, board below |
 | `artefacts/{sprint}/sprint-decisions.md` | ephemeral (frozen with the sprint) | agent · developer | append-only, one per sprint | the reasoning behind each decision `docs/decisions.md` indexes |
 | `artefacts/{sprint}/` | ephemeral | agent · developer | stacking | specs and the rest of a sprint's run artifacts, bound to their sprint |
-| `artefacts/interpreter-init/` | ephemeral (frozen) | agent · developer | stacking | the phase before the sprint cycle: `spec-interpreter1.md` (the original Interpreter #1 sketch) and ADR 0001–0012. A **historical snapshot** — it describes modules that were never built (`cache.ml`) and names that are gone (`unit_parse`, `eval_build`); nothing durable may cite it |
+| `artefacts/interpreter-init/` | ephemeral (frozen) | agent · developer | stacking | the phase before the sprint cycle: `spec-interpreter1.md` (the original Interpreter #1 sketch), ADR 0001–0012 and the concept papers `konzept-v1.md`–`konzept-v3.md`. A **historical snapshot** — it describes modules that were never built (`cache.ml`) and names that are gone (`unit_parse`, `eval_build`); nothing durable may cite it |
 | `.temp/` | ephemeral | agent | scratch | the one gitignored scratch root (e2e output, dispatch briefs/reports), cleared at `close-sprint`; nothing durable may point into it |
 
-Deliberately absent: `docs/behaviour.md` (that role is `konzept.md`), `CHANGELOG.md` (no releases — the git history is the record), `ASSETS.md` and `docs/design/` (no frontend).
+Deliberately absent: `CHANGELOG.md` (no releases — the git history is the record), `ASSETS.md` and `docs/design/` (no frontend).
 
 ## Current sprint
 

@@ -1,0 +1,619 @@
+# Selbst-erweiternde Rewriting-Sprache — Konzeptpapier
+
+Eine minimale Sprache, die ihre Oberflächensyntax zur Laufzeit definiert und neu parst. Ein kleiner
+dictionary-basierter Kern wird über eine Meta-Schicht (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) in
+eine benutzer-erweiterbare Syntax gebootstrappt. Es gibt keine feste Grammatik: Zuweisung, Arithmetik,
+Vergleich, `if`, `while`, `for`, Listen- und String-Literale, selbst Kommentare entstehen aus einem
+gewöhnlichen Protos-Programm (ProScript, §9).
+
+Das Ausführungsmodell ist ein **inkrementeller Einzelpass-Interpreter** mit **First-class-Makros**: die
+gesamte Quelle wird einmal tokenisiert, danach Unit für Unit *geparst und sofort ausgewertet* — jede Unit
+mit der Grammatik, die zu ihrem Zeitpunkt gilt. Das ist das Fexpr-/Operative-Modell: ein *Fexpr* ist eine
+Prozedur, die ihre Operanden **unausgewertet als Daten** erhält und selbst entscheidet, wann und mit welcher
+Grammatik sie ausgewertet werden. Ein Makro in Protos ist genau das.
+
+Geistesverwandte: Forth (Outer Interpreter, immediate words), Kernels vau-Kalkül (`$vau`, Shutt 2010, die
+disziplinierte Fassung des Operativen), Pratt (Operator-Präzedenz), PEG (geordnete Wahl). Der Preis des
+Modells ist bewusst bezahlt und in §7.2 benannt: sobald unausgewerteter Code first-class beobachtbar ist,
+sind allgemeine statische Programmtransformationen unkorrekt (Wand 1998).
+
+---
+
+## 1. Kernmaschine
+
+### 1.1 Zustandsmodell: Dict + Frame-Stack
+
+Ein globales Dictionary `mem: key → value` ist der **einzige Programmzustand**. Daneben steht ein
+**Callstack aus Aktivierungsrahmen** — ein *Frame* pro laufender Makro-Aktivierung bzw. für das Top-Level.
+Der Stack ist **Kontrollzustand des Interpreters**: nicht adressierbar, nicht im Dict sichtbar, hält nur
+Rumpf-Identität und Result-Register. Präzise: sämtlicher *Programm*zustand lebt im Dict, sämtlicher
+*Kontroll*zustand im Stack. Frames tragen bewusst **keine lokalen Variablen** — Kommunikation zwischen
+Rümpfen läuft ausschließlich über das Dict.
+
+### 1.2 Ausführungsmodell in einem Satz
+
+```
+tokenisiere gesamte Quelle            (grammatikunabhängig, §1.3)
+loop: parse nächste Unit mit aktueller Grammatik → evaluiere sofort
+```
+
+Der Forth-Outer-Interpreter-Loop. „Parse" und „Run" verschmelzen pro Unit; eine Unit wird genau dann
+geparst, wenn ihre Syntax bereits definiert ist. Eine Unit kann ihren eigenen Parse nicht beeinflussen:
+Grammatik-Mutation wirkt ab der **nächsten** Unit (parse-then-eval pro Unit). Das ist die Mechanik der
+Selbstentfaltung: Unit *i* installiert die Regel, die Unit *i+1* braucht.
+
+### 1.3 Token-Klassifikation — vier Schichten, nur eine davon hart
+
+Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` werden automatisch `value`; Vorzeichen kommen über eine
+NEG-Regel; Kommentar `//` läuft bis Zeilenende. Die lexikalische Schicht fasst vier trennbare Ebenen
+zusammen, von denen genau eine unauflösbar ist:
+
+| Schicht | Was sie tut | Vorbelegtes Zeichen | Hart? |
+| --- | --- | --- | --- |
+| 0 · Chunking | Quelle in Chunks schneiden | Whitespace, `//` | nur Whitespace |
+| 1 · Klassifikation | Chunk → Zahl oder Wort | keins (Ziffer führt) | nein |
+| 2 · Segmentierung | Chunks → Units | `\n` | nein |
+| 3 · Parse | Units → Knoten | keins | — |
+
+Whitespace ist nicht *ein* Sonderzeichen unter anderen, sondern die Voraussetzung dafür, dass „Chunk"
+überhaupt existiert — die einzige echte Grenze. Insbesondere ist **Literalsyntax eine Grammatikfrage**:
+`"…"` kommt über das Pattern-Element `_quote` (§3.4a), nicht über den Lexer — `"` steht in keiner Zeile des
+Tokenizers.
+
+**Jedes Token trägt seinen Quelltext**: seinen exakten Rohtext, den Whitespace-Lauf unmittelbar davor, seine
+Zeile und eine Quellenbezeichnung. Ohne den Rohtext wäre `_quote` unmöglich — der Tokenizer vernichtet
+Whitespace, bevor irgendeine Grammatik existiert, `" a  b "` und `" a b "` wären für immer ununterscheidbar.
+Bewusst am Token statt als Offset in eine Quellentabelle: der REPL tokenisiert pro Eingabe und Makro-Rümpfe
+werden erst bei erster Aktivierung geparst (§5.2) — ein Offset zeigte dann in einen weggeworfenen String. Am
+Token übersteht die Information jedes Herausschneiden eines Rumpfs; Fehlerpositionen überleben die
+Tokenisierung.
+
+Weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert. Ein
+**Pre-Scan** über den Tokenstrom bestimmt die Unit-Grenzen: Newline ist Separator bei leerer `_end`-Bilanz,
+die Bilanz ist rein lexikalisch zählbar. Das Ergebnis ist eine reine **Sequenz** von Units.
+
+EOL ist dabei nicht das Ende eines *Ausdrucks*, sondern die **Instruktionsgrenze**: eine Unit ist die
+kleinste Einheit, die geparst und ausgewertet wird, und die Unit-Folge *ist* der Instruktionsstrom. EOL zu
+entfernen würde jede Datei zu einer einzigen Unit machen.
+
+### 1.4 Kern-Instruktionen
+
+```
+Dict
+_store  <key> <any>                 key = wert
+_del    <key>                       löscht key
+
+Arithmetik (reduzierend, ergeben <value>)
+_add _sub _mul _div _mod _and _or _xor
+
+Sequenz (§2, wertliefernd wie Arithmetik)
+_len    <seq>                       Länge; auf einem Skalar 1
+_nth    <seq> <i>                   Element i
+_setnth <seq> <i> <any>             neue Sequenz mit i ersetzt
+_append <seq> <any>                 neue Sequenz, ein Element länger
+
+Kontrollfluss (strukturiert, §6)
+_whilenot0 <key> <makro>            wiederhole makro solange key != 0
+_whileneg  <key> <makro>            wiederhole makro solange key <  0
+
+Aktivierung
+_exec  <key>                        Makro: aktivieren (§5.3) · String: als Quelltext treiben (§6.5)
+
+IO
+_print <any>
+_input <key>                        eine Zeile stdin, als String
+_read  <key> <pfad>                 ganze Datei unter <pfad> als String nach <key>
+_write <key> <pfad>                 String aus <key> in die Datei unter <pfad>
+```
+
+**21 Opcodes.** Datei-I/O sind zwei Ops auf *ganzen* Dateien, keine Handles und keine Streams: ein Handle
+wäre ein neuer Werttyp (oder eine versteckte Tabelle neben Dict und Grammatik) plus vier Ops statt zwei, und
+eine Datei *ist* ein String, seit die Sequenz der Aggregattyp ist. Der Preis — keine großen Dateien, kein
+zeilenweises Streamen — ist für einen Interpreter, dessen Dict eine Hashtable im Prozess ist, keiner.
+
+`<pfad>` ist ein **Key, der einen String hält**, oder die Operandenform `_word <token>` — nie ein
+`"…"`-Literal: Core-Operanden werden als rohe Tokens gelesen, und `"…"` ist eine Grammatikregel (§3.4a); der
+Kern weiß nicht, was ein Anführungszeichen ist. Pfade lösen gegen das **Arbeitsverzeichnis** auf, nicht gegen
+die aufrufende Datei: `_read` ist eine reine Daten-Op und weiß nicht, wer sie gerufen hat.
+
+Genau dafür gibt es `_word`: ein Programm, das seine eigene Sprache lädt, läuft **bevor** irgendeine Grammatik
+existiert — es kann also keine Regel benutzen, um einen Pfad zu schreiben. Der Bootstrap ist damit zwei
+Zeilen, die nichts außer dem Kern brauchen:
+
+```
+_read PRS _word examples/proscript.prs
+_exec PRS
+```
+
+**Kernbefehle schachteln nicht.** `_exec _read PRS _word <pfad>` ist ein Fehler. Operandenschlüsselwörter —
+`_get`, `_int`, `_float`, `_bind`, `_word` — sind eine **geschlossene Kategorie**: Schlüsselwort plus genau
+ein Token, von der Segmentierung als `j + 2` verbucht. Allgemeine Schachtelung würde die Aritätsbuchhaltung
+rekursiv machen, also genau die Eigenschaft aufgeben, für die die feste Arität bezahlt wird — und sie spart
+nichts, weil das Ziel ohnehin explizit im ersten Operanden steht.
+
+`_input` liefert einen String, keine Zahl; String→Zahl macht die Operandenform `_int`/`_float`, die dafür
+einen String-Fall hat. Damit kann `_input` nicht an „keine Zahl" scheitern — der Fehler steht dort, wo der
+Nutzer die Konversion hinschreibt, und ist optional statt unausweichlich.
+
+Der `<makro>`-Operand ist ein Key **oder** ein inline `_macro … _end` — der Rumpf wird also normalerweise
+direkt hingeschrieben. Er wird einmal gebaut und behält seine Identität über alle Iterationen.
+
+**Feste Arität** ist die Invariante für separatorfreie Segmentierung. Meta-Instruktionen variabler Länge
+(`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+
+**Arithmetik hat keine Typdimension.** Die Ops promoten bei gemischt int/float. Float erzwingt der
+**Operand**: `_float` / `_int` sind Operandenformen wie `_get`, keine Opcodes und keine Units. `_div _float a b`
+zwingt die Division ins Float; die Koerzierung ist rein, das Zurückschreiben macht wie immer die umgebende
+Operation. `_int` trunkiert Richtung Null.
+
+Alle wertliefernden Ops (Arithmetik wie Sequenz) schreiben ihr Ergebnis in den **ersten Operanden** zurück und
+liefern es. Operanden komponieren nicht: ein Core-Op-Operand ist flach (Name, Deref oder Literal), kein
+Core-Op kann einen anderen enthalten. Komposition ist bewusst Aufgabe der Grammatik-Schicht (§9).
+
+**`_get <key>` — Operandenform, kein Opcode:** in jeder Argumentposition verwendbar, zählt als *ein* Argument
+(Arität gewahrt). Als Store-Ziel ein Deref (`mem[X]` ist der Zielkey), in Wertposition zwei Derefs
+(`mem[mem[X]]`). Realisiert den `key`-Pointer-Typ (§2).
+
+### 1.5 Turing-Vollständigkeit
+
+Über eine 2-Counter-Minsky-Maschine: zwei Dict-Keys, `_add`/`_sub`, `_whilenot0`. Eine Zähler-Schleife ist
+genau das, was die Konstruktion braucht.
+
+---
+
+## 2. Typsystem
+
+**Jeder Typ ist ein gewöhnlicher Dict-Wert** — speicherbar, zuweisbar, löschbar. `MyMacro = _macro … _end`
+ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key, der es hält) aktivierbar.
+
+| Typ | Bemerkung |
+|---|---|
+| `nil` | Default; steht bei `_bind` für „beliebig" |
+| `value` | int/float; uint32-Packing bleibt eine Repr-Frage |
+| `key` | via `_get`; nackte Identifier parsen als `key`-Atom (§4.4) |
+| `char` | ein Codepoint; wie `value`, auf int verengt |
+| `listof <typ>` | element-typisierte Sequenz, parametrisch und rekursiv: `listof listof value` ist schreibbar. Bau via `_rep`/`_bindcollect` (§3.4), Konsum via `_len`/`_nth`/`_setnth`/`_append` (§1.4) |
+| `string` | kein eigener Typ, sondern **`listof char`**. Dieselben vier Ops; `_nth` liefert einen int-Codepoint, nur die Ausgabe unterscheidet sich (`_print` dekodiert nach UTF-8) |
+| `macro` | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
+| `pattern` | first-class |
+| `terminal` / `nonterminal` | first-class |
+
+`struct` ist **kein** Werttyp: ein Feld ist eine Grammatik-Regel Name → Index über einer Sequenz (§9), kein
+Wertkonstruktor.
+
+**Der Element-Typ sitzt am Wert, nicht am Slot.** Eine Angabe, die nur am `_store` hängt, überlebt weder das
+Ergebnis-Register noch einen Slot-Bind (§4.2). Konkret gebraucht wird sie bei `_print`, das sonst `[72 105]`
+nicht von `"Hi"` unterscheiden könnte, und bei der leeren Sequenz, die sonst typlos wäre.
+
+**Wertsemantik:** `_setnth`/`_append` liefern eine **neue** Sequenz, die Eingabe bleibt unverändert. `a = b`
+teilt keinen mutierbaren Zustand; eine Referenz ist ein `key`, kein Sequenz-Verhalten. Die Repräsentation ist
+eine persistente Map über `0 … len-1` — Structure-Sharing macht das billig und liegt vollständig hinter den
+vier Ops. Damit bleiben §1.1 („Programmzustand lebt im Dict") und §4.2 („Ergebnisse fließen als Werte")
+wörtlich wahr: eine geteilte, mutierbare Sequenz wäre ein Dict-Key, der einen `key` hält — kein Kern-Support
+nötig.
+
+Typen werden **deklariert**, nicht aus Werten geraten: `_type <key> <typ>`, genau einmal pro Key (§3.3).
+
+---
+
+## 3. Parsing-Schicht
+
+Reifizierte `_word`/`_bind` (kein Shadowing, kein Quoting-Sonderfall), Pattern-Konstruktoren mit `_end`,
+`_rule`/`_ruleright` mit Integer-Präzedenz, nud/led emergent aus `pattern[0]`, flache Grammatik mit Typ als
+Bind-Guard, Slot-Präzedenz emergent aus der Position.
+
+**Slot-Präzedenz:** folgt einem Slot direkt ein Terminal, parst er beim **`loosest` floor** (−1), nicht bei 0.
+Regel-Präzedenzen sind konstruktionsbedingt nicht-negativ — der Tokenizer klassifiziert einen Chunk nur als
+Zahl, wenn er mit einer Ziffer beginnt (§1.3), `_rule -1 …` lexed also gar nicht. Ein `0`-Boden schlösse
+willkürlich die losesten Operatoren aus jedem terminal-gefolgten Slot aus; das Lockern ist gefahrlos, weil das
+folgende Terminal selbst keine led-Regel hat und den Fold ohnehin beendet.
+
+### 3.1 Grammatik als persistente, versionierte Map
+
+Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit
+Struktur-Sharing: eine Änderung erzeugt in O(log r) eine neue Version, die den unveränderten Teil mit der
+alten teilt; alte Versionen bleiben gültig, ein Snapshot kostet O(1). Jede `_rule`-Installation erzeugt
+Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache-Keys von §8.
+
+### 3.2 Regel-Installation captured den Makro-*Wert*
+
+`_rule <prec> <pattern> <macro>` löst das Makro-Argument **zur Installationszeit** auf und legt den Wert in die
+Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden des Namens ändert installierte
+Regeln nicht; wer die Regel ändern will, installiert neu. Hielte die Regel nur den Namen, würde jede
+Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version
+deterministisch (§7.1) und das Caching (§8) bräche.
+
+### 3.3 `_type` (declare-once) und `_bind`
+
+`_type <key> <typ>` deklariert den Typ eines Keys — ein Meta-Head wie `_rule`, kein Opcode, mit einer eigenen
+Registry neben dem Dict. Der Dict hält *Programm*zustand (§1.1); ein Typ ist keiner und überlebt jeden Wert,
+den der Key je trägt.
+
+```
+_type ACC value
+_type LIST listof value
+_type NAME string
+```
+
+`_bind <key>` liest den Slot-Typ **dort**, nicht aus `mem[key]`. Ein Key kann seinen Slot-Typ damit nicht durch
+eine Zuweisung verlieren, und keine Vorbelegung mit Dummy-Werten ist nötig.
+
+Regeln:
+
+- **Genau eine Deklaration pro Key, für immer.** Ein zweites `_type` ist ein Fehler, auch mit identischem Typ —
+  sonst könnte eine bereits installierte Regel ihre Bedeutung nachträglich ändern.
+- **`_bind K` ohne Deklaration ist ein Fehler.** Kein stiller Default.
+- Ein `_bindcollect`-Key wird mit seinem **ganzen** Typ deklariert (`listof value`); der Slot koerziert pro
+  Element, das Ziel hält am Ende die Sequenz.
+- Typausdrücke: `nil` `value` `key` `char` `macro` `pattern` `nt` · `listof <typ>` rekursiv · `string` als
+  Zucker für `listof char`.
+- **`term` ist kein Typ.** Ein Terminal *ist* sein Name, und ein Name ist ein String — ein Wertkonstruktor,
+  dessen ganzer Inhalt ein Name ist, trägt nichts, was `string` nicht trägt. `_word foo` liefert deshalb in
+  Wert-, Operanden- und Ausdrucksposition denselben String. Das **Pattern-Element bleibt**: ein nacktes
+  `"foo"` im Pattern ginge nicht, weil Pattern-Rümpfe vom Meta-Cursor gelesen werden, der die Grammatik nie
+  ausführt — und `"…"` ist eine Grammatikregel.
+
+### 3.4 Optionale und wiederholende Sub-Patterns (`_opt`/`_rep`/`_bindcollect`)
+
+Zwei Sub-Pattern-Konstrukte, `_end`-geschlossen analog `_pattern … _end` (nicht `[ … ]` — das hielte `[`/`]`
+als Oberflächen-Terminals nicht frei):
+
+- **`_opt _word <term> … _end`** — optionales, terminal-geführtes Sub-Pattern (LL(1), kein Backtracking): steht
+  als nächstes Token genau `<term>`, wird das Sub-Pattern normal gematcht; sonst bindet **jeder** Slot darin
+  `Nil`, ohne ein Token zu konsumieren. Damit koexistieren `if…then…else` und `if…then` in *einer* Regel.
+- **`_rep _bindcollect <key> … _end`**, gefolgt von einem Stop-Terminal — matched sein Sub-Pattern wiederholt,
+  bis das Stop-Terminal ansteht (oder die Unit endet); jeder `_bindcollect`-Slot sammelt seinen Wert über die
+  Iterationen zu einer element-typisierten Sequenz (0 Iterationen → leere Sequenz). Der Rumpf ist flach (kein
+  verschachteltes `_opt`/`_rep`), braucht ≥1 Collect-Slot (jede Iteration muss mind. ein Token konsumieren) und
+  verbietet ein plain `_bind`. Macht Variable-Length-Konstrukte wie ein Listen-Literal ausdrückbar.
+
+Der Match bleibt seiteneffektfrei (§4.1): auch ein nicht genommener `_opt`-Zweig und jede `_rep`-Iteration
+evaluieren und binden erst beim nachfolgenden `eval`. Da ein Match nun variable Arität pro Regel hat (0 Kinder
+bei abwesendem `_opt`, N bei `_rep`), trägt der Parse-Baum eine **binding**-Liste pro Slot: `BVal`
+(normal/present), `BNil` (abwesender `_opt`-Slot → `eval` bindet `Nil`, ohne zu evaluieren) und `BCollect`
+(ein `_bindcollect`-Slot → `eval` bindet die coerced Elementliste als Sequenz).
+
+### 3.4a Quotierte Slots (`_quote`) — Literalsyntax ist Grammatik
+
+Das dritte Sub-Pattern-Konstrukt, wieder `_end`-geschlossen. Es bindet **einen string-Slot** mit dem exakten
+Quelltext zwischen zwei Delimitern, die **aus der Grammatik kommen** — kein Zeichen ist im Interpreter
+vorbelegt:
+
+```
+_type STR string
+STR_M = _macro STR _end
+_rule 95 _pattern _quote _word " _bind STR _word " _end _end   STR_M
+```
+
+Die Form ist starr: genau ein Slot, terminal-geführt **und** terminal-gefolgt, keine Verschachtelung, nicht
+innerhalb `_opt`/`_rep`, und der Slot muss `string` deklariert sein — alles andere ist ein Fehler. Ein `_quote`
+als Kopf einer led-Regel gibt es nicht; das öffnende Terminal wird der Head.
+
+**Inhaltsregel:** der exakte Quelltext zwischen den Delimitern, abzüglich **höchstens eines**
+Whitespace-Zeichens an jedem Ende — das ist der Trenner, der die Delimiter erst zu eigenen Tokens macht.
+„Höchstens", nicht „genau": bei `" "` bedient ein einziges Space beide Enden, und erst dadurch ist die Regel
+total.
+
+| Quelle | Ergebnis |
+| --- | --- |
+| `" a  b "` | `a␣␣b` — der doppelte Space bleibt |
+| `"  a  "` | `␣a␣` — je ein Rand-Space bleibt |
+| `" "` | der leere String |
+
+Das Ergebnis ist ein **Literal** wie eine Zahl auch, kein ausgewerteter Ausdruck — der Match bleibt
+seiteneffektfrei (§4.1). Damit ist auch der **Kommentar** eine gewöhnliche Regel, deren Makro seinen Slot
+wegwirft.
+
+Zwei bewusste Grenzen. **Kein Escaping:** der Scan stoppt am ersten Schluss-Delimiter (LL(1), kein
+Backtracking), `" a " b "` endet also nach `a`. Wer ein `"` im Text braucht, definiert einen zweiten
+Delimiter-Satz (`""" … """`) — eine ProScript-Zeile; Escaping ist in dieser Sprache eine Grammatikfrage.
+**Und `_quote` reicht nur so weit wie der Segmenter die Unit gibt:** einzeilig und ohne die Wörter
+`_end`/`_macro`/`_pattern`/`_opt`/`_rep` im Text, weil die `_end`-Bilanz blind gezählt wird (§1.3, Ebene 2).
+
+### 3.4b Aufgeschobene Slots (`_binddefer`)
+
+`_binddefer <key>` bindet einen Slot **geparst, aber unausgewertet**: der Slot wird ganz normal geparst — die
+Präzedenz bestimmt also wie sonst seine Ausdehnung — aber statt des Ergebnisses bindet der Parser die
+konsumierte Token-Slice als synthetisches `_macro … _end`. Der Slot ist damit immer makro-typisiert, und das
+Regel-Makro entscheidet, **ob** und **wie oft** der Operand läuft. Ein bereits explizit geschriebenes
+`_macro … _end` wird unverändert durchgereicht — ein `_binddefer`-Slot nimmt also beide Schreibweisen.
+
+Zwei Konstrukte, die ohne ihn nicht ausdrückbar waren, sind kurzschließendes `and`/`or` (der rechte Operand
+läuft nur, wenn der linke die Antwort offen lässt) und eine `while`-Bedingung, die pro Iteration neu
+auswertet. `a and b or c` gruppiert dabei weiter korrekt als `(a and b) or c`: der aufgeschobene Slot parst
+bei seiner Regel-Präzedenz, `or` (lockerer) bindet ihn also nicht mehr ein. Genau das kann ein roher
+Token-Scan nicht leisten — deshalb wird geparst und erst *danach* verpackt.
+
+Aus demselben Mechanismus fällt ein Makro-**Literal** ab: reduziert ein Regel-Makro zu genau dem
+`_binddefer`-Slot-Key, hebt es die Slice als Makro in Ausdrucksposition — das makro-typisierte Gegenstück zum
+Klammer-Idiom. Darauf baut ProScript den Block `{ … }` (§9).
+
+Gating (beide Fehler): der **führende** Slot einer led-Regel kann nicht aufgeschoben werden (er wird vom
+Pratt-Loop geparst, bevor die Regel überhaupt feststeht — seine Ausdehnung ist nicht rekonstruierbar), und
+`_binddefer` ist innerhalb `_rep` verboten (bräche den flachen Ein-Wert-pro-Iteration-Vertrag von §3.4).
+
+Preis: die §4.1-Aliasing-Reihenfolge wird bewusst aufgeweicht. Ein aufgeschobener Ausdruck läuft *nach* dem
+Binden aller Geschwister-Slots (und ggf. mehrfach), sieht sie also gebunden. Ein Regel-Makro muss einen
+`_binddefer`-Slot deshalb **genau einmal** lesen und darf sich nicht darauf verlassen, dass ein Dict-Key ein
+`_exec` darauf überlebt.
+
+Grenze: ein aufgeschobener Slot als **letztes** Pattern-Element parst bei der Regel-Präzedenz (Slot-Präzedenz,
+oben). Bei einer Statement-Regel mit hoher Präzedenz lässt das nichts mehr zu — ein trailing Zweig braucht dann
+weiterhin ein explizites `_macro … _end`. Folgt dem Slot dagegen ein **Terminal**, parst er beim `loosest`
+floor und nimmt auch Zuweisungen auf.
+
+### 3.5 Inline `_macro`/`_pattern` als Operand
+
+Bauen ist ein Build-Zeit-Akt (`body_id`-Vergabe, Grammatik-Freeze); das reine, seiteneffektfreie Parsing
+(§4.1) hat dafür keine nud. Lösung: die Pratt-nud für `_macro`/`_pattern` erfasst nur den rohen
+`… _end`-Token-Slice (inkl. Wrapper) plus eine leere Memo-Zelle — Parsing bleibt rein. `eval` baut den Wert
+beim ersten Erreichen und **merkt sich ihn** (build-once): jede weitere Aktivierung desselben
+Parse-Baum-Knotens (z. B. über eine Rückwärts-Schleife) liefert **dieselbe** Makro-Identität, statt wie ein
+benannter `_macro` bei jeder Neuauswertung eine neue zu prägen. Die Grammatik-Erfassung friert dabei beim
+ersten `eval` ein.
+
+Ermöglicht `a = _macro … _end` und `if c then _macro … _end` ohne Vorbindung an einen Key.
+
+---
+
+## 4. Evaluationsmodell — parse-then-eval, Post-Order
+
+### 4.1 Pro Unit: erst vollständig parsen, dann evaluieren
+
+`parse(0)` produziert **seiteneffektfrei** einen Parse-Baum (Knoten = Regel + Kind-Ergebnisse). Match schreibt
+keine Slot-Keys, evaluiert nichts, ruft in verworfenen Pfaden (`_opt`/`_rep`) nichts auf. Erst nach
+vollständigem Parse läuft `eval` über den Baum.
+
+### 4.2 Eval in Post-Order, Werte statt Temps
+
+```
+eval(node):
+  vals = [eval(child) für jeden gebundenen Slot]   ; Kinder ZUERST, vollständig
+  für (slotkey, v) in zip(slots, vals): mem[slotkey] = v
+  result = run_body(node.rule.macro)               ; Aktivierung, §5.3
+  return result
+```
+
+Weil jedes Kind vollständig evaluiert, **bevor** der Elternknoten seine Slot-Keys schreibt, sind die Slot-Keys
+reines Scratch — die Ergebnisse fließen als Werte über die Eval-Rekursion. Trace `3 * ( 28 / 7 )`: der
+DIV-Knoten evaluiert komplett zu 4 (die Scratch-Keys dabei beliebig verwüstet), *dann* schreibt MUL seine
+Operanden `3, 4` → 12. ✓
+
+> **Caveat — die Invariante deckt nur *geflossene* Werte, nicht bare Key-Operanden.** Ein nackter Bezeichner
+> als Operand evaluiert zu `Key k` (verzögerter Deref, §4.4); der Deref passiert erst beim Bind, verschränkt
+> mit den Slot-Stores der Geschwister. Ist dieser Key selbst ein Slot-Key, klobbert ein früherer
+> Geschwister-Bind ihn vorher. Konkret: `x + ACC` bindet den linken Slot `ACC ← x`, *dann* dereferenziert es
+> den rechten Operanden `ACC` — der jetzt `x` ist. **Regel für Makro-Autoren: ein Slot-Key darf nicht selbst
+> als Operand in einer Expression auftauchen, die ihn bindet.** Muss ein Makro den alten Wert nutzen, rettet es
+> ihn erst in einen Hilfs-Key.
+
+### 4.3 Ergebnis-Semantik: letzter Nicht-nil-Wert, dynamisch
+
+Das Substitut ist das Reduktionsergebnis des Rumpfs; Effekt-Instruktionen ergeben nil. Jeder Frame führt ein
+Result-Register, das jede Nicht-nil-Unit-Auswertung überschreibt; der Frame-Rückgabewert ist sein Endstand.
+Damit funktioniert die Semantik auch bei Rümpfen mit Branches — es wird nicht statisch das textuell letzte
+Element geraten, sondern zur Laufzeit der tatsächlich letzte Wert genommen.
+
+### 4.4 Bind-Koerzierung: lvalue/rvalue über den Slot-Typ
+
+Mit aktivem `key`-Typ braucht `a = 5` vs. `a + 1` eine Regel: nackte Identifier parsen als **`key`-Atom** (kein
+Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim **Bind**, typgesteuert:
+
+- Slot-Typ `key` → bindet den Key **roh** (lvalue).
+- Slot-Typ `value` → **ein Deref** beim Bind (`mem[key]`); undefinierter Key = Laufzeitfehler.
+- Slot-Typ `nil` → roh (beliebig).
+
+Das ist die lvalue/rvalue-Unterscheidung, realisiert im vorhandenen Typ-Guard-Mechanismus — kein neues
+Konstrukt. Eine Zuweisung, die durch den in einem `key`-Slot gehaltenen Key schreibt, gibt echte Variablen;
+`a = b = 5` funktioniert ohne Sonderfälle.
+
+---
+
+## 5. Makros als Operative
+
+### 5.1 Definition: Tokenliste + Grammatik-Capture
+
+`_macro … _end` erzeugt einen Wert aus (a) dem **rohen, unausgewerteten** Token-Rumpf und (b) der **aktuellen
+Grammatik-Version** (O(1)-Snapshot der persistenten Map). Für einen Rumpf gilt damit *die Grammatik der
+Definitionsstelle* — Closure-Semantik, das Analogon zu lexikalischem Scoping, nur über der Grammatik statt über
+Variablen. Rümpfe sind voll grammatikbewusst: `=`, Arithmetik, Makro-Aufrufe, alles was die Capture-Version
+kennt.
+
+| | Top-Level-Units | Makro-Rümpfe |
+|---|---|---|
+| Grammatik | **aktuelle** Version (live, inkrementell) | **Capture**-Version (eingefroren) |
+| Konsequenz | Selbstentfaltung Zeile für Zeile | deterministischer Re-Parse, Cache invalidiert nie |
+
+Genauer captured: ein **Literal** — ein inline `_macro … _end` als Operand — friert die Grammatik ein, unter
+der sein Quelltext *geparst* wurde (es entsteht genau einmal, memoisiert, seine Stelle läuft aber beliebig
+oft). Eine **ausgeführte Definition** (`M = _macro … _end`) friert die Grammatik ein, die gilt, *wenn sie
+läuft* — jede Ausführung erzeugt einen neuen Wert. Kurz: ein inline Makro-Literal friert lexikalisch, eine
+ausgeführte Makro-Definition dynamisch.
+
+### 5.2 Rumpf-Parse: lazy, gecacht
+
+Der Rumpf wird bei der **ersten Aktivierung** mit der Capture-Version geparst (Unit-Segmentierung im Rumpf wie
+Top-Level: Arität für Core-Ops, `_end`-Bilanz, Zeilen). Cache-Key ist die **Wert-Identität des Makros** (nicht
+der Name — Namen sind umbindbar) zusammen mit der Capture-Version; da die Version im Wert eingefroren ist,
+invalidiert der Cache **nie**. Jede weitere Aktivierung läuft auf dem gecachten Parse.
+
+### 5.3 Aktivierung
+
+Aktivierung (durch `_exec <key>` oder als Regel-Reduktion in §4.2) heißt:
+
+```
+push Frame { body-parse, result=nil }
+führe die Units des Rumpfs der Reihe nach aus (rekursiv: kann parsen, definieren, aktivieren)
+pop; Rückgabewert = Result-Register
+```
+
+Der Frame trägt **keinen Instruction Pointer und keine Labeltabelle** — der Rumpf ist eine Sequenz, es gibt
+nichts anzuspringen. Was vom Frame-Stack bleibt, ist das Tiefenlimit und die Identitätskette, die eine
+Laufzeit-Fehlermeldung als Kontext nennt (`in macro#1 (Zeile 197) <- macro#2 <- top-level`).
+
+- `_exec` ist damit **Call, kein Splice**.
+- Slot-Binding macht die Regel-Reduktion (§4.2) *vor* dem Push; `_exec` bindet nichts (Aufrufer setzt Slots
+  selbst).
+- **Rekursion** funktioniert wie bei jeder interpretierten Funktion: ein Makro, dessen Regel zur Capture-Zeit
+  installiert war (oder das sich per `_exec` über seinen eigenen Key ruft), darf sich selbst aktivieren;
+  divergiert nur ohne Abbruchbedingung.
+- Makro-ruft-Makro ist der Normalfall.
+
+### 5.4 Hygiene-Status
+
+Slot-Keys sind global und Scratch per Post-Order-Disziplin (§4.2) — das ist Konvention plus Invariante, keine
+echte Hygiene. Rekursive Makros, die *über einen Aktivierungspunkt hinweg* Zustand in festen Keys halten
+wollen, müssen ihn selbst retten (Dict-basiert). Frame-lokale Slot-Keys existieren nicht; welche
+Verschachtelungen daraus zulässig sind, führt `docs/proscript.md` als Tabelle.
+
+---
+
+## 6. Kontrollfluss
+
+### 6.1 Zwei strukturierte Schleifen, sonst nichts
+
+Der gesamte Kontrollfluss ruht auf zwei Kern-Instruktionen fester Arität:
+
+```
+_whilenot0 <key> <makro>      ; wiederhole, solange key != 0
+_whileneg  <key> <makro>      ; wiederhole, solange key <  0
+```
+
+Die Bedingung ist ein **Key**, kein Makro: sie wird vor jeder Iteration neu aus dem Dict gelesen — der Rumpf
+schreibt sie, das gibt `break` gratis. Eine Iteration ist **genau eine Makro-Aktivierung**, also derselbe Pfad
+wie `_exec` (Frame-Push/Pop, Tiefenlimit, Ergebnis-Register, §5.3). Die Instruktion selbst reduziert zu `nil`.
+Null Iterationen sind der Normalfall, wenn der Key die Bedingung schon beim Eintritt verletzt.
+
+Die Polarität ist positiv: `_whilenot0` liest wie `while key`, nicht invers. Das spart in der
+Oberflächenschicht an jeder Bedingungs-Auswertung eine Negation.
+
+### 6.2 `break` und die Einmal-Schleife
+
+Es gibt kein `break`-Konstrukt — der Rumpf schreibt einfach den Bedingungs-Key. Aus derselben Mechanik fällt
+die **Einmal-Schleife** ab: setzt die erste Rumpfzeile den Key auf einen die Bedingung verletzenden Wert, läuft
+der Rumpf genau einmal. Das ist die Bedingung als Kontrollstruktur — und damit die Basis, auf der ProScript
+`if`/`else`, die Bool-Primitive und die short-circuit-Logik baut (§9). Eine eigene `_ifz`-Instruktion braucht
+der Kern deshalb nicht: alles, was die Oberflächenschicht bauen kann, gehört nicht in den Kern.
+
+Auch Rekursion mit Abbruchbedingung ist so ausdrückbar: der rekursive `_exec` sitzt im Rumpf einer
+Einmal-Schleife, deren Key die Abbruchbedingung trägt.
+
+### 6.3 Kein nicht-lokaler Ausstieg
+
+Ein Makro-Rumpf ist eine **Sequenz**, keine adressierbare Unit-Folge. Es gibt keinen Instruction Pointer, keine
+Labeltabelle, keinen Sprung über Frame-Grenzen. Damit entfällt `longjmp`-Semantik, `return` aus tiefer
+Verschachtelung und Unwind-Hooks: Kontrollfluss verlässt den Frame, in dem er begonnen hat, nur durch das
+normale Ende einer Aktivierung.
+
+Der Gegenwert ist strukturell. Ohne Vorwärtssprünge kann kein Code übersprungen werden, ohne Rückwärtssprünge
+wird keine Unit zweimal erreicht — die Unit-Folge ist damit nicht mehr adressierbar. Genau diese Zirkularität
+hatte die Segmentierung eifrig und rein lexikalisch gezwungen (§1.3); sie ist auf Top-Level lazy geworden:
+Units werden einzeln gezogen, jede erst dann begrenzt, wenn die vorige fertig ausgewertet ist.
+
+### 6.4 Top-Level-Kontrollfluss
+
+Das Top-Level ist selbst ein Frame; seine Unit-Folge wächst mit dem Lesen und wird **in Lesereihenfolge genau
+einmal** abgearbeitet. Jede Unit parst mit der Grammatik, die zu ihrem Zeitpunkt gilt (§5.1) — Unit *i* kann
+also die Regel installieren, die Unit *i+1* braucht. Da keine Unit erneut erreicht wird, gibt es weder eine
+Re-Parse-Situation noch einen Unit-Cache.
+
+### 6.5 `_exec` trägt zwei Semantiken
+
+`_exec` unterscheidet nach dem Typ seines Operanden:
+
+- **Makro** → Aktivierung: Frame pushen, Rumpf laufen lassen, Ergebnis-Register zurückgeben (§5.3). Der Rumpf
+  ist unter der eingefrorenen Capture-Version geparst (§5.1).
+- **String** → **verschachtelter Top-Level**: der Text wird tokenisiert und wie §6.4 getrieben, Unit für Unit
+  parsen-dann-auswerten. Kein Frame-Rumpf, keine Capture.
+- **nil** → No-op, damit ein Regel-Makro einen optionalen Sub-Slot bedingungslos `_exec`en kann.
+
+Die Fallunterscheidung ist verteidigbar, weil Quelltext **keine** Capture hat: er wurde nie an einer Grammatik
+gebaut.
+
+Der String-Fall ist die Grundlage von `import` (§9): ein Makro-Rumpf wird bei der ersten Aktivierung
+*vollständig* segmentiert und unter *einer* eingefrorenen Grammatik geparst (§5.2), eine importierte Datei, die
+eine Regel installiert, sähe sie für ihre eigenen späteren Units also nicht. Nur der Live-Trieb löst das. Dict,
+Grammatik und Body-Id-Zähler sind dabei **geteilt, nicht gestapelt**: was die getriebene Quelle installiert,
+gilt auch für die folgenden Units des aufrufenden Stroms — und heißt zugleich, dass es **keine Idempotenz**
+gibt: zweimal getrieben ist zweimal ausgeführt.
+
+**Fehler behalten ihre Position.** Sobald mehrere Quellen im Spiel sind, ist „Zeile 12" ohne Dateinamen nicht
+auflösbar; jedes Token trägt deshalb neben seiner Zeile eine Quellenbezeichnung, die die Fehlerformatierung mit
+ausgibt. Sie sitzt am Token (nicht am Strom), damit ein lazy geparster Makro-Rumpf sie überlebt — dasselbe
+Argument, das die Spans ans Token gelegt hat (§1.3). Für einen `_exec`-getriebenen String, der zur Laufzeit
+keinen Pfad mehr trägt, merkt sich `_read`, aus welcher Datei ein Key seinen String bezogen hat, und `_exec`
+benennt den Strom danach. Das ist reine Diagnostik — kein Programm kann die Zuordnung lesen, und sie verfällt,
+sobald der Key etwas anderes hält.
+
+---
+
+## 7. Formaler Status
+
+### 7.1 Grammatik-Klassifikation
+
+Eine einzelne Regel ist eine CF-Produktion; eine eingefrorene Version eine (per Pratt deterministisch
+disambiguierte) CFG; das Gesamtsystem eine adaptive Grammatik. Der Parse bleibt **rein syntaktisch** — nackte
+Identifier werden zu `key`-Atomen ohne Dict-Lookup (§4.4), Typen sind Bind-Guards, Regel-Makros sind zur
+Installationszeit gecaptured (§3.2). Also: Parse-Erfolg hängt pro Version *nicht* am Laufzeit-Dict; nur
+*welche* Version gilt, ist Laufzeiteffekt.
+
+### 7.2 Wand-Trivialität
+
+Wand 1998 (*The Theory of Fexprs is Trivial*): sind unausgewertete Operanden first-class beobachtbar, ist die
+einzige allgemein korrekte Programmäquivalenz die syntaktische Identität — **es gibt im Allgemeinen keine
+gültigen statischen Optimierungen**. Das ist der Preis der Selbstentfaltung, explizit akzeptiert: der
+Interpreter setzt Korrektheit vor Geschwindigkeit und transformiert Code nie statisch.
+
+---
+
+## 8. Komplexität
+
+*n* = Programmtokens, *T* = ausgeführte Core-Operationen (per Turing-Vollständigkeit unabhängig von *n*),
+*m* = Rumpflänge, *r* = Regelanzahl, *k* = Unit-Länge.
+
+| Komponente | naiv | mit Cache |
+|---|---|---|
+| Tokenisierung + Pre-Scan | O(n), einmalig | — |
+| Parse pro Unit (Pratt, head-indiziert) | O(k) | Top-Level: O(1) bei stabiler Grammatik-Version |
+| Makro-Aktivierung | O(m) Re-Parse | O(1) amortisiert (Cache invalidiert nie, §5.2) |
+| Regel-Lookup / Grammatik-Snapshot | O(log r) / O(1) | — |
+| Frame-Push/Pop | O(1) | — |
+
+Gesamt **O(n + Σ Erstparses + T)** mit konstantem Overhead pro Schritt; ohne Caching Degradation zu
+O(n + T·m). Speicher: O(n + Stacktiefe + |D| + Parse-Caches); Grammatik-Versionen sind per Struktur-Sharing
+fast gratis. Die Selbstentfaltung kostet also weder Berechenbarkeit noch Asymptotik, sondern statische
+Optimierbarkeit (§7.2) und die strikte Parse-/Laufzeit-Phasentrennung.
+
+---
+
+## 9. ProScript
+
+ProScript ist der Bootstrap: das erste Protos-Programm, das aus dem Kern die Oberflächensprache aufspannt —
+Zuweisung, Arithmetik, Vergleich, `if`/`while`/`for`, Listen- und String-Literale, Kommentare, `import`. Es
+liegt als `examples/proscript.prs` bei den Beispielprogrammen und ist **kein Interpreterbestandteil**: ein
+Programm lädt es selbst (`_read` + `_exec`, §1.4), der Interpreter kennt keinen Schalter dafür, und der REPL
+startet bar — nur Kern.
+
+Jede „Syntax" ist eine `_rule`-Regel über den Kern-Mechanismen dieses Papiers: `if`/`while` sind
+Einmal-/echte Schleifen (§6.2), nicht Kern-Konstrukte; `struct`-Felder sind Regeln Name → Index; Iteration ist
+eine Zählschleife über den Sequenz-Ops — dieselbe Bewegung wie bei `if`. Der Kern liefert das komponierbare
+Primitiv, die Oberflächenschicht den Komfort.
+
+Die vollständige, geführte Referenz — jede Schicht in Quellreihenfolge, mit der Begründung, die die Quelle
+selbst nicht tragen kann — steht in **`docs/proscript.md`**.
+
+---
+
+## 10. Interpreter — Strukturvorgaben
+
+Tragende Strukturen der from-scratch-OCaml-Implementierung (Modul-Karte: `docs/architecture.md`):
+
+- **Grammatik**: persistente Map (OCaml `Map`), Versionen als Werte, Snapshot in Makro-Werten.
+- **Frames**: expliziter Stack `{body_id; body; result}` — ohne `ip` und ohne Labeltabelle; Top-Level ist
+  Frame 0 mit wachsender Unit-Folge.
+- **Parse-Cache**: `(Makro-Wert-Identität) → Rumpf-Parse` (Version steckt im Wert). Einen Top-Level-Cache gibt
+  es nicht — ohne Rückwärtssprünge wird keine Unit zweimal erreicht.
+- **Werte-ADT**: `Macro of tok list * grammar_version`, dazu `VSeq of ttag * seq` (element-typisiert).
+
+Erschöpfendes ADT-Matching ist das tragende Argument für OCaml: die Element×Rolle×Typ-Kombinatorik durch Frames
+und Meta-Schicht macht fehlende Kombinationen zu Compile-Fehlern statt Laufzeitüberraschungen.

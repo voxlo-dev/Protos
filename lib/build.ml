@@ -42,7 +42,7 @@ let collect_slot (s : slot) : slot =
   | true, (Plain | Defer), Raw -> s
 
 (* Any slot reachable in a pelem sequence — used to keep an `_opt` inside `_rep` slot-free so the
-   rep body stays flat (walk_rep binds one value per iteration, konzept §3.4). *)
+   rep body stays flat (walk_rep binds one value per iteration, behaviour/parsing.md). *)
 let rec pattern_has_slot = function
   | [] -> false
   | PAlt bs :: rest -> List.exists pattern_has_slot bs || pattern_has_slot rest

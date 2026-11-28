@@ -44,7 +44,7 @@ let t_comment_is_not_lexical () =
   Alcotest.(check (list string)) "and `//` must be its own chunk to be a terminal"
     [ "//x" ] (toks_str (Lex.tokenize "//x"))
 
-(* A digit-initial chunk that is not `digit+` is a word, never an error: konzept §1.3's claim that
+(* A digit-initial chunk that is not `digit+` is a word, never an error: behaviour/machine.md's claim that
    chunking is the only hard layer. *)
 
 let t_number_form () =
@@ -154,7 +154,7 @@ let t_loop_key_operand () =
     (List.length (units_of "_while K M"))
 
 (* ADR 0055: a `_` word may carry a digit. Classification reads the FIRST character of a chunk
-   (konzept §1.3) and that is `_`, so the digit never reaches the number path. *)
+   (behaviour/machine.md) and that is `_`, so the digit never reaches the number path. *)
 
 let t_digit_in_an_underscore_word () =
   Alcotest.(check (list string)) "a digit inside a `_` word is part of the word"

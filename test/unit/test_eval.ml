@@ -977,7 +977,7 @@ let t_place_bare_key_ops () =
 let put_rule = "_activate _rule 5 _pattern _word put _bindraw PUT_S _bind PUT_I _bind PUT_V _end _macro _store _nth PUT_S PUT_I PUT_V _end
 "
 
-(* An effect op's target is whatever evaluates to a place (konzept §1.4): a computed place is
+(* An effect op's target is whatever evaluates to a place (behaviour/prelude.md): a computed place is
    legal, it is evaluated once, and a non-place names its sort. *)
 let t_target_is_an_evaluated_place () =
   run_rep

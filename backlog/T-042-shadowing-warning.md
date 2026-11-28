@@ -34,5 +34,5 @@ Split into S–L build tickets once settled.
 
 ## Links
 
-ADR 0093 · konzept §6.3 · `lib/build.ml` (`install_rule`) · `T-040`, `T-053` (rulesets), `T-094`
+ADR 0093 · `docs/behaviour/parsing.md` (Heads and groups) · `lib/build.ml` (`install_rule`) · `T-040`, `T-053` (rulesets), `T-094`
 (what the new corpus pins).

@@ -6,7 +6,7 @@ A small dictionary-based core is grown, through a meta layer, into a user-extens
 
 This repo holds a from-scratch OCaml implementation (Interpreter #1).
 See [Projektdokumentation.md](Projektdokumentation.md) for an overview and
-[docs/konzept.md](docs/konzept.md) for the full language design.
+[docs/behaviour.md](docs/behaviour.md) for the language's rules, layer by layer.
 
 ## Installation
 
@@ -103,7 +103,7 @@ protos/
 ├── test/
 │   ├── unit/            ← Alcotest unit suite
 │   └── protos/          ← self-checking Protos tests, one file per layer (dune test gate)
-├── docs/                ← durable docs (konzept, architecture, decisions, proscript, dev)
+├── docs/                ← durable docs (behaviour, architecture, decisions, proscript, dev)
 ├── backlog/             ← the kanban: backlog.md is the board, T-NNN-*.md the tickets
 └── artefacts/           ← ephemeral per-sprint working docs (sprint file, specs, decisions)
 ```

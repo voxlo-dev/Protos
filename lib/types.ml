@@ -81,7 +81,7 @@ type value =
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
                                         the _store would survive neither the result register nor
-                                        a slot bind (konzept §2.1, §4.2) *)
+                                        a slot bind (behaviour/machine.md) *)
 
 and seq = { len : int; elems : value IntMap.t }
 

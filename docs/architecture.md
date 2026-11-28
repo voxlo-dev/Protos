@@ -9,7 +9,7 @@ runtime through a meta layer (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) into 
 surface syntax. Interpreter #1 (this repo) is a from-scratch OCaml implementation — a CLI that
 reads a `.prs` source (see `examples/proscript.prs`), tokenizes, incrementally parses and
 evaluates it. No external services; state lives entirely in an in-process dict + frame stack.
-Full design rationale: `docs/konzept.md`. The module contract is the **Module map** below — this
+The language's rules: `docs/behaviour.md`; rationale: `docs/decisions.md`. The module contract is the **Module map** below — this
 document is its home, not a frozen artefact.
 
 ## Module map
@@ -156,7 +156,7 @@ carry as their source.
 - **Status:** implemented
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
   tree (spec §4); a match yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
-  `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
+  `BCollect`) to carry `_opt`/`_rep` results (`docs/behaviour/parsing.md`, Patterns).
 - **Interface:** `parse_unit` is the driver-facing entry (see **Unit boundary** above); `parse_expr`
   is the same parse over a token array that is already exactly one unit, which is what the unit
   tests and `--parse-dump` use. There is no per-unit dispatch: every unit, core-op and meta alike,
@@ -168,10 +168,10 @@ carry as their source.
   atom each by default, ADR 0177) is the rule's pattern. `nud` keeps one diagnostic arm beside it: a
   stray `_end` in operand position, which builds nothing. A `ParseError` raised inside a
   native-bodied rule is prefixed with that rule's head once, so a reader's errors still name it.
-  `_macro`'s body slot holds its token slice as `NBuild` (konzept §3.5, ADR 0010) — built once
+  `_macro`'s body slot holds its token slice as `NBuild` (`docs/behaviour/machine.md`, Macros; ADR 0010) — built once
   and memoised on first `eval_node` reach, not at parse time. An `_binddefer` slot reuses exactly
   that: `walk` parses it normally, then holds the consumed token slice as the body of an
-  `NBuild` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change.
+  `NBuild` (`docs/behaviour/parsing.md`, Deferred slots; ADR 0019), so deferral costs no new value type and no evaluator change.
   A `_bindbody` slot is the third of the same family and the one that is *not* a precedence
   question: `body_slice` scans a token balance — the terminal before the slot raises the depth, the
   one behind it lowers it, that one at depth 0 ends the slot; with `_end` as the stop terminal every
