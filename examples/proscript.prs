@@ -355,11 +355,54 @@ _set _rule 85 _pattern _word tofloat _bind VALUE _end _scope _macro
     _float _RES 0
 _end
 
-/* --- char and string literals: the exact text between the quotes --- */
-// 'c' and "text" close on their own line, an unpaired quote is no literal; """text""" may span lines
-// the char rule comes first, so the string line holds no '; the younger triple quote wins over the plain one
-_set _lexrule _pattern _word ' _cap TEXT _till _alt _word ' EOL _end _word ' _end _macro _char TEXT _end
-_set _lexrule _pattern _word " _cap TEXT _till _alt _word " EOL _end _word " _end _macro TEXT _end
+/* --- char and string literals --- */
+// 'c' and "text" close on their own line, an unpaired quote is no literal; \n \t \r \0 \\ \" \' in them stand for
+// line feed, tab, carriage return, NUL, backslash and the quotes, an unknown escape is an error when the literal
+// is read; """text""" may span lines and is verbatim
+_store ESCAPE_KEYS _text 110 116 114 48 92 34 39
+_store ESCAPE_CHARS _text 10 9 13 0 92 34 39
+_store DOUBLE_QUOTE _text 34
+_store SINGLE_QUOTE _text 39
+_store BACKSLASH _text 92
+_store SOH _text 1
+_store LITERAL_BLANKS _cat _SPACE _TAB
+_store ESCAPED _alt _notchars SOH _chars LITERAL_BLANKS _end
+_store STRING_PART _alt _notchars _cat DOUBLE_QUOTE BACKSLASH _chars LITERAL_BLANKS _end
+// ESCAPED_TEXT, a literal's text with at least one escape, as the text the escapes stand for
+_store UNESCAPE_M _scope _macro
+    _local _OUT EMPTY_STRING
+    _local _ESC 0
+    _local _C NIL
+    _local _K 0
+    _local _N 0
+    _each _C ESCAPED_TEXT _macro
+        _if _ESC _macro
+            _store _K 0
+            _store _N _len ESCAPE_KEYS
+            _while _N _macro
+                _if _sub _int _nth ESCAPE_KEYS _K _int _C _macro
+                    _store _K _add _K 1
+                    _store _N _sub _N 1
+                _end _macro
+                    _store _N 0
+                _end
+            _end
+            _if _sub _K _len ESCAPE_KEYS NIL _macro _exec unknown_escape_in_a_literal _end
+            _store _OUT _append _OUT _nth ESCAPE_CHARS _K
+            _store _ESC 0
+        _end _macro
+            _if _sub _int _C 92 _macro _store _OUT _append _OUT _C _end _macro _store _ESC 1 _end
+        _end
+    _end
+    _OUT
+_end
+// one rule per quote: the branch with an escape comes first, so it wins a tie; the plain text is taken as it is
+_set _lexrule _pattern SINGLE_QUOTE _alt _pattern _cap ESCAPED_TEXT _pattern BACKSLASH ESCAPED _end _end _pattern _cap TEXT _till _alt SINGLE_QUOTE EOL _end _end _end SINGLE_QUOTE _end _macro
+    _char _if _typeof ESCAPED_TEXT UNESCAPE_M _macro TEXT _end
+_end
+_set _lexrule _pattern DOUBLE_QUOTE _alt _pattern _cap ESCAPED_TEXT _pattern _rep STRING_PART _end BACKSLASH ESCAPED _rep _alt STRING_PART _pattern BACKSLASH ESCAPED _end _end _end _end _end _pattern _cap TEXT _till _alt DOUBLE_QUOTE EOL _end _end _end DOUBLE_QUOTE _end _macro
+    _if _typeof ESCAPED_TEXT UNESCAPE_M _macro TEXT _end
+_end
 _set _lexrule _pattern TRIPLE_QUOTE _cap TEXT _till TRIPLE_QUOTE TRIPLE_QUOTE _end _macro TEXT _end
 
 /* --- end: the program writes to main again, the value is ProScript's handle --- */

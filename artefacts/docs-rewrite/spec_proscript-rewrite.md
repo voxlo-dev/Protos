@@ -79,6 +79,8 @@ rulebook, precedences in brackets:
   token. A quote can no longer pair with one on a later line, so a stray `"` inside an unfinished
   construct (`regex … "c' … end`) leaves the following lines and `_unload PROSCRIPT` alone. Text
   spanning lines is written `"""…"""`, which closes at the next `"""` anywhere.
+- Escapes (ADR 0191): `\n \t \r \0 \\ \" \'` in `"…"` and `'…'`, an escaped quote does not close the
+  literal, an unknown escape is a RunError when the literal is read; `"""…"""` is verbatim.
 - `until` binds at 55, below `+ -` and above the comparisons: `0 until n - 1` ends at `n - 1`,
   `i + 1 until n` starts at `i + 1`. At 80 the `T-102` reparse would read `0 until n - 1` as
   `(0 until n) - 1`.

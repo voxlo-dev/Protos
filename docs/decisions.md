@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0191`**
+**Next decision: `0192`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0191** ProScript `"…"` and `'…'` take the escapes `\n \t \r \0 \\ \" \'`, an unknown one is a RunError when the literal is read; `"""…"""` stays verbatim; one lexical rule per quote (refines 0188) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0190** ProScript `for I of S` iterates indices, `for I in N` counts `0 … N−1`, `switch V case A then { … } … else { … }` chains like `if … else`, first `==` match wins, no match yields NIL (T-049) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0189** ProScript's operator bodies are raw macros with no native members (`+` keeps none for int/float, ADR 0178 holds); ebnf, regex and numbers stay loaded (T-071, amends T-071) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0188** ProScript `"` and `'` literals end at their line: only a quote on the same line closes them, an unpaired quote chunks as a plain token; `"""…"""` spans lines (T-101) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)

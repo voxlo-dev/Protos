@@ -109,3 +109,17 @@ then { … } case B then { … } else { … }` chains its cases on the closing `
 `if … else`; the first case value `==` V wins, without fallthrough; no match and no `else` yields
 NIL. Swapping `in` and `of` as in JavaScript, an index-and-element `for I, X of S`, and a block
 of `case` lines in braces were rejected.
+
+## 0191 — Escapes in ProScript strings and chars
+
+- **Ticket:** none — asked for after row 1, settled in the chat; refines 0188
+
+Decided: in `"…"` and `'…'` a backslash escapes the next character: `\n \t \r \0 \\ \" \'` stand for line
+feed, tab, carriage return, NUL, backslash and the quotes, and an escaped quote does not close the literal. Any
+other escape is a RunError when the literal is read, so a typo never passes silently; keeping it literally was
+the alternative and costs the same. `"""…"""` stays verbatim, the form for multi-line text and program source
+for `_eval`.
+
+Each quote keeps one lexical rule whose first branch is the escaped form, so a tie goes to it: two extra rules
+cost about 11 % on the parse benchmark, since every active lexical rule costs per token. Only a literal with an
+escape runs the decoder.

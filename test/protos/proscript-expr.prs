@@ -699,4 +699,33 @@ su_text = "print " + _char 34 + "offen"
 _test _word an_unterminated_string_is_a_parse_error _macro
     _expect_error _word ParseError _macro _eval su_text _word su_src _end
 _end
+// --- escapes (ADR 0191): `\n \t \r \0 \\ \" \'` in "text" and 'c' stand for line feed, tab, carriage return,
+// NUL, backslash and the quotes; an escaped quote does not close the literal; """text""" keeps them verbatim; an
+// unknown escape is a RunError when the literal is read
+es_nl = "a\nb"
+es_mix = "say \"hi\" \\ ok\t!"
+es_ctl = "\r\0"
+es_c_nl = '\n'
+es_c_q = '\''
+es_c_bs = '\\'
+es_raw = """a\nb"""
+es_plain = "a b"
+es_bad_text = "es_bad = " + '"' + "x" + '\\' + "q" + '"'
+_test _word escapes_stand_for_their_characters _macro
+    _expect _len es_nl 3
+    _expect _int _nth es_nl 1 10
+    _expect _len es_mix 15
+    _expect _int _nth es_mix 4 34
+    _expect _int _nth es_mix 9 92
+    _expect _int _nth es_mix 14 33
+    _expect _int _nth es_mix 13 9
+    _expect _int _nth es_ctl 0 13
+    _expect _int _nth es_ctl 1 0
+    _expect _int es_c_nl 10
+    _expect _int es_c_q 39
+    _expect _int es_c_bs 92
+    _expect _len es_raw 4
+    _expect es_plain "a b"
+    _expect_error _word RunError _macro _eval es_bad_text _word es_src _end
+_end
 _report _word proscript_expr
