@@ -15,11 +15,11 @@
 | 1 changelog | done | below |
 | 2 version bump | done | `067d5649` |
 | 3 security & data gate | done | see Gates |
-| 4 release PR | open | — |
+| 4 release PR | done | https://github.com/voxlo-dev/Protos/pull/1 |
 | 5 CI | n/a | no CI; `dune build` + `dune test` green on `main` |
-| 6 audit | open | — |
-| 7 ship | open | — |
-| 8 land | open | — |
+| 6 audit | done | https://github.com/voxlo-dev/Protos/pull/1#issuecomment-7245565621, no blocking findings |
+| 7 ship | done | https://github.com/voxlo-dev/Protos/releases/tag/v0.1.0 |
+| 8 land | done | merge `c0badc7c` into `release`, tag `v0.1.0` |
 
 ## Decision 0192 — the first release is `0.1.0`
 
@@ -74,4 +74,5 @@ grows every other form at runtime through rules. Pre-1.0: any release may break 
 
 ## Outcome
 
-—
+`released` 2026-11-28 — `v0.1.0` on `release` (`c0badc7c`),
+https://github.com/voxlo-dev/Protos/releases/tag/v0.1.0. The repository is private, so the release is too.
