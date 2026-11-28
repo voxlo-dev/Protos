@@ -12,7 +12,7 @@
 
 Both files grew sprint by sprint. `AGENTS.md`' project outline reads like an ADR index (every line
 cites three to five decisions), carries a unit-test count that goes stale with each run, and its doc
-map still names `konzept.md`, `proscript.md` and `Projektdokumentation.md`. `README.md` mixes user
+map has only been patched for the new docs, not written for them. `README.md` mixes user
 entry and contributor detail. After this sprint they are the first thing a 1.0 user or contributor
 opens, and they must point at what is current.
 

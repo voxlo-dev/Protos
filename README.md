@@ -5,7 +5,7 @@ that bootstraps itself from minimal core primitives and extends its own grammar 
 A small dictionary-based core is grown, through a meta layer, into a user-extensible surface syntax.
 
 This repo holds a from-scratch OCaml implementation (Interpreter #1).
-See [Projektdokumentation.md](Projektdokumentation.md) for an overview and
+See the [product docs](docs/product/index.md) — a tutorial and a reference per layer — and
 [docs/behaviour.md](docs/behaviour.md) for the language's rules, layer by layer.
 
 ## Installation
