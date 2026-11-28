@@ -8,7 +8,7 @@ _store _REPL_CMT _comment _word ; EOL
 
 _set _rule _OP_PREC _pattern _word _REPL_SAY _bind S _end _macro _CU_EMIT _append S _nth EOL 0 _end
 
-_store _REPL_BANNER _list _word protos _word REPL _word - _word Strg-D _word (bzw. _word Strg-Z) _word beendet.
+_store _REPL_BANNER _list _word protos _word REPL _word - _word Ctrl-D _word (Ctrl-Z _word on _word Windows) _word quits.
 _store _REPL_PROMPT _cat _word protos> _SPACE
 _store _REPL_MORE _cat _cat _cat _cat _SPACE _SPACE _SPACE _word ...> _SPACE
 _store _REPL_ECHO _cat _word => _SPACE
