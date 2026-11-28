@@ -13,15 +13,6 @@ _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.pr
 // process, so every head word is named apart per section; sections that end in a parse or run error evaluate
 // their program as text. What a program prints is captured through `_output`
 
-// --- a rule expression yields a key (rule-result-is-key, ADR 0070): `run K` is a computed place, so it stands
-// on the left of `=`; the key it names holds NIL, so `_get` yields the key itself. First in the file: once a
-// slot-led `define` exists, `run K = 7` no longer parses as an assignment to the place
-_store rk_K _macro _get _word rk_target _end
-run rk_K = 7
-_test _word a_rule_expression_may_stand_on_the_left_of_assign _macro
-    _expect rk_target 7
-_end
-
 // --- recursion (fn-factorial, fn-fibonacci, T-032): the body parses after its rule exists, so it calls itself;
 // each call owns its parameter; an operand that is a call needs parentheses (ADR 0106)
 define rcfac N = {
@@ -145,6 +136,15 @@ _test _word glued_and_mixfix_patterns_are_called_like_any_function _macro
     _expect mx_f 6
     _expect mx_g 42
     _expect mx_h 7
+_end
+
+// --- a rule expression yields a key (rule-result-is-key, ADR 0070, 0187): `run K` is a computed place, so it
+// stands on the left of `=`; the key it names holds NIL, so `_get` yields the key itself. The slot-led `mxmax`
+// above shares `run`'s group, and its absent `mxmax` leaves `run`'s slot at the rule's precedence
+_store rk_K _macro _get _word rk_target _end
+run rk_K = 7
+_test _word a_rule_expression_may_stand_on_the_left_of_assign _macro
+    _expect rk_target 7
 _end
 
 // --- local helpers (fn-local-helper, fn-local-recursive, fn-recursive-outer-helper, T-052, ADR 0109, 0113): a

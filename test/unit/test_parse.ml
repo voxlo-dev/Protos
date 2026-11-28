@@ -80,6 +80,20 @@ let t_anchor_group () =
   Alcotest.(check int) "and its newline is a unit boundary" 2
     (List.length (units_with g "local x\n- 1"))
 
+(* An absent optional anchor leaves the slot at its rule's own precedence (ADR 0187): `pick` binds
+   at 70, above `+`, so without `to` the `+` folds outside it; with `to` the slot runs loosest. *)
+let pick tail = mk ~prec:70 ~right:false ~role:Nud ~head:"pick" ~pattern:(PTerm "pick" :: sl TNil "A" :: tail)
+let to_b = [ PTerm "to"; sl TNil "B" ]
+
+let t_anchor_absent_reopens () =
+  let g = g_anchor [ pick [ POpt to_b ] ] in
+  Alcotest.(check string) "_opt present: the slot runs to it" "(pick (+ 1 2) 3)" (pa g "pick 1 + 2 to 3");
+  Alcotest.(check string) "_opt absent: the rule's precedence" "(+ (pick 1 nil) 2)" (pa g "pick 1 + 2");
+  let g = g_anchor [ pick []; pick to_b ] in
+  Alcotest.(check string) "divergence, terminal branch: loosest" "(pick (+ 1 2) 3)" (pa g "pick 1 + 2 to 3");
+  Alcotest.(check string) "divergence, ending branch: the rule's precedence" "(+ (pick 1) 2)" (pa g "pick 1 + 2");
+  Alcotest.(check string) "an assignment folds outside the ending branch" "(= (pick x) 7)" (pa g "pick x = 7")
+
 (* --- _alt (T-044) ------------------------------------------------------------- *)
 
 let cs dst = PSlot { sort = Sort TNil; dst; collect = true; mode = Plain }
@@ -769,6 +783,7 @@ let suite =
   ; Alcotest.test_case "anchor: a led terminal ends the slot" `Quick t_anchor_led_terminal
   ; Alcotest.test_case "anchor: a terminal-led _opt" `Quick t_anchor_optional
   ; Alcotest.test_case "anchor: a group's divergence" `Quick t_anchor_group
+  ; Alcotest.test_case "anchor: an absent optional anchor reopens the slot" `Quick t_anchor_absent_reopens
   ; Alcotest.test_case "_alt: a terminal lead chooses" `Quick t_alt_terminal_path
   ; Alcotest.test_case "_alt: else the slot-led branch" `Quick t_alt_slot_led_path
   ; Alcotest.test_case "_alt: else the empty branch" `Quick t_alt_empty_path
