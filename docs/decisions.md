@@ -2,12 +2,16 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0187`**
+**Next decision: `0191`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0190** ProScript `for I of S` iterates indices, `for I in N` counts `0 … N−1`, `switch V case A then { … } … else { … }` chains like `if … else`, first `==` match wins, no match yields NIL (T-049) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0189** ProScript's operator bodies are raw macros with no native members (`+` keeps none for int/float, ADR 0178 holds); ebnf, regex and numbers stay loaded (T-071, amends T-071) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0188** ProScript `"` and `'` literals end at their line: only a quote on the same line closes them, an unpaired quote chunks as a plain token (T-101) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0187** A slot whose optional anchor (terminal-led `_opt`, group divergence with an ending branch) is absent is reparsed at its rule's precedence; kernel fix inside a no-kernel sprint (T-102, refines 0093) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0186** Protos 1.0 is the state `docs-rewrite` closes with; compiled bodies, the kernel review, lambdas, user types and libraries are 1.1+ (amends the backlog roadmap) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0185** The ProScript demo `examples/proscript-demo.prs` is a new, simpler implementation written with the tutorial; `T-071` rewrites `proscript.prs` in place, today's source is not kept (T-107, T-071, amends 0179) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0184** Docs follow the workspace schema: `docs/behaviour.md` (one file per layer in `docs/behaviour/`) is the rulebook, `docs/product/` the English user docs (reference 0–4, ProScript tutorial); `konzept.md`, `proscript.md`, `Projektdokumentation.md` freeze in `artefacts/docs-rewrite/`, 2–3 `konzept.md` milestones from git in their sprints' artefacts (T-105, T-106, T-107) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)

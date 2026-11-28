@@ -54,12 +54,16 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 - [0184](sprint-decisions.md#0184--docs-on-the-workspace-schema-behaviourmd-product-docs-konzeptmd-frozen) — docs on the workspace schema: `behaviour.md` the rulebook, `docs/product/` the user docs in English, `konzept.md`, `proscript.md`, `Projektdokumentation.md` frozen as artefacts
 - [0185](sprint-decisions.md#0185--the-proscript-demo-is-a-new-simpler-implementation-written-with-the-tutorial) — the ProScript demo is a new, simpler implementation written with the tutorial, not today's source
 - [0186](sprint-decisions.md#0186--protos-10-is-this-sprint-everything-else-is-11) — Protos 1.0 is this sprint's state; compiled bodies, the kernel review, lambdas, types and libraries are 1.1+
+- [0187](sprint-decisions.md#0187--an-absent-optional-anchor-reparses-its-slot-at-the-rules-precedence) — an absent optional anchor reparses its slot at the rule's precedence (`T-102`, kernel fix)
+- [0188](sprint-decisions.md#0188--proscript-strings-and-chars-end-at-their-line) — ProScript strings and chars end at their line (`T-101`)
+- [0189](sprint-decisions.md#0189--proscripts-operator-bodies-are-raw-macros-with-no-native-members) — ProScript's operator bodies are raw macros, no native members; notations stay loaded (`T-071`)
+- [0190](sprint-decisions.md#0190--for--of-iterates-indices-for-i-in-n-counts-switch-chains-like-if--else) — `for … of` indices, `for I in N` counts, `switch` chains like `if … else` (`T-049`)
 
 ## Pipeline
 
 | # | Tickets | Workflow | Strategy | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `T-071`, `T-049`, `T-101`, `T-102` | dynamic-workflow | — | — | — |
+| 1 | `T-071`, `T-049`, `T-101`, `T-102` | dynamic-workflow | core, no e2e | inline | active |
 | 2 | `T-104` | minimal-workflow | — | — | — |
 | 3 | `T-105` | minimal-workflow | — | — | — |
 | 4 | `T-106` | minimal-workflow | — | — | — |
@@ -72,10 +76,10 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 
 ### Tickets
 
-- [`T-071`](../../backlog/T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Rewrite `proscript.prs` as the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`, same surface and behaviour; the tutorial's simpler `proscript-demo.prs` is written fresh in `T-107` (ADR 0179, 0185) · open
-- [`T-049`](../../backlog/T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the tutorial's demo leaves them out (ADR 0179, 0185) · open
-- [`T-101`](../../backlog/T-101-proscript-quote-pairs-across-unload.md) A ProScript `"` pairs with a later one across `_unload PROSCRIPT` — a `"` inside an unfinished construct under ProScript (the `"c'` in a `regex … end`) pairs with any later `"` in the file, even after `_unload PROSCRIPT`, and swallows the lines between; a scope's closing `end` is lost and the parse fails with "expected terminal end" · open
-- [`T-102`](../../backlog/T-102-slot-led-define-captures-run.md) A slot-led `define` captures `run K = 7` — once a slot-led function exists (`define A mxmax B`), `run K = 7` fails with `_exec: expected a macro, got a int`: `K = 7` is read as `run`'s slot; without such a define it works · open
+- [`T-071`](../../backlog/T-071-proscript-hot-paths.md) An optimised ProScript written in core Protos — Rewrite `proscript.prs` as the efficient implementation programs load, hand-written on core ops with `_if` and `_sign`, same surface and behaviour; the tutorial's simpler `proscript-demo.prs` is written fresh in `T-107` (ADR 0179, 0185) · [spec](spec_proscript-rewrite.md) · active
+- [`T-049`](../../backlog/T-049-proscript-surface-completion.md) ProScript covers every core instruction — A ProScript program still has to drop to raw `_`-instructions for some loop shapes; the efficient `proscript.prs` gets the missing forms — flexible `for` (`of`, bare count) and `switch` — while the tutorial's demo leaves them out (ADR 0179, 0185) · [spec](spec_proscript-rewrite.md) · active
+- [`T-101`](../../backlog/T-101-proscript-quote-pairs-across-unload.md) A ProScript `"` pairs with a later one across `_unload PROSCRIPT` — a `"` inside an unfinished construct under ProScript (the `"c'` in a `regex … end`) pairs with any later `"` in the file, even after `_unload PROSCRIPT`, and swallows the lines between; a scope's closing `end` is lost and the parse fails with "expected terminal end" · [spec](spec_proscript-rewrite.md) · active
+- [`T-102`](../../backlog/T-102-slot-led-define-captures-run.md) A slot-led `define` captures `run K = 7` — once a slot-led function exists (`define A mxmax B`), `run K = 7` fails with `_exec: expected a macro, got a int`: `K = 7` is read as `run`'s slot; without such a define it works · [spec](spec_proscript-rewrite.md) · active
 - [`T-104`](../../backlog/T-104-examples-review.md) Review the programs and clean their comments — Every `.prs` program (`kernel/`, `examples/`, `test/protos/`) gets clean, general English comments with no ticket or ADR references; the examples are brought up to the efficient ProScript, each showing one idea a newcomer would want to copy · open
 - [`T-105`](../../backlog/T-105-behaviour-rulebook.md) `docs/behaviour.md`: the rulebook, and `konzept.md` as an artefact — Write `docs/behaviour.md` to the workspace schema — the declarative rulebook of the shipped language, split per layer under `docs/behaviour/` (kernel, prelude, coreutils, notation modules, ProScript) — and freeze `docs/konzept.md` into `artefacts/docs-rewrite/`, with 2–3 earlier milestone versions from the git history filed in their sprints' artefacts (ADR 0184) · open
 - [`T-106`](../../backlog/T-106-product-reference.md) Product reference: natives, prelude, coreutils, modules, ProScript — End-user reference under `docs/product/reference/`, one page per layer — 0 kernel natives, 1 prelude, 2 coreutils, 3 notation modules (ebnf, regex, numbers), 4 ProScript — each word with its form, operands, result and a short example, dry and complete (ADR 0184) · open

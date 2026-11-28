@@ -51,3 +51,58 @@ libraries (`T-055`) and the unscheduled refinements move to 1.1 and later. Holdi
 lambdas was rejected: they extend the language, they don't complete it.
 
 Consequences: the backlog's roadmap is the 1.1+ plan; new feature tickets are welcome again.
+
+## 0187 — An absent optional anchor reparses its slot at the rule's precedence
+
+- **Ticket:** `T-102` — settled in spec-design; an exception to the sprint's no-kernel-changes non-goal
+
+A slot behind a terminal parses at the loosest precedence, since the terminal ends it. ADR 0093
+reads a group divergence like an `_opt`, so `run MACRO` beside a slot-led call rule `run A mxmax B`
+anchors the shared slot on `mxmax` — optionally — and `run K = 7` takes `K = 7` as the slot, then
+execs 7. Parsing the shared slot at the rule's precedence always would break `run 1 + 2 mxmax 4`.
+
+Decided: a slot whose anchor is optional (a terminal-led `_opt` behind it, or a divergence with
+a branch that ends there) parses at loosest first; when none of the anchoring terminals follows,
+it is reparsed at its rule's own precedence. Fixed in the kernel parser here rather than as a 1.1
+ticket, since `T-102` is in this sprint and no ProScript form avoids the shared prefix without a
+new call syntax (rejected).
+
+Consequences: one reparse on the miss path only; `local X` and every other optional-anchor slot
+follow the same rule.
+
+## 0188 — ProScript strings and chars end at their line
+
+- **Ticket:** `T-101` — settled in spec-design
+
+The string rule `_quote " "` matched the shortest text up to the next `"` anywhere in the file, so
+a stray `"` in an unfinished construct paired across lines and through `_unload PROSCRIPT`.
+
+Decided: `"` and `'` literals match up to the next quote or the line end, and only a quote closes
+them; an unpaired quote starts no literal and chunks as a plain token. Ending an unclosed string
+at the line end with an error was rejected: the `"` inside `regex … end` is a legitimate token.
+
+Consequences: no ProScript string spans a line break.
+
+## 0189 — ProScript's operator bodies are raw macros, with no native members
+
+- **Ticket:** `T-071` — settled in spec-design; amends `T-071`'s "What"
+
+`T-071` asked for `+`'s int and float dispatch members with a native body again, which needs a
+native value outside the prelude, against ADR 0178.
+
+Decided: ADR 0178 holds strictly. Every ProScript rule is written on core ops with a raw `_macro`
+body (one activation, no scope) — `+` included, with no int/float members; sequences keep their
+own `+` members. The notations ebnf, regex and numbers stay loaded: they cost ≈25 ms of ≈340 ms,
+and `rule ebnf … end` and `regex … end` are surface. Exposing natives under prelude keys, or
+ProScript writing `__ARITH__`, were rejected.
+
+## 0190 — `for … of` iterates indices, `for I in N` counts, `switch` chains like `if … else`
+
+- **Ticket:** `T-049` — settled in spec-design
+
+Decided: `for I of S do B` runs I over the indices of S, beside `for X in S` over its elements;
+`for I in N` with an int N counts `0 … N − 1`, a dispatch member of `for … in`. `switch V case A
+then { … } case B then { … } else { … }` chains its cases on the closing `}` lines like
+`if … else`; the first case value `==` V wins, without fallthrough; no match and no `else` yields
+NIL. Swapping `in` and `of` as in JavaScript, an index-and-element `for I, X of S`, and a block
+of `case` lines in braces were rejected.
