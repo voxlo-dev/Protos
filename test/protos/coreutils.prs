@@ -5,11 +5,11 @@ _ruleset _word notes
 _comment _word ; EOL
 _ruleset _word main
 
-; coreutils (ADR 0180-0182): each section runs its program at the top level, where a rule a line activates
+; coreutils: each section runs its program at the top level, where a rule a line activates
 ; is in force on the next, then a test pins what it left; the test framework and these `;` notes live in
 ; rulesets of their own, so a section that unloads `main` keeps them
 
-; --- formatting: what `_print` streams, `_string` dispatching on `_typeof` (T-092)
+; --- formatting: what `_print` streams, `_string` dispatching on `_typeof`
 _store NEST _list 1 _list _word a EMPTY_STRING
 _test _word print_formats_through_string _macro
     _expect _output _macro
@@ -55,7 +55,7 @@ _test _word keys_hide_prefilled_keys _macro
     _expect _contains KS _word __PRINT__ 0
 _end
 
-; --- rulesets: `_ruleset` makes one current, `_set` files a rule there, `_unload` drops exactly that set (T-053)
+; --- rulesets: `_ruleset` makes one current, `_set` files a rule there, `_unload` drops exactly that set
 _ruleset _word arrows
 _set _rule 95 _pattern _word arrow2 _bindraw X _end _macro _mul X 2 _end
 _set _rule 95 _pattern _word arrow3 _bindraw X _end _macro _mul X 3 _end
@@ -69,7 +69,7 @@ _test _word a_ruleset_loads_and_unloads_as_a_unit _macro
     _expect_error _word RunError _macro arrow2 _end
 _end
 
-; --- `_coreutils` loads once: a second call yields the handle and leaves the state alone (T-093)
+; --- `_coreutils` loads once: a second call yields the handle and leaves the state alone
 _set _rule 95 _pattern _word once2 _bindraw X _end _macro _mul X 2 _end
 _store C2 _coreutils
 _store OA once2 4
@@ -80,7 +80,7 @@ _test _word coreutils_loads_once _macro
     _expect _CU_ON 1
 _end
 
-; --- modules: load-once, one ruleset per file, `_unload` by handle, a second import loads afresh (T-053)
+; --- modules: load-once, one ruleset per file, `_unload` by handle, a second import loads afresh
 _store INNER_LOADS 0
 _store OUTER _import _word fixtures/outer.prs
 _store MA outer2 4
@@ -104,7 +104,7 @@ _test _word modules_load_once_and_unload_by_handle _macro
     _expect INNER_LOADS 2
 _end
 
-; --- unloading coreutils takes its surface; `_coreutils` loads it afresh, an earlier rule stays (T-053, T-093)
+; --- unloading coreutils takes its surface; `_coreutils` loads it afresh, an earlier rule stays
 ; a reload reads coreutils under the host's lexical rules, so the `;` notes go first and come back after
 _unload _word notes
 _unload C1
@@ -123,7 +123,7 @@ _test _word coreutils_unloads_and_loads_again _macro
     _expect ONCE_MOD 1
 _end
 
-; --- `_import` reads a module under the prelude, coreutils and its own imports alone (T-093)
+; --- `_import` reads a module under the prelude, coreutils and its own imports alone
 ; the host's `#` comment, `.` token and rule `host2` are hidden while iso.prs loads; numbers.prs imported after
 ; `.` stands alone is younger and keeps 3.14 one float; uses.prs shows the loaded numbers.prs and its regex.prs;
 ; bad.prs fails: the host's rules are back, the failed module unloaded, so it fails again; bad-nested.prs fails
@@ -166,7 +166,7 @@ _test _word a_module_reads_in_isolation _macro
 _end
 
 ; --- delimiter pairs: `_comment` line and block, ebnf.prs' `_quote` as a program's `_lexrule`; they are filed in
-; `main`, so `_unload _word main` drops them and a later `_comment` refills it from empty (T-053)
+; `main`, so `_unload _word main` drops them and a later `_comment` refills it from empty
 _import _word ../../kernel/ebnf.prs
 _comment _word # EOL
 _store QA 1 # a line comment
@@ -190,7 +190,7 @@ _test _word delimiter_pairs_in_core _macro
 _end
 
 ; --- a DSL after `_unload PROSCRIPT` keeps coreutils and the notations: `_comment`, number literals, `_import`
-; and a module's `_tokengroup`/`_tokensingle` rules; ProScript's own syntax is gone (T-053)
+; and a module's `_tokengroup`/`_tokensingle` rules; ProScript's own syntax is gone
 ; numbers.prs loaded above would stay older than ProScript's `.` group, so it goes, and ProScript imports it afresh
 _unload _word numbers.prs
 _unload _word notes

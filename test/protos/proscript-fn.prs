@@ -7,14 +7,14 @@ _ruleset _word main
 _unload _word notes
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 
-// ProScript functions and modules (T-097, from the corpus): `define` and its scopes, `return`, `import`, files,
+// ProScript functions and modules: `define` and its scopes, `return`, `import`, files,
 // rules written beside the language. The whole file runs under ProScript, so `//` is the notes comment and
 // `<<<TEXT>>>` is out of reach: expected text is built with EOL. A `define` or `rule` stays installed for the
 // process, so every head word is named apart per section; sections that end in a parse or run error evaluate
 // their program as text. What a program prints is captured through `_output`
 
-// --- recursion (fn-factorial, fn-fibonacci, T-032): the body parses after its rule exists, so it calls itself;
-// each call owns its parameter; an operand that is a call needs parentheses (ADR 0106)
+// --- recursion: the body parses after its rule exists, so it calls itself;
+// each call owns its parameter; an operand that is a call needs parentheses
 define rcfac N = {
     if N < 2 then { 1 } else { N * run rcfac ( N - 1 ) }
 }
@@ -34,7 +34,7 @@ _test _word a_function_calls_itself_with_its_own_parameter _macro
     _expect rc_b1 1
 _end
 
-// --- recursion through stored blocks (recursive-local, fn-mutual-blocks, ADR 0115): `local M` keeps each
+// --- recursion through stored blocks: `local M` keeps each
 // level's own factor with no rescue key; two blocks reach each other through `run KEY`, which reads the key at
 // call time
 rl_n = 5
@@ -63,7 +63,7 @@ _test _word stored_blocks_recurse_and_call_each_other _macro
     _expect mb_c 0
 _end
 
-// --- a parameter and a local (fn-local, fn-two-calls, T-032): the parameter is a slot of the call, the local
+// --- a parameter and a local: the parameter is a slot of the call, the local
 // belongs to the body's scope, the caller's keys of the same name are untouched; two calls in one expression
 // keep their locals apart
 lc_n = 9
@@ -85,7 +85,7 @@ _test _word a_parameter_and_a_local_leave_the_callers_keys_alone _macro
     _expect lc_two 55
 _end
 
-// --- a function without parameters (fn-getter, ADR 0114): `define answer = { 42 }` is called as `run answer`
+// --- a function without parameters: `define answer = { 42 }` is called as `run answer`
 // and adds no rule to the program's ruleset `main`, so a user function survives an unload of ProScript
 gt_r0 = lengthof _get "_RS main"
 define gtanswer = { 42 }
@@ -98,7 +98,7 @@ _test _word a_function_without_parameters_adds_no_rule_to_the_ruleset _macro
     _expect gt_d 0
 _end
 
-// --- patterns (fn-glued-pattern, fn-mixfix, T-032, T-060, ADR 0106, 0135): a pattern splits as a call is
+// --- patterns: a pattern splits as a call is
 // chunked, so glued terminals and slots stay reachable; prefix, slot-led and mixfix functions share the
 // group of `run`; a function name stays usable as a key
 define X gpplus(Y) = { X + Y }
@@ -138,7 +138,7 @@ _test _word glued_and_mixfix_patterns_are_called_like_any_function _macro
     _expect mx_h 7
 _end
 
-// --- a rule expression yields a key (rule-result-is-key, ADR 0070, 0187): `run K` is a computed place, so it
+// --- a rule expression yields a key: `run K` is a computed place, so it
 // stands on the left of `=`; the key it names holds NIL, so `_get` yields the key itself. The slot-led `mxmax`
 // above shares `run`'s group, and its absent `mxmax` leaves `run`'s slot at the rule's precedence
 _store rk_K _macro _get _word rk_target _end
@@ -147,7 +147,7 @@ _test _word a_rule_expression_may_stand_on_the_left_of_assign _macro
     _expect rk_target 7
 _end
 
-// --- local helpers (fn-local-helper, fn-local-recursive, fn-recursive-outer-helper, T-052, ADR 0109, 0113): a
+// --- local helpers: a
 // body defines a helper, calls it on the next line and removes it with `_deactivate`, each activation defines
 // it anew; a helper sees its own rule, so it recurses; each level of a recursive function removes only its own
 define lhouter X = {
@@ -185,7 +185,7 @@ _test _word a_deactivated_helper_no_longer_parses_as_a_call _macro
     _expect_error _word ParseError _macro _eval lg_src _word lg_src _end
 _end
 
-// --- a define in a body is scoped (fn-local-helper-scoped, fn-local-helper-scoped-gone, T-070, ADR 0163): it
+// --- a define in a body is scoped: it
 // shadows the top-level function of the same pattern while the body runs and is withdrawn when the body returns,
 // so each call defines it anew, the top-level one is back after each call and the helper is no call afterwards
 define shtag X = { 1 }
@@ -209,14 +209,14 @@ _test _word a_define_in_a_body_ends_with_the_body _macro
     _expect sh_r 4
 _end
 
-// --- no terminal (fn-no-terminal, T-032, ADR 0093): `define A B` would shadow `run M` with two slot-led rests,
+// --- no terminal: `define A B` would shadow `run M` with two slot-led rests,
 // so define fails with a RunError instead of installing
 nt_src = _join [ "define A B = { A + B }" , "" ] EOL
 _test _word a_pattern_of_parameters_only_is_refused _macro
     _expect_error _word RunError _macro _eval nt_src _word nt_src _end
 _end
 
-// --- `return` (fn-return, T-086, ADR 0172): leaves the innermost define'd function, from a nested `if`, from
+// --- `return`: leaves the innermost define'd function, from a nested `if`, from
 // a `for` loop (not the loop), per level of a recursion, and from a block passed to another function (it
 // returns from the function it was written in); a bare `return` yields NIL; `break` leaves only the loop
 define rtsign X = {
@@ -270,7 +270,7 @@ _test _word return_leaves_the_innermost_function _macro
     _expect rt_h 3
 _end
 
-// --- `_eval` of a file (import-error, import-grammar, P5, ADR 0053): the text is driven live, unit by unit like
+// --- `_eval` of a file: the text is driven live, unit by unit like
 // a nested top level, so a rule it installs applies to its later units and to the stream that evaluated it, and
 // a RunError in it surfaces as a RunError here
 ig_path = "fixtures/fn-lib.prs"
@@ -283,7 +283,7 @@ _test _word an_evaluated_file_is_driven_live _macro
     _expect_error _word RunError _macro _eval _read ig_bad ig_bad _end
 _end
 
-// --- `import` (import-proscript, import-relative, ADR 0053, 0099): sugar over `_eval` + `_read` — the file runs,
+// --- `import`: sugar over `_eval` + `_read` — the file runs,
 // the syntax it installs holds for the importing stream, and an imported file's own `import` resolves against
 // that file, not the importer
 import "fixtures/fn-lib2.prs"
@@ -298,7 +298,7 @@ _test _word import_runs_a_file_and_keeps_its_origin _macro
     _expect ip_out W
 _end
 
-// --- files (file-missing, file-roundtrip, file-surface, ADR 0051, T-049): a file is a string; `_read` of a
+// --- files: a file is a string; `_read` of a
 // missing path is a RunError; `_write` then `_read` returns the content byte for byte, non-ASCII included;
 // `writefile TEXT to PATH` and `readfile PATH` wrap them and both yield the text. A path resolves against the
 // file, and the files go to the root, outside the `source_tree` dune copies, so a direct run cannot block a later `dune test`
@@ -319,7 +319,7 @@ _test _word files_round_trip_through_write_and_read _macro
     _expect fi_len 12
 _end
 
-// --- ProScript loaded by one line (word-selfload, ADR 0053, 0056): the head of this file is that line, so
+// --- ProScript loaded by one line: the head of this file is that line, so
 // the program of examples/helloworld.prs runs here
 hw_out = _output _macro
     print "Hello, World!"
@@ -329,7 +329,7 @@ _test _word a_program_loads_its_own_language _macro
     _expect hw_out W
 _end
 
-// --- a pattern head is any expression (pattern-string-terminal, rule-inline-macro, T-007, T-026, ADR 0074, 0077):
+// --- a pattern head is any expression:
 // a bare string literal is a head terminal, no `_word`; a rule's macro operand may be written inline as `{ … }`
 // and the string rule's macro must yield its text for the element to see it
 _store PS_M _macro _store ps_result "it worked" _end
@@ -342,9 +342,9 @@ _test _word a_string_literal_is_a_head_terminal_and_a_block_is_a_body _macro
     _expect rim_result "it worked too"
 _end
 
-// --- a rule installed on a block's previous line (live-block-rule, T-004, ADR 0108, 0110): a block is read by
+// --- a rule installed on a block's previous line: a block is read by
 // token balance and parsed unit by unit when run, so the rule's head parses on the next line, the nested
-// `{ }` raises the balance depth, and the rule lives as long as the block (ADR 0163)
+// `{ }` raises the balance depth, and the rule lives as long as the block
 lb_out = _output _macro
     run {
         _activate _rule 90 _pattern "lbfoo" _end { print 5 }
@@ -357,7 +357,7 @@ _test _word a_rule_installed_in_a_block_parses_on_its_next_line _macro
     _expect lb_out W
 _end
 
-// --- slot-led trailing `_opt` inside a bracket (follow-gate-slot, P1b): the enclosing terminal is not swallowed
+// --- slot-led trailing `_opt` inside a bracket: the enclosing terminal is not swallowed
 // as another statement, in `{ … ; }` and in `( … ; )`
 fg_c = { fg_y = 1 ; fg_y = 2 ; }
 run fg_c
@@ -367,7 +367,7 @@ _test _word a_trailing_separator_ends_before_the_closing_bracket _macro
     _expect fg_z 2
 _end
 
-// --- getter and setter share a head (rule-group-setter, spec rule-groups): `a [ i ] = v` sits beside ProScript's
+// --- getter and setter share a head: `a [ i ] = v` sits beside ProScript's
 // getter `a [ i ]`, two rules under `[` that differ only after `]`; a following `=`, also on the next line,
 // chooses the setter, which yields the written value and may stand right of `=` and in a loop body
 _activate _rule 45 _pattern _bindtype _T_PLACE SETV "[" _bind SETI "]" "=" _bind SETX _end { _store _nth SETV SETI SETX ; SETX }
@@ -397,7 +397,7 @@ _test _word a_setter_and_a_getter_share_the_head_bracket _macro
     _expect rg_3 W
 _end
 
-// --- fields as rules (struct-fields, sprint plan AD-5): a field is a rule name -> index over a sequence, no
+// --- fields as rules: a field is a rule name -> index over a sequence, no
 // core support. Readers `p.x` share the head `.` and differ at the terminal behind it; writers need heads of
 // their own, since a slot before a terminal parses at the loosest floor and would swallow the reader's `.x`;
 // writing goes back through the key and a copy stays a copy

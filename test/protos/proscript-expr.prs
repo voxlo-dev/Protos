@@ -7,12 +7,12 @@ _ruleset _word main
 _unload _word notes
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 
-// ProScript expressions (T-097, from the corpus): operators, literals, lists and strings, comments, the
+// ProScript expressions: operators, literals, lists and strings, comments, the
 // surface forms over the kernel ops. The whole file runs under ProScript, so `//` is the notes comment and
 // `<<<TEXT>>>` is out of reach: expected text is built with EOL. A section that adds rules runs in a ruleset
 // of its own and unloads it after; what a program prints is captured through `_output`
 
-// --- precedence and grouping (arith-precedence, paren, neg-prefix): `*` over `-`/`+`, parens override, the
+// --- precedence and grouping: `*` over `-`/`+`, parens override, the
 // prefix `-` binds tighter than `*`
 ar_chain = 3 * ( 28 / 7 ) - 10 + 2
 ar_paren = ( 3 + 4 ) * 2
@@ -23,7 +23,7 @@ _test _word precedence_and_parens _macro
     _expect ar_neg _sub 0 6
 _end
 
-// --- chained assignment (assign-chain): `a = b = 5` writes both keys, then both read back
+// --- chained assignment: `a = b = 5` writes both keys, then both read back
 ch_a = ch_b = 5
 ch_sum = ch_a + ch_b
 _test _word chained_assignment_writes_both_keys _macro
@@ -32,7 +32,7 @@ _test _word chained_assignment_writes_both_keys _macro
     _expect ch_sum 10
 _end
 
-// --- shifts (bit-shift): `<<`/`>>` bind tighter than `|`, two bytes compose to a word and split back, `>>`
+// --- shifts: `<<`/`>>` bind tighter than `|`, two bytes compose to a word and split back, `>>`
 // is arithmetic
 sh_hi = 18
 sh_lo = 52
@@ -45,7 +45,7 @@ _test _word shifts_compose_and_split_words _macro
     _expect sh_neg _sub 0 4
 _end
 
-// --- strict logic and comparisons (canonicalize, expr-bool-nesting, compare-matrix): and/or/not canonicalise
+// --- strict logic and comparisons: and/or/not canonicalise
 // to 0/1, nested short-circuit, the whole comparison matrix incl. the asymmetric > and <= cases
 lg_and = 2 and 3
 lg_or = 0 or 7
@@ -72,8 +72,8 @@ _test _word comparison_matrix_incl_float_and_asymmetric_cases _macro
     _expect cm_out W
 _end
 
-// --- char comparisons (char-compare): a char on the left compares as an int even with a negative difference
-// (ADR 0091), and integers above 2^53 stay exact
+// --- char comparisons: a char on the left compares as an int even with a negative difference, and integers
+// above 2^53 stay exact
 cc_out = _output _macro
     print 'a' < 'b'
     print 'b' > 'a'
@@ -93,7 +93,7 @@ _test _word char_comparisons_and_big_integers_stay_exact _macro
     _expect cc_out W
 _end
 
-// --- equality of sequences (eq-sequences): strings and lists compare element by element, nested lists
+// --- equality of sequences: strings and lists compare element by element, nested lists
 // recursively; different lengths and sequence against scalar are unequal; scalars stay numeric
 eq_out = _output _macro
     print "abc" == "abc"
@@ -114,7 +114,7 @@ _test _word sequences_compare_element_by_element _macro
     _expect eq_out W
 _end
 
-// --- compound assignment (compound-assign): one token and one rule per operator, the right side is a whole
+// --- compound assignment: one token and one rule per operator, the right side is a whole
 // expression, the result is the stored value, `+=` follows the sequence `+`, a `local` updates in place
 ca_a = 5
 ca_a += 3
@@ -162,7 +162,7 @@ _test _word compound_assignment_operators _macro
     _expect ca_local 42
 _end
 
-// --- conversions (convert-surface): the prefix forms bind at 85 like `lengthof`, string to int, int to char,
+// --- conversions: the prefix forms bind at 85 like `lengthof`, string to int, int to char,
 // float truncation, char to codepoint, `typeof` against the T_* aliases
 cv_int = toint "42" + 1
 cv_float = tofloat 3 / 2
@@ -189,7 +189,7 @@ _test _word conversion_prefix_forms _macro
     _expect cv_is_seq 1
 _end
 
-// --- core ops in expressions (core-op-in-expression, T-003): a core op stands wherever an expression may,
+// --- core ops in expressions: a core op stands wherever an expression may,
 // behind `;`, inside a `{ }` block where no newline can reach, and as the operand of a surface rule
 co_out = _output _macro
     i = 5
@@ -204,7 +204,7 @@ _test _word a_core_op_reaches_the_expression_parser _macro
     _expect co_out W
 _end
 
-// --- delete (delete-surface): `delete x` yields the old value and removes the key; a local inside a block too
+// --- delete: `delete x` yields the old value and removes the key; a local inside a block too
 dl_x = 7
 dl_val = delete dl_x
 dl_f = {
@@ -218,7 +218,7 @@ _test _word delete_yields_the_old_value _macro
     _expect_error _word RunError _macro dl_chk = dl_x _end
 _end
 
-// --- the `_word` nud (word-expression): a terminal reads the same in expression position, a number token
+// --- the `_word` nud: a terminal reads the same in expression position, a number token
 // keeps its raw text
 we_x = _word moin
 we_y = _word 1.50
@@ -266,7 +266,7 @@ _test _word typeof_id_table_through_proscript _macro
 _end
 
 
-// --- list literals (comma-list, list-literal, list-trailing-comma, ADR 0068): the comma is the required
+// --- list literals: the comma is the required
 // separator, so one element, several and the empty list are valid, the space-separated and the trailing-comma
 // forms are a ParseError
 cl_3 = [ 1 , 2 , 3 ]
@@ -286,7 +286,7 @@ _test _word space_separated_and_trailing_comma_lists_are_parse_errors _macro
     _expect_error _word ParseError _macro _eval cl_src_b _word clb _end
 _end
 
-// --- list writes (list-set, place-writers): `a [ i ] = v` writes through the getter's place with value
+// --- list writes: `a [ i ] = v` writes through the getter's place with value
 // semantics, the assignment yields the written value, index and value are full expressions, every writer
 // operator takes a place, chained assignment passes the value, and a place on a block key stays in the block
 ls_a = [ 1 , 2 , 3 ]
@@ -359,7 +359,7 @@ _test _word every_writer_takes_a_place _macro
     _expect pw_block 2
 _end
 
-// --- operand width (operand-is-one-atom, ADR 0075): a juxtaposed operand is one nud atom, so core ops nest
+// --- operand width: a juxtaposed operand is one nud atom, so core ops nest
 // without brackets, a surface led operator in operand position needs `( )`, and without them the meaning
 // changes silently: `[ CUR ]` folds around the whole `_append`
 oa_arr = [ 7 , 8 ]
@@ -380,7 +380,7 @@ _test _word a_juxtaposed_operand_is_one_atom _macro
     _expect oa_b W
 _end
 
-// --- sequence access (sequence-access): `lengthof` and `a [ i ]` bind their sequence untyped, so a string,
+// --- sequence access: `lengthof` and `a [ i ]` bind their sequence untyped, so a string,
 // a literal and a computed index all read; the literal still coerces per element, and `for` runs over both
 sa_s = "abc"
 sa_len = lengthof sa_s
@@ -411,7 +411,7 @@ _test _word reading_a_sequence_coerces_nothing _macro
     _expect sa_vs W
 _end
 
-// --- sequence core (sequence-core, ADR 0036-0038): reading, writing, growing and measuring with value
+// --- sequence core: reading, writing, growing and measuring with value
 // semantics: a write through a place and `_append` leave the stored sequence unchanged, a scalar has length 1
 _store sc_s [ 10 , 20 , 30 ]
 _store sc_a sc_s
@@ -439,7 +439,7 @@ _test _word sequence_core_has_value_semantics _macro
     _expect sc_e 0
 _end
 
-// --- plus (plus-concatenates, plus-seq-value, plus-mixed-error, T-019): `+` concatenates sequences and adds
+// --- plus: `+` concatenates sequences and adds
 // scalars, a sequence on the left appends a value as one element and a sequence element by element, the sum
 // of two empty strings stays a string, a value on the left of a sequence is a RunError
 pl_char = '!'
@@ -492,7 +492,7 @@ _test _word a_value_plus_a_sequence_is_a_run_error _macro
     _expect_error _word RunError _macro pl_bad = 1 + "a" _end
 _end
 
-// --- parse and match (parse-op, T-045, ADR 0146, ADR 0168): `_match L S` and `_parse G S` under a lexical
+// --- parse and match: `_match L S` and `_parse G S` under a lexical
 // rule, a lexical rule without an action, a syntax rule, a list of rules, and their declines (the failure is a
 // ParseError thrown to ERROR); in one macro so no helper lexical rule chunks the lines behind it
 _store PO_M _macro
@@ -523,7 +523,7 @@ _test _word match_and_parse_under_each_kind_of_rule _macro
     _expect po_gl_len 3
 _end
 
-// --- `_bindin` and `_collect` slots (bindin-slot, T-045): `_bindin G X` reads its slot under G plus its own
+// --- `_bindin` and `_collect` slots: `_bindin G X` reads its slot under G plus its own
 // rule, `_collect` binds the value list; G = [ITEM, PLUS], `item V` yields V*2, PLUS is a `_lexsplit` of `+`
 _ruleset _word bi
 _store BI_ITEM _rule 50 _pattern "item" _bind V _end { V * 2 }
@@ -552,7 +552,7 @@ _test _word bindin_and_collect_slots _macro
     _expect bi_out W
 _end
 
-// --- comments are trivia (comment-lexical, comment-at-eof, comment-last-line, T-062, ADR 0088, ADR 0110):
+// --- comments are trivia:
 // `//` and `/* */` are `_lexskip` rules live wherever a token may start: `//note` without a blank, two block
 // comments in a line, a flat block comment (it ends at the first `*/`, an inner `/*` is plain text), a
 // multi-line one inside a unit, `//` and `/*` inside a string
@@ -597,7 +597,7 @@ _test _word a_comment_at_the_end_of_input_needs_no_newline _macro
     _expect ce_b 2
 _end
 
-// --- delimiter pairs (quote-comment-rules, T-062): `_comment O C` (trivia) and `_quote O C` (a string-like
+// --- delimiter pairs: `_comment O C` (trivia) and `_quote O C` (a string-like
 // literal, ebnf.prs' pattern, loaded by ProScript) as delimiter pairs
 _ruleset _word qc
 _comment "#" EOL
@@ -616,7 +616,7 @@ _test _word comment_and_quote_delimiter_pairs _macro
     _expect qc_len 25
 _end
 
-// --- literals from the prelude (quote-proscript, AD-8): `"` and `/* */` are grammar, not interpreter
+// --- literals from the prelude: `"` and `/* */` are grammar, not interpreter
 // knowledge; a string is an ordinary sequence, `print` takes a literal straight in
 qp_s = "Hallo Welt"
 qp_out = _output _macro
@@ -633,7 +633,7 @@ _test _word string_literals_and_block_comments_come_from_the_prelude _macro
     _expect qp_c 'H'
 _end
 
-// --- tokens without blanks (token-groups-surface, T-056, ADR 0116/0117/0119): `//x` is a comment, `(` `[`
+// --- tokens without blanks: `//x` is a comment, `(` `[`
 // `"` split, `<=` joins, a string is verbatim, numbers are munched before groups (`3.14` and `1e-5` stay
 // numbers, `3-1` splits), and `1..4` reaches the `A . . B` rule as `1` `.` `.` `4`
 _ruleset _word tg
@@ -671,7 +671,7 @@ _test _word tokens_split_without_blanks _macro
     _expect tg_range W
 _end
 
-// --- string and char literals (string-lexical, string-unterminated, T-062): the text is exact between the
+// --- string and char literals: the text is exact between the
 // delimiters (edge blanks, empty, `//` inside, line breaks in a triple-quoted one); an unterminated string is a
 // ParseError at the quote and the tokenizer stays total
 sl_s = " Hallo "
@@ -699,7 +699,7 @@ su_text = "print " + _char 34 + "offen"
 _test _word an_unterminated_string_is_a_parse_error _macro
     _expect_error _word ParseError _macro _eval su_text _word su_src _end
 _end
-// --- escapes (ADR 0191): `\n \t \r \0 \\ \" \'` in "text" and 'c' stand for line feed, tab, carriage return,
+// --- escapes: `\n \t \r \0 \\ \" \'` in "text" and 'c' stand for line feed, tab, carriage return,
 // NUL, backslash and the quotes; an escaped quote does not close the literal; """text""" keeps them verbatim; an
 // unknown escape is a RunError when the literal is read
 es_nl = "a\nb"

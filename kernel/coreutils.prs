@@ -1,6 +1,6 @@
 _store _CU_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
-; coreutils - the language-neutral layer below every language (ADR 0161), kernel-layer code only
+; coreutils - the language-neutral layer below every language, kernel-layer code only
 ; loaded by the prelude's `_coreutils` on first use, which yields the handle of its ruleset from then on:
 ; _store COREUTILS _coreutils ... _unload COREUTILS; _CU_ON marks it loaded, its unload clears the mark
 ; every word is a `_name`, so a language keeps the plain words; every operand is a value (`_word x` in core)
@@ -159,7 +159,7 @@ _end
 ; --- ruleset manager ---
 ; a ruleset is a list of rules under the private key "_RS <name>"; the space keeps it apart from every word
 ; its handle is the name, a string: what `_import` and loading a language yield, what `_unload` takes
-; rule bodies are raw macros: an activation lives as long as the innermost open scope (ADR 0163), the caller's
+; rule bodies are raw macros: an activation lives as long as the innermost open scope, the caller's
 
 ; _CU_NAME (string) -> the key string its ruleset lives under, `_get` turns it into the key
 _store _CU_KEY_M _macro _cat _cat _word _RS _SPACE _CU_NAME _end
@@ -227,7 +227,7 @@ _end
 ; first; _CU_HIDE_M deactivates every rule of _CU_ORDER still active (an unload or a closing scope took the rest)
 ; and keeps them in _CU_HELD, in age order; _CU_SHOW_M activates them again, then moves what the module filed
 ; (_CU_ORDER since the hide) behind them, so a module imported later is younger than everything before its import;
-; the loops are `_while`, since an activation inside `_each`'s scope would end with it (ADR 0163)
+; the loops are `_while`, since an activation inside `_each`'s scope would end with it
 _store _CU_HIDE_M _macro
     _store _CU_HELD EMPTY_LIST
     _store _CU_I 0
@@ -485,7 +485,7 @@ _set _rule _OP_PREC _pattern _word _keys _end _scope _macro
     _CU_KEYS_R
 _end
 
-; `_dump`: the dict as text, one `KEY : VALUE` line per key of `_keys`, a debug view (ADR 0183);
+; `_dump`: the dict as text, one `KEY : VALUE` line per key of `_keys`, a debug view;
 ; its locals are named apart from every key it reads
 _set _rule _OP_PREC _pattern _word _dump _end _scope _macro
     _local _CU_DUMP_R EMPTY_LIST

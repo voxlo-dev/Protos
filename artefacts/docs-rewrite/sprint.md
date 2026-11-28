@@ -44,7 +44,9 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
   unaffected by a slot-led define; a `"` does not pair across `_unload PROSCRIPT`.
 - **§1.4 / coreutils layers** (ADR 0161, 0180–0182): prelude → coreutils → notation modules →
   languages, unchanged; the reference documents them as shipped.
-- **Programs.** Shall change: every `.prs` comment English and general, no ticket/ADR references.
+- **Programs.** Shall change: every `.prs` comment English and general, no ticket/ADR references;
+  `examples/` holds one idea per file: `fakultaet`, `mixfix` and `return` become `functions` and
+  `control`, and `calc` is new, a language on coreutils without ProScript.
 - **Docs.** Shall change: rules in `docs/behaviour/` per layer (English); `konzept.md`,
   `proscript.md`, `Projektdokumentation.md` frozen in `artefacts/docs-rewrite/`; user docs in
   `docs/product/` (reference 0–4, tutorial); a new `examples/proscript-demo.prs`.
@@ -64,7 +66,7 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 | # | Tickets | Workflow | Strategy | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `T-071`, `T-049`, `T-101`, `T-102` | dynamic-workflow | core, no e2e | inline | done |
-| 2 | `T-104` | minimal-workflow | — | — | — |
+| 2 | `T-104` | minimal-workflow | — | inline | done |
 | 3 | `T-105` | minimal-workflow | — | — | — |
 | 4 | `T-106` | minimal-workflow | — | — | — |
 | 5 | `T-107` | cowork-workflow | — | — | — |
@@ -81,7 +83,7 @@ deltas the coreutils sprint left unfolded (`artefacts/coreutils/sprint.md`, Beha
 - [`T-101`](../../backlog/T-101-proscript-quote-pairs-across-unload.md) A ProScript `"` pairs with a later one across `_unload PROSCRIPT` — a `"` inside an unfinished construct under ProScript (the `"c'` in a `regex … end`) pairs with any later `"` in the file, even after `_unload PROSCRIPT`, and swallows the lines between; a scope's closing `end` is lost and the parse fails with "expected terminal end" · [spec](spec_proscript-rewrite.md) · to test
 - [`T-102`](../../backlog/T-102-slot-led-define-captures-run.md) A slot-led `define` captures `run K = 7` — once a slot-led function exists (`define A mxmax B`), `run K = 7` fails with `_exec: expected a macro, got a int`: `K = 7` is read as `run`'s slot; without such a define it works · [spec](spec_proscript-rewrite.md) · to test
 - [`T-109`](../../backlog/T-109-import-error-lost-after-nested-import.md) A module's error is lost once it has imported another module — an error in a module after its own `_import` of another module is swallowed: the load stops at the failing line, the importer goes on and the run exits 0 · to test
-- [`T-104`](../../backlog/T-104-examples-review.md) Review the programs and clean their comments — Every `.prs` program (`kernel/`, `examples/`, `test/protos/`) gets clean, general English comments with no ticket or ADR references; the examples are brought up to the efficient ProScript, each showing one idea a newcomer would want to copy · open
+- [`T-104`](../../backlog/T-104-examples-review.md) Review the programs and clean their comments — Every `.prs` program (`kernel/`, `examples/`, `test/protos/`) gets clean, general English comments with no ticket or ADR references; the examples are brought up to the efficient ProScript, each showing one idea a newcomer would want to copy · to test
 - [`T-105`](../../backlog/T-105-behaviour-rulebook.md) `docs/behaviour.md`: the rulebook, and `konzept.md` as an artefact — Write `docs/behaviour.md` to the workspace schema — the declarative rulebook of the shipped language, split per layer under `docs/behaviour/` (kernel, prelude, coreutils, notation modules, ProScript) — and freeze `docs/konzept.md` into `artefacts/docs-rewrite/`, with 2–3 earlier milestone versions from the git history filed in their sprints' artefacts (ADR 0184) · open
 - [`T-106`](../../backlog/T-106-product-reference.md) Product reference: natives, prelude, coreutils, modules, ProScript — End-user reference under `docs/product/reference/`, one page per layer — 0 kernel natives, 1 prelude, 2 coreutils, 3 notation modules (ebnf, regex, numbers), 4 ProScript — each word with its form, operands, result and a short example, dry and complete (ADR 0184) · open
 - [`T-107`](../../backlog/T-107-proscript-tutorial.md) ProScript tutorial: build a simpler ProScript step by step — An interactive tutorial `docs/product/tutorials/proscript.md` that builds a simplified ProScript from the core up — REPL-driven, short steps, in the style of `Projektdokumentation.md` — together with its source `examples/proscript-demo.prs`, smaller than today's ProScript; `docs/proscript.md` and `Projektdokumentation.md` retire into artefacts (ADR 0184, 0185) · open

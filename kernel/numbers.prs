@@ -1,7 +1,7 @@
 _import _word regex.prs
 _store _NUM_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
-; numbers.prs - number literals as one lexical rule (ADR 0123-0125, 0132-0134, 0140), kernel-layer code
+; numbers.prs - number literals as one lexical rule, kernel-layer code
 ; a coreutils module: `_import _word numbers.prs`; it imports the regex notation it is written in first, before `;` is trivia
 ; the rule matches hex, binary and decimal with `_` separators, its action folds the captured digit runs;
 ; `_number TEXT` reads a number from text with the same rule

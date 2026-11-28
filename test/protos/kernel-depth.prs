@@ -5,16 +5,16 @@ _ruleset _word notes
 _comment _word ; EOL
 _ruleset _word main
 
-; the kernel's depth limit and what a throw leaves behind (T-082, ADR 0154, 0163, 0166), run with `--max-depth 50`:
+; the kernel's depth limit and what a throw leaves behind, run with `--max-depth 50`:
 ; runaway recursion is an error like any other, so it can be caught and the run goes on
 
-; unbounded self-recursion dies as a RunError instead of crashing (depth-limit)
+; unbounded self-recursion dies as a RunError instead of crashing
 _store LOOP_M _macro _exec LOOP_M _end
 _test _word runaway_recursion_is_a_run_error _macro
     _expect_error _word RunError _macro _exec LOOP_M _end
 _end
 
-; --- a caught overflow leaves no frames behind (error-depth-caught): DOWN_M counts N down from 12 over two frames
+; --- a caught overflow leaves no frames behind: DOWN_M counts N down from 12 over two frames
 ; a level, so it reaches depth 24 and ends with N 0, and would hit the ceiling of 50 had the refused push, or the
 ; frames the throw left behind, still counted; R and R2 are deleted, their WHERE holds the whole chain
 _store R _catch ERROR _macro _exec LOOP_M _end

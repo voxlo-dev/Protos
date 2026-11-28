@@ -1,10 +1,10 @@
 _eval _read _word proscript.prs _word proscript.prs
-// ^^^ ProScript laden
+// bubble sort: nested counting loops that swap list elements in place
 
 define bubblesort A = {
     local temp
-    for i in 0 until lengthof A do {
-        for j in 0 until (lengthof A - i - 1) do {
+    for i in lengthof A do {
+        for j in lengthof A - i - 1 do {
             if A[j] > A[j + 1] then {
                 temp = A[j]
                 A[j] = A[j + 1]

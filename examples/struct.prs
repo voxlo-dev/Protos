@@ -1,30 +1,18 @@
 _eval _read _word proscript.prs _word proscript.prs
-// structs without kernel support: a point is a sequence, a field a rule from its name to an index
+// records without kernel support: a point is a list, and each field a rule from its name to an index
 
-// reading: `p.x`; every field rule shares the head `.` and differs at the terminal after it
-PT_X_M = _macro _nth PVAR 0 _end
-PT_Y_M = _macro _nth PVAR 1 _end
-_activate _rule 95 _pattern _bind PVAR _word . _word x _end   PT_X_M
-_activate _rule 95 _pattern _bind PVAR _word . _word y _end   PT_Y_M
+rule ebnf P "." "x" end prec 95 run { P[0] }
+rule ebnf P "." "y" end prec 95 run { P[1] }
+// a write gets a head word of its own, since `set p.x` would read `p.x` as a value first;
+// P is the place `p`, which the core `_store _nth` writes through
+rule ebnf "setx" place P "to" V end prec 20 run { _store _nth P 0 V }
 
-// writing: `setx p to 5`, a head per field and direction; `set p.x` would fold the read rule into its slot
-SETX_M = _macro _store _nth SVAR 0 SVAL _end
-SETY_M = _macro _store _nth SVAR 1 SVAL _end
-_activate _rule 20 _pattern _word setx _bindtype _T_PLACE SVAR _word to _bind SVAL _end   SETX_M
-_activate _rule 20 _pattern _word sety _bindtype _T_PLACE SVAR _word to _bind SVAL _end   SETY_M
-
-p = [ 3 , 4 ]
-print p.x
-print p.y
+p = [3, 4]
 print p.x * p.x + p.y * p.y
-
-// a write stores a new sequence back into the key: the caller sees `p` change
 setx p to 10
-sety p to 2 + 3
 print p
-print p.x
 
-// a copy stays a copy
+// an assignment copies the list
 q = p
 setx q to 99
 print p

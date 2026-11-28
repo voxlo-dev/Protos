@@ -1,4 +1,4 @@
 _eval _read _word proscript.prs _word proscript.prs
-// ^^^ ProScript laden
+// the first program: load ProScript, print a line
 
 print "Hello, World!"

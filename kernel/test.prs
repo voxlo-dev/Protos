@@ -1,6 +1,6 @@
 _store _TS_CMT _activate _lexskip _pattern _word ; _till EOL _end
 
-; test.prs - tests that check themselves (ADR 0183), kernel-layer code; a coreutils module: `_import _word …/test.prs`
+; test.prs - tests that check themselves, kernel-layer code; a coreutils module: `_import _word …/test.prs`
 ; a passing test prints nothing, each failed check one line `NAME: expected E, got A`; `_report` ends a red file with exit 1
 ; the slots and locals are `_TS_` keys, named apart from every key a test body reads
 
@@ -45,7 +45,7 @@ _set _rule _OP_PREC _pattern _word _expect _bind _TS_A _bind _TS_X _end _macro
     _TS_A
 _end
 
-; `_expect_error KIND M`: M ends in an interpreter error of class KIND (ADR 0166); yields its [KIND, MESSAGE, WHERE]
+; `_expect_error KIND M`: M ends in an interpreter error of class KIND; yields its [KIND, MESSAGE, WHERE]
 _set _rule _OP_PREC _pattern _word _expect_error _bind _TS_K _bind _TS_EM _end _scope _macro
     _local _TS_EDONE 0
     _local _TS_EE _catch ERROR _macro

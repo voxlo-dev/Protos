@@ -1,12 +1,11 @@
 _eval _read _word proscript.prs _word proscript.prs
-
-/* Brainf*ck als eigene Sprache: `bf … end` liest den Abschnitt nur unter BF_G (_bindin) */
+// a language taking over a section: `bf … end` reads its lines under the Brainf*ck grammar BF_G alone
 
 ARR = [0]
 CUR = 0
 
-// jeder Befehl kompiliert zu einem Makro, eine Schleife zur Liste ihres Rumpfs
-// _rule baut nur einen Wert: BF_G haelt die Regeln, der Host sieht sie nie
+// each command compiles to a block, a loop to the list of its body;
+// `_rule` only builds a value: BF_G holds the rules, ProScript never sees them
 B1 = _rule 3 ebnf "+" end { { ARR[CUR] = ARR[CUR] + 1 } }
 B2 = _rule 3 ebnf "-" end { { ARR[CUR] = ARR[CUR] - 1 } }
 B3 = _rule 3 ebnf "<" end { { --CUR } }
@@ -29,10 +28,10 @@ bf
 ++++. ; 4
 >+.<-. ; 1 3
 [>++.<-] ; 3 5 7
->[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, geschachtelt
+>[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, nested
 end
 
-print "ProScript gilt wieder"
+print "ProScript is back"
 
 X = 1
 X += 2

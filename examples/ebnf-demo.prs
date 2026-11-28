@@ -1,5 +1,5 @@
 _eval _read _word proscript.prs _word proscript.prs
-// ^^^ ProScript laden (bringt die EBNF-Notation mit)
+// new syntax with `rule ebnf`: a word operator, a loop and a list literal, each one rule
 
 rule ebnf LEFT "plus" RIGHT end prec 60 run { _add LEFT RIGHT }
 rule ebnf "loop" defer COND "do" macro BODY end prec 100 run { while run COND do BODY }
@@ -10,7 +10,7 @@ I = 0
 loop I < 3 do { I = I + 1 }
 L = <| 1, 2 plus 1, 3 |>
 E = <| |>
-//ProScript-Klammern gelten nach dem Scope wieder
+// ProScript's own brackets work as before
 P = (1 + 2) * 3
 Q = [1, 2]
 

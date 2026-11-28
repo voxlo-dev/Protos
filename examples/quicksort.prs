@@ -1,12 +1,9 @@
 _eval _read _word proscript.prs _word proscript.prs
-// ^^^ ProScript laden
+// quicksort: functions defined inside a function see its list and stay local to it
 
 define quicksort A = {
-    
     define quicksort L to R = {
-        
         define partition L to R = {
-            
             define swap I with J = {
                 local temp = A[J]
                 A[J] = A[I]
