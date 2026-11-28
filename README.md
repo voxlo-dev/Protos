@@ -81,7 +81,7 @@ dune exec bin/main.exe -- --bare examples/helloworld-bare.prs   # on the kernel 
 
 A run prints what the program prints. A relative path inside a program resolves against that
 program's own directory, so `_import _word proscript.prs` works from any working directory. In the
-REPL, load ProScript with `_coreutils` and `_import _word ../examples/proscript.prs`; Ctrl-D
+REPL, which already has coreutils, load ProScript with `_import _word ../examples/proscript.prs`; Ctrl-D
 (Ctrl-Z on Windows) quits. Debug flags are in [docs/dev.md](docs/dev.md).
 
 ## Project layout

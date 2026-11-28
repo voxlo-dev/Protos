@@ -89,8 +89,9 @@ whose ParseError waits for a closing terminal (`_end`, ProScript's `}`) keeps re
 prompt and then runs again from its start. Each input echoes any `_print` output, then
 `=> <result>` unless it is nil or the value just printed; errors print as `! KIND: MESSAGE` and the
 session continues. It starts on the kernel and coreutils, no surface grammar; relative paths
-resolve against `kernel/`, so ProScript loads with
-`_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs`. Exit with Ctrl-D/Ctrl-Z.
+resolve against `kernel/`, so ProScript loads with `_import _word ../examples/proscript.prs`. Exit
+with Ctrl-D/Ctrl-Z. Piping input from PowerShell prepends a BOM to the first line, which then fails
+as an undefined key; start such input with an empty line.
 
 ### CLI flags (`bin/main.ml`, spec §9)
 
