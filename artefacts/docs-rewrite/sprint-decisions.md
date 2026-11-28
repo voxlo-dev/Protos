@@ -16,7 +16,8 @@ layer in `docs/behaviour/`; `docs/product/` holds the user docs in Diátaxis for
 (0 kernel natives, 1 prelude, 2 coreutils, 3 notation modules, 4 ProScript) and `tutorials/`
 (ProScript). All new docs are English, following the workspace rule. `docs/konzept.md`,
 `docs/proscript.md` and `Projektdokumentation.md` move unchanged to `artefacts/docs-rewrite/` and
-freeze with the sprint; `konzept.md` gets a short history beside it. Keeping `konzept.md` as a
+freeze with the sprint; 2–3 milestone versions of `konzept.md` from the git history are filed in
+the artefacts of the sprints they closed. v1 and v2, the original concepts, stay outside the repo. Keeping `konzept.md` as a
 maintained doc next to `behaviour.md` was rejected: two homes for one rule drift.
 
 Consequences: `AGENTS.md`' doc map changes when `T-105` lands; nothing durable may cite the frozen
@@ -35,3 +36,18 @@ Decided: `T-071` rewrites `proscript.prs` in place; today's source is not kept a
 `T-107` writes `examples/proscript-demo.prs` fresh, smaller than today's surface, step by step
 along the tutorial, so every line of the demo is a line the tutorial explains. The demo has its
 own Protos test; the efficient source stays the only ProScript programs load (0058 holds).
+
+## 0186 — Protos 1.0 is this sprint; everything else is 1.1+
+
+- **Ticket:** none — settled in the sprint planning
+
+The roadmap held four more sprints before 1.0: compiled bodies, lambdas and types, libraries, plus
+the final kernel review. The kernel, coreutils and the Protos tests stand; what was missing for a
+version others can use is the efficient ProScript and docs a user can learn from — this sprint.
+
+Decided: 1.0 is the state this sprint closes with, published by `release` after the close.
+Compiled bodies (`T-077`), the kernel review (`T-103`), lambdas (`T-050`), user types (`T-061`),
+libraries (`T-055`) and the unscheduled refinements move to 1.1 and later. Holding 1.0 for
+lambdas was rejected: they extend the language, they don't complete it.
+
+Consequences: the backlog's roadmap is the 1.1+ plan; new feature tickets are welcome again.

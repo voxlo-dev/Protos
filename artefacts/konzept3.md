@@ -1,0 +1,313 @@
+# Selbst-erweiternde Rewriting-Sprache — Konzeptpapier (v3)
+
+Eine minimale Sprache, die ihre Oberflächensyntax zur Laufzeit definiert und neu parst. Ein kleiner dictionary-basierter Kern wird über eine Meta-Schicht (`_t`/`_nt`/`_pattern`/`_macro`/`_expr`) in eine benutzer-erweiterbare Syntax gebootstrappt.
+
+v3 ersetzt v2 und das Zwei-Phasen-Buffer-Modell vollständig: statt Compile/Expand → flacher Buffer → Run gibt es einen **inkrementellen Einzelpass-Interpreter** mit **First-class-Makros**. Das ist das Fexpr-/Operative-Modell — ein *Fexpr* ist eine Prozedur, die ihre Operanden **unausgewertet als Daten** erhält und selbst entscheidet, wann und mit welcher Grammatik sie ausgewertet werden; Kernels *Operative* (`$vau`, Shutt 2010) sind die disziplinierte Fassung. Geistesverwandte: Forth (Outer Interpreter, immediate words), Kernel/vau-Kalkül, Pratt (Operator-Präzedenz), PEG (geordnete Wahl, später), Wand 1998 (Trivialität der Fexpr-Theorie, §7.2).
+
+Wesentliche Änderungen gegenüber v2:
+
+- **Zwei-Phasen-Modell gestrichen.** Vollständige Tokenisierung zur Ladezeit; danach Unit für Unit *parse → eval* mit der jeweils aktuellen Grammatik. Kein Core-Buffer, keine Phase 2.
+- **Zwei-Tier-Architektur (immediate/deferred) aufgelöst.** Alles führt sofort aus; Verzögerung existiert nur noch als *Wert* (unausgewerteter Makro-Rumpf). Die tragende Unterscheidung ist jetzt **Definition vs. Aktivierung**.
+- **Makros first-class** mit **Grammatik-Capture an der Definitionsstelle** (Closure-Semantik über der Grammatik). `_exec` ist Aktivierung (Frame-Push), kein Buffer-Splice mehr.
+- **Three-Address-Emission und gensym-Result-Temps entfallen.** Reduktion = Post-Order-Evaluation, Ergebnisse fließen auf dem Interpreter-Stack. Slot-Keys bleiben reines Scratch; die Aliasing-Invariante aus v2 §4.3 überlebt in einfacherer Form.
+- **Label-Sealing (v2 §5.4) ersetzt** durch Frame-lokale Labeltabellen; computed jumps tragen Rumpf-Identität und dürfen den Stack entrollen (§6).
+- **`B`/`D`-Namensraumtrennung der Spec entfällt.** Ohne Phasentrennung gibt es genau ein Dict; abstrakte Werte sind gewöhnliche Dict-Werte.
+- **`_get`** (Pointer-Operandenform, aus dem Prototyp-Sprint) aktiviert den `key`-Typ; Zuweisung schreibt durch echte Variablen.
+- **Direction B** (grammatikbewusste Rümpfe, verschachteltes `_exec`, abgeschwächtes Sealing) ist damit nicht nur zurückgeführt, sondern verallgemeinert: der Sonderfall wird zum Normalfall.
+- **Preis, explizit:** Wand-Trivialität — sobald unausgewerteter Code first-class beobachtbar ist, sind allgemeine statische Programmtransformationen unkorrekt. Konsequenzen für Interpreter #3 in §7.2.
+
+---
+
+## 1. Kernmaschine
+
+### 1.1 Zustandsmodell: Dict + Frame-Stack
+
+Ein globales Dictionary `mem: key → value` bleibt der **einzige Datenzustand**. Neu und unvermeidlich für echte Makro-Rekursion: ein **Callstack aus Aktivierungsrahmen** (*Frame* = ein Eintrag pro laufender Makro-Aktivierung bzw. für das Top-Level; hält Instruktionszeiger, Labeltabelle, Result-Register). Der Stack ist **Kontrollzustand des Interpreters**, nicht adressierbar, nicht im Dict sichtbar — die v2-Aussage „sämtlicher Zustand lebt im Dict" wird präzisiert zu: sämtlicher *Programm*zustand lebt im Dict; Kontrollzustand lebt im Stack. Frames tragen bewusst **keine lokalen Variablen** — Kommunikation zwischen Rümpfen läuft weiterhin ausschließlich über das Dict.
+
+### 1.2 Ausführungsmodell in einem Satz
+
+```
+tokenisiere gesamte Quelle            (grammatikunabhängig, §1.3)
+pre-scan: Unit-Grenzen + Top-Level-Labels
+loop: parse nächste Unit mit aktueller Grammatik → evaluiere sofort
+```
+
+Der Forth-Outer-Interpreter-Loop. „Compile" und „Run" verschmelzen pro Unit; eine Unit wird genau dann geparst, wenn ihre Syntax bereits definiert ist — die v2-§5.1-Eigenschaft bleibt erhalten, nur ohne Buffer dazwischen. Eine Unit kann ihren eigenen Parse nicht mehr beeinflussen: Grammatik-Mutation wirkt ab der **nächsten** Unit (parse-then-eval pro Unit).
+
+### 1.3 Token-Klassifikation (lexikalisch fix, unverändert)
+
+Whitespace-Tokenisierung; `42 3.14 9e10 0xFF` automatisch `value`; Vorzeichen via NEG-Regel; Kommentar `;` bis Zeilenende. Die lexikalische Schicht liegt unterhalb der Maschine und ist nicht bootstrappbar (harte Grenze, wie v2 §1.3).
+
+Neu: weil die Klassifikation grammatikunabhängig ist, wird die **gesamte** Quelle vorab tokenisiert. Ein **Pre-Scan** über den Tokenstrom bestimmt (a) Unit-Grenzen — Newline ist Separator bei leerer `_end`-Bilanz, die Bilanz ist rein lexikalisch zählbar — und (b) die **Top-Level-Labeltabelle**: Units mit Kopf-Token `_label` sind ohne Grammatik erkennbar. Damit sind Top-Level-Forward-Sprünge auflösbar, ohne übersprungene Units zu parsen.
+
+### 1.4 Core-Instruktionen
+
+```
+Dict
+_store  <key> <any>                 key = wert
+_delete <key>                       löscht key
+
+Arithmetik (reduzierend, ergeben <value>)
+_add _addf _sub _subf _mul _mulf _div _divf _mod _and _or _xor
+
+Branching
+_label <key>                        Frame-lokales Label an aktueller Position
+_brz   <key> <ziel>                 branch wenn key == 0   (<ziel>: Name oder Lbl, §6)
+_brlz  <key> <ziel>                 branch wenn key < 0
+
+Aktivierung
+_exec  <key>                        aktiviert das Makro in key (§5.3)
+
+IO
+_print <any>
+_read  <key>
+```
+
+**Feste Arität** bleibt die Invariante für separatorfreie Segmentierung. Meta-Instruktionen variabler Länge (`_pattern`, `_macro`, …) terminieren mit `_end`; die Schachtelung trägt der Reader-Callstack.
+
+**`_get <key>` — Operandenform, kein Opcode** (aus dem Prototyp übernommen): in jeder Argumentposition verwendbar, zählt als *ein* Argument (Arität gewahrt). Als Store-Ziel: ein Deref (`mem[X]` ist der Zielkey). In Wertposition: zwei Derefs (`mem[mem[X]]`). Realisiert den `key`-Pointer-Typ (§2).
+
+### 1.5 Turing-Vollständigkeit
+
+Unverändert über 2-Counter-Minsky-Maschine (zwei Dict-Keys, `_add`/`_sub`, `_brz`). Die Interpretations-Umstellung ändert daran nichts.
+
+---
+
+## 2. Typsystem — vereinheitlicht
+
+Die v2-Unterscheidung „abstrakte Typen leben nur in `B`" entfällt ersatzlos: **jeder Typ ist ein gewöhnlicher Dict-Wert**, speicherbar, zuweisbar, löschbar. `MyMacro = _macro … _end` ist eine normale Zuweisung; das Makro ist danach über `MyMacro` (oder jeden Key, der es hält) aktivierbar.
+
+| Typ | Status | Bemerkung |
+|---|---|---|
+| `nil` | aktiv | Default; steht bei `_nt` für „beliebig" |
+| `value` | aktiv | int/float; uint32-Packing bleibt Repr-Frage |
+| `key` | **aktiv** | via `_get`; bare Identifier parsen als `key`-Atom (§4.4) |
+| `list` | zukünftig | braucht Base-Instruktionen (v4) |
+| `struct` | zukünftig | v4 |
+| `macro` | aktiv | Tokenliste + **Grammatik-Version** (Capture, §5.1) |
+| `pattern` | aktiv | first-class |
+| `terminal` / `nonterminal` | aktiv | first-class |
+| `lbl` | **neu** | Rumpf-Identität + Index; Ziel für computed jumps (§6.2) |
+
+Default-Belegung wie v2 (`NIL`, `NIL_LIST`).
+
+---
+
+## 3. Parsing-Schicht
+
+§§3.1–3.6 aus v2 gelten unverändert im Mechanismus: reifizierte `_t`/`_nt` (kein Shadowing, kein Quoting-Sonderfall), Pattern-Konstruktoren mit `_end`, `_expr`/`_exprright` mit Integer-Präzedenz, nud/led emergent aus `pattern[0]`, flache Grammatik mit Typ als Bind-Guard, Slot-Präzedenz emergent aus der Position. Drei Präzisierungen:
+
+### 3.1 Grammatik als persistente, versionierte Map
+
+Die Grammatik (Rule-Index nud/led) ist eine **persistente Map** — eine unveränderliche Datenstruktur mit *Struktur-Sharing*: eine Änderung erzeugt in O(log r) eine neue Version, die den unveränderten Teil mit der alten teilt; alte Versionen bleiben gültig und ein Snapshot kostet O(1) (in OCaml ist `Map` ohnehin persistent). Jede `_expr`-Installation erzeugt Version *v+1*, wirksam ab der nächsten Unit. Grammatik-Versionen sind die Cache-Keys von §8.
+
+### 3.2 Regel-Installation captured den Makro-*Wert*
+
+`_expr <prec> <pattern> <macro>` löst das Makro-Argument **zur Installationszeit** auf und legt den Wert in die Regel (Snapshot, keine Late-Binding-Namensauflösung). Ein späteres Umbinden des Namens ändert installierte Regeln nicht; wer die Regel ändern will, installiert neu. Begründung: hielte die Regel nur den Namen, würde jede Dict-Mutation potenziell die Grammatik-Semantik ändern — der Parse wäre nicht mehr pro Grammatik-Version deterministisch (§7.1) und das Caching (§8) bräche.
+
+### 3.3 `_nt`-Typ-Snapshot aus dem Live-Dict
+
+`_nt <key>` liest den erwarteten Typ aus dem aktuellen Dict-Typ des Keys (Vorbelegung bleibt Pflicht, §9.1). Da Interpretation inkrementell ist, ist das Dict zur Pattern-Bauzeit immer live — die `B`-Sonderbuchführung der Spec entfällt.
+
+---
+
+## 4. Evaluationsmodell — parse-then-eval, Post-Order
+
+Ersetzt das Reduktionsmodell aus v2 §4 (Three-Address-Emission). Die Aliasing-Analyse aus v2 §4.2 bleibt korrekt — die Auflösung wird einfacher.
+
+### 4.1 Pro Unit: erst vollständig parsen, dann evaluieren
+
+`parse(0)` produziert **seiteneffektfrei** einen Parse-Baum (Knoten = Regel + Kind-Ergebnisse). Match schreibt keine Slot-Keys, evaluiert nichts, ruft in verworfenen Pfaden (`_opt`/`_rep`, später PEG) nichts auf — die v2-§4.3-Invariante, unverändert. Erst nach vollständigem Parse läuft `eval` über den Baum.
+
+### 4.2 Eval in Post-Order, Werte statt Temps
+
+```
+eval(node):
+  vals = [eval(child) für jeden gebundenen Slot]   ; Kinder ZUERST, vollständig
+  für (slotkey, v) in zip(slots, vals): mem[slotkey] = v
+  result = run_body(node.rule.macro)               ; Aktivierung, §5.3
+  return result
+```
+
+Weil jedes Kind vollständig evaluiert **bevor** der Elternknoten seine Slot-Keys schreibt, sind `ACC`/`OP` reines Scratch — dieselbe Post-Order-Disziplin wie v2, aber die Ergebnisse fließen als Werte über die Eval-Rekursion statt über gensym-Temps im Dict. `T$`-Temps, Snapshot-Stores und der Buffer entfallen. Trace `3 * ( 28 / 7 )`: DIV-Knoten evaluiert komplett zu 4 (ACC/OP dabei beliebig verwüstet), *dann* schreibt MUL `ACC=3, OP=4` → 12. ✓
+
+### 4.3 Ergebnis-Semantik: letzter Nicht-nil-Wert, jetzt dynamisch
+
+Die v2-Regel „das Substitut ist das Reduktionsergebnis des Rumpfs, Effekt-Instruktionen ergeben nil" bleibt — aber statt der statischen `result_key`-Approximation der Spec (zur Installationszeit aus dem letzten Rumpf-Element geraten) gilt sie jetzt **wörtlich zur Laufzeit**: jeder Frame führt ein Result-Register, das jede Nicht-nil-Unit-Auswertung überschreibt; der Frame-Rückgabewert ist sein Endstand. Damit funktioniert die Semantik auch bei Rümpfen mit Branches (der statische Ansatz konnte nur das textuell letzte Element raten). `ASSIGN_M`-Trick (nachgestelltes bare Atom) bleibt gültig.
+
+### 4.4 Bind-Koerzierung: lvalue/rvalue über den Slot-Typ
+
+Mit aktivem `key`-Typ braucht `a = 5` vs. `a + 1` eine Regel: bare Identifier parsen als **`key`-Atom** (kein Lookup beim Parsen — Parse bleibt rein syntaktisch, §7.1). Die Auflösung passiert beim **Bind**, typgesteuert:
+
+- Slot-Typ `key` (z. B. `VAR` in ASSIGN) → bindet den Key **roh**.
+- Slot-Typ `value` (z. B. `ACC`/`OP`) → **ein Deref** beim Bind (`mem[key]`); undefinierter Key = Laufzeitfehler.
+- Slot-Typ `nil` → roh (beliebig).
+
+Das ist die lvalue/rvalue-Unterscheidung, realisiert im vorhandenen Typ-Guard-Mechanismus — kein neues Konstrukt. `ASSIGN_M = _store _get VAR VAL` schreibt durch den in `VAR` gehaltenen Key: echte Variablen, `a = b = 5` funktioniert ohne Sonderfälle.
+
+---
+
+## 5. Makros als Operative
+
+### 5.1 Definition: Tokenliste + Grammatik-Capture
+
+`_macro … _end` erzeugt einen Wert aus (a) dem **rohen, unausgewerteten** Token-Rumpf und (b) der **aktuellen Grammatik-Version** (O(1)-Snapshot der persistenten Map). Für einen Rumpf gilt damit *die Grammatik der Definitionsstelle* — Closure-Semantik, das Analogon zu lexikalischem Scoping, nur über der Grammatik statt über Variablen. Rümpfe sind voll grammatikbewusst (Direction B als Normalfall): `=`, Arithmetik, `#jmp`, Makro-Aufrufe, alles was die Capture-Version kennt.
+
+Zwei Parse-Regimes, beide prinzipiell begründet:
+
+| | Top-Level-Units | Makro-Rümpfe |
+|---|---|---|
+| Grammatik | **aktuelle** Version (live, inkrementell) | **Capture**-Version (eingefroren) |
+| Konsequenz | Selbstentfaltung Zeile für Zeile | deterministischer Re-Parse, Cache invalidiert nie |
+
+### 5.2 Rumpf-Parse: lazy, gecacht
+
+Der Rumpf wird bei der **ersten Aktivierung** mit der Capture-Version geparst (Unit-Segmentierung im Rumpf wie Top-Level: Arität für Core-Ops, `_end`-Bilanz, Zeilen). Cache-Key ist die **Wert-Identität des Makros** (nicht der Name — Namen sind umbindbar) zusammen mit der Capture-Version; da die Version im Wert eingefroren ist, invalidiert der Cache **nie**. Jede weitere Aktivierung läuft auf dem gecachten Parse — funktional identisch zur v2-Kompilierung, nur lazy statt eager.
+
+### 5.3 Aktivierung
+
+Aktivierung (durch `_exec <key>` oder als Regel-Reduktion in §4.2) heißt:
+
+```
+push Frame { body-parse, ip=0, labeltabelle (aus Rumpf-Parse), result=nil }
+führe Units des Rumpfs aus (rekursiv: kann parsen, definieren, aktivieren)
+pop; Rückgabewert = Result-Register
+```
+
+- `_exec` ist damit **Call, kein Splice** — der v2-Sonderpfad `emit_core_seq`/Splice-Sealing entfällt.
+- Slot-Binding macht die Regel-Reduktion (§4.2) *vor* dem Push; `_exec` bindet nichts (Aufrufer setzt Slots selbst) — wie im Prototyp.
+- **Rekursion** funktioniert wie bei jeder interpretierten Funktion: ein Makro, dessen Regel zur Capture-Zeit installiert war (oder das sich per `_exec` über seinen eigenen Key ruft), darf sich selbst aktivieren; divergiert nur ohne Abbruchbedingung. Die Expansions-Divergenz des Compile-Modells existiert nicht mehr.
+- Makro-ruft-Makro ist der Normalfall, keine P3-Erweiterung.
+
+### 5.4 Hygiene-Status
+
+Slot-Keys sind global und Scratch per Post-Order-Disziplin (§4.2) — das ist Konvention plus Invariante, keine echte Hygiene. Rekursive Makros, die *über einen Aktivierungspunkt hinweg* Zustand in festen Keys halten wollen, müssen ihn selbst retten (Dict-basiert). Echte gensym-Hygiene für Slot-Namen bleibt v4 (§11); Labels sind durch Frames bereits hygienisch (§6).
+
+---
+
+## 6. Labels und Sprünge
+
+### 6.1 Statische Branches: Frame-lokal, by name
+
+Jeder Frame hat eine Labeltabelle: Top-Level aus dem Pre-Scan (§1.3), Makro-Frames aus dem Rumpf-Parse (§5.2), memoisiert. `_brz/_brlz <name>` lösen **ausschließlich lokal** auf; Fehltreffer = Laufzeitfehler. Kein Raussprung, kein Reinsprung, keine Duplikate zwischen Aktivierungen — was v2-Sealing per gensym-Namensmanipulation erzwang, liefert das Frame-Scoping strukturell. Rekursion bekommt Label-Isolation gratis: die Tabelle ist pro Rumpf identisch (cachebar), nur die Frame-Zuordnung ist pro Aktivierung.
+
+### 6.2 Computed Jumps: `lbl`-Werte, dürfen entrollen
+
+Der v2-Ansatz „Buffer-Index als value" hat keinen Buffer mehr. Ersatz: ein **`lbl`-Wert = (Rumpf-Identität, Unit-Index)**, erzeugt durch Link-Auflösung eines Label-Namens im aktuellen Frame (Prelude-Ebene). Ein Branch auf einen `lbl`:
+
+```
+suche den JÜNGSTEN Frame auf dem Stack, dessen Rumpf-Identität passt
+  gefunden → entrolle alle Frames darüber, setze dessen ip
+  fehlt    → Laufzeitfehler
+```
+
+Das löst das Direction-B-Problem prinzipiell statt per Abschwächung: `JMP_M = _brz ZERO JMPTO` läuft im *eigenen* Frame, der `lbl` in `JMPTO` zeigt aber auf den Rumpf des Aufrufers — die Entroll-Semantik springt korrekt dorthin. Nebeneffekt: **non-local exit** (Sprung aus tiefer Verschachtelung an ein äußeres Label) fällt gratis ab — das ist longjmp-Semantik mit Rumpf-Identitätsprüfung. Wiedereintritt in bereits verlassene Frames (echte Continuations) bleibt v4.
+
+Beide Mechanismen strikt getrennt (wie v2 §5.5): statisch = by-name, lokal, kein Entrollen; computed = `lbl`-Wert, entrollend. 
+
+### 6.3 Top-Level-Kontrollfluss
+
+Das Top-Level ist selbst ein Frame; seine Unit-Folge wächst mit dem Lesen. Rückwärtssprung: bereits geparste Units re-evaluieren — Cache-Key ist `(Unit, Grammatik-Version)`; hat sich die Grammatik seit dem Erstparse geändert, wird re-geparst (Top-Level parst *live*, §5.1). Vorwärtssprung: Ziel aus der Pre-Scan-Labeltabelle; übersprungene Units werden **nicht geparst und nicht ausgeführt** — einschließlich ihrer `_expr`. Grammatik-Mutation ist ein Effekt; übersprungene Effekte finden nicht statt. Das ist konsistent, aber festzuhalten: Code hinter einem Vorwärtssprung kann Syntax nicht „nebenbei" definieren.
+
+---
+
+## 7. Formaler Status
+
+### 7.1 Grammatik-Klassifikation
+
+Unverändert: einzelne Regel CF-Produktion; eingefrorene Version eine (per Pratt deterministisch disambiguierte) CFG; das Gesamtsystem eine adaptive Grammatik. Der Parse bleibt **rein syntaktisch** — bare Identifier werden zu `key`-Atomen ohne Dict-Lookup (§4.4), Typen sind Bind-Guards, Regel-Makros sind zur Installationszeit gecaptured (§3.2). Also: Parse-Erfolg hängt pro Version *nicht* am Laufzeit-Dict; nur *welche* Version gilt, ist Laufzeiteffekt.
+
+### 7.2 Wand-Trivialität und die Interpreter-Roadmap
+
+Wand 1998 (*The Theory of Fexprs is Trivial*): sind unausgewertete Operanden first-class beobachtbar, ist die einzige allgemein korrekte Programmäquivalenz die syntaktische Identität — **es gibt im Allgemeinen keine gültigen statischen Optimierungen**. Für die Roadmap heißt das:
+
+- **#1 (dieses Konzept, OCaml, from scratch):** direkter Interpreter, Korrektheit vor Geschwindigkeit. Der bestehende Prototyp wird nicht migriert; Wertemodell, Frames und Cache sind strukturell anders.
+- **#3 (JIT):** kann nicht statisch kompilieren, sondern muss **spekulieren und deoptimieren**: Maschinencode wird unter Annahmen erzeugt (Grammatik-Version stabil, Makro-Wert-Identität stabil, Slot-Typen stabil) und mit *Guards* abgesichert; bricht eine Annahme, fällt die Ausführung auf den Interpreter zurück (Deoptimierung — Standardtechnik dynamischer VMs, vgl. JavaScript-Engines). Die eingefrorene Capture-Version pro Makro ist dafür das ideale Guard-Objekt: sie ändert sich nie, nur die Wert-Identität kann wechseln.
+
+### 7.3 Konformitäts-Oracle
+
+Buffer-Diffing (Spec §8) entfällt mit dem Buffer. Oracle-Artefakte jetzt: **End-Dict `D`** (sortiert, mit Typ-Tags), **IO-Trace** (`_print`-Ausgaben in Reihenfolge), optional **Parse-Dumps** pro Unit/Rumpf (Baum + Grammatik-Version) für Parser-Regression. Der Korpus (12 grüne Fälle) wird auf diese Artefakte umgestellt; die Fälle selbst bleiben gültig.
+
+---
+
+## 8. Komplexität
+
+*n* = Programmtokens, *T* = ausgeführte Core-Operationen (per Turing-Vollständigkeit unabhängig von *n*), *m* = Rumpflänge, *r* = Regelanzahl, *k* = Unit-Länge.
+
+| Komponente | naiv | mit Cache |
+|---|---|---|
+| Tokenisierung + Pre-Scan | O(n), einmalig | — |
+| Parse pro Unit (Pratt, head-indiziert) | O(k) | Top-Level: O(1) bei stabiler Grammatik-Version |
+| Makro-Aktivierung | O(m) Re-Parse | O(1) amortisiert (Cache invalidiert nie, §5.2) |
+| Label-Lookup | O(m) Scan | O(1) (Tabelle memoisiert) |
+| Regel-Lookup / Grammatik-Snapshot | O(log r) / O(1) | — |
+| Frame-Push/Pop | O(1) | — |
+
+Gesamt **O(n + Σ Erstparses + T)** mit konstantem Overhead pro Schritt — asymptotisch gleichwertig zum v2-Kompilationsmodell; ohne Caching Degradation zu O(n + T·m). Speicher: O(n + Stacktiefe + |D| + Parse-Caches); Grammatik-Versionen sind per Struktur-Sharing fast gratis. Die „Magie der Selbstentfaltung" kostet also weder Berechenbarkeit noch Asymptotik, sondern statische Optimierbarkeit (§7.2) und die strikte Parse-/Laufzeit-Phasentrennung.
+
+---
+
+## 9. Prelude
+
+Konventionen unverändert (interne Keys GROSS, Makros `X_M`, Labels `X_L`). Änderungen gegenüber v2 §8 sind markiert.
+
+### 9.1 Slot-Keys vorbelegen (Typ-Snapshot für `_nt`)
+
+```
+_store ACC 0
+_store OP  0
+_store VAR NIL_KEY          ; NEU: key-Typ → VAR bindet roh (lvalue, §4.4)
+_store VAL NIL
+_store NEGONE _sub 0 1
+```
+
+`NIL_KEY` als key-typisierte Default-Belegung analog `NIL`/`NIL_LIST`.
+
+### 9.2 Makros und Regeln
+
+Arithmetik, NEG, Klammern, Präzedenzen: unverändert wie v2 §8.2/8.3. Geändert:
+
+```
+_store ASSIGN_M _macro _store _get VAR VAL VAL _end   ; Durchschreiben (§4.4), bare VAL = Ergebnis
+_exprright 0 _pattern _nt VAR _t = _nt VAL _end       ASSIGN_M
+```
+
+Die Bool-Algebra-Regeln aus dem Sprint (`aadff83`) bleiben mechanisch unverändert gültig — sie sind gewöhnliche `_expr`-Regeln und profitieren nur davon, dass Rumpf-Grammatikbewusstsein jetzt Normalfall ist. Listen-Literal/`_ntcollect` weiterhin out (v4).
+
+### 9.3 Jump
+
+```
+_store JMPTO NIL            ; hält einen lbl-Wert (§6.2)
+_store ZERO  0
+_store JMP_M _macro _brz ZERO JMPTO _end
+_expr 0 _pattern _t #jmp _nt JMPTO _end   JMP_M
+```
+
+`JMPTO` erwartet einen `lbl` (Rumpf-Identität + Index); der Sprung entrollt bis zum passenden Frame (§6.2) — deshalb funktioniert `#jmp` als Makro, ohne im falschen Frame zu landen.
+
+---
+
+## 10. Interpreter #1 — Strukturvorgaben (from scratch)
+
+Kein Port des Prototyps. Tragende Strukturen:
+
+- **Grammatik**: persistente Map (OCaml `Map`), Versionen als Werte, Snapshot in Makro-Werten.
+- **Frames**: expliziter Stack `{body_id; ops; ip; labels; result}`; Top-Level ist Frame 0 mit wachsender Op-Folge.
+- **Parse-Cache**: `(Makro-Wert-Identität) → Rumpf-Parse` (Version steckt im Wert); Top-Level `(Unit-Index, Version) → Parse`.
+- **Werte-ADT**: v2-Spec §1 plus `Lbl of body_id * int`, minus Buffer-Belange; `Macro of tok list * grammar_version`.
+- Modul-Schnitt sinngemäß wie Spec §10, `emit.ml` entfällt, dafür `frame.ml`/`cache.ml`.
+
+Erschöpfendes ADT-Matching bleibt das Argument für OCaml: die Element×Rolle×Typ-Kombinatorik ist durch Frames und `lbl` eher gewachsen.
+
+---
+
+## 11. Offene Punkte / v4
+
+- **Listen / `_ntcollect` / Listen-Literal**, parametrisierter Element-Typ, `string`; List-Base-Instruktionen.
+- **`_struct` / PEG**: geordnete Wahl mit Backtracking; Fallstricke wie v2 §3.7 (Verdeckung, Linksrekursion, beobachtbares Backtracking — Match-Seiteneffektfreiheit §4.1 ist die Vorbereitung).
+- **Continuations**: Wiedereintritt über das Entroll-Modell (§6.2) hinaus; würde `lbl` zu einer First-class-Fortsetzung verallgemeinern.
+- **Statisches Slot-Typsystem** (`_type`, declare-once statt last-write-wins) — eigener Sprint, wie geplant.
+- **Echte Makro-Hygiene** für Slot-Keys (Labels sind erledigt, §6.1).
+- **Fehler-Reproduzierbarkeit**: pro Unit die Parse-Version protokollieren — fällt mit dem Cache-Key praktisch gratis ab.
+- **Tokenizer**: `3*(4)` ohne Spaces.
+- **Tooling**: Highlighting kennt die Syntax prinzipbedingt nicht; ein „Grammatik-Version-Dump nach Prelude" könnte semi-statisches Highlighting speisen.

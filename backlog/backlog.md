@@ -9,23 +9,22 @@ call "BACKLOG 9". Those documents are append-only and were not rewritten, so the
 1:1 by construction and stays that way. `T-016`/`T-017` come from the old "Also open, tracked
 elsewhere" section.
 
-## Roadmap to v1.0
+## Roadmap
 
-The tickets on this board are the v1.0 scope: no new feature tickets until it ships (bugs and
-refinements still welcome). Sprints 1–9 (`pattern-elements`, `lexical-rules`, `grammar-values`,
-`minimal-kernel`, `usable-speed`, `kernel-prep`, `kernel-build`, `kernel-refine`, `coreutils`) are
-shipped; the kernel, coreutils and the Protos tests stand (ADR 0153–0183). Rule of the
-order from here: what builds on the kernel's layer model or calling convention comes after the
-layer it stands on.
+Sprints 1–9 (`pattern-elements`, `lexical-rules`, `grammar-values`, `minimal-kernel`,
+`usable-speed`, `kernel-prep`, `kernel-build`, `kernel-refine`, `coreutils`) are shipped; the
+kernel, coreutils and the Protos tests stand (ADR 0153–0183). **Protos 1.0 is the state sprint 10
+closes with** (ADR 0186); everything after it is 1.1 and later. Rule of the order: what builds on
+the kernel's layer model or calling convention comes after the layer it stands on.
 
-| # | Sprint | Tickets | Why together |
-| --- | --- | --- | --- |
-| 10 | `docs-rewrite` | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-107` | the efficient ProScript and the docs on the workspace schema — rulebook, reference, tutorial (ADR 0184, 0185); running, `artefacts/docs-rewrite/sprint.md` |
-| 11 | `compiled-bodies` | `T-077` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, shaped at its `open-sprint` |
-| 12 | `lambdas-types` | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
-| 13 | `libraries` | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
+| # | Sprint | Version | Tickets | Why together |
+| --- | --- | --- | --- | --- |
+| 10 | `docs-rewrite` | 1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-107` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial (ADR 0184–0186); running, `artefacts/docs-rewrite/sprint.md` |
+| 11 | `compiled-bodies` | 1.1+ | `T-077`, `T-103` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, with the final kernel review beside it; shaped at its `open-sprint` |
+| 12 | `lambdas-types` | 1.1+ | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
+| 13 | `libraries` | 1.1+ | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 
-Unscheduled: `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework) and `T-099` (one output native), after `T-094`; `T-042` (diagnostics) placed once shaped; `T-103` (final kernel review) before v1.0.
+Unscheduled (1.1+): `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework) and `T-099` (one output native), after `T-094`; `T-042` (diagnostics) placed once shaped; `T-100` (coreutils reload isolation).
 
 ## Draft
 
