@@ -13,18 +13,19 @@ elsewhere" section.
 
 Sprints 1–9 (`pattern-elements`, `lexical-rules`, `grammar-values`, `minimal-kernel`,
 `usable-speed`, `kernel-prep`, `kernel-build`, `kernel-refine`, `coreutils`) are shipped; the
-kernel, coreutils and the Protos tests stand (ADR 0153–0183). **Protos 1.0 is the state sprint 10
-closes with** (ADR 0186); everything after it is 1.1 and later. Rule of the order: what builds on
+kernel, coreutils and the Protos tests stand (ADR 0153–0183). **Sprint 10 shipped as `0.1.0`**, the first
+release (ADR 0192); every sprint after it is 0.2 and later, and `1.0.0` comes once programs can
+rely on compatibility. Rule of the order: what builds on
 the kernel's layer model or calling convention comes after the layer it stands on.
 
 | # | Sprint | Version | Tickets | Why together |
 | --- | --- | --- | --- | --- |
-| 10 | `docs-rewrite` | 1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-108` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial, entry files (ADR 0184–0186); running, `artefacts/docs-rewrite/sprint.md` |
-| 11 | `compiled-bodies` | 1.1+ | `T-077`, `T-103` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, with the final kernel review beside it; shaped at its `open-sprint` |
-| 12 | `lambdas-types` | 1.1+ | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
-| 13 | `libraries` | 1.1+ | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
+| 10 | `docs-rewrite` | 0.1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-108` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial, entry files (ADR 0184–0191); shipped, `artefacts/docs-rewrite/sprint.md` |
+| 11 | `compiled-bodies` | 0.2+ | `T-077`, `T-103` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, with the final kernel review beside it; shaped at its `open-sprint` |
+| 12 | `lambdas-types` | 0.2+ | `T-050`, `T-061` | values that carry behaviour and user types, both hang on the calling convention |
+| 13 | `libraries` | 0.2+ | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
 
-Unscheduled (1.1+): `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework) and `T-099` (one output native), after `T-094`; `T-042` (diagnostics) placed once shaped; `T-100` (coreutils reload isolation).
+Unscheduled (0.2+): `T-085` (`_glued` back?), once a surface need shows up; `T-095` (native concat) and `T-096` (`_end` bootstrappable), kernel refinements from `T-092`; `T-098` (benchmark in the test framework) and `T-099` (one output native), after `T-094`; `T-042` (diagnostics) placed once shaped; `T-100` (coreutils reload isolation).
 
 ## Draft
 

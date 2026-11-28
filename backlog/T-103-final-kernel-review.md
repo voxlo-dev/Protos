@@ -13,7 +13,7 @@
 The kernel grew through many sprints, each moving policy out of OCaml (ADR 0156, 0161, 0181, 0183).
 What stayed behind was never looked at in one pass: modules and flags that only tests or debugging
 still use, natives a coreutils rule could replace or that one family native could merge, aliases
-kept for a transition. A small kernel is the project's point; the review comes with 1.1 (ADR 0186).
+kept for a transition. A small kernel is the project's point; the review comes after the first release (ADR 0192).
 
 ## What
 

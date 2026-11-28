@@ -2,18 +2,19 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0192`**
+**Next decision: `0193`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0192** The `docs-rewrite` state ships as `0.1.0`, not `1.0.0`: while the major is `0` a release may break programs, `1.0.0` is the first that promises compatibility; the roadmap's 1.1+ becomes 0.2+ (supersedes 0186) · `accepted` 2026-11-28 · [release-0.1.0](../artefacts/release-0.1.0/release.md)
 - **0191** ProScript `"…"` and `'…'` take the escapes `\n \t \r \0 \\ \" \'`, an unknown one is a RunError when the literal is read; `"""…"""` stays verbatim; one lexical rule per quote (refines 0188) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0190** ProScript `for I of S` iterates indices, `for I in N` counts `0 … N−1`, `switch V case A then { … } … else { … }` chains like `if … else`, first `==` match wins, no match yields NIL (T-049) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0189** ProScript's operator bodies are raw macros with no native members (`+` keeps none for int/float, ADR 0178 holds); ebnf, regex and numbers stay loaded (T-071, amends T-071) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0188** ProScript `"` and `'` literals end at their line: only a quote on the same line closes them, an unpaired quote chunks as a plain token; `"""…"""` spans lines (T-101) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0187** A slot whose optional anchor (terminal-led `_opt`, group divergence with an ending branch) is absent is reparsed at its rule's precedence; kernel fix inside a no-kernel sprint (T-102, refines 0093) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
-- **0186** Protos 1.0 is the state `docs-rewrite` closes with; compiled bodies, the kernel review, lambdas, user types and libraries are 1.1+ (amends the backlog roadmap) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0186** Protos 1.0 is the state `docs-rewrite` closes with; compiled bodies, the kernel review, lambdas, user types and libraries are 1.1+ (amends the backlog roadmap) · `superseded by 0192` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0185** The ProScript demo `examples/proscript-demo.prs` is a new, simpler implementation written with the tutorial; `T-071` rewrites `proscript.prs` in place, today's source is not kept (T-107, T-071, amends 0179) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0184** Docs follow the workspace schema: `docs/behaviour.md` (one file per layer in `docs/behaviour/`) is the rulebook, `docs/product/` the English user docs (reference 0–4, ProScript tutorial); `konzept.md`, `proscript.md`, `Projektdokumentation.md` freeze in `artefacts/docs-rewrite/`, 2–3 `konzept.md` milestones from git in their sprints' artefacts (T-105, T-106, T-107) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0183** Acceptance tests are self-checking Protos programs under `test/protos/`, one file per layer and one process per file, on `kernel/test.prs` (`_test`/`_expect`/`_expect_error`/`_report`); no dict dump as an oracle; errors pinned through `_catch ERROR` (ADR 0166); new native `_output M` captures printed text; the corpus migrates in `T-097` (T-094, amends 0156) · `accepted` 2026-11-27 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
