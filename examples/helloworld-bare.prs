@@ -1,0 +1,27 @@
+__bootstrap__ _fix __FIX__
+__bootstrap__ _word __WORD__
+__bootstrap__ _pattern _fix __PATTERN__ 0 0
+__bootstrap__ _till _fix __ELEM__ 0 3
+__bootstrap__ _lexskip _fix _fix __LEXRULE__ 0 2 1 __NIL__
+__bootstrap__ _activate __ACTIVATE__
+_activate _lexskip _pattern _word # _till __EOL__ _end
+# hello from nothing: run with `--bare`, so no prelude and no import; the parser knows `__bootstrap__` alone,
+# which names a native as a word; the lines above made `#` a comment, the rest builds `say "…"` and uses it
+
+# the reader forms a rule needs: macros, slots, captures, lexical and syntax rules
+__bootstrap__ _macro __MACRO__
+__bootstrap__ _bind _fix _fix __SLOT__ 0 0 0 0
+__bootstrap__ _cap __CAP__
+__bootstrap__ _lexrule _fix __LEXRULE__ 0 0
+__bootstrap__ _rule _fix __RULE__ 0 0
+__bootstrap__ _print __PRINT__
+
+# a string literal: the text between two quotes, captured as one token
+_activate _lexrule _pattern _word " _cap TEXT _till _word " _word " _end _macro TEXT _end
+# `say TEXT` prints the text and a line break
+_activate _rule 0 _pattern _word say _bind TEXT _end _macro
+    _print TEXT
+    _print __EOL__
+_end
+
+say "Hello, World!"

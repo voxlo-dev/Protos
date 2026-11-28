@@ -1,4 +1,5 @@
-_eval _read _word proscript.prs _word proscript.prs
+_coreutils
+_import _word proscript.prs
 // the first program: load ProScript, print a line
 
 print "Hello, World!"

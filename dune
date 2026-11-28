@@ -129,3 +129,13 @@
   (source_tree examples))
  (action
   (run %{exe:bin/main.exe} test/protos/examples.prs)))
+
+; the bare hello world runs without the prelude, so it is a process of its own; its output is diffed
+(rule
+ (alias runtest)
+ (deps examples/helloworld-bare.prs test/protos/helloworld-bare.expected)
+ (action
+  (progn
+   (with-stdout-to helloworld-bare.out
+    (run %{exe:bin/main.exe} --bare examples/helloworld-bare.prs))
+   (diff test/protos/helloworld-bare.expected helloworld-bare.out))))

@@ -1,0 +1,12 @@
+_coreutils
+_import _word proscript.prs
+// a literal of your own, written as a regex: `HH:MM` lexes as one token whose value is minutes since midnight
+
+TIME = regex (?<H> [0-9][0-9]?) : (?<M> [0-9][0-9]) end
+// ProScript has no word for lexical rules, so the core op installs it; the captures arrive as text
+_activate _lexrule TIME { toint H * 60 + toint M }
+
+print 9:45
+print 12:30 - 9:45
+lunch = 12:00
+print lunch + 90 > 13:15

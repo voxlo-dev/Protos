@@ -1,4 +1,5 @@
-_eval _read _word proscript.prs _word proscript.prs
+_coreutils
+_import _word proscript.prs
 // records without kernel support: a point is a list, and each field a rule from its name to an index
 
 rule ebnf P "." "x" end prec 95 run { P[0] }

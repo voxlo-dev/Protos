@@ -75,7 +75,9 @@
   invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints what the program prints (`--trace` adds
   the dict and trace dumps, `--parse-dump` the parse dump). A program that uses surface syntax loads
-  ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. A relative path resolves
+  ProScript itself with `_coreutils` and `_import _word proscript.prs` — no switch (ADR 0058); see
+  `examples/helloworld.prs`. `--bare` skips the prelude: `examples/helloworld-bare.prs` builds its syntax
+  from `__bootstrap__` alone. A relative path resolves
   against the running file's directory (ADR 0099), so an example runs from any cwd; the REPL resolves
   against the cwd. A file a test reaches this way must be a `deps` of its dune stanza.
 
@@ -107,7 +109,8 @@ resolve against `kernel/`, so ProScript loads with
 
 - Acceptance tests are Protos programs under `test/protos/`, one file per layer (`kernel`, `coreutils`,
   `notations`, `proscript-*`, `examples`), each its own process and its own `runtest` rule in the root
-  `dune`. Run one: `dune exec bin/main.exe -- test/protos/kernel.prs`. A green file prints only
+  `dune`; `examples/helloworld-bare.prs` runs with `--bare` and is diffed against
+  `test/protos/helloworld-bare.expected`. Run one: `dune exec bin/main.exe -- test/protos/kernel.prs`. A green file prints only
   `NAME: P/T passed`; a red one prints one line per failed check and exits 1. `dune test` prints those
   lines before alcotest's, so grep for `passed` as well as alcotest's summary.
 - The framework is `kernel/test.prs`, a coreutils module: `_test NAME M`, `_expect ACTUAL EXPECTED`

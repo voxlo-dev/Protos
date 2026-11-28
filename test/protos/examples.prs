@@ -5,11 +5,11 @@ _ruleset _word notes
 _comment _word ; EOL
 _ruleset _word main
 
-; examples/: each program runs once, as the program it is, and what it prints is pinned. A program loads its
+; examples/: each program runs once, as the program it is, and what it prints is pinned. A program imports its
 ; language itself through a path relative to its own file, so its run is captured in core syntax and the language
 ; is unloaded right after, inside the capture: the next line, `<<<...>>>` included, reads under core syntax again.
 ; ProScript's modules go with it, since a stale numbers.prs would shadow a fresh load. `;` is ProScript's own
-; separator, so the `;` notes end here
+; separator, so the `;` notes end here. helloworld-bare.prs needs `--bare` and runs as a process of its own
 _unload _word notes
 _store OUT_helloworld _output _macro
     _eval _read _word ../../examples/helloworld.prs _word ../../examples/helloworld.prs
@@ -130,6 +130,36 @@ seq(nil) = [ 1 3 3 ]
 seq(nil) = [  ]
 9
 seq(nil) = [ 1 2 ]
+>>>
+_end
+_store OUT_regex_demo _output _macro
+    _eval _read _word ../../examples/regex-demo.prs _word ../../examples/regex-demo.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word regex_demo _macro
+    _expect OUT_regex_demo <<<585
+165
+1
+>>>
+_end
+_store OUT_numbers_demo _output _macro
+    _eval _read _word ../../examples/numbers-demo.prs _word ../../examples/numbers-demo.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word numbers_demo _macro
+    _expect OUT_numbers_demo <<<255
+5
+1000
+2500.5
+0.004
+-41
+3.0
 >>>
 _end
 _store OUT_brainfck _output _macro
