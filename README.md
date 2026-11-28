@@ -103,3 +103,7 @@ protos/
 Developers and AI agents start with [AGENTS.md](AGENTS.md): structure, code style, conventions and
 where each doc lives. Open work is on [backlog/backlog.md](backlog/backlog.md), settled design
 decisions in [docs/decisions.md](docs/decisions.md).
+
+## License
+
+[MIT](LICENSE)
