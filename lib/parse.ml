@@ -336,7 +336,8 @@ and lockstep st ~veto ~finish (cands : Grammar.cand list) prefix : (rule * bindi
                     Some (Grammar.shared_anchor ~end_is_term:false ~outer:Grammar.tset_none ~enclosing:(inherited st) tails)
                 | PTerm _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> None
               in
-              let bs = step ?anchor ~own:(List.map fst cands) st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
+              let reopen = match el with PSlot _ -> Grammar.reopen_prec tails | PTerm _ | POpt _ | PRep _ | PAlt _ | PNotword _ | PCap _ -> None in
+              let bs = step ?anchor ?reopen ~own:(List.map fst cands) st r0 (erase_typ el) after ~rep:Outside ~outer:Grammar.tset_none in
               lockstep st ~veto ~finish tails (List.rev_append bs prefix))
       | parts -> lockstep st ~veto ~finish (diverge st parts) prefix)
 
@@ -352,6 +353,13 @@ and reading r f =
         reader_tagged := tagged;
         raise (ParseError (tagged, at)))
   | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> f ()
+
+(* Is one of an anchor's terminals next, seen across a newline like [terminal_seen]? *)
+and anchor_ahead st terms =
+  match peek_nl st with
+  | Some (TWord w) -> Grammar.tset_mem terms w
+  | Some (TNum _) -> false
+  | Some TNL | None -> Grammar.tset_mem terms nl_head
 
 (* Is terminal [t] next? The newline terminal is the line end itself; any other is seen across a
    newline, like [walk_opt]'s gate. Shared by [diverge] and [walk_alt]. *)
@@ -423,7 +431,7 @@ and walk ?(after = []) st r pels ~rep ~outer acc =
 
 (* One pattern element, [rest] being what follows it: the bindings it produces, in order. A slot
    shared by a rule group gets its [anchor] from the whole group ([Grammar.shared_anchor]). *)
-and step ?anchor ?own st r el rest ~rep ~outer =
+and step ?anchor ?reopen ?own st r el rest ~rep ~outer =
   match el with
   (* The newline terminal matches a [TNL] and nothing else (ADR 0081) — and must not be skipped
      over on the way, which is why the skip below is conditional. *)
@@ -507,16 +515,31 @@ and step ?anchor ?own st r el rest ~rep ~outer =
         | None -> Grammar.slot_anchor ~outer ~enclosing:(inherited st) rest
       in
       let pushed = own.terms <> Grammar.tset_none in
-      if pushed then st.pending <- own :: st.pending;
       let start = st.pos in
-      let node =
+      let parse_at sp =
+        if pushed then st.pending <- own :: st.pending;
         match parse st sp with
-        | node -> node
+        | node -> if pushed then st.pending <- List.tl st.pending; node
         | exception e ->
             if pushed then st.pending <- List.tl st.pending;
             raise e
       in
-      if pushed then st.pending <- List.tl st.pending;
+      (* an optional anchor that does not follow leaves the slot at its rule's own precedence
+         (ADR 0187): parsed again from its start, on that miss only *)
+      let reopen =
+        match anchor, rep with
+        | Some _, _ -> reopen
+        | None, Outside -> Grammar.reopen_prec [ (r, rest) ]
+        | None, (Separated | Adjacent) -> None
+      in
+      let node = parse_at sp in
+      let node =
+        match reopen with
+        | Some p when sp = Grammar.loosest && p <> sp && not own.closed && not (anchor_ahead st own.terms) ->
+            st.pos <- start;
+            parse_at p
+        | Some _ | None -> node
+      in
       let node = match slot.mode with
         | Defer -> defer_wrap st start node
         | Plain | Body _ -> node

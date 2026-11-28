@@ -7,13 +7,13 @@ _ruleset _word main
 _unload _word notes
 _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 
-// ProScript control flow (T-097, from the corpus): blocks and their scopes, `if`, `while`, `for`, `until`,
+// ProScript control flow: blocks and their scopes, `if`, `while`, `for`, `until`,
 // `break`, `try`, statement units. The whole file runs under ProScript, so `//` is the notes comment and
 // `<<<TEXT>>>` is out of reach: expected text is built with EOL. Names carry a prefix per section because
 // all sections share one dictionary; a `define` or `rule` stays installed, so its head word is named apart
 // too. What a program prints is captured through `_output`; loops that would only print log into a list
 
-// --- a define in a block (block-define-local, T-070, ADR 0163): any block is a scope, also `if … then { … }`
+// --- a define in a block: any block is a scope, also `if … then { … }`
 // at top level; the function defined in it is gone after the block
 bd_out = _output _macro
     if 1 == 1 then {
@@ -28,7 +28,7 @@ _test _word a_define_in_a_top_level_block_is_gone_after_it _macro
     _expect_error _word ParseError _macro _eval bd_text _word bd_src _end
 _end
 
-// --- parse errors in blocks (block-error-activation, block-error-lazy, T-004, ADR 0108, 0110): a block is
+// --- parse errors in blocks: a block is
 // read by token balance and its units are parsed at activation: the bad line is a ParseError at the first
 // run, after the lines before it ran, and never reported while the block is not run
 be_f = {
@@ -52,7 +52,7 @@ _test _word a_parse_error_in_a_block_surfaces_at_its_first_run _macro
     _expect el_out W
 _end
 
-// --- locals (block-local, local-reads-outer, T-048, ADR 0126): `local x = v` declares in the innermost block
+// --- locals: `local x = v` declares in the innermost block
 // and dies with it; the right side is evaluated before the declaration, so it reads the outer key; a bare
 // `local` is NIL and a later `=` writes into it
 lo_x = 1
@@ -99,7 +99,7 @@ _test _word a_local_reads_the_outer_key_before_it_declares _macro
     _expect lr_after_decl 5
 _end
 
-// --- explicit macro bodies (body-passthrough-newlines, exec-macro, inline-loop, cond-inline): `_macro … _end`
+// --- explicit macro bodies: `_macro … _end`
 // passes through `{ }` on one line or several, `_exec` runs a stored macro as a subroutine, `_while` re-runs
 // an inline body, `if` takes inline macros for both branches and an absent `else` is a no-op
 bp_m = { _macro _print 7 _end }
@@ -139,7 +139,7 @@ _test _word explicit_macro_bodies_run_as_subroutines _macro
     _expect ci_out W
 _end
 
-// --- `if` and its condition (cond-clobber, ADR 0046, if-writes-outer): a branch that does arithmetic must
+// --- `if` and its condition: a branch that does arithmetic must
 // not leak into the loop key of the `if`, also nested; an undeclared write in a branch reaches the outer key
 cc_a = 5
 if 1 then _macro
@@ -176,7 +176,7 @@ _test _word an_if_branch_does_not_clobber_its_own_condition _macro
     _expect iw_2 2
 _end
 
-// --- block literals as values (expr-block, macro-result, ADR 0018, 0020, 0064): `{ e }` is a storable macro
+// --- block literals as values: `{ e }` is a storable macro
 // that runs any number of times and takes assignments, `run` lifts its result in expression position at
 // prec 95, and a block binds directly into the branch slot of `if` and the body slot of `while`
 eb_a = 0
@@ -216,8 +216,7 @@ _test _word a_block_literal_is_a_storable_macro _macro
     _expect mr_i 3
 _end
 
-// --- statement units (multiline-units, stmt-sequence, stmt-sequence-trailing, valueless-trailing-unit,
-// ADR 0021, 0066, 0079, 0085, 0087, 0149): an open construct reads on over the line end, a finished one ends
+// --- statement units: an open construct reads on over the line end, a finished one ends
 // at it (`- 1` after `B = 9` is a unit of its own), a comment after a statement is trivia, a block holds one
 // unit per line, `;` chains units and may end a unit, a trailing comment does not blank a body's value
 mu_A = ( 1
@@ -238,8 +237,8 @@ if mu_C > 3 then {
 mu_L = [ 1 ,
       2 ,
       3 ]
-mu_S = "zwei
-zeilen"
+mu_S = """zwei
+zeilen"""
 mu_len = lengthof mu_S
 mu_E = 42 // no separator needed
 _test _word an_open_construct_reads_over_the_line_end _macro
@@ -250,8 +249,8 @@ _test _word an_open_construct_reads_over_the_line_end _macro
     _expect mu_log W
     _store W _list 1 2 3
     _expect mu_L W
-    _expect mu_S "zwei
-zeilen"
+    _expect mu_S """zwei
+zeilen"""
     _expect mu_len 11
     _expect mu_E 42
 _end
@@ -285,7 +284,7 @@ _test _word the_unit_separator_chains_and_may_end_a_unit _macro
     _expect vt_and 1
 _end
 
-// --- `while` (while-loop, nested-while, nested-loop-slots): the condition is deferred and re-read each round,
+// --- `while`: the condition is deferred and re-read each round,
 // as an explicit macro or a bare expression with `and`; nested loops each keep their own state; an `if` in
 // the body takes both branches and does not replace the body; `lengthof` and the getter bind tighter than
 // the operators; bubble sort runs through `for` > `while` > `if`
@@ -362,7 +361,7 @@ _test _word an_if_in_a_while_body_and_the_access_precedences _macro
     _expect nl_array W
 _end
 
-// --- `for` over sequences (seq-iteration, string-iteration, nested-for, plus-in-for, ADR 0037, 0039): the sum
+// --- `for` over sequences: the sum
 // of a list, the loop key holds the last element at top level, the sequence stays untouched, a list literal
 // iterates directly, the empty list runs zero rounds, `for` sits in a `while` body and in a `for`, a string
 // iterates by codepoint and `_store` on `_nth` rebuilds one, `+` works on strings and numbers in the body
@@ -446,7 +445,7 @@ _test _word plus_inside_a_for_body _macro
     _expect pf_t 6
 _end
 
-// --- the loop variable is a local of its block (for-loop-variable-local, T-054, ADR 0104): an outer key of
+// --- the loop variable is a local of its block: an outer key of
 // that name stays untouched, the variable holds the last element inside the block, and a function with a
 // `for` writes no loop variable into the dictionary
 fl_x = 1
@@ -472,7 +471,7 @@ _test _word the_loop_variable_is_local_to_the_block _macro
     _expect_error _word RunError _macro fl_chk = fl_item _end
 _end
 
-// --- a rule whose body is a `for`, called inside a `for` (for-rule-for): the inner loop belongs to the rule's
+// --- a rule whose body is a `for`, called inside a `for`: the inner loop belongs to the rule's
 // activation, so the outer variable survives
 fr_log = [ ]
 rule ebnf "frshow" FR_SW end
@@ -486,7 +485,7 @@ _test _word a_rule_with_a_for_runs_inside_a_for _macro
     _expect fr_log W
 _end
 
-// --- `until` ranges (until-step, until-step-zero, T-049): `FROM until TO step S` counts up while below, a
+// --- `until` ranges: `FROM until TO step S` counts up while below, a
 // negative step counts down, a step against the direction is empty, float steps work, plain `until` is
 // unchanged; a zero step is a RunError, not an endless loop
 us_a = 0 until 10 step 3
@@ -514,7 +513,7 @@ _test _word until_counts_with_a_step _macro
     _expect_error _word RunError _macro _eval us_zero _word us_src _end
 _end
 
-// --- `break` (loop-break, T-082, ADR 0154): a fresh tag per loop activation; `while` and `for … until` leave
+// --- `break`: a fresh tag per loop activation; `while` and `for … until` leave
 // at once, an inner `break` leaves only the inner loop, a block passed to a function that loops itself leaves
 // the loop it was written in, a `break` after an inner loop finds the outer tag again, and `break` passes
 // through `try` as no throw
@@ -567,7 +566,7 @@ _test _word break_leaves_the_loop_it_was_written_in _macro
     _expect lb_log W
 _end
 
-// --- short-circuit (short-circuit, ADR 0019): `and`/`or` evaluate the right operand only while the result is
+// --- short-circuit: `and`/`or` evaluate the right operand only while the result is
 // open, seen on a counter; precedence stays, an unbound right operand is never read, and `true or …` is true
 sc_z = 0
 sc_bump = _macro sc_z ++ _end
@@ -597,7 +596,7 @@ _test _word and_or_evaluate_the_right_side_only_when_needed _macro
     _expect sc_t4 0
 _end
 
-// --- `try` and `throw` (try-catch, T-082, ADR 0154): `try` yields the body's result, a kernel error arrives as
+// --- `try` and `throw`: `try` yields the body's result, a kernel error arrives as
 // `[KIND, MESSAGE, WHERE]` and skips the rest of the body, a thrown value arrives as it is, also out of a
 // called function, a throw from a handler reaches the next `try` out, and the run goes on
 tc_r1 = try { 5 + 1 } catch tc_e { 0 }
@@ -634,10 +633,10 @@ _test _word try_catches_kernel_errors_and_thrown_values _macro
     _expect tc_after 1
 _end
 
-// --- errors of the loop and the call forms (for-scalar-error, return-dead-tag, T-086, ADR 0038, 0172): a
-// scalar has length 1, so `for` starts one round and `_nth` rejects it, a limit the rule leaves uncaught; a
+// --- errors of the loop and the call forms: a
+// scalar other than an int (which `for I in N` counts) has no length, a RunError the rule leaves uncaught; a
 // block kept past its function's end returns to a dead tag, a RunError instead of a silent return
-fs_text = "for fs_x in 5 do { print fs_x }"
+fs_text = "for fs_x in 'c' do { print fs_x }"
 define rdkeep = {
     [ { return 1 } ]
 }
@@ -651,7 +650,7 @@ _test _word a_scalar_for_and_a_dead_return_tag_are_run_errors _macro
     _expect_error _word RunError _macro rd_res = run rdhost _end
 _end
 
-// --- hygiene of writer rules (writer-hygiene, increment): a rule that writes a caller-named key (`=`, `+=`,
+// --- hygiene of writer rules: a rule that writes a caller-named key (`=`, `+=`,
 // `++`, `a [ i ] = v`, `for`) resolves it from its own activation, so the program's own VALUE, TARGET, NAME,
 // INDEX, LENGTH and RESULT take every write; post and pre `++`/`--` yield the old and the new value, write
 // back at once (`a ++ * a` reads the new `a`) and bind tighter than `+`
@@ -706,5 +705,56 @@ _test _word post_and_pre_increment_and_decrement _macro
     _expect in_a 6
     _expect in_d 11
     _expect in_c 11
+_end
+// --- more loop forms and switch: `for I of S` runs over the indices and yields S, `for I in N`
+// counts 0 to N - 1 and yields N, none for N <= 0; `break` leaves each; `switch` runs the first case whose value
+// `==` its value, evaluated in order up to it, else the else body, else NIL; cases chain on the closing lines
+lf_L = [ 10 , 20 , 30 ]
+lf_idx = []
+lf_res = for lf_i of lf_L do { lf_idx += lf_i }
+lf_none = 0
+for lf_i of [] do { lf_none = 1 }
+lf_cnt = []
+lf_n = for lf_k in 4 do { lf_cnt += lf_k }
+for lf_k in 0 do { lf_none = 2 }
+for lf_k in 0 - 3 do { lf_none = 3 }
+lf_brk = []
+for lf_k in 10 do { if lf_k == 2 then { break }; lf_brk += lf_k }
+for lf_i of lf_L do { if lf_i == 1 then { break }; lf_brk += lf_i }
+lf_sum = 0
+for lf_k in 2 + 1 do { lf_sum = lf_sum + lf_k }
+_test _word for_of_iterates_indices_and_for_in_n_counts _macro
+    _expect lf_idx _list 0 1 2
+    _expect lf_res lf_L
+    _expect lf_none 0
+    _expect lf_cnt _list 0 1 2 3
+    _expect lf_n 4
+    _expect lf_brk _list 0 1 0
+    _expect lf_sum 3
+_end
+sw_x = 2
+sw_a = switch sw_x case 1 then { "one" } case 1 + 1 then { "two" } else { "many" }
+sw_b = switch 9 case 1 then { "one" } else { "many" }
+sw_c = switch 9 case 1 then { "one" }
+sw_seen = []
+sw_d = switch 2 case run { sw_seen += 1; 1 } then { "a" } case run { sw_seen += 2; 2 } then { "b" } case run { sw_seen += 3; 3 } then { "c" }
+sw_e = switch [ 1 , 2 ] case [ 1 ] then { "short" } case [ 1 , 2 ] then { "pair" }
+sw_f = switch 'b' case 'a' then {
+    "first"
+} case 'b' then {
+    "second"
+} else {
+    "other"
+}
+sw_g = switch 1 case 1 then { "first" } case 1 then { "second" }
+_test _word switch_runs_the_first_matching_case _macro
+    _expect sw_a "two"
+    _expect sw_b "many"
+    _expect _typeof sw_c _T_NIL
+    _expect sw_d "b"
+    _expect sw_seen _list 1 2
+    _expect sw_e "pair"
+    _expect sw_f "second"
+    _expect sw_g "first"
 _end
 _report _word proscript_control

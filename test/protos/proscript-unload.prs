@@ -5,12 +5,12 @@ _ruleset _word notes
 _comment _word ; EOL
 _ruleset _word main
 
-; ProScript unloaded (T-097, from the corpus): what a program keeps of the language after `_unload PROSCRIPT`.
+; ProScript unloaded: what a program keeps of the language after `_unload PROSCRIPT`.
 ; Each section loads ProScript afresh into PROSCRIPT, so it starts under ProScript syntax and ends in core
 ; syntax; ProScript reads `;` as its own separator, so the `;` notes are unloaded around each load and filed
 ; again after the unload. A `define` stays installed for the process, so its head word is named apart per section
 
-; --- the actions of a DSL (proscript-unload, spec rule-groups, ADR 0114): macros written under ProScript keep
+; --- the actions of a DSL: macros written under ProScript keep
 ; the grammar they were read with, so they run after the unload while the DSL's own rules are installed in core
 ; syntax
 _unload _word notes
@@ -34,7 +34,7 @@ _test _word actions_written_under_proscript_run_after_the_unload _macro
     _expect OUT W
 _end
 
-; --- ProScript syntax is gone (proscript-unload-syntax-gone): the assignment before the unload ran under
+; --- ProScript syntax is gone: the assignment before the unload ran under
 ; ProScript, the same line after it is a ParseError
 _unload _word notes
 _store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
@@ -50,7 +50,7 @@ _test _word an_assignment_after_the_unload_is_a_parse_error _macro
     _expect_error _word ParseError _macro _eval SRC _word SRC _end
 _end
 
-; --- user functions are not ProScript rules (fn-unload-keeps-functions, ADR 0114): `define` does not `_set`, so
+; --- user functions are not ProScript rules: `define` does not `_set`, so
 ; a helper removed with `_deactivate` leaves no stale entry in a ruleset, the unload is no error, and a function
 ; stays installed and runs on its own grammar
 _unload _word notes

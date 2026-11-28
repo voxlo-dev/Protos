@@ -1,0 +1,127 @@
+_comment _word /* _word */
+_comment _word // EOL
+
+/* ProScript demo - a small ProScript, built step by step in docs/product/tutorials/proscript.md */
+
+/* --- token groups: operator chars run together, punctuation stands alone --- */
+// the paths are stored first: under the groups `../kernel/ebnf.prs` would fall apart
+_store EBNF_PATH _word ../kernel/ebnf.prs
+_store NUMBERS_PATH _word ../kernel/numbers.prs
+_tokengroup _word +-*/=<>!
+_tokensingle _word "()[]{},
+
+/* --- notations: EBNF for patterns, number literals --- */
+_import EBNF_PATH
+_import NUMBERS_PATH
+
+/* --- string literal: the text between two quotes --- */
+_set _lexrule _quote _word " _word " _macro TEXT _end
+
+/* --- rule: the language's own way to write a rule --- */
+_set _rule 100 ebnf "rule" PATTERN "prec" PRECEDENCE "run" BODY end _macro
+    _set _rule PRECEDENCE PATTERN BODY
+_end
+
+/* --- blocks and running a macro --- */
+rule ebnf "{" body BODY "}" end prec 90 run _macro _scope BODY _end
+rule ebnf "run" MACRO end prec 95 run { _exec MACRO }
+
+/* --- arithmetic --- */
+rule ebnf A "+" B end prec 60 run { _add A B }
+rule ebnf A "-" B end prec 60 run { _sub A B }
+rule ebnf A "*" B end prec 61 run { _mul A B }
+rule ebnf A "/" B end prec 61 run { _div A B }
+rule ebnf "(" X ")" end prec 90 run { X }
+
+/* --- assignment, local, ++, print --- */
+// the slot names start with _: the rule writes a key of the caller, which must not be its own slot
+rule ebnf place _TARGET "=" _VALUE end prec 10 run { _store _get _TARGET _VALUE }
+// a raw body: a block would end the local's scope with itself
+rule ebnf "local" place _NAME "=" _VALUE end prec 10 run _macro _local _get _NAME _VALUE _end
+rule ebnf place _NAME "++" end prec 91 run { _store _get _NAME (_get _NAME + 1) }
+rule ebnf "print" VALUE end prec 40 run { _print VALUE }
+
+/* --- truth, comparison, if --- */
+true = 1
+false = 0
+rule ebnf A "==" B end prec 50 run { _eq A B }
+rule ebnf A "!=" B end prec 50 run { _not _eq A B }
+// `_sign` is -1, 0 or 1
+rule ebnf A "<" B end prec 50 run { _eq (_sign (B - A)) 1 }
+rule ebnf A ">" B end prec 50 run { _eq (_sign (A - B)) 1 }
+rule ebnf A "<=" B end prec 50 run { _not (A > B) }
+rule ebnf A ">=" B end prec 50 run { _not (A < B) }
+rule ebnf "if" COND "then" macro THEN end prec 100 run { _if COND THEN NIL }
+rule ebnf "if" COND "then" macro THEN "else" macro ELSE end prec 100 run { _if COND THEN ELSE }
+
+/* --- logic: 1 or 0; the right operand of and/or runs only when it decides --- */
+rule ebnf "not" VALUE end prec 32 run { _not VALUE }
+rule ebnf A "and" defer B end prec 31 run { if A then { not not run B } else { false } }
+rule ebnf A "or" defer B end prec 30 run { if A then { true } else { not not run B } }
+
+/* --- while --- */
+rule ebnf "while" defer COND "do" macro BODY end prec 100 run {
+    local GO = run COND
+    _while GO {
+        run BODY
+        GO = run COND
+    }
+}
+
+/* --- lists --- */
+rule ebnf "[" [ collect ITEMS { "," collect ITEMS } ] "]" end prec 90 run { ITEMS }
+rule ebnf raw SEQ "[" INDEX "]" end prec 92 run { _nth SEQ INDEX }
+rule ebnf "lengthof" SEQ end prec 85 run { _len SEQ }
+
+/* --- for: each element of a sequence in turn, stored in the caller's key --- */
+rule ebnf "for" place _NAME "in" _SEQ "do" macro _BODY end prec 100 run {
+    local _INDEX = 0
+    while _INDEX < lengthof _SEQ do {
+        _store _get _NAME (_SEQ[_INDEX])
+        run _BODY
+        _INDEX++
+    }
+    _SEQ
+}
+
+/* --- until: the list START, START + 1, … up to LIMIT - 1 --- */
+rule ebnf START "until" LIMIT end prec 55 run {
+    local RANGE = []
+    local AT = START
+    while AT < LIMIT do {
+        RANGE = _append RANGE AT
+        AT++
+    }
+    RANGE
+}
+
+/* --- functions: `define <shape> = { … }`, called as `run <shape>` --- */
+// the shape's words are cut at blanks: an UPPERCASE word is a parameter, any other a terminal
+SPACE = _SPACE[0]
+CODE_A = _int ("A"[0])
+CODE_Z = _int ("Z"[0])
+// SHAPE and BODY are the define rule's slots; the call rule is led by `run`
+DEFINE_M = {
+    local ELEMENTS = ["run"]
+    local WORD = EMPTY_STRING
+    for CHAR in _cat SHAPE _SPACE do {
+        if CHAR != SPACE then {
+            WORD = _append WORD CHAR
+        } else {
+            if lengthof WORD > 0 then {
+                local CODE = _int (WORD[0])
+                if CODE >= CODE_A and CODE <= CODE_Z then {
+                    ELEMENTS = _append ELEMENTS (_bind _get WORD)
+                } else {
+                    ELEMENTS = _append ELEMENTS WORD
+                }
+                WORD = EMPTY_STRING
+            }
+        }
+    }
+    _rule 95 _pattern ELEMENTS _end BODY
+}
+// a raw pattern: the shape is captured as text, which ebnf has no element for
+_set _rule 100 _pattern _word define _cap SHAPE _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end _macro
+    _activate _exec DEFINE_M
+_end

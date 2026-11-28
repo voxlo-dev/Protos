@@ -400,7 +400,7 @@ let t_pattern_string_element_is_terminal () =
   Alcotest.(check string) "the installed rule actually fires when invoked" "int:1"
     (val_str (find "OK"))
 
-(* A pattern element that evaluates to a [Pat] SPLICES (P2, konzept delta): a named pattern
+(* A pattern element that evaluates to a [Pat] SPLICES (P2): a named pattern
    fragment's own pelems fold straight into the enclosing pattern, so fragments compose. *)
 
 let t_pattern_element_splices_named_pattern () =

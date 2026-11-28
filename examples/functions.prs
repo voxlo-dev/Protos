@@ -1,0 +1,28 @@
+_coreutils
+_import _word proscript.prs
+// functions: `define` takes any mix of words and slots as its shape, `run` calls it
+
+// prefix: the name comes first; a body may call itself
+define fac N = {
+    if N < 2 then { 1 } else { N * run fac (N - 1) }
+}
+// slot-led: a leading slot makes the call read like an operator
+define A max B = { if A > B then { A } else { B } }
+define A min B = { if A < B then { A } else { B } }
+// mixfix: words and slots alternate
+define clamp X from LO to HI = { run (run X max LO) min HI }
+
+print run fac 5
+print run 3 max 7
+print run clamp 12 from 0 to 9
+print run clamp 4 from 0 to 9
+
+// a new operator: `rule ebnf` makes `N !` an expression of its own
+rule ebnf N "!" end prec 80 run { run fac N }
+print 4 !
+
+// a block is a function without a name, and a function's name is still free as a key
+M = { 42 }
+print run M
+fac = 3
+print fac + 4

@@ -1,0 +1,20 @@
+_coreutils
+_ruleset _word calc.prs
+_comment _word # EOL
+_import _word ../kernel/ebnf.prs
+# a language without ProScript: arithmetic, variables and `show`, each one rule written straight on coreutils
+
+_tokengroup _word +-*/=
+_tokensingle _word ()
+_set _rule 60 ebnf A "+" B end _macro _add A B _end
+_set _rule 60 ebnf A "-" B end _macro _sub A B _end
+_set _rule 61 ebnf A "*" B end _macro _mul A B _end
+_set _rule 61 ebnf A "/" B end _macro _div A B _end
+_set _rule 90 ebnf "(" X ")" end _macro X _end
+_set _rule 10 ebnf "let" place K "=" V end _macro _store _get K V _end
+_set _rule 5 ebnf "show" V end _macro _print V _end
+
+let width = 6
+let height = 7
+show width * height
+show (width + height) * 2

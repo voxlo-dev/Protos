@@ -1,0 +1,13 @@
+_coreutils
+_ruleset _word numbers-demo.prs
+_comment _word ; EOL
+_import _word ../kernel/numbers.prs
+; number literals alone, no language below them: hex, binary, `_` separators, floats with exponents, text to number
+
+_print 0xFF
+_print _and 0b1010_0101 0x0F
+_print _div 1_000_000 1_000
+_print _add 2.5e3 0.5
+_print _mul 1e-3 4
+; `_number` reads a number from text with the same rule
+_print _add _number _word -42 1

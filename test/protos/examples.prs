@@ -5,13 +5,12 @@ _ruleset _word notes
 _comment _word ; EOL
 _ruleset _word main
 
-; examples/: each program runs once, as the program it is, and what it prints is pinned. A program loads ProScript
-; itself through a path relative to its own file (ADR 0099), so its run is captured in core syntax and ProScript
-; is unloaded right after, inside the capture: the next line, `<<<...>>>` included, reads under core syntax again.
-; The ProScript load-once modules go with it (a stale numbers.prs would shadow a fresh load). `;` is
-; ProScript's own separator, so the `;` notes end here
+; examples/: each program runs once, as the program it is, and what it prints is pinned. A program imports its
+; language or notation itself through a path relative to its own file, so its run is captured in core syntax and
+; what it loaded is unloaded right after, inside the capture: the next line, `<<<...>>>` included, reads under
+; core syntax again. The modules go too, since a stale numbers.prs would shadow a fresh load. `;` is ProScript's own
+; separator, so the `;` notes end here. helloworld-bare.prs needs `--bare` and runs as a process of its own
 _unload _word notes
-
 _store OUT_helloworld _output _macro
     _eval _read _word ../../examples/helloworld.prs _word ../../examples/helloworld.prs
     _unload _word proscript.prs
@@ -45,16 +44,51 @@ _test _word quicksort _macro
     _expect OUT_quicksort <<<seq(nil) = [ 1 2 3 4 5 6 7 8 9 ]
 >>>
 _end
-_store OUT_fakultaet _output _macro
-    _eval _read _word ../../examples/fakultaet.prs _word ../../examples/fakultaet.prs
+_store OUT_control _output _macro
+    _eval _read _word ../../examples/control.prs _word ../../examples/control.prs
     _unload _word proscript.prs
     _unload _word numbers.prs
     _unload _word regex.prs
     _unload _word ebnf.prs
 _end
-_test _word fakultaet _macro
-    _expect OUT_fakultaet <<<24
-120
+_test _word control _macro
+    _expect OUT_control <<<1
+2
+Fizz
+4
+Buzz
+Fizz
+7
+8
+Fizz
+Buzz
+11
+Fizz
+13
+14
+FizzBuzz
+28
+2
+111
+8
+nil
+>>>
+_end
+_store OUT_functions _output _macro
+    _eval _read _word ../../examples/functions.prs _word ../../examples/functions.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word functions _macro
+    _expect OUT_functions <<<120
+7
+9
+4
+24
+42
+7
 >>>
 _end
 _store OUT_matrix_mul _output _macro
@@ -68,11 +102,23 @@ _test _word matrix_mul _macro
     _expect OUT_matrix_mul <<<seq(nil) = [ -38.0 32.0 -104.0 38.0 ]
 >>>
 _end
-_store OUT_ebnf_demo _output _macro
-    _eval _read _word ../../examples/ebnf-demo.prs _word ../../examples/ebnf-demo.prs
+_store OUT_struct _output _macro
+    _eval _read _word ../../examples/struct.prs _word ../../examples/struct.prs
     _unload _word proscript.prs
     _unload _word numbers.prs
     _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word struct _macro
+    _expect OUT_struct <<<25
+seq(nil) = [ 10 4 ]
+seq(nil) = [ 10 4 ]
+seq(nil) = [ 99 4 ]
+>>>
+_end
+_store OUT_ebnf_demo _output _macro
+    _eval _read _word ../../examples/ebnf-demo.prs _word ../../examples/ebnf-demo.prs
+    _unload _word ebnf-demo.prs
     _unload _word ebnf.prs
 _end
 _test _word ebnf_demo _macro
@@ -80,8 +126,32 @@ _test _word ebnf_demo _macro
 3
 seq(nil) = [ 1 3 3 ]
 seq(nil) = [  ]
-9
-seq(nil) = [ 1 2 ]
+>>>
+_end
+_store OUT_regex_demo _output _macro
+    _eval _read _word ../../examples/regex-demo.prs _word ../../examples/regex-demo.prs
+    _unload _word regex-demo.prs
+    _unload _word regex.prs
+_end
+_test _word regex_demo _macro
+    _expect OUT_regex_demo <<<585
+165
+810
+>>>
+_end
+_store OUT_numbers_demo _output _macro
+    _eval _read _word ../../examples/numbers-demo.prs _word ../../examples/numbers-demo.prs
+    _unload _word numbers-demo.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+_end
+_test _word numbers_demo _macro
+    _expect OUT_numbers_demo <<<255
+5
+1000
+2500.5
+0.004
+-41
 >>>
 _end
 _store OUT_brainfck _output _macro
@@ -99,61 +169,18 @@ _test _word brainfck _macro
 5
 7
 4
-ProScript gilt wieder
+ProScript is back
 3
 >>>
 _end
-_store OUT_return _output _macro
-    _eval _read _word ../../examples/return.prs _word ../../examples/return.prs
-    _unload _word proscript.prs
-    _unload _word numbers.prs
-    _unload _word regex.prs
+_store OUT_calc _output _macro
+    _eval _read _word ../../examples/calc.prs _word ../../examples/calc.prs
+    _unload _word calc.prs
     _unload _word ebnf.prs
 _end
-_test _word return _macro
-    _expect OUT_return <<<-1
-nil
-1
-8
--1
-120
-42
-3
->>>
-_end
-_store OUT_mixfix _output _macro
-    _eval _read _word ../../examples/mixfix.prs _word ../../examples/mixfix.prs
-    _unload _word proscript.prs
-    _unload _word numbers.prs
-    _unload _word regex.prs
-    _unload _word ebnf.prs
-_end
-_test _word mixfix _macro
-    _expect OUT_mixfix <<<7
-7
-3
-9
-4
-6
-42
-7
->>>
-_end
-_store OUT_struct _output _macro
-    _eval _read _word ../../examples/struct.prs _word ../../examples/struct.prs
-    _unload _word proscript.prs
-    _unload _word numbers.prs
-    _unload _word regex.prs
-    _unload _word ebnf.prs
-_end
-_test _word struct _macro
-    _expect OUT_struct <<<3
-4
-25
-seq(nil) = [ 10 5 ]
-10
-seq(nil) = [ 10 5 ]
-seq(nil) = [ 99 5 ]
+_test _word calc _macro
+    _expect OUT_calc <<<42
+26
 >>>
 _end
 

@@ -39,5 +39,5 @@ own head), and whether a library may install rules at all.
 
 ## Links
 
-`examples/proscript.prs` (`UNTIL_M`, `UNTIL_STEP_M`), `docs/proscript.md`. Related: `T-053`, `T-061`
+`examples/proscript.prs` (`until`, `until … step`), `docs/product/reference/4-proscript.md`. Related: `T-053`, `T-061`
 (coreutils, module manager), `T-050` (lambdas for `map`/`filter`), `T-049` (ProScript surface).

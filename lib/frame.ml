@@ -1,6 +1,6 @@
 (* Frame stack, depth limit, error context — see docs/architecture.md, "Frames & activation".
-   The frame stack is the interpreter's control state (konzept §1.1): not addressable, not in the
-   dict. Stack primitives, the depth guard and the §10 error context; the activation loop lives
+   The frame stack is the interpreter's control state (behaviour/machine.md): not addressable, not in the
+   dict. Stack primitives, the depth guard and the error context; the activation loop lives
    in eval.ml. *)
 
 open Types

@@ -9,7 +9,7 @@ runtime through a meta layer (`_word`/`_bind`/`_pattern`/`_macro`/`_rule`) into 
 surface syntax. Interpreter #1 (this repo) is a from-scratch OCaml implementation — a CLI that
 reads a `.prs` source (see `examples/proscript.prs`), tokenizes, incrementally parses and
 evaluates it. No external services; state lives entirely in an in-process dict + frame stack.
-Full design rationale: `docs/konzept.md`. The module contract is the **Module map** below — this
+The language's rules: `docs/behaviour.md`; rationale: `docs/decisions.md`. The module contract is the **Module map** below — this
 document is its home, not a frozen artefact.
 
 ## Module map
@@ -28,8 +28,9 @@ document is its home, not a frozen artefact.
 | `lib/defaults.ml` | The dict defaults: `NIL`, `EOL`, `BOL`, `EMPTY_STRING`, `EMPTY_LIST`, `ERROR`, and one native macro per δ-op under its `__NAME__`; `boot` runs `preload`, then drives the prelude (beside the binary, `--prelude PATH`, or none under `--bare`) as its own stream; a prelude error is fatal | `boot` |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for `--trace`, `--parse-dump` and the unit tests | — |
 | `kernel/prelude.prs` | The kernel layer's first file (ADR 0161, 0170, 0173): installs the reader forms with `__bootstrap__` lines (`_fix` and `_store` first, then the mode and type keys), binds every op `_name` as a native-bodied rule at `_OP_PREC`, and aliases the pre-filled constants under their plain names. Copied beside the binary by the build | — |
-| `examples/proscript.prs` | **ProScript** — the bootstrap program: grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Read alongside `docs/proscript.md` | — |
-| `kernel/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, and `toint`/`tofloat` over it via `_match`; imported by ProScript (ADR 0123, 0140) | — |
+| `examples/proscript.prs` | **ProScript** — the bootstrap program, written for speed on core ops (operator bodies raw macros, ADR 0189): grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/`switch`/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Documented in `docs/product/reference/4-proscript.md` | — |
+| `examples/proscript-demo.prs` | A small ProScript for the tutorial `docs/product/tutorials/proscript.md`: the same idea written for reading, every rule after `rule` written with the rules before it (ADR 0185). No program loads it but its test | — |
+| `kernel/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, `_number` reading a text by that rule, and `toint`/`tofloat` over `_number`; imported by ProScript (ADR 0123, 0140) | — |
 | `kernel/regex.prs` | Regex notation for patterns, `regex … end` (ADR 0140): core instructions only, loaded by ProScript after `ebnf.prs` | — |
 | `kernel/test.prs` | The test framework, a coreutils module: `_test`, `_expect`, `_expect_error`, `_report`, the `<<<TEXT>>>` literal (ADR 0183) | — |
 | `test/protos/` | The acceptance tests: one Protos file per layer, each its own process; fixtures in `fixtures/` | run via `dune test` |
@@ -131,7 +132,8 @@ carry as their source.
   time and `parse.ml` gates on it at match time, so the two can never disagree about where an
   `_opt`, `_alt` or `_rep` ends. `slot_anchor` answers *which terminals end a slot* (ADR 0126): an
   `anchor` is a terminal set plus `closed` (one of them must follow, so a newline stays inside the
-  unit); `shared_anchor` is the same answer for a slot a rule group shares.
+  unit); `shared_anchor` is the same answer for a slot a rule group shares. `reopen_prec` gives the
+  precedence a slot falls back to when its optional anchor is absent (ADR 0187).
   Rules sharing a head form a group (ADR 0093). `conflicts` decides whether two rules of one head
   and role can never be told apart: it walks their patterns in lockstep (behind a led rule's lead
   slot, which is parsed before the rule is known), shares parser-equal elements, and where they
@@ -155,7 +157,7 @@ carry as their source.
 - **Status:** implemented
 - **Purpose:** Pratt expression parsing + side-effect-free pattern match producing a parse
   tree (spec §4); a match yields a variable-arity `binding list` per rule (`BVal`/`BNil`/
-  `BCollect`) to carry `_opt`/`_rep` results (konzept §3.4).
+  `BCollect`) to carry `_opt`/`_rep` results (`docs/behaviour/parsing.md`, Patterns).
 - **Interface:** `parse_unit` is the driver-facing entry (see **Unit boundary** above); `parse_expr`
   is the same parse over a token array that is already exactly one unit, which is what the unit
   tests and `--parse-dump` use. There is no per-unit dispatch: every unit, core-op and meta alike,
@@ -167,10 +169,10 @@ carry as their source.
   atom each by default, ADR 0177) is the rule's pattern. `nud` keeps one diagnostic arm beside it: a
   stray `_end` in operand position, which builds nothing. A `ParseError` raised inside a
   native-bodied rule is prefixed with that rule's head once, so a reader's errors still name it.
-  `_macro`'s body slot holds its token slice as `NBuild` (konzept §3.5, ADR 0010) — built once
+  `_macro`'s body slot holds its token slice as `NBuild` (`docs/behaviour/machine.md`, Macros; ADR 0010) — built once
   and memoised on first `eval_node` reach, not at parse time. An `_binddefer` slot reuses exactly
   that: `walk` parses it normally, then holds the consumed token slice as the body of an
-  `NBuild` (konzept §3.4b, ADR 0019), so deferral costs no new value type and no evaluator change.
+  `NBuild` (`docs/behaviour/parsing.md`, Deferred slots; ADR 0019), so deferral costs no new value type and no evaluator change.
   A `_bindbody` slot is the third of the same family and the one that is *not* a precedence
   question: `body_slice` scans a token balance — the terminal before the slot raises the depth, the
   one behind it lowers it, that one at depth 0 ends the slot; with `_end` as the stop terminal every
@@ -215,7 +217,9 @@ carry as their source.
   of a nested pattern gates on (ADR 0066) and what stops a led fold (ADR 0126). Only the innermost
   entry stops folds; a slot without an anchor of its own pushes nothing and so inherits it.
   Pushed and popped in the `PSlot` branch around the recursive `parse`, including on the
-  exception path. `walk_alt` picks an `_alt` branch LL(1) — terminal lead, else the slot-led
+  exception path. A slot parsed at `loosest` for an optional anchor (a terminal-led `_opt`, a
+  divergence with an ending branch) that finds none of its terminals next is parsed again from its
+  start at `Grammar.reopen_prec` (ADR 0187), so `run K = 7` beside `run A mxmax B` assigns. `walk_alt` picks an `_alt` branch LL(1) — terminal lead, else the slot-led
   branch under `slot_gate`, else the empty branch — and binds the other branches' slots absent; an
   absent binding never overwrites a present one of the same `dst`. A `_rep` body nests: an inner
   `_rep` contributes one sequence per outer iteration (`NSeq`).

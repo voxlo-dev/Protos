@@ -5,7 +5,7 @@ _ruleset _word notes
 _comment _word ; EOL
 _ruleset _word main
 
-; the notation modules ebnf.prs, regex.prs and numbers.prs (T-097, from the corpus), each loaded over coreutils
+; the notation modules ebnf.prs, regex.prs and numbers.prs, each loaded over coreutils
 ; without a language, then under ProScript. A section that activates rules runs in a ruleset of its own and
 ; unloads it after; `:` stands in for the `;` the notes comment would eat
 
@@ -75,7 +75,7 @@ _test _word ebnf_builds_patterns_that_install_as_rules _macro
     _expect NN_DF 1
 _end
 
-; --- `ebnf … end` nests (ebnf-nested, T-045): the inner scope is read by the slot's own rule and its pattern
+; --- `ebnf … end` nests: the inner scope is read by the slot's own rule and its pattern
 ; splices into the outer one, terminals written unspaced
 _ruleset _word ebn
 _store NPSUM ebnf ACC "plus" ebnf "(" OP ")" end end
@@ -93,8 +93,8 @@ _test _word nested_ebnf_splices_into_the_outer_pattern _macro
     _expect _string NPDEEP <<<pattern = [ _word go _word a _word b _word c ]>>>
 _end
 
-; --- `regex … end` builds patterns (regex-notation, T-062): characters, escapes, classes, `.`, `? * +`, groups with
-; an empty alternative, named captures, `{NAME}` splicing, multi-line expressions (ADR 0147)
+; --- `regex … end` builds patterns: characters, escapes, classes, `.`, `? * +`, groups with
+; an empty alternative, named captures, `{NAME}` splicing, multi-line expressions
 _store RA regex ab 7 end
 _store RB regex \. \  \d \w end
 _store RC regex [a-c_] [^0-9] [ -x- ] [\]\-] [a^] end
@@ -125,7 +125,7 @@ _test _word regex_builds_patterns _macro
     _expect _string RJ <<<pattern = [ _cap N[ _word a _rep[ _alt[ _word b | _word c ] ] ] _word d ]>>>
 _end
 
-; --- a regex as a `_lexrule`/`_lexsplit` pattern probed with `_match` (regex-notation): captures per branch, nil
+; --- a regex as a `_lexrule`/`_lexsplit` pattern probed with `_match`: captures per branch, nil
 ; for an untaken one, an error when nothing matches fully, `\n` `\t` `\s+` against texts built with `_char`
 _ruleset _word rxn
 _store LEX_M _macro
@@ -166,7 +166,7 @@ ok
 >>>
 _end
 
-; --- regex anchors (regex-anchors-till, T-062): `^` BOL, `$` EOL, `(?~ P)` is `_till P`, `\^` `\$` literals
+; --- regex anchors: `^` BOL, `$` EOL, `(?~ P)` is `_till P`, `\^` `\$` literals
 _ruleset _word rxa
 _store BLK _activate _lexrule regex /\* (?~ \* / ) \* / end _macro _word BLOCK _end
 _store ANC_BLK _match BLK _word /* a */
@@ -187,14 +187,33 @@ _test _word regex_anchors_till_and_literals _macro
     _expect ANC_LIT _word LIT
 _end
 
-; --- ProScript (regex-proscript, number-literals, number-text-error): the notations under a language. ProScript
+; --- `_number TEXT` (numbers.prs): the number a text spells, blanks at its ends and one sign allowed, by the
+; literal rule itself; anything else is the text unchanged. The module is unloaded after, so the lines below lex
+; without its rule again
+_import _word ../../kernel/numbers.prs
+_store NT_INT _number _word 42
+_store NT_NEG _number _cat _cat _SPACE _word -1.5 _TAB
+_store NT_HEX _number _word +0x1F
+_store NT_WORD _number _word abc
+_store NT_EMPTY _number EMPTY_STRING
+_store NT_TWO _number _cat _cat _word 1 _SPACE _word 2
+_unload _word numbers.prs
+_test _word number_reads_a_number_from_text _macro
+    _expect NT_INT 42
+    _expect _string NT_NEG <<<-1.5>>>
+    _expect NT_HEX 31
+    _expect NT_WORD _word abc
+    _expect _len NT_EMPTY 0
+    _expect NT_TWO <<<1 2>>>
+_end
+
+; --- ProScript: the notations under a language. ProScript
 ; loads ebnf, regex and numbers itself, so the ones above go first, as does the `;` notes comment. Characters with
-; a ProScript nud are literals inside `regex � end`, `{NAME}` reads an assigned pattern, regex leaves ProScript's
+; a ProScript nud are literals inside `regex … end`, `{NAME}` reads an assigned pattern, regex leaves ProScript's
 ; own parsing as it was; number literals beyond digit+ come from numbers.prs; toint of text that is no integer
-; is a RunError. A `"` inside a regex pairs with any later `"` of the file, so the test bodies are stored first
-; and run after the program, whose last line is the regex that holds the quote
+; is a RunError. The test bodies are stored first, while `<<<TEXT>>>` is still in reach, and run after the program
 _store T_REGEX_UNDER_PROSCRIPT _macro
-    _expect _string RP1 _cat _append <<<pattern = [ _word a _word - _word b _word >>> _char 34 <<< _word c _word ' _word ! _word x _word ~ _word y ]>>>
+    _expect _string RP1 <<<pattern = [ _word a _word - _word b _word " _word c _word ' _word ! _word x _word ~ _word y ]>>>
     _expect _string RP2 <<<pattern = [ _chars "0123456789" _rep[ _chars "0123456789" ] _rep[ _word _ _chars "0123456789" _rep[ _chars "0123456789" ] ] ]>>>
     _expect _string SIGNED <<<pattern = [ _cap SIGN[ _alt[ _chars "+-" |  ] ] _cap BODY[ _chars "0123456789" _rep[ _chars "0123456789" ] _opt[ _word . _chars "0123456789" _rep[ _chars "0123456789" ] ] ] ]>>>
     _expect X 11
@@ -229,6 +248,8 @@ _unload _word ebnf.prs
 _unload _word notes
 _store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 DIGITS = regex [0-9]+ end
+// characters with a ProScript nud are literals in regex; a quote there pairs with nothing on a later line
+RP1 = regex a-b "c' !x ~y end
 RP2 = regex {DIGITS} ( _ {DIGITS} )* end
 // multi-line, a named group and an empty alternative
 SIGNED = regex (?<SIGN> [+-] | )
@@ -261,8 +282,6 @@ N16 = tofloat " 1.5 "
 N17 = toint 3.9
 // toint on text that is no integer
 NE = _catch ERROR _macro _store F toint "x" _end
-// characters with a ProScript nud are literals in regex; last, since a later double quote in the file would pair with this one, so every test body is stored before the load
-RP1 = regex a-b "c' !x ~y end
 _unload PROSCRIPT
 _test _word regex_under_proscript T_REGEX_UNDER_PROSCRIPT
 _test _word number_literals_beyond_digits T_NUMBER_LITERALS_BEYOND_DIGITS

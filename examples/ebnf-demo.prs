@@ -1,22 +1,31 @@
-_eval _read _word proscript.prs _word proscript.prs
-// ^^^ ProScript laden (bringt die EBNF-Notation mit)
+_coreutils
+_ruleset _word ebnf-demo.prs
+_comment _word ; EOL
+_import _word ../kernel/ebnf.prs
+; the EBNF notation alone, no language below it: a word operator, a loop and a list literal, each one rule
 
-rule ebnf LEFT "plus" RIGHT end prec 60 run { _add LEFT RIGHT }
-rule ebnf "loop" defer COND "do" macro BODY end prec 100 run WHILE_M
-rule ebnf "<|" [collect ITEMS { "," collect ITEMS }] "|>" end prec 90 run { ITEMS }
+; a bare word is a slot, quoted text a terminal
+_set _rule 60 ebnf A "plus" B end _macro _add A B _end
+; `defer` keeps the condition unevaluated, so the loop reads it again each round; `macro` takes a block
+_set _rule 100 ebnf "loop" defer COND "do" macro BODY end _scope _macro
+    _local GO _exec COND
+    _while GO _macro
+        _exec BODY
+        _store GO _exec COND
+    _end
+_end
+; [ ] is optional, { } repeats, `collect` gathers every match into one list
+_set _rule 90 ebnf "<|" [ collect ITEMS { "," collect ITEMS } ] "|>" end _macro ITEMS _end
+; a core op takes one atom per operand, so `show` prints a whole expression
+_set _rule 5 ebnf "show" V end _macro _print V _end
 
-SUM = 3 plus 4
-I = 0
-loop I < 3 do { I = I + 1 }
-L = <| 1, 2 plus 1, 3 |>
-E = <| |>
-//ProScript-Klammern gelten nach dem Scope wieder
-P = (1 + 2) * 3
-Q = [1, 2]
-
-print SUM
-print I
-print L
-print E
-print P
-print Q
+show 3 plus 4
+_store N 3
+_store ROUNDS 0
+loop N do _macro
+    _store N _sub N 1
+    _store ROUNDS _add ROUNDS 1
+_end
+show ROUNDS
+show <| 1 , 2 plus 1 , 3 |>
+show <| |>

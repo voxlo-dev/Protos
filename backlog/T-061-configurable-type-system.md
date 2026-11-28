@@ -11,7 +11,7 @@
 The value forms (int, float, char, sequence, key, macro, pattern, rule …) and the slot sorts are
 fixed in the interpreter. A program can name a type only as a `_typeof` id, and:
 
-- **`struct` is no value type** (konzept §2): a field is a grammar rule name → index over a
+- **`struct` is no value type** (`docs/behaviour/machine.md`, Values and types): a field is a grammar rule name → index over a
   sequence. Two structs with a field of the same name collide, a struct has no identity a check
   could read, and `_typeof` says "sequence".
 - **Objects do not exist** — no record with named fields and behaviour bound to it; with lambdas
@@ -37,5 +37,5 @@ Decide whether and how a program declares types:
 
 ## Links
 
-konzept §2 (value forms, `struct`), §3.3 (slot sorts), ADR 0065, ADR 0067. Related: `T-036`
+`docs/behaviour/machine.md` (value forms, `struct`), `docs/behaviour/parsing.md` (slot sorts), ADR 0065, ADR 0067. Related: `T-036`
 (slot sorts as checker macros), `T-050` (lambdas), `T-014` (places: writing into a field).

@@ -1,16 +1,42 @@
 # Protos
 
-**Protos** (Greek *πρῶτος*, "the first / the original" — the root of *proto-*) is a language
-that bootstraps itself from minimal core primitives and extends its own grammar at runtime.
-A small dictionary-based core is grown, through a meta layer, into a user-extensible surface syntax.
+**Protos** (Greek *πρῶτος*, "the first") is a language that starts with almost nothing: its parser
+knows exactly one word, `__bootstrap__`, and the interpreter offers a few dozen native functions.
+Everything else is written in Protos itself, at runtime. Operators, loops, functions, string
+literals and comments are rules a program adds, each usable on the very next line.
 
-This repo holds a from-scratch OCaml implementation (Interpreter #1).
-See [Projektdokumentation.md](Projektdokumentation.md) for an overview and
-[docs/konzept.md](docs/konzept.md) for the full language design.
+Because no syntax is built in, none is fixed. The same interpreter runs C-like code, EBNF and regex
+notations, a calculator language or Brainfuck, and a program can hand a section of itself to a
+different grammar halfway through.
+
+```prs
+_coreutils
+_import _word proscript.prs
+
+define factorial N = {
+    if N < 2 then { 1 } else { N * run factorial (N - 1) }
+}
+rule ebnf N "!" end prec 80 run { run factorial N }
+
+for i in 6 do { print i ! }
+```
+
+This program loads **ProScript**, a surface language written in Protos (`examples/proscript.prs`),
+defines a function, turns it into a new postfix operator `N !`, and prints the factorials of 0 to
+5, one per line.
+
+## Documentation
+
+- **[Tutorial: Build a ProScript](docs/product/tutorials/proscript.md).** Start here: a small
+  language built step by step in the REPL, from one rule to functions.
+- **[Reference](docs/product/index.md).** Every word of every layer: kernel natives, prelude,
+  coreutils, the notation modules, ProScript.
+- **[Examples](examples/).** Programs that each show one idea, from `helloworld.prs` to a
+  Brainfuck takeover (`brainfck.prs`).
 
 ## Installation
 
-Protos needs OCaml (5.x) with `opam` and `dune`, plus `alcotest` for the test suite.
+Protos needs OCaml 5.x with `opam` and `dune`, plus `alcotest` for the tests.
 
 ### Linux
 
@@ -24,7 +50,7 @@ opam install dune alcotest
 
 ### Windows
 
-opam has native Windows support (winget, or the installer from ocaml.org); it brings its own
+opam has native Windows support (winget, or the installer from ocaml.org) and brings its own
 Cygwin/mingw toolchain.
 
 ```powershell
@@ -35,82 +61,45 @@ opam install dune alcotest
 ```
 
 Two directories must be on `PATH`: `<opam-root>\proto\bin` and `<opam-root>\.cygwin\root\bin`
-(the mingw linker). Keep `<opam-root>` on a **short** path — opam is not long-path-aware.
-[docs/dev.md](docs/dev.md) has the details and the known Windows traps (`ImageBase`/PATH
-shadowing, symlink stubs).
+(the mingw linker). Keep `<opam-root>` on a short path, since opam is not long-path-aware.
+[docs/dev.md](docs/dev.md) covers the known Windows traps.
 
 ### Build
 
 ```sh
 dune build
-dune test   # 611 unit tests + the Protos tests in test/protos/
+dune test    # unit tests and the self-checking Protos tests
 ```
 
-## Usage
-
-Run a Protos source file (`.prs` = Protos source):
+## Running
 
 ```sh
-dune exec bin/main.exe -- examples/helloworld.prs
+dune exec bin/main.exe -- examples/helloworld.prs          # a program
+dune exec bin/main.exe -- kernel/repl.prs                  # the REPL
+dune exec bin/main.exe -- --bare examples/helloworld-bare.prs   # on the kernel alone
 ```
 
-A program that uses the surface syntax (arithmetic, comparisons, logic, control flow) loads
-**ProScript** — the bootstrap program — itself, in one line; the interpreter has no switch for it:
+A run prints what the program prints. A relative path inside a program resolves against that
+program's own directory, so `_import _word proscript.prs` works from any working directory. In the
+REPL, which already has coreutils, load ProScript with `_import _word ../examples/proscript.prs`; Ctrl-D
+(Ctrl-Z on Windows) quits. Debug flags are in [docs/dev.md](docs/dev.md).
 
-```prs
-_eval _read _word proscript.prs _word proscript.prs
-```
-
-A relative path resolves against the directory of the file that reads it, and `_eval` drives the text from the directory of its path, so this is how a program
-next to `proscript.prs` loads it, from any working directory.
-
-A plain run prints only what the program printed, as it prints it. Add `--trace` for the full dump — the final
-dictionary (`out.dict`) and the `_print` trace (`out.trace`) — or `--parse-dump` for the per-unit
-parse tree. See [docs/dev.md](docs/dev.md) for all CLI flags and the tests.
-
-Or start an interactive session (state persists across inputs):
-
-```sh
-dune exec bin/main.exe -- kernel/repl.prs
-```
-
-The REPL is itself a Protos program on coreutils, with no surface syntax. Load ProScript with
-`_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs` (paths resolve against `kernel/`).
-Exit with Ctrl-D/Ctrl-Z.
-
-## Project outline
+## Project layout
 
 ```
 protos/
-├── bin/main.ml          ← CLI entry point (run a file, flags)
-├── lib/                 ← the interpreter
-│   ├── types.ml         ← value & element model (ADT-heavy, exhaustive matching)
-│   ├── lex.ml           ← tokeniser
-│   ├── grammar.ml       ← runtime-extensible grammar (_pattern/_macro/_rule)
-│   ├── parse.ml         ← unit parser driven by that grammar
-│   ├── build.ml         ← macro values from tokens, pattern checks, rule install
-│   ├── frame.ml         ← frame stack, depth limit, error context
-│   ├── eval.ml          ← evaluation, activation, the top-level driver
-│   ├── native.ml        ← the kernel ops as native macros
-│   ├── defaults.ml      ← dict pre-fills and prelude boot
-│   └── oracle.ml        ← dict / trace dumps for --trace and the unit tests
-├── kernel/prelude.prs   ← binds every op `_name` as a rule over its native
-├── examples/            ← .prs programs
-│   ├── proscript.prs    ← the bootstrap: surface syntax built from the core
-│   └── helloworld · fakultaet · bubblesort · quicksort · matrix_mul · brainfck · ebnf-demo ·
-│       return · mixfix · struct (.prs), each pinned by test/protos/examples.prs
-├── test/
-│   ├── unit/            ← Alcotest unit suite
-│   └── protos/          ← self-checking Protos tests, one file per layer (dune test gate)
-├── docs/                ← durable docs (konzept, architecture, decisions, proscript, dev)
-├── backlog/             ← the kanban: backlog.md is the board, T-NNN-*.md the tickets
-└── artefacts/           ← ephemeral per-sprint working docs (sprint file, specs, decisions)
+├── bin/          ← the command-line entry point
+├── lib/          ← the interpreter (OCaml)
+├── kernel/       ← the layers in Protos: prelude, coreutils, notation modules, REPL, test framework
+├── examples/     ← example programs, ProScript and its tutorial demo
+├── test/         ← unit tests and self-checking Protos tests
+├── docs/         ← product docs, language rules, architecture, decisions, dev setup
+├── backlog/      ← open work, one ticket per file
+└── artefacts/    ← per-sprint working docs
 ```
 
 ## Contributing
 
-Developers and AI agents: start with [AGENTS.md](./AGENTS.md) for project structure, code
-style, and conventions. Known gaps and deliberately deferred work live on the board —
-[backlog/backlog.md](./backlog/backlog.md), with one ticket file each next to it. Settled
-design decisions are indexed in [docs/decisions.md](./docs/decisions.md), their reasoning in
-the sprint that settled them.
+Developers and AI agents start with [AGENTS.md](AGENTS.md): structure, code style, conventions and
+where each doc lives. Open work is on [backlog/backlog.md](backlog/backlog.md), settled design
+decisions in [docs/decisions.md](docs/decisions.md).

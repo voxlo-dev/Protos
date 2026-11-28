@@ -290,6 +290,27 @@ let shared_anchor ~(end_is_term : bool) ~(outer : tset) ~(enclosing : tset)
         in
         (true, { terms = List.fold_left (fun acc p -> tset_union acc (lead p)) tset_none parts; closed = false })
 
+(* The precedence a slot falls back to when its optional anchor is absent (ADR 0187): the open
+   precedence of the rule a terminal-led `_opt` follows, or of a divergence's ending branch. [None]
+   where no branch may end at the slot, so a missing anchor is the parse error it always was. *)
+let reopen_prec (tails : cand list) : int option =
+  let open_prec (r : rule) = slot_prec ~prec:r.prec ~right:r.right ~next_is_term:false ~atom:false in
+  let opt_led rest =
+    match uncap rest with
+    | POpt sub :: _ -> (
+        match uncap sub with
+        | PTerm _ :: _ | PNotword _ :: _ -> true
+        | [] | (PSlot _ | POpt _ | PRep _ | PAlt _ | PCap _) :: _ -> false)
+    | [] | (PTerm _ | PSlot _ | PRep _ | PAlt _ | PNotword _ | PCap _) :: _ -> false
+  in
+  match partition tails with
+  | [] | [ [] ] -> None
+  | [ (r, rest) :: _ ] -> if opt_led rest then Some (open_prec r) else None
+  | parts ->
+      List.find_map
+        (function (r, rest) :: _ when branch_of rest = Ends -> Some (open_prec r) | _ -> None)
+        parts
+
 (* Whether two rules of one head and role can never be told apart by the parser (ADR 0093): a
    lockstep walk over their patterns, sharing what is parser-equal and requiring one token to
    decide where they differ. The conflict cases are listed in docs/architecture.md, "Grammar". *)

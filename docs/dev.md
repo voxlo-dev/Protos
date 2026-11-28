@@ -66,7 +66,7 @@
 ## Build / debug workflows
 
 - Build: `dune build`
-- Test: `dune test` — runs the Alcotest unit suite (611 cases) and the Protos tests (one run per file under
+- Test: `dune test` — runs the Alcotest unit suite (612 cases) and the Protos tests (one run per file under
   `test/protos/`, see below). The unit
   suite is one executable: `test/unit/test_protos.ml` only calls `Alcotest.run`; each suite lives in
   `test/unit/test_<suite>.ml` (`lex`, `grammar`, `parse`, `build`, `groups`, `frame`, `eval`,
@@ -75,7 +75,9 @@
   invisible. `dune test --force` reruns and reports both; use it for any "is it green" claim.
 - Run one source: `dune exec bin/main.exe -- [flags] FILE` — prints what the program prints (`--trace` adds
   the dict and trace dumps, `--parse-dump` the parse dump). A program that uses surface syntax loads
-  ProScript itself — no switch (ADR 0058); see `examples/helloworld.prs`. A relative path resolves
+  ProScript itself with `_coreutils` and `_import _word proscript.prs` — no switch (ADR 0058); see
+  `examples/helloworld.prs`. `--bare` skips the prelude: `examples/helloworld-bare.prs` builds its syntax
+  from `__bootstrap__` alone. A relative path resolves
   against the running file's directory (ADR 0099), so an example runs from any cwd; the REPL resolves
   against the cwd. A file a test reaches this way must be a `deps` of its dune stanza.
 
@@ -87,8 +89,9 @@ whose ParseError waits for a closing terminal (`_end`, ProScript's `}`) keeps re
 prompt and then runs again from its start. Each input echoes any `_print` output, then
 `=> <result>` unless it is nil or the value just printed; errors print as `! KIND: MESSAGE` and the
 session continues. It starts on the kernel and coreutils, no surface grammar; relative paths
-resolve against `kernel/`, so ProScript loads with
-`_eval _read _word ../examples/proscript.prs _word ../examples/proscript.prs`. Exit with Ctrl-D/Ctrl-Z.
+resolve against `kernel/`, so ProScript loads with `_import _word ../examples/proscript.prs`. Exit
+with Ctrl-D/Ctrl-Z. Piping input from PowerShell prepends a BOM to the first line, which then fails
+as an undefined key; start such input with an empty line.
 
 ### CLI flags (`bin/main.ml`, spec §9)
 
@@ -99,7 +102,7 @@ resolve against `kernel/`, so ProScript loads with
   are listed beside top-level ones; a body unit served from the cache is not a parse and is not listed.
 - `--max-depth N` — stack-depth ceiling; runaway recursion dies as a `RunError`, not a crash.
 - `--prelude PATH` — drive this file instead of the `prelude.prs` beside the binary; `--bare` drives none,
-  leaving the interpreter's syntax words and `__` pre-fills alone (konzept §1.4). dune copies
+  leaving the interpreter's syntax words and `__` pre-fills alone (`docs/behaviour/prelude.md`). dune copies
   `kernel/prelude.prs` next to `bin/main.exe` and the test executables, so an edit needs a rebuild to take
   effect. A prelude error is fatal: `prelude error: <path>: <Class>: <msg>`, exit 1.
 
@@ -107,7 +110,8 @@ resolve against `kernel/`, so ProScript loads with
 
 - Acceptance tests are Protos programs under `test/protos/`, one file per layer (`kernel`, `coreutils`,
   `notations`, `proscript-*`, `examples`), each its own process and its own `runtest` rule in the root
-  `dune`. Run one: `dune exec bin/main.exe -- test/protos/kernel.prs`. A green file prints only
+  `dune`; `examples/helloworld-bare.prs` runs with `--bare` and is diffed against
+  `test/protos/helloworld-bare.expected`. Run one: `dune exec bin/main.exe -- test/protos/kernel.prs`. A green file prints only
   `NAME: P/T passed`; a red one prints one line per failed check and exits 1. `dune test` prints those
   lines before alcotest's, so grep for `passed` as well as alcotest's summary.
 - The framework is `kernel/test.prs`, a coreutils module: `_test NAME M`, `_expect ACTUAL EXPECTED`
@@ -155,6 +159,9 @@ resolve against `kernel/`, so ProScript loads with
 - **Compare only runs from the same session on the same machine**, both sides built fresh. A
   number recorded on another day measures the environment as much as the code. Differences
   inside the band (≈2–7 %) are noise.
+- **Every active lexical rule costs per token** (≈16 µs each on LEOSLAPTOP), so load time scales
+  with tokens × lexical rules: a long `.prs` file activates the lexical rules it does not need
+  itself (notations, literals) last, as `examples/proscript.prs` does.
 
 ## OCaml gotchas
 

@@ -2,7 +2,7 @@ _coreutils
 _import _word ../../kernel/test.prs
 _comment _word ; EOL
 
-; the framework's self-test (ADR 0183): each probe runs under SAVE_M, which keeps its output in OUT, what it
+; the framework's self-test: each probe runs under SAVE_M, which keeps its output in OUT, what it
 ; threw or yielded in E and the counters' change in DRUN/DFAIL, then puts the counters back, so a deliberate
 ; failure stays out of the report
 _store SAVE_M _macro

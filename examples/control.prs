@@ -1,0 +1,37 @@
+_coreutils
+_import _word proscript.prs
+// control flow: the loop forms, `if` and `switch`, and leaving a loop or a function early
+
+// `for i in N` counts 0 to N - 1; `switch` runs the first case equal to its value, else the else branch
+for i in 15 do {
+    local n = i + 1
+    print switch (n % 3 == 0) + 2 * (n % 5 == 0) case 1 then { "Fizz" } case 2 then { "Buzz" } case 3 then { "FizzBuzz" } else { n }
+}
+
+// `for x in L` walks the elements, `for i of L` the indices
+primes = [2, 3, 5, 7, 11]
+sum = 0
+for p in primes do { sum += p }
+print sum
+for i of primes do {
+    if primes[i] > 4 then { print i; break }
+}
+
+// `while` runs as long as its condition holds; `break` leaves the innermost loop only
+n = 27
+steps = 0
+while n != 1 do {
+    if n % 2 == 0 then { n = n / 2 } else { n = 3 * n + 1 }
+    ++steps
+}
+print steps
+
+// `return` leaves the function at once, from inside a loop too; a bare `return` yields nil
+define first even L = {
+    for x in L do {
+        if x % 2 == 0 then { return x }
+    }
+    return
+}
+print run first even [3, 5, 8, 9, 10]
+print run first even [1, 3]

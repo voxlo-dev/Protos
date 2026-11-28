@@ -115,6 +115,20 @@
  (action
   (run %{exe:bin/main.exe} test/protos/proscript-unload.prs)))
 
+; the tutorial's demo, a language of its own: loads ebnf and numbers, not ProScript
+(rule
+ (alias runtest)
+ (deps
+  (source_tree test/protos)
+  bin/prelude.prs
+  kernel/coreutils.prs
+  kernel/test.prs
+  kernel/ebnf.prs
+  kernel/numbers.prs
+  examples/proscript-demo.prs)
+ (action
+  (run %{exe:bin/main.exe} test/protos/proscript-demo.prs)))
+
 ; examples/ each run once, in one process; every one loads ProScript and the notation modules itself
 (rule
  (alias runtest)
@@ -129,3 +143,13 @@
   (source_tree examples))
  (action
   (run %{exe:bin/main.exe} test/protos/examples.prs)))
+
+; the bare hello world runs without the prelude, so it is a process of its own; its output is diffed
+(rule
+ (alias runtest)
+ (deps examples/helloworld-bare.prs test/protos/helloworld-bare.expected)
+ (action
+  (progn
+   (with-stdout-to helloworld-bare.out
+    (run %{exe:bin/main.exe} --bare examples/helloworld-bare.prs))
+   (diff test/protos/helloworld-bare.expected helloworld-bare.out))))

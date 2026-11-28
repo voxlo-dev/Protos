@@ -1,5 +1,5 @@
 (* Tokenizer — see docs/architecture.md, "Tokenizer".
-   Purely lexical (konzept §1.3): where a unit ends is [Parse.parse_unit]'s question, and the
+   Purely lexical (behaviour/machine.md, Tokens): where a unit ends is [Parse.parse_unit]'s question, and the
    newline is an ordinary [TNL] token (ADR 0079). *)
 
 open Types
@@ -27,7 +27,7 @@ let num_of_chunk (s : string) : num option =
   else None
 
 (* A number if the chunk matches the form above, otherwise a word. Total: the tokenizer cannot
-   fail (konzept §1.3). *)
+   fail (behaviour/machine.md, Tokens). *)
 let classify_chunk chunk : tkind =
   match num_of_chunk chunk with Some n -> TNum n | None -> TWord chunk
 
@@ -122,7 +122,7 @@ let matches ?(bol = true) (pat : lexel list) (text : string) (start : int) : (in
   |> List.map (fun ((p, c) : state) ->
          (p, List.map (fun nm -> (nm, match List.assoc_opt nm c with Some v -> v | None -> None)) names))
 
-(* The lexical-rule chunker (konzept §1.3, ADR 0132): at each non-whitespace position the longest
+(* The lexical-rule chunker (behaviour/parsing.md, Lexing; ADR 0132): at each non-whitespace position the longest
    match over [rules] (youngest first) wins, the youngest breaks a tie, the default run of
    non-whitespace characters is the oldest candidate, and a claiming rule owns its positions
    against older rules and the default run. Without [rules] every non-whitespace run is one

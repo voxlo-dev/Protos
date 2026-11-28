@@ -2,12 +2,20 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0184`**
+**Next decision: `0192`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0191** ProScript `"…"` and `'…'` take the escapes `\n \t \r \0 \\ \" \'`, an unknown one is a RunError when the literal is read; `"""…"""` stays verbatim; one lexical rule per quote (refines 0188) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0190** ProScript `for I of S` iterates indices, `for I in N` counts `0 … N−1`, `switch V case A then { … } … else { … }` chains like `if … else`, first `==` match wins, no match yields NIL (T-049) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0189** ProScript's operator bodies are raw macros with no native members (`+` keeps none for int/float, ADR 0178 holds); ebnf, regex and numbers stay loaded (T-071, amends T-071) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0188** ProScript `"` and `'` literals end at their line: only a quote on the same line closes them, an unpaired quote chunks as a plain token; `"""…"""` spans lines (T-101) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0187** A slot whose optional anchor (terminal-led `_opt`, group divergence with an ending branch) is absent is reparsed at its rule's precedence; kernel fix inside a no-kernel sprint (T-102, refines 0093) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0186** Protos 1.0 is the state `docs-rewrite` closes with; compiled bodies, the kernel review, lambdas, user types and libraries are 1.1+ (amends the backlog roadmap) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0185** The ProScript demo `examples/proscript-demo.prs` is a new, simpler implementation written with the tutorial; `T-071` rewrites `proscript.prs` in place, today's source is not kept (T-107, T-071, amends 0179) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
+- **0184** Docs follow the workspace schema: `docs/behaviour.md` (one file per layer in `docs/behaviour/`) is the rulebook, `docs/product/` the English user docs (reference 0–4, ProScript tutorial); `konzept.md`, `proscript.md`, `Projektdokumentation.md` freeze in `artefacts/docs-rewrite/`, 2–3 `konzept.md` milestones from git in their sprints' artefacts (T-105, T-106, T-107) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0183** Acceptance tests are self-checking Protos programs under `test/protos/`, one file per layer and one process per file, on `kernel/test.prs` (`_test`/`_expect`/`_expect_error`/`_report`); no dict dump as an oracle; errors pinned through `_catch ERROR` (ADR 0166); new native `_output M` captures printed text; the corpus migrates in `T-097` (T-094, amends 0156) · `accepted` 2026-11-27 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0182** The prelude's `_coreutils` loads coreutils once (its text in `__COREUTILS__`, dumps hide `__` keys); `_import` reads a module under the prelude, coreutils and its own imports alone, restores the host after it and makes the module younger, shows a loaded module transitively, unloads a failed one; a module written in a language imports it; named blanks `_SPACE`/`_TAB`/`_CR`/`_BLANKS`; ebnf/regex/numbers on coreutils conventions (T-093, amends 0180, 0181) · `accepted` 2026-11-26 · [coreutils](../artefacts/coreutils/sprint-decisions.md)
 - **0181** The kernel's `_print` streams text without a line break (`out.trace` is the printed text); natives `__STRING__`/`__KEYS__`; coreutils' `_print`/`_string` format on `_typeof` (lists in Protos), its list/string utilities (`_list`, `_each`, `_eq`, ...) carry the layer, `_keys`/provisional `_dump`; the REPL is `kernel/repl.prs`, `--repl` goes (T-092, amends 0156, 0169) · `accepted` 2026-11-26 · [coreutils](../artefacts/coreutils/sprint-decisions.md)

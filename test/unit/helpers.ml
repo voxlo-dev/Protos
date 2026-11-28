@@ -37,8 +37,8 @@ let units_with g s =
   in
   go 0 []
 
-(* No [expect_lex]: since T-012 the tokenizer cannot fail. [LexError] stays in the §10 taxonomy
-   and the runners still catch it, but nothing raises it — which is konzept §1.3's claim that
+(* No [expect_lex]: since T-012 the tokenizer cannot fail. [LexError] stays in the error taxonomy
+   and the runners still catch it, but nothing raises it — which is behaviour/machine.md's claim that
    whitespace chunking is the only hard layer, finally true of the code. *)
 
 let expect_parse f =
