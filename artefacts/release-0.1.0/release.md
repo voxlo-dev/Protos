@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | 0 preflight | done | `gh` as `voxlo-dev`, `main` clean, no tag, every sprint board done; runbook `docs/release.md` written in this run |
 | 1 changelog | done | below |
-| 2 version bump | open | — |
+| 2 version bump | done | `067d5649` |
 | 3 security & data gate | done | see Gates |
 | 4 release PR | open | — |
 | 5 CI | n/a | no CI; `dune build` + `dune test` green on `main` |
