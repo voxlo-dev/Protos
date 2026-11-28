@@ -155,6 +155,9 @@ resolve against `kernel/`, so ProScript loads with
 - **Compare only runs from the same session on the same machine**, both sides built fresh. A
   number recorded on another day measures the environment as much as the code. Differences
   inside the band (≈2–7 %) are noise.
+- **Every active lexical rule costs per token** (≈16 µs each on LEOSLAPTOP), so load time scales
+  with tokens × lexical rules: a long `.prs` file activates the lexical rules it does not need
+  itself (notations, literals) last, as `examples/proscript.prs` does.
 
 ## OCaml gotchas
 
