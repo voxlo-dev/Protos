@@ -4,6 +4,8 @@
 
 - Toolchain: OCaml via `opam` (switch `proto`, OCaml 5.5.0), build system `dune` 3.24.
 - Test framework: Alcotest (`opam install alcotest`).
+- Platforms: Windows and Linux both build and run. On Linux (Linux Mint 22, kernel 7.0) the opam
+  switch's `bin` is on `PATH` through `eval $(opam env)`; none of the Windows traps below apply.
 
 > **Machine-specific values live in project memory, not here.** This project is developed on
 > more than one PC, and the opam root, the exact `PATH` export and which mingw is present

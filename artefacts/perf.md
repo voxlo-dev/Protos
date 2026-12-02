@@ -109,3 +109,42 @@ Untried levers: a flambda switch (`ocaml-option-flambda`; typically 0–20 % on 
 - The 147 Protos tests and every `.prs` file would carry over unchanged; the 611 unit tests would
   not. A factor 2–3 is small against `T-071`'s estimated ~30× fewer activations per bubblesort
   iteration, so a rewrite pays only once activations are optimised.
+
+## Linux reference run, and what it says about the machine
+
+Measured 2026-12-02 on Linux Mint 22 (kernel 7.0), Ryzen 7 7800X3D, OCaml 5.5.0, `main` at
+`8dc5cf94` (release 0.1.0). `bench/bench.py`, 5 runs per case, seed 42, outputs checked against
+the Python reference. The Windows column is the **new** column of
+`artefacts/docs-rewrite/perf-proscript.md` (LEOSLAPTOP, Ryzen 5 5500U, Windows 11, `f0b9326a`,
+3 runs): the first run with the efficient `proscript.prs`, so the same workload as today.
+
+| case | n | Windows | Linux | min | max | band | factor |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| load | 0 | 0.206 s | 0.105 s | 0.090 s | 0.106 s | 14.5% | 2.0× |
+| bubblesort | 50 | 0.206 s | 0.093 s | 0.090 s | 0.094 s | 4.4% | 2.2× |
+| bubblesort | 100 | 0.255 s | 0.112 s | 0.112 s | 0.113 s | 1.3% | 2.3× |
+| bubblesort | 200 | 0.406 s | 0.184 s | 0.184 s | 0.189 s | 2.6% | 2.2× |
+| quicksort | 100 | 0.239 s | 0.110 s | 0.109 s | 0.113 s | 3.3% | 2.2× |
+| quicksort | 300 | 0.379 s | 0.185 s | 0.184 s | 0.187 s | 1.6% | 2.0× |
+| quicksort | 600 | 0.620 s | 0.305 s | 0.301 s | 0.317 s | 5.2% | 2.0× |
+| matrix_mul | 30 | 0.219 s | 0.100 s | 0.098 s | 0.103 s | 4.9% | 2.2× |
+| matrix_mul | 100 | 0.597 s | 0.259 s | 0.257 s | 0.265 s | 3.0% | 2.3× |
+| parse | 1000 | 0.388 s | 0.162 s | 0.160 s | 0.164 s | 2.8% | 2.4× |
+| parse | 3000 | 0.860 s | 0.336 s | 0.333 s | 0.341 s | 2.2% | 2.6× |
+
+**The machine factor is 2.0–2.6×, flat across cases.** It is not 3–5×: that figure appears only
+when today's Linux numbers are set against the *earlier* table of this file (`5b1a4130`, before
+the `proscript.prs` rewrite), which mixes the machine with the 2–3× the rewrite brought.
+
+Plausible for the hardware, as an estimate rather than a measurement:
+
+- **Core:** Zen 4 against Zen 2 is roughly +30–40 % IPC; the 7800X3D boosts to ~5 GHz, the
+  5500U to ~4 GHz and rarely holds it in a laptop's power limit. Together about 1.7–2.2×.
+- **Cache:** 96 MB L3 (3D V-Cache) against 8 MB. The interpreter chases pointers through
+  dictionary, frames and GC heap, which is cache-bound work; this is likely the rest of the gap,
+  and why the compute cases land slightly above the clock-and-IPC estimate.
+- **OS:** a process start and the file reads of the prelude are cheaper on Linux; `load`, mostly
+  start-up and prelude, shows the same 2.0× rather than a larger one, so this is minor.
+- **Noise:** the Windows figures are 3-run medians from another session and commit; the
+  `parse` rows (2.4–2.6×) sit slightly high, the only ones outside the band of the others. A
+  clean answer needs both machines on one commit, which this does not have.
