@@ -6,24 +6,16 @@ Everything else is written in Protos itself, at runtime. Operators, loops, funct
 literals and comments are rules a program adds, each usable on the very next line.
 
 Because no syntax is built in, none is fixed. The same interpreter runs C-like code, EBNF and regex
-notations, a calculator language or Brainfuck, and a program can hand a section of itself to a
+notations, a [calculator language](examples/calcscript.prs) or Brainfuck, and a program can hand a section of itself to a
 different grammar halfway through.
 
-```prs
-_coreutils
-_import _word proscript.prs
+How it came to be, from one word to these languages: [the video (11 min)](https://youtu.be/Zi4AuOq3_Yo).
 
-define factorial N = {
-    if N < 2 then { 1 } else { N * run factorial (N - 1) }
-}
-rule ebnf N "!" end prec 80 run { run factorial N }
+![factorial as a new ! operator in the Protos REPL](docs/media/factorial.gif)
 
-for i in 6 do { print i ! }
-```
-
-This program loads **ProScript**, a surface language written in Protos (`examples/proscript.prs`),
-defines a function, turns it into a new postfix operator `N !`, and prints the factorials of 0 to
-5, one per line.
+This REPL session loads **ProScript**, a surface language written in Protos
+(`examples/proscript.prs`), defines a function, turns it into a new postfix operator `N !` and
+uses it on the very next line.
 
 ## Documentation
 
