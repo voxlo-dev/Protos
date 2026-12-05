@@ -1,5 +1,5 @@
 _coreutils
-_ruleset _word calc.prs
+_ruleset _word calcscript.prs
 _comment _word # EOL
 _import _word ../kernel/ebnf.prs
 # a language without ProScript: arithmetic, variables and `show`, each one rule written straight on coreutils

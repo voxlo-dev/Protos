@@ -173,13 +173,13 @@ ProScript is back
 3
 >>>
 _end
-_store OUT_calc _output _macro
-    _eval _read _word ../../examples/calc.prs _word ../../examples/calc.prs
-    _unload _word calc.prs
+_store OUT_calcscript _output _macro
+    _eval _read _word ../../examples/calcscript.prs _word ../../examples/calcscript.prs
+    _unload _word calcscript.prs
     _unload _word ebnf.prs
 _end
-_test _word calc _macro
-    _expect OUT_calc <<<42
+_test _word calcscript _macro
+    _expect OUT_calcscript <<<42
 26
 >>>
 _end
