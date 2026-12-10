@@ -31,6 +31,10 @@ _end
 _set _rule 100 _pattern _word rule _bind PATTERN _word prec _bind PRECEDENCE _word assoc _word right _word run _bind BODY _end _macro
     _set _ruleright PRECEDENCE PATTERN BODY
 _end
+// lexical rules: `token` a literal, `split` a cut wherever it matches, `skip` trivia; terminals only after `rule`
+_set _rule 100 _pattern _word rule _word token _bind PATTERN _opt _word run _bind BODY _end _end _macro _set _lexrule PATTERN BODY _end
+_set _rule 100 _pattern _word rule _word split _bind PATTERN _opt _word run _bind BODY _end _end _macro _set _lexsplit PATTERN BODY _end
+_set _rule 100 _pattern _word rule _word skip _bind PATTERN _end _macro _set _lexskip PATTERN _end
 
 /* --- statements --- */
 // `{ … }` is a macro literal with its own scope

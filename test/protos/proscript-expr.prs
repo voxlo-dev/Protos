@@ -728,4 +728,32 @@ _test _word escapes_stand_for_their_characters _macro
     _expect es_plain "a b"
     _expect_error _word RunError _macro _eval es_bad_text _word es_src _end
 _end
+// --- lexical rules: `rule token P run { … }` a literal whose action makes the value, `rule split P` a cut
+// wherever P matches, `rule skip P` trivia; each yields its rule, and the three words stay free as names
+_ruleset _word lx
+lx_tok = rule token regex (?<H> [0-9][0-9]) h (?<M> [0-9][0-9]) end run { (toint H) * 60 + toint M }
+lx_cut = rule token regex zz end
+lx_split = rule split regex @ end
+lx_skip = rule skip regex # (?~ $) end
+rule ebnf A "@" B end prec 60 run { A - B }
+lx_time = 01h30
+lx_at = 7@2
+lx_trivia = 5 # a comment
+token = 1
+split = 2
+skip = 3
+lx_names = token + split + skip
+_ruleset _word main
+_unload _word lx
+_test _word lexical_rules_install_through_rule _macro
+    _expect lx_time 90
+    _expect lx_at 5
+    _expect lx_trivia 5
+    _expect lx_names 6
+    _expect _typeof lx_tok 8
+    _expect _typeof lx_cut 8
+    _expect _typeof lx_split 8
+    _expect _typeof lx_skip 8
+_end
+
 _report _word proscript_expr
