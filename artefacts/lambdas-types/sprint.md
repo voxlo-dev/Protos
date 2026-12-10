@@ -65,7 +65,8 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - **ProScript control** ([ProScript](../../docs/behaviour/proscript.md#control)). `break` leaves the
   innermost loop, which yields 0; `return` leaves the innermost function. *Changes:* `T-110` adds
   `continue` to every loop form, at no cost to loops without it: it ends the innermost loop's round and
-  goes on with the next (`while` tests its condition again); outside a loop it is a RunError.
+  goes on with the next (`while` tests its condition again); outside a loop it is a RunError. Every loop
+  yields 1 at its natural end and 0 after `break` (`for` no longer yields S or N).
 
 ## Decisions
 

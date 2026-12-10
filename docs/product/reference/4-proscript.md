@@ -210,17 +210,18 @@ abcd
 | --- | --- |
 | `if C then B` | B's result when C ≠ 0, else nil |
 | `if C then B else B2` | B's or B2's result |
-| `while C do B` | nil; evaluates C before every iteration, runs B while it is non-zero |
-| `for X in S do B` | S; B runs once per element of S, stored in X |
-| `for I of S do B` | S; B runs once per index `0 … lengthof S − 1` |
-| `for I in N do B` | N, an int; I counts `0 … N − 1`, nothing for N ≤ 0 |
-| `break` | leaves the innermost `while` or `for`, which then yields 0 |
+| `while C do B` | 1; evaluates C before every iteration, runs B while it is non-zero |
+| `for X in S do B` | 1; B runs once per element of S, stored in X |
+| `for I of S do B` | 1; B runs once per index `0 … lengthof S − 1` |
+| `for I in N do B` | 1; I counts `0 … N − 1`, nothing for N ≤ 0 |
+| `break` | leaves the innermost `while` or `for`, which then yields 0 instead of 1 |
+| `continue` | ends the innermost loop's round and goes on with the next; `while` tests C again |
 | `switch V case A then B … else BE` | the body of the first case whose value `==` V; else BE's result, nil without `else` |
 | `A until B` | the list `A, A + 1, …` below B |
 | `A until B step S` | the list from A by S, counting down for a negative S; S = 0 is a RunError |
 
 - B, B2 and the case bodies are blocks `{ … }`. A loop variable is declared in the caller's scope.
-- `break` outside a loop is a RunError.
+- `break` and `continue` outside a loop are RunErrors.
 - The `switch` cases chain on one line or across the closing `}` lines, as `} else {` does. A case value
   may be a list.
 
