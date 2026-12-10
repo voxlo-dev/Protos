@@ -1,6 +1,6 @@
 _coreutils
 _import _word proscript.prs
-// control flow: the loop forms, `if` and `switch`, and leaving a loop or a function early
+// control flow: the loop forms, `if` and `switch`, and skipping a round or leaving a loop or a function early
 
 // `for i in N` counts 0 to N - 1; `switch` runs the first case equal to its value, else the else branch
 for i in 15 do {
@@ -16,6 +16,14 @@ print sum
 for i of primes do {
     if primes[i] > 4 then { print i; break }
 }
+
+// `continue` skips the rest of the round and goes on with the next one
+odd = 0
+for i in 10 do {
+    if i % 2 == 0 then { continue }
+    odd += i
+}
+print odd
 
 // `while` runs as long as its condition holds; `break` leaves the innermost loop only
 n = 27

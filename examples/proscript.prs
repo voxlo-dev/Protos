@@ -88,22 +88,28 @@ _end
 /* --- booleans, loop and function exits --- */
 _store true 1
 _store false 0
-// BREAK_TAG holds the innermost loop's tag, declared by each loop rule in its caller's scope
+// BREAK_TAG and CONTINUE_TAG hold the innermost loop's tags, declared by each loop rule in its caller's scope
 _store NEXT_TAG 0
 _store BREAK_TAG NIL
+_store CONTINUE_TAG NIL
 _set _rule 95 _pattern _word break _end _macro _throw BREAK_TAG 0 _end
+_set _rule 95 _pattern _word continue _end _macro _throw CONTINUE_TAG 1 _end
 // RETURN_TAG is declared by every activation of a define body; NIL outside any function
 _store RETURN_TAG NIL
 _set _rule 95 _pattern _word return _end _macro _throw RETURN_TAG NIL _end
 _set _rule 40 _pattern _word return _bind VALUE _end _macro _throw RETURN_TAG VALUE _end
 
-// internal: runs LOOP under a fresh break tag and restores the outer one; active only while the loop rules are read
+// internal: runs LOOP under fresh break and continue tags (N and -N) and restores the outer ones; active only
+// while the loop rules are read
 _store BREAKABLE_RULE _activate _rule 95 _pattern _word _breakable _bind LOOP _end _scope _macro
     _local _OUTER BREAK_TAG
+    _local _OUTER_CONTINUE CONTINUE_TAG
     _store NEXT_TAG _add NEXT_TAG 1
     _store BREAK_TAG NEXT_TAG
+    _store CONTINUE_TAG _sub 0 NEXT_TAG
     _local _RES _catch BREAK_TAG LOOP
     _store BREAK_TAG _OUTER
+    _store CONTINUE_TAG _OUTER_CONTINUE
     _RES
 _end
 
@@ -111,30 +117,46 @@ _end
 _set _rule 100 _pattern _word if _bind COND _word then _bindtype _T_MACRO THEN_BODY _end _macro _if COND THEN_BODY NIL _end
 _set _rule 100 _pattern _word if _bind COND _word then _bindtype _T_MACRO THEN_BODY _word else _bindtype _T_MACRO ELSE_BODY _end _macro _if COND THEN_BODY ELSE_BODY _end
 
-// the raw body declares BREAK_TAG in the caller's scope, where the loop body looks it up
+// the raw body declares the tags in the caller's scope, where the loop body looks them up. The rounds run
+// under one `_catch` of the continue tag, not one per round: `continue` throws 1 out of the inner `_while`,
+// a normal end yields 0, and the outer `_while` re-enters until then; so a loop without `continue` pays
+// one catch per loop
 _set _rule 100 _pattern _word while _binddefer COND _word do _bindtype _T_MACRO BODY _end _macro
     _local BREAK_TAG BREAK_TAG
+    _local CONTINUE_TAG CONTINUE_TAG
     _breakable _scope _macro
-        _local _GO _exec COND
+        _local _GO 1
         _while _GO _macro
-            _exec BODY
-            _store _GO _exec COND
+            _store _GO _catch CONTINUE_TAG _macro
+                _store _GO _exec COND
+                _while _GO _macro
+                    _exec BODY
+                    _store _GO _exec COND
+                _end
+                0
+            _end
         _end
     _end
 _end
 
-// for X in S: each element in turn, stored in the caller's key X; yields S
+// for X in S: each element in turn, stored in the caller's key X; yields S. The counters step before the body,
+// so a `continue` skips none, and the rounds run under one continue catch as in `while`
 _set _rule 100 _pattern _word for _bindtype _T_PLACE _NAME _word in _bind _SEQ _word do _bindtype _T_MACRO _BODY _end _macro
     _local _get _NAME NIL
     _local BREAK_TAG BREAK_TAG
+    _local CONTINUE_TAG CONTINUE_TAG
     _breakable _scope _macro
         _local _INDEX 0
         _local _COUNT _len _SEQ
         _while _COUNT _macro
-            _store _get _NAME _nth _SEQ _INDEX
-            _exec _BODY
-            _store _INDEX _add _INDEX 1
-            _store _COUNT _sub _COUNT 1
+            _catch CONTINUE_TAG _macro
+                _while _COUNT _macro
+                    _store _get _NAME _nth _SEQ _INDEX
+                    _store _INDEX _add _INDEX 1
+                    _store _COUNT _sub _COUNT 1
+                    _exec _BODY
+                _end
+            _end
         _end
         _SEQ
     _end
@@ -143,14 +165,19 @@ _end
 _set _rule 100 _pattern _word for _bindtype _T_PLACE _NAME _word of _bind _SEQ _word do _bindtype _T_MACRO _BODY _end _macro
     _local _get _NAME NIL
     _local BREAK_TAG BREAK_TAG
+    _local CONTINUE_TAG CONTINUE_TAG
     _breakable _scope _macro
         _local _INDEX 0
         _local _COUNT _len _SEQ
         _while _COUNT _macro
-            _store _get _NAME _INDEX
-            _exec _BODY
-            _store _INDEX _add _INDEX 1
-            _store _COUNT _sub _COUNT 1
+            _catch CONTINUE_TAG _macro
+                _while _COUNT _macro
+                    _store _get _NAME _INDEX
+                    _store _INDEX _add _INDEX 1
+                    _store _COUNT _sub _COUNT 1
+                    _exec _BODY
+                _end
+            _end
         _end
         _SEQ
     _end
@@ -159,14 +186,19 @@ _end
 _set _rule 100 _pattern _word for _bindtype _T_PLACE _NAME _word in _bindtype _T_INT _SEQ _word do _bindtype _T_MACRO _BODY _end _macro
     _local _get _NAME NIL
     _local BREAK_TAG BREAK_TAG
+    _local CONTINUE_TAG CONTINUE_TAG
     _breakable _scope _macro
         _local _INDEX 0
         _local _COUNT _if _and _rshift _sign _SEQ 1 1 _macro 0 _end _macro _SEQ _end
         _while _COUNT _macro
-            _store _get _NAME _INDEX
-            _exec _BODY
-            _store _INDEX _add _INDEX 1
-            _store _COUNT _sub _COUNT 1
+            _catch CONTINUE_TAG _macro
+                _while _COUNT _macro
+                    _store _get _NAME _INDEX
+                    _store _INDEX _add _INDEX 1
+                    _store _COUNT _sub _COUNT 1
+                    _exec _BODY
+                _end
+            _end
         _end
         _SEQ
     _end
