@@ -71,13 +71,15 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 ## Decisions
 
 - [0193](sprint-decisions.md#0193--lambdas-types-runs-before-compiled-bodies-t-061-is-settled-only) `lambdas-types` runs before `compiled-bodies` and takes `T-099`, `T-095`, `T-110`, `T-111`, `T-112`; `T-061` is settled here, built later
+- [0194](sprint-decisions.md#0194--concatenation-is-a-mode-of-one-sequence-native-__seq__) `__APPEND__` becomes `__SEQ__` with modes `_SEQ_ELEM`/`_SEQ_ALL`; `_append`, `_cat` are prelude `_fix` rules (`T-095`)
+- [0195](sprint-decisions.md#0195--output-and-input-are-one-native-each-capturing-output-moves-to-the-test-framework) `__EMIT__ MODE V T` and `__READ__ SRC`; `_print` follows the sink `_SINK`, `_output` becomes a `test.prs` rule, `_CU_EMIT` goes (`T-099`)
 
 ## Pipeline
 
 | # | Tickets | Workflow | Strategy | Mode | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `T-110` | minimal-workflow | — | — | — |
-| 2 | `T-095`, `T-099` | dynamic-workflow | — | — | — |
+| 2 | `T-095`, `T-099` | dynamic-workflow | core · no e2e | inline | active |
 | 3 | `T-050` | dynamic-workflow | — | — | — |
 | 4 | `T-111`, `T-112` | dynamic-workflow | — | — | — |
 | 5 | `T-061` | shape | — | — | — |
@@ -89,8 +91,8 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 ### Tickets
 
 - [`T-110`](../../backlog/T-110-proscript-continue.md) `continue` in ProScript loops — ProScript has `break` and `return` but no `continue`; add it to every loop form without slowing down loops that never use it · feature · low · S · done
-- [`T-095`](../../backlog/T-095-sequence-concat-native.md) Concatenating two sequences natively — coreutils' `_cat` joins two sequences element by element in Protos, and every `_print` pays for it; make concatenation native — a new `__CAT__`, or `__APPEND__` taking a second sequence · refactor · medium · S · open
-- [`T-099`](../../backlog/T-099-io-family-native.md) One native for the output family — `_print`, `_write` and `T-094`'s `_output` are three natives that each send text somewhere; decide whether they become one native with the destination as an operand (ADR 0175), the three words rules over it, `_CU_EMIT` gone, and whether `_input`/`_read` join · decision · low · M · open
+- [`T-095`](../../backlog/T-095-sequence-concat-native.md) Concatenating two sequences natively — coreutils' `_cat` joins two sequences element by element in Protos, and every `_print` pays for it; make concatenation native — a new `__CAT__`, or `__APPEND__` taking a second sequence · refactor · medium · S · active · [spec](spec_io-seq-families.md)
+- [`T-099`](../../backlog/T-099-io-family-native.md) One native for the output family — `_print`, `_write` and `T-094`'s `_output` are three natives that each send text somewhere; decide whether they become one native with the destination as an operand (ADR 0175), the three words rules over it, `_CU_EMIT` gone, and whether `_input`/`_read` join · decision · low · M · active · [spec](spec_io-seq-families.md)
 - [`T-050`](../../backlog/T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · open
 - [`T-111`](../../backlog/T-111-proscript-lexical-rules.md) ProScript syntax for lexical rules — ProScript's `rule` writes syntax rules only; a program that adds a literal, a token split or a comment drops to the core `_lexrule`/`_lexsplit`/`_lexskip`; give ProScript a surface form for all three · feature · medium · M · open
 - [`T-112`](../../backlog/T-112-ruleset-builder.md) Open a ruleset and write rules into it without activating them — Let a program open a ruleset, write rules into it with the normal `rule` (and `T-111`'s lexical) forms without activating them, nest and reopen such sets, and use the result as a grammar for `_bindin` · feature · medium · L · open

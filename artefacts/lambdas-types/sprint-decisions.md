@@ -20,3 +20,48 @@ they capture, stays with `T-050`'s spec.
 
 Consequences: `compiled-bodies` stays next in line; its measurement then includes lambdas and the
 new natives.
+
+## 0194 — Concatenation is a mode of one sequence native `__SEQ__`
+
+- **Ticket:** `T-095` · refines 0175, 0181
+
+Measured first: printing a 200-int list 50 times took 0.25 s with coreutils' `_each`-over-`_append`
+`_cat`, 0.13 s with a native one; the ProScript load fell 0.095 → 0.085 s, bubblesort n=200
+0.189 → 0.185 s. `_cat` sits on every list `_print`, so it goes native (ADR 0156).
+
+Options: a new `__CAT__` beside `__APPEND__` (one more native); `_append` concatenating when B is a
+sequence (no new word, but `_append` of a string onto a list of strings becomes ambiguous — coreutils
+does exactly that); `_append` built in Protos from `_cat` (impossible without a singleton op, and an extra
+activation on the hottest path).
+
+Decided: `__APPEND__` becomes the family `__SEQ__ MODE A B`, modes `_SEQ_ELEM` (B as one element) and
+`_SEQ_ALL` (B's elements, coerced to A's element type) behind prelude keys; `_append` and `_cat` are
+`_fix` rules over it in the prelude. coreutils' Protos `_cat` goes, callers unchanged.
+
+Consequences: natives +0; `_cat` is a prelude word, available without coreutils.
+
+## 0195 — Output and input are one native each; capturing output moves to the test framework
+
+- **Ticket:** `T-099` · applies 0175, amends 0181, 0183
+
+Output was split by destination over `__PRINT__` and `__WRITE__`, input over `__INPUT__` and
+`__READ__`; coreutils' `_print` shadows the kernel's and reached it only as the private alias
+`_CU_EMIT`. `__OUTPUT__` swapped the kernel's print hook while a macro ran, a kernel feature only the test
+suite uses.
+
+Options for capture: keep `__OUTPUT__` as its own native (a scope, not a destination); move it into
+Protos over a general append-to-key target; drop it and compare output outside the process (breaks the
+self-checking tests of 0183).
+
+Decided: `__EMIT__ MODE V T` — `_EMIT_OUT` streams to stdout for T NIL and appends to the string at the
+key T spells for a string; `_EMIT_FILE` writes the whole file at path T. Every target gets the stream's
+text, so `_write` of a non-string writes its kernel form. Prelude: `_emit V T` and `_write V P` are `_fix`
+rules, the sink key `_SINK` (NIL) names where `_print V` = `_emit V _SINK` goes; coreutils' `_print` and
+the REPL send through `_emit … _SINK`, `_CU_EMIT` goes. `__OUTPUT__` goes: `_output M` is a rule of
+`kernel/test.prs` that points `_SINK` at a buffer key per nesting depth, runs M under `_catch ERROR`,
+restores the sink and throws a caught error on. A place cannot be the target, since an operand reads a
+place through; hence the key name and the mode. `__READ__ SRC` yields the next stdin line for SRC NIL and
+the whole file for a path; `_input` is its `_fix`.
+
+Consequences: natives −3; `_print` is a macro rule, one activation more per print; a throw to a tag
+other than `ERROR` escaping a captured macro leaves the sink redirected.
