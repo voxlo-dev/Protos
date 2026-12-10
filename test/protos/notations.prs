@@ -55,9 +55,18 @@ _store NN_AC NN
 _store NN 0
 m d f :
 _store NN_DF NN
+_store INSUB _list _lexsplit _chars _word ! NIL _rule 2 ebnf X " ! " end _macro _mul X 10 _end
+_store PIN ebnf " sub " collect in INSUB ITEMS " bus " end
+_activate _rule 90 PIN _macro _store IN_V ITEMS _end
+sub 3! 4! bus
+_store PIN1 ebnf " one " in INSUB BODY " eno " end
+_activate _rule 90 PIN1 _macro _store IN_M BODY _end
+one 5! eno
 _ruleset _word main
 _unload _word eb
 _test _word ebnf_builds_patterns_that_install_as_rules _macro
+    _expect IN_V _list 30 40
+    _expect _typeof IN_M 2
     _expect SUM 7
     _expect _len L0 0
     _expect _len L3 3

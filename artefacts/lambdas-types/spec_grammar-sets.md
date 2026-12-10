@@ -45,6 +45,10 @@ brackets its block in `_grammar`/`_endgrammar` and yields `_rules NAME`.
 - `token`, `split`, `skip` are terminals only after `rule`; as names they stay free.
 - `grammar NAME with { … }` runs the block with NAME open as a grammar and yields `_rules NAME`.
 
+**EBNF ([notations](../../docs/behaviour/notations.md)).**
+- `in G X` is a `_bindin` slot X under the grammar in the key G, `collect in G X` its `_collect` form; G is
+  read when the `ebnf … end` pattern is built.
+
 **Rulesets ([coreutils](../../docs/behaviour/coreutils.md#rulesets)).**
 - A ruleset is live or dormant. A live ruleset's rules are active; a dormant one's exist only as its list.
 - `_grammar NAME` makes NAME current as a dormant ruleset — created empty if missing, an existing
@@ -97,6 +101,8 @@ brackets its block in `_grammar`/`_endgrammar` and yields `_rules NAME`.
    - [x] every rule of the Behaviour delta's Rulesets list holds, each covered by a test
    - [x] `grammar NAME with { … }` files ProScript `rule` and the lexical forms dormant and yields the list
    - [x] `examples/brainfck.prs` uses no core lexing op or `_rule`, output unchanged
+   - [x] its takeover rule is `rule ebnf "bf" collect in BF_G PROG "end" end …`, through EBNF's `in` element
+         (`kernel/ebnf.prs`, tested in `test/protos/notations.prs`)
 
 ## Acceptance criteria
 

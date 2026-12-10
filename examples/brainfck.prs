@@ -37,7 +37,7 @@ define bfrun P = {
 
 // the takeover rule lives in a ruleset of its own; `_bindin` reads its slot under BF_G
 _ruleset "bf"
-rule _pattern _word bf _collect _bindin BF_G PROG _word end _end prec 95 run { run bfrun PROG }
+rule ebnf "bf" collect in BF_G PROG "end" end prec 95 run { run bfrun PROG }
 
 bf
 ++++. ; 4
