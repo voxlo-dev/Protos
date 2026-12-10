@@ -2,12 +2,15 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0196`**
+**Next decision: `0199`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0198** ProScript lambdas are `(A, B) => { … }`, a function a variable (`name = (…) => { … }`); `x => { … }`; `F(…)` and `=>` at 96, `run M` is `M()`, a trailing block `F(…) { … }` / `F { … }` is a last argument; `return` leaves the lambda; `define` unchanged (T-050, refines 0106) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0197** A lambda captures its body's site, else the environment `_lambda` runs in, and keeps it alive: closures, lexical for lambdas (T-050, amends 0104) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0196** A lambda is kernel value form id 10 (`_T_LAMBDA`): `__LAMBDA__ PARAMS M` builds it, `__APPLY__ F ARGS` applies a lambda, a macro (no arguments) or a native; a rule-body activation runs in front of its body's site (T-050, refines 0106, 0161) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0195** Output is one native `__EMIT__ MODE V T` (`_EMIT_OUT`: NIL = stdout, a key name = append there; `_EMIT_FILE`: a whole file), input `__READ__ SRC` (NIL = a stdin line); `_print V` sends to the sink key `_SINK`; `__OUTPUT__` goes, `_output` is a `kernel/test.prs` rule redirecting `_SINK`; `_CU_EMIT` goes; natives −3 (T-099, applies 0175, amends 0181, 0183) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0194** `__APPEND__` becomes the family `__SEQ__ MODE A B` (`_SEQ_ELEM`, `_SEQ_ALL`); `_append` and `_cat` are prelude `_fix` rules over it, coreutils' Protos `_cat` goes — a list print ~2× faster (T-095, refines 0175, 0181) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0193** Sprint `lambdas-types` runs before `compiled-bodies` and takes `T-095`, `T-099`, `T-110`–`T-112` beside `T-050`; `T-061` is settled there, built later (amends the backlog roadmap) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)

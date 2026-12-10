@@ -65,3 +65,58 @@ the whole file for a path; `_input` is its `_fix`.
 
 Consequences: natives −3; `_print` is a macro rule, one activation more per print; a throw to a tag
 other than `ERROR` escaping a captured macro leaves the sink redirected.
+
+## 0196 — A lambda is a kernel value form; one native applies lambdas, macros and natives
+
+- **Ticket:** `T-050` · refines 0106, 0161
+
+A function could only be a rule. A value needs a form the kernel can apply with a parameter list,
+and `T-061` will build user types beside it.
+
+Options: a value built in Protos from existing forms (a list `[params, macro]` is a sequence to
+`_typeof`, `==` and `_print`; a macro reading an argument key leaks names); a macro with an optional
+parameter list (one id for two contracts, `_exec` of a macro with parameters needs a rule); a new value
+form.
+
+Decided: `Lam` is value form id 10 (`_T_LAMBDA`): parameter names, a body macro, a captured environment.
+`__LAMBDA__ PARAMS M` builds one, `__APPLY__ F ARGS` applies it — and also runs a macro with no arguments
+and a native with its operands, so a block and a kernel op are functions too. Prelude words `_lambda`,
+`_apply`. A rule-body activation runs in front of its body's site when it has one, which is how a lambda
+runs; a rule's own body has none.
+
+Consequences: natives +2; every exhaustive match over `value` gains a case; a lambda is no slot sort.
+
+## 0197 — A lambda captures the environment it was made in
+
+- **Ticket:** `T-050` · amends 0104
+
+ADR 0104 accepted that a macro's site may outlive its activation. A lambda that sees only its
+parameters makes a returned function useless (an adder cannot keep its addend); one that resolves in its
+caller's environment makes `map`'s locals visible to the callback.
+
+Decided: a lambda captures its body's call site, else the environment `_lambda` runs in; it resolves its
+parameters, then that environment, then the dict, and keeps those namespaces alive. Writes go to a
+captured local, so a counter closure works.
+
+Consequences: lexical lookup for lambdas beside the dynamic lookup of stored macros; the ADR 0104 limit
+becomes defined behaviour; a namespace lives while a lambda holds it (a GC'd record, no cost).
+
+## 0198 — ProScript writes lambdas as `(A, B) => { … }` and applies them as `F(…)`
+
+- **Ticket:** `T-050` · refines 0106
+
+Mixfix `define` patterns cannot take a value as their head. `{ X Y -> … }` is not LL(1) — a block and a
+parameter list both start with a word after `{` — and `{ |X| … }` collides with the led `|`.
+
+Decided: the JS arrow form. `(` stays one nud: `( a, b, … )` with an optional `=> { BODY }`; with `=>`
+the items are parameter names, without it the one item is a bracketed expression; `x => { … }` is the
+one-parameter form. A function is a variable: `name = (…) => { … }`. `F(…)` and `=>` are leds at 96,
+tighter than every keyword form, so a call fits the last slot of a `define` call; `run M` is `M()`.
+A keyword instead of `=>` was weighed: one between `)` and `{` collides with `do`/`then` (`while (x) do`),
+`in` would mean both loop and lambda and block a later membership test; `fn` in front fits but adds a
+word. A block after the call is one more argument
+(`F(a) { … }`), `F { … }` is `F({ … })`; a block is a function without parameters. The lambda body is a
+catching scope, so `return` leaves the lambda. `define` is unchanged.
+
+Consequences: `define A(B)` — a `(` right after a parameter — reads as an application; a lambda with
+parameters cannot be a trailing block; `run NIL` becomes a RunError; `S[I]` stays at 92, below the call.
