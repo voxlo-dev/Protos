@@ -76,7 +76,7 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - [0196](sprint-decisions.md#0196--a-lambda-is-a-kernel-value-form-one-native-applies-lambdas-macros-and-natives) lambda is value form 10, `__LAMBDA__`/`__APPLY__`, apply takes lambdas, macros, natives (`T-050`)
 - [0197](sprint-decisions.md#0197--a-lambda-captures-the-environment-it-was-made-in) lambdas capture their environment: closures (`T-050`)
 - [0198](sprint-decisions.md#0198--proscript-writes-lambdas-as-a-b----and-applies-them-as-f) ProScript `(A, B) => { … }`, `F(…)`, trailing block (`T-050`)
-- [0199](sprint-decisions.md#0199--a-ruleset-is-on-or-off-_set-follows-it-a-grammar-is-an-off-ruleset) rulesets on or off, `_set` follows; `_grammar`…`_endgrammar`, `_activate`/`_deactivate H`, `_rules`; ProScript `grammar NAME with { … }`, `activate`/`deactivate`, `rule token|split|skip` (`T-111`, `T-112`)
+- [0199](sprint-decisions.md#0199--a-ruleset-is-on-or-off-_set-follows-it-a-grammar-is-an-off-ruleset) rulesets on or off, `_set` follows; `_activate`/`_deactivate H` (creates off), `_ruleset` yields the previous handle, `_rules`; ProScript `ruleset NAME with { … }`, `activate`/`deactivate`, `rule token|split|skip` (`T-111`, `T-112`)
 
 ## Pipeline
 

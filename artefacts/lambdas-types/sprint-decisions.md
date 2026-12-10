@@ -129,17 +129,18 @@ parameters cannot be a trailing block; `run NIL` becomes a RunError; `with` afte
 `_set` activated every rule it filed. A grammar for `_bindin` was therefore an `_append` chain of core
 constructors (`_EB_G`, `_RX_G`, brainfck's `BF_G`), and a ruleset meant to hold for a while was loaded and
 unloaded. Both are the same thing: a ruleset written once, then read through `_bindin` or turned on and off.
-A separate grammar store beside rulesets was weighed and dropped: two concepts, two namespaces. So was a
-`_set` that never activates: every language file and top-level program uses its rules line by line.
+Weighed and dropped: a separate grammar store (two concepts, two namespaces); a `_set` that never
+activates (every language file and top-level program uses its rules line by line); a bracket word pair
+`_grammar` … `_endgrammar` beside `_ruleset` (a second way to make a ruleset current).
 
 Decided: a ruleset is on or off, and `_set` files in the current ruleset, activating only when it is on.
-`_ruleset` creates on, `_grammar NAME` … `_endgrammar` makes a ruleset current, created off, nested and
-additive — a bracket, the ProScript form `grammar NAME with { … }` its nicer syntax. `_activate H` and
-`_deactivate H` on a handle toggle a whole ruleset (ProScript `activate`/`deactivate`), `_rules H` hands it to
-`_bindin`. A grammar belongs to the ruleset current at its creation and is unloaded with it, so a module's
-grammars go with the module. ProScript writes lexical rules as `rule token|split|skip` — terminals after
-`rule`, so no word is reserved — and EBNF writes a `_bindin` slot as `in G X`.
+`_activate H` and `_deactivate H` on a handle toggle a whole ruleset (ProScript `activate`/`deactivate`);
+`_deactivate` of a missing ruleset creates it off, owned by the current ruleset, so a module's grammars go
+with the module. `_ruleset` yields the handle it leaves, which makes any section a bracket, and
+`_rules H` hands a ruleset to `_bindin` (NIL when missing). ProScript's `ruleset NAME with { … }` is that
+bracket, creating a missing ruleset off. ProScript writes lexical rules as `rule token|split|skip` —
+terminals after `rule`, so no word is reserved — and EBNF writes a `_bindin` slot as `in G X`.
 
 Consequences: the notation grammars `ebnf` and `regex` are rulesets; brainfck toggles its takeover
 ruleset instead of loading and unloading it; the filing macro is swapped on state changes, so `_set` pays
-nothing per call; an error unwinding through a `grammar` block leaves it open.
+nothing per call; an error unwinding through a `ruleset` block does not switch back.

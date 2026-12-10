@@ -86,10 +86,11 @@ _store _EB_M _scope _macro
     _exec _EB_FOLD_M
 _end
 
-; the grammar `ebnf`, an off ruleset _EB_G holds: the lexical rules (brackets, `|`, words, slot sorts, terminals) and
+; the grammar `ebnf`, a ruleset created off and owned by this module, _EB_G holds: the lexical rules (brackets, `|`, words, slot sorts, terminals) and
 ; the syntax rules; a word is a _bind slot, so the list holds no places; a younger lexical rule wins, so the sorts
 ; follow the bare word
-_grammar _word ebnf
+_deactivate _word ebnf
+_store _EB_HOST _ruleset _word ebnf
 _store _EB_NOWORD _word "'()[]{}|
 _store _EB_WORD _pattern _notchars _EB_NOWORD _rep _notchars _EB_NOWORD _end _end
 _store _EB_SEP _pattern _chars _BLANKS _rep _chars _BLANKS _end _end
@@ -138,7 +139,7 @@ _store _EB_O _word {
 _store _EB_C _word }
 _set _rule 90 _exec _EB_SPAN_M _EB_REPEAT_M
 _set _rule 95 _pattern _word eol _end _macro EOL _end
-_endgrammar
+_ruleset _EB_HOST
 _store _EB_G _rules _word ebnf
 
 _set _rule 95 _pattern _word _quote _bind O _bind C _end _macro _pattern O _cap TEXT _till C C _end _end

@@ -208,7 +208,7 @@ _store _CU_MODE_M _macro
     _end
 _end
 
-; "_GO <name>" lists the rulesets `_grammar` created while <name> was current: an unload drops them with it, so a
+; "_GO <name>" lists the rulesets `_deactivate` created while <name> was current: an unload drops them with it, so a
 ; module's grammars go with the module; the mark is cleared first: unloading coreutils takes `_eq` and `_each` with it
 _store _CU_GOKEY_M _macro _cat _cat _word _GO _SPACE _CU_NAME _end
 _store _CU_UNLOAD_M _macro
@@ -244,7 +244,7 @@ _end
 ; the ruleset's key doubles as the load-once mark, so `unload` makes a module importable again
 
 ; _CU_ENTER_M makes the ruleset _CU_NAME current, _CU_LEAVE_M brings back the one before;
-; _CU_STACK holds the outer ones while modules load inside each other; a module's ruleset is on, also inside a grammar
+; _CU_STACK holds the outer ones while modules load inside each other; a module's ruleset is on, whatever was current
 _store _CU_ENTER_M _macro
     _exec _CU_CREATE_M
     _store _CU_STACK _append _CU_STACK _CU_CUR
@@ -445,43 +445,27 @@ _store _CU_RULE _rule 5 _pattern _word _set _bind RULE _end _macro
     _exec _CU_SET_M
 _end
 _exec _CU_SET_M
+; `_ruleset NAME` makes NAME current, created on if missing, and yields the handle current before, so a section
+; can switch back; `_rules NAME` yields a ruleset's rules, NIL for a missing one
 _set _rule 95 _pattern _word _ruleset _bind NAME _end _macro
+    _store _CU_PREV _CU_CUR
     _store _CU_NAME NAME
     _exec _CU_CREATE_M
     _store _CU_CUR NAME
     _exec _CU_MODE_M
+    _CU_PREV
 _end
-; `_grammar NAME` … `_endgrammar` makes NAME current, created off if missing, until the matching `_endgrammar`;
-; grammars nest, _CU_GSTACK keeps the ruleset each one brings back; `_rules NAME` yields a ruleset's rules
-_store _CU_GSTACK EMPTY_LIST
-_set _rule 95 _pattern _word _grammar _bind NAME _end _macro
+; a nil never overwrites a result register, so `_rules` is one unit: the probe stores the name in its own frame
+_store _CU_PROBE_M _macro
     _store _CU_NAME NAME
-    _if _exec _CU_STATE_M NIL _macro
-        _exec _CU_CREATE_M
-        _store _get _exec _CU_DKEY_M 1
-        _store _CU_NAME _CU_CUR
-        _store _CU_K _exec _CU_GOKEY_M
-        _store _CU_OLD _del _get _CU_K
-        _if _typeof _CU_OLD NIL _macro _store _CU_OLD EMPTY_LIST _end
-        _store _get _CU_K _append _CU_OLD NAME
-    _end
-    _store _CU_GSTACK _append _CU_GSTACK _CU_CUR
-    _store _CU_CUR NAME
-    _exec _CU_MODE_M
-_end
-_set _rule 95 _pattern _word _endgrammar _end _macro
-    _if _len _CU_GSTACK NIL _macro _exec _endgrammar_needs_an_open_grammar _end
-    _store _CU_CUR _last _CU_GSTACK
-    _store _CU_GSTACK _init _CU_GSTACK
-    _exec _CU_MODE_M
+    _exec _CU_STATE_M
 _end
 _set _rule 95 _pattern _word _rules _bind NAME _end _macro
-    _store _CU_NAME NAME
-    _if _exec _CU_STATE_M NIL _macro _exec _rules_needs_an_existing_ruleset _end
-    _get _exec _CU_KEY_M
+    _if _exec _CU_PROBE_M _macro _get _exec _CU_KEY_M _end NIL
 _end
-; `_activate H` / `_deactivate H` on a handle turn its ruleset on or off, in the caller's scope; a rule or a list
-; goes on to the kernel's words; the deactivation skips a rule a closing scope took back already
+; `_activate H` / `_deactivate H` on a handle turn its ruleset on or off, in the caller's scope; `_deactivate` creates a
+; missing one off, owned by the current ruleset; a rule or a list goes on to the kernel's words; the deactivation
+; skips a rule a closing scope took back already
 _set _rule _OP_PREC _pattern _word _activate _bindtype _T_STRING H _end _macro
     _store _CU_NAME H
     _if _sub _exec _CU_STATE_M 2 _macro _exec _activate_needs_a_ruleset_that_is_off _end NIL
@@ -494,9 +478,20 @@ _set _rule _OP_PREC _pattern _word _activate _bindtype _T_STRING H _end _macro
 _end
 _set _rule _OP_PREC _pattern _word _deactivate _bindtype _T_STRING H _end _macro
     _store _CU_NAME H
-    _if _sub _exec _CU_STATE_M 1 _macro _exec _deactivate_needs_a_ruleset_that_is_on _end NIL
-    _each _CU_RULE _get _CU_K _macro
-        _catch ERROR _macro _deactivate _CU_RULE _end
+    _store _CU_S _exec _CU_STATE_M
+    _if _sub _CU_S 2 NIL _macro _exec _deactivate_needs_a_ruleset_that_is_on _end
+    _if _CU_S _macro
+        _each _CU_RULE _get _CU_K _macro
+            _catch ERROR _macro _deactivate _CU_RULE _end
+        _end
+    _end _macro
+        _exec _CU_CREATE_M
+        _store _CU_NAME _CU_CUR
+        _store _CU_K _exec _CU_GOKEY_M
+        _store _CU_OLD _del _get _CU_K
+        _if _typeof _CU_OLD NIL _macro _store _CU_OLD EMPTY_LIST _end
+        _store _get _CU_K _append _CU_OLD H
+        _store _CU_NAME H
     _end
     _store _get _exec _CU_DKEY_M 1
     _exec _CU_MODE_M

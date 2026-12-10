@@ -69,22 +69,23 @@ _test _word a_ruleset_loads_and_unloads_as_a_unit _macro
     _expect_error _word RunError _macro arrow2 _end
 _end
 
-; --- rulesets on and off: `_grammar` … `_endgrammar` makes a ruleset current, created off, nested and additive;
-; `_set` follows the current ruleset's state; `_rules` hands the rules out as a grammar; `_activate`/`_deactivate`
-; on a handle turn a ruleset on and off; `_unload` drops a ruleset with the grammars created while it was current
+; --- rulesets on and off: `_set` follows the current ruleset's state; `_deactivate` turns a ruleset off or creates a
+; missing one off, owned by the current ruleset; `_activate` turns it on; `_ruleset` yields the handle it leaves, so a
+; section switches back; `_rules` hands the rules out as a grammar; `_unload` drops a ruleset with those it owns
 _ruleset _word gown
-_grammar _word gr
+_deactivate _word gr
+_store GR_HOST _ruleset _word gr
 _set _rule 95 _pattern _word gw2 _bindraw X _end _macro _mul X 2 _end
 _comment _word % EOL
-_grammar _word gin
+_deactivate _word gin
+_store GIN_HOST _ruleset _word gin
 _set _rule 95 _pattern _word gw5 _bindraw X _end _macro _mul X 5 _end
 _import _word fixtures/gimport.prs
-_endgrammar
+_ruleset GIN_HOST
 _store GR_SET _set _rule 95 _pattern _word gw4 _bindraw X _end _macro _mul X 4 _end
-_endgrammar
-_grammar _word gr
+_ruleset GR_HOST
+_ruleset _word gr
 _set _rule 95 _pattern _word gw3 _bindraw X _end _macro _mul X 3 _end
-_endgrammar
 _ruleset _word main
 _store GR_LEN _len _rules _word gr
 _store GIN_LEN _len _rules _word gin
@@ -109,6 +110,8 @@ _store GIN_BACK gw7 2
 _deactivate _word gin
 _unload _word gown
 _test _word rulesets_turn_on_and_off _macro
+    _expect GR_HOST _word gown
+    _expect GIN_HOST _word gr
     _expect GR_LEN 4
     _expect GIN_LEN 1
     _expect _typeof GR_SET 8
@@ -120,11 +123,9 @@ _test _word rulesets_turn_on_and_off _macro
     _expect GIN_BACK 14
     _expect_error _word ParseError _macro gw2 4 _end
     _expect_error _word ParseError _macro gw5 4 _end
-    _expect_error _word RunError _macro _rules _word gr _end
-    _expect_error _word RunError _macro _rules _word gin _end
+    _expect _rules _word gr NIL
+    _expect _rules _word gin NIL
     _expect_error _word RunError _macro _activate _word main _end
-    _expect_error _word RunError _macro _deactivate _word gr _end
-    _expect_error _word RunError _macro _endgrammar _end
 _end
 
 ; --- `_coreutils` loads once: a second call yields the handle and leaves the state alone

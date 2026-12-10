@@ -35,12 +35,15 @@ _end
 _set _rule 100 _pattern _word rule _word token _bind PATTERN _opt _word run _bind BODY _end _end _macro _set _lexrule PATTERN BODY _end
 _set _rule 100 _pattern _word rule _word split _bind PATTERN _opt _word run _bind BODY _end _end _macro _set _lexsplit PATTERN BODY _end
 _set _rule 100 _pattern _word rule _word skip _bind PATTERN _end _macro _set _lexskip PATTERN _end
-// `grammar NAME with { … }` sets the block's rules in the ruleset NAME, created off, and yields its rules: a grammar
-// for `_bindin`, or turned on and off with `activate NAME` / `deactivate NAME`
-_set _rule 100 _pattern _word grammar _bind _NAME _word with _bindtype _T_MACRO _BODY _end _macro
-    _grammar _NAME
+// `ruleset NAME with { … }` runs the block with NAME as the current ruleset, created off if missing, then switches
+// back and yields its rules: a grammar for `_bindin`, or turned on and off with `activate NAME` / `deactivate NAME`
+_store RULESET_PREV EMPTY_LIST
+_set _rule 100 _pattern _word ruleset _bind _NAME _word with _bindtype _T_MACRO _BODY _end _macro
+    _if _typeof _rules _NAME NIL _macro _deactivate _NAME _end
+    _store RULESET_PREV _append RULESET_PREV _ruleset _NAME
     _exec _BODY
-    _endgrammar
+    _ruleset _last RULESET_PREV
+    _store RULESET_PREV _init RULESET_PREV
     _rules _NAME
 _end
 _set _rule 95 _pattern _word activate _bind H _end _macro _activate H _end

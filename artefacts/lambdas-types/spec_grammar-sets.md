@@ -15,12 +15,13 @@ once, then read through `_bindin` or turned on and off.
 ## Scope
 
 - **In:** ProScript `rule token|split|skip`; a ruleset state *on*/*off* that `_set` follows; coreutils
-  `_grammar NAME` … `_endgrammar` (current ruleset, created off, stacked), `_rules NAME` (its rules as a
-  grammar), `_activate H`/`_deactivate H` on a handle; grammars owned by the ruleset current at their
-  creation; `ebnf.prs`/`regex.prs` grammars as rulesets; EBNF `in G X` / `collect in G X`; ProScript
-  `grammar NAME with { … }`, `activate H`, `deactivate H`; `examples/brainfck.prs` on them.
-- **Out:** a value-only variant of the lexical forms (a grammar block covers it); closing an open grammar
-  when an error unwinds through its block.
+  `_activate H`/`_deactivate H` on a handle (`_deactivate` creates a missing ruleset off, owned by the
+  current one), `_ruleset` yielding the handle it leaves, `_rules NAME` (its rules as a grammar, NIL when
+  missing); `ebnf.prs`/`regex.prs` grammars as rulesets; EBNF `in G X` / `collect in G X`; ProScript
+  `ruleset NAME with { … }`, `activate H`, `deactivate H`; `examples/brainfck.prs` on them.
+- **Out:** a value-only variant of the lexical forms (a ruleset block covers it); switching back when an
+  error unwinds through a `ruleset` block; a bracket word in coreutils (`_ruleset` yielding the previous
+  handle is the bracket).
 
 ## Approach
 
@@ -31,10 +32,11 @@ an optional `run { … }`; without it the action is `NIL`.
 
 **T-112 (ADR 0199).** A ruleset is on or off, and `_set` follows the current ruleset's state: on files and
 activates, off only files. coreutils keeps the filing macro the rules `_exec` by key (`_CU_SET_M`) in step
-with the current ruleset whenever it or its state changes, so `_set` pays nothing per call. `_grammar` is
-the bracket that makes a ruleset current, created off; `_activate`/`_deactivate` on a handle (a
-string-sorted dispatch rule beside the kernel words) toggle a whole ruleset; `_rules` hands its list to
-`_bindin`. The notation modules build `ebnf` and `regex` this way, owned by their module, so unloading the
+with the current ruleset whenever it or its state changes, so `_set` pays nothing per call.
+`_activate`/`_deactivate` on a handle (a string-sorted dispatch rule beside the kernel words) toggle a
+whole ruleset, and `_deactivate` of a missing one creates it off; `_ruleset` yields the handle it leaves,
+so any section can switch to a ruleset and back; `_rules` hands a list to `_bindin`. ProScript's
+`ruleset NAME with { … }` is that bracket, creating a missing ruleset off. The notation modules build `ebnf` and `regex` this way, owned by their module, so unloading the
 module drops them. EBNF gains `in G X` so a `_bindin` slot is written in ebnf; the lexical action yields a
 marker the fold resolves, since an action is pure.
 
@@ -45,8 +47,8 @@ marker the fold resolves, since an action is pure.
   `_lexsplit P ACT`, `rule skip P` `_lexskip P`; P any lexical pattern value (`regex … end`, a key); ACT
   the block, else `NIL`. Each goes through `_set` like syntax `rule` and yields the rule.
 - `token`, `split`, `skip` are terminals only after `rule`; as names they stay free.
-- `grammar NAME with { … }` runs the block with NAME as the current ruleset, created off, and yields
-  `_rules NAME`. `activate H` / `deactivate H` turn a ruleset on and off.
+- `ruleset NAME with { … }` runs the block with NAME as the current ruleset, created off if missing (an
+  existing one keeps its state), switches back and yields `_rules NAME`. `activate H` / `deactivate H` turn a ruleset on and off.
 
 **EBNF ([notations](../../docs/behaviour/notations.md)).**
 - `in G X` is a `_bindin` slot X under the grammar in the key G, `collect in G X` its `_collect` form; G is
@@ -58,37 +60,38 @@ marker the fold resolves, since an action is pure.
 - `_set` (and `_comment`, `_tokengroup`, `_tokensingle`) files its rule in the current ruleset and
   activates it only when that ruleset is on; it yields the rule.
 - `_ruleset NAME` makes NAME current, created on if missing; an existing one keeps its rules and state.
-- `_grammar NAME` makes NAME current, created off if missing, until the matching `_endgrammar`, which brings
-  back the ruleset before it. Grammars nest; a rule is filed in the innermost only; reopening adds to it.
-- A ruleset `_grammar` creates belongs to the ruleset current at that moment: `_unload` of the owner drops
-  it too.
-- `_activate H` turns the off ruleset H on (its rules activate in the caller's scope), `_deactivate H` the on
-  ruleset H off; either on a ruleset in the other state, or a missing one, is a RunError. A rule or a list
+  It yields the handle current before, so a section switches back with `_ruleset` of it; reopening adds.
+- `_activate H` turns the off ruleset H on (its rules activate in the caller's scope); on an on or missing
+  one it is a RunError. `_deactivate H` turns the on ruleset H off and creates a missing one off; on an off
+  one it is a RunError.
+- A ruleset `_deactivate` creates belongs to the ruleset current at that moment: `_unload` of the owner
+  drops it too. A rule or a list
   goes to the kernel's words as before.
-- `_rules NAME` yields the rules of ruleset NAME, on or off, in filing order; a missing one is a RunError.
-  The list is a grammar value for `_bindin`, `_parse`, `_activate`.
+- `_rules NAME` yields the rules of ruleset NAME, on or off, in filing order.
+  The list is a grammar value for `_bindin`, `_parse`, `_activate`; a missing one yields NIL.
 - `_unload HANDLE` drops a ruleset of either state, deactivating only what is active; a missing one is a
-  RunError. `_endgrammar` with no grammar open is a RunError.
-- `_import` of a module turns it on again when it was turned off; a module loads on, also inside a grammar.
+  RunError.
+- `_import` of a module turns it on again when it was turned off; a module loads on, whatever is current.
 
 ## Components
 
 - `kernel/coreutils.prs` — ruleset manager: off mark `"_RD <name>"`, `_CU_STATE_M`, `_CU_MODE_M`
   (`_CU_SET_M` = `_CU_LIVE_M` or `_CU_FILE_M`), owner lists `"_GO <name>"`, `_CU_UNLOAD_M` as a worklist;
-  module manager `_CU_ENTER_M`/`_CU_LEAVE_M`/`_CU_REVEAL_M`; words `_ruleset`, `_grammar`, `_endgrammar`,
+  module manager `_CU_ENTER_M`/`_CU_LEAVE_M`/`_CU_REVEAL_M`; words `_ruleset` (yields the previous handle),
   `_rules`, `_activate`/`_deactivate` (string sort).
-- `kernel/ebnf.prs`, `kernel/regex.prs` — grammars in `_grammar … _endgrammar`, `_set` instead of `_append`;
+- `kernel/ebnf.prs`, `kernel/regex.prs` — grammars created by `_deactivate`, written between `_ruleset` and
+  the switch back, `_set` instead of `_append`;
   EBNF `in` elements and `_EB_RES_M`.
-- `examples/proscript.prs` — `rule token|split|skip`, `grammar NAME with { … }`, `activate`, `deactivate`.
-- `examples/brainfck.prs` — `BF_G = grammar "brainfck" with { … }`, the takeover rule in
-  `grammar "bf" with { … }`, turned on around the `bf … end` section.
+- `examples/proscript.prs` — `rule token|split|skip`, `ruleset NAME with { … }`, `activate`, `deactivate`.
+- `examples/brainfck.prs` — `BF_G = ruleset "brainfck" with { … }`, the takeover rule in
+  `ruleset "bf" with { … }`, turned on around the `bf … end` section.
 
 ## Strategy
 
 - **Testing:** core · **e2e:** no
 - **Test scope:** the three lexical forms in `test/protos/proscript-expr.prs`; the ruleset states — off
-  filing, additive reopen, nesting innermost-only, `_rules` as a `_bindin` grammar, `_set` following the
-  state, toggling, ownership on unload, the RunErrors — in `test/protos/coreutils.prs`; `grammar … with`
+  filing, additive reopen, switching back via `_ruleset`, `_rules` as a `_bindin` grammar, `_set` following the
+  state, toggling, ownership on unload, the RunErrors — in `test/protos/coreutils.prs`; `ruleset … with`
   and `activate`/`deactivate` in `test/protos/proscript-expr.prs`; EBNF `in` in `test/protos/notations.prs`;
   `test/protos/examples.prs` pins brainfck's output.
 - **Smoke script:** —
@@ -102,11 +105,11 @@ marker the fold resolves, since an action is pure.
          `run` it only cuts
    - [x] `rule split …` and `rule skip …` install a split and a trivia rule; each form yields its rule
    - [x] `skip = 1` still works as an assignment
-2. **Rulesets on and off, grammar blocks** · ticket: `T-112` · files: `kernel/coreutils.prs` (ruleset and
+2. **Rulesets on and off, ruleset blocks** · ticket: `T-112` · files: `kernel/coreutils.prs` (ruleset and
    module manager, surface), `examples/proscript.prs`, `examples/brainfck.prs`, `test/protos/coreutils.prs`,
    `test/protos/proscript-expr.prs`
    - [x] every rule of the Behaviour delta's Rulesets list holds, each covered by a test
-   - [x] `grammar NAME with { … }` files ProScript `rule` and the lexical forms off and yields the list; `activate`/`deactivate` toggle it
+   - [x] `ruleset NAME with { … }` files ProScript `rule` and the lexical forms off and yields the list; `activate`/`deactivate` toggle it
    - [x] `ebnf.prs` and `regex.prs` build their grammars as rulesets
    - [x] `examples/brainfck.prs` uses no core op, its takeover ruleset is toggled, output unchanged
    - [x] its takeover rule is `rule ebnf "bf" collect in BF_G PROG "end" end …`, through EBNF's `in` element
@@ -116,5 +119,5 @@ marker the fold resolves, since an action is pure.
 
 - [x] All Behaviour-delta rules covered by tests; full `dune test --force` green
 - [x] `examples/brainfck.prs` writes its grammar with ProScript `rule` and the lexical forms inside a
-      `grammar` block
+      `ruleset` block
 - [x] Bubblesort n=200 via `bench/bench.py` stays within noise of 0.189 s (same-session, interleaved against `33d83770`: 0.190 → 0.195 s, load 0.089 → 0.095 s)

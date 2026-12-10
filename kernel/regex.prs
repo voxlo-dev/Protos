@@ -203,9 +203,10 @@ _store _RX_CLS_P _pattern _word [ _cap _RX_K _pattern _rep _notword _word ] _end
 _store _RX_REF_P _pattern _word { _cap _RX_GN _pattern _rep _notword _word } _end _end _word } _end
 _store _RX_REF_M _macro _get _RX_GN _end
 
-; the grammar `regex`, an off ruleset _RX_G holds: the lexical rules and the syntax rules (no places);
+; the grammar `regex`, a ruleset created off and owned by this module, _RX_G holds: the lexical rules and the syntax rules (no places);
 ; each punctuation char is a rule yielding its own text, which the element dispatch makes a literal
-_grammar _word regex
+_deactivate _word regex
+_store _RX_HOST _ruleset _word regex
 _set _lexsplit _RX_CHAR_P _RX_CHAR_M
 _set _lexsplit _RX_ESC_P _RX_ESC_M
 _each _RX_Q _RX_PUNCT _macro
@@ -222,7 +223,7 @@ _set _rule 95 _pattern _word ? _end _macro _RX_Q_OPT _end
 _set _rule 95 _pattern _word * _end _macro _RX_Q_REP _end
 _set _rule 95 _pattern _word + _end _macro _RX_Q_ONE _end
 _set _rule 95 _pattern _word | _end _macro _RX_Q_BAR _end
-_endgrammar
+_ruleset _RX_HOST
 _store _RX_G _rules _word regex
 
 ; the element list from the slot, folded into one pattern
