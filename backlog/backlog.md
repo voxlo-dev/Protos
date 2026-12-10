@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-115`**
+**Next ticket: `T-116`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -38,6 +38,7 @@ Unscheduled (0.2+): `T-085` (`_glued` back?), once a surface need shows up; `T-0
 
 ## Backlog
 
+- [`T-115`](T-115-rulesets-off-by-default.md) Rulesets start off by default — Every new ruleset starts off and is turned on with `_activate`; decide whether that replaces `_ruleset` creating on and `_deactivate` creating off, and who owns a ruleset created during a module load · decision · low · M
 - [`T-113`](T-113-rule-install-cost.md) Installing a rule costs about 0.2 ms — Each `_set` rule a language installs adds about 0.2 ms to its load, so every new ProScript form makes every program start slower; find where the install time goes and cut it · refactor · low · M
 - [`T-100`](T-100-coreutils-reload-isolation.md) A coreutils reload reads under the host's lexical rules — `_coreutils` after an unload evaluates coreutils under the host's active lexical rules, so a host `;` comment breaks the reload; make it see the prelude alone, like a first load · bug · low · S · depends on `T-093`
 - [`T-098`](T-098-bench-in-tests.md) The benchmark as a group of the Protos test framework — `bench/bench.py` runs frozen copies of the example algorithms from Python; make the benchmark a group of `T-094`'s test framework that times the real examples and checks their results, so measuring is one command beside the tests · feature · low · S · depends on `T-094`
