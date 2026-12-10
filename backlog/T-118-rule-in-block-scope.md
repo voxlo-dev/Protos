@@ -13,7 +13,7 @@
 An activation lives as long as the innermost open scope, and a ProScript `{ … }` is a scope. So
 `for H in ["+", "<"] do { rule … }` installs nothing that outlives the loop, and `ruleset "main" with
 { rule … }` leaves the rule filed in `main` but inactive. Writing rules in a loop is the natural way to
-generate a family of rules (one per head char in `examples/brainfck-mixed.prs`), and filed-but-inactive
+generate a family of rules (one per command char in `examples/brainfck-mixed.prs`), and filed-but-inactive
 contradicts ADR 0199's on/off state.
 
 ## What

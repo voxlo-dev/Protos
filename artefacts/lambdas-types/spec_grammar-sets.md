@@ -83,11 +83,11 @@ marker the fold resolves, since an action is pure.
   the switch back, `_set` instead of `_append`;
   EBNF `in` elements and `_EB_RES_M`.
 - `examples/proscript.prs` — `rule token|split|skip`, `ruleset NAME with { … }`, `activate`, `deactivate`.
-- `examples/brainfck-core.prs` — the module both Brainf*ck examples import: `BF_G = ruleset "brainfck" with
-  { … }` and the interpreter `bfrun`. `examples/brainfck-mixed.prs` — Brainf*ck lines in column 0 mixed into
-  ProScript through a ruleset `bfmix` (a BOL split and one `_cap` rule per head char; limits in `T-116`).
-- `examples/brainfck.prs` — the takeover rule in
-  `ruleset "bf" with { … }`, turned on around the `bf … end` section.
+- `examples/brainfck-mixed.prs` — a ruleset `brainfck` that turns ProScript into Brainf*ck while on: the command
+  chars split, every command a rule that runs itself and then the rest of its line; ProScript's `+=`, `++`, list
+  literals break while it is on and come back whole after `deactivate`.
+- `examples/brainfck.prs` — `BF_G = ruleset "brainfck" with { … }` and the interpreter `bfrun`; the takeover
+  rule in `ruleset "bf" with { … }`, turned on around the `bf … end` section.
 
 ## Strategy
 

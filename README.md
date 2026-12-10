@@ -24,7 +24,7 @@ uses it on the very next line.
 - **[Reference](docs/product/index.md).** Every word of every layer: kernel natives, prelude,
   coreutils, the notation modules, ProScript.
 - **[Examples](examples/).** Programs that each show one idea, from `helloworld.prs` to a
-  Brainfuck takeover (`brainfck.prs`) and Brainfuck lines mixed into ProScript (`brainfck-mixed.prs`).
+  Brainfuck takeover (`brainfck.prs`) and a ruleset that turns ProScript into Brainfuck and back (`brainfck-mixed.prs`).
 
 ## Installation
 

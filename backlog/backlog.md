@@ -38,7 +38,7 @@ Unscheduled (0.2+): `T-085` (`_glued` back?), once a surface need shows up; `T-0
 
 ## Backlog
 
-- [`T-116`](T-116-literal-led-rules.md) A rule led by a typed literal — A rule must start with a terminal (nud) or a slot and a terminal (led), so a token whose lexical action yields a value can never become a statement; let a rule be led by a literal of a given sort, so a mixed-in language line runs at run time without a keyword · feature · medium · L
+- [`T-116`](T-116-literal-led-rules.md) A rule led by a typed literal — A rule must start with a terminal (nud) or a slot and a terminal (led), so a token whose lexical action yields a value can never become a statement; let a rule be led by a literal of a given sort, so a line of another notation runs at run time without a keyword · feature · medium · L
 - [`T-117`](T-117-define-through-set.md) `define` installs through `_set` — ProScript's `define` activates its call rule with `_activate` directly, so it ignores the current ruleset's on/off state (ADR 0199) and is never filed in the ruleset; route it through `_set` · bug · medium · S
 - [`T-118`](T-118-rule-in-block-scope.md) A rule set in a block ends with the block — `rule` (and `define`) inside a ProScript block — a `for … do { }` body, a `ruleset … with { }` block on an on ruleset — activates in the block's scope, so the rule is gone when the block ends while it stays filed in its ruleset; decide which scope an installing form activates in · ux · medium · M
 - [`T-119`](T-119-multiline-list-literal.md) A list literal may span lines — `[` … `]` across lines is a ParseError (`expected terminal "]"`), so a long list such as a grammar of rule values cannot be written one element per line · ux · low · S

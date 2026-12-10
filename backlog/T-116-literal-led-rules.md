@@ -2,7 +2,7 @@
 
 <!-- Template: ~/.agents/skills/shape/templates/TICKET_TEMPLATE.md -->
 
-- **Summary:** A rule must start with a terminal (nud) or a slot and a terminal (led), so a token whose lexical action yields a value can never become a statement; let a rule be led by a literal of a given sort, so a mixed-in language line runs at run time without a keyword
+- **Summary:** A rule must start with a terminal (nud) or a slot and a terminal (led), so a token whose lexical action yields a value can never become a statement; let a rule be led by a literal of a given sort, so a line of another notation runs at run time without a keyword
 - **Category:** feature
 - **Importance:** medium
 - **Effort:** L
@@ -10,25 +10,20 @@
 
 ## Why
 
-`examples/brainfck-mixed.prs` mixes Brainf*ck lines into ProScript without `bf … end`. It works only
-through a workaround: a split rule cuts the first char of a column-0 line, and one rule per possible
-first char (`+ < > . ,`) captures the line's text with `_cap … _rep _notword EOL`. So a Brainf*ck line
-cannot be indented (no BOL there), cannot start with `-` or `[` (those heads are ProScript's prefix minus
-and list literal), and a ProScript line in column 0 cannot start with those five chars (`++X`).
-
-The direct approach, a lexical rule over the whole line whose action runs the program, is wrong by
-design: an action runs at parse time and its result is remembered per rule and text, so a repeated line
-runs once and a line in a function body runs when the body is parsed, not when it is called. The action
-may yield the parsed program as a value (pure, cache-safe); what is missing is a rule that turns that
-literal into a statement.
+A lexical rule can turn a whole line of another notation into one token whose action yields a value —
+e.g. a Brainf*ck line into its parsed program. Running that program needs a rule, and a rule must start
+with a terminal (nud) or a slot and a terminal (led); a literal can never lead one. Running it in the
+action instead is wrong by design: an action runs at parse time and its result is remembered per rule
+and text, so a repeated line runs once and a line in a function body runs when the body is parsed, not
+when it is called. A workaround that splits off a line's first char as a head terminal only works in
+column 0 and for heads no other rule uses.
 
 ## What
 
 - A pattern may start with a slot of a sort that only a literal can fill (e.g. a user type from
   `T-061`, so ordinary lists are not caught); the kernel decides it as a nud on that literal.
-- `examples/brainfck-mixed.prs` drops the per-char rules: one lexical rule yields a Brainf*ck program
-  value, one rule led by it runs it; indented lines and lines starting with `-`/`[` work.
+- A notation line lexed into one value-yielding token runs as a statement, indented or not.
 
 ## Links
 
-Depends on `T-061` for a dedicated sort; the mixing example is a social-media hook, so its limits matter.
+Depends on `T-061` for a dedicated sort. Found while mixing ProScript and Brainf*ck (sprint `lambdas-types`).

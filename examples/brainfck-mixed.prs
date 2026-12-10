@@ -1,35 +1,65 @@
 _coreutils
 _import _word proscript.prs
-import "brainfck-core.prs"
-// Brainf*ck lines mixed into ProScript, no `bf … end` around them: a line in column 0 that starts with one of
-// `+ < > . ,` is Brainf*ck up to its end; a line starting with `-` or `[` stays ProScript, and so does an
-// indented one, so a ProScript line in column 0 must not start with those five chars (`++X` is read as Brainf*ck)
+// Brainf*ck written straight into ProScript: a ruleset that turns ProScript into Brainf*ck while it is on. It
+// overrides ProScript on purpose: the eight command chars become tokens of their own and every command a rule
+// that runs itself, so `++X`, `X += 1`, `a <= b` and list literals `[1, 2]` break; turning it off brings
+// ProScript back in full
 
-// the first char of such a line stands alone; a rule led by it captures the line's text, which runs on every pass
-// through the grammar and the interpreter of brainfck-core.prs; the mixing lives in a ruleset of its own
-ruleset "bfmix" with {
-    rule split regex ^ [+<>.,] end
-    rule _pattern _cap SRC _pattern "+" _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
-    rule _pattern _cap SRC _pattern "<" _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
-    rule _pattern _cap SRC _pattern ">" _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
-    rule _pattern _cap SRC _pattern "." _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
-    rule _pattern _cap SRC _pattern "," _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
+// the tape and the cell under the head
+ARR = [0]
+CUR = 0
+
+// each command does its step, then runs the commands behind it on the line; a loop runs its body, read under
+// whatever grammar holds when it runs, while the cell is not 0
+ruleset "brainfck" with {
+    rule split regex [-+<>.,] end
+    rule split regex \[|\] end
+    rule skip regex ; (?~ $) end
+    rule ebnf "+" [ defer NEXT ] end prec 95 run {
+        ARR[CUR] += 1
+        if typeof NEXT then { run NEXT }
+    }
+    rule ebnf "-" [ defer NEXT ] end prec 95 run {
+        ARR[CUR] -= 1
+        if typeof NEXT then { run NEXT }
+    }
+    rule ebnf ">" [ defer NEXT ] end prec 95 run {
+        ++CUR
+        if lengthof ARR <= CUR then { ARR = ARR + 0 }
+        if typeof NEXT then { run NEXT }
+    }
+    rule ebnf "<" [ defer NEXT ] end prec 95 run {
+        --CUR
+        if typeof NEXT then { run NEXT }
+    }
+    rule ebnf "." [ defer NEXT ] end prec 95 run {
+        print ARR[CUR]
+        if typeof NEXT then { run NEXT }
+    }
+    rule ebnf "," [ defer NEXT ] end prec 95 run {
+        ARR[CUR] = toint input
+        if typeof NEXT then { run NEXT }
+    }
+    rule ebnf "[" body LOOP "]" [ defer NEXT ] end prec 95 run {
+        while ARR[CUR] != 0 do { run LOOP }
+        if typeof NEXT then { run NEXT }
+    }
 }
 
-activate "bfmix"
-++++. ; 4
-X = 10
-print X * 2
->+.<-. ; 1 3
-X += ARR[0]
-print X
-++++. ; 7
-++++. ; 11
->>[-]+++++[<++>-]<. ; 11, a loop
-print "Hello from ProScript"
-
-// turned off, a line like `++X` is ProScript again
-deactivate "bfmix"
+// a line of ProScript, kept as text to read again while Brainf*ck is on
+BROKEN = "X += 1"
 X = 1
+
+activate "brainfck"
+++++. ; 4
+>+.<-. ; 1 3
+[>++.<-] ; 3 5 7
+>[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, nested
+print "plain ProScript words still work"
+print _nth (_catch ERROR _macro _eval BROKEN _word broken _end) 0
+deactivate "brainfck"
+
+// ProScript is whole again
+X += 1
 ++X
-print X
+print [X, X * 2]
