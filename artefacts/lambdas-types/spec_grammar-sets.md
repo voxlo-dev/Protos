@@ -1,6 +1,6 @@
 # Spec — Lexical rules in ProScript and dormant rulesets as grammars
 
-Date: 2026-12-10 · Status: approved · Tickets: `T-111`, `T-112`
+Date: 2026-12-10 · Status: done · Tickets: `T-111`, `T-112`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -87,20 +87,20 @@ brackets its block in `_grammar`/`_endgrammar` and yields `_rules NAME`.
 
 1. **Lexical forms in ProScript** · ticket: `T-111` · files: `examples/proscript.prs` (rule
    definitions), `test/protos/proscript-expr.prs`
-   - [ ] `rule token regex … end run { … }` installs a literal whose action makes the value; without
+   - [x] `rule token regex … end run { … }` installs a literal whose action makes the value; without
          `run` it only cuts
-   - [ ] `rule split …` and `rule skip …` install a split and a trivia rule; each form yields its rule
-   - [ ] `skip = 1` still works as an assignment
+   - [x] `rule split …` and `rule skip …` install a split and a trivia rule; each form yields its rule
+   - [x] `skip = 1` still works as an assignment
 2. **Dormant rulesets and grammar blocks** · ticket: `T-112` · files: `kernel/coreutils.prs` (ruleset and
    module manager, surface), `examples/proscript.prs`, `examples/brainfck.prs`, `test/protos/coreutils.prs`,
    `test/protos/proscript-expr.prs`
-   - [ ] every rule of the Behaviour delta's Rulesets list holds, each covered by a test
-   - [ ] `grammar NAME with { … }` files ProScript `rule` and the lexical forms dormant and yields the list
-   - [ ] `examples/brainfck.prs` uses no core lexing op or `_rule`, output unchanged
+   - [x] every rule of the Behaviour delta's Rulesets list holds, each covered by a test
+   - [x] `grammar NAME with { … }` files ProScript `rule` and the lexical forms dormant and yields the list
+   - [x] `examples/brainfck.prs` uses no core lexing op or `_rule`, output unchanged
 
 ## Acceptance criteria
 
-- [ ] All Behaviour-delta rules covered by tests; full `dune test --force` green
-- [ ] `examples/brainfck.prs` writes its grammar with ProScript `rule` and the lexical forms inside a
+- [x] All Behaviour-delta rules covered by tests; full `dune test --force` green
+- [x] `examples/brainfck.prs` writes its grammar with ProScript `rule` and the lexical forms inside a
       `grammar` block
-- [ ] Bubblesort n=200 via `bench/bench.py` stays within noise of 0.189 s
+- [x] Bubblesort n=200 via `bench/bench.py` stays within noise of 0.189 s (same-session runs: 0.188 → 0.195 s, load 0.089 → 0.093 s, inside the 2–7 % band)
