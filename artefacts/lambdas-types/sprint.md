@@ -88,7 +88,7 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 
 ### Tickets
 
-- [`T-110`](../../backlog/T-110-proscript-continue.md) `continue` in ProScript loops — ProScript has `break` and `return` but no `continue`; add it to every loop form without slowing down loops that never use it · feature · low · S · to test
+- [`T-110`](../../backlog/T-110-proscript-continue.md) `continue` in ProScript loops — ProScript has `break` and `return` but no `continue`; add it to every loop form without slowing down loops that never use it · feature · low · S · done
 - [`T-095`](../../backlog/T-095-sequence-concat-native.md) Concatenating two sequences natively — coreutils' `_cat` joins two sequences element by element in Protos, and every `_print` pays for it; make concatenation native — a new `__CAT__`, or `__APPEND__` taking a second sequence · refactor · medium · S · open
 - [`T-099`](../../backlog/T-099-io-family-native.md) One native for the output family — `_print`, `_write` and `T-094`'s `_output` are three natives that each send text somewhere; decide whether they become one native with the destination as an operand (ADR 0175), the three words rules over it, `_CU_EMIT` gone, and whether `_input`/`_read` join · decision · low · M · open
 - [`T-050`](../../backlog/T-050-lambdas.md) Lambdas: functions as values — A function can only exist as a rule (ADR 0106); add a value form with parameters (`{ X Y -> X + Y }`) and an explicit way to apply it, so code can be passed, returned and called · feature · medium · L · open
