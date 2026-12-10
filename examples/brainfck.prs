@@ -2,14 +2,14 @@ _coreutils
 _import _word proscript.prs
 // a language taking over a section: `bf … end` reads its lines under the Brainf*ck grammar BF_G alone
 
-// the grammar is a list of rule values, never activated, so ProScript never sees it
-// each command lexes to its char, the brackets stand alone, `;` starts a comment
-BF_OP = _lexsplit regex (?<OP> [-+<>.,]) end { OP[0] }
-BF_BRACKET = _lexsplit _chars "[]" NIL
-BF_COMMENT = _lexskip regex ; (?~ $) end
-// a loop is the list of its body
-BF_LOOP = _rule 2 ebnf "[" { collect BODY } "]" end { BODY }
-BF_G = [BF_OP, BF_BRACKET, BF_COMMENT, BF_LOOP]
+// the grammar is a dormant ruleset: its rules are filed, never activated, so ProScript never sees them
+// each command lexes to its char, the brackets stand alone, `;` starts a comment; a loop is the list of its body
+BF_G = grammar "brainfck" with {
+    rule split regex (?<OP> [-+<>.,]) end run { OP[0] }
+    rule split regex \[|\] end
+    rule skip regex ; (?~ $) end
+    rule ebnf "[" { collect BODY } "]" end prec 2 run { BODY }
+}
 
 ARR = [0]
 CUR = 0
@@ -36,7 +36,7 @@ define bfrun P = {
 }
 
 // the takeover rule lives in a ruleset of its own; `_bindin` reads its slot under BF_G
-_ruleset "brainfck"
+_ruleset "bf"
 rule _pattern _word bf _collect _bindin BF_G PROG _word end _end prec 95 run { run bfrun PROG }
 
 bf
@@ -47,7 +47,7 @@ bf
 end
 
 // unloading the ruleset takes `bf` back; ProScript goes on as before
-_unload "brainfck"
+_unload "bf"
 print "ProScript is back"
 X = 1
 X += 2

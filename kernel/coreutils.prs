@@ -173,12 +173,45 @@ _store _CU_SET_M _macro
     _CU_RULE
 _end
 
-; the mark is cleared first: unloading coreutils takes `_eq` and `_each` with it
+; a ruleset is live, its rules active, or dormant, its rules only a list: what `_grammar` opens; "_RD <name>" marks
+; a dormant one; _CU_STATE_M yields 0 for a missing ruleset _CU_NAME, 1 for a live, 2 for a dormant one
+_store _CU_DKEY_M _macro _cat _cat _word _RD _SPACE _CU_NAME _end
+_store _CU_STATE_M _macro
+    _store _CU_K _exec _CU_DKEY_M
+    _store _CU_OLD _del _get _CU_K
+    _if _typeof _CU_OLD _macro
+        _store _get _CU_K _CU_OLD
+        2
+    _end _macro
+        _store _CU_K _exec _CU_KEY_M
+        _store _CU_OLD _del _get _CU_K
+        _if _typeof _CU_OLD _macro
+            _store _get _CU_K _CU_OLD
+            1
+        _end _macro 0 _end
+    _end
+_end
+
+; files _CU_RULE in the current ruleset without activating it: `_set` while a grammar is open
+_store _CU_LIVE_M _CU_SET_M
+_store _CU_FILE_M _macro
+    _store _CU_NAME _CU_CUR
+    _exec _CU_CREATE_M
+    _store _get _CU_K _append _get _CU_K _CU_RULE
+    _CU_RULE
+_end
+
+; the mark is cleared first: unloading coreutils takes `_eq` and `_each` with it; a dormant ruleset has nothing active
 _store _CU_UNLOAD_M _macro
     _if _eq _CU_NAME _word coreutils.prs _macro _store _CU_ON 0 _end NIL
-    _store _CU_K _exec _CU_KEY_M
-    _each _CU_RULE _get _CU_K _macro
-        _deactivate _CU_RULE
+    _if _sub _exec _CU_STATE_M 2 _macro
+        _store _CU_K _exec _CU_KEY_M
+        _each _CU_RULE _get _CU_K _macro
+            _deactivate _CU_RULE
+        _end
+    _end _macro
+        _del _get _CU_K
+        _store _CU_K _exec _CU_KEY_M
     _end
     _del _get _CU_K
 _end
@@ -189,14 +222,17 @@ _end
 ; the ruleset's key doubles as the load-once mark, so `unload` makes a module importable again
 
 ; _CU_ENTER_M makes the ruleset _CU_NAME current, _CU_LEAVE_M brings back the one before;
-; _CU_STACK holds the outer ones while modules load inside each other; a language loaded by _eval brackets itself with both
+; _CU_STACK holds the outer ones while modules load inside each other, with their filing macro: a module loads live,
+; also inside an open grammar
 _store _CU_ENTER_M _macro
     _exec _CU_CREATE_M
-    _store _CU_STACK _append _CU_STACK _CU_CUR
+    _store _CU_STACK _append _CU_STACK _append _append EMPTY_LIST _CU_CUR _CU_SET_M
     _store _CU_CUR _CU_NAME
+    _store _CU_SET_M _CU_LIVE_M
 _end
 _store _CU_LEAVE_M _macro
-    _store _CU_CUR _last _CU_STACK
+    _store _CU_CUR _nth _last _CU_STACK 0
+    _store _CU_SET_M _nth _last _CU_STACK 1
     _store _CU_STACK _init _CU_STACK
 _end
 
@@ -386,10 +422,40 @@ _store _CU_RULE _rule 5 _pattern _word _set _bind RULE _end _macro
     _exec _CU_SET_M
 _end
 _exec _CU_SET_M
+; a dormant ruleset made current turns live: its rules activate in the caller's scope
 _set _rule 95 _pattern _word _ruleset _bind NAME _end _macro
     _store _CU_NAME NAME
+    _if _sub _exec _CU_STATE_M 2 NIL _macro
+        _del _get _CU_K
+        _store _CU_K _exec _CU_KEY_M
+        _activate _get _CU_K
+        _store _CU_ORDER _cat _CU_ORDER _get _CU_K
+    _end
     _exec _CU_CREATE_M
     _store _CU_CUR NAME
+_end
+; `_grammar NAME` … `_endgrammar` makes NAME current as a dormant ruleset, so `_set` files without activating;
+; grammars nest, _CU_GSTACK keeps the ruleset and filing macro each one brings back; `_rules NAME` yields the list
+_store _CU_GSTACK EMPTY_LIST
+_set _rule 95 _pattern _word _grammar _bind NAME _end _macro
+    _store _CU_NAME NAME
+    _if _sub _exec _CU_STATE_M 1 NIL _macro _exec _grammar_needs_a_ruleset_that_is_not_live _end
+    _exec _CU_CREATE_M
+    _store _get _exec _CU_DKEY_M 1
+    _store _CU_GSTACK _append _CU_GSTACK _append _append EMPTY_LIST _CU_CUR _CU_SET_M
+    _store _CU_CUR NAME
+    _store _CU_SET_M _CU_FILE_M
+_end
+_set _rule 95 _pattern _word _endgrammar _end _macro
+    _if _len _CU_GSTACK NIL _macro _exec _endgrammar_needs_an_open_grammar _end
+    _store _CU_CUR _nth _last _CU_GSTACK 0
+    _store _CU_SET_M _nth _last _CU_GSTACK 1
+    _store _CU_GSTACK _init _CU_GSTACK
+_end
+_set _rule 95 _pattern _word _rules _bind NAME _end _macro
+    _store _CU_NAME NAME
+    _if _exec _CU_STATE_M NIL _macro _exec _rules_needs_an_existing_ruleset _end
+    _get _exec _CU_KEY_M
 _end
 _set _rule 95 _pattern _word _unload _bind HANDLE _end _macro
     _store _CU_NAME HANDLE
