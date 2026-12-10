@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0193`**
+**Next decision: `0194`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0193** Sprint `lambdas-types` runs before `compiled-bodies` and takes `T-095`, `T-099`, `T-110`–`T-112` beside `T-050`; `T-061` is settled there, built later (amends the backlog roadmap) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0192** The `docs-rewrite` state ships as `0.1.0`, not `1.0.0`: while the major is `0` a release may break programs, `1.0.0` is the first that promises compatibility; the roadmap's 1.1+ becomes 0.2+ (supersedes 0186) · `accepted` 2026-11-28 · [release-0.1.0](../artefacts/release-0.1.0/release.md)
 - **0191** ProScript `"…"` and `'…'` take the escapes `\n \t \r \0 \\ \" \'`, an unknown one is a RunError when the literal is read; `"""…"""` stays verbatim; one lexical rule per quote (refines 0188) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0190** ProScript `for I of S` iterates indices, `for I in N` counts `0 … N−1`, `switch V case A then { … } … else { … }` chains like `if … else`, first `==` match wins, no match yields NIL (T-049) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
