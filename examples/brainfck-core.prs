@@ -1,0 +1,36 @@
+_coreutils
+_import _word proscript.prs
+// Brainf*ck as a module: its grammar, never turned on, and an interpreter over what the grammar reads
+
+// each command lexes to its char, the brackets stand alone, `;` starts a comment; a loop is the list of its body
+BF_G = ruleset "brainfck" with {
+    rule split regex (?<OP> [-+<>.,]) end run { OP[0] }
+    rule split regex \[|\] end
+    rule skip regex ; (?~ $) end
+    rule ebnf "[" { collect BODY } "]" end prec 2 run { BODY }
+}
+
+// the tape and the cell under the head; a command is a char, a loop a list, which equals no char case and lands
+// in the else branch
+ARR = [0]
+CUR = 0
+define bfrun P = {
+    for OP in P do {
+        switch OP case '+' then {
+            ARR[CUR] += 1
+        } case '-' then {
+            ARR[CUR] -= 1
+        } case '<' then {
+            --CUR
+        } case '>' then {
+            ++CUR
+            if lengthof ARR <= CUR then { ARR = ARR + 0 }
+        } case '.' then {
+            print ARR[CUR]
+        } case ',' then {
+            ARR[CUR] = toint input
+        } else {
+            while ARR[CUR] != 0 do { run bfrun OP }
+        }
+    }
+}

@@ -176,6 +176,7 @@ _test _word numbers_demo _macro
 _end
 _store OUT_brainfck _output _macro
     _eval _read _word ../../examples/brainfck.prs _word ../../examples/brainfck.prs
+    _unload _word brainfck-core.prs
     _unload _word proscript.prs
     _unload _word numbers.prs
     _unload _word regex.prs
@@ -191,6 +192,27 @@ _test _word brainfck _macro
 4
 ProScript is back
 3
+>>>
+_end
+_store OUT_brainfck_mixed _output _macro
+    _eval _read _word ../../examples/brainfck-mixed.prs _word ../../examples/brainfck-mixed.prs
+    _unload _word brainfck-core.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word brainfck_mixed _macro
+    _expect OUT_brainfck_mixed <<<4
+20
+1
+3
+13
+7
+11
+11
+Hello from ProScript
+2
 >>>
 _end
 _store OUT_calcscript _output _macro

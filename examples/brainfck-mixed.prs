@@ -1,0 +1,35 @@
+_coreutils
+_import _word proscript.prs
+import "brainfck-core.prs"
+// Brainf*ck lines mixed into ProScript, no `bf … end` around them: a line in column 0 that starts with one of
+// `+ < > . ,` is Brainf*ck up to its end; a line starting with `-` or `[` stays ProScript, and so does an
+// indented one, so a ProScript line in column 0 must not start with those five chars (`++X` is read as Brainf*ck)
+
+// the first char of such a line stands alone; a rule led by it captures the line's text, which runs on every pass
+// through the grammar and the interpreter of brainfck-core.prs; the mixing lives in a ruleset of its own
+ruleset "bfmix" with {
+    rule split regex ^ [+<>.,] end
+    rule _pattern _cap SRC _pattern "+" _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
+    rule _pattern _cap SRC _pattern "<" _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
+    rule _pattern _cap SRC _pattern ">" _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
+    rule _pattern _cap SRC _pattern "." _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
+    rule _pattern _cap SRC _pattern "," _rep _notword EOL _end _end _end prec 95 run { run bfrun (_parse BF_G SRC) }
+}
+
+activate "bfmix"
+++++. ; 4
+X = 10
+print X * 2
+>+.<-. ; 1 3
+X += ARR[0]
+print X
+++++. ; 7
+++++. ; 11
+>>[-]+++++[<++>-]<. ; 11, a loop
+print "Hello from ProScript"
+
+// turned off, a line like `++X` is ProScript again
+deactivate "bfmix"
+X = 1
+++X
+print X
