@@ -134,7 +134,7 @@ let t_dump_parse_lists_body_units () =
   let saved = !Eval.log_parses in
   Fun.protect ~finally:(fun () -> Eval.log_parses := saved) (fun () ->
       Eval.log_parses := true;
-      run_core "_store M _macro _print 1 _end\n_exec M";
+      run_core "_store M _macro _emit 1 NIL _end\n_exec M";
       (* the prelude's rules set the grammar version the program starts at; its own parses are not logged *)
       let gv = !Grammar.current.v in
       match String.split_on_char '\n' (Oracle.dump_parse ()) with

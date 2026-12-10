@@ -20,8 +20,7 @@ _store _CU_RULE _rule 5 _pattern _word _CU_DEF _bind RULE _end _macro
 _end
 _exec _CU_DEF_M
 
-; the kernel's printer, renderer and key list under private words: `_print`/`_string`/`_keys` below shadow them
-_CU_DEF _rule _OP_PREC _pattern _word _CU_EMIT _bindraw A _end __PRINT__
+; the kernel's renderer and key list under private words: `_string`/`_keys` below shadow them
 _CU_DEF _rule _OP_PREC _pattern _word _CU_STR _bindraw A _end __STRING__
 _CU_DEF _rule _OP_PREC _pattern _word _CU_KEYS _end __KEYS__
 
@@ -460,7 +459,7 @@ _end
 
 ; `_print V` streams `_string V` and a line break, and yields V; _CU_LAST keeps V, for the REPL's echo
 _set _rule _OP_PREC _pattern _word _print _bind V _end _macro
-    _CU_EMIT _append _string V _nth EOL 0
+    _emit _append _string V _nth EOL 0 _SINK
     _store _CU_LAST V
 _end
 

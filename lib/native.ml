@@ -346,15 +346,15 @@ let op_nth =
 
 (* `__SEQ__ MODE A B`, the sequence builders (ADR 0175 family form): `_SEQ_ELEM` puts B after A's
    elements as one element, `_SEQ_ALL` puts B's elements there; either is coerced to A's element type *)
+let concat et (s : seq) (t : seq) =
+  VSeq (et, { len = s.len + t.len; elems = IntMap.fold (fun i v acc -> IntMap.add (s.len + i) (coerce et v) acc) t.elems s.elems })
+
 let op_seq =
   op3 "_seq" (OValue, OValue, OValue) (fun mode a b ->
       let et, s = as_seq a in
       match mode with
       | Val (Int 0) -> VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et b) s.elems })
-      | Val (Int 1) ->
-          let _, t = as_seq b in
-          let elems = IntMap.fold (fun i v acc -> IntMap.add (s.len + i) (coerce et v) acc) t.elems s.elems in
-          VSeq (et, { len = s.len + t.len; elems })
+      | Val (Int 1) -> concat et s (snd (as_seq b))
       | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
           raise (RunError "__SEQ__: mode must be _SEQ_ELEM or _SEQ_ALL"))
 
@@ -372,25 +372,6 @@ let op_keys =
 
 (* --- I/O ------------------------------------------------------------------------- *)
 
-let op_print =
-  op1 "_print" OValue (fun v ->
-      !Eval.emit v;
-      v)
-
-(* `_output M`: run M with every `_print` collected instead of emitted, and yield the collected text;
-   the previous hook comes back on every exit, so captures nest and an error passes on unchanged. *)
-let op_output =
-  op1 "_output" OValue (fun m ->
-      let outer = !Eval.emit and buf = Buffer.create 64 in
-      Eval.emit := (fun v -> Buffer.add_string buf (Eval.trace_line v));
-      Fun.protect ~finally:(fun () -> Eval.emit := outer) (fun () -> ignore (exec_value m));
-      seq_of_string (Buffer.contents buf))
-
-let op_input =
-  op0 "_input" (fun () ->
-      let line = try input_line stdin with End_of_file -> raise (RunError "_input: no input") in
-      seq_of_string line)
-
 (* Whole-file I/O (ADR 0051): a file is a string, read/written all at once. Every [Sys_error]
    becomes a RunError naming the path. *)
 let read_file path =
@@ -406,15 +387,33 @@ let write_file path s =
     Fun.protect ~finally:(fun () -> close_out oc) (fun () -> output_string oc s)
   with Sys_error m -> raise (RunError (Printf.sprintf "_write %s: %s" path m))
 
-let op_read =
-  op1 "_read" OValue (fun p -> seq_of_string (read_file (Eval.resolve_path (as_text p))))
-
-let op_write =
-  op2 "_write" (OValue, OValue) (fun v p ->
-      let content = as_text v in
-      let path = Eval.resolve_path (as_text p) in
-      write_file path content;
+(* `__EMIT__ MODE V T`, the output family (ADR 0175): V's text as the stream shows it goes, by
+   `_EMIT_OUT`, to the print hook for T nil or onto the string at the key T spells (how a capture
+   collects), by `_EMIT_FILE` into the file at path T; yields V *)
+let op_emit =
+  op3 "_emit" (OValue, OValue, OValue) (fun mode v t ->
+      let text () = Eval.trace_line v in
+      (match mode, t with
+       | Val (Int 0), Nil -> !Eval.emit v
+       | Val (Int 0), VSeq (TChar, k) -> (
+           let key = string_of_seq k in
+           match Eval.deref1 key with
+           | VSeq (TChar, s) -> Eval.store key (concat TChar s (snd (as_seq (seq_of_string (text ())))))
+           | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as b ->
+               raise (RunError (Printf.sprintf "_emit: %s holds a %s, not a string" key (sort_name b))))
+       | Val (Int 1), VSeq (TChar, _) -> write_file (Eval.resolve_path (as_text t)) (text ())
+       | Val (Int (0 | 1)), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as b) ->
+           raise (RunError (Printf.sprintf "_emit: expected nil or a string as the target, got a %s" (sort_name b)))
+       | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), _ ->
+           raise (RunError "__EMIT__: mode must be _EMIT_OUT or _EMIT_FILE"));
       v)
+
+(* `__READ__ SRC`: the next stdin line for SRC nil, the whole file at path SRC for a string *)
+let op_read =
+  op1 "_read" OValue (function
+    | Nil -> (
+        try seq_of_string (input_line stdin) with End_of_file -> raise (RunError "_input: no input"))
+    | p -> seq_of_string (read_file (Eval.resolve_path (as_text p))))
 
 (* `_eval TEXT NAME` (ADR 0053): TEXT is tokenized and driven live as a nested top level, not a
    macro body, so its unit i can install a rule its unit i+1 needs. NAME resolves like a `_read`
@@ -799,8 +798,8 @@ let readers = [ op_macro; op_pattern_family; op_word; op_slot ]
 
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =
-  [ op_store; op_del; op_get; op_collect; op_activate; op_arith; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_output;
-    op_input; op_read; op_write; op_len; op_nth; op_seq; op_typeof; op_string; op_keys; op_deactivate; op_elem;
+  [ op_store; op_del; op_get; op_collect; op_activate; op_arith; op_while; op_if; op_sign; op_exec; op_eval; op_emit;
+    op_read; op_len; op_nth; op_seq; op_typeof; op_string; op_keys; op_deactivate; op_elem;
     op_cap; op_lexrule; op_parse; op_scope; op_local; op_catch;
     op_throw; op_float; op_int; op_char; op_rule; op_fix ]
 

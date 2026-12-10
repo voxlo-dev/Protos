@@ -52,7 +52,7 @@ _end
 _store KS _join _keys _word ,
 _test _word keys_hide_prefilled_keys _macro
     _expect _contains KS _word SUM 1
-    _expect _contains KS _word __PRINT__ 0
+    _expect _contains KS _word __EMIT__ 0
 _end
 
 ; --- rulesets: `_ruleset` makes one current, `_set` files a rule there, `_unload` drops exactly that set
