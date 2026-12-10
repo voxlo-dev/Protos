@@ -1,6 +1,6 @@
 # Spec — Native concatenation and the I/O families
 
-Date: 2026-12-10 · Status: approved · Tickets: `T-095`, `T-099`
+Date: 2026-12-10 · Status: done · Tickets: `T-095`, `T-099`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -79,10 +79,10 @@ in `sprint-decisions.md`.
 1. **Sequence family `__SEQ__`** — `op_seq` with both modes, prelude keys and words, coreutils' `_cat`
    removed · ticket: `T-095` · files: `lib/native.ml` (`op_append`), `kernel/prelude.prs`,
    `kernel/coreutils.prs` (`_cat`), `test/protos/kernel.prs`, `test/protos/coreutils.prs`
-   - [ ] `_append` behaves as before; `_cat` concatenates strings and lists, coerces to A's element type,
+   - [x] `_append` behaves as before; `_cat` concatenates strings and lists, coerces to A's element type,
      errors on a non-sequence B, and works without `_coreutils`
-   - [ ] no `__APPEND__` left in code or tests
-   - [ ] bubblesort n=200 ≤ 0.189 s (`bench/bench.py -c bubblesort`)
+   - [x] no `__APPEND__` left in code or tests
+   - [x] bubblesort n=200 ≤ 0.189 s (`bench/bench.py -c bubblesort`)
 2. **I/O families `__EMIT__` / `__READ__`, capture in Protos** — `op_emit` with both modes and key
    append, `op_read` with NIL source, prelude words and `_SINK`, `_output` as a `test.prs` rule,
    `_CU_EMIT` replaced in coreutils and the REPL, the bare hello world rebootstrapped · ticket: `T-099` ·
@@ -90,15 +90,15 @@ in `sprint-decisions.md`.
    `kernel/prelude.prs`, `kernel/coreutils.prs`, `kernel/repl.prs`, `kernel/test.prs`,
    `examples/helloworld-bare.prs`, `test/protos/kernel.prs`, `test/protos/coreutils.prs`,
    `test/unit/test_eval.ml`, `test/unit/test_oracle.ml`
-   - [ ] `_emit V T` appends to a key, `_print` follows `_SINK`; `_output` captures, nests, restores the
+   - [x] `_emit V T` appends to a key, `_print` follows `_SINK`; `_output` captures, nests, restores the
      sink after an error and passes it on; `_write` writes a file and a non-string's kernel form; a bad
      target is a RunError; `_read` and `_input` as before
-   - [ ] no `__PRINT__`, `__WRITE__`, `__INPUT__`, `__OUTPUT__`, `_CU_EMIT` left in code or tests
-   - [ ] `helloworld-bare.prs --bare` and the REPL print as before
+   - [x] no `__PRINT__`, `__WRITE__`, `__INPUT__`, `__OUTPUT__`, `_CU_EMIT` left in code or tests
+   - [x] `helloworld-bare.prs --bare` and the REPL print as before
 
 ## Acceptance criteria
 
-- [ ] full `dune test` green, `test/protos/examples.prs` unchanged
-- [ ] a list print no slower than the prototype's figure (`print_heavy` ≈ 0.13 s); bubblesort n=200 not
-  slower than 0.189 s
-- [ ] decisions 0194, 0195 in `sprint-decisions.md` and `docs/decisions.md`
+- [x] full `dune test` green, `test/protos/examples.prs` unchanged
+- [x] a list print no slower than the prototype's figure (`print_heavy` 0.134 s, was 0.25 s); bubblesort
+  n=200 0.184 s, not slower than 0.189 s
+- [x] decisions 0194, 0195 in `sprint-decisions.md` and `docs/decisions.md`
