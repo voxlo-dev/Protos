@@ -171,17 +171,17 @@ and check_dst_sorts pels =
 let rules_of_value (v : value) : rulev list =
   let sort = function
     | Nil -> "nil" | Val _ -> "number" | Place _ -> "key" | NT _ -> "slot" | Pat _ -> "pattern"
-    | Macro _ -> "macro" | Native _ -> "native macro" | RuleV _ -> "rule" | VSeq _ -> "list"
+    | Macro _ -> "macro" | Native _ -> "native macro" | Lam _ -> "lambda" | RuleV _ -> "rule" | VSeq _ -> "list"
   in
   let one = function
     | RuleV r -> r
-    | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | VSeq _) as x ->
+    | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | VSeq _) as x ->
         raise (RunError (Printf.sprintf "a grammar holds rules, got a %s" (sort x)))
   in
   match v with
   | RuleV r -> [ r ]
   | VSeq (_, s) -> List.init s.len (fun i -> one (IntMap.find i s.elems))
-  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ ->
+  | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ ->
       raise (RunError (Printf.sprintf "a grammar is a rule or a list of rules, got a %s" (sort v)))
 
 (* A `_bindbody`/`_bindin` slot is anchored by the terminal that follows it, not by precedence — so that
@@ -281,7 +281,7 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   let { els } =
     match pattern_val with
     | Pat p -> p
-    | Nil | Val _ | Place _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+    | Nil | Val _ | Place _ | NT _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
         raise (BuildError "_rule argument is not a pattern")
   in
   let pattern = pelems_of els in
@@ -334,7 +334,7 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
                   (Printf.sprintf "the pattern binds %d slot%s but %s takes %d operand%s" bound
                      (if bound = 1 then "" else "s") name taken (if taken = 1 then "" else "s"))));
       { prec; right; role; head; pattern; rv = Grammar.tick (); macro = macro_val }
-  | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+  | Nil | Val _ | Place _ | NT _ | Pat _ | Lam _ | RuleV _ | VSeq _ ->
       raise (BuildError "_rule argument is not a macro")
 
 (* --- lexical patterns (ADR 0129/0133) ---------------------------------------- *)

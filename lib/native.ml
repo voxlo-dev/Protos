@@ -82,7 +82,7 @@ let fix ?word ?name (p : prim) i v =
         match v with
         | Nil -> "nil"
         | Val n -> Eval.num_str n
-        | (Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v -> Eval.value_str v
+        | (Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v -> Eval.value_str v
       in
       let rec insert j args =
         if j = i then v :: args
@@ -98,7 +98,7 @@ let fix ?word ?name (p : prim) i v =
    the wrong sort meets it here). *)
 let place_arg = function
   | Place p -> p
-  | (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+  | (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v ->
       raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name v)))
 
 (* --- storage ------------------------------------------------------------------ *)
@@ -134,7 +134,7 @@ let op_local =
 let get_place = function
   | Place p -> p
   | VSeq (TChar, s) -> { key = string_of_seq s; path = [] }
-  | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+  | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
       raise (RunError "_get: expected a key or a string")
 
 let op_get = op1 "_get" OValue (fun v -> Place (get_place v))
@@ -211,7 +211,7 @@ let op_arith =
       let word, f =
         match op with
         | Val (Int i) -> arith_op i
-        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+        | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
             raise (RunError "__ARITH__: op must be one of _ARITH_ADD ... _ARITH_RSHIFT")
       in
       match x, y with
@@ -231,7 +231,7 @@ let num_sign = function
 let op_sign =
   op1 "_sign" OValue (function
     | Val n -> Val (Int (num_sign n))
-    | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> raise (RunError "_sign: expected a number"))
+    | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ -> raise (RunError "_sign: expected a number"))
 
 (* _exec (§6.5): one deref to a Macro; no slot binding. Nil is a no-op (ADR 0015), so a rule
    macro can `_exec` an absent `_opt` slot. Anything else, a string included, is an error: driving
@@ -241,10 +241,44 @@ let exec_value = function
   | Macro m -> Eval.activate m
   | Nil -> Nil
   | Native _ -> raise (RunError Eval.native_only_msg)
-  | (Val _ | Place _ | Pat _ | NT _ | RuleV _ | VSeq _) as v ->
+  | (Val _ | Place _ | Pat _ | NT _ | Lam _ | RuleV _ | VSeq _) as v ->
       raise (RunError (Printf.sprintf "_exec: expected a macro, got a %s" (sort_name v)))
 
 let op_exec = op1 "_exec" OValue exec_value
+
+(* `_lambda PARAMS M` (ADR 0196, 0197): a function value over M with the parameter names PARAMS — strings,
+   or bare keys that name themselves. It captures M's call site, else the environment it runs in. *)
+let op_lambda =
+  op2 "_lambda" (OValue, OValue) (fun ps m ->
+      let name = function
+        | VSeq (TChar, s) -> string_of_seq s
+        | Place { key; path = [] } -> key
+        | v -> raise (RunError (Printf.sprintf "_lambda: a parameter is a name, got a %s" (sort_name v)))
+      in
+      let params =
+        match ps with
+        | VSeq (TChar, _) | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ ->
+            raise (RunError (Printf.sprintf "_lambda: expected a list of names, got a %s" (sort_name ps)))
+        | VSeq (_, s) -> List.map name (Eval.seq_list s)
+      in
+      let rec dup = function [] -> None | p :: rest -> if List.mem p rest then Some p else dup rest in
+      (match dup params with
+       | Some p -> raise (RunError (Printf.sprintf "_lambda: parameter %s appears twice" p))
+       | None -> ());
+      match m with
+      | Macro mm ->
+          let site = match mm.site with Some e -> e | None -> Frame.env () in
+          Lam { params; lbody = { mm with site = Some site } }
+      | Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
+          raise (RunError (Printf.sprintf "_lambda: expected a macro, got a %s" (sort_name m))))
+
+(* `_apply F ARGS`: F applied to the list ARGS — see [Eval.apply_value]. *)
+let op_apply =
+  op2 "_apply" (OValue, OValue) (fun f args ->
+      match args with
+      | VSeq (TChar, _) | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ ->
+          raise (RunError (Printf.sprintf "_apply: expected a list of arguments, got a %s" (sort_name args)))
+      | VSeq (_, s) -> Eval.apply_value f (Eval.seq_list s))
 
 (* `_while K M`: re-read the key K holds before every iteration and run one full macro activation
    per iteration — the same path as `_exec`, so the depth limit and the result-register semantics
@@ -255,7 +289,7 @@ let op_while =
       let test () =
         match coerce TNil (Place k) with
         | Val n -> num_is_nonzero n
-        | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+        | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
             raise (RunError "a loop condition must be a numeric key")
       in
       while test () do ignore (exec_value m) done;
@@ -267,7 +301,7 @@ let op_if =
   op3 "_if" (OValue, OValue, OValue) (fun v t e ->
       match v with
       | Val n -> exec_value (if num_is_nonzero n then t else e)
-      | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+      | Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
           raise (RunError "_if: the condition must be a number"))
 
 (* `_catch T M`: run M with T on the catch stack; yields M's result or the payload of the
@@ -299,12 +333,12 @@ let op_scope =
       match k, m with
       | Nil, Macro ({ scope = Unscoped | Scoped; _ } as m) -> Macro { m with scope = Scoped }
       | Nil, Macro ({ scope = Catching _; _ } as m) -> Macro m
-      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), Macro m ->
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _), Macro m ->
           Macro { m with scope = Catching (bare_key (place_arg k)) }
-      | Nil, ((Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v) ->
+      | Nil, ((Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | Lam _ | RuleV _ | VSeq _) as v) ->
           raise (RunError (Printf.sprintf "_scope: expected a macro, got a %s" (sort_name v)))
-      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _),
-        ((Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | RuleV _ | VSeq _) as v) ->
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _),
+        ((Nil | Val _ | Place _ | NT _ | Pat _ | Native _ | Lam _ | RuleV _ | VSeq _) as v) ->
           raise (RunError (Printf.sprintf "_catching: expected a macro, got a %s" (sort_name v))))
 
 (* --- sequences (ADR 0036–0038) ---------------------------------------------------- *)
@@ -317,7 +351,7 @@ let op_len =
     | VSeq (_, s) -> Val (Int s.len)
     (* a number or a char counts as 1; every other sort is not a length's operand (ADR 0158) *)
     | Val _ -> Val (Int 1)
-    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _) as v ->
+    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _) as v ->
         raise (RunError (Printf.sprintf "_len: expected a sequence or a scalar, got a %s" (sort_name v))))
 
 (* A place operand yields the element's place, so `_store _nth X I V` writes it (ADR 0171). A place
@@ -334,11 +368,11 @@ let op_nth =
               Eval.in_range s i;
               match IntMap.find i s.elems with
               | Place _ as q -> q
-              | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> index_place p)
+              | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ -> index_place p)
           | Place q -> index_place q
-          | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+          | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ ->
               raise (RunError "expected a sequence"))
-      | (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as av ->
+      | (Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as av ->
           let _, s = as_seq av in
           let i = Eval.as_index b in
           Eval.in_range s i;
@@ -355,7 +389,7 @@ let op_seq =
       match mode with
       | Val (Int 0) -> VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et b) s.elems })
       | Val (Int 1) -> concat et s (snd (as_seq b))
-      | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+      | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
           raise (RunError "__SEQ__: mode must be _SEQ_ELEM or _SEQ_ALL"))
 
 (* `_typeof V`: what-is-this-value, ADR 0067 *)
@@ -399,12 +433,12 @@ let op_emit =
            let key = string_of_seq k in
            match Eval.deref1 key with
            | VSeq (TChar, s) -> Eval.store key (concat TChar s (snd (as_seq (seq_of_string (text ())))))
-           | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as b ->
+           | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as b ->
                raise (RunError (Printf.sprintf "_emit: %s holds a %s, not a string" key (sort_name b))))
        | Val (Int 1), VSeq (TChar, _) -> write_file (Eval.resolve_path (as_text t)) (text ())
-       | Val (Int (0 | 1)), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as b) ->
+       | Val (Int (0 | 1)), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as b) ->
            raise (RunError (Printf.sprintf "_emit: expected nil or a string as the target, got a %s" (sort_name b)))
-       | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), _ ->
+       | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _), _ ->
            raise (RunError "__EMIT__: mode must be _EMIT_OUT or _EMIT_FILE"));
       v)
 
@@ -423,11 +457,11 @@ let op_eval =
   op2 "_eval" (OValue, OValue) (fun text name ->
       (match text with
        | VSeq (TChar, _) -> ()
-       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
            raise (RunError (Printf.sprintf "_eval: expected a string, got a %s" (sort_name text))));
       (match name with
        | VSeq (TChar, _) -> ()
-       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+       | Nil | Val _ | Place _ | Pat _ | NT _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
            raise (RunError (Printf.sprintf "_eval: the name must be a string, got a %s" (sort_name name))));
       let path = Eval.resolve_path (as_text name) in
       let src = "<" ^ path ^ ">" in
@@ -449,7 +483,7 @@ let op_int =
     | Val (Int _) as v -> v
     | Val (Flt f) -> Val (Int (int_of_float (Float.trunc f)))
     | Val (Chr c) -> Val (Int c)
-    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v ->
         raise (RunError (Printf.sprintf "_int: expected a number or a char, got %s" (sort_name v))))
 
 let op_char =
@@ -461,7 +495,7 @@ let op_char =
     | VSeq (_, sq) as v ->
         raise (RunError (Printf.sprintf "_char: expected a one-character string, got %s of length %d"
                            (sort_name v) sq.len))
-    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _) as v ->
+    | (Nil | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _) as v ->
         raise (RunError (Printf.sprintf "_char: cannot convert %s" (sort_name v))))
 
 (* --- patterns (ADR 0077, 0129–0138) -------------------------------------------------- *)
@@ -476,7 +510,7 @@ let rec pel_of_value = function
   | NT slot -> [ ESlot slot ]
   | Place p -> [ ESlot (Build.mk_slot (Sort TNil, Plain) (bare_key p)) ]
   | Pat { els } -> els
-  | Nil | Val _ | Macro _ | Native _ | RuleV _ ->
+  | Nil | Val _ | Macro _ | Native _ | Lam _ | RuleV _ ->
       raise (RunError "a pattern element must be a string, a bind, a key, a pattern or a list of them")
 
 let pat els = Pat { els }
@@ -505,7 +539,7 @@ let chars ~neg s =
     | VSeq (_, sq) ->
         List.sort_uniq compare
           (List.filter_map (function Val (Chr c) -> Some c | _ -> None) (Eval.seq_list sq))
-    | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ -> []
+    | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ -> []
   in
   if cs = [] then raise (BuildError "_chars/_notchars take at least one character");
   pat [ EChars { cs; neg } ]
@@ -515,7 +549,7 @@ let notword w =
     match w with
     | VSeq (TChar, s) -> [ string_of_seq s ]
     | VSeq (_, s) -> List.map (fun (_, v) -> as_text v) (IntMap.bindings s.elems)
-    | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+    | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ ->
         raise (RunError "_notword takes a string or a list of strings")
   in
   if words = [] then raise (BuildError "_notword takes at least one word");
@@ -530,7 +564,7 @@ let op_elem =
       | Val (Int 1) -> chars ~neg:true a
       | Val (Int 2) -> notword a
       | Val (Int 3) -> pat [ ETill (pel_of_value a) ]
-      | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+      | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
           raise (RunError "__ELEM__: kind must be _ELEM_CHARS, _ELEM_NOTCHARS, _ELEM_NOTWORD or _ELEM_TILL"))
 
 (* `_cap X P`: X names the capture as `_store` names its target *)
@@ -540,7 +574,7 @@ let op_cap = op2 "_cap" (OPlace, OValue) (fun t p -> pat [ ECap (bare_key (place
 let op_collect =
   op1 "_collect" ORaw (function
     | NT s -> NT (Build.collect_slot s)
-    | (Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+    | (Nil | Val _ | Place _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v ->
         raise (RunError (Printf.sprintf "_collect expects a slot, got a %s" (sort_name v))))
 
 (* --- the reader natives (ADR 0173, 0177) ------------------------------------------ *)
@@ -602,7 +636,7 @@ let op_slot =
                 if Option.is_some (Lex.num_of_chunk text) then
                   raise (RunError (Printf.sprintf "a slot name must be a word, got the number %s" text));
                 text
-            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+            | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
                 bare_key (get_place key)
           in
           let sort, mode =
@@ -635,14 +669,14 @@ let op_rule =
           match assoc with
           | Val (Int 0) -> false
           | Val (Int 1) -> true
-          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
               raise (RunError "_rule/_ruleright: associativity must be _ASSOC_LEFT or _ASSOC_RIGHT")
         in
         let prec =
           (* below [Grammar.loosest] a led rule could never fold *)
           match prec with
           | Val (Int i) when i >= 0 -> i
-          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
               raise (RunError "_rule/_ruleright: precedence must be a non-negative int")
         in
         let pattern_v = coerce TPattern pattern in
@@ -694,7 +728,7 @@ let op_bootstrap =
                  (Pat { els = EStr (string_of_seq k) :: p.pat }) n
              in
              op_activate.run [ RuleV (Syntax r) ]
-         | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _ ->
+         | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Lam _ | RuleV _ | VSeq _ ->
              raise (RunError (Printf.sprintf "__bootstrap__: expected a native macro, got a %s" (sort_name n))))
     | _ -> count_bug "__bootstrap__")
 
@@ -720,7 +754,7 @@ let lexical_rule kind pat_v macro_v =
   let lpat =
     match pat_v with
     | Pat { els } -> Build.lexels_of els
-    | (Nil | Val _ | Place _ | NT _ | Macro _ | Native _ | RuleV _ | VSeq _) as v ->
+    | (Nil | Val _ | Place _ | NT _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v ->
         raise (RunError (Printf.sprintf "_lexrule/_lexsplit: expected a pattern, got a %s" (sort_name v)))
   in
   let action =
@@ -738,9 +772,9 @@ let op_lexrule =
       | Val (Int 0), _ -> lexical_rule Chunk p (Some m)
       | Val (Int 1), _ -> lexical_rule Split p (Some m)
       | Val (Int 2), Nil -> lexical_rule Skip p None
-      | Val (Int 2), (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) ->
+      | Val (Int 2), (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) ->
           raise (RunError "_lexskip: a skip rule takes no action")
-      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), _ ->
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _), _ ->
           raise (RunError "_lexrule/_lexsplit/_lexskip: kind must be _LEX_CHUNK, _LEX_SPLIT or _LEX_SKIP"))
 
 (* `_match L S`: a pattern of the lexical rule L covering all of S yields the action's value, or S
@@ -752,9 +786,9 @@ let parse_lexical (rule : lexrule) text =
       | Macro _ -> (
           match Eval.run_lex_action rule caps text with
           | Nil -> seq_of_string text
-          | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v -> v)
+          | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v -> v)
       | Native _ -> raise (RunError Eval.native_only_msg)
-      | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> seq_of_string text)
+      | Nil | Val _ | Place _ | NT _ | Pat _ | Lam _ | RuleV _ | VSeq _ -> seq_of_string text)
   | None -> raise (ParseError (Printf.sprintf "_match: no match for \"%s\"" text, None))
 
 (* `__PARSE__ <mode> <rule> <text>` (ADR 0175): mode 0 is `_match`, a string under one lexical
@@ -766,14 +800,14 @@ let op_parse =
       let text () = as_text t in
       match mode, r with
       | Val (Int 0), RuleV (Lexical rule) -> parse_lexical rule (text ())
-      | Val (Int 0), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV (Syntax _) | VSeq _) as v) ->
+      | Val (Int 0), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV (Syntax _) | VSeq _) as v) ->
           raise (RunError (Printf.sprintf "_match: expected a lexical rule, got a %s" (sort_name v)))
       | Val (Int 1), ((RuleV (Syntax _) | VSeq _) as g) ->
           let g = Grammar.of_rules (Build.rules_of_value g) in
           seq_of_list TNil (List.map Eval.eval_node (Parse.parse_text g (text ())))
-      | Val (Int 1), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV (Lexical _)) as v) ->
+      | Val (Int 1), ((Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV (Lexical _)) as v) ->
           raise (RunError (Printf.sprintf "_parse: expected a grammar, got a %s" (sort_name v)))
-      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _), _ ->
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _), _ ->
           raise (RunError "_match/_parse: mode must be _PARSE_LEX or _PARSE_GRAMMAR"))
 
 (* --- constant operands (ADR 0175) ---------------------------------------------------- *)
@@ -783,9 +817,9 @@ let op_fix =
   op3 "_fix" (OValue, OValue, OValue) (fun n i v ->
       match n, i with
       | Native p, Val (Int i) -> Native (fix p i v)
-      | Native _, (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) ->
+      | Native _, (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) ->
           raise (RunError "_fix: the operand index must be an int")
-      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | RuleV _ | VSeq _), _ ->
+      | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Lam _ | RuleV _ | VSeq _), _ ->
           raise (RunError (Printf.sprintf "_fix: expected a native macro, got a %s" (sort_name n))))
 
 (* --- the parser table ------------------------------------------------------------- *)
@@ -799,7 +833,7 @@ let readers = [ op_macro; op_pattern_family; op_word; op_slot ]
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =
   [ op_store; op_del; op_get; op_collect; op_activate; op_arith; op_while; op_if; op_sign; op_exec; op_eval; op_emit;
-    op_read; op_len; op_nth; op_seq; op_typeof; op_string; op_keys; op_deactivate; op_elem;
+    op_read; op_len; op_nth; op_seq; op_typeof; op_lambda; op_apply; op_string; op_keys; op_deactivate; op_elem;
     op_cap; op_lexrule; op_parse; op_scope; op_local; op_catch;
     op_throw; op_float; op_int; op_char; op_rule; op_fix ]
 

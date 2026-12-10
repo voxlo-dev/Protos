@@ -73,6 +73,7 @@ let type_id = function
   | Place _ -> 1
   | Macro _ -> 2
   | Native _ -> 9
+  | Lam _ -> 10
   | Pat _ -> 3
   | NT _ -> 4
   | RuleV _ -> 8
@@ -110,7 +111,7 @@ let bare_key (p : place) : string =
 
 (* The sort of a value as an error message names it. *)
 let sort_name = function
-  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Native _ -> "native macro" | Pat _ -> "pattern"
+  | Nil -> "nil" | Place _ -> "place" | Macro _ -> "macro" | Native _ -> "native macro" | Lam _ -> "lambda" | Pat _ -> "pattern"
   | NT _ -> "nt" | RuleV _ -> "rule"
   | Val (Int _) -> "int" | Val (Flt _) -> "float" | Val (Chr _) -> "char"
   | VSeq (TChar, _) -> "string" | VSeq _ -> "list"
@@ -125,7 +126,7 @@ let coerce ttag value =
   | TPlace -> (
       match value with
       | Place _ -> value
-      | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+      | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
           raise (RunError (Printf.sprintf "expected a place, got a %s" (sort_name value))))
   | TNil -> (match value with Place p -> read_place p (* rvalue default: read through, permissive *) | v -> v)
   | TMacro | TPattern | TNT | TRule | TChar | TInt | TFloat | TSeq _ ->
@@ -300,6 +301,7 @@ let rec value_str = function
       Printf.sprintf "pattern = [ %s ]" (pels_str p.els)
   | Macro m -> Printf.sprintf "macro#%d cap=v%d" m.id m.cap.v
   | Native p -> Printf.sprintf "native %s" (if p.name = "" then p.word else p.name)
+  | Lam l -> Printf.sprintf "lambda(%s)" (String.concat ", " l.params)
   | RuleV (Syntax r) ->
       Printf.sprintf "rule@v%d %s \"%s\"" r.rv (match r.role with Nud -> "nud" | Led -> "led") r.head
   | RuleV (Lexical l) ->
@@ -317,7 +319,7 @@ and elem_str = function
   | Place p -> place_str p
   | VSeq (TChar, s) -> string_of_seq s
   | VSeq (_, s) -> Printf.sprintf "[ %s ]" (String.concat " " (List.map elem_str (seq_list s)))
-  | (NT _ | Pat _ | Macro _ | Native _ | RuleV _) as v -> value_str v
+  | (NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _) as v -> value_str v
 
 (* A trace line is the bare payload — a printed number is just the number, not "value = n". *)
 let trace_line = function
@@ -363,11 +365,12 @@ let rec tag_equal (a : value) (b : value) : bool =
   | RuleV (Lexical l), RuleV (Lexical k) -> l.lv = k.lv
   | Pat p, Pat q -> p == q
   | NT s, NT t -> s == t
+  | Lam f, Lam g -> f == g
   (* a string is never a list, whatever its elements *)
   | VSeq (et, s), VSeq (ft, t) ->
       (et = TChar) = (ft = TChar) && s.len = t.len
       && List.for_all2 tag_equal (seq_list s) (seq_list t)
-  | (Nil | Val _ | Place _ | Macro _ | Native _ | RuleV _ | Pat _ | NT _ | VSeq _), _ -> false
+  | (Nil | Val _ | Place _ | Macro _ | Native _ | Lam _ | RuleV _ | Pat _ | NT _ | VSeq _), _ -> false
 
 (* The tags of the `_catch`es now running, innermost first; reset with the run. *)
 let catching : value list ref = ref []
@@ -544,7 +547,7 @@ and bind_rule r bs resolved =
            (List.map
               (function `Val (s, v) -> stamp_site s.sort (coerce_slot s v) | `Nil _ | `Collect _ -> Nil)
               resolved))
-  | Macro _ | Native _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> bind_generic r bs resolved
+  | Macro _ | Native _ | Lam _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> bind_generic r bs resolved
 
 and bind_generic r bs resolved =
   (* §4.2 aliasing invariant: read ALL slot operands before binding ANY slot. Phase 1
@@ -587,7 +590,7 @@ and bind_generic r bs resolved =
          (List.rev !collect_order);
        activate ~mode:(Rule_body act) m
    | Native p -> run_native p bs scalars collect_tbl
-   | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+   | Nil | Val _ | Place _ | NT _ | Pat _ | Lam _ | RuleV _ | VSeq _ ->
        raise (RunError "attempt to activate a non-macro rule value"))
 
 (* Whether every binding is a non-collect value slot with a dst of its own, of any sort — the shape
@@ -666,7 +669,7 @@ and close_scope (n : ns) =
 and activate ?(mode = Exec_run) macro =
   let base =
     match mode with
-    | Rule_body act -> act :: Frame.env ()
+    | Rule_body act -> act :: (match macro.site with Some e -> e | None -> Frame.env ())
     | Exec_run -> (match macro.site with Some e -> e | None -> Frame.env ())
   in
   let scope = match macro.scope with Unscoped -> None | Scoped | Catching _ -> Some (Frame.ns_make Scope) in
@@ -715,9 +718,38 @@ and activate ?(mode = Exec_run) macro =
        match Frame.find_ns p.key with
        | Some n when List.memq n closing -> f.result <- read_place p
        | Some _ | None -> ())
-   | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ -> ());
+   | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ -> ());
   Frame.pop ();
   f.result
+
+(* `_apply F ARGS` (ADR 0196): a lambda binds its parameters in a fresh namespace in front of the
+   environment it captured and runs its body as a rule body; a macro runs as by `_exec`, with no
+   argument; a native takes ARGS as its operands. *)
+and apply_value (f : value) (args : value list) : value =
+  let got = List.length args in
+  let plural n = if n = 1 then "" else "s" in
+  match f with
+  | Lam l ->
+      let want = List.length l.params in
+      if want <> got then
+        raise (RunError (Printf.sprintf "_apply: lambda takes %d argument%s, got %d" want (plural want) got));
+      let act = Frame.ns_make Act in
+      List.iter2 (fun p v -> Frame.ns_set act p v) l.params args;
+      activate ~mode:(Rule_body act) l.lbody
+  | Macro m ->
+      if got <> 0 then raise (RunError (Printf.sprintf "_apply: a macro takes no argument, got %d" got));
+      activate m
+  | Native p -> (
+      let name = if p.name = "" then p.word else p.name in
+      match p.operands with
+      | None -> raise (RunError (Printf.sprintf "_apply: %s takes a variable number of operands" name))
+      | Some ops ->
+          let want = List.length ops in
+          if want <> got then
+            raise (RunError (Printf.sprintf "_apply: %s takes %d argument%s, got %d" name want (plural want) got));
+          p.run (coerce_operands ops args))
+  | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ ->
+      raise (RunError (Printf.sprintf "_apply: expected a lambda, macro or native, got a %s" (sort_name f)))
 
 (* A body is a plain sequence (ADR 0024–0027): run it straight through. The last unit that HAS a
    value wins (ADR 0073/0087), so a value-less unit such as a trailing comment cannot answer

@@ -205,12 +205,13 @@ let rec follow_of ~(outer : tset) (pels : pelem list) : tset =
 
 (* Whether a terminal anchors the end of a slot that is followed by [rest] — the input to
    [slot_prec]'s [~next_is_term]. [~end_is_term] answers for the end of the pattern list. A
-   terminal-led `_opt` counts, a slot-led one does not (its content has no fixed anchor). *)
+   terminal-led `_opt` or `_rep` counts, a slot-led one does not (its content has no fixed anchor). *)
 let next_is_term ~(end_is_term : bool) (rest : pelem list) : bool =
   match uncap rest with
   | [] -> end_is_term
   | PTerm _ :: _ | PNotword _ :: _ -> true
-  | PSlot _ :: _ | PRep _ :: _ | PCap _ :: _ -> false
+  | PSlot _ :: _ | PCap _ :: _ -> false
+  | PRep sub :: _ -> rep_leads sub <> tset_none
   | PAlt bs :: _ ->
       let _, slot_led, _ = alt_leads bs in
       not slot_led

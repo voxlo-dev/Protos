@@ -124,7 +124,7 @@ let literal_or_key (t : tok) (w : string) : node =
       match !literal_hook h w with
       | Nil -> NKey w
       | VSeq (TChar, s) when String.equal (string_of_seq s) w -> NKey w
-      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _) as v -> NLit v)
+      | (Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v -> NLit v)
 
 (* The source text of the tokens in [first, last) (ADR 0138): the first one's raw text, then each
    further one's separator and raw text, so no edge separator. *)
@@ -352,7 +352,7 @@ and reading r f =
         let tagged = r.head ^ ": " ^ msg in
         reader_tagged := tagged;
         raise (ParseError (tagged, at)))
-  | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> f ()
+  | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | Lam _ | RuleV _ | VSeq _ -> f ()
 
 (* Is one of an anchor's terminals next, seen across a newline like [terminal_seen]? *)
 and anchor_ahead st terms =
@@ -460,7 +460,7 @@ and step ?anchor ?reopen ?own st r el rest ~rep ~outer =
       let slice = body_slice st ~opener ~stop in
       (* a reader's body, or the body of a `_macro` rule, is the content itself: a whole inner
          `_macro ... _end` is part of it, never the body *)
-      let literal = (match r.macro with Native _ -> true | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> false)
+      let literal = (match r.macro with Native _ -> true | Macro _ | Nil | Val _ | Place _ | NT _ | Pat _ | Lam _ | RuleV _ | VSeq _ -> false)
                     || opener = Some "_macro" in
       (* `_bindin`: the slice chunked again under G's lexical rules, read under G plus the rule(s)
          holding the slot, and no host rule *)
@@ -875,17 +875,17 @@ and guard slot node =
       | Sort TInt -> (
           match v with
           | Val (Int _) -> ()
-          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
               raise (parse_error "type guard: an int slot takes only an int"))
       | Sort TFloat -> (
           match v with
           | Val (Flt _) -> ()
-          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
               raise (parse_error "type guard: a float slot takes only a float"))
       | Sort (TSeq TNil) -> (
           match v with
           | VSeq _ -> ()
-          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ ->
+          | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ ->
               raise (parse_error "type guard: a seq slot takes only a sequence"))
       | Sort (TPlace | TMacro | TPattern | TNT | TRule | TSeq _) ->
           raise (parse_error "type guard: a value expression cannot bind to a non-value slot"))

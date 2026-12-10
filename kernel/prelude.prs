@@ -43,6 +43,7 @@ _store _T_INT 5
 _store _T_FLOAT 6
 _store _T_CHAR 7
 _store _T_RULE 8
+_store _T_LAMBDA 10
 _store _T_SEQ 16
 _store _T_STRING 23
 __bootstrap__ _word __WORD__
@@ -76,6 +77,8 @@ _activate _rule _OP_PREC _pattern _word _lshift _bindraw A _bindraw B _end _fix 
 _activate _rule _OP_PREC _pattern _word _rshift _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_RSHIFT
 _activate _rule _OP_PREC _pattern _word _sign _bindraw A _end __SIGN__
 _activate _rule _OP_PREC _pattern _word _exec _bindraw A _end __EXEC__
+_activate _rule _OP_PREC _pattern _word _lambda _bindraw A _bindraw B _end __LAMBDA__
+_activate _rule _OP_PREC _pattern _word _apply _bindraw A _bindraw B _end __APPLY__
 _activate _rule _OP_PREC _pattern _word _while _bindraw A _bindraw B _end __WHILE__
 _activate _rule _OP_PREC _pattern _word _if _bindraw A _bindraw B _bindraw C _end __IF__
 _activate _rule _OP_PREC _pattern _word _catch _bindraw A _bindraw B _end __CATCH__

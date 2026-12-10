@@ -834,4 +834,69 @@ _test _word emit_sends_text_to_its_target _macro
     _expect_error _word RunError _macro _emit 1 _word KP_NONE _end
 _end
 
+; --- lambdas: `_lambda PARAMS M` is value form 10 with the environment it was made in; `_apply F ARGS` binds
+; the parameters in front of it and runs the body, and also runs a macro with no argument and a native
+_store LM_AB _list _word A _word B
+_store LM_N _list _word N
+_store LM_X _list _word X
+_store LM_ADD _lambda LM_AB _macro _add A B _end
+_store LM_34 _list 3 4
+_store LM_SUM _apply LM_ADD LM_34
+_store LM_MK _scope _macro
+    _local N 0
+    _lambda EMPTY_LIST _macro _store N _add N 1 _end
+_end
+_store LM_C _exec LM_MK
+_apply LM_C EMPTY_LIST
+_store LM_C2 _apply LM_C EMPTY_LIST
+_store LM_D _exec LM_MK
+_store LM_D1 _apply LM_D EMPTY_LIST
+_store LM_ADDER _lambda LM_N _macro _lambda LM_X _macro _add X N _end _end
+_store LM_ADD3 _apply LM_ADDER _list 3
+_store LM_ADDED _apply LM_ADD3 _list 4
+_store LM_FAC _lambda LM_N _macro
+    _if N _macro _mul N _apply LM_FAC _list _sub N 1 _end _macro 1 _end
+_end
+_store LM_FAC5 _apply LM_FAC _list 5
+_store LM_ABC _list _word abc
+_store LM_MAC _apply _macro 5 _end EMPTY_LIST
+_store LM_NAT _apply __LEN__ LM_ABC
+_test _word a_lambda_is_a_value_applied_with_its_arguments _macro
+    _expect _typeof LM_ADD 10
+    _expect _typeof LM_ADD _T_LAMBDA
+    _expect _string LM_ADD <<<lambda(A, B)>>>
+    _expect LM_SUM 7
+    _expect LM_ADDED 7
+    _expect LM_FAC5 120
+    _expect LM_MAC 5
+    _expect LM_NAT 3
+_end
+_test _word a_lambda_keeps_the_namespaces_it_was_made_in _macro
+    _expect LM_C2 2
+    _expect LM_D1 1
+_end
+_test _word apply_checks_the_arity_and_the_kind _macro
+    _expect_error _word RunError _macro _apply LM_ADD LM_N _end
+    _expect_error _word RunError _macro _apply 5 EMPTY_LIST _end
+    _expect_error _word RunError _macro _apply _macro 1 _end LM_N _end
+    _expect_error _word RunError _macro _lambda LM_34 _macro 1 _end _end
+    _expect_error _word RunError _macro _lambda _append LM_N _word N _macro 1 _end _end
+_end
+
+; --- a slot followed by a terminal-led `_rep` takes a full expression: the first element of a list
+_ruleset _word lrep
+_store LR_M _macro _store LR_OUT L _end
+_activate _rule 60 _pattern _bind A _word - _bind B _end _macro _sub A B _end
+_activate _rule 90 _pattern _word [ _opt _collect _bind L _rep _word , _collect _bind L _end _end _word ] _end LR_M
+[ 9 - 4 ]
+_store LR1 LR_OUT
+[ 9 - 4 , 8 - 1 ]
+_store LR2 LR_OUT
+_ruleset _word main
+_unload _word lrep
+_test _word a_slot_before_a_separated_rep_is_a_full_expression _macro
+    _expect _string LR1 <<<seq(nil) = [ 5 ]>>>
+    _expect _string LR2 <<<seq(nil) = [ 5 7 ]>>>
+_end
+
 _report _word kernel
