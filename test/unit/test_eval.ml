@@ -3030,10 +3030,10 @@ let t_preload_fills_the_natives () =
 let t_prelude_rule_per_native () =
   Eval.reset (); boot ();
   let named = List.filter (fun (p : prim) -> p.name <> "") Native.all in
-  (* `__SLOT__`'s, `__ARITH__`'s and `__ELEM__`'s words are family names; their surface words follow *)
+  (* `__SLOT__`'s, `__ARITH__`'s, `__ELEM__`'s and `__SEQ__`'s words are family names; their surface words follow *)
   let words =
-    List.filter (fun w -> not (List.mem w [ "_slot"; "_arith"; "_elem" ])) (List.map (fun (p : prim) -> p.word) named)
-    @ [ "_add"; "_sub"; "_mul"; "_div"; "_mod"; "_and"; "_or"; "_xor"; "_lshift"; "_rshift"; "_chars";
+    List.filter (fun w -> not (List.mem w [ "_slot"; "_arith"; "_elem"; "_seq" ])) (List.map (fun (p : prim) -> p.word) named)
+    @ [ "_append"; "_cat"; "_add"; "_sub"; "_mul"; "_div"; "_mod"; "_and"; "_or"; "_xor"; "_lshift"; "_rshift"; "_chars";
         "_notchars"; "_notword"; "_till";  "_ruleright"; "_lexsplit"; "_lexskip"; "_opt"; "_rep"; "_alt"; "_bind"; "_bindtype"; "_bindraw";
         "_binddefer"; "_bindbody"; "_bindin" ]
   in

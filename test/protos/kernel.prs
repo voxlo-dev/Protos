@@ -760,6 +760,25 @@ _test _word a_string_is_a_sequence_of_chars _macro
     _expect EN 0
 _end
 
+; --- `_append` and `_cat` are the two modes of one sequence native: one element, or all of B's after A's,
+; each coerced to A's element type; B must be a sequence for `_cat`, and A is never changed
+_store CA _list 1 2
+_store CB _cat CA _list 3 4
+_store CW _list _word ab
+_store CD _list _word cd
+_store CC _list 98 99
+_test _word cat_puts_every_element_of_b_after_a _macro
+    _expect _cat _word ab _word cd _word abcd
+    _expect _cat _word ab EMPTY_STRING _word ab
+    _expect _cat _word a CC _word abc
+    _expect CB _list 1 2 3 4
+    _expect CA _list 1 2
+    _expect _len _append CW _word cd 2
+    _expect _cat CW CD _list _word ab _word cd
+    _expect_error _word RunError _macro _cat _word ab 5 _end
+    _expect_error _word RunError _macro _cat 5 _word ab _end
+_end
+
 ; --- token groups are rule values: each `_word` takes the first token
 ; of its line and a led on `+` (logs 1) or `++` (logs 2) eats the rest, so LOG records how each line chunked:
 ; A has `+` joining and `++` one token, B the younger single group, C the joining group again after `_deactivate K`,

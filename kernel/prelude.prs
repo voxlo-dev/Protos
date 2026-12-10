@@ -26,6 +26,8 @@ _store _ARITH_OR 6
 _store _ARITH_XOR 7
 _store _ARITH_LSHIFT 8
 _store _ARITH_RSHIFT 9
+_store _SEQ_ELEM 0
+_store _SEQ_ALL 1
 _store _ELEM_CHARS 0
 _store _ELEM_NOTCHARS 1
 _store _ELEM_NOTWORD 2
@@ -80,7 +82,8 @@ _activate _rule _OP_PREC _pattern _word _scope _bindraw A _end _fix __SCOPE__ 0 
 _activate _rule _OP_PREC _pattern _word _catching _bindraw A _bindraw B _end __SCOPE__
 _activate _rule _OP_PREC _pattern _word _len _bindraw A _end __LEN__
 _activate _rule _OP_PREC _pattern _word _nth _bindraw A _bindraw B _end __NTH__
-_activate _rule _OP_PREC _pattern _word _append _bindraw A _bindraw B _end __APPEND__
+_activate _rule _OP_PREC _pattern _word _append _bindraw A _bindraw B _end _fix __SEQ__ 0 _SEQ_ELEM
+_activate _rule _OP_PREC _pattern _word _cat _bindraw A _bindraw B _end _fix __SEQ__ 0 _SEQ_ALL
 _activate _rule _OP_PREC _pattern _word _typeof _bindraw A _end __TYPEOF__
 _activate _rule _OP_PREC _pattern _word _string _bindraw A _end __STRING__
 _activate _rule _OP_PREC _pattern _word _keys _end __KEYS__

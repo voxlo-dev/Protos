@@ -49,16 +49,6 @@ _CU_DEF _rule _OP_PREC _pattern _word _text _rep _collect _bind X _end _end _sco
     _CU_TEXT_S
 _end
 
-; `_cat A B`: B's elements after A's, of A's sequence type
-_CU_DEF _rule _OP_PREC _pattern _word _cat _bind A _bind B _end _scope _macro
-    _local _CU_CAT_S A
-    _local _CU_CAT_E 0
-    _each _CU_CAT_E B _macro
-        _store _CU_CAT_S _append _CU_CAT_S _CU_CAT_E
-    _end
-    _CU_CAT_S
-_end
-
 ; the blanks by name, as EOL is the line feed, since no word can hold them; `_BLANKS` is all four
 _store _SPACE _text 32
 _store _TAB _text 9

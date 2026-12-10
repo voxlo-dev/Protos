@@ -344,10 +344,19 @@ let op_nth =
           Eval.in_range s i;
           IntMap.find i s.elems)
 
-let op_append =
-  op2 "_append" (OValue, OValue) (fun a b ->
+(* `__SEQ__ MODE A B`, the sequence builders (ADR 0175 family form): `_SEQ_ELEM` puts B after A's
+   elements as one element, `_SEQ_ALL` puts B's elements there; either is coerced to A's element type *)
+let op_seq =
+  op3 "_seq" (OValue, OValue, OValue) (fun mode a b ->
       let et, s = as_seq a in
-      VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et b) s.elems }))
+      match mode with
+      | Val (Int 0) -> VSeq (et, { len = s.len + 1; elems = IntMap.add s.len (coerce et b) s.elems })
+      | Val (Int 1) ->
+          let _, t = as_seq b in
+          let elems = IntMap.fold (fun i v acc -> IntMap.add (s.len + i) (coerce et v) acc) t.elems s.elems in
+          VSeq (et, { len = s.len + t.len; elems })
+      | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | RuleV _ | VSeq _ ->
+          raise (RunError "__SEQ__: mode must be _SEQ_ELEM or _SEQ_ALL"))
 
 (* `_typeof V`: what-is-this-value, ADR 0067 *)
 let op_typeof = op1 "_typeof" OValue (fun v -> Val (Int (Eval.type_id v)))
@@ -791,7 +800,7 @@ let readers = [ op_macro; op_pattern_family; op_word; op_slot ]
 (* Every other prim: the prelude gives each its surface rule, through the grammar. *)
 let ops =
   [ op_store; op_del; op_get; op_collect; op_activate; op_arith; op_while; op_if; op_sign; op_exec; op_eval; op_print; op_output;
-    op_input; op_read; op_write; op_len; op_nth; op_append; op_typeof; op_string; op_keys; op_deactivate; op_elem;
+    op_input; op_read; op_write; op_len; op_nth; op_seq; op_typeof; op_string; op_keys; op_deactivate; op_elem;
     op_cap; op_lexrule; op_parse; op_scope; op_local; op_catch;
     op_throw; op_float; op_int; op_char; op_rule; op_fix ]
 
