@@ -476,6 +476,11 @@ lb_acc = 0
 run lbeach [1, 2, 3] do x => { lb_acc = lb_acc + x }
 define lbpair A to B = { [A, B] }
 lb_to = run lbpair 1 to lb_inc(5)
+lb_k = [7, 8]
+lb_ix = run lbpair 1 to lb_k[1]
+lb_rw = run lb_add with (1, 2)
+lb_rw0 = run lb_none with ()
+lb_rwl = run (A) => { A * 3 } with (2)
 lb_len = __LEN__("abc")
 lb_g = (1 + 2) * 2
 lb_l = [1 + 1, 2]
@@ -508,6 +513,10 @@ _test _word a_block_after_a_call_is_its_last_argument _macro
     _expect lb_w 11
     _expect lb_acc 6
     _expect lb_to [1, 6]
+    _expect lb_ix [1, 8]
+    _expect lb_rw 3
+    _expect lb_rw0 42
+    _expect lb_rwl 6
 _end
 _test _word brackets_and_lists_take_full_expressions _macro
     _expect lb_g 6

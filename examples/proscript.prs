@@ -35,8 +35,10 @@ _end
 /* --- statements --- */
 // `{ … }` is a macro literal with its own scope
 _set _rule 90 _pattern _word { _bindbody BODY _word } _end _macro _scope BODY _end
-// `run F` is `F()`: a block, a lambda without parameters or a native; a value slot, so a key holding one works
+// `run F` is `F()`: a block, a lambda without parameters or a native; a value slot, so a key holding one works;
+// `run F with ( A, B, … )` is `F(A, B, …)`
 _set _rule 95 _pattern _word run _bind MACRO _end _macro _apply MACRO EMPTY_LIST _end
+_set _rule 95 _pattern _word run _bind MACRO _word with _word ( _opt _collect _bind _ARGS _rep _word , _collect _bind _ARGS _end _end _word ) _end _macro _apply MACRO _ARGS _end
 _set _rule 95 _pattern _word delete _bindtype _T_PLACE _NAME _end _macro _del _get _NAME _end
 _set _ruleright 0 _pattern _bind FIRST _word ; _opt _bind REST _end _end _macro REST _end
 _set _ruleright 10 _pattern _bindtype _T_PLACE _TARGET _word = _bind _VALUE _end _macro _store _get _TARGET _VALUE _end
@@ -262,7 +264,7 @@ _end
 _set _rule 90 _pattern _word [ _opt _collect _bind ITEMS _rep _word , _collect _bind ITEMS _end _end _word ] _end _macro ITEMS _end
 _set _rule 85 _pattern _word lengthof _bind SEQ _end _macro _len SEQ _end
 // a read binds tighter than any operator; the raw slot lets `S[I] = V` write the element
-_set _rule 92 _pattern _bindraw SEQ _word [ _bind INDEX _word ] _end _macro _nth SEQ INDEX _end
+_set _rule 96 _pattern _bindraw SEQ _word [ _bind INDEX _word ] _end _macro _nth SEQ INDEX _end
 
 /* --- `+`, `==` and `!=` on sequences --- */
 // after the rules above, so their bodies keep the scalar forms; seq + val appends, seq + seq concatenates

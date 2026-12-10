@@ -1,6 +1,6 @@
 # Spec — Lambdas: functions as values
 
-Date: 2026-12-10 · Status: done · Tickets: `T-050`
+Date: 2026-12-10 · Status: done · Tickets: `T-050`, `T-114`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -74,6 +74,9 @@ Decisions 0196 (value form), 0197 (capture), 0198 (ProScript surface) in `sprint
     is a macro, so it is a function without parameters: `M()` runs it.
   - `run M` is `M()`: it applies M with no argument (`_apply M []`), for a macro, a lambda or a native;
     `run () => { … }` runs a lambda on the spot. `run NIL` is a RunError (it was a no-op).
+    `run F with ( A, B, … )` is `F(A, B, …)`, the plain-text call.
+  - `( … )` and `S[I]` are at 96 like the call: `( A, B ) => { … }(1, 2)` applies the lambda, and
+    `run g to xs[0]` indexes inside the last slot (`T-114`).
   - Lambdas fit into `define` slots: `run each xs do x => { print x }` with
     `define each S do F = { for E in S do { F(E) } }` is a custom iterator without a rule.
   - `name = (…) => { … }` and `local name = (…) => { … }` define a function as a variable.

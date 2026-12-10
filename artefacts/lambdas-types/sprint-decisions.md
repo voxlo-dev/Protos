@@ -111,7 +111,8 @@ parameter list both start with a word after `{` — and `{ |X| … }` collides w
 Decided: the JS arrow form. `(` stays one nud: `( a, b, … )` with an optional `=> { BODY }`; with `=>`
 the items are parameter names, without it the one item is a bracketed expression; `x => { … }` is the
 one-parameter form. A function is a variable: `name = (…) => { … }`. `F(…)` and `=>` are leds at 96,
-tighter than every keyword form, so a call fits the last slot of a `define` call; `run M` is `M()`.
+tighter than every keyword form, so a call fits the last slot of a `define` call, and the `(` nud and
+`S[I]` (`T-114`) join them at 96; `run M` is `M()`, `run F with (A, B)` the plain-text call.
 A keyword instead of `=>` was weighed: one between `)` and `{` collides with `do`/`then` (`while (x) do`),
 `in` would mean both loop and lambda and block a later membership test; `fn` in front fits but adds a
 word. A block after the call is one more argument
@@ -119,4 +120,4 @@ word. A block after the call is one more argument
 catching scope, so `return` leaves the lambda. `define` is unchanged.
 
 Consequences: `define A(B)` — a `(` right after a parameter — reads as an application; a lambda with
-parameters cannot be a trailing block; `run NIL` becomes a RunError; `S[I]` stays at 92, below the call.
+parameters cannot be a trailing block; `run NIL` becomes a RunError; `with` after a `run` operand is the call's.
