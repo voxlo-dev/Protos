@@ -209,6 +209,8 @@ _test _word brainfck_mixed _macro
 7
 4
 plain ProScript words still work
+14
+3
 ParseError
 seq(nil) = [ 3 6 ]
 >>>

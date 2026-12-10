@@ -9,40 +9,41 @@ _import _word proscript.prs
 ARR = [0]
 CUR = 0
 
-// each command does its step, then runs the commands behind it on the line; a loop runs its body, read under
-// whatever grammar holds when it runs, while the cell is not 0
+// each command does its step, then runs the commands behind it on the line, the last one yields the cell under
+// the head, so a run of commands is an expression; a loop runs its body, read under whatever grammar holds when it
+// runs, while the cell is not 0
 ruleset "brainfck" with {
     rule split regex [-+<>.,] end
     rule split regex \[|\] end
     rule skip regex ; (?~ $) end
     rule ebnf "+" [ defer NEXT ] end prec 95 run {
         ARR[CUR] += 1
-        if typeof NEXT then { run NEXT }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
     }
     rule ebnf "-" [ defer NEXT ] end prec 95 run {
         ARR[CUR] -= 1
-        if typeof NEXT then { run NEXT }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
     }
     rule ebnf ">" [ defer NEXT ] end prec 95 run {
         ++CUR
         if lengthof ARR <= CUR then { ARR = ARR + 0 }
-        if typeof NEXT then { run NEXT }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
     }
     rule ebnf "<" [ defer NEXT ] end prec 95 run {
         --CUR
-        if typeof NEXT then { run NEXT }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
     }
     rule ebnf "." [ defer NEXT ] end prec 95 run {
         print ARR[CUR]
-        if typeof NEXT then { run NEXT }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
     }
     rule ebnf "," [ defer NEXT ] end prec 95 run {
         ARR[CUR] = toint input
-        if typeof NEXT then { run NEXT }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
     }
     rule ebnf "[" body LOOP "]" [ defer NEXT ] end prec 95 run {
         while ARR[CUR] != 0 do { run LOOP }
-        if typeof NEXT then { run NEXT }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
     }
 }
 
@@ -56,6 +57,9 @@ activate "brainfck"
 [>++.<-] ; 3 5 7
 >[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, nested
 print "plain ProScript words still work"
+// Brainf*ck inside ProScript expressions; as a left operand it needs brackets, `(+++) * 10`
+print 2 * +++
+print (>++) + 1
 print _nth (_catch ERROR _macro _eval BROKEN _word broken _end) 0
 deactivate "brainfck"
 
