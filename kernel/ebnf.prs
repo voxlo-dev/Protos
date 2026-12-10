@@ -86,19 +86,21 @@ _store _EB_M _scope _macro
     _exec _EB_FOLD_M
 _end
 
-; _EB_G: the lexical rules (brackets, `|`, words, slot sorts, terminals) and the syntax rules, built once as values;
-; a word is a _bind slot, so the list holds no places; a younger lexical rule wins, so the sorts follow the bare word
+; the grammar `ebnf`, an off ruleset _EB_G holds: the lexical rules (brackets, `|`, words, slot sorts, terminals) and
+; the syntax rules; a word is a _bind slot, so the list holds no places; a younger lexical rule wins, so the sorts
+; follow the bare word
+_grammar _word ebnf
 _store _EB_NOWORD _word "'()[]{}|
 _store _EB_WORD _pattern _notchars _EB_NOWORD _rep _notchars _EB_NOWORD _end _end
 _store _EB_SEP _pattern _chars _BLANKS _rep _chars _BLANKS _end _end
-_store _EB_G _list _lexsplit _chars _word ()[]{} NIL
+_set _lexsplit _chars _word ()[]{} NIL
 _store _EB_BAR _int _nth _word | 0
-_store _EB_G _append _EB_G _lexsplit _chars _word | _macro _EB_BAR _end
-_store _EB_G _append _EB_G _lexrule _pattern _cap _EB_W _EB_WORD _end _macro _bind _get _EB_W _end
+_set _lexsplit _chars _word | _macro _EB_BAR _end
+_set _lexrule _pattern _cap _EB_W _EB_WORD _end _macro _bind _get _EB_W _end
 
-; `_EB_SORT KIND ACT` files the rule for `KIND NAME`, a slot ACT builds from the word in _EB_W; active while this file loads
+; `_EB_SORT KIND ACT` sets the rule for `KIND NAME`, a slot ACT builds from the word in _EB_W; active while this file loads
 _store _EB_SORT_R _activate _rule _OP_PREC _pattern _word _EB_SORT _bind KIND _bind ACT _end _macro
-    _store _EB_G _append _EB_G _lexrule _pattern KIND _EB_SEP _cap _EB_W _EB_WORD _end ACT
+    _set _lexrule _pattern KIND _EB_SEP _cap _EB_W _EB_WORD _end ACT
 _end
 _EB_SORT _word place _macro _bindtype _T_PLACE _get _EB_W _end
 _EB_SORT _word raw _macro _bindraw _get _EB_W _end
@@ -107,18 +109,18 @@ _EB_SORT _word char _macro _bindtype _T_CHAR _get _EB_W _end
 _EB_SORT _word defer _macro _binddefer _get _EB_W _end
 _EB_SORT _word body _macro _bindbody _get _EB_W _end
 _EB_SORT _word collect _macro _collect _bind _get _EB_W _end
-_store _EB_G _append _EB_G _lexrule _pattern _word in _EB_SEP _cap _EB_GK _EB_WORD _EB_SEP _cap _EB_W _EB_WORD _end _macro
+_set _lexrule _pattern _word in _EB_SEP _cap _EB_GK _EB_WORD _EB_SEP _cap _EB_W _EB_WORD _end _macro
     _append _append _append EMPTY_LIST 0 _EB_GK _EB_W
 _end
-_store _EB_G _append _EB_G _lexrule _pattern _word collect _EB_SEP _word in _EB_SEP _cap _EB_GK _EB_WORD _EB_SEP _cap _EB_W _EB_WORD _end _macro
+_set _lexrule _pattern _word collect _EB_SEP _word in _EB_SEP _cap _EB_GK _EB_WORD _EB_SEP _cap _EB_W _EB_WORD _end _macro
     _append _append _append EMPTY_LIST 1 _EB_GK _EB_W
 _end
 
 ; "x" and ' x ': a terminal, the text between the quotes without the blanks at its ends
 _store _EB_DQ _word "
 _store _EB_SQ _word '
-_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_DQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_DQ _rep _notchars _EB_DQ _end _end _rep _chars _BLANKS _end _chars _EB_DQ _end _macro _EB_T _end
-_store _EB_G _append _EB_G _lexrule _pattern _chars _EB_SQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_SQ _rep _notchars _EB_SQ _end _end _rep _chars _BLANKS _end _chars _EB_SQ _end _macro _EB_T _end
+_set _lexrule _pattern _chars _EB_DQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_DQ _rep _notchars _EB_DQ _end _end _rep _chars _BLANKS _end _chars _EB_DQ _end _macro _EB_T _end
+_set _lexrule _pattern _chars _EB_SQ _rep _chars _BLANKS _end _cap _EB_T _pattern _notchars _EB_SQ _rep _notchars _EB_SQ _end _end _rep _chars _BLANKS _end _chars _EB_SQ _end _macro _EB_T _end
 
 _EB_SORT _word int _macro _bindtype _T_INT _get _EB_W _end
 _EB_SORT _word float _macro _bindtype _T_FLOAT _get _EB_W _end
@@ -128,14 +130,16 @@ _deactivate _EB_SORT_R
 
 _store _EB_O _word (
 _store _EB_C _word )
-_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_GROUP_M
+_set _rule 90 _exec _EB_SPAN_M _EB_GROUP_M
 _store _EB_O _word [
 _store _EB_C _word ]
-_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_OPTION_M
+_set _rule 90 _exec _EB_SPAN_M _EB_OPTION_M
 _store _EB_O _word {
 _store _EB_C _word }
-_store _EB_G _append _EB_G _rule 90 _exec _EB_SPAN_M _EB_REPEAT_M
-_store _EB_G _append _EB_G _rule 95 _pattern _word eol _end _macro EOL _end
+_set _rule 90 _exec _EB_SPAN_M _EB_REPEAT_M
+_set _rule 95 _pattern _word eol _end _macro EOL _end
+_endgrammar
+_store _EB_G _rules _word ebnf
 
 _set _rule 95 _pattern _word _quote _bind O _bind C _end _macro _pattern O _cap TEXT _till C C _end _end
 _set _rule 95 _pattern _word ebnf _collect _bindin _EB_G _EB_SRC _word end _end _EB_M

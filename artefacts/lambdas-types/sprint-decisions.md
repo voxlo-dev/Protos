@@ -122,21 +122,24 @@ catching scope, so `return` leaves the lambda. `define` is unchanged.
 Consequences: `define A(B)` — a `(` right after a parameter — reads as an application; a lambda with
 parameters cannot be a trailing block; `run NIL` becomes a RunError; `with` after a `run` operand is the call's.
 
-## 0199 — A ruleset is live or dormant; grammars are dormant rulesets opened in coreutils
+## 0199 — A ruleset is on or off, `_set` follows it; a grammar is an off ruleset
 
-- **Ticket:** `T-112` · extends the ruleset manager
+- **Ticket:** `T-112` · `T-111` · extends the ruleset manager
 
-A sub-language read through `_bindin` needs rules the host never sees, written with the normal `rule`.
-A separate grammar-set store beside rulesets was weighed: two concepts, two handle namespaces, and an
-`_unload` that must never meet an inactive rule. A ProScript-only form would leave every other language
-building its lists by hand.
+`_set` activated every rule it filed. A grammar for `_bindin` was therefore an `_append` chain of core
+constructors (`_EB_G`, `_RX_G`, brainfck's `BF_G`), and a ruleset meant to hold for a while was loaded and
+unloaded. Both are the same thing: a ruleset written once, then read through `_bindin` or turned on and off.
+A separate grammar store beside rulesets was weighed and dropped: two concepts, two namespaces. So was a
+`_set` that never activates: every language file and top-level program uses its rules line by line.
 
-Decided: one concept in coreutils. A ruleset is live (its rules active) or dormant (only its list).
-`_grammar NAME` … `_endgrammar` opens a dormant ruleset on a stack — additive, nested, a rule filed in the
-innermost only — by swapping the stored `_CU_SET_M` for a filing-only twin, so the live path pays
-nothing. `_rules NAME` yields a ruleset's list as a grammar value; `_ruleset` on a dormant set activates
-it; `_unload` takes both. ProScript adds `grammar NAME with { … }` on top, and `rule token|split|skip` for
-the lexical kinds (`T-111`) — terminals after `rule`, so no word is reserved.
+Decided: a ruleset is on or off, and `_set` files in the current ruleset, activating only when it is on.
+`_ruleset` creates on, `_grammar NAME` … `_endgrammar` makes a ruleset current, created off, nested and
+additive — a bracket, the ProScript form `grammar NAME with { … }` its nicer syntax. `_activate H` and
+`_deactivate H` on a handle toggle a whole ruleset (ProScript `activate`/`deactivate`), `_rules H` hands it to
+`_bindin`. A grammar belongs to the ruleset current at its creation and is unloaded with it, so a module's
+grammars go with the module. ProScript writes lexical rules as `rule token|split|skip` — terminals after
+`rule`, so no word is reserved — and EBNF writes a `_bindin` slot as `in G X`.
 
-Consequences: `_grammar` on a live ruleset is a RunError; an import inside an open grammar loads live;
-an error unwinding through a `grammar` block leaves the grammar open.
+Consequences: the notation grammars `ebnf` and `regex` are rulesets; brainfck toggles its takeover
+ruleset instead of loading and unloading it; the filing macro is swapped on state changes, so `_set` pays
+nothing per call; an error unwinding through a `grammar` block leaves it open.

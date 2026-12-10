@@ -756,8 +756,8 @@ _test _word lexical_rules_install_through_rule _macro
     _expect _typeof lx_skip 8
 _end
 
-// --- `grammar NAME with { … }` files the block's rules dormant and yields them; a second block adds to the
-// set; `rule` after the block installs again
+// --- `grammar NAME with { … }` sets the block's rules in the ruleset NAME, created off, and yields them; a second
+// block adds to it; `rule` after the block installs again; `activate`/`deactivate` turn the ruleset on and off
 _ruleset _word gmh
 gm_g = grammar "gm" with {
     rule ebnf A "!" end prec 80 run { A * 10 }
@@ -767,10 +767,13 @@ gm_all = grammar "gm" with { rule skip regex # (?~ $) end }
 rule _pattern _word gmread _collect _bindin gm_all GX _word gmend _end prec 95 run { GX }
 gm_read = gmread 4! # note
 5 gmend
+activate "gm"
+gm_on = 6!
+deactivate "gm"
 _ruleset _word main
 _unload _word gmh
-_unload "gm"
-_test _word grammar_blocks_file_dormant_rules _macro
+_test _word grammar_blocks_build_rulesets_that_are_off _macro
+    _expect gm_on 60
     _expect _len gm_g 2
     _expect _len gm_all 3
     _expect gm_read [40, 5]

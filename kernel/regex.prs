@@ -203,24 +203,27 @@ _store _RX_CLS_P _pattern _word [ _cap _RX_K _pattern _rep _notword _word ] _end
 _store _RX_REF_P _pattern _word { _cap _RX_GN _pattern _rep _notword _word } _end _end _word } _end
 _store _RX_REF_M _macro _get _RX_GN _end
 
-; _RX_G: the lexical rules and the syntax rules, built once as values (a list without places);
+; the grammar `regex`, an off ruleset _RX_G holds: the lexical rules and the syntax rules (no places);
 ; each punctuation char is a rule yielding its own text, which the element dispatch makes a literal
-_store _RX_G _list _lexsplit _RX_CHAR_P _RX_CHAR_M
-_store _RX_G _append _RX_G _lexsplit _RX_ESC_P _RX_ESC_M
+_grammar _word regex
+_set _lexsplit _RX_CHAR_P _RX_CHAR_M
+_set _lexsplit _RX_ESC_P _RX_ESC_M
 _each _RX_Q _RX_PUNCT _macro
-    _store _RX_G _append _RX_G _rule 95 _cap _RX_C _pattern _append EMPTY_STRING _RX_Q _end _macro _RX_C _end
+    _set _rule 95 _cap _RX_C _pattern _append EMPTY_STRING _RX_Q _end _macro _RX_C _end
 _end
-_store _RX_G _append _RX_G _rule 95 _RX_GRP_P _RX_GRP_M
-_store _RX_G _append _RX_G _rule 95 _pattern _word ) _end _macro _exec regex_group_unopened _end
-_store _RX_G _append _RX_G _rule 95 _pattern _word ^ _end _macro _pattern BOL _end _end
-_store _RX_G _append _RX_G _rule 95 _pattern _word $ _end _macro _pattern EOL _end _end
-_store _RX_G _append _RX_G _rule 95 _RX_CLS_P _RX_CLS_M
-_store _RX_G _append _RX_G _rule 95 _RX_REF_P _RX_REF_M
-_store _RX_G _append _RX_G _rule 95 _pattern _word . _end _macro _notchars _SPACE _end
-_store _RX_G _append _RX_G _rule 95 _pattern _word ? _end _macro _RX_Q_OPT _end
-_store _RX_G _append _RX_G _rule 95 _pattern _word * _end _macro _RX_Q_REP _end
-_store _RX_G _append _RX_G _rule 95 _pattern _word + _end _macro _RX_Q_ONE _end
-_store _RX_G _append _RX_G _rule 95 _pattern _word | _end _macro _RX_Q_BAR _end
+_set _rule 95 _RX_GRP_P _RX_GRP_M
+_set _rule 95 _pattern _word ) _end _macro _exec regex_group_unopened _end
+_set _rule 95 _pattern _word ^ _end _macro _pattern BOL _end _end
+_set _rule 95 _pattern _word $ _end _macro _pattern EOL _end _end
+_set _rule 95 _RX_CLS_P _RX_CLS_M
+_set _rule 95 _RX_REF_P _RX_REF_M
+_set _rule 95 _pattern _word . _end _macro _notchars _SPACE _end
+_set _rule 95 _pattern _word ? _end _macro _RX_Q_OPT _end
+_set _rule 95 _pattern _word * _end _macro _RX_Q_REP _end
+_set _rule 95 _pattern _word + _end _macro _RX_Q_ONE _end
+_set _rule 95 _pattern _word | _end _macro _RX_Q_BAR _end
+_endgrammar
+_store _RX_G _rules _word regex
 
 ; the element list from the slot, folded into one pattern
 _store _RX_M _macro
