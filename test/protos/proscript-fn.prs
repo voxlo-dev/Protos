@@ -428,4 +428,93 @@ _test _word a_field_is_a_rule_over_a_sequence _macro
     _store W _list 99 5
     _expect sf_q W
 _end
+// --- lambdas: `(A, B) => { … }` is a function value and `x => { … }` one with one parameter; `F(…)` applies it;
+// a lambda keeps the names in view where it was made; `return` leaves the lambda; a block after a call is one
+// more argument; `run F` is `F()`; a call and an arrow fit the last slot of a `define` call
+lb_add = (A, B) => { A + B }
+lb_sum = lb_add(3, 4)
+lb_inc = x => { x + 1 }
+lb_i = lb_inc(lb_inc(1))
+lb_t = typeof lb_add
+lb_s = _string lb_add
+lb_none = () => { 42 }
+lb_n = lb_none()
+lb_r = run lb_none
+lb_iife = run () => { 5 }
+lb_adder = (N) => { (X) => { X + N } }
+lb_a7 = lb_adder(3)(4)
+lb_mk = () => {
+    local lb_c = 0
+    () => { lb_c = lb_c + 1 }
+}
+lb_c1 = lb_mk()
+lb_c1()
+lb_c1v = lb_c1()
+lb_c2v = lb_mk()()
+lb_map = (S, F) => {
+    local OUT = []
+    for E in S do { OUT = OUT + F(E) }
+    OUT
+}
+lb_dbl = lb_map([1, 2, 3], (X) => { X * 2 })
+lb_dbl2 = lb_map([1, 2, 3], x => { x * 2 })
+define lbouter X = {
+    local f = (Y) => { return Y + 1 }
+    local r = f(X)
+    r * 10
+}
+lb_ret = run lbouter 1
+lb_twice = (M) => { M() + M() }
+lb_tw = lb_twice { 3 }
+lb_tw2 = lb_twice({ 4 })
+lb_with = (A, M) => { A + M() }
+lb_w = lb_with(1) { 10 }
+define lbeach S do F = { for E in S do { F(E) } }
+lb_acc = 0
+run lbeach [1, 2, 3] do x => { lb_acc = lb_acc + x }
+define lbpair A to B = { [A, B] }
+lb_to = run lbpair 1 to lb_inc(5)
+lb_len = __LEN__("abc")
+lb_g = (1 + 2) * 2
+lb_l = [1 + 1, 2]
+lb_l1 = [1 + 1]
+_test _word a_lambda_is_a_value_applied_with_parentheses _macro
+    _expect lb_sum 7
+    _expect lb_i 3
+    _expect lb_t 10
+    _expect lb_s "lambda(A, B)"
+    _expect lb_n 42
+    _expect lb_r 42
+    _expect lb_iife 5
+    _expect lb_len 3
+_end
+_test _word a_lambda_keeps_the_names_it_was_made_with _macro
+    _expect lb_a7 7
+    _expect lb_c1v 2
+    _expect lb_c2v 1
+    _expect lb_dbl [2, 4, 6]
+    _expect lb_dbl2 [2, 4, 6]
+_end
+_test _word return_leaves_the_lambda _macro
+    _expect lb_ret 20
+_end
+_test _word a_block_after_a_call_is_its_last_argument _macro
+    _expect lb_tw 6
+    _expect lb_tw2 8
+    _expect lb_w 11
+    _expect lb_acc 6
+    _expect lb_to [1, 6]
+_end
+_test _word brackets_and_lists_take_full_expressions _macro
+    _expect lb_g 6
+    _expect lb_l [2, 2]
+    _expect lb_l1 [2]
+_end
+_test _word a_call_checks_its_callee_and_arity _macro
+    _expect_error _word RunError _macro lb_add(1) _end
+    _expect_error _word RunError _macro lb_s(1) _end
+    _expect_error _word RunError _macro () _end
+    _expect_error _word RunError _macro (1, 2) _end
+    _expect_error _word RunError _macro (1) => { 1 } _end
+_end
 _report _word proscript_fn

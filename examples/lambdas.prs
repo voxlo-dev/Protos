@@ -1,0 +1,42 @@
+_coreutils
+_import _word proscript.prs
+// lambdas: a function is a value, written `(A, B) => { … }` and applied as `f(a, b)`
+
+// a function is a variable like any other
+add = (a, b) => { a + b }
+print add(3, 4)
+
+// a function that takes a function: map applies f to every element
+map = (list, f) => {
+    local out = []
+    for x in list do { out = out + f(x) }
+    out
+}
+print map([1, 2, 3], x => { x * x })
+
+// a function that returns a function: the lambda keeps the n it was made with
+adder = (n) => { x => { x + n } }
+add10 = adder(10)
+print add10(5)
+print adder(1)(1)
+
+// a closure owns its state: each counter counts on its own
+counter = () => {
+    local count = 0
+    () => { count = count + 1 }
+}
+c = counter()
+c()
+c()
+print c()
+
+// a block after the call is one more argument, and a block is a function without parameters
+twice = (f) => {
+    f()
+    f()
+}
+twice { print "hi" }
+
+// with define, a lambda makes an iterator of your own
+define each LIST do F = { for X in LIST do { F(X) } }
+run each ["a", "b"] do s => { print s + "!" }

@@ -246,8 +246,9 @@ let exec_value = function
 
 let op_exec = op1 "_exec" OValue exec_value
 
-(* `_lambda PARAMS M` (ADR 0196, 0197): a function value over M with the parameter names PARAMS — strings,
-   or bare keys that name themselves. It captures M's call site, else the environment it runs in. *)
+(* `_lambda PARAMS M` (ADR 0196, 0197): a function value over M with the parameter names PARAMS — a list
+   of names or one name; a name is a string or a bare key naming itself. It captures M's call site, else
+   the environment it runs in. *)
 let op_lambda =
   op2 "_lambda" (OValue, OValue) (fun ps m ->
       let name = function
@@ -257,9 +258,10 @@ let op_lambda =
       in
       let params =
         match ps with
-        | VSeq (TChar, _) | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ ->
-            raise (RunError (Printf.sprintf "_lambda: expected a list of names, got a %s" (sort_name ps)))
+        | VSeq (TChar, _) | Place _ -> [ name ps ]
         | VSeq (_, s) -> List.map name (Eval.seq_list s)
+        | Nil | Val _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ ->
+            raise (RunError (Printf.sprintf "_lambda: expected a list of names, got a %s" (sort_name ps)))
       in
       let rec dup = function [] -> None | p :: rest -> if List.mem p rest then Some p else dup rest in
       (match dup params with

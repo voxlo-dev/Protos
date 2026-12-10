@@ -92,6 +92,25 @@ _test _word functions _macro
 7
 >>>
 _end
+_store OUT_lambdas _output _macro
+    _eval _read _word ../../examples/lambdas.prs _word ../../examples/lambdas.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word lambdas _macro
+    _expect OUT_lambdas <<<7
+seq(nil) = [ 1 4 9 ]
+15
+2
+3
+hi
+hi
+a!
+b!
+>>>
+_end
 _store OUT_matrix_mul _output _macro
     _eval _read _word ../../examples/matrix_mul.prs _word ../../examples/matrix_mul.prs
     _unload _word proscript.prs
