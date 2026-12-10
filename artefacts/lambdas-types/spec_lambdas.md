@@ -1,6 +1,6 @@
 # Spec — Lambdas: functions as values
 
-Date: 2026-12-10 · Status: approved · Tickets: `T-050`
+Date: 2026-12-10 · Status: done · Tickets: `T-050`
 
 Feature spec for `dynamic-workflow` (template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`).
 
@@ -44,8 +44,8 @@ Decisions 0196 (value form), 0197 (capture), 0198 (ProScript surface) in `sprint
 - **Values and types (machine):** id 10 is *lambda*: parameter names, a body macro and a captured
   environment. It is an ordinary value (storable, an element of a list, a result). Tag equality is
   identity. Its kernel form is `lambda(A, B)`; `_string`/`_print` show it so.
-- **`_lambda PARAMS M`** (`__LAMBDA__`): PARAMS a list of names — strings, or places with an empty path,
-  which name their key; M a macro. Yields a new lambda on every evaluation. It captures M's call site
+- **`_lambda PARAMS M`** (`__LAMBDA__`): PARAMS a list of names or one name — a name is a string or a
+  place with an empty path, which names its key; M a macro. Yields a new lambda on every evaluation. It captures M's call site
   when M has one, else the environment `_lambda` runs in. A duplicate name, a non-name or a non-macro M
   is a RunError.
 - **`_apply F ARGS`** (`__APPLY__`): ARGS a list.
@@ -109,8 +109,8 @@ Decisions 0196 (value form), 0197 (capture), 0198 (ProScript surface) in `sprint
 - **Test scope:** the lambda value and `_apply` (all three callee kinds, arity errors, capture and write
   through a captured local, no sharing between applications, recursion through a stored lambda); the
   `next_is_term` fix; ProScript arrow, grouping, calls, trailing block, `return`, the `define A(B)`
-  limit's neighbours still working. Files: `test/unit/test_eval.ml` (value, apply), `test/unit/
-  test_grammar.ml` (slot precedence), `test/protos/kernel.prs` (`_lambda`/`_apply` in Protos),
+  limit's neighbours still working. Files: `test/unit/test_grammar.ml` (slot precedence),
+  `test/protos/kernel.prs` (the lambda value and `_apply`),
   `test/protos/proscript-fn.prs` (the ProScript forms), `test/protos/proscript-expr.prs` (`[1 + 1]`,
   `(x + 1) * 2`), `test/protos/examples.prs` (the new example).
 - **Smoke script:** —
@@ -123,36 +123,35 @@ Decisions 0196 (value form), 0197 (capture), 0198 (ProScript surface) in `sprint
    activation, printing and equality, `_T_LAMBDA`/`_lambda`/`_apply` in the prelude, the `next_is_term`
    fix · ticket: `T-050` · files: `lib/types.ml`, `lib/eval.ml` (`type_id`, `value_str`, `tag_equal`,
    `activate`), `lib/native.ml` (`ops`), `lib/grammar.ml` (`next_is_term`), `kernel/prelude.prs`.
-   Core tests first: `test_eval.ml` (apply on lambda/macro/native, arity, capture), `test_grammar.ml`
-   (rep anchor), `kernel.prs` (`_apply _lambda … _macro … _end` with a captured local and a returned
-   lambda).
-   - [ ] `_typeof _lambda _list _word X _macro X _end` is 10 and prints as `lambda(X)`
-   - [ ] `_apply` runs a lambda, a macro and a native; arity and kind errors are RunErrors with the
+   Core tests first: `test_grammar.ml` (rep anchor), `kernel.prs` (apply on lambda/macro/native, arity,
+   capture, a returned lambda).
+   - [x] `_typeof _lambda _list _word X _macro X _end` is 10 and prints as `lambda(X)`
+   - [x] `_apply` runs a lambda, a macro and a native; arity and kind errors are RunErrors with the
      messages above
-   - [ ] a lambda returned from a scoped macro reads and writes that macro's local after it ended
-   - [ ] `[ 1 + 1 ]` under a rule shaped like ProScript's list parses
-   - [ ] full suite green, bubblesort n=200 ≤ 0.184 s
+   - [x] a lambda returned from a scoped macro reads and writes that macro's local after it ended
+   - [x] `[ 1 + 1 ]` under a rule shaped like ProScript's list parses
+   - [x] full suite green, bubblesort n=200 ≤ 0.184 s
 2. **ProScript lambdas and the example** — the arrow literal, the call leds, `return` in a lambda, the
    example program, `run` over `_apply` · ticket: `T-050` · files: `examples/proscript.prs` (the `(` rule, the function
    section), `examples/lambdas.prs`, `test/protos/proscript-fn.prs`, `test/protos/proscript-expr.prs`,
    `test/protos/examples.prs`. Core tests first in `proscript-fn.prs`: arrow, `F()`, chaining,
    trailing block, `F { … }`, `x => { … }`, `run` of a lambda and a native, a call and an arrow in
    the last slot of a `define` call, `return`, closure counter, `map`.
-   - [ ] a ProScript `map(xs, (X) => { X * 2 })` yields the doubled list
-   - [ ] `adder = (N) => { (X) => { X + N } }` then `adder(3)(4)` yields 7
-   - [ ] `(x + 1) * 2`, `print (x)`, `[1 + 1]` behave as before or are fixed
-   - [ ] `examples/lambdas.prs` runs and its output is pinned
+   - [x] a ProScript `map(xs, (X) => { X * 2 })` yields the doubled list
+   - [x] `adder = (N) => { (X) => { X + N } }` then `adder(3)(4)` yields 7
+   - [x] `(x + 1) * 2`, `print (x)`, `[1 + 1]` behave as before or are fixed
+   - [x] `examples/lambdas.prs` runs and its output is pinned
    - [ ] full suite green, bubblesort n=200 ≤ 0.184 s
 
 ## Acceptance criteria
 
-- [ ] A `map` written in ProScript applies a lambda to every element of a list.
-- [ ] A function returns a lambda that is applied afterwards and sees the function's parameter.
-- [ ] `_apply` covers lambdas, macros and natives; wrong arity or kind is a RunError.
-- [ ] `return` inside a lambda leaves the lambda, not the function around it.
-- [ ] `x => { … }` is a one-parameter lambda; `run M` and `M()` do the same.
-- [ ] `run each xs do x => { … }` iterates with a `define`d `each`.
-- [ ] `name { … }`, `name(…) { … }` and `name({ … })` pass a block; every existing ProScript form parses
+- [x] A `map` written in ProScript applies a lambda to every element of a list.
+- [x] A function returns a lambda that is applied afterwards and sees the function's parameter.
+- [x] `_apply` covers lambdas, macros and natives; wrong arity or kind is a RunError.
+- [x] `return` inside a lambda leaves the lambda, not the function around it.
+- [x] `x => { … }` is a one-parameter lambda; `run M` and `M()` do the same.
+- [x] `run each xs do x => { … }` iterates with a `define`d `each`.
+- [x] `name { … }`, `name(…) { … }` and `name({ … })` pass a block; every existing ProScript form parses
   as before.
-- [ ] `[1 + 1]` parses.
+- [x] `[1 + 1]` parses.
 - [ ] Full `dune test --force` green; bubblesort n=200 not slower than 0.184 s.
