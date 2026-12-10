@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0199`**
+**Next decision: `0200`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0199** A ruleset is live or dormant: `_grammar NAME` … `_endgrammar` opens a dormant one (additive, nested, innermost only), `_rules NAME` yields its list as a grammar, `_ruleset` activates a dormant one; ProScript `grammar NAME with { … }` and `rule token|split|skip` (T-111, T-112) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0198** ProScript lambdas are `(A, B) => { … }`, a function a variable (`name = (…) => { … }`); `x => { … }`; `F(…)`, `=>`, `( … )` and `S[I]` at 96, `run M` is `M()`, `run F with (…)`, a trailing block `F(…) { … }` / `F { … }` is a last argument; `return` leaves the lambda; `define` unchanged (T-050, T-114, refines 0106) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0197** A lambda captures its body's site, else the environment `_lambda` runs in, and keeps it alive: closures, lexical for lambdas (T-050, amends 0104) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0196** A lambda is kernel value form id 10 (`_T_LAMBDA`): `__LAMBDA__ PARAMS M` builds it, `__APPLY__ F ARGS` applies a lambda, a macro (no arguments) or a native; a rule-body activation runs in front of its body's site (T-050, refines 0106, 0161) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)

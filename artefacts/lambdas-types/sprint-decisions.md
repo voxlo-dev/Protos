@@ -121,3 +121,22 @@ catching scope, so `return` leaves the lambda. `define` is unchanged.
 
 Consequences: `define A(B)` — a `(` right after a parameter — reads as an application; a lambda with
 parameters cannot be a trailing block; `run NIL` becomes a RunError; `with` after a `run` operand is the call's.
+
+## 0199 — A ruleset is live or dormant; grammars are dormant rulesets opened in coreutils
+
+- **Ticket:** `T-112` · extends the ruleset manager
+
+A sub-language read through `_bindin` needs rules the host never sees, written with the normal `rule`.
+A separate grammar-set store beside rulesets was weighed: two concepts, two handle namespaces, and an
+`_unload` that must never meet an inactive rule. A ProScript-only form would leave every other language
+building its lists by hand.
+
+Decided: one concept in coreutils. A ruleset is live (its rules active) or dormant (only its list).
+`_grammar NAME` … `_endgrammar` opens a dormant ruleset on a stack — additive, nested, a rule filed in the
+innermost only — by swapping the stored `_CU_SET_M` for a filing-only twin, so the live path pays
+nothing. `_rules NAME` yields a ruleset's list as a grammar value; `_ruleset` on a dormant set activates
+it; `_unload` takes both. ProScript adds `grammar NAME with { … }` on top, and `rule token|split|skip` for
+the lexical kinds (`T-111`) — terminals after `rule`, so no word is reserved.
+
+Consequences: `_grammar` on a live ruleset is a RunError; an import inside an open grammar loads live;
+an error unwinding through a `grammar` block leaves the grammar open.
