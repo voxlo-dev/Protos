@@ -1851,6 +1851,40 @@ let t_deactivate_restores_the_cache () =
         "unit 1 runs under a non-empty delta and re-parses; unit 2, after the _deactivate, is cached"
         [ 0; 1; 2; 1 ] (body_parses (macro_id "M")))
 
+(* --- deferred propagation (ADR 0204): a suspended caller gets the net change on resume ---- *)
+
+(* the [gv] each real parse of a frame's units ran under, oldest first *)
+let body_parse_gvs id =
+  List.rev
+    (List.filter_map (fun (b, _, gv, _) -> if b = id then Some gv else None) !Eval.parse_log)
+
+let t_callee_scoped_rule_keeps_caller_cache () =
+  with_parse_log (fun () ->
+      run_core (String.concat "\n"
+        [ hash_m; "_store INNER _scope _macro"; hash_rule_line; "_store S 3 # 4"; "_end"
+        ; "_store OUTER _macro"; "_store A 1"; "_exec INNER"; "_store B 2"; "_end"
+        ; "_exec OUTER"; "_exec OUTER"; "" ]);
+      Alcotest.(check string) "the callee used its rule" "int:7" (val_str (memv "SUM"));
+      Alcotest.(check (list int)) "the caller parses each unit once over two activations" [ 0; 1; 2 ]
+        (body_parses (macro_id "OUTER"));
+      match body_parse_gvs (macro_id "OUTER") with
+      | [ g0; _; g2 ] ->
+          Alcotest.(check int) "the unit after the call parses under the caller's own grammar" g0 g2
+      | _ -> Alcotest.fail "expected three parses")
+
+let t_callee_rule_left_active_reaches_caller () =
+  run_core (String.concat "\n"
+    [ hash_m; "_store INNER _macro"; hash_rule_line; "_end"
+    ; "_store OUTER _macro"; "_exec INNER"; "3 # 4"; "_end"; "_exec OUTER"; "" ]);
+  Alcotest.(check string) "the caller parses under the callee's rule" "int:7" (val_str (memv "SUM"))
+
+let t_throw_hands_changes_down () =
+  run_core (String.concat "\n"
+    [ hash_m; "_store DEEP _macro"; hash_rule_line; "_throw 1 0"; "_end"
+    ; "_store MID _macro _exec DEEP _end"
+    ; "_store OUTER _macro"; "_store R _catch 1 MID"; "3 # 4"; "_end"; "_exec OUTER"; "" ]);
+  Alcotest.(check string) "the change unwinds to the catching caller" "int:7" (val_str (memv "SUM"))
+
 (* --- self-sight (ADR 0113): a rule's body sees the rule itself ------------------- *)
 
 let t_rule_body_calls_itself () =
@@ -3995,6 +4029,11 @@ let suite =
       t_units_after_a_change_reparse
   ; Alcotest.test_case "body cache: _deactivate brings the cache back" `Quick
       t_deactivate_restores_the_cache
+  ; Alcotest.test_case "deferred: a callee's scoped rule keeps the caller's cache" `Quick
+      t_callee_scoped_rule_keeps_caller_cache
+  ; Alcotest.test_case "deferred: a rule left active reaches the caller" `Quick
+      t_callee_rule_left_active_reaches_caller
+  ; Alcotest.test_case "deferred: a throw hands changes down" `Quick t_throw_hands_changes_down
   ; Alcotest.test_case "self-sight: a rule body calls itself" `Quick t_rule_body_calls_itself
   ; Alcotest.test_case "self-sight: a later rule stays invisible" `Quick
       t_rule_body_misses_a_later_rule

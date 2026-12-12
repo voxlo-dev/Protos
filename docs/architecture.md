@@ -305,8 +305,15 @@ carry as their source.
   A frame's `body` is a **unit cursor** (`btoks`, `pos`) plus where its grammar comes from (`gsrc`,
   ADR 0112): frame 0 is `Live` and reads `Grammar.current`; a macro frame is `Own`, starting at the
   macro's `cap` and tracking its net delta (`added`/`removed` rvs). `propagate` applies every
-  `_activate`/`_deactivate` of a syntax rule to each `Own` frame on the stack, which is what lets a body see its own changes
-  and its callees' — and why a removal also reaches the callers.
+  `_activate`/`_deactivate` of a syntax rule to the running frame at once and records it in that
+  frame's `pending` list for the frames below (ADR 0204); a suspended frame cannot parse, so it
+  needs the change only when it runs again. `pop` hands the popped frame's `pending` to the frame
+  below — an unwinding pop too — into both its own `pending` and, for an `Own` frame, its `todo`;
+  `Eval.next_unit` applies `todo` (`catch_up`) before the frame's next parse. A withdrawal cancels
+  a pending install of the same rule, so a rule installed and withdrawn while a caller waits —
+  every scoped rule, every inner `define` — never reaches the caller, whose delta stays empty and
+  whose body cache stays in use. This is what lets a body see its own changes and its callees',
+  and why a removal also reaches the callers.
 
 ### Evaluator
 
@@ -352,7 +359,7 @@ carry as their source.
   `_eval` that ran them.
   `_rule`/`_ruleright`/`_lexrule`/`_lexsplit`/`_lexskip` only build a rule value; `_activate` installs one
   or a list (all checked before any installs; an active rule is a RunError) and propagates a syntax rule to
-  the `Own` frames, while a lexical rule does not propagate: lexical rules steer no parse, so body caches
+  the running frame (the frames below get it on resume), while a lexical rule does not propagate: lexical rules steer no parse, so body caches
   stay valid (ADR 0122). `_deactivate` withdraws them. An action runs
   through the rule-activation machinery (`run_lex_action`), one binding per capture. `_match L S` (a
   lexical rule) runs `Lex.matches` over the whole text and the action on a full match, and raises a

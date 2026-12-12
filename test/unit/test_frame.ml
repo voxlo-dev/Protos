@@ -7,7 +7,7 @@ open Helpers
 (* --- frame: stack, depth limit ---------------------------------------------- *)
 
 let mk_frame ?(dline = 0) ?(env = []) fid : frame =
-  { fid; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline; fsrc = ""; uline = 0; env; result = Nil }
+  { fid; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline; fsrc = ""; uline = 0; env; result = Nil; pending = [] }
 
 let t_push_pop () =
   Frame.reset ();
@@ -35,7 +35,7 @@ let t_depth_limit () =
 
 let t_context_names_src () =
   Frame.reset ();
-  Frame.push { fid = 0; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = "x.prs"; uline = 0; env = []; result = Nil };
+  Frame.push { fid = 0; body = { btoks = [||]; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = "x.prs"; uline = 0; env = []; result = Nil; pending = [] };
   Alcotest.(check string) "top-level (src)" " in top-level (x.prs)" (Frame.context ());
   Frame.reset ();
   Frame.push (mk_frame 0);
@@ -83,7 +83,7 @@ let t_innermost_scope_skips_act () =
 
 let own_frame ?(g = Grammar.empty) fid : frame =
   { (mk_frame fid) with
-    body = { btoks = [||]; pos = 0; gram = Own { g; added = []; removed = [] }; owner = None } }
+    body = { btoks = [||]; pos = 0; gram = Own { g; added = []; removed = []; todo = [] }; owner = None } }
 
 let live_frame fid : frame = mk_frame fid
 
@@ -95,21 +95,81 @@ let own_state (f : frame) =
 
 let stamped rv = { (mk ~prec:50 ~right:false ~role:Nud ~head:"zz" ~pattern:[ PTerm "zz" ]) with rv }
 
-let t_propagate_own_frames () =
+(* the change applies to the running frame at once; the frame below gets it only once it is
+   handed down by the pop and applied before its next parse (ADR 0204) *)
+let t_propagate_reaches_the_frame_below_on_resume () =
   Frame.reset ();
   let a = own_frame 1 and b = own_frame 2 in
   Frame.push a;
   Frame.push b;
   Frame.propagate (GAdd (stamped 5)) ~v:5;
-  List.iter
-    (fun f ->
-      let g, added, removed = own_state f in
-      Alcotest.(check int) "grammar v is the given v" 5 g.v;
-      Alcotest.(check (list int)) "the rule is in, with its own rv" [ 5 ]
-        (List.map (fun (r : rule) -> r.rv) (Grammar.find_nud g "zz"));
-      Alcotest.(check (list int)) "delta: added" [ 5 ] added;
-      Alcotest.(check (list int)) "delta: removed" [] removed)
-    [ a; b ]
+  let g, added, _ = own_state b in
+  Alcotest.(check int) "running frame: grammar v is the given v" 5 g.v;
+  Alcotest.(check (list int)) "running frame: delta added" [ 5 ] added;
+  let g, added, _ = own_state a in
+  Alcotest.(check int) "suspended frame: grammar untouched" 0 g.v;
+  Alcotest.(check (list int)) "suspended frame: no delta yet" [] added;
+  Frame.pop ();
+  Frame.catch_up a;
+  let g, added, removed = own_state a in
+  Alcotest.(check int) "resumed frame: grammar v is the change's v" 5 g.v;
+  Alcotest.(check (list int)) "resumed frame: the rule is in, with its own rv" [ 5 ]
+    (List.map (fun (r : rule) -> r.rv) (Grammar.find_nud g "zz"));
+  Alcotest.(check (list int)) "resumed frame: delta added" [ 5 ] added;
+  Alcotest.(check (list int)) "resumed frame: delta removed" [] removed
+
+(* a rule installed and withdrawn while the caller waits never reaches it *)
+let t_callee_scoped_rule_leaves_caller_empty () =
+  Frame.reset ();
+  let a = own_frame 1 and b = own_frame 2 in
+  Frame.push a;
+  Frame.push b;
+  let r = stamped 5 in
+  Frame.propagate (GAdd r) ~v:5;
+  Frame.propagate (GRemove r) ~v:6;
+  Alcotest.(check int) "nothing pending for the frames below" 0 (List.length b.pending);
+  Frame.pop ();
+  Frame.catch_up a;
+  let g, added, removed = own_state a in
+  Alcotest.(check int) "caller's grammar untouched" 0 g.v;
+  Alcotest.(check (list int)) "caller's delta: added" [] added;
+  Alcotest.(check (list int)) "caller's delta: removed" [] removed
+
+(* changes pass down through every pop, an unwinding one alike, to the bottom frame *)
+let t_changes_hand_down_through_frames () =
+  Frame.reset ();
+  let a = own_frame 1 and b = own_frame 2 and c = own_frame 3 in
+  Frame.push a;
+  Frame.push b;
+  Frame.push c;
+  Frame.propagate (GAdd (stamped 5)) ~v:5;
+  Frame.pop ();
+  Frame.pop ();
+  Frame.catch_up a;
+  let _, added, _ = own_state a in
+  Alcotest.(check (list int)) "the bottom frame gets the change" [ 5 ] added;
+  let _, added, _ = own_state b in
+  Alcotest.(check (list int)) "the skipped frame was never brought up to date" [] added
+
+(* a withdrawal followed by a re-install does not cancel: the rule ends up youngest, as it would
+   have applied at once *)
+let t_remove_then_add_keeps_order () =
+  Frame.reset ();
+  let mkr head = mk ~prec:50 ~right:false ~role:Nud ~head ~pattern:[ PTerm head ] in
+  let cap = Grammar.install Grammar.empty (mkr "zz") in
+  let cap = Grammar.install cap (mkr "zz") in
+  let older = List.nth (StrMap.find "zz" cap.nud) 1 in
+  let a = own_frame ~g:cap 1 and b = own_frame 2 in
+  Frame.push a;
+  Frame.push b;
+  Frame.propagate (GRemove older) ~v:10;
+  Frame.propagate (GAdd older) ~v:11;
+  Frame.pop ();
+  Frame.catch_up a;
+  let g, _, _ = own_state a in
+  Alcotest.(check int) "the re-installed rule is youngest" older.rv
+    (List.hd (StrMap.find "zz" g.nud)).rv;
+  Alcotest.(check int) "grammar v follows the last change" 11 g.v
 
 let t_propagate_skips_live () =
   Frame.reset ();
@@ -165,7 +225,13 @@ let suite =
   ; Alcotest.test_case "env is the top frame's" `Quick t_env_is_the_top_frames
   ; Alcotest.test_case "find_ns resolves innermost-out" `Quick t_find_ns_innermost_first
   ; Alcotest.test_case "innermost_scope skips Act namespaces" `Quick t_innermost_scope_skips_act
-  ; Alcotest.test_case "propagate updates every Own frame" `Quick t_propagate_own_frames
+  ; Alcotest.test_case "propagate: the frame below gets it on resume" `Quick
+      t_propagate_reaches_the_frame_below_on_resume
+  ; Alcotest.test_case "propagate: a callee's scoped rule leaves the caller empty" `Quick
+      t_callee_scoped_rule_leaves_caller_empty
+  ; Alcotest.test_case "propagate: changes hand down through frames" `Quick
+      t_changes_hand_down_through_frames
+  ; Alcotest.test_case "propagate: remove then add keeps the order" `Quick t_remove_then_add_keeps_order
   ; Alcotest.test_case "propagate skips a Live frame" `Quick t_propagate_skips_live
   ; Alcotest.test_case "propagate: removing a rule the frame lacks is a no-op" `Quick
       t_propagate_remove_of_foreign_rule

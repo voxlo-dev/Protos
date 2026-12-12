@@ -14,6 +14,30 @@ let pushed = ref 0
 
 let reset () = stack := []; depth := 0; pushed := 0
 
+(* Record a change on a newest-first list of changes a frame has not seen: a withdrawal cancels
+   a pending install of the same rule (both drop), so a rule installed and withdrawn in between
+   never reaches the frame. A re-install after a withdrawal is kept beside it: it moves the rule
+   to the youngest place. *)
+let record (l : (gchange * gv) list) ((c, _) as e) : (gchange * gv) list =
+  match c with
+  | GAdd _ -> e :: l
+  | GRemove r ->
+      let rec drop = function
+        | [] -> None
+        | (GAdd a, _) :: rest when a.rv = r.rv -> Some rest
+        | x :: rest -> Option.map (fun rest -> x :: rest) (drop rest)
+      in
+      (match drop l with Some l -> l | None -> e :: l)
+
+(* Hand oldest-first changes to a frame: it applies them before its next parse ([catch_up]) and
+   keeps them for the frames below it. *)
+let hand_down (changes : (gchange * gv) list) (f : frame) : unit =
+  List.iter
+    (fun e ->
+      f.pending <- record f.pending e;
+      match f.body.gram with Own o -> o.todo <- record o.todo e | Live -> ())
+    changes
+
 (* The limit is checked before the frame is counted, so a refused push leaves the depth as it was and
    a caught depth-limit error finds the stack unchanged (ADR 0166). *)
 let push (f : frame) =
@@ -23,9 +47,16 @@ let push (f : frame) =
   incr pushed;
   stack := f :: !stack
 
+(* The popped frame's pending changes pass to the frame below (ADR 0204), on every pop, an
+   unwinding one alike. *)
 let pop () =
   match !stack with
-  | _ :: rest -> stack := rest; decr depth
+  | f :: rest ->
+      stack := rest;
+      decr depth;
+      (match rest, f.pending with
+       | below :: _, (_ :: _ as p) -> hand_down (List.rev p) below
+       | _, [] | [], _ :: _ -> ())
   | [] -> raise (RunError "internal: pop on empty frame stack")
 
 (* --- environment (ADR 0101) ------------------------------------------------- *)
@@ -62,30 +93,46 @@ let find_ns (k : string) : ns option = List.find_opt (fun n -> cell_in k n.vars 
 let innermost_scope () : ns option =
   List.find_opt (fun n -> match n.kind with Scope -> true | Act -> false) (env ())
 
-(* --- grammar propagation (ADR 0112) ----------------------------------------- *)
+(* --- grammar propagation (ADR 0112, 0204) ------------------------------------ *)
 
-(* Apply a grammar change to every [Own] frame on the stack, at global version [v], and update its
-   delta; a [Live] frame is skipped. *)
-let propagate (c : gchange) ~(v : gv) : unit =
+(* Apply one change to an [Own] grammar at version [v] and update its delta. *)
+let apply_own o ((c, v) : gchange * gv) : unit =
   let without x = List.filter (fun y -> y <> x) in
-  let apply (o : gsrc) =
-    match o with
-    | Live -> ()
-    | Own o -> (
-        match c with
-        | GAdd r ->
-            o.g <- Grammar.add_at o.g r ~v;
-            if List.mem r.rv o.removed then o.removed <- without r.rv o.removed
-            else o.added <- r.rv :: o.added
-        | GRemove r -> (
-            match Grammar.remove_at o.g r ~v with
-            | None -> ()
-            | Some g' ->
-                o.g <- g';
-                if List.mem r.rv o.added then o.added <- without r.rv o.added
-                else o.removed <- r.rv :: o.removed))
-  in
-  List.iter (fun f -> apply f.body.gram) !stack
+  match o with
+  | Live -> ()
+  | Own o -> (
+      match c with
+      | GAdd r ->
+          o.g <- Grammar.add_at o.g r ~v;
+          if List.mem r.rv o.removed then o.removed <- without r.rv o.removed
+          else o.added <- r.rv :: o.added
+      | GRemove r -> (
+          match Grammar.remove_at o.g r ~v with
+          | None -> ()
+          | Some g' ->
+              o.g <- g';
+              if List.mem r.rv o.added then o.added <- without r.rv o.added
+              else o.removed <- r.rv :: o.removed))
+
+(* Bring a frame's grammar up to date with the changes handed down to it; a [Live] frame reads
+   [Grammar.current] and has none. *)
+let catch_up (f : frame) : unit =
+  match f.body.gram with
+  | Own ({ todo = _ :: _ as t; _ } as o) ->
+      o.todo <- [];
+      List.iter (apply_own f.body.gram) (List.rev t)
+  | Own { todo = []; _ } | Live -> ()
+
+(* Apply a grammar change, made at global version [v], to the running frame and keep it pending
+   for the frames below, which get it once they run again (ADR 0204). The running frame first
+   catches up, so changes reach its grammar in the order they were made. *)
+let propagate (c : gchange) ~(v : gv) : unit =
+  match !stack with
+  | [] -> ()
+  | f :: rest ->
+      catch_up f;
+      apply_own f.body.gram (c, v);
+      if rest <> [] then f.pending <- record f.pending (c, v)
 
 (* --- error context (§10) --------------------------------------------------- *)
 

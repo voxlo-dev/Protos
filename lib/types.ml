@@ -244,27 +244,33 @@ and binding =
 
 (* Where a cursor's grammar comes from (ADR 0112): frame 0 reads [Grammar.current] ([Live]); a
    macro frame owns one, starting at its macro's [cap]. [added]/[removed] are the net delta
-   against [cap]: the rvs added, and the rvs of [cap] removed. *)
+   against [cap]: the rvs added, and the rvs of [cap] removed. [todo]: the changes handed down
+   from popped frames and not yet applied to [g], newest first (ADR 0204). *)
 and gsrc =
   | Live
-  | Own of { mutable g : grammar; mutable added : gv list; mutable removed : gv list }
+  | Own of { mutable g : grammar; mutable added : gv list; mutable removed : gv list;
+             mutable todo : (gchange * gv) list }
 
 (* The unit cursor over a frame's tokens, top level and macro body alike. [owner] is the macro
    whose cache serves it; [None] at frame 0. *)
 and body = { mutable btoks : tok array; mutable pos : int; gram : gsrc; owner : macro option }
 
-(* A grammar change as [Frame.propagate] applies it to the frames' grammars. *)
+(* A grammar change as [Frame.propagate] applies it to the frames' grammars; paired with the
+   version it was made at where it waits for a frame below. *)
 and gchange = GAdd of rule | GRemove of rule
 
 (* [dline]: the line the activated body was written on (0 = empty body or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
    carries "" — its tokens name their own source. [uline]: the line of frame 0's current unit,
-   which a kernel error reports as the user's line (ADR 0166); 0 on a macro frame. *)
+   which a kernel error reports as the user's line (ADR 0166); 0 on a macro frame. [pending]: the
+   net grammar changes made while this frame or a callee ran that the frames below have not seen,
+   newest first; a pop hands them to the frame below (ADR 0204). *)
 and frame = {
   fid : body_id; body : body; dline : int; fsrc : string;
   mutable uline : int;
   env : ns list;                     (* namespaces in view, innermost first *)
   mutable result : value;
+  mutable pending : (gchange * gv) list;
 }
 
 (* A non-local exit in flight (ADR 0154): the tag and the payload. Raised by `_throw` and by the

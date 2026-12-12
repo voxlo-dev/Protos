@@ -639,8 +639,8 @@ and coerce_operands ops vals =
 
 and value_of n = coerce TNil (eval_node n)
 
-(* Take a rule out of the live grammar and every frame on the stack; false when it is not
-   installed. `_deactivate` and a scope's close share it (ADR 0163). *)
+(* Take a rule out of the live grammar and the running frame, pending for the frames below
+   (ADR 0204); false when it is not installed. `_deactivate` and a scope's close share it (ADR 0163). *)
 and withdraw (rv : rulev) : bool =
   match rv with
   | Syntax r -> (
@@ -684,12 +684,12 @@ and activate ?(mode = Exec_run) macro =
   in
   let body =
     { btoks = macro.toks; pos = 0; (* shared: a body array is never written, only replaced *)
-      gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
+      gram = Own { g = macro.cap; added = []; removed = []; todo = [] }; owner = Some macro }
   in
   (* Where the body was written: its first token's line. An empty body has none and reports 0,
      which the formatter then omits. *)
   let dline = if Array.length macro.toks > 0 then macro.toks.(0).line else 0 in
-  let f = { fid = macro.id; body; dline; fsrc = ""; uline = 0; env; result = Nil } in
+  let f = { fid = macro.id; body; dline; fsrc = ""; uline = 0; env; result = Nil; pending = [] } in
   Frame.push f;
   (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
   let close () = match scope with Some n -> close_scope n | None -> () in
@@ -770,9 +770,10 @@ and run f =
 (* The next unit of the frame's cursor, parsed under the cursor's grammar and logged as unit [idx]
    when it is a real parse; [None] at the end (ADR 0108). Under an empty delta a macro's unit is
    served from and stored to its shared cache; under a non-empty one it is parsed fresh and not
-   stored (ADR 0112). *)
+   stored (ADR 0112). The changes handed down to the frame apply first (ADR 0204). *)
 and next_unit (f : frame) (idx : int) : node option =
   let b = f.body in
+  (match b.gram with Own { todo = _ :: _; _ } -> Frame.catch_up f | Own { todo = []; _ } | Live -> ());
   let parse g =
     match Parse.parse_unit g b.btoks b.pos with
     | None -> None
@@ -783,7 +784,7 @@ and next_unit (f : frame) (idx : int) : node option =
   let step =
     match b.gram, b.owner with
     | Live, _ -> parse !Grammar.current
-    | Own { g; added = []; removed = [] }, Some owner -> (
+    | Own { g; added = []; removed = []; todo = _ }, Some owner -> (
         match Hashtbl.find_opt owner.cache b.pos with
         | Some hit -> Some hit
         | None ->
@@ -883,7 +884,7 @@ and rechunk_rest (f0 : frame) : unit =
   end
 
 and drive_stream ~src (toks : tok array) : value =
-  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = src; uline = 0; env = []; result = Nil } in
+  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = src; uline = 0; env = []; result = Nil; pending = [] } in
   Frame.push f0;
   let idx = ref 0 in
   (* the lexical rules the unread tokens were chunked under; a change means they are stale *)

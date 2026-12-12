@@ -118,9 +118,9 @@ it is still the version of the grammar the unit was parsed under. Lexing yields 
    `lib/frame.ml` (`propagate`, `pop`), `lib/eval.ml` (`next_unit`, `withdraw`, `activate`),
    `lib/native.ml` (`op_activate`), `test/unit/test_frame.ml`, `test/unit/test_eval.ml`,
    `docs/architecture.md` ("Frames & activation")
-   - [ ] the core tests above written first and red, then green
-   - [ ] unit and Protos suites green
-   - [ ] bench against the package-2 binary: no case slower, the `quicksort` (`define`) gain
+   - [x] the core tests above written first and red, then green
+   - [x] unit and Protos suites green
+   - [x] bench against the package-2 binary: no case slower, the `quicksort` (`define`) gain
      recorded
 4. **`DEFINE_M` builds each pattern once** · ticket: `T-123` · files: `examples/proscript.prs`
    (`DEFINE_M`), `test/protos/proscript-fn.prs`
@@ -199,6 +199,39 @@ matches the package-1 baseline.
 | matrix_mul_lambda | 100 | 0.265 s | 0.199 s | −24.9% |
 | parse | 1000 | 0.174 s | 0.124 s | −28.7% |
 | parse | 3000 | 0.351 s | 0.255 s | −27.4% |
+
+### Package 3 — deferred grammar propagation
+
+`.temp/bench-base.exe` (the package-2 binary, `8b7b7013`) against the package-3 build, back to
+back in one session, 5 runs, seed 42; medians. The nested-`define` `quicksort` gains 10–130 ms
+(−11 to −39 %), growing with n: its inner `define`s no longer touch the waiting callers. Every
+other case is within ±4 % of its base, inside the run-to-run band; interleaved 7- and 9-run
+reruns of the lambda and `matrix_mul` cases put them within ~1 ms. `quicksort` n=600 now runs
+0.206 s against its lambda twin's 0.121 s: the remaining ~85 ms gap is the inner `define`s
+themselves, cut, built and filed on every call (package 4), and the body's fresh parses under
+its own non-empty delta.
+
+| case | n | before | after | change |
+| --- | --- | --- | --- | --- |
+| load | 0 | 0.072 s | 0.072 s | 0.0% |
+| bubblesort | 50 | 0.078 s | 0.080 s | +2.6% |
+| bubblesort | 100 | 0.098 s | 0.099 s | +1.0% |
+| bubblesort | 200 | 0.173 s | 0.173 s | 0.0% |
+| bubblesort_lambda | 50 | 0.077 s | 0.078 s | +1.3% |
+| bubblesort_lambda | 100 | 0.092 s | 0.094 s | +2.2% |
+| bubblesort_lambda | 200 | 0.150 s | 0.154 s | +2.7% |
+| quicksort | 100 | 0.102 s | 0.091 s | −10.8% |
+| quicksort | 300 | 0.194 s | 0.136 s | −29.9% |
+| quicksort | 600 | 0.336 s | 0.206 s | −38.7% |
+| quicksort_lambda | 100 | 0.078 s | 0.079 s | +1.3% |
+| quicksort_lambda | 300 | 0.095 s | 0.095 s | 0.0% |
+| quicksort_lambda | 600 | 0.122 s | 0.121 s | −0.8% |
+| matrix_mul | 30 | 0.083 s | 0.084 s | +1.2% |
+| matrix_mul | 100 | 0.200 s | 0.201 s | +0.5% |
+| matrix_mul_lambda | 30 | 0.081 s | 0.082 s | +1.2% |
+| matrix_mul_lambda | 100 | 0.196 s | 0.197 s | +0.5% |
+| parse | 1000 | 0.124 s | 0.124 s | 0.0% |
+| parse | 3000 | 0.250 s | 0.252 s | +0.8% |
 
 ## Open questions
 
