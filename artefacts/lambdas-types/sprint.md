@@ -68,6 +68,8 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
   `continue` to every loop form, at no cost to loops without it: it ends the innermost loop's round and
   goes on with the next (`while` tests its condition again); outside a loop it is a RunError. Every loop
   yields 1 at its natural end and 0 after `break` (`for` no longer yields S or N).
+- **ProScript lambdas** ([ProScript](../../docs/behaviour/proscript.md)). *Changes:* `T-124` writes a lambda
+  `fun (A, B) { … }`, `fun x { … }`, `fun () { … }` in place of `=>`; `fun` is reserved, `( X )` only brackets.
 
 ## Decisions
 
@@ -78,6 +80,7 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - [0197](sprint-decisions.md#0197--a-lambda-captures-the-environment-it-was-made-in) lambdas capture their environment: closures (`T-050`)
 - [0198](sprint-decisions.md#0198--proscript-writes-lambdas-as-a-b----and-applies-them-as-f) ProScript `(A, B) => { … }`, `F(…)`, trailing block (`T-050`)
 - [0199](sprint-decisions.md#0199--a-ruleset-is-on-or-off-_set-follows-it-a-grammar-is-an-off-ruleset) rulesets on or off, `_set` follows; `_activate`/`_deactivate H` (creates off), `_ruleset` yields the previous handle, `_rules`; ProScript `ruleset NAME with { … }`, `activate`/`deactivate`, `rule token|split|skip` (`T-111`, `T-112`)
+- [0200](sprint-decisions.md#0200--proscript-lambdas-start-with-the-keyword-fun) ProScript lambdas `fun (A, B) { … }`, `fun x { … }` instead of `=>` (`T-124`)
 
 ## Pipeline
 
@@ -88,6 +91,7 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 | 3 | `T-050`, `T-114` | dynamic-workflow | light-tdd · no e2e | inline | done |
 | 4 | `T-111`, `T-112` | dynamic-workflow | core · no e2e | inline | done |
 | 5 | `T-122` | cowork-workflow | — | inline | done |
+| 5b | `T-124` | cowork-workflow | — | inline | done |
 | 6 | `T-061` | shape | — | — | — |
 
 ---
@@ -104,4 +108,5 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - [`T-111`](../../backlog/T-111-proscript-lexical-rules.md) ProScript syntax for lexical rules — ProScript's `rule` writes syntax rules only; a program that adds a literal, a token split or a comment drops to the core `_lexrule`/`_lexsplit`/`_lexskip`; give ProScript a surface form for all three · feature · medium · M · done · [spec](spec_grammar-sets.md)
 - [`T-112`](../../backlog/T-112-ruleset-builder.md) Open a ruleset and write rules into it without activating them — Let a program open a ruleset, write rules into it with the normal `rule` (and `T-111`'s lexical) forms without activating them, nest and reopen such sets, and use the result as a grammar for `_bindin` · feature · medium · L · done · [spec](spec_grammar-sets.md)
 - [`T-122`](../../backlog/T-122-examples-rework.md) Rework the example programs for the new ProScript — This sprint gave ProScript lambdas, `continue`, lexical `rule` forms and rulesets, but most programs in `examples/` predate them; rework the examples together so each shows one idea in today's idiom and the new features have a home · chore · medium · M · to test
+- [`T-124`](../../backlog/T-124-lambda-keyword.md) A keyword instead of `=>` for ProScript lambdas — `add = (a, b) => { a + b }` reads badly aloud and `=>` sits close to `>=`/`<=`; decide whether a lambda is introduced by a keyword, prefix `fun (a, b) { a + b }` or an infix word `(a, b) on { … }`, and which word · decision · medium · M · to test
 - [`T-061`](../../backlog/T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · open

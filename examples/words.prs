@@ -3,7 +3,7 @@ _import _word proscript.prs
 // words: a string is a sequence of chars, so text splits, filters and counts with loops and lambdas
 
 // cuts the text at every space into a list of words; `+ [word]` adds the word whole, `+ word` would add its chars
-split = text => {
+split = fun text {
     local words = []
     local word = ""
     for c in text do {
@@ -19,7 +19,7 @@ split = text => {
 }
 
 // the elements for which keep yields 1
-filter = (list, keep) => {
+filter = fun (list, keep) {
     local out = []
     for x in list do {
         if keep(x) then { out = out + [x] }
@@ -29,8 +29,8 @@ filter = (list, keep) => {
 
 words = split("the quick brown fox jumps over the lazy dog")
 print lengthof words
-print filter(words, w => { lengthof w > 4 })
-print lengthof filter(words, w => { w == "the" })
+print filter(words, fun w { lengthof w > 4 })
+print lengthof filter(words, fun w { w == "the" })
 
 longest = ""
 for w in words do {

@@ -2,14 +2,15 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0200`**
+**Next decision: `0201`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0200** ProScript lambdas are `fun (A, B) { … }` and `fun x { … }`, a keyword in front instead of `=>`; `fun` is reserved; `( X )` only brackets; calls unchanged (T-124, supersedes the lambda syntax of 0198) · `accepted` 2026-12-12 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0199** A ruleset is on or off and `_set` follows it; `_activate`/`_deactivate H` toggle it, `_deactivate` creates a missing one off (owned by the current ruleset), `_ruleset` yields the handle it leaves, `_rules H` is its grammar; ProScript `ruleset NAME with { … }`, `activate`/`deactivate`, `rule token|split|skip`; `ebnf`/`regex` grammars are rulesets; EBNF `in G X` (T-111, T-112) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
-- **0198** ProScript lambdas are `(A, B) => { … }`, a function a variable (`name = (…) => { … }`); `x => { … }`; `F(…)`, `=>`, `( … )` and `S[I]` at 96, `run M` is `M()`, `run F with (…)`, a trailing block `F(…) { … }` / `F { … }` is a last argument; `return` leaves the lambda; `define` unchanged (T-050, T-114, refines 0106) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0198** ProScript lambdas are `(A, B) => { … }`, a function a variable (`name = (…) => { … }`); `x => { … }`; `F(…)`, `=>`, `( … )` and `S[I]` at 96, `run M` is `M()`, `run F with (…)`, a trailing block `F(…) { … }` / `F { … }` is a last argument; `return` leaves the lambda; `define` unchanged (T-050, T-114, refines 0106) · `accepted` 2026-12-10 · syntax `superseded by 0200` · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0197** A lambda captures its body's site, else the environment `_lambda` runs in, and keeps it alive: closures, lexical for lambdas (T-050, amends 0104) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0196** A lambda is kernel value form id 10 (`_T_LAMBDA`): `__LAMBDA__ PARAMS M` builds it, `__APPLY__ F ARGS` applies a lambda, a macro (no arguments) or a native; a rule-body activation runs in front of its body's site (T-050, refines 0106, 0161) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0195** Output is one native `__EMIT__ MODE V T` (`_EMIT_OUT`: NIL = stdout, a key name = append there; `_EMIT_FILE`: a whole file), input `__READ__ SRC` (NIL = a stdin line); `_print V` sends to the sink key `_SINK`; `__OUTPUT__` goes, `_output` is a `kernel/test.prs` rule redirecting `_SINK`; `_CU_EMIT` goes; natives −3 (T-099, applies 0175, amends 0181, 0183) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)

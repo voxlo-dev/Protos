@@ -9,7 +9,7 @@ matrix = [[7, -3, 9, 5],
 
 vector = [2, 4, 0, -8]
 
-mul = (m, v) => {
+mul = fun (m, v) {
     local result = []
     for r of m do {
         local sum = 0.0

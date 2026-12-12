@@ -2,7 +2,7 @@ _coreutils
 _import _word proscript.prs
 // bubble sort: nested counting loops that swap list elements in place
 
-bubblesort = a => {
+bubblesort = fun a {
     for i in lengthof a do {
         for j in lengthof a - i - 1 do {
             if a[j] > a[j + 1] then {

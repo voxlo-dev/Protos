@@ -9,5 +9,5 @@ p = [3, 4]
 print p.x * p.x + p.y * p.y
 
 // a field reads from any expression that yields a point, a call included
-offset = (q) => { [q.x - p.x, q.y - p.y] }
+offset = fun (q) { [q.x - p.x, q.y - p.y] }
 print offset([10, 10]).x

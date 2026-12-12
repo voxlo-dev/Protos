@@ -88,17 +88,18 @@ _set _rule 73 _pattern _bind A _word << _bind B _end _macro _lshift A B _end
 _set _rule 73 _pattern _bind A _word >> _bind B _end _macro _rshift A B _end
 _set _rule 80 _pattern _word - _bind X _end _macro _mul X MINUS_ONE _end
 _set _rule 81 _pattern _word ~ _bind X _end _macro _xor X MINUS_ONE _end
-// `( X )` brackets one expression, `( A, B, … ) => { … }` is a lambda over the names A, B, …: one nud, since
-// both start alike; a lambda body is a catching scope, so `return` leaves it; at 96 like the call, so
-// `( … ) => { … }(…)` applies the lambda, not its body
-_set _rule 96 _pattern _word ( _opt _collect _bindraw _ITEMS _rep _word , _collect _bindraw _ITEMS _end _end _word ) _opt _word => _bindtype _T_MACRO _BODY _end _end _macro
-    _if _typeof _BODY _macro _lambda _ITEMS _catching RETURN_TAG _BODY _end _macro
-        _if _sub _len _ITEMS 1 _macro _exec brackets_hold_one_expression _end _macro _nth _ITEMS 0 _end
-    _end
+// `( X )` brackets one expression; raw, so a bracketed place stays a place
+_set _rule 96 _pattern _word ( _opt _collect _bindraw _ITEMS _rep _word , _collect _bindraw _ITEMS _end _end _word ) _end _macro
+    _if _sub _len _ITEMS 1 _macro _exec brackets_hold_one_expression _end _macro _nth _ITEMS 0 _end
 _end
-// `x => { … }`, a lambda with one parameter; `F(…)` applies F, a block behind the call is one more argument and
-// `F { … }` is `F({ … })`; tighter than every keyword form, so a call fits the last slot of a `run` call
-_set _rule 96 _pattern _bindtype _T_PLACE _P _word => _bindtype _T_MACRO _BODY _end _macro _lambda _P _catching RETURN_TAG _BODY _end
+// `fun (A, B) { … }` is a lambda over the names A, B, …, `fun X { … }` one over X; the body is a catching scope,
+// so `return` leaves it; at 96 like the call, so `fun (…) { … }(…)` applies the lambda, not its body
+_set _rule 96 _pattern _word fun _word ( _opt _collect _bindraw _ITEMS _rep _word , _collect _bindraw _ITEMS _end _end _word ) _bindtype _T_MACRO _BODY _end _macro
+    _lambda _ITEMS _catching RETURN_TAG _BODY
+_end
+_set _rule 96 _pattern _word fun _bindtype _T_PLACE _P _bindtype _T_MACRO _BODY _end _macro _lambda _P _catching RETURN_TAG _BODY _end
+// `F(…)` applies F, a block behind the call is one more argument and `F { … }` is `F({ … })`; tighter than every
+// keyword form, so a call fits the last slot of a `run` call
 _set _rule 96 _pattern _bind _F _word ( _opt _collect _bind _ARGS _rep _word , _collect _bind _ARGS _end _end _word ) _end _macro _apply _F _ARGS _end
 _set _rule 96 _pattern _bind _F _word ( _opt _collect _bind _ARGS _rep _word , _collect _bind _ARGS _end _end _word ) _word { _bindbody _TRAIL _word } _end _macro
     _apply _F _append _ARGS _scope _TRAIL

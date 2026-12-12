@@ -2,7 +2,7 @@ _coreutils
 _import _word proscript.prs
 // quicksort: functions made inside a function see its list and stay local to it
 
-quicksort = a => {
+quicksort = fun a {
     define swap I with J = {
         local temp = a[J]
         a[J] = a[I]
@@ -10,7 +10,7 @@ quicksort = a => {
     }
 
     // moves the pivot a[r] to its final place and yields that index
-    local partition = (l, r) => {
+    local partition = fun (l, r) {
         local i = l
         local j = r - 1
         local pivot = a[r]
@@ -23,7 +23,7 @@ quicksort = a => {
         i
     }
 
-    local sort = (l, r) => {
+    local sort = fun (l, r) {
         if l < r then {
             local p = partition(l, r)
             sort(l, p - 1)

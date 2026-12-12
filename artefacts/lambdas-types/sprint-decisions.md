@@ -144,3 +144,21 @@ terminals after `rule`, so no word is reserved — and EBNF writes a `_bindin` s
 Consequences: the notation grammars `ebnf` and `regex` are rulesets; brainfck toggles its takeover
 ruleset instead of loading and unloading it; the filing macro is swapped on state changes, so `_set` pays
 nothing per call; an error unwinding through a `ruleset` block does not switch back.
+
+## 0200 — ProScript lambdas start with the keyword `fun`
+
+- **Ticket:** `T-124` · supersedes the lambda syntax of 0198
+
+`add = (a, b) => { a + b }` reads badly aloud, the arrow sits visually close to `>=`/`<=`, and until the
+`=>` a reader cannot tell a bracket from a parameter list. ProScript already says most things with words
+(`do`, `then`, `in`, `of`, `with`), and a program that prefers the arrow can bring it back with one rule.
+Weighed: keep `=>`; an infix word `(a, b) on { … }` (still clear only at the word, `on` reads like an event
+handler and is a likely name); a prefix keyword. For the word: `fn` and `func` are abbreviations ProScript
+has none of, `function` is too long, `lambda` long and technical.
+
+Decided: a prefix keyword `fun` — short, a spoken word, Kotlin's. `fun (A, B) { … }` takes a parameter
+list, `fun x { … }` one bare parameter, `fun () { … }` none. Calls, `run F with (…)` and the trailing block
+are unchanged.
+
+Consequences: `fun` is reserved, so it can be no key and no word of a `define` shape; `( X )` is a bracket
+rule of its own again; `=>` has no meaning in ProScript.
