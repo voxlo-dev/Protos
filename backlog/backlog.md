@@ -2,7 +2,7 @@
 
 Ticket index · template: `~/.agents/skills/shape/templates/TICKET_TEMPLATE.md`
 
-**Next ticket: `T-124`**
+**Next ticket: `T-125`**
 
 **Ticket ID = old backlog item number.** `T-009` is what the ADRs and the frozen `artefacts/`
 call "BACKLOG 9". Those documents are append-only and were not rewritten, so the mapping is
@@ -38,6 +38,7 @@ Unscheduled (0.2+): `T-085` (`_glued` back?), once a surface need shows up; `T-0
 
 ## Backlog
 
+- [`T-124`](T-124-lambda-keyword.md) A keyword instead of `=>` for ProScript lambdas — `add = (a, b) => { a + b }` reads badly aloud and `=>` sits close to `>=`/`<=`; decide whether a lambda is introduced by a keyword, prefix `fun (a, b) { a + b }` or an infix word `(a, b) on { … }`, and which word · decision · medium · M
 - [`T-123`](T-123-define-vs-lambda-speed.md) Lambdas run faster than `define`: find out why, speed up `define`, settle the bench — The examples rewritten on lambdas sort faster than their frozen `define` copies (quicksort n=600: 0.147 s against 0.343 s); find where `define` loses the time, whether it can be cut by building on what makes lambdas fast, and decide which forms the benchmark runs · decision · medium · M
 - [`T-121`](T-121-operator-ends-optional-slot.md) An operator word ends an optional trailing slot — A slot-led `_opt` gates negatively, so at a pattern's end it is taken by any next token; an operator word with no nud rule is then read as a bare word, so `+++ * 10` under `examples/brainfck-mixed.prs` binds `*` as the chain's next command; decide whether a word that only leads led rules may start a slot · decision · low · M
 - [`T-116`](T-116-literal-led-rules.md) A rule led by a typed literal — A rule must start with a terminal (nud) or a slot and a terminal (led), so a token whose lexical action yields a value can never become a statement; let a rule be led by a literal of a given sort, so a line of another notation runs at run time without a keyword · feature · medium · L
