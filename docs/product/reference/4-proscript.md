@@ -71,11 +71,11 @@ Higher binds tighter.
 
 | Prec | Forms | Assoc |
 | --- | --- | --- |
-| 100 | `rule`, `define`, `if`, `while`, `for`, `switch`, `try` | — |
-| 95 | `run`, `delete`, `import`, `input`, `break`, bare `return`, a `define` call | — |
-| 92 | `S[I]` | — |
+| 100 | `rule` (and `rule token`/`split`/`skip`), `ruleset … with`, `define`, `if`, `while`, `for`, `switch`, `try` | — |
+| 96 | `F(…)`, `F(…) { … }`, `F { … }`, `fun (…) { … }`, `fun X { … }`, `( X )`, `S[I]` | left |
+| 95 | `run`, `run … with (…)`, `delete`, `import`, `input`, `break`, `continue`, bare `return`, `activate`, `deactivate`, a `define` call | — |
 | 91 | `++X` `--X` `X++` `X--` | — |
-| 90 | `{ … }`, `( X )`, `[ … ]` | — |
+| 90 | `{ … }`, `[ … ]` | — |
 | 85 | `readfile`, `typeof`, `tochar`, `toint`, `tofloat`, `lengthof` | — |
 | 81 | unary `~` | — |
 | 80 | unary `-` | — |
@@ -96,14 +96,17 @@ Higher binds tighter.
 
 - `print` binds tighter than `not`, `and`, `or` and `=`: these need brackets inside it, `print (a or b)`,
   `print (d = 5)`.
-- A function call's operand binds at 95: `run fact (n - 1)`, not `run fact n - 1`.
+- A `define` call's operand binds at 95: `run fact (n - 1)`, not `run fact n - 1`.
+- A call `F(…)` binds at 96, tighter than every keyword form: `run g to f(1)` takes the call into its
+  last slot.
 
 ## Statements and values
 
 | Form | Yields |
 | --- | --- |
 | `{ BODY }` | a macro with its own scope, one statement per line; it runs where a form runs it |
-| `run M` | M's result; M is a macro or a key holding one |
+| `( X )` | X; brackets one expression, a bracketed place stays a place |
+| `run M` | M's result: `M()`, M a block, a lambda or a native, or a key holding one; `run NIL` is a RunError |
 | `A ; B` | B, after running A; a trailing `;` is allowed |
 | `X = V` | V, written to the place X; `a = b = 5` chains |
 | `local X`, `local X = V` | V (nil without `=`), declared in the caller's innermost scope; V is evaluated first |
@@ -210,17 +213,18 @@ abcd
 | --- | --- |
 | `if C then B` | B's result when C ≠ 0, else nil |
 | `if C then B else B2` | B's or B2's result |
-| `while C do B` | nil; evaluates C before every iteration, runs B while it is non-zero |
-| `for X in S do B` | S; B runs once per element of S, stored in X |
-| `for I of S do B` | S; B runs once per index `0 … lengthof S − 1` |
-| `for I in N do B` | N, an int; I counts `0 … N − 1`, nothing for N ≤ 0 |
-| `break` | leaves the innermost `while` or `for`, which then yields 0 |
+| `while C do B` | 1; evaluates C before every iteration, runs B while it is non-zero |
+| `for X in S do B` | 1; B runs once per element of S, stored in X |
+| `for I of S do B` | 1; B runs once per index `0 … lengthof S − 1` |
+| `for I in N do B` | 1; I counts `0 … N − 1`, nothing for N ≤ 0 |
+| `break` | leaves the innermost `while` or `for`, which then yields 0 instead of 1 |
+| `continue` | ends the innermost loop's round and goes on with the next; `while` tests C again |
 | `switch V case A then B … else BE` | the body of the first case whose value `==` V; else BE's result, nil without `else` |
 | `A until B` | the list `A, A + 1, …` below B |
 | `A until B step S` | the list from A by S, counting down for a negative S; S = 0 is a RunError |
 
 - B, B2 and the case bodies are blocks `{ … }`. A loop variable is declared in the caller's scope.
-- `break` outside a loop is a RunError.
+- `break` and `continue` outside a loop are RunErrors.
 - The `switch` cases chain on one line or across the closing `}` lines, as `} else {` does. A case value
   may be a list.
 
@@ -323,7 +327,7 @@ seq(nil) = [  ]
 
 | Form | Yields |
 | --- | --- |
-| `print V` | V; prints its text and a line break |
+| `print V` | V; prints its text and a line break; a lambda prints as `lambda(A, B)` |
 | `input` | the next line of stdin, a string |
 | `readfile P` | the text of the file P |
 | `writefile T to P` | T, written as the whole file P |
@@ -355,17 +359,68 @@ A
 1.5
 ```
 
+## Lambdas and calls
+
+| Form | Yields |
+| --- | --- |
+| `fun (A, B) { BODY }` | a lambda over the parameters A, B, …; `fun () { … }` takes none |
+| `fun X { BODY }` | a lambda over the one parameter X |
+| `F(A, B)`, `F()` | F applied to the arguments: F a lambda, a block or a native |
+| `F(A) { … }`, `F { … }` | the block passed as one more, last argument |
+| `run F with (A, B)` | `F(A, B)`, the call spelt in words |
+
+- Parameters are bare names. BODY runs in its own scope, and `return V` leaves the lambda. `fun` is a
+  reserved word.
+- A lambda captures the environment it is made in: it reads and writes the locals and parameters around
+  it, also after the function that made them has returned.
+- A block is a function without parameters: `M()` runs it. Calls chain: `F(1)(2)`.
+- A lambda held in a variable is a function: `add = fun (a, b) { a + b }`. It fits a `define` slot, so a
+  `define` can take code: `define each S do F = { for E in S do { F(E) } }`.
+- `typeof` of a lambda is 10.
+
+```protos
+add = fun (a, b) { a + b }
+print add(40, 2)
+define make adder N = { fun x { x + N } }
+inc = run make adder 1
+print inc(41)
+print run add with (1, 2)
+define each S do F = { for E in S do { F(E) } }
+run each [1, 2] do fun x { print x * 10 }
+twice = fun (f) { f(); f() }
+twice { print "hi" }
+```
+
+```output
+42
+42
+3
+10
+20
+hi
+hi
+```
+
 ## Rules and functions
 
 | Form | Yields |
 | --- | --- |
-| `rule PATTERN prec P run BODY` | the rule, built and activated in the caller's scope, filed in the current ruleset |
+| `rule PATTERN prec P run BODY` | the rule, built and filed in the current ruleset, active in the caller's scope when that ruleset is on |
 | `rule PATTERN prec P assoc right run BODY` | the same, right-associative |
+| `rule token P`, `rule token P run { … }` | a token rule: text P matches is one token; the block, if any, turns its text into a value |
+| `rule split P`, `rule split P run { … }` | a token rule that also cuts every run of text where P matches |
+| `rule skip P` | trivia: text P matches is dropped, like a comment |
+| `ruleset NAME with { … }` | the rules of NAME, a grammar value; the block runs with NAME as the current ruleset, created off if missing |
+| `activate H`, `deactivate H` | turns the ruleset H on or off |
 | `define SHAPE = { BODY }` | the function's rule, activated in the caller's scope |
 | `run SHAPE-INSTANCE` | the function's result |
 | `return V`, `return` | — leaves the innermost function with V, or nil |
 
 - PATTERN is a pattern value, usually `ebnf … end`; BODY a block, whose slots are the pattern's names.
+- The lexical forms take a lexical pattern, usually `regex … end`, and file like `rule`. `token`, `split`
+  and `skip` are words of their own only right after `rule`.
+- `ruleset NAME with { … }` collects rules without activating them when NAME is new: a grammar for an
+  `in G X` slot ([page 3](3-modules.md#ebnf)), or a language to turn on later with `activate`.
 - A SHAPE is words up to the first `=`: those starting with an uppercase letter are parameters, the rest
   terminals, and it needs at least one terminal. It is cut into tokens like source, so `X plus(Y)` and
   `a<b` are shapes; a parameter glued to punctuation becomes terminal, slot, terminal.
@@ -402,4 +457,21 @@ print 10 minus 3 minus 2
 ```output
 42
 9
+```
+
+```protos
+rule token regex \# (?<N>[0-9]+) end run { toint N }
+print #12 + 1
+G = ruleset "shout" with {
+    rule ebnf "loud" X end prec 50 run { X * 100 }
+}
+print lengthof G
+activate "shout"
+print loud 3
+```
+
+```output
+13
+1
+300
 ```

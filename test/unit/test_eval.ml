@@ -189,7 +189,7 @@ _store K _keys
   let keys = match memv "K" with VSeq (_, s) -> List.map Eval.trace_line (Eval.seq_list s) | _ -> [] in
   Alcotest.(check bool) "sorted" true (keys = List.sort String.compare keys);
   Alcotest.(check bool) "holds the program's keys and the pre-filled ones" true
-    (List.for_all (fun k -> List.mem k keys) [ "AA"; "ZZ"; "__PRINT__" ])
+    (List.for_all (fun k -> List.mem k keys) [ "AA"; "ZZ"; "__EMIT__" ])
 
 let t_typeof_on_bound_key_answers_key () =
   Eval.reset (); boot ();
@@ -540,12 +540,14 @@ let t_file_non_string_path_is_run_error () =
   expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_read PATH\n")));
   expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n")))
 
-let t_file_non_string_content_is_run_error () =
+(* A file gets the text the stream would show (ADR 0195): a number is written as its digits. *)
+let t_file_non_string_content_is_its_text () =
   with_tmp_path (fun path ->
       Eval.reset (); boot ();
       Eval.store "PATH" (seq_of_string path);
-      Eval.store "CONTENT" (Val (Int 5)); (* not a string *)
-      expect_run (fun () -> ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n"))))
+      Eval.store "CONTENT" (Val (Int 5));
+      ignore (Eval.drive_frame0 (Lex.tokenize "_write CONTENT PATH\n"));
+      Alcotest.(check string) "the number's text" "5" (text_of (Eval.drive_frame0 (Lex.tokenize "_read PATH\n"))))
 
 (* --- structured control: _while/_if/_sign (decisions 0024-0027, 0155) ---- *)
 
@@ -1439,22 +1441,24 @@ let t_eol_terminal_at_eof () =
 say 5";
   Alcotest.(check (list int)) "the rule matched at end of input" [ 5 ] (printed_ints ())
 
-(* `_output` (ADR 0183): collects every print of its macro as text, nests, and restores the hook
-   when its macro fails. *)
+(* `_emit V T` (ADR 0195): T nil reaches the print hook, a string appends V's text to the string at
+   that key, `_print` follows `_SINK`; any other target is a RunError. *)
 
-let t_output_captures () =
-  run_core "_store S _output _macro
-    _print 1
-    _print EOL
-    _store I _output _macro _print 3 _end
-_end
-_store E _catch ERROR _macro _output _macro _add 1 EOL _end _end
-_print 7";
+let t_emit_targets () =
+  run_core "_store B EMPTY_STRING
+_emit 1 _word B
+_emit _word ab _word B
+_store _SINK _word B
+_print 3
+_store _SINK NIL
+_print 7
+_emit 8 NIL";
   let str k = match memv k with VSeq (TChar, s) -> string_of_seq s | v -> Oracle.value_str v in
-  Alcotest.(check string) "outer capture, inner excluded" "1
-" (str "S");
-  Alcotest.(check string) "inner capture" "3" (str "I");
-  Alcotest.(check (list int)) "the hook is back after the error" [ 7 ] (printed_ints ())
+  Alcotest.(check string) "appended to B, _print through the sink" "1ab3" (str "B");
+  Alcotest.(check (list int)) "nil is the hook" [ 7; 8 ] (printed_ints ());
+  expect_run (fun () -> run_core "_emit 1 5");
+  expect_run (fun () -> run_core "_store B 1\n_emit 1 _word B");
+  expect_run (fun () -> run_core "_emit 1 _word NOWHERE")
 
 (* EBNF pattern layer (spec_ebnf-patterns.md): a raw slot keeps a bare word as its key, so the
    tests stash keys through this rule. *)
@@ -3012,7 +3016,7 @@ let t_native_typeof () =
 let t_preload_fills_the_natives () =
   Eval.reset (); Defaults.preload ();
   let names = List.filter_map (fun (p : prim) -> if p.name = "" then None else Some p.name) Native.all in
-  Alcotest.(check int) "40 natives: the delta set and the five readers" 40 (List.length names);
+  Alcotest.(check int) "39 natives: the delta set and the five readers" 39 (List.length names);
   List.iter
     (fun n ->
       match Hashtbl.find_opt Build.mem n with
@@ -3030,10 +3034,10 @@ let t_preload_fills_the_natives () =
 let t_prelude_rule_per_native () =
   Eval.reset (); boot ();
   let named = List.filter (fun (p : prim) -> p.name <> "") Native.all in
-  (* `__SLOT__`'s, `__ARITH__`'s and `__ELEM__`'s words are family names; their surface words follow *)
+  (* `__SLOT__`'s, `__ARITH__`'s, `__ELEM__`'s and `__SEQ__`'s words are family names; their surface words follow *)
   let words =
-    List.filter (fun w -> not (List.mem w [ "_slot"; "_arith"; "_elem" ])) (List.map (fun (p : prim) -> p.word) named)
-    @ [ "_add"; "_sub"; "_mul"; "_div"; "_mod"; "_and"; "_or"; "_xor"; "_lshift"; "_rshift"; "_chars";
+    List.filter (fun w -> not (List.mem w [ "_slot"; "_arith"; "_elem"; "_seq" ])) (List.map (fun (p : prim) -> p.word) named)
+    @ [ "_append"; "_cat"; "_add"; "_sub"; "_mul"; "_div"; "_mod"; "_and"; "_or"; "_xor"; "_lshift"; "_rshift"; "_chars";
         "_notchars"; "_notword"; "_till";  "_ruleright"; "_lexsplit"; "_lexskip"; "_opt"; "_rep"; "_alt"; "_bind"; "_bindtype"; "_bindraw";
         "_binddefer"; "_bindbody"; "_bindin" ]
   in
@@ -3928,8 +3932,8 @@ let suite =
   ; Alcotest.test_case "_eval names the file its text was read from" `Quick t_eval_names_the_source_file
   ; Alcotest.test_case "_read/_write with a non-string path is a RunError" `Quick
       t_file_non_string_path_is_run_error
-  ; Alcotest.test_case "_write with a non-string value is a RunError" `Quick
-      t_file_non_string_content_is_run_error
+  ; Alcotest.test_case "_write of a non-string writes its text" `Quick
+      t_file_non_string_content_is_its_text
   ; Alcotest.test_case "precedence + aliasing" `Quick t_precedence_eval
   ; Alcotest.test_case "recursion via one-shot _while" `Quick t_recursion
   ; Alcotest.test_case "depth limit" `Quick t_depth_limit
@@ -4139,5 +4143,5 @@ let suite =
   ; Alcotest.test_case "body slot: every _end opener balances" `Quick t_body_balance
   ; Alcotest.test_case "body slot: a user rule keeps the macro pass-through" `Quick t_body_balance_user_rule
   ; Alcotest.test_case "readers: errors name the innermost reader" `Quick t_reader_diagnostics
-  ; Alcotest.test_case "_output: captures, nests, restores the hook" `Quick t_output_captures
+  ; Alcotest.test_case "_emit: the hook, a key, the sink" `Quick t_emit_targets
   ]

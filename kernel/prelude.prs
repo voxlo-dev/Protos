@@ -26,6 +26,10 @@ _store _ARITH_OR 6
 _store _ARITH_XOR 7
 _store _ARITH_LSHIFT 8
 _store _ARITH_RSHIFT 9
+_store _SEQ_ELEM 0
+_store _SEQ_ALL 1
+_store _EMIT_OUT 0
+_store _EMIT_FILE 1
 _store _ELEM_CHARS 0
 _store _ELEM_NOTCHARS 1
 _store _ELEM_NOTWORD 2
@@ -39,6 +43,7 @@ _store _T_INT 5
 _store _T_FLOAT 6
 _store _T_CHAR 7
 _store _T_RULE 8
+_store _T_LAMBDA 10
 _store _T_SEQ 16
 _store _T_STRING 23
 __bootstrap__ _word __WORD__
@@ -72,6 +77,8 @@ _activate _rule _OP_PREC _pattern _word _lshift _bindraw A _bindraw B _end _fix 
 _activate _rule _OP_PREC _pattern _word _rshift _bindraw A _bindraw B _end _fix __ARITH__ 0 _ARITH_RSHIFT
 _activate _rule _OP_PREC _pattern _word _sign _bindraw A _end __SIGN__
 _activate _rule _OP_PREC _pattern _word _exec _bindraw A _end __EXEC__
+_activate _rule _OP_PREC _pattern _word _lambda _bindraw A _bindraw B _end __LAMBDA__
+_activate _rule _OP_PREC _pattern _word _apply _bindraw A _bindraw B _end __APPLY__
 _activate _rule _OP_PREC _pattern _word _while _bindraw A _bindraw B _end __WHILE__
 _activate _rule _OP_PREC _pattern _word _if _bindraw A _bindraw B _bindraw C _end __IF__
 _activate _rule _OP_PREC _pattern _word _catch _bindraw A _bindraw B _end __CATCH__
@@ -80,15 +87,15 @@ _activate _rule _OP_PREC _pattern _word _scope _bindraw A _end _fix __SCOPE__ 0 
 _activate _rule _OP_PREC _pattern _word _catching _bindraw A _bindraw B _end __SCOPE__
 _activate _rule _OP_PREC _pattern _word _len _bindraw A _end __LEN__
 _activate _rule _OP_PREC _pattern _word _nth _bindraw A _bindraw B _end __NTH__
-_activate _rule _OP_PREC _pattern _word _append _bindraw A _bindraw B _end __APPEND__
+_activate _rule _OP_PREC _pattern _word _append _bindraw A _bindraw B _end _fix __SEQ__ 0 _SEQ_ELEM
+_activate _rule _OP_PREC _pattern _word _cat _bindraw A _bindraw B _end _fix __SEQ__ 0 _SEQ_ALL
 _activate _rule _OP_PREC _pattern _word _typeof _bindraw A _end __TYPEOF__
 _activate _rule _OP_PREC _pattern _word _string _bindraw A _end __STRING__
 _activate _rule _OP_PREC _pattern _word _keys _end __KEYS__
-_activate _rule _OP_PREC _pattern _word _print _bindraw A _end __PRINT__
-_activate _rule _OP_PREC _pattern _word _output _bindraw A _end __OUTPUT__
-_activate _rule _OP_PREC _pattern _word _input _end __INPUT__
+_activate _rule _OP_PREC _pattern _word _emit _bindraw A _bindraw B _end _fix __EMIT__ 0 _EMIT_OUT
+_activate _rule _OP_PREC _pattern _word _write _bindraw A _bindraw B _end _fix __EMIT__ 0 _EMIT_FILE
+_activate _rule _OP_PREC _pattern _word _input _end _fix __READ__ 0 __NIL__
 _activate _rule _OP_PREC _pattern _word _read _bindraw A _end __READ__
-_activate _rule _OP_PREC _pattern _word _write _bindraw A _bindraw B _end __WRITE__
 _activate _rule _OP_PREC _pattern _word _eval _bindraw A _bindraw B _end __EVAL__
 _activate _rule _OP_PREC _pattern _word _float _bindraw A _bindraw B _end __FLOAT__
 _activate _rule _OP_PREC _pattern _word _int _bindraw A _end __INT__
@@ -110,6 +117,8 @@ _store BOL __BOL__
 _store EMPTY_STRING __EMPTY_STRING__
 _store EMPTY_LIST __EMPTY_LIST__
 _store ERROR __ERROR__
+_store _SINK NIL
+_activate _rule _OP_PREC _pattern _word _print _bind V _end _macro _emit V _SINK _end
 _store __COREUTILS__ _read _word coreutils.prs
 _store _CU_ON 0
 _activate _rule _OP_PREC _pattern _word _coreutils _end _macro _if _CU_ON _macro _word coreutils.prs _end _macro _eval __COREUTILS__ _word coreutils.prs _end _end

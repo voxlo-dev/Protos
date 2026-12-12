@@ -9,9 +9,11 @@ grammar exists. Index: [`behaviour.md`](../behaviour.md).
   running macro activation plus frame 0 for the top level.
 - A frame holds its body, its result register and its environment: a list of namespaces, innermost
   first. The stack itself is not addressable; a program sees a namespace only through the keys in it.
-- Two kinds of namespace exist: the slot namespace of a rule activation holds its slots, a scope holds
-  the `_local`s of a `_scope` macro. Both end with their activation; after a rule ran, none of its
-  slots is in the dict.
+- Two kinds of namespace exist: the slot namespace of a rule or lambda activation holds its slots or
+  parameters, a scope holds the `_local`s of a `_scope` macro. Both end with their activation; after a
+  rule ran, none of its slots is in the dict.
+- A lambda keeps every namespace of the environment it captured alive: reading and writing them after
+  their activation ended is defined.
 - Every key access — a read, `_store`, `_del`, any op with a target — resolves innermost-out: the
   innermost namespace holding the key, else the dict. An undeclared write lands in the dict, or in an
   outer local of that name.
@@ -80,7 +82,8 @@ grammar exists. Index: [`behaviour.md`](../behaviour.md).
   | 6 | float | |
   | 7 | char | a Unicode scalar value |
   | 8 | rule | a syntax or lexical rule, active or not |
-  | 9 | native | runs only as a rule body |
+  | 9 | native | runs only as a rule body or through `_apply` |
+  | 10 | lambda | parameter names, a body macro and a captured environment |
   | 16 + e | sequence | element id e; 16 any sequence, 23 a string |
 
 - A string is no type of its own: it is a sequence of chars. A sequence is element-typed and
@@ -145,7 +148,8 @@ grammar exists. Index: [`behaviour.md`](../behaviour.md).
 
   | Activation | Environment |
   | --- | --- |
-  | as a rule body | the activation's slot namespace in front of the caller's environment |
+  | as a rule body | the activation's slot namespace in front of the body's call site, else the caller's environment |
+  | a lambda, by `_apply` | a fresh parameter namespace in front of the captured environment |
   | a macro with a call site | the environment of that site |
   | a macro without one | the caller's environment |
   | `_eval` of a string | empty — a nested top level |
@@ -156,7 +160,7 @@ grammar exists. Index: [`behaviour.md`](../behaviour.md).
 - A `_scope` macro opens a fresh scope for its `_local`s on every activation, on top of that
   environment.
 - A rule whose body is a native reduces without activation: its slots bind, then the native runs on
-  their values — no frame, no namespace, no depth count. A native outside a rule body is a RunError.
+  their values — no frame, no namespace, no depth count. A native outside a rule body and `_apply` is a RunError.
 - Frames carry no instruction pointer and no labels; nothing can be jumped to. Recursion is an ordinary
   call: a rule body sees its own rule, a stored macro calls itself through its key by `_exec`.
 - The depth limit counts frames; a RunError names the frame chain (`in macro#1 (line 197) <-
@@ -183,7 +187,7 @@ grammar exists. Index: [`behaviour.md`](../behaviour.md).
 - `_catching K M` yields M as a catching macro: each activation opens a fresh scope, declares K in it
   with a fresh tag (`"catch#1"`, `"catch#2"`, …) and yields a throw to exactly that tag as its result.
 - Tag equality: numbers and chars by value, strings and lists element by element, `NIL` equal to
-  `NIL`, a place by key and path, a macro by body identity, a rule by identity, patterns and
+  `NIL`, a place by key and path, a macro by body identity, a rule and a lambda by identity, patterns and
   nonterminals physically. Values of different sorts are never equal.
 - A throw leaves frames only upwards and reaches no unit twice.
 

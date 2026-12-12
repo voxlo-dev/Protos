@@ -2,18 +2,18 @@ _coreutils
 _import _word proscript.prs
 // a language taking over a section: `bf … end` reads its lines under the Brainf*ck grammar BF_G alone
 
-// the grammar is a list of rule values, never activated, so ProScript never sees it
-// each command lexes to its char, the brackets stand alone, `;` starts a comment
-BF_OP = _lexsplit regex (?<OP> [-+<>.,]) end { OP[0] }
-BF_BRACKET = _lexsplit _chars "[]" NIL
-BF_COMMENT = _lexskip regex ; (?~ $) end
-// a loop is the list of its body
-BF_LOOP = _rule 2 ebnf "[" { collect BODY } "]" end { BODY }
-BF_G = [BF_OP, BF_BRACKET, BF_COMMENT, BF_LOOP]
+// the grammar is a ruleset that is never turned on, so ProScript never sees it
+// each command is a char token, `;` starts a comment, a loop is the list of its body
+BF_G = ruleset "brainfck" with {
+    rule split regex (?<OP> [-+<>.,]) end run { OP[0] }
+    rule split regex \[|\] end
+    rule skip regex ; (?~ $) end
+    rule ebnf "[" { collect BODY } "]" end prec 2 run { BODY }
+}
 
+// the tape and the cell under the head; a command is a char, a loop the list of its body
 ARR = [0]
 CUR = 0
-// a command is a char; a loop is a list, which equals no char case and lands in the else branch
 define bfrun P = {
     for OP in P do {
         switch OP case '+' then {
@@ -35,9 +35,11 @@ define bfrun P = {
     }
 }
 
-// the takeover rule lives in a ruleset of its own; `_bindin` reads its slot under BF_G
-_ruleset "brainfck"
-rule _pattern _word bf _collect _bindin BF_G PROG _word end _end prec 95 run { run bfrun PROG }
+// `bf … end` reads its lines under BF_G alone, then ProScript goes on
+rule ebnf "bf" collect in BF_G PROG "end" end prec 95 run { run bfrun PROG }
+
+// a key set before the block keeps its value after it
+X = 1
 
 bf
 ++++. ; 4
@@ -46,9 +48,6 @@ bf
 >[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, nested
 end
 
-// unloading the ruleset takes `bf` back; ProScript goes on as before
-_unload "brainfck"
 print "ProScript is back"
-X = 1
 X += 2
 print X

@@ -117,6 +117,7 @@ let val_str = function
   | RuleV (Lexical l) -> Printf.sprintf "lexrule@v%d" l.lv
   | Macro m -> Printf.sprintf "macro#%d" m.id
   | Native p -> Printf.sprintf "native:%s" p.word
+  | Lam l -> Printf.sprintf "lambda:%s" (String.concat "," l.params)
   | VSeq (_, s) -> Printf.sprintf "list[%d]" s.len
 
 (* One unit, parsed and evaluated directly (no [drive_frame0]/[drive_located] location

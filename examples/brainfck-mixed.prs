@@ -1,0 +1,67 @@
+_coreutils
+_import _word proscript.prs
+// Brainf*ck written straight into ProScript: a ruleset that turns ProScript into Brainf*ck while it is on.
+// The eight command chars take over, so `++X`, `X += 1`, `a <= b` and `[1, 2]` break until it is off again
+
+// the tape and the cell under the head
+ARR = [0]
+CUR = 0
+
+// each command does its step and runs the rest of the line; the last one yields the cell, so a run of commands
+// is an expression. A loop runs its body while the cell is not 0
+ruleset "brainfck" with {
+    rule split regex [-+<>.,] end
+    rule split regex \[|\] end
+    rule skip regex ; (?~ $) end
+    rule ebnf "+" [ defer NEXT ] end prec 95 run {
+        ARR[CUR] += 1
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
+    }
+    rule ebnf "-" [ defer NEXT ] end prec 95 run {
+        ARR[CUR] -= 1
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
+    }
+    rule ebnf ">" [ defer NEXT ] end prec 95 run {
+        ++CUR
+        if lengthof ARR <= CUR then { ARR = ARR + 0 }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
+    }
+    rule ebnf "<" [ defer NEXT ] end prec 95 run {
+        --CUR
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
+    }
+    rule ebnf "." [ defer NEXT ] end prec 95 run {
+        print ARR[CUR]
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
+    }
+    rule ebnf "," [ defer NEXT ] end prec 95 run {
+        ARR[CUR] = toint input
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
+    }
+    rule ebnf "[" body LOOP "]" [ defer NEXT ] end prec 95 run {
+        while ARR[CUR] != 0 do { run LOOP }
+        if typeof NEXT then { run NEXT } else { ARR[CUR] }
+    }
+}
+
+// turned on, the Brainf*ck rules overshadow parts of ProScript
+activate "brainfck"
+
+++++. ; 4
+>+.<-. ; 1 3
+[>++.<-] ; 3 5 7
+>[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, nested
+
+X = 1
+print "plain ProScript words still work"
+
+// Brainf*ck inside ProScript expressions; as a left operand it needs brackets, `(+++) * 10`
+print 2 * +++
+print (>++) + 1
+
+deactivate "brainfck"
+
+// ProScript is whole again
+X += 1
+++X
+print [X, X * 2]

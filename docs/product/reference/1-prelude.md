@@ -370,7 +370,8 @@ RunError
 | --- | --- | --- |
 | `_len S` | `__LEN__` | the length; a scalar counts 1 |
 | `_nth S I` | `__NTH__` | element I; on a key, the element's place |
-| `_append S V` | `__APPEND__` | a new sequence with V at the end |
+| `_append S V` | `__SEQ__` | a new sequence with V at the end |
+| `_cat S T` | `__SEQ__` | a new sequence, T's elements after S's |
 | `_typeof V` | `__TYPEOF__` | the type id |
 | `_string V` | `__STRING__` | V as text |
 | `_keys` | `__KEYS__` | every dict key, sorted, as strings |
@@ -387,6 +388,8 @@ _print EOL
 _print _typeof _word hi
 _print EOL
 _print _len _string 12345
+_print EOL
+_print _cat _word ab _word cd
 ```
 
 ```output
@@ -395,6 +398,7 @@ seq(nil) = [ 9 2 ]
 e
 23
 5
+abcd
 ```
 
 ```protos
@@ -410,18 +414,24 @@ A
 
 | Form | Native | Yields |
 | --- | --- | --- |
-| `_print V` | `__PRINT__` | V, its text streamed with no line break |
-| `_output M` | `__OUTPUT__` | the text M printed, not streamed |
-| `_input` | `__INPUT__` | the next stdin line, a string |
+| `_emit V T` | `__EMIT__` | V; its text streamed (T `NIL`) or appended to the string at the key T names |
+| `_print V` | `__EMIT__` | V; its text sent to `_SINK`, with no line break |
+| `_input` | `__READ__` | the next stdin line, a string |
 | `_read PATH` | `__READ__` | the file's text |
-| `_write TEXT PATH` | `__WRITE__` | TEXT, written as the whole file |
+| `_write V PATH` | `__EMIT__` | V; its text written as the whole file |
 | `_eval TEXT NAME` | `__EVAL__` | the result of TEXT driven as source named NAME |
 
 - PATH and NAME are strings — a key holding one or `_word TOKEN`; relative paths resolve against the
   directory of the file being driven.
+- `_SINK` holds where `_print` goes: `NIL` streams to stdout, a string names a key whose string collects the
+  text. A test framework points it at a buffer to capture output.
 
 ```protos
-_print _len _output _macro _print 123 _end
+_store BUF EMPTY_STRING
+_store _SINK _word BUF
+_print 123
+_store _SINK NIL
+_print _len BUF
 _print EOL
 _print _input
 _print EOL
@@ -440,6 +450,25 @@ hi
 
 The example runs with `hello` on stdin. A program loads a file of source in one line:
 `_eval _read _word lib.prs _word lib.prs`.
+
+## Functions
+
+| Form | Native | Yields |
+| --- | --- | --- |
+| `_lambda NAMES M` | `__LAMBDA__` | a new lambda over the parameter names (a list or one name) with body M |
+| `_apply F ARGS` | `__APPLY__` | F's result: a lambda, macro or native applied to the list ARGS |
+
+- A lambda captures the environment it is made in and keeps it alive; each application binds its
+  parameters in a fresh namespace in front of it. A macro takes no arguments; a native takes its operands.
+
+```protos
+_store ADD _lambda _append _append EMPTY_LIST _word A _word B _macro _add A B _end
+_print _apply ADD _append _append EMPTY_LIST 40 2
+```
+
+```output
+42
+```
 
 ## Pattern elements, lexical rules, parsing
 
@@ -543,7 +572,10 @@ Ordinary, overwritable dict keys:
 | `_SLOT_TYPE` `_SLOT_RAW` `_SLOT_DEFER` `_SLOT_IN` | 0–3 — `__SLOT__` modes |
 | `_ARITH_ADD` `_ARITH_SUB` `_ARITH_MUL` `_ARITH_DIV` `_ARITH_MOD` `_ARITH_AND` `_ARITH_OR` `_ARITH_XOR` `_ARITH_LSHIFT` `_ARITH_RSHIFT` | 0–9 — `__ARITH__` ops |
 | `_ELEM_CHARS` `_ELEM_NOTCHARS` `_ELEM_NOTWORD` `_ELEM_TILL` | 0–3 — `__ELEM__` kinds |
-| `_T_NIL` 0, `_T_PLACE` 1, `_T_MACRO` 2, `_T_PATTERN` 3, `_T_NT` 4, `_T_INT` 5, `_T_FLOAT` 6, `_T_CHAR` 7, `_T_RULE` 8, `_T_SEQ` 16, `_T_STRING` 23 | type ids |
+| `_SEQ_ELEM` `_SEQ_ALL` | 0, 1 — `__SEQ__` modes |
+| `_EMIT_OUT` `_EMIT_FILE` | 0, 1 — `__EMIT__` modes |
+| `_SINK` | where `_print` sends text: `NIL` for stdout, or the name of a key holding a string |
+| `_T_NIL` 0, `_T_PLACE` 1, `_T_MACRO` 2, `_T_PATTERN` 3, `_T_NT` 4, `_T_INT` 5, `_T_FLOAT` 6, `_T_CHAR` 7, `_T_RULE` 8, `_T_LAMBDA` 10, `_T_SEQ` 16, `_T_STRING` 23 | type ids |
 
 ```protos
 _print _len EMPTY_LIST

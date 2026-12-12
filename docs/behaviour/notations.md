@@ -6,7 +6,8 @@ Index: [`behaviour.md`](../behaviour.md).
 
 ## ebnf
 
-- `ebnf ELEMENTS end` yields a pattern. Its content is read under ebnf's own grammar only: no host
+- `ebnf ELEMENTS end` yields a pattern. Its content is read under ebnf's own grammar only, the off
+  ruleset `ebnf`: no host
   operator folds into it, `"x"` and `" x "` mean the same with or without a language loaded, and `ebnf`
   nests in itself.
 - Elements:
@@ -15,6 +16,8 @@ Index: [`behaviour.md`](../behaviour.md).
   - `eol` the line end;
   - `place X`, `raw X`, `macro X`, `char X`, `int X`, `float X`, `string X`, `seq X` a slot of that sort;
     `defer X` a deferred slot, `body X` a body slot, `collect X` a collecting slot;
+  - `in G X` a slot read under the grammar held by the key G (`_bindin`), `collect in G X` its collecting
+    form; G is read when the pattern is built;
   - `( … )` a group, `[ … ]` an option, `{ … }` a repetition; they nest.
 - `|` separates alternatives in a sequence, a group, an option or a repetition; a sequence binds tighter
   than `|`. An option with alternatives becomes an `_alt` with an empty branch.
@@ -25,7 +28,7 @@ Index: [`behaviour.md`](../behaviour.md).
 ## regex
 
 - `regex EXPRESSION end` yields a pattern for `_lexrule`/`_lexsplit`, and for `_rule` where no char
-  element occurs. The content is read under regex's own grammar; the word `end` cannot occur in it.
+  element occurs. The content is read under regex's own grammar, the off ruleset `regex`; the word `end` cannot occur in it.
 - Blanks, line ends included, do not count; a space is `\ ` or `\s`.
 - `c` is the char itself, `\c` too, except `\n` `\t` `\r` (the control chars) and `\d` `\w` `\s` (digits,
   word chars, blanks).

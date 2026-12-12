@@ -6,7 +6,7 @@ _store _REPL_CMT _comment _word ; EOL
 ; each input is `_eval`'d against the persisting dict and grammar; a ParseError that waits for a closing terminal reads
 ; another line onto the input, which then runs again from its start; `_input` at the end of stdin ends the loop
 
-_set _rule _OP_PREC _pattern _word _REPL_SAY _bind S _end _macro _CU_EMIT _append S _nth EOL 0 _end
+_set _rule _OP_PREC _pattern _word _REPL_SAY _bind S _end _macro _emit _append S _nth EOL 0 _SINK _end
 
 _store _REPL_BANNER _list _word protos _word REPL _word - _word Ctrl-D _word (Ctrl-Z _word on _word Windows) _word quits.
 _store _REPL_PROMPT _cat _word protos> _SPACE
@@ -61,10 +61,10 @@ _end
 
 ; one turn: a prompt, a line, then the input it completes unless that is blank; the end of stdin stops the loop
 _store _REPL_TURN_M _macro
-    _CU_EMIT _if _len _REPL_BUF _macro _REPL_MORE _end _macro _REPL_PROMPT _end
+    _emit _if _len _REPL_BUF _macro _REPL_MORE _end _macro _REPL_PROMPT _end _SINK
     _store _REPL_IN _catch ERROR _macro _input _end
     _if _sub _typeof _REPL_IN _T_STRING _macro
-        _CU_EMIT EOL
+        _emit EOL _SINK
         _store _REPL_ON 0
     _end _macro
         _if _len _REPL_BUF _macro _store _REPL_BUF _append _REPL_BUF _nth EOL 0 _end NIL

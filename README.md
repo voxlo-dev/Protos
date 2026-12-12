@@ -15,7 +15,7 @@ How it came to be, from one word to these languages: [the video (11 min)](https:
 
 This REPL session loads **ProScript**, a surface language written in Protos
 (`examples/proscript.prs`), defines a function, turns it into a new postfix operator `N !` and
-uses it on the very next line.
+uses it on the very next line; [`examples/factorial.prs`](examples/factorial.prs) is the same program as a file.
 
 ## Documentation
 
@@ -24,7 +24,7 @@ uses it on the very next line.
 - **[Reference](docs/product/index.md).** Every word of every layer: kernel natives, prelude,
   coreutils, the notation modules, ProScript.
 - **[Examples](examples/).** Programs that each show one idea, from `helloworld.prs` to a
-  Brainfuck takeover (`brainfck.prs`).
+  Brainfuck takeover (`brainfck.prs`) and a ruleset that turns ProScript into Brainfuck and back (`brainfck-mixed.prs`).
 
 ## Installation
 

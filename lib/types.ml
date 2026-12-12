@@ -78,12 +78,17 @@ type value =
   | Native of prim                   (* a core op as a value (ADR 0161): pre-filled under `__NAME__`,
                                         runs only as a rule's body, with no activation *)
   | RuleV of rulev                   (* an installed rule or lexical rule, named by its [rv]/[lv] *)
+  | Lam of lambda                    (* a function value (ADR 0196): `_apply` binds its parameters
+                                        in front of the environment it captured (ADR 0197) *)
   | VSeq of ttag * seq               (* element-typed sequence (ADR 0036): the tag rides on the
                                         VALUE, not on the slot — an annotation that hung only on
                                         the _store would survive neither the result register nor
                                         a slot bind (behaviour/machine.md) *)
 
 and seq = { len : int; elems : value IntMap.t }
+
+(* A lambda: its parameter names and its body, whose [site] is the environment it captured. *)
+and lambda = { params : string list; lbody : macro }
 
 (* One core op (§1.4, ADR 0159): a function over resolved values. [word] is the parser word
    (`_store`), [name] the dict key of its native macro (`__STORE__`; "" for a syntax-only prim),

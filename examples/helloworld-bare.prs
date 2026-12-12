@@ -14,14 +14,15 @@ __bootstrap__ _bind _fix _fix __SLOT__ 0 0 0 0
 __bootstrap__ _cap __CAP__
 __bootstrap__ _lexrule _fix __LEXRULE__ 0 0
 __bootstrap__ _rule _fix __RULE__ 0 0
-__bootstrap__ _print __PRINT__
+__bootstrap__ _emit _fix __EMIT__ 0 0
 
 # a string literal: the text between two quotes, captured as one token
 _activate _lexrule _pattern _word " _cap TEXT _till _word " _word " _end _macro TEXT _end
+
 # `say TEXT` prints the text and a line break
 _activate _rule 0 _pattern _word say _bind TEXT _end _macro
-    _print TEXT
-    _print __EOL__
+    _emit TEXT __NIL__
+    _emit __EOL__ __NIL__
 _end
 
 say "Hello, World!"

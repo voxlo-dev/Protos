@@ -13,6 +13,26 @@ _store _TS_BAD 0
 ; this module free of the notations it tests
 _set _lexrule _pattern _word <<< _cap _TS_TEXT _till _word >>> _word >>> _end _macro _TS_TEXT _end
 
+; `_output M`: the text M prints, collected instead of streamed: `_SINK` names a buffer key of this capture's
+; depth while M runs, so captures nest; the sink comes back before an error from M is thrown on
+_store _TS_DEPTH 0
+_set _rule _OP_PREC _pattern _word _output _bind _TS_OM _end _scope _macro
+    _local _TS_OUTER _SINK
+    _store _TS_DEPTH _add _TS_DEPTH 1
+    _local _TS_BUF _cat _word _TS_OUT_ _string _TS_DEPTH
+    _store _get _TS_BUF EMPTY_STRING
+    _store _SINK _TS_BUF
+    _local _TS_ODONE 0
+    _local _TS_OE _catch ERROR _macro
+        _exec _TS_OM
+        _store _TS_ODONE 1
+    _end
+    _store _SINK _TS_OUTER
+    _store _TS_DEPTH _sub _TS_DEPTH 1
+    _if _TS_ODONE NIL _macro _throw ERROR _TS_OE _end
+    _del _get _TS_BUF
+_end
+
 ; a failure line for the current test from the list _TS_WORDS, joined by blanks; marks the test failed
 _store _TS_FAIL_M _macro
     _store _TS_BAD 1

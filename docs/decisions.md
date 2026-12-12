@@ -2,12 +2,21 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0193`**
+**Next decision: `0202`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0201** `T-061` leaves `lambdas-types` for a sprint of its own that decides and builds user types (amends 0193) · `accepted` 2026-12-12 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0200** ProScript lambdas are `fun (A, B) { … }` and `fun x { … }`, a keyword in front instead of `=>`; `fun` is reserved; `( X )` only brackets; calls unchanged (T-124, supersedes the lambda syntax of 0198) · `accepted` 2026-12-12 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0199** A ruleset is on or off and `_set` follows it; `_activate`/`_deactivate H` toggle it, `_deactivate` creates a missing one off (owned by the current ruleset), `_ruleset` yields the handle it leaves, `_rules H` is its grammar; ProScript `ruleset NAME with { … }`, `activate`/`deactivate`, `rule token|split|skip`; `ebnf`/`regex` grammars are rulesets; EBNF `in G X` (T-111, T-112) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0198** ProScript lambdas are `(A, B) => { … }`, a function a variable (`name = (…) => { … }`); `x => { … }`; `F(…)`, `=>`, `( … )` and `S[I]` at 96, `run M` is `M()`, `run F with (…)`, a trailing block `F(…) { … }` / `F { … }` is a last argument; `return` leaves the lambda; `define` unchanged (T-050, T-114, refines 0106) · `accepted` 2026-12-10 · syntax `superseded by 0200` · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0197** A lambda captures its body's site, else the environment `_lambda` runs in, and keeps it alive: closures, lexical for lambdas (T-050, amends 0104) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0196** A lambda is kernel value form id 10 (`_T_LAMBDA`): `__LAMBDA__ PARAMS M` builds it, `__APPLY__ F ARGS` applies a lambda, a macro (no arguments) or a native; a rule-body activation runs in front of its body's site (T-050, refines 0106, 0161) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0195** Output is one native `__EMIT__ MODE V T` (`_EMIT_OUT`: NIL = stdout, a key name = append there; `_EMIT_FILE`: a whole file), input `__READ__ SRC` (NIL = a stdin line); `_print V` sends to the sink key `_SINK`; `__OUTPUT__` goes, `_output` is a `kernel/test.prs` rule redirecting `_SINK`; `_CU_EMIT` goes; natives −3 (T-099, applies 0175, amends 0181, 0183) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0194** `__APPEND__` becomes the family `__SEQ__ MODE A B` (`_SEQ_ELEM`, `_SEQ_ALL`); `_append` and `_cat` are prelude `_fix` rules over it, coreutils' Protos `_cat` goes — a list print ~2× faster (T-095, refines 0175, 0181) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
+- **0193** Sprint `lambdas-types` runs before `compiled-bodies` and takes `T-095`, `T-099`, `T-110`–`T-112` beside `T-050`; `T-061` is settled there, built later (amends the backlog roadmap) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0192** The `docs-rewrite` state ships as `0.1.0`, not `1.0.0`: while the major is `0` a release may break programs, `1.0.0` is the first that promises compatibility; the roadmap's 1.1+ becomes 0.2+ (supersedes 0186) · `accepted` 2026-11-28 · [release-0.1.0](../artefacts/release-0.1.0/release.md)
 - **0191** ProScript `"…"` and `'…'` take the escapes `\n \t \r \0 \\ \" \'`, an unknown one is a RunError when the literal is read; `"""…"""` stays verbatim; one lexical rule per quote (refines 0188) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)
 - **0190** ProScript `for I of S` iterates indices, `for I in N` counts `0 … N−1`, `switch V case A then { … } … else { … }` chains like `if … else`, first `==` match wins, no match yields NIL (T-049) · `accepted` 2026-11-28 · [docs-rewrite](../artefacts/docs-rewrite/sprint-decisions.md)

@@ -57,7 +57,9 @@ build them come from the [prelude](prelude.md). Index: [`behaviour.md`](../behav
 
 ## Precedence and anchors
 
-- A slot directly followed by a terminal parses at the loosest floor (−1), so it takes every operator.
+- A slot directly followed by a terminal, or by a terminal-led `_opt` or `_rep`, parses at the loosest
+  floor (−1), so it takes every operator; `_opt X _rep , X _end _end` takes a full expression as its first
+  element.
 - A juxtaposed operand — not separated by a terminal from what follows — parses at the tightest
   ceiling: one nud atom, no led rule folds. This holds for a slot-led `_rep` element, a kernel op's
   operands (`_add A B`), the elements of `_pattern` and the arguments of `_rule`. Nesting stays free:
