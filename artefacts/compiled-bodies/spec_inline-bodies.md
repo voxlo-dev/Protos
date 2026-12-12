@@ -1,6 +1,6 @@
 # Spec — inline single-unit bodies
 
-Date: 2026-12-12 · Status: approved · Tickets: `T-077`, `T-125`
+Date: 2026-12-12 · Status: done · Tickets: `T-077`, `T-125`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -86,7 +86,7 @@ Against the sprint's **Macros and activation** context (`docs/behaviour/machine.
   `inline_body`; `plain_slots` and the collect table per the fixes.
 - Tests construct macros by record literal in `test/unit/helpers.ml`, `test_eval.ml`,
   `test_oracle.ml`: they get the new field.
-- `docs/architecture.md` (Frames & activation) names the frameless path — docs step.
+- `docs/architecture.md` (Frames & activation) names the frameless path — sprint close.
 
 ## Strategy
 
@@ -107,21 +107,21 @@ Against the sprint's **Macros and activation** context (`docs/behaviour/machine.
    fixes, tests first · ticket: `T-125` · files: `lib/types.ml` (`macro`, `frame`),
    `lib/build.ml` (`make_macro`, `build_rule`), `lib/frame.ml` (`push`, `find_cell`),
    `lib/eval.ml` (`bind_generic`, `apply_value`, `activate`, `plain_slots`), `test/unit/`
-   - [ ] The core tests of **Test scope** are written first and seen red for the missing
+   - [x] The core tests of **Test scope** are written first and seen red for the missing
          behaviour (frame counts, frame chain), then green.
-   - [ ] `dune test` green: unit suite and every `test/protos/` file.
-   - [ ] `bench/bench.py` against `202c39fe` (`.temp/bench-base.exe`), one session, alternating:
+   - [x] `dune test` green: unit suite and every `test/protos/` file.
+   - [x] `bench/bench.py` against `202c39fe` (`.temp/bench-base.exe`), one session, alternating:
          no case slower beyond its band; the numbers go into **Measurements**.
 
 ## Acceptance criteria
 
-- [ ] A single-unit unscoped rule or lambda body reduces without a frame push, from its first
+- [x] A single-unit unscoped rule or lambda body reduces without a frame push, from its first
       reduction on; a multi-unit, scoped or catching body activates as before.
-- [ ] Dynamic resolution inside such a body is unchanged: computed keys hit its slots, lambdas
+- [x] Dynamic resolution inside such a body is unchanged: computed keys hit its slots, lambdas
       and sites capture its slot namespace, `_local` lands where it did.
-- [ ] Recursion through single-unit bodies still ends in `stack depth limit N exceeded`.
-- [ ] A RunError raised in such a body carries no frame entry for it.
-- [ ] No bench case slower than `202c39fe`; the gain is recorded below.
+- [x] Recursion through single-unit bodies still ends in `stack depth limit N exceeded`.
+- [x] A RunError raised in such a body carries no frame entry for it.
+- [x] No bench case slower than `202c39fe`; the gain is recorded below.
 
 ## Measurements
 
@@ -136,4 +136,19 @@ Spike, `202c39fe` against the prototype, wall time medians (5 runs), two rounds:
 | matrix_mul n=100 | 0.201–0.203 s | 0.199–0.202 s | 0.199 s |
 | load | 0.073–0.074 s | 0.072–0.074 s | 0.074 s |
 
-The build's own run goes here.
+Build `89c1187e` against `202c39fe`, one session, full bench alternating base · new · base · new
+(medians of 5 runs; change of the summed medians; the first base `load` run, 0.091 s, is a cold start):
+
+| Case | n | base | new | change |
+| --- | --- | --- | --- | --- |
+| load | 0 | 0.073 s | 0.072–0.073 s | −1 % |
+| bubblesort | 50 / 100 / 200 | 0.081 / 0.099–0.100 / 0.175–0.176 s | 0.079 / 0.095–0.098 / 0.158–0.159 s | −3 / −3 / −10 % |
+| bubblesort_lambda | 50 / 100 / 200 | 0.079–0.080 / 0.094–0.095 / 0.154–0.156 s | 0.077–0.078 / 0.089–0.090 / 0.137–0.139 s | −3 / −5 / −11 % |
+| quicksort | 100 / 300 / 600 | 0.087 / 0.117 / 0.165–0.167 s | 0.085–0.086 / 0.113 / 0.155 s | −2 / −3 / −7 % |
+| quicksort_lambda | 100 / 300 / 600 | 0.080 / 0.097–0.099 / 0.123 s | 0.078 / 0.094 / 0.117–0.119 s | −3 / −4 / −4 % |
+| matrix_mul | 30 / 100 | 0.085–0.086 / 0.202–0.203 s | 0.083 / 0.193–0.196 s | −3 / −4 % |
+| matrix_mul_lambda | 30 / 100 | 0.083–0.084 / 0.197–0.200 s | 0.082–0.083 / 0.190 s | −1 / −4 % |
+| parse | 1000 / 3000 | 0.126–0.127 / 0.250 s | 0.124–0.126 / 0.243–0.244 s | −1 / −3 % |
+
+No case slower. The build gains more than the spike: its first reduction is already frameless and
+the allocation fixes are in.
