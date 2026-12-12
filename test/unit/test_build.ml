@@ -825,13 +825,13 @@ let t_native_body_is_kept () =
 let t_native_body_counts_distinct_dsts () =
   ignore (native_rule "_rule 0 _pattern _word p _bind a _bind a _end __SIGN__");
   ignore (native_rule "_rule 0 _pattern _word p _bind a _opt _bind b _end _end _fix __ARITH__ 0 _ARITH_ADD");
-  ignore (native_rule "_rule 0 _pattern _word p _end __INPUT__")
+  ignore (native_rule "_rule 0 _pattern _word p _end _fix __READ__ 0 __NIL__")
 
 let t_native_body_arity_mismatch () =
   fresh (); boot ();
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _end _fix __ARITH__ 0 _ARITH_ADD");
   expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _bind c _end _fix __ARITH__ 0 _ARITH_ADD");
-  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _end __INPUT__")
+  expect_build (fun () -> eb "_rule 0 _pattern _word p _bind a _bind b _end _fix __READ__ 0 __NIL__")
 
 let t_native_body_variadic_is_rejected () =
   fresh (); boot ();

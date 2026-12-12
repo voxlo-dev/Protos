@@ -42,7 +42,7 @@ n/a — stateless.
   opam audit tool exists; the check is that `lib/dune` and `bin/dune` name no third-party library
   (`grep -n libraries lib/dune bin/dune`).
 - **Secrets:** `gitleaks git --log-opts="<tag>..main"` (whole history for the first release:
-  `gitleaks git`), plus `gh api repos/voxlo-dev/protos/secret-scanning/alerts?state=open`.
+  `gitleaks git`); gitleaks 8.18 from apt names the subcommand `detect` instead of `git`, plus `gh api repos/voxlo-dev/protos/secret-scanning/alerts?state=open`.
 
 ### Waivers
 
@@ -51,4 +51,4 @@ None.
 ## Preconditions
 
 - `gh auth status` logged in with push rights on `voxlo-dev/protos`.
-- `gitleaks` installed (`winget install Gitleaks.Gitleaks`).
+- `gitleaks` installed (`winget install Gitleaks.Gitleaks`, on Ubuntu `sudo apt install gitleaks`).

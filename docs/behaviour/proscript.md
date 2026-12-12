@@ -34,11 +34,11 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
 
 | Prec | Forms | Assoc |
 | --- | --- | --- |
-| 100 | `rule`, `define`, `if`, `while`, `for`, `switch`, `try` | — |
-| 95 | `run`, `delete`, `import`, `input`, `break`, bare `return`, the `define` call `run PATTERN` | — |
-| 92 | `S[I]` | — |
+| 100 | `rule` (syntax, `token`, `split`, `skip`), `ruleset … with`, `define`, `if`, `while`, `for`, `switch`, `try` | — |
+| 96 | `F(…)`, `F(…) { … }`, `F { … }`, `fun (…) { … }`, `fun X { … }`, `( X )`, `S[I]` | left |
+| 95 | `run`, `run … with (…)`, `delete`, `import`, `input`, `break`, `continue`, bare `return`, `activate`, `deactivate`, the `define` call `run PATTERN` | — |
 | 91 | `++X` `--X` `X++` `X--` | — |
-| 90 | `{ … }`, `( X )`, `[ … ]` | — |
+| 90 | `{ … }`, `[ … ]` | — |
 | 85 | `readfile`, `typeof`, `tochar`, `toint`, `tofloat`, `lengthof` | — |
 | 81 | unary `~` | — |
 | 80 | unary `-` | — |
@@ -64,8 +64,11 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
 ## Statements and values
 
 - `{ … }` is a macro literal with its own scope, one statement per line; it runs where a form runs it
-  (`run`, `if`, a loop, a function).
-- `run M` runs the macro M, or the macro a key holds.
+  (`run`, `if`, a loop, a function, a call).
+- `( X )` brackets one expression; a bracketed place stays a place. `()` or several items without `fun`
+  are a RunError.
+- `run M` is `M()`: it applies M, a macro, a lambda or a native, or the one a key holds, to no argument;
+  `run NIL` is a RunError.
 - `A ; B` runs A, then B, and yields B; a trailing `;` is allowed.
 - `X = V` writes V through the place X and yields V; `a = b = 5` chains.
 - `local X` and `local X = V` declare X in the caller's innermost scope, NIL without `=`; V is evaluated
@@ -83,10 +86,11 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
 
 ## IO and conversion
 
-- `print V` prints V as coreutils' `_print` does — its text and a line break — and yields V.
+- `print V` prints V as coreutils' `_print` does — its text and a line break — and yields V; a lambda
+  prints as `lambda(A, B)`.
 - `input` reads one line of stdin as a string; `readfile P` a file's text; `writefile T to P` writes T and
   yields it.
-- `typeof V` is the type id; `tochar V` the char of a code or one-char string.
+- `typeof V` is the type id, 10 for a lambda; `tochar V` the char of a code or one-char string.
 - `toint V` and `tofloat V` convert a number, or read a text with an optional sign and blanks at its ends
   (`toint "-42"`, `tofloat " 1.5 "`); a text that is no number, or for `toint` no int, is a RunError.
 
@@ -104,11 +108,14 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
 - `if C then B` and `if C then B else B2` run B when C is non-zero, else B2; the branches are macros
   (`{ … }`); the taken branch's value is the result, NIL without `else`.
 - `while C do B` evaluates C before every iteration and runs B while it is non-zero.
-- `for X in S do B` runs B once per element of S, stored in X; yields S.
-- `for I of S do B` runs B once per index `0 … lengthof S − 1`; yields S.
-- `for I in N do B` with an int N counts I through `0 … N − 1`, nothing for N ≤ 0; yields N.
-- The loop variable is declared in the caller's scope.
+- `for X in S do B` runs B once per element of S, stored in X.
+- `for I of S do B` runs B once per index `0 … lengthof S − 1`.
+- `for I in N do B` with an int N counts I through `0 … N − 1`, nothing for N ≤ 0.
+- The loop variable is declared in the caller's scope. Every loop yields 1 when it ends by itself.
 - `break` leaves the innermost `while` or `for`, which then yields 0; outside a loop it is a RunError.
+- `continue` ends the current round of the innermost `while` or `for` and goes on with the next (`while`
+  tests its condition again); outside a loop it is a RunError. A block passed to a function that loops
+  continues the loop it was written in.
 - `switch V case A then B1 case C then B2 … else BE` evaluates the case values in order up to the first
   one `==` V and runs its body, which is the result; no match runs BE, or yields NIL without `else`. The
   cases chain on one line or on the closing `}` lines, like `} else {`; a list is a case value too.
@@ -122,6 +129,23 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
   `[KIND, MESSAGE, WHERE]` triple — E is set to the thrown value and H runs, its value the result. E is
   declared in the caller's scope.
 
+## Lambdas and calls
+
+- `fun (A, B) { BODY }` is a lambda over the parameters A, B, …; `fun X { BODY }` one over X, `fun () { … }`
+  one without. Parameters are bare names; BODY runs in its own scope, and `return V` leaves the lambda.
+  `fun` is reserved.
+- A lambda captures the environment it is made in: its body reads and writes the locals and parameters
+  around it, also after the activation that made them has ended.
+- `F(A, B)` applies F — a lambda, a block or a native — to its arguments; `F()` to none; `F(…)(…)` chains.
+  `F(A) { … }` passes the block as one more, last argument, `F { … }` is `F({ … })`. A block is a function
+  without parameters: `M()` runs it.
+- `run F with (A, B)` is `F(A, B)`.
+- At 96 a call is tighter than every keyword form: `run g to f(1)` takes the call into its last slot,
+  `fun (a) { … }(2)` applies the lambda.
+- `name = fun (…) { … }` and `local name = fun (…) { … }` hold a function in a variable; a lambda fits a
+  `define` slot, so `define each S do F = { for E in S do { F(E) } }` is called as
+  `run each xs do fun x { print x }`.
+
 ## Lists
 
 - `[a, b, …]` is a list, `[]` the empty one; lists nest.
@@ -129,13 +153,21 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
 
 ## Rules and functions
 
-- `rule PATTERN prec P run BODY` and `rule PATTERN prec P assoc right run BODY` build and activate a rule in
-  the caller's scope, filed in the current ruleset.
+- `rule PATTERN prec P run BODY` and `rule PATTERN prec P assoc right run BODY` build a syntax rule and file
+  it in the current ruleset, active in the caller's scope when that ruleset is on; they yield the rule.
+- `rule token P` and `rule token P run { … }` build a token rule (`_lexrule`), `rule split P [run { … }]` a
+  splitting one (`_lexsplit`), `rule skip P` trivia (`_lexskip`); P is any lexical pattern value
+  (`regex … end`, a key), the block the action. They file like syntax `rule`. `token`, `split` and `skip`
+  are terminals only after `rule`.
+- `ruleset NAME with { … }` runs the block with NAME as the current ruleset — created off if missing, an
+  existing one keeping its state — switches back and yields `_rules NAME`, a grammar value.
+  `activate H` and `deactivate H` turn the ruleset H on and off.
 - `define PATTERN = { BODY }` builds a function: a nud rule led by `run`, at 95, whose UPPERCASE-initial
   words are its parameters (slots) and whose other words are terminals. The pattern runs up to the first
   `=` and needs at least one terminal.
   The pattern is cut into tokens as a call is chunked, so `define X plus(Y) = …` and `define a<b = …` are
-  callable; a parameter glued to punctuation becomes terminal, slot, terminal.
+  callable; a parameter glued to punctuation becomes terminal, slot, terminal. A pattern in which `(`
+  follows a parameter directly (`define A(B)`) reads as an application.
 - `define` activates the rule in the caller's scope and yields it; it stores no key.
 - A call is `run PATTERN-INSTANCE`, e.g. `run 3 max 7`.
 - The body sees the grammar of the `define` line plus its own rule, so it may call itself. Mutual

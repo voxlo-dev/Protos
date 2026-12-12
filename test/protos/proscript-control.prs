@@ -566,6 +566,66 @@ _test _word break_leaves_the_loop_it_was_written_in _macro
     _expect lb_log W
 _end
 
+// --- `continue`: ends the round of the innermost loop and goes on with the next, in every loop form; `while`
+// tests its condition again, a nested `continue` skips only the inner round, a block passed to a function that
+// loops itself continues the loop it was written in, it passes through `try` as no throw, and the loops still
+// yield their value; outside a loop it is a RunError
+lc_log = [ ]
+for lc_i in 6 do {
+    if lc_i % 2 == 0 then { continue }
+    lc_log += lc_i
+}
+for lc_x in [ 10 , 20 , 30 ] do {
+    if lc_x == 20 then { continue }
+    lc_log += lc_x
+}
+lc_of = for lc_j of [ 7 , 8 , 9 ] do {
+    if lc_j == 0 then { continue }
+    lc_log += 100 + lc_j
+}
+for lc_r in 0 until 3 do {
+    if lc_r == 1 then { continue }
+    lc_log += 200 + lc_r
+}
+lc_n = 0
+while lc_n < 5 do {
+    lc_n = lc_n + 1
+    if lc_n < 4 then { continue }
+    lc_log += 300 + lc_n
+}
+for lc_a in 2 do {
+    for lc_b in 3 do {
+        if lc_b == 1 then { continue }
+        lc_log += 400 + lc_a * 10 + lc_b
+    }
+    lc_log += 499
+}
+define lceach L do F = {
+    for lc_y in L do { run F }
+    0
+}
+lc_m = 0
+while lc_m < 3 do {
+    lc_m = lc_m + 1
+    run lceach [ 1 , 2 ] do {
+        if lc_m == 2 then { continue }
+    }
+    lc_log += 500 + lc_m
+}
+for lc_z in 3 do {
+    try { if lc_z == 1 then { continue } } catch lc_e { lc_log += 666 }
+    lc_log += 600 + lc_z
+}
+lc_text = "continue"
+_test _word continue_skips_the_round_it_was_written_in _macro
+    _expect lc_n 5
+    _expect lc_m 3
+    _expect lc_of 1
+    _store W _list 1 3 5 10 30 101 102 200 202 304 305 400 402 499 410 412 499 501 503 600 602
+    _expect lc_log W
+    _expect_error _word RunError _macro _eval lc_text _word lc_src _end
+_end
+
 // --- short-circuit: `and`/`or` evaluate the right operand only while the result is
 // open, seen on a counter; precedence stays, an unbound right operand is never read, and `true or …` is true
 sc_z = 0
@@ -707,7 +767,7 @@ _test _word post_and_pre_increment_and_decrement _macro
     _expect in_c 11
 _end
 // --- more loop forms and switch: `for I of S` runs over the indices and yields S, `for I in N`
-// counts 0 to N - 1 and yields N, none for N <= 0; `break` leaves each; `switch` runs the first case whose value
+// counts 0 to N - 1, none for N <= 0; each yields 1; `break` leaves each; `switch` runs the first case whose value
 // `==` its value, evaluated in order up to it, else the else body, else NIL; cases chain on the closing lines
 lf_L = [ 10 , 20 , 30 ]
 lf_idx = []
@@ -723,14 +783,20 @@ for lf_k in 10 do { if lf_k == 2 then { break }; lf_brk += lf_k }
 for lf_i of lf_L do { if lf_i == 1 then { break }; lf_brk += lf_i }
 lf_sum = 0
 for lf_k in 2 + 1 do { lf_sum = lf_sum + lf_k }
+lf_w0 = while 0 do { lf_none = 4 }
+lf_wb = while 1 do { break }
+lf_fb = for lf_k in 3 do { break }
 _test _word for_of_iterates_indices_and_for_in_n_counts _macro
     _expect lf_idx _list 0 1 2
-    _expect lf_res lf_L
+    _expect lf_res 1
     _expect lf_none 0
     _expect lf_cnt _list 0 1 2 3
-    _expect lf_n 4
+    _expect lf_n 1
     _expect lf_brk _list 0 1 0
     _expect lf_sum 3
+    _expect lf_w0 1
+    _expect lf_wb 0
+    _expect lf_fb 0
 _end
 sw_x = 2
 sw_a = switch sw_x case 1 then { "one" } case 1 + 1 then { "two" } else { "many" }

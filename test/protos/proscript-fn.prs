@@ -428,4 +428,106 @@ _test _word a_field_is_a_rule_over_a_sequence _macro
     _store W _list 99 5
     _expect sf_q W
 _end
+// --- lambdas: `fun (A, B) { … }` is a function value and `fun x { … }` one with one parameter; `F(…)` applies it;
+// a lambda keeps the names in view where it was made; `return` leaves the lambda; a block after a call is one
+// more argument; `run F` is `F()`; a call and a lambda fit the last slot of a `define` call
+lb_add = fun (A, B) { A + B }
+lb_sum = lb_add(3, 4)
+lb_inc = fun x { x + 1 }
+lb_i = lb_inc(lb_inc(1))
+lb_t = typeof lb_add
+lb_s = _string lb_add
+lb_none = fun () { 42 }
+lb_n = lb_none()
+lb_r = run lb_none
+lb_iife = run fun () { 5 }
+lb_adder = fun (N) { fun (X) { X + N } }
+lb_a7 = lb_adder(3)(4)
+lb_now = fun (A, B) { A + B }(1, 2)
+lb_now1 = fun x { x * 2 }(4)
+lb_mk = fun () {
+    local lb_c = 0
+    fun () { lb_c = lb_c + 1 }
+}
+lb_c1 = lb_mk()
+lb_c1()
+lb_c1v = lb_c1()
+lb_c2v = lb_mk()()
+lb_map = fun (S, F) {
+    local OUT = []
+    for E in S do { OUT = OUT + F(E) }
+    OUT
+}
+lb_dbl = lb_map([1, 2, 3], fun (X) { X * 2 })
+lb_dbl2 = lb_map([1, 2, 3], fun x { x * 2 })
+define lbouter X = {
+    local f = fun (Y) { return Y + 1 }
+    local r = f(X)
+    r * 10
+}
+lb_ret = run lbouter 1
+lb_twice = fun (M) { M() + M() }
+lb_tw = lb_twice { 3 }
+lb_tw2 = lb_twice({ 4 })
+lb_with = fun (A, M) { A + M() }
+lb_w = lb_with(1) { 10 }
+define lbeach S do F = { for E in S do { F(E) } }
+lb_acc = 0
+run lbeach [1, 2, 3] do fun x { lb_acc = lb_acc + x }
+define lbpair A to B = { [A, B] }
+lb_to = run lbpair 1 to lb_inc(5)
+lb_k = [7, 8]
+lb_ix = run lbpair 1 to lb_k[1]
+lb_rw = run lb_add with (1, 2)
+lb_rw0 = run lb_none with ()
+lb_rwl = run fun (A) { A * 3 } with (2)
+lb_len = __LEN__("abc")
+lb_g = (1 + 2) * 2
+lb_l = [1 + 1, 2]
+lb_l1 = [1 + 1]
+_test _word a_lambda_is_a_value_applied_with_parentheses _macro
+    _expect lb_sum 7
+    _expect lb_i 3
+    _expect lb_t 10
+    _expect lb_s "lambda(A, B)"
+    _expect lb_n 42
+    _expect lb_r 42
+    _expect lb_iife 5
+    _expect lb_now 3
+    _expect lb_now1 8
+    _expect lb_len 3
+_end
+_test _word a_lambda_keeps_the_names_it_was_made_with _macro
+    _expect lb_a7 7
+    _expect lb_c1v 2
+    _expect lb_c2v 1
+    _expect lb_dbl [2, 4, 6]
+    _expect lb_dbl2 [2, 4, 6]
+_end
+_test _word return_leaves_the_lambda _macro
+    _expect lb_ret 20
+_end
+_test _word a_block_after_a_call_is_its_last_argument _macro
+    _expect lb_tw 6
+    _expect lb_tw2 8
+    _expect lb_w 11
+    _expect lb_acc 6
+    _expect lb_to [1, 6]
+    _expect lb_ix [1, 8]
+    _expect lb_rw 3
+    _expect lb_rw0 42
+    _expect lb_rwl 6
+_end
+_test _word brackets_and_lists_take_full_expressions _macro
+    _expect lb_g 6
+    _expect lb_l [2, 2]
+    _expect lb_l1 [2]
+_end
+_test _word a_call_checks_its_callee_and_arity _macro
+    _expect_error _word RunError _macro lb_add(1) _end
+    _expect_error _word RunError _macro lb_s(1) _end
+    _expect_error _word RunError _macro () _end
+    _expect_error _word RunError _macro (1, 2) _end
+    _expect_error _word RunError _macro fun (1) { 1 } _end
+_end
 _report _word proscript_fn

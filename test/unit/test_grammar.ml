@@ -72,6 +72,14 @@ let t_slot_prec () =
   Alcotest.(check bool) "tightest is above every installable precedence" true
     (Grammar.tightest > 1_000_000)
 
+(* A terminal-led `_rep` behind a slot anchors it as a terminal-led `_opt` does, so the first element
+   of a `[ X , X … ]` list is a full expression; a slot-led one does not. *)
+let t_next_is_term_rep () =
+  let sl = PSlot { sort = Sort TNil; dst = "X"; collect = false; mode = Plain } in
+  Alcotest.(check bool) "terminal-led _rep" true
+    (Grammar.next_is_term ~end_is_term:false [ PRep [ PTerm ","; sl ] ]);
+  Alcotest.(check bool) "slot-led _rep" false (Grammar.next_is_term ~end_is_term:false [ PRep [ sl ] ])
+
 (* --- grammar: follow_of (spec_follow-gate.md) ------------------------------- *)
 
 let a_slot = PSlot { sort = Sort TNil; dst = "S"; collect = false; mode = Plain }
@@ -547,6 +555,7 @@ let suite =
   ; Alcotest.test_case "lookup miss" `Quick t_lookup_miss
   ; Alcotest.test_case "nud/led separate" `Quick t_nud_led_separate
   ; Alcotest.test_case "slot precedence" `Quick t_slot_prec
+  ; Alcotest.test_case "a terminal-led _rep anchors a slot" `Quick t_next_is_term_rep
   ; Alcotest.test_case "add_lex stamps lv and bumps version" `Quick t_add_lex_stamps_and_bumps
   ; Alcotest.test_case "remove_lex bumps version, absent gives None" `Quick t_remove_lex
   ; Alcotest.test_case "remove_lex uncovers the older rule" `Quick t_remove_lex_uncovers_older

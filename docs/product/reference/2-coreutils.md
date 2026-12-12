@@ -25,12 +25,14 @@ loading, the current ruleset is `main`.
 
 ## Utilities
 
+`_append` and `_cat` are prelude words ([page 1](1-prelude.md#sequences-and-values)), usable with or
+without coreutils.
+
 | Form | Yields |
 | --- | --- |
 | `_list A B …` | a list of the operands, up to the end of the line |
 | `_text C …` | a string of the code points C, up to the end of the line |
 | `_each X L M` | nil; runs M once per element of L, the element stored in the key X |
-| `_cat A B` | B's elements after A's, of A's sequence type |
 | `_slice L FROM TO` | elements FROM to TO − 1; a string from a string, else a list |
 | `_init L` | all but the last element |
 | `_last L` | the last element |
@@ -78,16 +80,6 @@ _each E L _macro _print E _end
 1
 2
 3
-```
-
-### `_cat`
-
-```protos
-_print _cat _word ab _word cd
-```
-
-```output
-abcd
 ```
 
 ### `_slice`, `_init`, `_last`
@@ -172,15 +164,27 @@ a b
 
 ## Rulesets
 
-A ruleset is a named list of rules; its handle is the name, a string. One ruleset is current at a time.
+A ruleset is a named list of rules; its handle is the name, a string. A ruleset is **on**, its rules
+active, or **off**, its rules only a list — a grammar to read through, or to turn on later. One ruleset is
+current at a time.
 
 | Form | Prec | Yields |
 | --- | --- | --- |
-| `_set RULE` | 5 | RULE, activated and filed in the current ruleset |
-| `_ruleset NAME` | 95 | makes NAME current; created empty if missing, else it keeps its rules |
-| `_unload HANDLE` | 95 | deactivates every rule of that ruleset and drops it |
+| `_set RULE` | 5 | RULE, filed in the current ruleset and activated when that ruleset is on |
+| `_ruleset NAME` | 95 | the handle current before; makes NAME current, created on if missing, else it keeps its rules and state |
+| `_rules NAME` | 95 | the rules of NAME, on or off, in filing order — a grammar value; NIL for a missing one |
+| `_activate H` | `_OP_PREC` | turns the off ruleset H on, its rules active in the caller's scope |
+| `_deactivate H` | `_OP_PREC` | turns the on ruleset H off; a missing H is created off |
+| `_unload HANDLE` | 95 | deactivates what is active of that ruleset and drops it, on or off |
 
-- A ruleset an unload dropped is created again by the next `_set` into it.
+- `_comment`, `_tokengroup` and `_tokensingle` file like `_set`.
+- Reopening a ruleset adds to it; since `_ruleset` yields the handle it leaves, a section switches back
+  with `_ruleset` of that handle.
+- `_activate` of an on or missing ruleset and `_deactivate` of an off one are RunErrors. A rule or a list
+  goes to the prelude's `_activate`/`_deactivate` as before.
+- A ruleset `_deactivate` creates belongs to the ruleset current then: unloading that one drops it too.
+  Unloading a missing ruleset is a RunError.
+- A ruleset an unload dropped is created again, on, by the next `_set` into it.
 - `_set` inside a scope files a rule that ends with that scope.
 
 ```protos
@@ -197,6 +201,24 @@ _print one
 2
 ```
 
+An off ruleset is a grammar: written with the normal `_set`, read through `_bindin` or `_parse`, and
+turned on when wanted.
+
+```protos
+_deactivate _word digits
+_store MAIN _ruleset _word digits
+_set _rule 50 _pattern _word one _end _macro 1 _end
+_ruleset MAIN
+_print _len _rules _word digits
+_activate _word digits
+_print one
+```
+
+```output
+1
+1
+```
+
 ## Modules
 
 ```text
@@ -206,11 +228,11 @@ _import PATH                (prec 95)
 - Loads the file PATH once as a module and yields its handle, the file name without directories. PATH is
   a string and resolves like `_read`, against the importing file's directory; two files of one name are
   one module.
-- While the module loads its own ruleset is current, and it sees only the prelude, coreutils and its own
+- While the module loads its own ruleset is current and on, and it sees only the prelude, coreutils and its own
   imports: the importer's rules are held back and come back afterwards. A module written in a language
   imports that language itself.
-- Importing a module already loaded loads nothing; it activates that module's rules again for the
-  importer, and those of the modules it imported.
+- Importing a module already loaded loads nothing; it turns the module on again if it was turned off and
+  activates its rules again for the importer, and those of the modules it imported.
 - `_unload` of the handle makes the module importable again. A module whose load fails is unloaded, the
   importer's rules come back, and the error passes on.
 
@@ -271,7 +293,7 @@ seq(nil) = [ 1 2 ]
 | Form | Yields |
 | --- | --- |
 | `_string V` | V as text: a string as itself, a list as `TYPE = [ E1 E2 … ]`, anything else in the kernel's form |
-| `_print V` | V; streams `_string V` and a line break |
+| `_print V` | V; sends `_string V` and a line break to `_SINK`, stdout by default |
 | `_keys` | every key the program and the layers wrote, sorted, as strings — no `__` keys |
 | `_dump` | the dict as text, one `KEY : VALUE` line per key of `_keys` |
 

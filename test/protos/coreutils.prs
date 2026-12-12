@@ -52,7 +52,7 @@ _end
 _store KS _join _keys _word ,
 _test _word keys_hide_prefilled_keys _macro
     _expect _contains KS _word SUM 1
-    _expect _contains KS _word __PRINT__ 0
+    _expect _contains KS _word __EMIT__ 0
 _end
 
 ; --- rulesets: `_ruleset` makes one current, `_set` files a rule there, `_unload` drops exactly that set
@@ -67,6 +67,65 @@ _test _word a_ruleset_loads_and_unloads_as_a_unit _macro
     _expect RA 8
     _expect RB 12
     _expect_error _word RunError _macro arrow2 _end
+_end
+
+; --- rulesets on and off: `_set` follows the current ruleset's state; `_deactivate` turns a ruleset off or creates a
+; missing one off, owned by the current ruleset; `_activate` turns it on; `_ruleset` yields the handle it leaves, so a
+; section switches back; `_rules` hands the rules out as a grammar; `_unload` drops a ruleset with those it owns
+_ruleset _word gown
+_deactivate _word gr
+_store GR_HOST _ruleset _word gr
+_set _rule 95 _pattern _word gw2 _bindraw X _end _macro _mul X 2 _end
+_comment _word % EOL
+_deactivate _word gin
+_store GIN_HOST _ruleset _word gin
+_set _rule 95 _pattern _word gw5 _bindraw X _end _macro _mul X 5 _end
+_import _word fixtures/gimport.prs
+_ruleset GIN_HOST
+_store GR_SET _set _rule 95 _pattern _word gw4 _bindraw X _end _macro _mul X 4 _end
+_ruleset GR_HOST
+_ruleset _word gr
+_set _rule 95 _pattern _word gw3 _bindraw X _end _macro _mul X 3 _end
+_ruleset _word main
+_store GR_LEN _len _rules _word gr
+_store GIN_LEN _len _rules _word gin
+_store GR_IMP gimp
+_unload _word gimport.prs
+_set _rule 95 _pattern _word gread _collect _bindin _rules _word gr GX _word gend _end _macro GX _end
+_store GR_READ gread gw2 4 % a note
+gw3 4 gend
+_activate _word gin
+_store GIN_ON gw5 2
+_ruleset _word gin
+_set _rule 95 _pattern _word gw6 _bindraw X _end _macro _mul X 6 _end
+_ruleset _word main
+_store GIN_SET_ON gw6 2
+_deactivate _word gin
+_ruleset _word gin
+_set _rule 95 _pattern _word gw7 _bindraw X _end _macro _mul X 7 _end
+_ruleset _word main
+_store GIN_LEN2 _len _rules _word gin
+_activate _word gin
+_store GIN_BACK gw7 2
+_deactivate _word gin
+_unload _word gown
+_test _word rulesets_turn_on_and_off _macro
+    _expect GR_HOST _word gown
+    _expect GIN_HOST _word gr
+    _expect GR_LEN 4
+    _expect GIN_LEN 1
+    _expect _typeof GR_SET 8
+    _expect GR_IMP 7
+    _expect GR_READ _list 8 12
+    _expect GIN_ON 10
+    _expect GIN_SET_ON 12
+    _expect GIN_LEN2 3
+    _expect GIN_BACK 14
+    _expect_error _word ParseError _macro gw2 4 _end
+    _expect_error _word ParseError _macro gw5 4 _end
+    _expect _rules _word gr NIL
+    _expect _rules _word gin NIL
+    _expect_error _word RunError _macro _activate _word main _end
 _end
 
 ; --- `_coreutils` loads once: a second call yields the handle and leaves the state alone

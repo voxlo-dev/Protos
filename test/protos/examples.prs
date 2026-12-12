@@ -69,6 +69,7 @@ Fizz
 FizzBuzz
 28
 2
+25
 111
 8
 nil
@@ -82,13 +83,45 @@ _store OUT_functions _output _macro
     _unload _word ebnf.prs
 _end
 _test _word functions _macro
-    _expect OUT_functions <<<120
+    _expect OUT_functions <<<7
 7
+seq(nil) = [ 1 4 9 ]
+15
+3
 9
-4
+a!
+b!
+>>>
+_end
+_store OUT_factorial _output _macro
+    _eval _read _word ../../examples/factorial.prs _word ../../examples/factorial.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word factorial _macro
+    _expect OUT_factorial <<<120
+1
+1
+2
+6
 24
-42
-7
+120
+>>>
+_end
+_store OUT_words _output _macro
+    _eval _read _word ../../examples/words.prs _word ../../examples/words.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
+    _unload _word ebnf.prs
+_end
+_test _word words _macro
+    _expect OUT_words <<<9
+seq(nil) = [ quick brown jumps ]
+2
+quick
 >>>
 _end
 _store OUT_matrix_mul _output _macro
@@ -111,9 +144,7 @@ _store OUT_struct _output _macro
 _end
 _test _word struct _macro
     _expect OUT_struct <<<25
-seq(nil) = [ 10 4 ]
-seq(nil) = [ 10 4 ]
-seq(nil) = [ 99 4 ]
+7
 >>>
 _end
 _store OUT_ebnf_demo _output _macro
@@ -173,13 +204,34 @@ ProScript is back
 3
 >>>
 _end
-_store OUT_calc _output _macro
-    _eval _read _word ../../examples/calc.prs _word ../../examples/calc.prs
-    _unload _word calc.prs
+_store OUT_brainfck_mixed _output _macro
+    _eval _read _word ../../examples/brainfck-mixed.prs _word ../../examples/brainfck-mixed.prs
+    _unload _word proscript.prs
+    _unload _word numbers.prs
+    _unload _word regex.prs
     _unload _word ebnf.prs
 _end
-_test _word calc _macro
-    _expect OUT_calc <<<42
+_test _word brainfck_mixed _macro
+    _expect OUT_brainfck_mixed <<<4
+1
+3
+3
+5
+7
+4
+plain ProScript words still work
+14
+3
+seq(nil) = [ 3 6 ]
+>>>
+_end
+_store OUT_calcscript _output _macro
+    _eval _read _word ../../examples/calcscript.prs _word ../../examples/calcscript.prs
+    _unload _word calcscript.prs
+    _unload _word ebnf.prs
+_end
+_test _word calcscript _macro
+    _expect OUT_calcscript <<<42
 26
 >>>
 _end

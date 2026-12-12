@@ -1,28 +1,41 @@
 _coreutils
 _import _word proscript.prs
-// functions: `define` takes any mix of words and slots as its shape, `run` calls it
+// functions: a lambda is a value like any other, `define` gives a call a shape of its own
 
-// prefix: the name comes first; a body may call itself
-define fac N = {
-    if N < 2 then { 1 } else { N * run fac (N - 1) }
+// a lambda is written `fun (A, B) { … }` and applied as `f(a, b)`, or spelled out as `run f with (a, b)`
+add = fun (a, b) { a + b }
+print add(3, 4)
+print run add with (3, 4)
+
+// a function that takes a function: map applies f to every element
+map = fun (list, f) {
+    local out = []
+    for x in list do { out = out + f(x) }
+    out
 }
-// slot-led: a leading slot makes the call read like an operator
+print map([1, 2, 3], fun x { x * x })
+
+// a function that returns a function: the inner lambda keeps the n it was made with
+adder = fun n { fun x { x + n } }
+add10 = adder(10)
+print add10(5)
+
+// a closure owns its state: each counter counts on its own
+counter = fun () {
+    local count = 0
+    fun () { count += 1 }
+}
+c = counter()
+c()
+run c
+print c()
+
+// `define` takes any mix of words and slots as the shape of its call, `run` calls it
 define A max B = { if A > B then { A } else { B } }
 define A min B = { if A < B then { A } else { B } }
-// mixfix: words and slots alternate
 define clamp X from LO to HI = { run (run X max LO) min HI }
-
-print run fac 5
-print run 3 max 7
 print run clamp 12 from 0 to 9
-print run clamp 4 from 0 to 9
 
-// a new operator: `rule ebnf` makes `N !` an expression of its own
-rule ebnf N "!" end prec 80 run { run fac N }
-print 4 !
-
-// a block is a function without a name, and a function's name is still free as a key
-M = { 42 }
-print run M
-fac = 3
-print fac + 4
+// both together make a loop of your own: a block after the call is one more argument
+define each LIST do F = { for X in LIST do { F(X) } }
+run each ["a", "b"] do fun s { print s + "!" }

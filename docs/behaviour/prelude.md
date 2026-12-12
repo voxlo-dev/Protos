@@ -19,7 +19,7 @@ __bootstrap__ WORD NATIVE      a nud rule WORD over the native's pattern, tighte
 
 ## Natives
 
-- A native is a value that runs only as a rule body. It carries a pattern, one slot per operand,
+- A native is a value that runs only as a rule body or through `_apply`. It carries a pattern, one slot per operand,
   normally a `_bindraw` atom each; the reading forms carry their own.
 - `_fix N I V` derives from the native N one whose operand I is fixed to V: V bypasses coercion, slot
   and operand I drop out, nested `_fix`es stack. One native thus serves a family of words; the mode is an
@@ -72,7 +72,12 @@ sequences
 _len SEQ                    the length; a number or a char counts 1, any other value is a RunError
 _nth SEQ I                  element I; on a key or place its place, so `_store _nth X I V` writes it
 _append SEQ ANY             a new sequence, one element longer
+_cat SEQ SEQ                a new sequence: the second's elements after the first's, each coerced to its element type
 _typeof ANY                 the type id
+
+functions
+_lambda NAMES MACRO         a new lambda: the parameter names, the body and the environment it captures
+_apply F LIST               apply a lambda, macro or native to the arguments in LIST
 
 control
 _while KEY MACRO   _if VALUE MACRO MACRO|NIL   _sign NUMBER
@@ -89,18 +94,18 @@ _lexrule PATTERN MACRO|NIL   _lexsplit PATTERN MACRO|NIL   _lexskip PATTERN
 _match LEXRULE STRING   _parse RULE|LIST STRING
 
 io and inspection
-_print ANY                  stream the value's text, no line break; yields it
-_output MACRO               run the macro, collecting every _print instead of streaming it; yields the text
+_emit ANY TARGET            send the value's text to TARGET; yields the value
+_print ANY                  _emit ANY _SINK: stream the value's text, no line break
+_write ANY PATH             the value's text into the file, whole; yields the value
 _string ANY                 the value as the fallback printer renders it
 _keys                       every dict key, sorted, as a list of strings
 _input                      one line of stdin as a string; at the end of stdin a RunError
 _read PATH                  the whole file as a string
-_write ANY PATH             the string into the file, whole; yields it
 ```
 
-- Calculators (`_add` … `_rshift`, `_len`, `_nth`, `_typeof`, `_append`, `_scope`, `_string`) write
-  nowhere: they compute and yield, every operand stays untouched. Effect ops (`_store`, `_local`,
-  `_del`, `_write`, `_print`, `_read`, `_input`) act outward and also yield a value; none yields nil
+- Calculators (`_add` … `_rshift`, `_len`, `_nth`, `_typeof`, `_append`, `_cat`, `_lambda`, `_scope`,
+  `_string`) write nowhere: they compute and yield, every operand stays untouched. Effect ops (`_store`,
+  `_local`, `_del`, `_emit`, `_write`, `_print`, `_read`, `_input`) act outward and also yield a value; none yields nil
   by design.
 - An effect op's target must be a place: a bare key, `_get X`, a rule expression or an `_exec` that
   yields a place. `_store _add 1 2 v` is a RunError `expected a place, got a int`. A non-empty path is
@@ -111,6 +116,31 @@ _write ANY PATH             the string into the file, whole; yields it
 - A MACRO operand is a key or an inline `_macro … _end`; it is built once and keeps its identity over
   every iteration.
 - `_input` yields text, never a number: converting is Protos code, so it cannot fail on "no number".
+- `_cat`'s second operand must be a sequence; an element its first operand's element type cannot take
+  is a RunError.
+
+### Output
+
+- `_emit V T` sends the text the stream would print for V — a string its text, any other value its
+  kernel form — and yields V. T `NIL` streams it to stdout; T a string appends it to the string held at
+  the key T spells (a missing or non-string key is a RunError); any other T is a RunError.
+- `_SINK` (pre-filled `NIL`) names where `_print` goes; a program or a test framework points it at a
+  key to collect output.
+- `_write V P` writes the same text as the whole file P.
+
+### Lambdas
+
+- `_lambda NAMES M` takes a list of names or one name (a string, or a place with an empty path that names
+  its key) and a macro, and yields a new lambda on every evaluation. It captures M's call site when M has
+  one, else the environment `_lambda` runs in. A duplicate name, a non-name or a non-macro is a RunError.
+- `_apply F ARGS`, ARGS a list:
+  - F a lambda: ARGS must match its parameters in number (`_apply: lambda takes 2 arguments, got 3`); a
+    fresh namespace binds each parameter to its argument, and the body activates as a rule body in front
+    of the captured environment. Two applications share nothing.
+  - F a macro: ARGS must be empty; it activates as `_exec` does.
+  - F a native: ARGS are its operands in order, met by its operand sorts; a variadic native or a wrong
+    count is a RunError.
+  - anything else: RunError `_apply: expected a lambda, macro or native, got a SORT`.
 
 ### Arithmetic
 
@@ -150,8 +180,8 @@ _write ANY PATH             the string into the file, whole; yields it
   and of nil.
 - A rule keeps its terminals frozen from its build: a later `EOL = …` changes only patterns written after.
 - The mode and type keys, all writable values: `_OP_PREC`, `_ASSOC_*`, `_LEX_*`, `_PARSE_*`, `_PAT_*`,
-  `_SLOT_*`, `_ARITH_*`, `_ELEM_*`, and the type ids `_T_NIL` 0, `_T_PLACE` 1, `_T_MACRO` 2, `_T_PATTERN`
-  3, `_T_NT` 4, `_T_INT` 5, `_T_FLOAT` 6, `_T_CHAR` 7, `_T_RULE` 8, `_T_SEQ` 16, `_T_STRING` 23.
+  `_SLOT_*`, `_ARITH_*`, `_ELEM_*`, `_SEQ_*`, `_EMIT_*`, the sink `_SINK`, and the type ids `_T_NIL` 0, `_T_PLACE` 1, `_T_MACRO` 2, `_T_PATTERN`
+  3, `_T_NT` 4, `_T_INT` 5, `_T_FLOAT` 6, `_T_CHAR` 7, `_T_RULE` 8, `_T_LAMBDA` 10, `_T_SEQ` 16, `_T_STRING` 23.
 - A dump hides every `__` key and shows the rest.
 
 ## `_coreutils`

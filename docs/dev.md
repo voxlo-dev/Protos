@@ -4,6 +4,8 @@
 
 - Toolchain: OCaml via `opam` (switch `proto`, OCaml 5.5.0), build system `dune` 3.24.
 - Test framework: Alcotest (`opam install alcotest`).
+- Platforms: Windows and Linux both build and run. On Linux (Linux Mint 22, kernel 7.0) the opam
+  switch's `bin` is on `PATH` through `eval $(opam env)`; none of the Windows traps below apply.
 
 > **Machine-specific values live in project memory, not here.** This project is developed on
 > more than one PC, and the opam root, the exact `PATH` export and which mingw is present
@@ -116,8 +118,8 @@ as an undefined key; start such input with an empty line.
   lines before alcotest's, so grep for `passed` as well as alcotest's summary.
 - The framework is `kernel/test.prs`, a coreutils module: `_test NAME M`, `_expect ACTUAL EXPECTED`
   (by `_eq`), `_expect_error KIND M` (yields `[KIND, MESSAGE, WHERE]`, ADR 0166), `_report NAME`, and
-  `<<<TEXT>>>`, a string literal for expected text in core-syntax lines. The kernel's `_output M` yields
-  what M printed. `test/protos/test.prs` tests the framework itself.
+  `<<<TEXT>>>`, a string literal for expected text in core-syntax lines. `_output M` yields
+  what M printed, collected through the prelude's `_SINK`. `test/protos/test.prs` tests the framework itself.
 - **A file's shape:** load coreutils, import `test.prs` in a ruleset of its own (`tests`), notes as a
   `;` comment in another (`notes`); then per section the program at the top level — a rule a line
   activates is in force from the next line, a lexical rule only for lines read after it — and a `_test`
