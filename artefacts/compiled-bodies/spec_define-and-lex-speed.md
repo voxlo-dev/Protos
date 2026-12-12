@@ -142,6 +142,34 @@ it is still the version of the grammar the unit was parsed under. Lexing yields 
 
 <!-- one table per package: case, n, before, after (bench medians, same session) -->
 
+### Package 1 — baseline, commit `b40ab854`
+
+The interpreter of `b40ab854`; package 1 changes no `lib/`, `bin/`, `kernel/` or `examples/` file,
+so its commit runs the same binary. 5 runs, seed 42, one session. Bands mostly 1–3 %, `load` 18 %
+(one fast outlier), `matrix_mul` 30 and `parse` 1000 ~7 %; same-binary reruns differ up to ~10 %.
+
+| case | n | median | min | max | band |
+| --- | --- | --- | --- | --- | --- |
+| load | 0 | 0.119 s | 0.100 s | 0.121 s | 17.6% |
+| bubblesort | 50 | 0.103 s | 0.103 s | 0.106 s | 2.8% |
+| bubblesort | 100 | 0.123 s | 0.122 s | 0.125 s | 2.3% |
+| bubblesort | 200 | 0.198 s | 0.197 s | 0.198 s | 0.6% |
+| bubblesort_lambda | 50 | 0.101 s | 0.100 s | 0.102 s | 1.6% |
+| bubblesort_lambda | 100 | 0.116 s | 0.116 s | 0.117 s | 1.2% |
+| bubblesort_lambda | 200 | 0.177 s | 0.176 s | 0.178 s | 1.5% |
+| quicksort | 100 | 0.128 s | 0.127 s | 0.130 s | 2.2% |
+| quicksort | 300 | 0.220 s | 0.218 s | 0.221 s | 1.6% |
+| quicksort | 600 | 0.364 s | 0.361 s | 0.368 s | 2.1% |
+| quicksort_lambda | 100 | 0.104 s | 0.102 s | 0.105 s | 2.7% |
+| quicksort_lambda | 300 | 0.120 s | 0.119 s | 0.120 s | 0.8% |
+| quicksort_lambda | 600 | 0.149 s | 0.148 s | 0.151 s | 2.3% |
+| matrix_mul | 30 | 0.112 s | 0.109 s | 0.117 s | 7.1% |
+| matrix_mul | 100 | 0.272 s | 0.271 s | 0.273 s | 0.6% |
+| matrix_mul_lambda | 30 | 0.109 s | 0.108 s | 0.111 s | 2.4% |
+| matrix_mul_lambda | 100 | 0.267 s | 0.264 s | 0.273 s | 3.6% |
+| parse | 1000 | 0.172 s | 0.170 s | 0.182 s | 6.9% |
+| parse | 3000 | 0.352 s | 0.349 s | 0.357 s | 2.1% |
+
 ## Open questions
 
 None. ADR 0203 settles `T-123`, ADR 0204 the deferred propagation.

@@ -2,7 +2,9 @@
 
 Generates fixed-seed programs into .temp/bench/, runs each case several times against the built
 exe, checks the printed result against a Python reference, and prints a Markdown table.
-The algorithm bodies are frozen copies of examples/*.prs so an edit there cannot shift the baseline.
+The algorithm bodies are frozen copies of examples/*.prs so an edit there cannot shift the baseline:
+each in its `define` form and in its lambda form (`*_lambda` cases), the latter as the examples
+read on 2026-12-12.
 """
 
 import argparse
@@ -91,6 +93,64 @@ MATRIX_MUL = """define M mul V = {
 }
 """
 
+QUICKSORT_LAMBDA = """quicksort = fun a {
+    define swap I with J = {
+        local temp = a[J]
+        a[J] = a[I]
+        a[I] = temp
+    }
+
+    local partition = fun (l, r) {
+        local i = l
+        local j = r - 1
+        local pivot = a[r]
+        while i < j do {
+            while i < j and a[i] <= pivot do { ++i }
+            while j > i and a[j] > pivot do { --j }
+            if a[i] > a[j] then { run swap i with j }
+        }
+        if a[i] > pivot then { run swap i with r } else { i = r }
+        i
+    }
+
+    local sort = fun (l, r) {
+        if l < r then {
+            local p = partition(l, r)
+            sort(l, p - 1)
+            sort(p + 1, r)
+        }
+    }
+
+    sort(0, lengthof a - 1)
+    a
+}
+"""
+
+BUBBLESORT_LAMBDA = """bubblesort = fun a {
+    for i in lengthof a do {
+        for j in lengthof a - i - 1 do {
+            if a[j] > a[j + 1] then {
+                local temp = a[j]
+                a[j] = a[j + 1]
+                a[j + 1] = temp
+            }
+        }
+    }
+    a
+}
+"""
+
+MATRIX_MUL_LAMBDA = """mul = fun (m, v) {
+    local result = []
+    for r of m do {
+        local sum = 0.0
+        for c of v do { sum += m[r][c] * v[c] }
+        result = result + sum
+    }
+    result
+}
+"""
+
 
 def lit(xs):
     return "[" + ", ".join(str(x) for x in xs) + "]"
@@ -100,20 +160,24 @@ def case_load(_n, rng):
     return PRELUDE + "print 1\n", [1]
 
 
-def case_sort(body, name):
+# `call` is the statement applying the body's function to `array`.
+def case_sort(body, call):
     def gen(n, rng):
         xs = [rng.randrange(10000) for _ in range(n)]
-        src = PRELUDE + body + f"\narray = {lit(xs)}\narray = run {name} array\nprint array\n"
+        src = PRELUDE + body + f"\narray = {lit(xs)}\narray = {call}\nprint array\n"
         return src, sorted(xs)
     return gen
 
 
-def case_matrix_mul(n, rng):
-    m = [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
-    v = [rng.randint(-9, 9) for _ in range(n)]
-    src = (PRELUDE + f"matrix = [{', '.join(lit(row) for row in m)}]\nvector = {lit(v)}\n\n"
-           + MATRIX_MUL + "print run matrix mul vector\n")
-    return src, [sum(a * b for a, b in zip(row, v)) for row in m]
+# `call` is the expression applying the body's function to `matrix` and `vector`.
+def case_matrix_mul(body, call):
+    def gen(n, rng):
+        m = [[rng.randint(-9, 9) for _ in range(n)] for _ in range(n)]
+        v = [rng.randint(-9, 9) for _ in range(n)]
+        src = (PRELUDE + f"matrix = [{', '.join(lit(row) for row in m)}]\nvector = {lit(v)}\n\n"
+               + body + f"print {call}\n")
+        return src, [sum(a * b for a, b in zip(row, v)) for row in m]
+    return gen
 
 
 # Distinct lines, each parsed and run once: the cost is segmentation, parsing and rule matching.
@@ -128,9 +192,12 @@ def case_parse(n, rng):
 
 CASES = {
     "load": (case_load, [0]),
-    "bubblesort": (case_sort(BUBBLESORT, "bubblesort"), [50, 100, 200]),
-    "quicksort": (case_sort(QUICKSORT, "quicksort"), [100, 300, 600]),
-    "matrix_mul": (case_matrix_mul, [30, 100]),
+    "bubblesort": (case_sort(BUBBLESORT, "run bubblesort array"), [50, 100, 200]),
+    "bubblesort_lambda": (case_sort(BUBBLESORT_LAMBDA, "bubblesort(array)"), [50, 100, 200]),
+    "quicksort": (case_sort(QUICKSORT, "run quicksort array"), [100, 300, 600]),
+    "quicksort_lambda": (case_sort(QUICKSORT_LAMBDA, "quicksort(array)"), [100, 300, 600]),
+    "matrix_mul": (case_matrix_mul(MATRIX_MUL, "run matrix mul vector"), [30, 100]),
+    "matrix_mul_lambda": (case_matrix_mul(MATRIX_MUL_LAMBDA, "mul(matrix, vector)"), [30, 100]),
     "parse": (case_parse, [1000, 3000]),
 }
 
@@ -148,19 +215,24 @@ def main():
     ap.add_argument("-r", "--runs", type=int, default=5)
     ap.add_argument("-c", "--case", action="append", choices=CASES, help="repeatable; default all")
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--exe", type=Path, help="bench this binary instead; implies --no-build")
     args = ap.parse_args()
 
-    if not args.no_build:
+    # A foreign binary runs over this tree's kernel files, as the programs read this tree's examples/.
+    exe = args.exe.resolve() if args.exe else EXE
+    flags = ["--prelude", str(ROOT / "kernel" / "prelude.prs")] if args.exe else []
+    if not args.no_build and not args.exe:
         subprocess.run(["dune", "build"], cwd=ROOT, check=True)
-    if not EXE.exists():
-        sys.exit(f"no exe at {EXE} (a silent dune build failure? see docs/dev.md)")
+    if not exe.exists():
+        sys.exit(f"no exe at {exe} (a silent dune build failure? see docs/dev.md)")
     OUT.mkdir(parents=True, exist_ok=True)
 
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
                           capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "--", "lib", "bin", "examples"],
                            cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    print(f"commit `{head}`{' (dirty lib/bin/examples)' if dirty else ''}, {args.runs} runs, seed {SEED}\n")
+    build = f"exe `{args.exe}`" if args.exe else f"commit `{head}`{' (dirty lib/bin/examples)' if dirty else ''}"
+    print(f"{build}, {args.runs} runs, seed {SEED}\n")
     print("| case | n | median | min | max | band |")
     print("| --- | --- | --- | --- | --- | --- |")
 
@@ -174,7 +246,7 @@ def main():
             times = []
             for _ in range(args.runs):
                 t0 = time.perf_counter()
-                p = subprocess.run([str(EXE), str(f)], capture_output=True, text=True)
+                p = subprocess.run([str(exe), *flags, str(f)], capture_output=True, text=True)
                 times.append(time.perf_counter() - t0)
                 if p.returncode != 0 or not check(p.stdout, expected):
                     print(f"| {name} | {n} | FAILED | | | |")
