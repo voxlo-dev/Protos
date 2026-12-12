@@ -211,7 +211,8 @@ let lchars ?(neg = false) s = LChars { cs = scalars s; neg }
 (* a run of the class [s]: one character, then more *)
 let lrun s = [ lchars s; LRep [ lchars s ] ]
 
-let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = Grammar.tick ()) lpat : lexrule = { lpat; action; lkind = kind; lv }
+let lrule ?(kind = Chunk) ?(action = Nil) ?(lv = Grammar.tick ()) lpat : lexrule =
+  { lpat; action; lkind = kind; lv; lfirst = Lex.first_of lpat }
 
 (* a macro value standing for "this rule has an action" where a test never runs it *)
 let dummy_macro =

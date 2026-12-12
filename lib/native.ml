@@ -764,7 +764,7 @@ let lexical_rule kind pat_v macro_v =
     | None | Some Nil -> Nil
     | Some v -> Eval.unsite_v (coerce TMacro v)
   in
-  RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick () })
+  RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick (); lfirst = Lex.first_of lpat })
 
 (* `__LEXRULE__ <kind> <pattern> <macro or NIL>`, the lexical family (ADR 0175): kind 0 is
    `_lexrule`, 1 `_lexsplit`, 2 `_lexskip`, which takes no action. *)

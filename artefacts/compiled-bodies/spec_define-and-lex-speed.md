@@ -111,9 +111,9 @@ it is still the version of the grammar the unit was parsed under. Lexing yields 
 2. **Lexer first-char prefilter** · ticket: `T-113` · files: `lib/types.ml` (lexrule), `lib/lex.ml`
    (`matches`, `tokenize`), where lexical rules are built (`lib/build.ml`, `lib/native.ml`),
    `test/unit/test_lex.ml`
-   - [ ] the core tests above written first and red for the missing set, then green
-   - [ ] unit and Protos suites green
-   - [ ] bench against the package-1 binary: no case slower, `load` and `parse` gains recorded
+   - [x] the core tests above written first and red for the missing set, then green
+   - [x] unit and Protos suites green
+   - [x] bench against the package-1 binary: no case slower, `load` and `parse` gains recorded
 3. **Deferred grammar propagation** · ticket: `T-123` · files: `lib/types.ml` (frame),
    `lib/frame.ml` (`propagate`, `pop`), `lib/eval.ml` (`next_unit`, `withdraw`, `activate`),
    `lib/native.ml` (`op_activate`), `test/unit/test_frame.ml`, `test/unit/test_eval.ml`,
@@ -169,6 +169,36 @@ so its commit runs the same binary. 5 runs, seed 42, one session. Bands mostly 1
 | matrix_mul_lambda | 100 | 0.267 s | 0.264 s | 0.273 s | 3.6% |
 | parse | 1000 | 0.172 s | 0.170 s | 0.182 s | 6.9% |
 | parse | 3000 | 0.352 s | 0.349 s | 0.357 s | 2.1% |
+
+### Package 2 — lexer first-char prefilter
+
+`.temp/bench-base.exe` (the package-1 binary, `80d2caef`) against the package-2 build, back to
+back in one session, 5 runs, seed 42; medians. Every case is faster, none slower. `load` falls by
+~46 ms (−39 %), `parse` by 28–29 %; the other cases gain the same ~23–25 ms of ProScript load
+plus their own lexing. The base side's `load` band was 37.5 % (one slow outlier); its median
+matches the package-1 baseline.
+
+| case | n | before | after | change |
+| --- | --- | --- | --- | --- |
+| load | 0 | 0.119 s | 0.073 s | −38.7% |
+| bubblesort | 50 | 0.103 s | 0.080 s | −22.3% |
+| bubblesort | 100 | 0.122 s | 0.100 s | −18.0% |
+| bubblesort | 200 | 0.197 s | 0.174 s | −11.7% |
+| bubblesort_lambda | 50 | 0.101 s | 0.078 s | −22.8% |
+| bubblesort_lambda | 100 | 0.116 s | 0.094 s | −19.0% |
+| bubblesort_lambda | 200 | 0.176 s | 0.152 s | −13.6% |
+| quicksort | 100 | 0.128 s | 0.104 s | −18.8% |
+| quicksort | 300 | 0.221 s | 0.195 s | −11.8% |
+| quicksort | 600 | 0.363 s | 0.336 s | −7.4% |
+| quicksort_lambda | 100 | 0.103 s | 0.078 s | −24.3% |
+| quicksort_lambda | 300 | 0.120 s | 0.096 s | −20.0% |
+| quicksort_lambda | 600 | 0.147 s | 0.122 s | −17.0% |
+| matrix_mul | 30 | 0.110 s | 0.083 s | −24.5% |
+| matrix_mul | 100 | 0.274 s | 0.203 s | −25.9% |
+| matrix_mul_lambda | 30 | 0.109 s | 0.082 s | −24.8% |
+| matrix_mul_lambda | 100 | 0.265 s | 0.199 s | −24.9% |
+| parse | 1000 | 0.174 s | 0.124 s | −28.7% |
+| parse | 3000 | 0.351 s | 0.255 s | −27.4% |
 
 ## Open questions
 

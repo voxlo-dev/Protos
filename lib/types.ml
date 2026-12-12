@@ -189,9 +189,12 @@ and rulev = Syntax of rule | Lexical of lexrule
 
 (* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [lkind] tells `_lexrule`
    ([Chunk]) from `_lexsplit` ([Split], claims its positions) and `_lexskip` ([Skip], trivia);
-   [lv] is its identity (the grammar version its install created). *)
+   [lv] is its identity (the grammar version its install created); [lfirst] is [Lex.first_of lpat],
+   the codepoints a non-empty match can start with, so the tokenizer skips the rule elsewhere.
+   [FAny] filters nothing. *)
 and lexkind = Chunk | Split | Skip
-and lexrule = { lpat : lexel list; action : value; lkind : lexkind; lv : gv }
+and lexrule = { lpat : lexel list; action : value; lkind : lexkind; lv : gv; lfirst : first }
+and first = FAny | FSet of int list
 
 (* The rule that chunked a token and the text of each capture ([None]: not taken). *)
 and lexhit = { lr : lexrule; caps : (string * string option) list }

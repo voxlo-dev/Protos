@@ -149,7 +149,7 @@ let t_dump_parse_lists_body_units () =
 (* --- oracle: lexical patterns and rules (ADR 0129) --------------------------- *)
 
 let t_lexical_dump () =
-  let r lkind lv lpat = RuleV (Lexical { lpat; action = Nil; lkind; lv }) in
+  let r lkind lv lpat = RuleV (Lexical { lpat; action = Nil; lkind; lv; lfirst = FAny }) in
   Alcotest.(check string) "a claiming rule" "lexrule@v3 split [ _chars \"+-\" _rep[ _chars \"+-\" ] ]"
     (Oracle.value_str (r Split 3 (Helpers.lrun "+-")));
   Alcotest.(check string) "a token-start rule, UTF-8 chars" "lexrule@v4 token [ _notchars \"(\xce\xbb\" ]"
@@ -204,7 +204,7 @@ let t_parse_opcode_names () =
 let t_till_anchor_dump () =
   Alcotest.(check string) "_till, BOL and EOL in a lexical pattern"
     "lexrule@v2 skip [ BOL _word // _till[ EOL ] ]"
-    (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2 })));
+    (Oracle.value_str (RuleV (Lexical { lpat = [ LBol; LSeq "//"; LTill [ LEol ] ]; action = Nil; lkind = Skip; lv = 2; lfirst = FAny })));
   Alcotest.(check string) "_till in a stored pattern" "pattern = [ _word /* _till[ _word */ ] ]"
     (Oracle.value_str (Pat { els = [ EStr "/*"; ETill [ EStr "*/" ] ] }));
   Alcotest.(check string) "opcode names" "_elem _lexrule" (Native.op_elem.word ^ " " ^ Native.op_lexrule.word)

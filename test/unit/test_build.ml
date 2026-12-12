@@ -769,7 +769,7 @@ let seq_of vs =
 
 let t_rules_of_value () =
   let r n = { prec = 1; right = false; role = Nud; head = "h"; pattern = [ PTerm "h" ]; rv = n; macro = Nil } in
-  let l n = { lpat = []; action = Nil; lkind = Chunk; lv = n } in
+  let l n = { lpat = []; action = Nil; lkind = Chunk; lv = n; lfirst = FAny } in
   Alcotest.(check (list int)) "one rule value" [ 4 ] (rule_ids (Build.rules_of_value (RuleV (Syntax (r 4)))));
   Alcotest.(check (list int)) "one lexical rule value" [ 6 ] (rule_ids (Build.rules_of_value (RuleV (Lexical (l 6)))));
   Alcotest.(check (list int)) "a list, in order" [ 4; 6; 2 ]

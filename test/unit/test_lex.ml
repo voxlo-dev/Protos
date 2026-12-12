@@ -512,6 +512,56 @@ let t_tokenize_bol () =
   Alcotest.(check (list string)) "after a newline BOL holds either way" [ "a"; "\n"; "#"; "x" ]
     (ks (Lex.tokenize ~bol:false ~rules:[ hash ] "a\n#x"))
 
+
+(* --- lex: the first-char prefilter (T-113) -------------------------------------------- *)
+
+let first_str = function
+  | FAny -> "any"
+  | FSet cs -> String.concat "," (List.map string_of_int (List.sort_uniq compare cs))
+
+let t_first_sets () =
+  let chk msg want pat = Alcotest.(check string) msg want (first_str (Lex.first_of pat)) in
+  chk "a class" "97,98" [ lchars "ab" ];
+  chk "a literal: its first char" "47" [ LSeq "//"; LTill [ LEol ] ];
+  chk "a multi-byte literal: its first codepoint" "955" [ LSeq "\xce\xbbx" ];
+  chk "nullable prefixes union with what follows" "35,97,120"
+    [ LBol; LOpt [ LSeq "x" ]; LRep [ lchars "a" ]; LCap ("C", [ LOpt [] ]); LSeq "#"; LSeq "y" ];
+  chk "an alt unions its branches" "97,98" [ LAlt [ [ LSeq "a" ]; [ LSeq "b"; LSeq "c" ] ] ];
+  chk "a nullable alt branch reaches on" "97,99" [ LAlt [ [ LSeq "a" ]; [] ]; LSeq "c" ];
+  chk "_till is any" "any" [ LTill [ LSeq "x" ]; LSeq "x" ];
+  chk "a negated class is any" "any" [ lchars ~neg:true "'" ];
+  chk "a nullable cap reaches on" "98,99" [ LCap ("C", [ LOpt [ LSeq "b" ] ]); lchars "c" ];
+  chk "EOL then a literal" "120" [ LEol; LSeq "x" ]
+
+(* Every rule twice, once with its computed set and once with [FAny] (no filtering): the tokens,
+   their spans and hits agree. *)
+let t_prefilter_same_tokens () =
+  let unfiltered (r : lexrule) = { r with lfirst = FAny } in
+  let show a = Array.to_list a |> List.map (fun t ->
+      t.sep ^ "|" ^ t.raw ^ "|" ^ string_of_int t.line ^ "|"
+      ^ (match t.hit with None -> "-" | Some h -> string_of_int h.lr.lv)) in
+  let cases =
+    [ ( [ lrule ~action:dummy_macro ~lv:1 [ LSeq "'"; LRep [ lchars ~neg:true "'" ]; LSeq "'" ]
+        ; lrule ~kind:Split ~lv:2 [ lchars "()" ]
+        ; lrule ~action:dummy_macro ~lv:3 [ LOpt [ LSeq "-" ]; lchars "0123456789"; LRep [ lchars "0123456789" ] ] ],
+        "x 'a b' (f -12 3-4) 'q\n" )
+    ; ( [ lrule ~kind:Skip ~lv:4 [ LSeq "//"; LTill [ LEol ] ]
+        ; lrule ~kind:Skip ~lv:5 [ LSeq "/*"; LTill [ LSeq "*/" ]; LSeq "*/" ]
+        ; lrule ~kind:Split ~lv:6 [ LBol; LSeq "#" ]
+        ; lrule ~action:dummy_macro ~lv:7 [ LSeq "\""; LTill [ LSeq "\"" ]; LSeq "\"" ] ],
+        "a // c\n#x b/* y */c \"s t\" #z\n#" )
+    ; ( [ lrule ~kind:Split ~lv:8 [ LSeq "\xce\xbb" ]
+        ; lrule ~action:dummy_macro ~lv:9 (LCap ("N", [ LOpt [ LSeq "\xc3\xa4" ] ]) :: lrun "ab")
+        ; lrule ~kind:Split ~lv:10 [ LAlt [ [ LSeq "+" ]; [ LOpt [ LSeq "*" ]; LSeq "=" ] ] ] ],
+        "\xce\xbbx.\xc3\xa4ab ab+=*=c\xce\xbb \xc3\xa4 b" ) ]
+  in
+  List.iteri
+    (fun i (rules, text) ->
+      Alcotest.(check (list string)) (Printf.sprintf "case %d" i)
+        (show (Lex.tokenize ~rules:(List.map unfiltered rules) text))
+        (show (Lex.tokenize ~rules text)))
+    cases
+
 let suite =
   [ Alcotest.test_case "numbers" `Quick t_numbers
   ; Alcotest.test_case "integer overflow falls back to a word" `Quick t_overflow_is_a_word
@@ -575,4 +625,6 @@ let suite =
   ; Alcotest.test_case "trivia: does not cut a rule's match" `Quick t_trivia_does_not_cut_rule
   ; Alcotest.test_case "trivia: unterminated falls back" `Quick t_trivia_unterminated
   ; Alcotest.test_case "tokenize ~bol" `Quick t_tokenize_bol
+  ; Alcotest.test_case "prefilter: first-char sets" `Quick t_first_sets
+  ; Alcotest.test_case "prefilter: same tokens as unfiltered" `Quick t_prefilter_same_tokens
   ]
