@@ -111,3 +111,29 @@ Rejected: the literal single-op form (needs an op whitelist, misses comparisons,
 `if` and `return`, which are single units over several ops); substituting slot values instead of
 swapping the environment (computed keys, lambdas and sites would stop seeing the slots); dropping
 both steps (the inline step is cheap and measured, the per-node work is real).
+
+## 0207 — Compiled units without slot indices
+
+- **Ticket:** `T-126`; amends 0206; spec `spec_compiled-units.md`
+
+ADR 0206 kept `T-126` for the per-node work of a reduction and planned slot access by index with a
+by-name fallback. A spike on `b5a68910` compiled every unit cached under its macro's capture to
+closures that decide slot shapes, operand sorts, arity and the callee's shape once, with a key's
+place made once and a key in value position read directly: bubblesort n=200 158 → 128 ms wall
+(about a third of its compute), its lambda twin −16 %, quicksort −7 %, quicksort_lambda −10 %,
+matrix_mul −3 %, load and parse unchanged, no observable difference. A lookup histogram on
+bubblesort n=200 (960k lookups, 4.5 M cells) shows the running activation's slots found within 1–2
+cells; the cost is in the program's outer keys (mean depth 1.5–2.5 namespaces) and dict keys that
+cross the whole environment, which an index into the running activation does not reach.
+
+Decided:
+
+- **Build compiled units:** code hangs off the parse-cache entry and is made at the entry's first
+  run; it reads only the node, so every copy sharing the cache shares it, and grammar versions
+  invalidate nothing a cache entry does not already cover. Uncached units (frame 0, a non-empty
+  delta) and the shapes not worth specialising stay with the interpreter. No observable change.
+- **Drop slot access by index:** it saves nothing measurable; resolution stays by name everywhere.
+
+Rejected: an inline cache for outer keys (namespaces gain keys at run time, so a cached cell needs
+a guard on every namespace in front of it; about 5 % at most); frameless `_exec` of single-unit
+blocks (changes RunError frame chains for about a quarter of bubblesort's activations).
