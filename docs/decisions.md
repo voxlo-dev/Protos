@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0202`**
+**Next decision: `0203`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0202** Sprint `compiled-bodies` runs without a numeric speed target, each run measured against the build before it; `T-077` becomes a decision with builds `T-125`/`T-126`; `T-103`, `T-098` stay out (amends 0160) · `accepted` 2026-12-12 · [compiled-bodies](../artefacts/compiled-bodies/sprint-decisions.md)
 - **0201** `T-061` leaves `lambdas-types` for a sprint of its own that decides and builds user types (amends 0193) · `accepted` 2026-12-12 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0200** ProScript lambdas are `fun (A, B) { … }` and `fun x { … }`, a keyword in front instead of `=>`; `fun` is reserved; `( X )` only brackets; calls unchanged (T-124, supersedes the lambda syntax of 0198) · `accepted` 2026-12-12 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
 - **0199** A ruleset is on or off and `_set` follows it; `_activate`/`_deactivate H` toggle it, `_deactivate` creates a missing one off (owned by the current ruleset), `_ruleset` yields the handle it leaves, `_rules H` is its grammar; ProScript `ruleset NAME with { … }`, `activate`/`deactivate`, `rule token|split|skip`; `ebnf`/`regex` grammars are rulesets; EBNF `in G X` (T-111, T-112) · `accepted` 2026-12-10 · [lambdas-types](../artefacts/lambdas-types/sprint-decisions.md)
