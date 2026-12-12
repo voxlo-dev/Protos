@@ -86,16 +86,31 @@ _test _word a_parameter_and_a_local_leave_the_callers_keys_alone _macro
 _end
 
 // --- a function without parameters: `define answer = { 42 }` is called as `run answer`
-// and adds no rule to the program's ruleset `main`, so a user function survives an unload of ProScript
+// and files its one rule in the program's current ruleset `main`, so it survives an unload of ProScript
 gt_r0 = lengthof _get "_RS main"
 define gtanswer = { 42 }
 gt_a = run gtanswer
 gt_b = ( run gtanswer ) + 1
 gt_d = ( lengthof _get "_RS main" ) - gt_r0
-_test _word a_function_without_parameters_adds_no_rule_to_the_ruleset _macro
+_test _word a_function_without_parameters_is_filed_in_the_current_ruleset _macro
     _expect gt_a 42
     _expect gt_b 43
-    _expect gt_d 0
+    _expect gt_d 1
+_end
+
+// --- a define inside `ruleset NAME with { … }` is filed in NAME, which is off: callable only once
+// it is turned on, gone again when it is turned off
+_ruleset _word dsh
+ds_g = ruleset "ds" with { define dsanswer = { 7 } }
+activate "ds"
+ds_on = run dsanswer
+deactivate "ds"
+_ruleset _word main
+_unload _word dsh
+_test _word a_define_in_a_ruleset_block_follows_the_ruleset _macro
+    _expect _len ds_g 1
+    _expect ds_on 7
+    _expect_error _word RunError _macro _eval "ds_x = run dsanswer" _word ds_src _end
 _end
 
 // --- patterns: a pattern splits as a call is

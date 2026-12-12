@@ -780,4 +780,16 @@ _test _word ruleset_blocks_build_rulesets_that_are_off _macro
     _expect_error _word ParseError _macro _eval "gm_x = 3!" _word gm_src _end
 _end
 
+// --- an error thrown in a `ruleset NAME with { … }` block switches back to the previous ruleset and reaches
+// the handler unchanged
+_ruleset _word ruh
+try { ruleset "ru" with { throw "ru_boom" } } catch RU_E { ru_err = RU_E }
+ru_cur = _ruleset _word ruh
+_ruleset _word main
+_unload _word ruh
+_test _word an_error_in_a_ruleset_block_switches_back _macro
+    _expect ru_err _word ru_boom
+    _expect ru_cur _word ruh
+_end
+
 _report _word proscript_expr

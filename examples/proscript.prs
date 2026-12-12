@@ -36,14 +36,21 @@ _set _rule 100 _pattern _word rule _word token _bind PATTERN _opt _word run _bin
 _set _rule 100 _pattern _word rule _word split _bind PATTERN _opt _word run _bind BODY _end _end _macro _set _lexsplit PATTERN BODY _end
 _set _rule 100 _pattern _word rule _word skip _bind PATTERN _end _macro _set _lexskip PATTERN _end
 // `ruleset NAME with { … }` runs the block with NAME as the current ruleset, created off if missing, then switches
-// back and yields its rules: a grammar for `_bindin`, or turned on and off with `activate NAME` / `deactivate NAME`
+// back and yields its rules: a grammar for `_bindin`, or turned on and off with `activate NAME` / `deactivate NAME`;
+// an error in the block switches back too and is thrown on, the flag telling a normal end from a throw
 _store RULESET_PREV EMPTY_LIST
 _set _rule 100 _pattern _word ruleset _bind _NAME _word with _bindtype _T_MACRO _BODY _end _macro
     _if _typeof _rules _NAME NIL _macro _deactivate _NAME _end
     _store RULESET_PREV _append RULESET_PREV _ruleset _NAME
-    _exec _BODY
+    _store RULESET_DONE 0
+    _store RULESET_ERR _catch ERROR _macro
+        _exec _BODY
+        _store RULESET_DONE 1
+        0
+    _end
     _ruleset _last RULESET_PREV
     _store RULESET_PREV _init RULESET_PREV
+    _if RULESET_DONE NIL _macro _throw ERROR RULESET_ERR _end
     _rules _NAME
 _end
 _set _rule 95 _pattern _word activate _bind H _end _macro _activate H _end
@@ -401,9 +408,9 @@ _store DEFINE_M _scope _macro
     _if _TERMS NIL _macro _exec define_pattern_needs_a_terminal _end
     _rule 95 _pattern _ELEMENTS _end _catching RETURN_TAG BODY
 _end
-// activated in the raw body, so in the caller's scope
+// installed with `_set` in the raw body: filed in the current ruleset, activated in the caller's scope if it is on
 _set _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end _macro
-    _activate _exec DEFINE_M
+    _set _exec DEFINE_M
 _end
 
 /* --- notations: EBNF and regex for patterns, number literals --- */
@@ -482,6 +489,6 @@ _end
 _set _lexrule _pattern TRIPLE_QUOTE _cap TEXT _till TRIPLE_QUOTE TRIPLE_QUOTE _end _macro TEXT _end
 
 /* --- end: the program writes to main again, the value is ProScript's handle --- */
-// a program loads with `PROSCRIPT = _eval ...` and unloads with `_unload PROSCRIPT`; functions built with define stay
+// a program loads with `PROSCRIPT = _eval ...` and unloads with `_unload PROSCRIPT`; the program's rules and functions stay, filed in its own rulesets
 _ruleset "main"
 "proscript.prs"
