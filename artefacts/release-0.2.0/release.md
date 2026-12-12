@@ -18,8 +18,8 @@
 | 4 release PR | done | https://github.com/voxlo-dev/Protos/pull/2 |
 | 5 CI | n/a | no CI; `dune build` + `dune test` locally on `main` |
 | 6 audit | done | https://github.com/voxlo-dev/Protos/pull/2#issuecomment-7650579186, no blocking findings |
-| 7 ship | open | — |
-| 8 land | open | — |
+| 7 ship | done | https://github.com/voxlo-dev/Protos/releases/tag/v0.2.0 |
+| 8 land | done | merge `7409f67d` into `release`, tag `v0.2.0` |
 
 ## Changelog
 
