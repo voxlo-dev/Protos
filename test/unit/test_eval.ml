@@ -3059,6 +3059,80 @@ let t_single_unit_body_has_no_chain_entry () =
   Alcotest.(check int) "two units: the body's frame too" 2
     (count_sub (where [ "    _store T 1"; "    _add T _word a" ]) "macro#")
 
+(* --- compiled units (ADR 0207): a unit served from its macro's cache runs as compiled code ------- *)
+
+let t_cached_units_run_compiled () =
+  let compiled m = Hashtbl.fold (fun _ e acc -> acc && Option.is_some e.ucode) m.cache true in
+  run_core
+    (lines
+       [ "_store M _macro"; "    _store X 1"; "    _add X 2"; "_end"; "_store R _exec M"
+       ; "_store D _macro"; "    _activate _rule 0 _pattern _word one _end _macro 1 _end"; "    _add one 2"; "_end"
+       ; "_store S _exec D" ]);
+  (match memv "M" with
+   | Macro m ->
+       Alcotest.(check int) "both units cached" 2 (Hashtbl.length m.cache);
+       Alcotest.(check bool) "and compiled" true (compiled m)
+   | _ -> Alcotest.fail "M is a macro");
+  (match memv "D" with
+   | Macro m ->
+       Alcotest.(check int) "a unit after a grammar change stays uncached" 1 (Hashtbl.length m.cache);
+       Alcotest.(check bool) "the cached one compiled" true (compiled m)
+   | _ -> Alcotest.fail "D is a macro");
+  Alcotest.(check (list string)) "results" [ "int:3"; "int:3" ] [ val_str (memv "R"); val_str (memv "S") ]
+
+(* [line] at frame 0, where it is interpreted, and from a macro's cache, where it is compiled, each
+   after [pre]: the two results. *)
+let interpreted_and_compiled ?(setup = []) ?(pre = []) line =
+  run_core
+    (lines
+       (setup @ pre @ [ "_store TOP " ^ line; "_store M _macro" ] @ pre @ [ "_store IN " ^ line; "_end"; "_exec M" ]));
+  (val_str (memv "TOP"), val_str (memv "IN"))
+
+let same what expect (top, compiled) =
+  Alcotest.(check string) (what ^ ", interpreted") expect top;
+  Alcotest.(check string) (what ^ ", compiled") expect compiled
+
+(* Every operand is evaluated before any slot is read: a later operand writing the key an earlier
+   one names is seen by the earlier slot. *)
+let t_compiled_operand_aliasing () =
+  let setup =
+    [ "_activate _rule 0 _pattern _word plus _bind a _bind b _end _fix __ARITH__ 0 _ARITH_ADD"
+    ; "_activate _rule 0 _pattern _word mplus _bind A _bind B _end _macro _add A B _end" ]
+  in
+  let pre = [ "_store X 1" ] in
+  same "native rule" "int:20" (interpreted_and_compiled ~setup ~pre "plus X _store X 10");
+  same "macro rule" "int:20" (interpreted_and_compiled ~setup ~pre "mplus X _store X 10")
+
+(* Every slot is coerced before any operand meets its sort: of a bad place in the first operand
+   and a bad type in the second, the type mismatch is raised. *)
+let t_compiled_coercion_error_order () =
+  let setup = [ "_activate _rule 0 _pattern _word put _bind a _bindtype 5 b _end __STORE__" ] in
+  expect_run_msg "type mismatch on bind" (fun () -> run_core (lines (setup @ [ "put 5 _word x" ])));
+  run_core (lines (setup @ [ "_store R _catch ERROR _macro"; "    put 5 _word x"; "_end" ]));
+  match triple_of "R" with
+  | [ _; msg; _ ] -> Alcotest.(check string) "compiled" "type mismatch on bind" msg
+  | _ -> Alcotest.fail "unreachable"
+
+(* A macro bound through a sorted slot runs where it was written; a raw slot binds a bare word as
+   its key. *)
+let t_compiled_site_and_raw_slots () =
+  let setup =
+    [ "_store Y 1"
+    ; "_activate _rule 0 _pattern _word call _bind M _bind Y _end _macro _exec M _end"
+    ; "_activate _rule 0 _pattern _word setv _bindraw K _bind V _end __STORE__" ]
+  in
+  same "the macro sees its site's Y" "int:1" (interpreted_and_compiled ~setup "call _macro Y _end 2");
+  same "the raw slot stores into the word" "int:5"
+    (interpreted_and_compiled ~setup ~pre:[ "setv FOO 5" ] "FOO")
+
+(* A place into a single-unit body's slot namespace is read through, called from either path. *)
+let t_compiled_single_unit_read_through () =
+  let setup =
+    [ "_activate _rule 0 _pattern _word first _bind A _end _macro _nth A 0 _end"
+    ; "_store L _append _append EMPTY_LIST 7 8" ]
+  in
+  same "the element" "int:7" (interpreted_and_compiled ~setup "first L")
+
 let t_native_rule_slot_order () =
   let p, seen = probe () in
   Eval.reset (); boot ();
@@ -4229,6 +4303,11 @@ let suite =
   ; Alcotest.test_case "single-unit body: places into it read through" `Quick t_single_unit_body_reads_its_places_through
   ; Alcotest.test_case "single-unit recursion: the depth limit" `Quick t_single_unit_recursion_hits_the_depth_limit
   ; Alcotest.test_case "single-unit body: no frame-chain entry" `Quick t_single_unit_body_has_no_chain_entry
+  ; Alcotest.test_case "compiled units: cached units run compiled" `Quick t_cached_units_run_compiled
+  ; Alcotest.test_case "compiled units: operand aliasing" `Quick t_compiled_operand_aliasing
+  ; Alcotest.test_case "compiled units: coercion error order" `Quick t_compiled_coercion_error_order
+  ; Alcotest.test_case "compiled units: site stamp and raw slots" `Quick t_compiled_site_and_raw_slots
+  ; Alcotest.test_case "compiled units: single-unit read-through" `Quick t_compiled_single_unit_read_through
   ; Alcotest.test_case "native rule: values in pattern order" `Quick t_native_rule_slot_order
   ; Alcotest.test_case "native rule: coerced by the operand sort" `Quick
       t_native_rule_coerces_by_operand_sort

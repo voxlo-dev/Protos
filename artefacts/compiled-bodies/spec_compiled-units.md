@@ -1,6 +1,6 @@
 # Spec — compiled units
 
-Date: 2026-12-12 · Status: approved · Tickets: `T-126`
+Date: 2026-12-12 · Status: done · Tickets: `T-126`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -101,21 +101,38 @@ count, frame chains and `--parse-dump` are those of the interpreter.
    tests · ticket: `T-126` · files: `lib/types.ml` (`macro`, `shape`), `lib/eval.ml`
    (`deref1`, `shape_of`, `run_rule_body`, `inline_body`, `run`, `next_unit`, the compile
    cluster), `lib/native.ml` (`op_arith`), `test/unit/test_eval.ml`
-   - [ ] Every unit served from a macro's cache runs compiled; frame 0 and non-empty-delta units
+   - [x] Every unit served from a macro's cache runs compiled; frame 0 and non-empty-delta units
          run interpreted.
-   - [ ] The **Test scope** tests written and green; `dune test` green: unit suite and every
+   - [x] The **Test scope** tests written and green; `dune test` green: unit suite and every
          `test/protos/` file.
-   - [ ] `bench/bench.py` against `b5a68910` (`.temp/bench-t126-base.exe`), one session,
+   - [x] `bench/bench.py` against `b5a68910` (`.temp/bench-t126-base.exe`), one session,
          alternating: no case slower beyond its band; the numbers go into **Measurements**.
 
 ## Acceptance criteria
 
-- [ ] A cached unit runs as compiled code from its first run from the cache on; no observable
+- [x] A cached unit runs as compiled code from its first run from the cache on; no observable
       difference to the interpreter (the existing suite unchanged and green).
-- [ ] Operand aliasing, coercion error order, site stamping, raw slots and place read-through
+- [x] Operand aliasing, coercion error order, site stamping, raw slots and place read-through
       agree between compiled and interpreted runs.
-- [ ] No bench case slower than `b5a68910`; the gain is recorded below.
+- [x] No bench case slower than `b5a68910`; the gain is recorded below.
 
 ## Measurements
 
-Filled by package 1.
+Build against `b5a68910`, one session, full bench alternating base · new · base · new (medians of
+5 runs; change of the summed medians; the first base `load` run, 0.091 s, is a cold start). The
+benched build differs from the committed one in a comment and the collect path's shared
+`slot_value`, which no case reaches.
+
+| Case | n | base | new | change |
+| --- | --- | --- | --- | --- |
+| load | 0 | 0.073 s | 0.072–0.073 s | −1 % |
+| bubblesort | 50 / 100 / 200 | 0.080 / 0.095 / 0.158–0.159 s | 0.077–0.079 / 0.089–0.090 / 0.130–0.131 s | −3 / −6 / −18 % |
+| bubblesort_lambda | 50 / 100 / 200 | 0.077–0.078 / 0.089–0.090 / 0.138–0.139 s | 0.077–0.078 / 0.085 / 0.116–0.117 s | 0 / −5 / −16 % |
+| quicksort | 100 / 300 / 600 | 0.085–0.088 / 0.112–0.113 / 0.156–0.163 s | 0.083–0.085 / 0.107–0.109 / 0.143–0.144 s | −3 / −4 / −10 % |
+| quicksort_lambda | 100 / 300 / 600 | 0.079–0.080 / 0.095 / 0.120–0.122 s | 0.077–0.078 / 0.087–0.089 / 0.105–0.107 s | −3 / −7 / −12 % |
+| matrix_mul | 30 / 100 | 0.084–0.085 / 0.195–0.197 s | 0.082–0.084 / 0.189–0.191 s | −2 / −3 % |
+| matrix_mul_lambda | 30 / 100 | 0.083 / 0.188–0.198 s | 0.082 / 0.182–0.184 s | −1 / −5 % |
+| parse | 1000 / 3000 | 0.123–0.128 / 0.245–0.249 s | 0.125 / 0.245–0.246 s | 0 / −1 % |
+
+No case slower. The gain grows with the work per run: about a third of bubblesort n=200's compute
+time (wall minus load), a fifth of quicksort's.

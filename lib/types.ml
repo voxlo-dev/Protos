@@ -111,9 +111,9 @@ and macro = {
       (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
          so [Build.build_rule] can tie a rule's private copy to a grammar holding that rule
          (ADR 0113); nothing else writes it *)
-  cache : (int, node * int) Hashtbl.t;
-      (* position -> the unit parsed there under [cap] and its end position; shared by every copy
-         of the macro, filled only while a cursor's delta is empty (ADR 0112) *)
+  cache : (int, centry) Hashtbl.t;
+      (* position -> the unit parsed there under [cap]; shared by every copy of the macro, filled
+         only while a cursor's delta is empty (ADR 0112) *)
   site : ns list option;             (* call-site env the macro runs in (ADR 0101 point 4, 0104) *)
   scope : scope_kind;
   shape : shape ref;
@@ -121,9 +121,15 @@ and macro = {
          like [cache], whose unit 0 it reads (ADR 0206) *)
 }
 
+(* A cached unit: its node, its end position, and the code compiled from the node at its first run
+   (ADR 0207). The parse is final under the macro's capture, so the code is too, and it reads only
+   the node: every copy sharing the cache shares it. *)
+and centry = { unode : node; uend : int; mutable ucode : (unit -> value) option }
+
 (* A body of one unit parses under its capture alone, so its cached parse is final and it can run
-   in its caller's frame (ADR 0206); [Multi] covers an empty body too. *)
-and shape = Unknown | Single of node | Multi
+   in its caller's frame (ADR 0206); [Single] holds that unit's cache entry, [Multi] covers an
+   empty body too. *)
+and shape = Unknown | Single of centry | Multi
 
 (* What an activation of a macro opens: nothing, a fresh [Scope] (ADR 0105), or a scope that also
    declares the key with a fresh tag and catches throws to it, so the activation is their target
