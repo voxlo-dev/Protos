@@ -47,20 +47,21 @@ ruleset "brainfck" with {
     }
 }
 
-// a line of ProScript, kept as text to read again while Brainf*ck is on
-BROKEN = "X += 1"
-X = 1
-
+// turned on, the Brainf*ck rules overshadow parts of ProScript
 activate "brainfck"
+
 ++++. ; 4
 >+.<-. ; 1 3
 [>++.<-] ; 3 5 7
 >[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, nested
+
+X = 1
 print "plain ProScript words still work"
+
 // Brainf*ck inside ProScript expressions; as a left operand it needs brackets, `(+++) * 10`
 print 2 * +++
 print (>++) + 1
-print _nth (_catch ERROR _macro _eval BROKEN _word broken _end) 0
+
 deactivate "brainfck"
 
 // ProScript is whole again

@@ -36,12 +36,12 @@ define bfrun P = {
     }
 }
 
-// the takeover rule: `bf` reads its slot under BF_G; it holds while its ruleset is on
-ruleset "bf" with {
-    rule ebnf "bf" collect in BF_G PROG "end" end prec 95 run { run bfrun PROG }
-}
+// `bf … end` reads its lines under BF_G alone, then ProScript goes on
+rule ebnf "bf" collect in BF_G PROG "end" end prec 95 run { run bfrun PROG }
 
-activate "bf"
+// a key set before the block keeps its value after it
+X = 1
+
 bf
 ++++. ; 4
 >+.<-. ; 1 3
@@ -49,9 +49,6 @@ bf
 >[-]>[-]<<[-]++[>++[>+<-]<-]>>. ; 4, nested
 end
 
-// turning it off takes `bf` back; ProScript goes on as before
-deactivate "bf"
 print "ProScript is back"
-X = 1
 X += 2
 print X
