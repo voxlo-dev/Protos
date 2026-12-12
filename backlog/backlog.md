@@ -22,7 +22,7 @@ the kernel's layer model or calling convention comes after the layer it stands o
 | --- | --- | --- | --- | --- |
 | 10 | `docs-rewrite` | 0.1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-108` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial, entry files (ADR 0184–0191); shipped, `artefacts/docs-rewrite/sprint.md` |
 | 11 | `compiled-bodies` | 0.2+ | `T-077`, `T-103` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, with the final kernel review beside it; shaped at its `open-sprint` |
-| 12 | `lambdas-types` | 0.2+ | `T-050`, `T-095`, `T-099`, `T-110`–`T-112`, `T-114`, `T-122`, `T-124` | lambdas, lexical forms and rulesets in ProScript, the output path cleaned, the examples reworked; runs before 11 (ADR 0193); active, `artefacts/lambdas-types/sprint.md` |
+| 12 | `lambdas-types` | 0.2+ | `T-050`, `T-095`, `T-099`, `T-110`–`T-112`, `T-114`, `T-122`, `T-124` | lambdas, lexical forms and rulesets in ProScript, the output path cleaned, the examples reworked; runs before 11 (ADR 0193); shipped, `artefacts/lambdas-types/sprint.md` |
 | 13 | `user-types` | 0.2+ | `T-061` + the build tickets it cuts | a program's own types, structs and objects, decided and built on lambdas (ADR 0201) |
 | 14 | `libraries` | 0.2+ | `T-055` | ProScript libraries in the programs layer, on coreutils, lambdas and user types |
 

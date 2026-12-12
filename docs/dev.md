@@ -118,8 +118,8 @@ as an undefined key; start such input with an empty line.
   lines before alcotest's, so grep for `passed` as well as alcotest's summary.
 - The framework is `kernel/test.prs`, a coreutils module: `_test NAME M`, `_expect ACTUAL EXPECTED`
   (by `_eq`), `_expect_error KIND M` (yields `[KIND, MESSAGE, WHERE]`, ADR 0166), `_report NAME`, and
-  `<<<TEXT>>>`, a string literal for expected text in core-syntax lines. The kernel's `_output M` yields
-  what M printed. `test/protos/test.prs` tests the framework itself.
+  `<<<TEXT>>>`, a string literal for expected text in core-syntax lines. `_output M` yields
+  what M printed, collected through the prelude's `_SINK`. `test/protos/test.prs` tests the framework itself.
 - **A file's shape:** load coreutils, import `test.prs` in a ruleset of its own (`tests`), notes as a
   `;` comment in another (`notes`); then per section the program at the top level — a rule a line
   activates is in force from the next line, a lexical rule only for lines read after it — and a `_test`

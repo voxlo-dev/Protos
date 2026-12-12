@@ -28,7 +28,7 @@ ebnf ELEMENTS end          (prec 95)
 
 - Yields a pattern, for `_rule`, `_set _rule` or anything else that takes one. It nests: `ebnf` may occur
   inside `ebnf … end`.
-- The content is read under ebnf's own grammar only: no host rule folds into it, and `"x"` means the same
+- The content is read under ebnf's own grammar only, the off ruleset `ebnf`: no host rule folds into it, and `"x"` means the same
   with or without a language loaded. `|` and the word `end` are reserved inside it.
 
 | Element | Means |
@@ -41,6 +41,8 @@ ebnf ELEMENTS end          (prec 95)
 | `defer X` | a deferred slot: the operand unevaluated, as a macro |
 | `body X` | a body slot: the units up to the next terminal, as a macro |
 | `collect X` | a collecting slot: every match appended to the list X |
+| `in G X` | a body slot read under the grammar held by the key G (`_bindin`), as a macro; G is read when the pattern is built |
+| `collect in G X` | its collecting form |
 | `( … )` | a group |
 | `[ … ]` | an option |
 | `{ … }` | a repetition, zero or more |
@@ -150,6 +152,23 @@ hi there
 
 <!-- module regex.prs -->
 
+An `in` slot reads a sub-language: its content parses under the grammar G alone, here an off ruleset
+the host never sees.
+
+```protos
+_deactivate _word inner
+_store MAIN _ruleset _word inner
+_set _rule 50 _pattern _word two _end _macro 2 _end
+_ruleset MAIN
+_store G _rules _word inner
+_set _rule 50 ebnf "inner" "(" in G X ")" end _macro _exec X _end
+_print inner ( two )
+```
+
+```output
+2
+```
+
 ## regex
 
 ```text
@@ -159,7 +178,7 @@ regex EXPRESSION end       (prec 95)
 - Yields a pattern for `_lexrule`, `_lexsplit`, `_lexskip` and `_match`. Each char is an element of its
   own: in a syntax rule a regex matches one-char tokens, and a class or `.` works only in a lexical
   rule.
-- The content is read under regex's own grammar; the word `end` cannot occur in it. Blanks and line ends
+- The content is read under regex's own grammar, the off ruleset `regex`; the word `end` cannot occur in it. Blanks and line ends
   between elements do not count.
 
 | Syntax | Means |

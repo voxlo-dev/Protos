@@ -37,5 +37,6 @@ higher layer is known to a lower one.
   `_print` printed last; an input whose ParseError waits for a closing terminal takes the next line
   and runs again from its start; a blank input is skipped; the end of stdin ends it.
 - `kernel/test.prs` is a coreutils module for self-checking tests: `_test NAME M`, `_expect A E`,
-  `_expect_error KIND M`, `_report NAME`; a passing test prints nothing, `_report` prints
+  `_expect_error KIND M`, `_report NAME`, and `_output M`, the text M prints, collected through `_SINK`
+  instead of streamed (captures nest; a caught error from M is thrown on); a passing test prints nothing, `_report` prints
   `NAME: P/T passed` and ends a red file with exit 1.

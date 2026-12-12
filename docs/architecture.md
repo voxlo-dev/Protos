@@ -24,15 +24,15 @@ document is its home, not a frozen artefact.
 | `lib/parse.ml` | Pratt parser + pattern match (side-effect-free); the sole reader of a unit (ADR 0074) **and the place its boundary is decided** (ADR 0079) | `parse_unit`, `parse_expr` |
 | `lib/frame.ml` | Frame stack, each frame's namespace env (ADR 0101), depth limit, `RunError` frame-chain context | — |
 | `lib/eval.ml` | Unit eval, post-order `eval_node`, bind coercion, key resolution through the namespaces, places, activation, the top-level driver; an `NCore` node and a rule with a native body resolve their operands by the prim's operand sorts and call its `run` — no op semantics of its own | — |
-| `lib/native.ml` | The δ-set (ADR 0157, 0159, 0169): every op as a `prim` record — word, dict name `__NAME__`, operand sorts (value · place · raw), its pattern (one slot per operand, ADR 0177), `run` over values — one native per family with modes as operands (ADR 0175, 0178), `fix` for `_fix`, the reader natives (`__MACRO__`, `__PATTERN__`, `__WORD__`, `__SLOT__`, `__COLLECT__`, `__RULE__`, `__ACTIVATE__`, `__FIX__`) and `__bootstrap__`, the one prim the parser builds a node for | `all` |
+| `lib/native.ml` | The δ-set (ADR 0157, 0159, 0169): every op as a `prim` record — word, dict name `__NAME__`, operand sorts (value · place · raw), its pattern (one slot per operand, ADR 0177), `run` over values — one native per family with modes as operands (ADR 0175, 0178), `fix` for `_fix`, the reader natives (`__MACRO__`, `__PATTERN__`, `__WORD__`, `__SLOT__`, `__COLLECT__`, `__RULE__`, `__ACTIVATE__`, `__FIX__`), the function pair `__LAMBDA__`/`__APPLY__`, and `__bootstrap__`, the one prim the parser builds a node for | `all` |
 | `lib/defaults.ml` | The dict defaults: `NIL`, `EOL`, `BOL`, `EMPTY_STRING`, `EMPTY_LIST`, `ERROR`, and one native macro per δ-op under its `__NAME__`; `boot` runs `preload`, then drives the prelude (beside the binary, `--prelude PATH`, or none under `--bare`) as its own stream; a prelude error is fatal | `boot` |
 | `lib/oracle.ml` | Dict/trace/parse-dump serialization for `--trace`, `--parse-dump` and the unit tests | — |
 | `kernel/prelude.prs` | The kernel layer's first file (ADR 0161, 0170, 0173): installs the reader forms with `__bootstrap__` lines (`_fix` and `_store` first, then the mode and type keys), binds every op `_name` as a native-bodied rule at `_OP_PREC`, and aliases the pre-filled constants under their plain names. Copied beside the binary by the build | — |
-| `examples/proscript.prs` | **ProScript** — the bootstrap program, written for speed on core ops (operator bodies raw macros, ADR 0189): grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/`switch`/list-literal/`for`/`until`/functions) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Documented in `docs/product/reference/4-proscript.md` | — |
+| `examples/proscript.prs` | **ProScript** — the bootstrap program, written for speed on core ops (operator bodies raw macros, ADR 0189): grows the surface syntax (comments as `_lexskip` trivia, strings and chars as lexical rules, `{ … }` as a scope/`local`/`;`/arith/compare/logic/conditionals/`switch`/list-literal/`for`/`until`/functions, lambdas and calls, lexical `rule` forms, rulesets) from the core, layered by capture dependency (ADR 0007), plus its token groups. Not part of the interpreter — a program loads it itself (ADR 0058). Documented in `docs/product/reference/4-proscript.md` | — |
 | `examples/proscript-demo.prs` | A small ProScript for the tutorial `docs/product/tutorials/proscript.md`: the same idea written for reading, every rule after `rule` written with the rules before it (ADR 0185). No program loads it but its test | — |
 | `kernel/numbers.prs` | The number literals beyond `digit+` (floats, exponents, hex, binary, `_` separators) as one `_lexrule` written in `regex … end`, `_number` reading a text by that rule, and `toint`/`tofloat` over `_number`; imported by ProScript (ADR 0123, 0140) | — |
 | `kernel/regex.prs` | Regex notation for patterns, `regex … end` (ADR 0140): core instructions only, loaded by ProScript after `ebnf.prs` | — |
-| `kernel/test.prs` | The test framework, a coreutils module: `_test`, `_expect`, `_expect_error`, `_report`, the `<<<TEXT>>>` literal (ADR 0183) | — |
+| `kernel/test.prs` | The test framework, a coreutils module: `_test`, `_expect`, `_expect_error`, `_report`, `_output` over the `_SINK` key (ADR 0195), the `<<<TEXT>>>` literal (ADR 0183) | — |
 | `test/protos/` | The acceptance tests: one Protos file per layer, each its own process; fixtures in `fixtures/` | run via `dune test` |
 | `test/unit/` | The Alcotest unit suite, one module per suite | run via `dune test` |
 
@@ -298,7 +298,7 @@ carry as their source.
   it is the innermost scope (`rules`); closing it, normally or by an error unwinding through it,
   withdraws those still installed (ADR 0163). With no scope open an activation is global.
   `Eval.activate` builds a
-  frame's `env`: a rule body gets a fresh `Act` table of its slots in front of the caller's env, a
+  frame's `env`: a rule body gets a fresh `Act` table of its slots in front of its `site` if it has one, else the caller's env; a lambda applied by `_apply` a fresh `Act` table of its parameters in front of its captured env, which keeps those namespaces alive (ADR 0197); a
   macro run by `_exec` or a loop gets its `site` if it has one and the caller's env otherwise, and
   a `scoped` macro (`_scope`, ADR 0105) gets one more fresh `Scope` on top. A string driven by
   `_eval` is a nested frame 0 with `env = []`.
@@ -313,7 +313,7 @@ carry as their source.
 - **Status:** implemented
 - **Purpose:** post-order unit/node evaluation, lvalue/rvalue bind coercion, activation and the
   top-level driver (spec §6); the ops themselves are `native.ml`'s. `type_id : value -> int`
-  backs `_typeof` (ADR 0067): a leaf id 0–9 per value form (9 a native macro), a sequence
+  backs `_typeof` (ADR 0067): a leaf id 0–10 per value form (9 a native macro, 10 a lambda, `Lam`), a sequence
   recursively as `16 + <element-id>`; `Types.tag_id`/`tag_of_id` are the same space over slot tags.
 - **Native macros** (ADR 0157, 0169): an `NCore` node and a rule whose body is a `Native` share one
   calling convention — operands resolved by the prim's operand sorts, then `run`. Such a rule binds

@@ -10,7 +10,7 @@ the [prelude](1-prelude.md) on top, whose `_name` words are the usual way to rea
 
 ## Conventions
 
-- A native is a value that runs only as the body of a rule. It reads its operands with a pattern of
+- A native is a value that runs only as the body of a rule or through `__APPLY__`. It reads its operands with a pattern of
   its own; unless an entry says otherwise, that pattern is one raw atom per operand, in operand order.
 - Each operand has a sort, which says how its atom's value is taken before the native sees it:
 
@@ -28,7 +28,7 @@ the [prelude](1-prelude.md) on top, whose `_name` words are the usual way to rea
 
 ```protos setup
 __bootstrap__ fix __FIX__
-__bootstrap__ print __PRINT__
+__bootstrap__ print fix fix __EMIT__ 0 0 1 __NIL__
 ```
 
 ## `__bootstrap__`
@@ -278,7 +278,7 @@ _end
   it is `_throw: no matching _catch is running` — except for the tag `ERROR`, which the fallback
   printer always catches.
 - Tag equality: numbers and chars by value, sequences element by element, a place by key and path, a
-  macro or rule by identity. Prelude words: `_catch`, `_throw`.
+  macro, rule or lambda by identity. Prelude words: `_catch`, `_throw`.
 
 ```protos
 __bootstrap__ macro __MACRO__
@@ -351,19 +351,23 @@ print nth word hello 1
 e
 ```
 
-### `__APPEND__` — one element longer
+### `__SEQ__` — append and concatenate
 
-- Operands: SEQ VALUE, V VALUE. Result: a new sequence, V after SEQ's elements, coerced to SEQ's element
-  type (an int appended to a string becomes a char). SEQ itself is unchanged. Prelude word: `_append`.
+- Operands: MODE, A VALUE, a sequence, B VALUE. Result: a new sequence; A itself is unchanged.
+- MODE 0 (`_SEQ_ELEM`): B as one element after A's. MODE 1 (`_SEQ_ALL`): B's elements after A's; B must
+  be a sequence. Every new element is coerced to A's element type (an int appended to a string becomes a
+  char). Prelude words: `_append` (mode 0), `_cat` (mode 1).
 
 ```protos
-__bootstrap__ append __APPEND__
+__bootstrap__ append fix __SEQ__ 0 0
+__bootstrap__ cat fix __SEQ__ 0 1
 __bootstrap__ word __WORD__
 print append word ab 99
+print cat word ab word cd
 ```
 
 ```output
-abc
+abcabcd
 ```
 
 ### `__TYPEOF__` — type id
@@ -376,8 +380,9 @@ abc
   | 1 | place | 7 | char |
   | 2 | macro | 8 | rule |
   | 3 | pattern | 9 | native |
-  | 4 | nonterminal (slot) | 16 + e | sequence of element id e |
-  | 5 | int | 23 | string (16 + char) |
+  | 4 | nonterminal (slot) | 10 | lambda |
+  | 5 | int | 16 + e | sequence of element id e |
+  |  |  | 23 | string (16 + char) |
 
 - Prelude word: `_typeof`.
 
@@ -425,62 +430,40 @@ A
 
 ## Input, output and text
 
-### `__PRINT__` — stream a value
+### `__EMIT__` — send a value's text
 
-- Operands: V VALUE. Result: V.
-- Writes V's text to stdout as it runs, no line break added. Prelude word: `_print` (coreutils shadows
-  it with one that formats and adds a line break).
+- Operands: MODE, V VALUE, T VALUE. Result: V.
+- Sends V's text — a string as itself, any other value in its kernel form — with no line break added.
+- MODE 0 (`_EMIT_OUT`): T nil streams it to stdout as it runs; T a string appends it to the string held
+  at the key T spells (a missing or non-string key is a RunError). MODE 1 (`_EMIT_FILE`): T a path, the
+  text written as the whole file. Any other T is a RunError.
+- Prelude words: `_emit V T` (mode 0), `_write V PATH` (mode 1), and `_print V`, which emits to the key
+  `_SINK` (nil: stdout). coreutils' `_print` formats and adds a line break.
 
 ```protos
-print 4
-print 2
+__bootstrap__ emit fix __EMIT__ 0 0
+__bootstrap__ store __STORE__
+__bootstrap__ word __WORD__
+store BUF word x
+emit 42 word BUF
+print BUF
 ```
 
 ```output
-42
+x42
 ```
 
-### `__OUTPUT__` — capture printing
+### `__READ__` — read a line or a file
 
-- Operands: M VALUE, a macro. Result: the string of everything M printed, which is not streamed.
-  Captures nest; an error passes on unchanged. Prelude word: `_output`.
+- Operands: SRC VALUE. Result: a string.
+- SRC nil: the next line of stdin, without its line break; the end of stdin is `_input: no input`. SRC a
+  path: the whole file. A relative path resolves against the directory of the file being driven; a
+  failure is a RunError naming the path. It never yields a number. Prelude words: `_input` (SRC fixed to
+  nil), `_read`.
 
 ```protos
-__bootstrap__ macro __MACRO__
-__bootstrap__ output __OUTPUT__
-__bootstrap__ len __LEN__
-print len output macro print 123 _end
-```
-
-```output
-3
-```
-
-### `__INPUT__` — read a line
-
-- No operands. Result: the next line of stdin as a string, without its line break; the end of stdin is
-  `_input: no input`. It never yields a number. Prelude word: `_input`. The example runs with `hello`
-  on stdin.
-
-```protos
-__bootstrap__ input __INPUT__
-print input
-```
-
-```output
-hello
-```
-
-### `__READ__` and `__WRITE__` — whole files
-
-- `__READ__` PATH VALUE → the whole file as a string.
-- `__WRITE__` TEXT VALUE, PATH VALUE → writes TEXT as the whole file and yields TEXT.
-- PATH is a string; a relative path resolves against the directory of the file being driven. A failure
-  is a RunError naming the path. Prelude words: `_read`, `_write`.
-
-```protos
+__bootstrap__ write fix __EMIT__ 0 1
 __bootstrap__ read __READ__
-__bootstrap__ write __WRITE__
 __bootstrap__ word __WORD__
 write word hi word out.txt
 print read word out.txt
@@ -501,6 +484,40 @@ hi
 __bootstrap__ eval __EVAL__
 __bootstrap__ word __WORD__
 print eval word 42 word inline
+```
+
+```output
+42
+```
+
+## Functions
+
+### `__LAMBDA__` — make a lambda
+
+- Operands: NAMES VALUE, a list of names or one name; M VALUE, a macro. Result: a new lambda, on every
+  evaluation.
+- A name is a string, or a place with an empty path, which names its key. The lambda captures M's call
+  site when M has one, else the environment it is made in, and keeps those namespaces alive. A duplicate
+  name, a non-name or a non-macro M is a RunError. Prelude word: `_lambda`.
+
+### `__APPLY__` — apply a function
+
+- Operands: F VALUE, ARGS VALUE, a list. Result: the function's result.
+- F a lambda: ARGS must match its parameters in number (`_apply: lambda takes 2 arguments, got 3`); a
+  fresh namespace binds each parameter, and the body runs in front of the captured environment. F a macro:
+  ARGS must be empty; it runs as `__EXEC__` does. F a native: ARGS are its operands in order. Anything
+  else is `_apply: expected a lambda, macro or native, got a SORT`. Prelude word: `_apply`.
+
+```protos
+__bootstrap__ macro __MACRO__
+__bootstrap__ lambda __LAMBDA__
+__bootstrap__ apply __APPLY__
+__bootstrap__ store __STORE__
+__bootstrap__ word __WORD__
+__bootstrap__ append fix __SEQ__ 0 0
+__bootstrap__ add fix __ARITH__ 0 0
+store F lambda word X macro add X 1 _end
+print apply F append __EMPTY_LIST__ 41
 ```
 
 ```output

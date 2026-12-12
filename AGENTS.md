@@ -84,4 +84,4 @@ Deliberately absent: `CHANGELOG.md` (the git history and the sprint boards are t
 
 ## Current sprint
 
-`lambdas-types` — `artefacts/lambdas-types/sprint.md`.
+none
