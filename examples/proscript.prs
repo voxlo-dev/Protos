@@ -394,24 +394,33 @@ _store CODE_Z _int _nth _word Z 0
 _store TOKEN_GRAMMAR _list _lexsplit _pattern _cap _W _pattern _chars OPERATOR_CHARS _rep _chars OPERATOR_CHARS _end _end _end _macro _append EMPTY_LIST _W _end
 _store TOKEN_GRAMMAR _append TOKEN_GRAMMAR _lexsplit _pattern _cap _W _chars PUNCTUATION_CHARS _end _macro _append EMPTY_LIST _W _end
 _store TOKEN_GRAMMAR _append TOKEN_GRAMMAR _lexsplit _pattern _cap _W _pattern _notchars TOKEN_STOP _rep _notchars TOKEN_STOP _end _end _end _macro _append EMPTY_LIST _W _end
-// PATTERN and BODY are the define rule's; the call rule is led by `run` and needs a terminal
+// PATTERN and BODY are the define rule's; the call rule is led by `run` and needs a terminal.
+// The built pattern is kept per pattern text under `_DEFINE_PAT <text>`, a key no program can write,
+// so a define run on every call builds only its rule; a pattern without a terminal is never kept
+_store DEFINE_KEY_HEAD _append _word _DEFINE_PAT _char 32
 _store DEFINE_M _scope _macro
-    _local _ELEMENTS _list _word run
-    _local _TERMS 0
-    _local _WORD NIL
-    _local _CODE 0
-    _each _WORD _parse TOKEN_GRAMMAR PATTERN _macro
-        _store _WORD _nth _WORD 0
-        _store _CODE _int _nth _WORD 0
-        _if _mul _xor _and _rshift _sign _sub _CODE CODE_A 1 1 1 _xor _and _rshift _sign _sub CODE_Z _CODE 1 1 1 _macro
-            _store _ELEMENTS _append _ELEMENTS _bind _get _WORD
-        _end _macro
-            _store _ELEMENTS _append _ELEMENTS _WORD
-            _store _TERMS _add _TERMS 1
+    _local _KEY _cat DEFINE_KEY_HEAD PATTERN
+    _local _PAT _del _get _KEY
+    _if _typeof _PAT NIL _macro
+        _local _ELEMENTS _list _word run
+        _local _TERMS 0
+        _local _WORD NIL
+        _local _CODE 0
+        _each _WORD _parse TOKEN_GRAMMAR PATTERN _macro
+            _store _WORD _nth _WORD 0
+            _store _CODE _int _nth _WORD 0
+            _if _mul _xor _and _rshift _sign _sub _CODE CODE_A 1 1 1 _xor _and _rshift _sign _sub CODE_Z _CODE 1 1 1 _macro
+                _store _ELEMENTS _append _ELEMENTS _bind _get _WORD
+            _end _macro
+                _store _ELEMENTS _append _ELEMENTS _WORD
+                _store _TERMS _add _TERMS 1
+            _end
         _end
+        _if _TERMS NIL _macro _exec define_pattern_needs_a_terminal _end
+        _store _PAT _pattern _ELEMENTS _end
     _end
-    _if _TERMS NIL _macro _exec define_pattern_needs_a_terminal _end
-    _rule 95 _pattern _ELEMENTS _end _catching RETURN_TAG BODY
+    _store _get _KEY _PAT
+    _rule 95 _PAT _catching RETURN_TAG BODY
 _end
 // installed with `_set` in the raw body: filed in the current ruleset, activated in the caller's scope if it is on
 _set _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end _macro

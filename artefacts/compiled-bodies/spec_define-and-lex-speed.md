@@ -124,19 +124,19 @@ it is still the version of the grammar the unit was parsed under. Lexing yields 
      recorded
 4. **`DEFINE_M` builds each pattern once** · ticket: `T-123` · files: `examples/proscript.prs`
    (`DEFINE_M`), `test/protos/proscript-fn.prs`
-   - [ ] the Protos tests above written first and red, then green
-   - [ ] unit and Protos suites green
-   - [ ] bench against the package-3 binary: no case slower, gains recorded
+   - [x] the Protos tests above written first and red, then green
+   - [x] unit and Protos suites green
+   - [x] bench against the package-3 binary: no case slower, gains recorded
 
 ## Acceptance criteria
 
-- [ ] No observable change: unit and Protos suites green after every package, all bench outputs
+- [x] No observable change: unit and Protos suites green after every package, all bench outputs
   checked
-- [ ] Every package measured against the build before it, no case slower, gains in
+- [x] Every package measured against the build before it, no case slower, gains in
   **Measurements**
-- [ ] nested `define` quicksort n=600 closer to its lambda twin than 0.364 s vs 0.148 s, the
+- [x] nested `define` quicksort n=600 closer to its lambda twin than 0.364 s vs 0.148 s, the
   remaining gap stated
-- [ ] ProScript `load` faster than 0.095 s on the same machine
+- [x] ProScript `load` faster than 0.095 s on the same machine
 
 ## Measurements
 
@@ -232,6 +232,41 @@ its own non-empty delta.
 | matrix_mul_lambda | 100 | 0.196 s | 0.197 s | +0.5% |
 | parse | 1000 | 0.124 s | 0.124 s | 0.0% |
 | parse | 3000 | 0.250 s | 0.252 s | +0.8% |
+
+### Package 4 — `DEFINE_M` builds each pattern once
+
+The package changes only `examples/proscript.prs`, which `--exe` cannot isolate (both sides run
+this tree's ProScript), so the base is a plain run on the clean package-3 tree (`6069f8a1`) and the
+after a plain run with the change, back to back in one session, 5 runs, seed 42; medians. Only
+the nested-`define` `quicksort` moves: −5 to −29 ms (−5 to −14 %), growing with n, as each inner
+`define` now builds only its rule. Every other case is within ±3 % of its base, inside the
+run-to-run band. `quicksort` n=600 now runs 0.176 s against its lambda twin's 0.123 s (from
+0.364 s against 0.149 s at the baseline): the remaining ~53 ms is the per-call rule build,
+coreutils filing, activation and withdrawal of the inner `define`s, and the body's fresh parses
+under its own non-empty delta. `load` stays at ~0.09 s median in both runs of this session (bands
+~21–24 %, one fast run each), below the 0.095 s criterion.
+
+| case | n | before | after | change |
+| --- | --- | --- | --- | --- |
+| load | 0 | 0.089 s | 0.090 s | +1.1% |
+| bubblesort | 50 | 0.079 s | 0.080 s | +1.3% |
+| bubblesort | 100 | 0.100 s | 0.099 s | −1.0% |
+| bubblesort | 200 | 0.176 s | 0.174 s | −1.1% |
+| bubblesort_lambda | 50 | 0.080 s | 0.078 s | −2.5% |
+| bubblesort_lambda | 100 | 0.094 s | 0.094 s | 0.0% |
+| bubblesort_lambda | 200 | 0.153 s | 0.153 s | 0.0% |
+| quicksort | 100 | 0.093 s | 0.088 s | −5.4% |
+| quicksort | 300 | 0.139 s | 0.121 s | −12.9% |
+| quicksort | 600 | 0.205 s | 0.176 s | −14.1% |
+| quicksort_lambda | 100 | 0.078 s | 0.080 s | +2.6% |
+| quicksort_lambda | 300 | 0.096 s | 0.097 s | +1.0% |
+| quicksort_lambda | 600 | 0.123 s | 0.123 s | 0.0% |
+| matrix_mul | 30 | 0.084 s | 0.083 s | −1.2% |
+| matrix_mul | 100 | 0.201 s | 0.200 s | −0.5% |
+| matrix_mul_lambda | 30 | 0.083 s | 0.084 s | +1.2% |
+| matrix_mul_lambda | 100 | 0.200 s | 0.198 s | −1.0% |
+| parse | 1000 | 0.126 s | 0.126 s | 0.0% |
+| parse | 3000 | 0.254 s | 0.249 s | −2.0% |
 
 ## Open questions
 

@@ -229,6 +229,19 @@ _end
 nt_src = _join [ "define A B = { A + B }" , "" ] EOL
 _test _word a_pattern_of_parameters_only_is_refused _macro
     _expect_error _word RunError _macro _eval nt_src _word nt_src _end
+    _expect_error _word RunError _macro _eval nt_src _word nt_src _end
+_end
+
+// --- one pattern text defined again: each define yields a rule of its own and the newest is the
+// call; the pattern is built once per text and kept under a key no program can write
+define rpid X = { X + 1 }
+rp_a = define rpid X = { X + 2 }
+rp_b = define rpid X = { X + 3 }
+rp_call = run rpid 1
+_test _word a_pattern_defined_again_yields_a_rule_of_its_own _macro
+    _expect _eq rp_a rp_b 0
+    _expect rp_call 4
+    _expect _typeof _get "_DEFINE_PAT rpid X" _T_PATTERN
 _end
 
 // --- `return`: leaves the innermost define'd function, from a nested `if`, from
