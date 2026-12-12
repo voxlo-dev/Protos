@@ -191,13 +191,13 @@ def case_parse(n, rng):
 
 CASES = {
     "load": (case_load, [0]),
-    "bubblesort": (case_sort(BUBBLESORT, "run bubblesort array"), [50, 100, 200]),
-    "bubblesort_lambda": (case_sort(BUBBLESORT_LAMBDA, "bubblesort(array)"), [50, 100, 200]),
-    "quicksort": (case_sort(QUICKSORT, "run quicksort array"), [100, 300, 600]),
-    "quicksort_lambda": (case_sort(QUICKSORT_LAMBDA, "quicksort(array)"), [100, 300, 600]),
-    "matrix_mul": (case_matrix_mul(MATRIX_MUL, "run matrix mul vector"), [30, 100]),
-    "matrix_mul_lambda": (case_matrix_mul(MATRIX_MUL_LAMBDA, "mul(matrix, vector)"), [30, 100]),
-    "parse": (case_parse, [1000, 3000]),
+    "bubblesort": (case_sort(BUBBLESORT, "run bubblesort array"), [50, 100, 200, 400]),
+    "bubblesort_lambda": (case_sort(BUBBLESORT_LAMBDA, "bubblesort(array)"), [50, 100, 200, 400]),
+    "quicksort": (case_sort(QUICKSORT, "run quicksort array"), [100, 300, 600, 1200]),
+    "quicksort_lambda": (case_sort(QUICKSORT_LAMBDA, "quicksort(array)"), [100, 300, 600, 1200]),
+    "matrix_mul": (case_matrix_mul(MATRIX_MUL, "run matrix mul vector"), [30, 100, 200]),
+    "matrix_mul_lambda": (case_matrix_mul(MATRIX_MUL_LAMBDA, "mul(matrix, vector)"), [30, 100, 200]),
+    "parse": (case_parse, [1000, 3000, 10000]),
 }
 
 NUM = re.compile(r"-?\d+(?:\.\d+)?")
@@ -211,7 +211,7 @@ def check(out, expected):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("-r", "--runs", type=int, default=5)
+    ap.add_argument("-r", "--runs", type=int, default=10)
     ap.add_argument("-c", "--case", action="append", choices=CASES, help="repeatable; default all")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--exe", type=Path, help="bench this binary instead; implies --no-build")

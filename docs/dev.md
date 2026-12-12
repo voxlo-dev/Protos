@@ -151,7 +151,8 @@ as an undefined key; start such input with an empty line.
 
 - Run: `python bench/bench.py` (builds first; `--no-build`, `-r N` runs per case, `-c CASE`
   repeatable). Prints a Markdown table: median, min, max and band (max−min over median) per case.
-  A full run takes about 3 minutes.
+  A full run (10 runs per case, the largest sizes bubblesort n=400, quicksort n=1200,
+  matrix_mul n=200, parse n=10000) takes about a minute.
 - `--exe PATH` benches another binary (implies `--no-build`), run with `--prelude` on this tree's
   `kernel/prelude.prs`: copy the build before a change to `.temp/bench-base.exe` and compare it
   with the new build in one session. Both sides read this tree's `kernel/` and `examples/`, so
