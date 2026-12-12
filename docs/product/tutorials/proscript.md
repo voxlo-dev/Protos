@@ -435,7 +435,7 @@ protos> DEFINE_M = {
    ...> }
 => macro#439 cap=v396
 protos> rule ebnf "define" cap SHAPE { not "=" } "=" "{" body BODY "}" end prec 100 run _macro
-   ...>     _set _exec DEFINE_M
+   ...>     _set run DEFINE_M
    ...> _end
 protos> define double N = { N * 2 }
 protos> run double 21
