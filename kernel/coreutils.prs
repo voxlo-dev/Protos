@@ -162,14 +162,22 @@ _store _CU_CREATE_M _macro
 _end
 
 ; activates _CU_RULE and files it in the current ruleset, which an unload may have dropped: a missing one starts empty;
-; _CU_ORDER lists every filed rule but coreutils' own in activation order, what an import suspends
+; _CU_ORDER lists every filed rule but coreutils' own in activation order, what an import suspends;
+; only a permanent activation is filed: one a scope owns is the scope's and goes when it closes, so a helper a
+; function defines per call files nothing; `_local` binds in the scope an activation goes to, which the probe reads:
+; the first `_del` takes that binding, so the second finds the global 0 under a scope and nothing at top level
 _store _CU_ORDER EMPTY_LIST
 _store _CU_SET_M _macro
     _activate _CU_RULE
-    _store _CU_NAME _CU_CUR
-    _exec _CU_CREATE_M
-    _store _get _CU_K _append _get _CU_K _CU_RULE
-    _store _CU_ORDER _append _CU_ORDER _CU_RULE
+    _store _CU_SC 0
+    _local _CU_SC 1
+    _del _CU_SC
+    _if _typeof _del _CU_SC NIL _macro
+        _store _CU_NAME _CU_CUR
+        _exec _CU_CREATE_M
+        _store _get _CU_K _append _get _CU_K _CU_RULE
+        _store _CU_ORDER _append _CU_ORDER _CU_RULE
+    _end
     _CU_RULE
 _end
 

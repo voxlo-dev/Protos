@@ -21,7 +21,7 @@ the kernel's layer model or calling convention comes after the layer it stands o
 | # | Sprint | Version | Tickets | Why together |
 | --- | --- | --- | --- | --- |
 | 10 | `docs-rewrite` | 0.1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-108` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial, entry files (ADR 0184–0191); shipped, `artefacts/docs-rewrite/sprint.md` |
-| 11 | `compiled-bodies` | 0.2+ | `T-077`, `T-125`, `T-126`, `T-123`, `T-113`, `T-117`, `T-119`, `T-120` | cheaper reductions without a speed target, the known slow spots and three ProScript defects (ADR 0202); running, `artefacts/compiled-bodies/sprint.md` |
+| 11 | `compiled-bodies` | 0.2+ | `T-077`, `T-125`, `T-126`, `T-123`, `T-113`, `T-117`, `T-119`, `T-120`, `T-127` | cheaper reductions without a speed target, the known slow spots and three ProScript defects (ADR 0202); running, `artefacts/compiled-bodies/sprint.md` |
 | 12 | `lambdas-types` | 0.2+ | `T-050`, `T-095`, `T-099`, `T-110`–`T-112`, `T-114`, `T-122`, `T-124` | lambdas, lexical forms and rulesets in ProScript, the output path cleaned, the examples reworked; runs before 11 (ADR 0193); shipped, `artefacts/lambdas-types/sprint.md` |
 | 13 | `user-types` | 0.2+ | `T-061` + the build tickets it cuts | a program's own types, structs and objects, decided and built on lambdas (ADR 0201) |
 | 14 | `libraries` | 0.2+ | `T-055` | ProScript libraries in the programs layer, on coreutils, lambdas and user types |
@@ -39,7 +39,6 @@ Unscheduled (0.2+): `T-085` (`_glued` back?), once a surface need shows up; `T-0
 
 ## Backlog
 
-- [`T-127`](T-127-local-helper-filing-grows.md) A local helper is filed again on every call — A `define` inside a function is filed in the current ruleset and in coreutils' `_CU_ORDER` on every call, so both lists grow with every call and keep rules long withdrawn; decide what filing a rule activated in a scope means · bug · low · S
 - [`T-121`](T-121-operator-ends-optional-slot.md) An operator word ends an optional trailing slot — A slot-led `_opt` gates negatively, so at a pattern's end it is taken by any next token; an operator word with no nud rule is then read as a bare word, so `+++ * 10` under `examples/brainfck-mixed.prs` binds `*` as the chain's next command; decide whether a word that only leads led rules may start a slot · decision · low · M
 - [`T-116`](T-116-literal-led-rules.md) A rule led by a typed literal — A rule must start with a terminal (nud) or a slot and a terminal (led), so a token whose lexical action yields a value can never become a statement; let a rule be led by a literal of a given sort, so a line of another notation runs at run time without a keyword · feature · medium · L
 - [`T-118`](T-118-rule-in-block-scope.md) A rule set in a block ends with the block — `rule` (and `define`) inside a ProScript block — a `for … do { }` body, a `ruleset … with { }` block on an on ruleset — activates in the block's scope, so the rule is gone when the block ends while it stays filed in its ruleset; decide which scope an installing form activates in · ux · medium · M

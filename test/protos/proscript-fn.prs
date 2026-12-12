@@ -224,6 +224,31 @@ _test _word a_define_in_a_body_ends_with_the_body _macro
     _expect sh_r 4
 _end
 
+// --- filing follows the activation: a define in a body is the call's
+// scope's and files nothing, so calls leave the ruleset and the import order as they were; a top-level define is
+// permanent and filed once
+define sfouter N = {
+    define sfinc X = { X + 1 }
+    run sfinc N
+}
+sf_rules = _len _rules "main"
+sf_order = _len _CU_ORDER
+sf_a = run sfouter 1
+sf_b = run sfouter 2
+sf_rules2 = _len _rules "main"
+sf_order2 = _len _CU_ORDER
+define sftop X = { X }
+sf_rules3 = ( _len _rules "main" ) - sf_rules
+sf_order3 = ( _len _CU_ORDER ) - sf_order
+_test _word a_define_in_a_body_files_nothing _macro
+    _expect sf_a 2
+    _expect sf_b 3
+    _expect sf_rules2 sf_rules
+    _expect sf_order2 sf_order
+    _expect sf_rules3 1
+    _expect sf_order3 1
+_end
+
 // --- no terminal: `define A B` would shadow `run M` with two slot-led rests,
 // so define fails with a RunError instead of installing
 nt_src = _join [ "define A B = { A + B }" , "" ] EOL

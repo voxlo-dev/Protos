@@ -55,3 +55,21 @@ pending for the frames below; a pop (also an unwinding one) hands the pending li
 below, an add and a remove of the same rule cancelling; a frame applies its pending list before its
 next parse. No parse changes. The `--parse-dump` gv of a unit is still the version of the grammar it
 was parsed under, which may now be older for a frame whose changes cancelled.
+
+## 0205 — `_set` files only a permanent activation
+
+- **Ticket:** `T-127`; relates to `T-118`
+
+`_set` filed every rule in the current ruleset and in `_CU_ORDER`, so a function that defines a helper
+filed one entry per call in each list (quicksort n=600 on nested `define`s: 1 201), entries for rules
+its scope had long withdrawn; `_unload` and an import's suspend walk both lists.
+
+Decided: filing means the ruleset owns the rule. A rule whose activation a scope owns is the scope's:
+it is activated as before and filed nowhere, so neither list grows with calls. A permanent
+activation (no scope open) is filed as before; a rule filed into an off ruleset stays filed, since the
+list is all that ruleset is. Rejected: unfiling on scope close (a kernel hook back into Protos, a
+removal per call) and pruning withdrawn entries now and then (bounds the growth, keeps the lists
+holding rules nobody owns). The check needs no native: `_local` binds in the scope an activation goes
+to, so `_CU_SET_M` probes it with a `_local` and two `_del`s. The rule follows whatever scope
+`T-118` later has an installing form activate in, and already removes its "filed but inactive" case;
+a module imported inside a function does not suspend that function's live helpers.

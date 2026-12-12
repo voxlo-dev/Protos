@@ -2,12 +2,13 @@
 
 Decision index · rationale per sprint in `artefacts/{sprint}/sprint-decisions.md` · newest on top
 
-**Next decision: `0205`**
+**Next decision: `0206`**
 
 <!-- Numbering is global and continuous; the sprint is filing, not a namespace.
      Entries up to 0078 predate the ticket board, so none of them names a ticket — the
      reasoning is in the linked sprint file. -->
 
+- **0205** `_set` files only a permanent activation; a rule a scope owns is filed nowhere, probed through `_local`'s scope (`T-127`) · `accepted` 2026-12-12 · [compiled-bodies](../artefacts/compiled-bodies/sprint-decisions.md)
 - **0204** Grammar changes reach a suspended frame when it resumes, as a net pending list handed down on pop; an install and its withdrawal in between cancel (`T-123`, amends 0112) · `accepted` 2026-12-12 · [compiled-bodies](../artefacts/compiled-bodies/sprint-decisions.md)
 - **0203** `define` keeps its per-call install; its cost is cut beneath it; the bench runs frozen `define` and frozen lambda cases side by side (`T-123`) · `accepted` 2026-12-12 · [compiled-bodies](../artefacts/compiled-bodies/sprint-decisions.md)
 - **0202** Sprint `compiled-bodies` runs without a numeric speed target, each run measured against the build before it; `T-077` becomes a decision with builds `T-125`/`T-126`; `T-103`, `T-098` stay out (amends 0160) · `accepted` 2026-12-12 · [compiled-bodies](../artefacts/compiled-bodies/sprint-decisions.md)

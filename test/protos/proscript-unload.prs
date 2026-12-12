@@ -50,9 +50,9 @@ _test _word an_assignment_after_the_unload_is_a_parse_error _macro
     _expect_error _word ParseError _macro _eval SRC _word SRC _end
 _end
 
-; --- user functions are not ProScript rules: `define` does not `_set`, so
-; a helper removed with `_deactivate` leaves no stale entry in a ruleset, the unload is no error, and a function
-; stays installed and runs on its own grammar
+; --- user functions survive the unload: a helper a body defines is its
+; scope's and filed nowhere, so removing it with `_deactivate` leaves no stale entry, the unload is no error, and
+; a function stays installed and runs on its own grammar
 _unload _word notes
 _store PROSCRIPT _eval _read _word ../../examples/proscript.prs _word ../../examples/proscript.prs
 define ukwice N = { N * 2 }

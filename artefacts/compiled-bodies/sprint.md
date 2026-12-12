@@ -67,6 +67,8 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
   construct is still open), so `[`, `(` and every comma list may break right after the opener; ProScript's
   comma lists (`[…]`, `F(…)`, `fun (…)`, `( … )`, `run … with (…)`) allow a comma after the last element,
   an empty element between two commas is skipped.
+- **Shipped, `T-127`:** `_set` files only a permanent activation; one a scope owns (an inner `define`, a
+  rule set in a block of an on ruleset) is filed nowhere and ends with its scope (ADR 0205).
 - **Lists** ([ProScript](../../docs/behaviour/proscript.md#lists)). `[a, b, …]`. *Changes:* `T-119` lets
   it span lines.
 
@@ -83,8 +85,9 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 | 1 | `T-117`, `T-120` | minimal-workflow | — | — | — |
 | 2 | `T-119` | minimal-workflow | — | — | — |
 | 3 | `T-123`, `T-113` | dynamic-workflow | light-tdd · delegated | autonomous | — |
-| 4 | `T-077`, `T-125` | dynamic-workflow | — | — | — |
-| 5 | `T-126` | dynamic-workflow | — | — | — |
+| 4 | `T-127` | minimal-workflow | — | — | — |
+| 5 | `T-077`, `T-125` | dynamic-workflow | — | — | — |
+| 6 | `T-126` | dynamic-workflow | — | — | — |
 
 ---
 
@@ -100,3 +103,4 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - [`T-077`](../../backlog/T-077-compiled-bodies.md) Compiled bodies: which step, what invalidates, what the fallback costs — Stop paying one activation per rule reduction — decide which of two steps short of a JIT to build (inline bodies that are a single op over their slots, `T-125`; compile cached units to closures with slots resolved by index, `T-126`), what invalidates compiled code on a grammar change, and what the dynamic-resolution fallback costs · open
 - [`T-125`](../../backlog/T-125-inline-trivial-bodies.md) Inline rule bodies that are a single op over their slots — A rule whose body is one op over its slots (`{ _add A B }`) still pushes a frame per reduction, while a native body reduces without one; reduce such a body the way a native body is reduced, with no observable difference · open
 - [`T-126`](../../backlog/T-126-compiled-units.md) Compile cached units to closures with slots resolved by index — A macro's units are parsed once and cached, yet every activation walks the parse tree and resolves every key by name; compile a cached unit to closures with slots resolved by index, falling back to name resolution where the language demands it · open
+- [`T-127`](../../backlog/T-127-local-helper-filing-grows.md) A local helper is filed again on every call — A `define` inside a function is filed in the current ruleset and in coreutils' `_CU_ORDER` on every call, so both lists grow with every call of the function and keep rules long withdrawn; decide what filing a rule activated in a scope means · to test

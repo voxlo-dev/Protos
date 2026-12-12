@@ -422,7 +422,8 @@ _store DEFINE_M _scope _macro
     _store _get _KEY _PAT
     _rule 95 _PAT _catching RETURN_TAG BODY
 _end
-// installed with `_set` in the raw body: filed in the current ruleset, activated in the caller's scope if it is on
+// installed with `_set` in the raw body: activated in the caller's scope if the current ruleset is on, filed in it
+// unless that scope owns the activation
 _set _rule 100 _pattern _word define _cap PATTERN _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end _macro
     _set _exec DEFINE_M
 _end
