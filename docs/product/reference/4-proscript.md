@@ -304,7 +304,7 @@ RunError
 
 | Form | Yields |
 | --- | --- |
-| `[A, B, …]`, `[]` | a list; lists nest |
+| `[A, B, …]`, `[]` | a list; lists nest; it may span lines and end in a comma, as may `F(…)` and `fun (…)` |
 | `lengthof S` | the length of S |
 | `S[I]` | element I, counting from 0 |
 

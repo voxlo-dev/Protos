@@ -59,10 +59,15 @@ _set _rule 95 _pattern _word deactivate _bind H _end _macro _deactivate H _end
 /* --- statements --- */
 // `{ … }` is a macro literal with its own scope
 _set _rule 90 _pattern _word { _bindbody BODY _word } _end _macro _scope BODY _end
+// comma lists inside `( … )` and `[ … ]`, shared by the calls, `fun`, brackets and list literals: a comma after
+// the last element is allowed, an empty element skipped; line breaks inside are layout
+_store ARGS_P _pattern _opt _collect _bind _ARGS _rep _word , _opt _collect _bind _ARGS _end _end _end _end
+_store RAW_ITEMS_P _pattern _opt _collect _bindraw _ITEMS _rep _word , _opt _collect _bindraw _ITEMS _end _end _end _end
+_store ITEMS_P _pattern _opt _collect _bind ITEMS _rep _word , _opt _collect _bind ITEMS _end _end _end _end
 // `run F` is `F()`: a block, a lambda without parameters or a native; a value slot, so a key holding one works;
 // `run F with ( A, B, … )` is `F(A, B, …)`
 _set _rule 95 _pattern _word run _bind MACRO _end _macro _apply MACRO EMPTY_LIST _end
-_set _rule 95 _pattern _word run _bind MACRO _word with _word ( _opt _collect _bind _ARGS _rep _word , _collect _bind _ARGS _end _end _word ) _end _macro _apply MACRO _ARGS _end
+_set _rule 95 _pattern _word run _bind MACRO _word with _word ( ARGS_P _word ) _end _macro _apply MACRO _ARGS _end
 _set _rule 95 _pattern _word delete _bindtype _T_PLACE _NAME _end _macro _del _get _NAME _end
 _set _ruleright 0 _pattern _bind FIRST _word ; _opt _bind REST _end _end _macro REST _end
 _set _ruleright 10 _pattern _bindtype _T_PLACE _TARGET _word = _bind _VALUE _end _macro _store _get _TARGET _VALUE _end
@@ -96,19 +101,19 @@ _set _rule 73 _pattern _bind A _word >> _bind B _end _macro _rshift A B _end
 _set _rule 80 _pattern _word - _bind X _end _macro _mul X MINUS_ONE _end
 _set _rule 81 _pattern _word ~ _bind X _end _macro _xor X MINUS_ONE _end
 // `( X )` brackets one expression; raw, so a bracketed place stays a place
-_set _rule 96 _pattern _word ( _opt _collect _bindraw _ITEMS _rep _word , _collect _bindraw _ITEMS _end _end _word ) _end _macro
+_set _rule 96 _pattern _word ( RAW_ITEMS_P _word ) _end _macro
     _if _sub _len _ITEMS 1 _macro _exec brackets_hold_one_expression _end _macro _nth _ITEMS 0 _end
 _end
 // `fun (A, B) { … }` is a lambda over the names A, B, …, `fun X { … }` one over X; the body is a catching scope,
 // so `return` leaves it; at 96 like the call, so `fun (…) { … }(…)` applies the lambda, not its body
-_set _rule 96 _pattern _word fun _word ( _opt _collect _bindraw _ITEMS _rep _word , _collect _bindraw _ITEMS _end _end _word ) _bindtype _T_MACRO _BODY _end _macro
+_set _rule 96 _pattern _word fun _word ( RAW_ITEMS_P _word ) _bindtype _T_MACRO _BODY _end _macro
     _lambda _ITEMS _catching RETURN_TAG _BODY
 _end
 _set _rule 96 _pattern _word fun _bindtype _T_PLACE _P _bindtype _T_MACRO _BODY _end _macro _lambda _P _catching RETURN_TAG _BODY _end
 // `F(…)` applies F, a block behind the call is one more argument and `F { … }` is `F({ … })`; tighter than every
 // keyword form, so a call fits the last slot of a `run` call
-_set _rule 96 _pattern _bind _F _word ( _opt _collect _bind _ARGS _rep _word , _collect _bind _ARGS _end _end _word ) _end _macro _apply _F _ARGS _end
-_set _rule 96 _pattern _bind _F _word ( _opt _collect _bind _ARGS _rep _word , _collect _bind _ARGS _end _end _word ) _word { _bindbody _TRAIL _word } _end _macro
+_set _rule 96 _pattern _bind _F _word ( ARGS_P _word ) _end _macro _apply _F _ARGS _end
+_set _rule 96 _pattern _bind _F _word ( ARGS_P _word ) _word { _bindbody _TRAIL _word } _end _macro
     _apply _F _append _ARGS _scope _TRAIL
 _end
 _set _rule 96 _pattern _bind _F _word { _bindbody _TRAIL _word } _end _macro
@@ -286,7 +291,7 @@ _set _rule 100 _pattern _word try _bindtype _T_MACRO _B _word catch _bindtype _T
 _end
 
 /* --- lists --- */
-_set _rule 90 _pattern _word [ _opt _collect _bind ITEMS _rep _word , _collect _bind ITEMS _end _end _word ] _end _macro ITEMS _end
+_set _rule 90 _pattern _word [ ITEMS_P _word ] _end _macro ITEMS _end
 _set _rule 85 _pattern _word lengthof _bind SEQ _end _macro _len SEQ _end
 // a read binds tighter than any operator; the raw slot lets `S[I] = V` write the element
 _set _rule 96 _pattern _bindraw SEQ _word [ _bind INDEX _word ] _end _macro _nth SEQ INDEX _end

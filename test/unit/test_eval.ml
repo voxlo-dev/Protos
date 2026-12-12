@@ -688,6 +688,28 @@ let t_opt_absent () =
   Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "GOT_A"));
   Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "GOT_B"))
 
+(* A slot-led `_opt` with a FOLLOW of its own (`]`) looks past a newline: the terminal must still
+   come, so the construct is open and the line break is layout. Without one the newline ends the
+   unit, as before. *)
+
+let bracket_prelude =
+  String.concat "\n"
+    [ "_store BR_M _macro _store GOT_X X _end"
+    ; "_activate _rule 10 _pattern _word br _opt _bind X _end _word rb _end BR_M"
+    ; "_store TL_M _macro _store GOT_Y Y _end"
+    ; "_activate _rule 10 _pattern _word tl _opt _bind Y _end _end TL_M"
+    ; ""
+    ]
+
+let t_opt_gate_looks_past_a_newline_inside_brackets () =
+  let run src = Eval.reset (); boot (); Eval.run_toplevel (Lex.tokenize (bracket_prelude ^ src)) in
+  run "br\n\n5\nrb";
+  Alcotest.(check string) "the slot is read on a later line" "int:5" (val_str (memv "GOT_X"));
+  run "br\nrb";
+  Alcotest.(check string) "the FOLLOW on the next line leaves it absent" "nil" (val_str (memv "GOT_X"));
+  run "_store GOT_Y 0\ntl\n7";
+  Alcotest.(check string) "without a FOLLOW the newline still ends the unit" "nil" (val_str (memv "GOT_Y"))
+
 (* --- _alt and the binder's no-overwrite rule (T-044) ----------------------- *)
 
 let alt_prelude =
@@ -3838,6 +3860,8 @@ let suite =
   ; Alcotest.test_case "coerce/tag codepoint (TChar)" `Quick t_coerce_char
   ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
   ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
+  ; Alcotest.test_case "_opt gate looks past a newline inside brackets" `Quick
+      t_opt_gate_looks_past_a_newline_inside_brackets
   ; Alcotest.test_case "_alt: a shared dst binds the taken branch" `Quick t_alt_shared_dst
   ; Alcotest.test_case "an absent _opt slot does not overwrite a present one" `Quick
       t_absent_opt_does_not_overwrite

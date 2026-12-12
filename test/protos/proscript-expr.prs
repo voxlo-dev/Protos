@@ -280,10 +280,42 @@ _test _word comma_separated_lists _macro
     _expect _len cl_0 0
 _end
 cl_src_a = "[ 1 2 3 ]"
-cl_src_b = "[ 1 , 2 , ]"
-_test _word space_separated_and_trailing_comma_lists_are_parse_errors _macro
+_test _word space_separated_lists_are_parse_errors _macro
     _expect_error _word ParseError _macro _eval cl_src_a _word cla _end
-    _expect_error _word ParseError _macro _eval cl_src_b _word clb _end
+_end
+
+// --- a comma list spans lines and may end in a comma: line breaks inside `[ … ]` and `( … )` are layout,
+// right after the opener too, and a blank line among them
+ml_list = [
+    1,
+
+    2,
+]
+ml_empty = [
+]
+ml_tc = [ 1 , 2 , ]
+ml_f = fun (A, B) { A - B }
+ml_call = ml_f(
+    10,
+    3,
+)
+ml_fun = fun (
+    A,
+    B
+) { A * B }
+ml_with = run ml_fun with (
+    6, 7
+)
+ml_br = (
+    1 + 2
+)
+_test _word comma_lists_span_lines_and_end_in_a_comma _macro
+    _expect ml_list _list 1 2
+    _expect _len ml_empty 0
+    _expect ml_tc _list 1 2
+    _expect ml_call 7
+    _expect ml_with 42
+    _expect ml_br 3
 _end
 
 // --- list writes: `a [ i ] = v` writes through the getter's place with value
