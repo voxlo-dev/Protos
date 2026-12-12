@@ -1,6 +1,6 @@
 # Spec — define and lexing speed
 
-Date: 2026-12-12 · Status: approved · Tickets: `T-123`, `T-113`
+Date: 2026-12-12 · Status: done · Tickets: `T-123`, `T-113`
 
 Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
 
@@ -104,10 +104,10 @@ it is still the version of the grammar the unit was parsed under. Lexing yields 
 
 1. **Bench: lambda cases and `--exe`** · ticket: `T-123` · files: `bench/bench.py`, `docs/dev.md`
    (benchmark section)
-   - [ ] the three lambda cases run, check their output against the Python reference and print in
+   - [x] the three lambda cases run, check their output against the Python reference and print in
      the table beside the `define` cases
-   - [ ] `--exe PATH` benches another binary without building
-   - [ ] a full bench run of `HEAD` is recorded in **Measurements** as the baseline
+   - [x] `--exe PATH` benches another binary without building
+   - [x] a full bench run of `HEAD` is recorded in **Measurements** as the baseline
 2. **Lexer first-char prefilter** · ticket: `T-113` · files: `lib/types.ml` (lexrule), `lib/lex.ml`
    (`matches`, `tokenize`), where lexical rules are built (`lib/build.ml`, `lib/native.ml`),
    `test/unit/test_lex.ml`
