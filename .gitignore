@@ -21,6 +21,9 @@ Desktop.ini
 # Disposable working files: e2e output, dispatch briefs/reports. Cleared at close-sprint.
 .temp/
 
+# Python bytecode of bench/bench.py
+__pycache__/
+
 # Logs
 *.log
 

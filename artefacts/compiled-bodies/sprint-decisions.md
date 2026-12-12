@@ -37,6 +37,9 @@ for speed that the sprint excludes. The cost is cut beneath it instead: the defe
 ADR 0204 and a `DEFINE_M` that builds each pattern once. The benchmark keeps the frozen `define`
 copies, so it stays comparable with `0.1.0`, and adds frozen lambda copies of today's examples as
 cases of their own, so it measures the current idiom too; timing the live examples stays `T-098`.
+The two forms stay pure: a `define` case uses no lambda, a lambda case no `define` (its
+`quicksort` takes `swap` as a local lambda where the example defines it), so each measures one
+calling convention.
 
 ## 0204 — Grammar changes reach a suspended frame when it resumes
 

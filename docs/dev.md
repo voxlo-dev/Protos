@@ -159,7 +159,8 @@ as an undefined key; start such input with an empty line.
   before the edit.
 - Cases: `load` (ProScript alone), `bubblesort`, `quicksort`, `matrix_mul` with their lambda twins
   `bubblesort_lambda`, `quicksort_lambda`, `matrix_mul_lambda` (frozen copies of the `examples/`
-  bodies in their `define` and lambda forms, so editing an example never moves the numbers) and
+  bodies, each in a pure `define` and a pure lambda form, so editing an example never moves the
+  numbers) and
   `parse` (distinct assignment lines, each parsed once: segmentation and rule matching rather
   than arithmetic).
   Data comes from seed 42; every run's output is checked against a Python reference, so a

@@ -3,8 +3,7 @@
 Generates fixed-seed programs into .temp/bench/, runs each case several times against the built
 exe, checks the printed result against a Python reference, and prints a Markdown table.
 The algorithm bodies are frozen copies of examples/*.prs so an edit there cannot shift the baseline:
-each in its `define` form and in its lambda form (`*_lambda` cases), the latter as the examples
-read on 2026-12-12.
+each in a pure `define` form and a pure lambda form (`*_lambda` cases, no `define`).
 """
 
 import argparse
@@ -94,10 +93,10 @@ MATRIX_MUL = """define M mul V = {
 """
 
 QUICKSORT_LAMBDA = """quicksort = fun a {
-    define swap I with J = {
-        local temp = a[J]
-        a[J] = a[I]
-        a[I] = temp
+    local swap = fun (i, j) {
+        local temp = a[j]
+        a[j] = a[i]
+        a[i] = temp
     }
 
     local partition = fun (l, r) {
@@ -107,9 +106,9 @@ QUICKSORT_LAMBDA = """quicksort = fun a {
         while i < j do {
             while i < j and a[i] <= pivot do { ++i }
             while j > i and a[j] > pivot do { --j }
-            if a[i] > a[j] then { run swap i with j }
+            if a[i] > a[j] then { swap(i, j) }
         }
-        if a[i] > pivot then { run swap i with r } else { i = r }
+        if a[i] > pivot then { swap(i, r) } else { i = r }
         i
     }
 
