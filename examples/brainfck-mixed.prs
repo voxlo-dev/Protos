@@ -1,17 +1,14 @@
 _coreutils
 _import _word proscript.prs
-// Brainf*ck written straight into ProScript: a ruleset that turns ProScript into Brainf*ck while it is on. It
-// overrides ProScript on purpose: the eight command chars become tokens of their own and every command a rule
-// that runs itself, so `++X`, `X += 1`, `a <= b` and list literals `[1, 2]` break; turning it off brings
-// ProScript back in full
+// Brainf*ck written straight into ProScript: a ruleset that turns ProScript into Brainf*ck while it is on.
+// The eight command chars take over, so `++X`, `X += 1`, `a <= b` and `[1, 2]` break until it is off again
 
 // the tape and the cell under the head
 ARR = [0]
 CUR = 0
 
-// each command does its step, then runs the commands behind it on the line, the last one yields the cell under
-// the head, so a run of commands is an expression; a loop runs its body, read under whatever grammar holds when it
-// runs, while the cell is not 0
+// each command does its step and runs the rest of the line; the last one yields the cell, so a run of commands
+// is an expression. A loop runs its body while the cell is not 0
 ruleset "brainfck" with {
     rule split regex [-+<>.,] end
     rule split regex \[|\] end

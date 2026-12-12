@@ -1,42 +1,38 @@
 _coreutils
 _import _word proscript.prs
-// quicksort: functions defined inside a function see its list and stay local to it
+// quicksort: functions made inside a function see its list and stay local to it
 
-define quicksort A = {
-    define quicksort L to R = {
-        define partition L to R = {
-            define swap I with J = {
-                local temp = A[J]
-                A[J] = A[I]
-                A[I] = temp
-            }
+quicksort = a => {
+    define swap I with J = {
+        local temp = a[J]
+        a[J] = a[I]
+        a[I] = temp
+    }
 
-            local i = L
-            local j = R - 1
-            local pivot = A[R]
-
-            while i < j do {
-                while i < j and A[i] <= pivot do { ++i }
-                while j > i and A[j] > pivot do { --j }
-
-                if A[i] > A[j] then { run swap i with j }
-            }
-            if A[i] > pivot then { run swap i with R }
-            else { i = R }
-            i
+    // moves the pivot a[r] to its final place and yields that index
+    local partition = (l, r) => {
+        local i = l
+        local j = r - 1
+        local pivot = a[r]
+        while i < j do {
+            while i < j and a[i] <= pivot do { ++i }
+            while j > i and a[j] > pivot do { --j }
+            if a[i] > a[j] then { run swap i with j }
         }
+        if a[i] > pivot then { run swap i with r } else { i = r }
+        i
+    }
 
-        if L < R then {
-            local part = run partition L to R
-            run quicksort L to (part - 1)
-            run quicksort (part + 1) to R
+    local sort = (l, r) => {
+        if l < r then {
+            local p = partition(l, r)
+            sort(l, p - 1)
+            sort(p + 1, r)
         }
     }
 
-    run quicksort 0 to (lengthof A - 1)
-    A
+    sort(0, lengthof a - 1)
+    a
 }
 
-array = [7, 3, 9, 5, 6, 1, 8, 2, 4]
-array = run quicksort array
-print array
+print quicksort([7, 3, 9, 5, 6, 1, 8, 2, 4])

@@ -3,21 +3,19 @@ _import _word proscript.prs
 // matrix times vector: `for … of` walks the indices of nested lists
 
 matrix = [[7, -3, 9, 5],
-           [6, 1, 8, -2],
-           [-4, -6, 3, 9],
-           [1, -5, 0, -7]]
+          [6, 1, 8, -2],
+          [-4, -6, 3, 9],
+          [1, -5, 0, -7]]
 
 vector = [2, 4, 0, -8]
 
-define M mul V = {
+mul = (m, v) => {
     local result = []
-    for r of M do {
+    for r of m do {
         local sum = 0.0
-        for c of V do {
-            sum = sum + M[r][c] * V[c]
-        }
+        for c of v do { sum += m[r][c] * v[c] }
         result = result + sum
     }
     result
 }
-print run matrix mul vector
+print mul(matrix, vector)

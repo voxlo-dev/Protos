@@ -1,0 +1,39 @@
+_coreutils
+_import _word proscript.prs
+// words: a string is a sequence of chars, so text splits, filters and counts with loops and lambdas
+
+// cuts the text at every space into a list of words; `+ [word]` adds the word whole, `+ word` would add its chars
+split = text => {
+    local words = []
+    local word = ""
+    for c in text do {
+        if c == ' ' then {
+            if lengthof word > 0 then { words += [word] }
+            word = ""
+        } else {
+            word += c
+        }
+    }
+    if lengthof word > 0 then { words += [word] }
+    words
+}
+
+// the elements for which keep yields 1
+filter = (list, keep) => {
+    local out = []
+    for x in list do {
+        if keep(x) then { out = out + [x] }
+    }
+    out
+}
+
+words = split("the quick brown fox jumps over the lazy dog")
+print lengthof words
+print filter(words, w => { lengthof w > 4 })
+print lengthof filter(words, w => { w == "the" })
+
+longest = ""
+for w in words do {
+    if lengthof w > lengthof longest then { longest = w }
+}
+print longest

@@ -15,7 +15,7 @@ How it came to be, from one word to these languages: [the video (11 min)](https:
 
 This REPL session loads **ProScript**, a surface language written in Protos
 (`examples/proscript.prs`), defines a function, turns it into a new postfix operator `N !` and
-uses it on the very next line.
+uses it on the very next line; [`examples/factorial.prs`](examples/factorial.prs) is the same program as a file.
 
 ## Documentation
 

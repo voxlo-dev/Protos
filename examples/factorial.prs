@@ -1,0 +1,11 @@
+_coreutils
+_import _word proscript.prs
+// factorial: a recursive function, then a postfix operator `N !` usable on the very next line
+
+define factorial N = {
+    if N < 2 then { 1 } else { N * run factorial (N - 1) }
+}
+rule ebnf N "!" end prec 80 run { run factorial N }
+
+print 5!
+for i in 6 do { print i! }

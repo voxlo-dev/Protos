@@ -3,7 +3,7 @@ _import _word proscript.prs
 // a language taking over a section: `bf … end` reads its lines under the Brainf*ck grammar BF_G alone
 
 // the grammar is a ruleset that is never turned on, so ProScript never sees it
-// each command lexes to its char, the brackets stand alone, `;` starts a comment; a loop is the list of its body
+// each command is a char token, `;` starts a comment, a loop is the list of its body
 BF_G = ruleset "brainfck" with {
     rule split regex (?<OP> [-+<>.,]) end run { OP[0] }
     rule split regex \[|\] end
@@ -11,8 +11,7 @@ BF_G = ruleset "brainfck" with {
     rule ebnf "[" { collect BODY } "]" end prec 2 run { BODY }
 }
 
-// the tape and the cell under the head; a command is a char, a loop a list, which equals no char case and lands
-// in the else branch
+// the tape and the cell under the head; a command is a char, a loop the list of its body
 ARR = [0]
 CUR = 0
 define bfrun P = {
