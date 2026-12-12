@@ -13,8 +13,8 @@
 | --- | --- | --- |
 | 0 preflight | done | `gh` as `voxlo-dev`; `main` 36 ahead of `origin/main`, pushed in step 4; only untracked `bench/__pycache__/`; tag `v0.1.0`; `lambdas-types` board all done |
 | 1 changelog | done | below |
-| 2 version bump | open | — |
-| 3 security & data gate | open | — |
+| 2 version bump | done | `753031f7`, `dune-project` the one carrier |
+| 3 security & data gate | done | see Gates |
 | 4 release PR | open | — |
 | 5 CI | n/a | no CI; `dune build` + `dune test` locally on `main` |
 | 6 audit | open | — |
@@ -71,7 +71,7 @@ are folded into fewer natives. Pre-1.0: this release breaks programs, see below.
 
 ## Gates
 
-- **Dependency audit:** open
-- **Secret scan:** open
+- **Dependency audit:** `grep -n libraries lib/dune bin/dune` — only `bin/dune` names `protos` itself; no third-party library. Pass
+- **Secret scan:** `gitleaks detect --log-opts="v0.1.0..main"` (gitleaks 8.18 from apt names the subcommand `detect`, not `git`): 40 commits, no leaks. GitHub secret scanning is disabled on the repository (404)
 - **Backup:** n/a, no persistent state
 - **Migration test:** n/a, stateless
