@@ -82,7 +82,7 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 | --- | --- | --- | --- | --- | --- |
 | 1 | `T-117`, `T-120` | minimal-workflow | — | — | — |
 | 2 | `T-119` | minimal-workflow | — | — | — |
-| 3 | `T-123`, `T-113` | dynamic-workflow | — | — | — |
+| 3 | `T-123`, `T-113` | dynamic-workflow | light-tdd · delegated | autonomous | — |
 | 4 | `T-077`, `T-125` | dynamic-workflow | — | — | — |
 | 5 | `T-126` | dynamic-workflow | — | — | — |
 
@@ -92,11 +92,11 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 
 ### Tickets
 
-- [`T-117`](../../backlog/T-117-define-through-set.md) `define` installs through `_set` — ProScript's `define` activates its call rule with `_activate` directly, so it ignores the current ruleset's on/off state (ADR 0199) and is never filed in the ruleset; route it through `_set` · to test
-- [`T-120`](../../backlog/T-120-ruleset-block-unwind.md) `ruleset … with` switches back on an error — An error unwinding through a `ruleset NAME with { … }` block leaves NAME the current ruleset, so every later `rule` lands there; switch back to the previous ruleset however the block ends · to test
-- [`T-119`](../../backlog/T-119-multiline-list-literal.md) A list literal may span lines — `[` … `]` across lines is a ParseError (`expected terminal "]"`), so a long list such as a grammar of rule values cannot be written one element per line · to test
-- [`T-123`](../../backlog/T-123-define-vs-lambda-speed.md) Lambdas run faster than `define`: find out why, speed up `define`, settle the bench — The examples rewritten on lambdas sort faster than their frozen `define` copies (quicksort n=600: 0.147 s against 0.343 s); find where `define` loses the time, whether it can be cut by building on what makes lambdas fast, and decide which forms the benchmark runs · open
-- [`T-113`](../../backlog/T-113-rule-install-cost.md) Installing a rule costs about 0.2 ms — Each `_set` rule a language installs adds about 0.2 ms to its load (10 dummy rules: +2 ms on ProScript's 0.085 s), so every new ProScript form makes every program start slower; find where the install time goes and cut it · open
+- [`T-117`](../../backlog/T-117-define-through-set.md) `define` installs through `_set` — ProScript's `define` activates its call rule with `_activate` directly, so it ignores the current ruleset's on/off state (ADR 0199) and is never filed in the ruleset; route it through `_set` · done
+- [`T-120`](../../backlog/T-120-ruleset-block-unwind.md) `ruleset … with` switches back on an error — An error unwinding through a `ruleset NAME with { … }` block leaves NAME the current ruleset, so every later `rule` lands there; switch back to the previous ruleset however the block ends · done
+- [`T-119`](../../backlog/T-119-multiline-list-literal.md) A list literal may span lines — `[` … `]` across lines is a ParseError (`expected terminal "]"`), so a long list such as a grammar of rule values cannot be written one element per line · done
+- [`T-123`](../../backlog/T-123-define-vs-lambda-speed.md) Lambdas run faster than `define`: find out why, speed up `define`, settle the bench — The examples rewritten on lambdas sort faster than their frozen `define` copies (quicksort n=600: 0.147 s against 0.343 s); find where `define` loses the time, whether it can be cut by building on what makes lambdas fast, and decide which forms the benchmark runs · [spec](spec_define-and-lex-speed.md) · active
+- [`T-113`](../../backlog/T-113-rule-install-cost.md) Installing a rule costs about 0.2 ms — Each `_set` rule a language installs adds about 0.2 ms to its load (10 dummy rules: +2 ms on ProScript's 0.085 s), so every new ProScript form makes every program start slower; find where the install time goes and cut it · [spec](spec_define-and-lex-speed.md) · active
 - [`T-077`](../../backlog/T-077-compiled-bodies.md) Compiled bodies: which step, what invalidates, what the fallback costs — Stop paying one activation per rule reduction — decide which of two steps short of a JIT to build (inline bodies that are a single op over their slots, `T-125`; compile cached units to closures with slots resolved by index, `T-126`), what invalidates compiled code on a grammar change, and what the dynamic-resolution fallback costs · open
 - [`T-125`](../../backlog/T-125-inline-trivial-bodies.md) Inline rule bodies that are a single op over their slots — A rule whose body is one op over its slots (`{ _add A B }`) still pushes a frame per reduction, while a native body reduces without one; reduce such a body the way a native body is reduced, with no observable difference · open
 - [`T-126`](../../backlog/T-126-compiled-units.md) Compile cached units to closures with slots resolved by index — A macro's units are parsed once and cached, yet every activation walks the parse tree and resolves every key by name; compile a cached unit to closures with slots resolved by index, falling back to name resolution where the language demands it · open

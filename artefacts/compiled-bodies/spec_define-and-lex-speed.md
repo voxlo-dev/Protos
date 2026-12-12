@@ -1,0 +1,147 @@
+# Spec — define and lexing speed
+
+Date: 2026-12-12 · Status: approved · Tickets: `T-123`, `T-113`
+
+Template: `~/.agents/skills/spec-design/templates/SPEC_TEMPLATE.md`
+
+## Goal / problem
+
+Two known slow spots of ProScript programs, measured on `65cda046` before this spec (one session,
+instrumented build, reverted):
+
+- **`define` against lambdas (`T-123`).** quicksort n=600: lambda 0.148 s, `define` at top level
+  0.153 s, `define` nested (the bench copy) 0.364 s, ProScript load alone 0.095 s. A `define` call
+  costs what a lambda call costs; the gap is the inner `define`s, installed and withdrawn on every
+  call (1 201 times here). Of the ~210 ms extra, `Frame.propagate` takes ~127 ms: each install and
+  each withdrawal is applied to every frame on the stack (88 597 frame updates), each recomputing
+  the `run` head's active group. Fresh parses under a non-empty delta cost ~15 ms. Per install on
+  a shallow stack: `DEFINE_M` cutting and building the pattern ~16 µs, coreutils filing ~10 µs,
+  `_activate` plus withdrawal ~7 µs.
+- **Rule install cost (`T-113`).** The ticket's premise does not hold: installing a rule costs
+  microseconds, a top-level `_set _rule …` line evaluates in < 20 µs. The ~0.1–0.2 ms per line is
+  lexing: when the lexical rules change, `Eval.rechunk_rest` re-chunks the whole unread stream, and
+  under ProScript's lexical rules `Lex.tokenize` costs ~2 µs per char. Loading ProScript spends
+  ~50 of ~85 ms in 24 such re-chunks of ~25k chars; every program pays the same rate on its own
+  text. `Lex.matches` tries every lexical rule at every non-whitespace position.
+
+## Scope
+
+- **In:** a first-char prefilter for lexical rules; grammar changes reaching a suspended frame
+  only when it resumes, with an install and its withdrawal cancelling in between; `DEFINE_M`'s
+  pattern built once per pattern text; lambda cases and a `--exe` flag in `bench/bench.py`.
+- **Out:** installing inner `define`s once (a language change, ADR 0203); lazy re-chunking of the
+  stream (a follow-up if the prefilter leaves rechunking dominant); the growing ruleset lists
+  (`T-127`); `T-077`/`T-125`/`T-126`.
+
+## Approach
+
+Four packages, each measured with `bench/bench.py` in one session against the build before it
+(ADR 0202): the binary of the previous commit is copied to `.temp/bench-base.exe` before the
+package changes code and run with `--exe`; no case may be slower beyond its run-to-run band, the
+gains go into this spec's **Measurements**.
+
+1. The bench first, so every later package is measured on both forms.
+2. The lexer prefilter: each lexical rule gets the set of chars a non-empty match can start with
+   (or "any"), computed once when the rule is built; `tokenize` skips a rule whose set excludes
+   the char at the position. Same result by construction.
+3. Deferred propagation (ADR 0204, amends 0112): a grammar change applies at once to the live
+   grammar and the running (innermost) frame; the frames below get it when they run again. Each
+   frame keeps a pending net change list keyed by rule identity; `Frame.pop` merges the popped
+   frame's pending list into the frame below, where an add and a remove of the same rule cancel;
+   a frame applies its pending list before its next parse. A rule installed and withdrawn while
+   its caller is suspended never reaches the caller, so the caller's delta stays empty and its
+   body cache stays in use.
+4. `DEFINE_M` keeps the built pattern per pattern text in the dictionary and builds only the rule
+   per call.
+
+## Behaviour delta
+
+None observable. Every unit still parses under the grammar it parses under today: a suspended
+frame cannot parse, so deferring a change until it resumes changes no parse
+([parsing](../../docs/behaviour/parsing.md#grammar-and-rules), "Grammar versions" holds). A
+`--parse-dump` gv column may show an older version for a unit of a frame whose changes cancelled;
+it is still the version of the grammar the unit was parsed under. Lexing yields the same tokens.
+`define` keeps its semantics (ADR 0203).
+
+## Components
+
+- **`bench/bench.py`** — new cases `quicksort_lambda`, `bubblesort_lambda`, `matrix_mul_lambda`:
+  frozen copies of the lambda bodies of today's `examples/quicksort.prs`, `bubblesort.prs`,
+  `matrix_mul.prs` (adapted to the case's generated input like the `define` cases), same sizes as
+  their `define` twins; `--exe PATH` runs another binary (and implies `--no-build`). The docstring
+  says both forms are frozen; `docs/dev.md`'s benchmark section names the new cases and the flag.
+- **`lib/types.ml`, `lib/lex.ml`** — the lexical rule carries its first-char set (`first : FAny |
+  FSet of int list` or similar; codepoints, as `LChars` holds them), computed from `lpat` where the
+  rule is built (`Build`/`Native` `_lexrule`/`_lexsplit`/`_lexskip`). Nullable prefixes (`LOpt`,
+  `LRep`, `LBol`, `LEol`, `LCap` of a nullable) union with what follows; `LTill`, a negated
+  `LChars` or anything unknown is `FAny`. `tokenize` checks it before `matches`.
+- **`lib/frame.ml`, `lib/eval.ml`, `lib/native.ml`** — `Frame.propagate` applies to the running
+  frame only and records the change on it as pending for the frames below; `Frame.pop` hands the
+  pending list down with cancellation; `Eval.next_unit` applies a frame's pending list to its
+  `Own` grammar (updating `added`/`removed` as today) before it parses. A `Live` frame ignores it.
+  An unwinding pop (`Thrown`, errors) hands down too. The frame record gains the pending field.
+- **`examples/proscript.prs`** — `DEFINE_M` looks up `_DEFINE_PAT <pattern text>` (any computed
+  key name not a user could write); on a miss it cuts the pattern as today, checks the terminal and
+  stores the built pattern value; then `_rule 95 <stored pattern> _catching RETURN_TAG BODY`.
+  `proscript-demo.prs`'s define is out of scope.
+
+## Strategy
+
+- **Testing:** light-tdd · **e2e:** no
+- **Test scope:** lexer prefilter (`test/unit/test_lex.ml`: tokens equal with and without the
+  filter over rules with nullable prefixes, `_till`, negated classes, multi-byte chars); deferred
+  propagation (`test/unit/test_frame.ml` / `test_eval.ml`: a caller resumes with an empty delta
+  after a callee's scoped rule; a rule activated in a callee and left active reaches the caller; a
+  throw unwinding through frames hands changes down; the caller's cache is used); `DEFINE_M` memo
+  (`test/protos/proscript-fn.prs`: the same pattern defined twice and recursively yields working,
+  distinct rules; the no-terminal error still raised on every define). The full unit and Protos
+  suites guard "no behaviour change".
+- **Smoke script:** —
+- **Delegation:** delegated
+- **e2e test case:** —
+
+## Implement packages
+
+1. **Bench: lambda cases and `--exe`** · ticket: `T-123` · files: `bench/bench.py`, `docs/dev.md`
+   (benchmark section)
+   - [ ] the three lambda cases run, check their output against the Python reference and print in
+     the table beside the `define` cases
+   - [ ] `--exe PATH` benches another binary without building
+   - [ ] a full bench run of `HEAD` is recorded in **Measurements** as the baseline
+2. **Lexer first-char prefilter** · ticket: `T-113` · files: `lib/types.ml` (lexrule), `lib/lex.ml`
+   (`matches`, `tokenize`), where lexical rules are built (`lib/build.ml`, `lib/native.ml`),
+   `test/unit/test_lex.ml`
+   - [ ] the core tests above written first and red for the missing set, then green
+   - [ ] unit and Protos suites green
+   - [ ] bench against the package-1 binary: no case slower, `load` and `parse` gains recorded
+3. **Deferred grammar propagation** · ticket: `T-123` · files: `lib/types.ml` (frame),
+   `lib/frame.ml` (`propagate`, `pop`), `lib/eval.ml` (`next_unit`, `withdraw`, `activate`),
+   `lib/native.ml` (`op_activate`), `test/unit/test_frame.ml`, `test/unit/test_eval.ml`,
+   `docs/architecture.md` ("Frames & activation")
+   - [ ] the core tests above written first and red, then green
+   - [ ] unit and Protos suites green
+   - [ ] bench against the package-2 binary: no case slower, the `quicksort` (`define`) gain
+     recorded
+4. **`DEFINE_M` builds each pattern once** · ticket: `T-123` · files: `examples/proscript.prs`
+   (`DEFINE_M`), `test/protos/proscript-fn.prs`
+   - [ ] the Protos tests above written first and red, then green
+   - [ ] unit and Protos suites green
+   - [ ] bench against the package-3 binary: no case slower, gains recorded
+
+## Acceptance criteria
+
+- [ ] No observable change: unit and Protos suites green after every package, all bench outputs
+  checked
+- [ ] Every package measured against the build before it, no case slower, gains in
+  **Measurements**
+- [ ] nested `define` quicksort n=600 closer to its lambda twin than 0.364 s vs 0.148 s, the
+  remaining gap stated
+- [ ] ProScript `load` faster than 0.095 s on the same machine
+
+## Measurements
+
+<!-- one table per package: case, n, before, after (bench medians, same session) -->
+
+## Open questions
+
+None. ADR 0203 settles `T-123`, ADR 0204 the deferred propagation.

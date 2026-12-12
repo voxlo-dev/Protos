@@ -20,3 +20,35 @@ build.
 two steps cut as build tickets, `T-125` (inline single-op bodies) and `T-126` (closures over cached
 units); the decision may drop either. `T-123` and `T-113` join as the known slow spots. The kernel
 review `T-103` and the benchmark in the test framework `T-098` stay out.
+
+## 0203 — `define` keeps its semantics; the bench runs both forms
+
+- **Ticket:** `T-123`; spec `spec_define-and-lex-speed.md`
+
+Measured (quicksort n=600, one session): a `define` call costs what a lambda call costs (0.153 s
+with every function at top level, lambda 0.148 s); the nested bench copy takes 0.364 s because each
+call installs and withdraws its inner `define`s, and each change is applied to every frame on the
+stack (`Frame.propagate`, ~127 ms of the ~210 ms gap); `DEFINE_M`'s pattern cutting, coreutils
+filing and fresh parses make most of the rest.
+
+Decided: `define` stays as it is — an inner `define` is installed per call, in the caller's scope.
+Installing it once would change when the rule is visible and what it closes over, a language change
+for speed that the sprint excludes. The cost is cut beneath it instead: the deferred propagation of
+ADR 0204 and a `DEFINE_M` that builds each pattern once. The benchmark keeps the frozen `define`
+copies, so it stays comparable with `0.1.0`, and adds frozen lambda copies of today's examples as
+cases of their own, so it measures the current idiom too; timing the live examples stays `T-098`.
+
+## 0204 — Grammar changes reach a suspended frame when it resumes
+
+- **Ticket:** `T-123`; spec `spec_define-and-lex-speed.md`; amends 0112
+
+ADR 0112 applies each global grammar change to every frame on the stack at once. A suspended frame
+cannot parse, so it only needs the net change when it runs again; a rule installed and withdrawn
+while its caller waits — every inner `define` and every scoped rule — then never touches the caller,
+whose delta stays empty and whose body cache stays in use.
+
+Decided: a change applies at once to the live grammar and the running frame and is kept there as
+pending for the frames below; a pop (also an unwinding one) hands the pending list to the frame
+below, an add and a remove of the same rule cancelling; a frame applies its pending list before its
+next parse. No parse changes. The `--parse-dump` gv of a unit is still the version of the grammar it
+was parsed under, which may now be older for a frame whose changes cancelled.
