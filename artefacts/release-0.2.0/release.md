@@ -15,9 +15,9 @@
 | 1 changelog | done | below |
 | 2 version bump | done | `753031f7`, `dune-project` the one carrier |
 | 3 security & data gate | done | see Gates |
-| 4 release PR | open | — |
+| 4 release PR | done | https://github.com/voxlo-dev/Protos/pull/2 |
 | 5 CI | n/a | no CI; `dune build` + `dune test` locally on `main` |
-| 6 audit | open | — |
+| 6 audit | done | https://github.com/voxlo-dev/Protos/pull/2#issuecomment-7650579186, no blocking findings |
 | 7 ship | open | — |
 | 8 land | open | — |
 
