@@ -73,3 +73,41 @@ holding rules nobody owns). The check needs no native: `_local` binds in the sco
 to, so `_CU_SET_M` probes it with a `_local` and two `_del`s. The rule follows whatever scope
 `T-118` later has an installing form activate in, and already removes its "filed but inactive" case;
 a module imported inside a function does not suspend that function's live helpers.
+
+Measured against the build before, one session, alternating: quicksort on nested `define`s
+0.176 → 0.164 s at n=600 (≈ −7 %), every other case within noise.
+
+## 0206 — Inline single-unit bodies; closures retargeted at per-node work
+
+- **Ticket:** `T-077`; builds `T-125`, retargets `T-126`; spec `spec_inline-bodies.md`
+
+`T-077` assumed a rule reduction costs about one activation, ~0.5 µs, and asked whether inlining
+single-op bodies or compiling cached units to closures pays. A spike on `202c39fe` measured it: a
+prototype running every unscoped single-unit body in its caller's frame removed 205k of 280k frames
+from bubblesort n=200 and saved ~8 % of its compute time (0.175 → 0.167 s wall), quicksort 1–3 %,
+no case slower. A frame costs ~0.04 µs. `Gc.Memprof` sampling places the cost of a reduction in the
+dynamic work per node: closures and lists built on every evaluation, a hashtable per bind, a closure
+per key lookup, a place record per key read, and name resolution (3.5 M cells walked for 1.1 M
+lookups). Fixing three of those allocations saved another 1–3 % with no observable change.
+
+Decided:
+
+- **Build `T-125` in a wider form:** not "a single op over slots" but any unscoped rule or lambda
+  body of exactly one unit runs in its caller's frame, its slot namespace put in front of the
+  environment for that unit's evaluation. One unit is parsed under the macro's capture alone, so its
+  cached parse is final: nothing invalidates it. Resolution, capture and scoping stay exactly those
+  of a frame of its own; the depth limit keeps counting the reduction. Observable: a RunError's
+  frame chain has no entry for such a reduction, as for a native body (behaviour/machine.md,
+  Activation). The allocation fixes ride along.
+- **Keep `T-126`, retargeted:** compiling cached units pays only if it removes the per-node work —
+  decisions made once per node instead of per evaluation (slot shapes, operand sorts, arity),
+  allocation, and slot access by index. Compiled code hangs off the parse cache: only units cached
+  under the macro's capture with an empty delta compile, so grammar versions invalidate nothing a
+  cache entry does not already cover. A slot is reached by index only while no namespace in front of
+  the slot namespace holds the key; otherwise by name. `T-126` starts with a spike of its own and is
+  dropped if it does not pay.
+
+Rejected: the literal single-op form (needs an op whitelist, misses comparisons, assignment, calls,
+`if` and `return`, which are single units over several ops); substituting slot values instead of
+swapping the environment (computed keys, lambdas and sites would stop seeing the slots); dropping
+both steps (the inline step is cheap and measured, the per-node work is real).
