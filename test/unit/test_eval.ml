@@ -136,7 +136,7 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped; shape = ref Unknown }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = [] }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { sort = Sort TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
@@ -2625,7 +2625,7 @@ let t_tag_equal_sorts_differ () =
 (* code is identity, not structure: two equal-looking blocks are never the same target *)
 let t_tag_equal_code () =
   let macro id =
-    Macro { id; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scope = Unscoped }
+    Macro { id; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scope = Unscoped; shape = ref Unknown }
   in
   Alcotest.(check bool) "a macro by its body id" true (Eval.tag_equal (macro 4) (macro 4));
   Alcotest.(check bool) "another body id" false (Eval.tag_equal (macro 4) (macro 5));
@@ -2853,7 +2853,8 @@ let t_kernel_run_error_is_caught_as_a_triple () =
          (String.starts_with ~prefix:" (line 5 in t.prs) in macro#" where);
        Alcotest.(check bool) "and ends at frame 0" true
          (String.ends_with ~suffix:"<- top-level (t.prs)" where);
-       Alcotest.(check int) "both macro frames are named" 2 (count_sub where "macro#")
+       (* the catch's frame; `boom`'s body is one unit and has none (ADR 0206) *)
+       Alcotest.(check int) "the catch's frame is named" 1 (count_sub where "macro#")
    | _ -> Alcotest.fail "unreachable");
   Alcotest.(check string) "the run went on after the catch" "int:1" (val_str (memv "AFTER"));
   Alcotest.(check int) "with the stack back at frame 0" 0 !Frame.depth
@@ -2978,6 +2979,85 @@ let t_native_rule_no_frame () =
   (* frame 0 is one frame deep, the macro two: the native adds none *)
   Alcotest.(check (list int)) "depth at each call is the caller's" [ 1; 2 ]
     (List.rev_map fst !seen)
+
+(* --- single-unit bodies (ADR 0206): an unscoped body of one unit reduces in its caller's frame ---- *)
+
+(* Frames pushed by one top-level line beyond frame 0's own. *)
+let frames_of line =
+  let before = !Frame.pushed in
+  Eval.run_toplevel (Lex.tokenize (line ^ "\n"));
+  !Frame.pushed - before - 1
+
+let t_single_unit_body_pushes_no_frame () =
+  run_core
+    (lines
+       [ "_activate _rule 0 _pattern _word dbl _bind A _end _macro _add A A _end"
+       ; "_activate _rule 0 _pattern _word dbl2 _bind A _end _macro"
+       ; "    _store T A"
+       ; "    _add T T"
+       ; "_end"
+       ; "_activate _rule 0 _pattern _word dbl3 _bind A _end _scope _macro _add A A _end"
+       ; "_store F _lambda _append EMPTY_LIST _word A _macro _add A A _end" ]);
+  Alcotest.(check int) "single unit, first reduction: no frame" 0 (frames_of "_store R1 dbl 21");
+  Alcotest.(check int) "and every later one" 0 (frames_of "_store R1 dbl 21");
+  Alcotest.(check int) "a lambda of one unit: no frame" 0 (frames_of "_store R4 _apply F _append EMPTY_LIST 21");
+  Alcotest.(check int) "two units: one frame" 1 (frames_of "_store R2 dbl2 21");
+  Alcotest.(check int) "a scoped body: one frame" 1 (frames_of "_store R3 dbl3 21");
+  Alcotest.(check (list string)) "same results either way"
+    [ "int:42"; "int:42"; "int:42"; "int:42" ]
+    (List.map (fun k -> val_str (memv k)) [ "R1"; "R2"; "R3"; "R4" ])
+
+(* Resolution inside the body is that of a frame of its own: a computed key named like a slot hits
+   the slot, a lambda built there captures the slot namespace. *)
+let t_single_unit_body_resolves_its_slots () =
+  run_core
+    (lines
+       [ "_store A 100"
+       ; "_activate _rule 0 _pattern _word inc _bind A _end _macro _add _get _word A 1 _end"
+       ; "_activate _rule 0 _pattern _word mk _bind A _end _macro _lambda EMPTY_LIST _macro _add A 1 _end _end"
+       ; "_store R1 inc 5"
+       ; "_store F mk 41"
+       ; "_store R2 _apply F EMPTY_LIST" ]);
+  Alcotest.(check string) "the computed key hits the slot" "int:6" (val_str (memv "R1"));
+  Alcotest.(check string) "the lambda sees the slot" "int:42" (val_str (memv "R2"))
+
+(* A place into the slot namespace is read through before the namespace ends. *)
+let t_single_unit_body_reads_its_places_through () =
+  run_core
+    (lines
+       [ "_activate _rule 0 _pattern _word first _bind A _end _macro _nth A 0 _end"
+       ; "_store L _append _append EMPTY_LIST 7 8"
+       ; "_store R first L" ]);
+  Alcotest.(check string) "the element, not a place into A" "int:7" (val_str (memv "R"))
+
+let t_single_unit_recursion_hits_the_depth_limit () =
+  Frame.max_depth := 50;
+  Fun.protect ~finally:(fun () -> Frame.max_depth := 10000) (fun () ->
+      run_core
+        (lines
+           [ "_activate _rule 0 _pattern _word spin _bind A _end _macro spin A _end"
+           ; "_store R _catch ERROR _macro spin 1 _end" ]));
+  (match triple_of "R" with
+   | [ _; msg; _ ] ->
+       Alcotest.(check string) "MESSAGE" "stack depth limit 50 exceeded (runaway recursion?)" msg
+   | _ -> Alcotest.fail "unreachable");
+  Alcotest.(check int) "the depth is back" 0 !Frame.depth
+
+(* The frame chain of a RunError has no entry for a single-unit reduction; a multi-unit body keeps
+   its frame. *)
+let t_single_unit_body_has_no_chain_entry () =
+  let where body =
+    run_named
+      (lines
+         ([ "_store BOOM_M _macro" ] @ body
+          @ [ "_end"; "_activate _rule 90 _pattern _word boom _end BOOM_M"
+            ; "_store R _catch ERROR _macro"; "    boom"; "_end" ]));
+    match triple_of "R" with [ _; _; w ] -> w | _ -> Alcotest.fail "unreachable"
+  in
+  Alcotest.(check int) "single unit: only the catch's frame" 1
+    (count_sub (where [ "    _add 1 _word a" ]) "macro#");
+  Alcotest.(check int) "two units: the body's frame too" 2
+    (count_sub (where [ "    _store T 1"; "    _add T _word a" ]) "macro#")
 
 let t_native_rule_slot_order () =
   let p, seen = probe () in
@@ -4144,6 +4224,11 @@ let suite =
   ; Alcotest.test_case "fallback printer: any other value is named" `Quick t_fallback_names_any_other_value
   ; Alcotest.test_case "native rule: __ADD__ reduces" `Quick t_native_rule_adds
   ; Alcotest.test_case "native rule: no frame is pushed" `Quick t_native_rule_no_frame
+  ; Alcotest.test_case "single-unit body: no frame is pushed" `Quick t_single_unit_body_pushes_no_frame
+  ; Alcotest.test_case "single-unit body: slots resolve as in a frame" `Quick t_single_unit_body_resolves_its_slots
+  ; Alcotest.test_case "single-unit body: places into it read through" `Quick t_single_unit_body_reads_its_places_through
+  ; Alcotest.test_case "single-unit recursion: the depth limit" `Quick t_single_unit_recursion_hits_the_depth_limit
+  ; Alcotest.test_case "single-unit body: no frame-chain entry" `Quick t_single_unit_body_has_no_chain_entry
   ; Alcotest.test_case "native rule: values in pattern order" `Quick t_native_rule_slot_order
   ; Alcotest.test_case "native rule: coerced by the operand sort" `Quick
       t_native_rule_coerces_by_operand_sort

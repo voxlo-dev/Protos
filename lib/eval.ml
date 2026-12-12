@@ -452,6 +452,10 @@ let coerce_operand o v =
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
+(* The collect table of a bind that collects nothing: never written, so one serves every such bind
+   and none allocates a table (ADR 0206). *)
+let no_collect : (string, ttag * value list) Hashtbl.t = Hashtbl.create 1
+
 let rec eval_node = function
   | NCore (op, args) -> eval_core op args
   | NLit v -> v
@@ -556,7 +560,10 @@ and bind_generic r bs resolved =
      `dst` concatenate in pattern order and are stored once, after the scalars
      ([Build.check_dst_sorts] keeps the two apart). The first such slot decides the element sort. *)
   let collect_order = ref [] in
-  let collect_tbl : (string, ttag * value list) Hashtbl.t = Hashtbl.create 4 in
+  let collect_tbl =
+    if List.exists (function `Collect _ -> true | `Val _ | `Nil _ -> false) resolved then Hashtbl.create 4
+    else no_collect
+  in
   let present = List.filter_map (function `Val (s, _) -> Some s.dst | `Nil _ | `Collect _ -> None) resolved in
   let scalars =
     List.filter_map
@@ -588,7 +595,7 @@ and bind_generic r bs resolved =
            let typ, vs = Hashtbl.find collect_tbl dst in
            Frame.ns_set act dst (seq_of_list typ vs))
          (List.rev !collect_order);
-       activate ~mode:(Rule_body act) m
+       run_rule_body act m
    | Native p -> run_native p bs scalars collect_tbl
    | Nil | Val _ | Place _ | NT _ | Pat _ | Lam _ | RuleV _ | VSeq _ ->
        raise (RunError "attempt to activate a non-macro rule value"))
@@ -598,10 +605,14 @@ and bind_generic r bs resolved =
 and plain_slots bs =
   match bs with
   | [] -> true
-  | BVal ({ dst; _ }, _) :: rest ->
-      (not (List.exists (function BVal (s, _) | BNil s | BCollect (s, _) -> String.equal s.dst dst) rest))
-      && plain_slots rest
+  | BVal ({ dst; _ }, _) :: rest -> (not (dst_in dst rest)) && plain_slots rest
   | (BNil _ | BCollect _) :: _ -> false
+
+(* Whether a binding of [bs] writes [d]; a plain recursion, since this runs on every native
+   reduction and a closure per call shows in the allocation profile (ADR 0206). *)
+and dst_in d = function
+  | [] -> false
+  | (BVal (s, _) | BNil s | BCollect (s, _)) :: rest -> String.equal s.dst d || dst_in d rest
 
 (* A native body (ADR 0161): no namespace, no frame. The slot values, one per distinct dst in order
    of first appearance, meet the prim's operand sorts and the prim runs. Kept out of [eval_node]
@@ -660,6 +671,62 @@ and close_scope (n : ns) =
   let rules = n.rules in
   n.rules <- [];
   List.iter (fun rv -> ignore (withdraw rv)) rules
+
+(* A rule-body or lambda reduction (ADR 0206): an unscoped body of one unit runs in the running
+   frame, any other body activates. Without a frame on the stack (a bare [eval_node]) it activates. *)
+and run_rule_body act (m : macro) =
+  match m.scope, !Frame.stack with
+  | Unscoped, f :: _ -> (
+      let shape = match !(m.shape) with Unknown -> shape_of m | (Single _ | Multi) as s -> s in
+      match shape with
+      | Single n -> inline_body act m f n
+      | Multi | Unknown -> activate ~mode:(Rule_body act) m)
+  | (Unscoped | Scoped | Catching _), _ -> activate ~mode:(Rule_body act) m
+
+(* Decide whether the body is one unit: parse unit 0 under the capture as [next_unit] would at an
+   activation's start (cached, logged), and look for anything but line breaks after it. A ParseError
+   leaves the shape open, so the activation raises it as it always has. *)
+and shape_of (m : macro) : shape =
+  let first =
+    match Hashtbl.find_opt m.cache 0 with
+    | Some hit -> Ok (Some hit)
+    | None -> (
+        match Parse.parse_unit m.cap m.toks 0 with
+        | exception ParseError _ -> Error ()
+        | None -> Ok None
+        | Some ((node, _) as hit) ->
+            if !log_parses then parse_log := (m.id, 0, m.cap.v, node) :: !parse_log;
+            Hashtbl.replace m.cache 0 hit;
+            Ok (Some hit))
+  in
+  let rec only_breaks i =
+    i >= Array.length m.toks || (match m.toks.(i).k with TNL -> only_breaks (i + 1) | TWord _ | TNum _ -> false)
+  in
+  let shape =
+    match first with
+    | Error () -> Unknown
+    | Ok None -> Multi
+    | Ok (Some (node, endp)) -> if only_breaks endp then Single node else Multi
+  in
+  m.shape := shape;
+  shape
+
+(* A single-unit body in the running frame [f]: counted against the depth limit like a push, its
+   slot namespace in front of the body's site or [f]'s env while the unit evaluates, so every key
+   resolves and every capture sees what a frame of its own would show; [f]'s env is back on every
+   exit. A place into the slot namespace is read through while it is in view, as [activate] does. *)
+and inline_body act (m : macro) (f : frame) (n : node) =
+  Frame.enter ();
+  let outer = f.env in
+  f.env <- act :: (match m.site with Some e -> e | None -> outer);
+  match
+    match eval_unit n with
+    | Place ({ path = _ :: _; _ } as p) as v -> (
+        match Frame.find_ns p.key with Some ns when ns == act -> read_place p | Some _ | None -> v)
+    | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v -> v
+  with
+  | v -> f.env <- outer; Frame.leave (); v
+  | exception e -> f.env <- outer; Frame.leave (); raise e
 
 (* Activation (§5.3): push, run the body, pop, return the result register.
    A [Thrown] pops the frame on its way out (ADR 0166), so a `_catch` finds the stack as it left it.
@@ -735,7 +802,7 @@ and apply_value (f : value) (args : value list) : value =
         raise (RunError (Printf.sprintf "_apply: lambda takes %d argument%s, got %d" want (plural want) got));
       let act = Frame.ns_make Act in
       List.iter2 (fun p v -> Frame.ns_set act p v) l.params args;
-      activate ~mode:(Rule_body act) l.lbody
+      run_rule_body act l.lbody
   | Macro m ->
       if got <> 0 then raise (RunError (Printf.sprintf "_apply: a macro takes no argument, got %d" got));
       activate m

@@ -62,7 +62,7 @@ let t_dict_float () =
 let t_dict_macro () =
   Eval.reset ();
   let g = { Grammar.empty with v = 7 } in
-  Eval.store "ADD_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped });
+  Eval.store "ADD_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped; shape = ref Unknown });
   Alcotest.(check string) "macro identity form (§8)"
     "ADD_M : macro#3 cap=v7"
     (Oracle.dump_dict ())
@@ -71,7 +71,7 @@ let t_dict_macro () =
 let t_dict_scoped_copy () =
   Eval.reset ();
   let g = { Grammar.empty with v = 7 } in
-  Eval.store "S_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = Some []; scope = Scoped });
+  Eval.store "S_M" (Macro { id = 3; toks = [||]; cap = g; cache = Hashtbl.create 1; site = Some []; scope = Scoped; shape = ref Unknown });
   Alcotest.(check string) "site and scope flag stay out of the dump"
     "S_M : macro#3 cap=v7"
     (Oracle.dump_dict ())

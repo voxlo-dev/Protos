@@ -116,7 +116,14 @@ and macro = {
          of the macro, filled only while a cursor's delta is empty (ADR 0112) *)
   site : ns list option;             (* call-site env the macro runs in (ADR 0101 point 4, 0104) *)
   scope : scope_kind;
+  shape : shape ref;
+      (* whether the body is one unit, decided at its first rule-body reduction; shared exactly
+         like [cache], whose unit 0 it reads (ADR 0206) *)
 }
+
+(* A body of one unit parses under its capture alone, so its cached parse is final and it can run
+   in its caller's frame (ADR 0206); [Multi] covers an empty body too. *)
+and shape = Unknown | Single of node | Multi
 
 (* What an activation of a macro opens: nothing, a fresh [Scope] (ADR 0105), or a scope that also
    declares the key with a fresh tag and catches throws to it, so the activation is their target
@@ -268,7 +275,7 @@ and gchange = GAdd of rule | GRemove of rule
 and frame = {
   fid : body_id; body : body; dline : int; fsrc : string;
   mutable uline : int;
-  env : ns list;                     (* namespaces in view, innermost first *)
+  mutable env : ns list;             (* namespaces in view, innermost first; a single-unit body swaps it (ADR 0206) *)
   mutable result : value;
   mutable pending : (gchange * gv) list;
 }

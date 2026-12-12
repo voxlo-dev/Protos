@@ -38,12 +38,18 @@ let hand_down (changes : (gchange * gv) list) (f : frame) : unit =
       match f.body.gram with Own o -> o.todo <- record o.todo e | Live -> ())
     changes
 
-(* The limit is checked before the frame is counted, so a refused push leaves the depth as it was and
-   a caught depth-limit error finds the stack unchanged (ADR 0166). *)
-let push (f : frame) =
+(* Count an activation against the limit, checked before it is counted, so a refused one leaves the
+   depth as it was and a caught depth-limit error finds the stack unchanged (ADR 0166). A frame
+   push and a frameless single-unit reduction (ADR 0206) both count. *)
+let enter () =
   if !depth >= !max_depth then
     raise (RunError (Printf.sprintf "stack depth limit %d exceeded (runaway recursion?)" !max_depth));
-  incr depth;
+  incr depth
+
+let leave () = decr depth
+
+let push (f : frame) =
+  enter ();
   incr pushed;
   stack := f :: !stack
 
@@ -53,7 +59,7 @@ let pop () =
   match !stack with
   | f :: rest ->
       stack := rest;
-      decr depth;
+      leave ();
       (match rest, f.pending with
        | below :: _, (_ :: _ as p) -> hand_down (List.rev p) below
        | _, [] | [], _ :: _ -> ())
@@ -79,12 +85,11 @@ let ns_remove (n : ns) (k : string) : unit =
   n.vars <- List.filter (fun c -> not (String.equal c.cname k)) n.vars
 
 (* The innermost binding of the key in the env, if any — one pass, read and written in place. *)
-let find_cell (k : string) : cell option =
-  let rec go = function
-    | [] -> None
-    | n :: rest -> ( match cell_in k n.vars with Some _ as c -> c | None -> go rest)
-  in
-  go (env ())
+let rec find_in (k : string) : ns list -> cell option = function
+  | [] -> None
+  | n :: rest -> ( match cell_in k n.vars with Some _ as c -> c | None -> find_in k rest)
+
+let find_cell (k : string) : cell option = find_in k (env ())
 
 (* The innermost namespace of the env that holds the key, if any. *)
 let find_ns (k : string) : ns option = List.find_opt (fun n -> cell_in k n.vars <> None) (env ())
