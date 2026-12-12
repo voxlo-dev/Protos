@@ -162,3 +162,17 @@ are unchanged.
 
 Consequences: `fun` is reserved, so it can be no key and no word of a `define` shape; `( X )` is a bracket
 rule of its own again; `=>` has no meaning in ProScript.
+
+## 0201 — User types get a sprint of their own, decided and built
+
+- **Ticket:** `T-061` — settled in a re-plan after row 5; amends 0193
+
+0193 put `T-061` on this board as a decision only, its build tickets filed for later. With lambdas,
+lexical forms and rulesets shipped and the examples reworked, the sprint's scope is done; settling the
+type design here and building it elsewhere would split one piece of work over two sprints and let
+the decision go stale before anyone builds on it.
+
+Decided: `T-061` leaves this board for a sprint of its own that decides and builds user types —
+types, structs, objects and how they meet `_typeof`, `_bindtype`, `==` and `_string` — on top of
+lambdas as built here. It goes back to the backlog until that sprint's `open-sprint` pulls it.
+

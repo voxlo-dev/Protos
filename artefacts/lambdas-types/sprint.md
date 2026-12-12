@@ -6,17 +6,15 @@ Date: 2026-12-10 · template: `~/.agents/skills/shape/templates/SPRINT_TEMPLATE.
 
 **Code as a value, and a program that shapes its own grammar sets.** Roadmap sprint 12, toward
 0.2. A function today exists only as a rule; `T-050` makes it a value a program can pass, return and
-apply. `T-061` settles how a program declares its own types, structs and objects on top of that —
-decided here, built later. Beside them the surface grows where programs hit walls: `continue`
+apply. User types (`T-061`) build on that in a sprint of their own (ADR 0201). Beside them the surface grows where programs hit walls: `continue`
 (`T-110`), ProScript forms for lexical rules (`T-111`) and rulesets written without activating them,
-usable as a `_bindin` grammar (`T-112`). The output and formatting path that `T-061`'s
-`_string` question stands on is cleaned first: one output native (`T-099`) and a native
+usable as a `_bindin` grammar (`T-112`). The output and formatting path that user types'
+`_string` hooks will stand on is cleaned first: one output native (`T-099`) and a native
 concatenation (`T-095`).
 
 **Acceptance signal:**
-- `T-050`, `T-095`, `T-110`, `T-111`, `T-112` shipped; `T-099` and `T-061` settled in
-  `sprint-decisions.md`, `T-061`'s build tickets in `backlog.md`; unit and Protos tests green after
-  each run.
+- `T-050`, `T-095`, `T-110`, `T-111`, `T-112` shipped; `T-099` settled in `sprint-decisions.md`;
+  unit and Protos tests green after each run.
 - A ProScript `map` applies a lambda to every element of a list, and a function returns a lambda that
   is applied afterwards.
 - `examples/brainfck.prs` writes its grammar with ProScript `rule` and the lexical forms inside a
@@ -27,8 +25,7 @@ concatenation (`T-095`).
 
 ## Non-goals
 
-- **Building user types:** `T-061` ends as a decision plus tickets; structs, objects and type hooks are
-  a later sprint.
+- **User types** (`T-061`): decided and built in a sprint of their own (ADR 0201).
 - **Compiled bodies and the kernel review** (`T-077`, `T-103`): roadmap sprint 11 stays next in line
   after this one.
 - **Libraries** (`T-055`): `map`/`filter` appear here only as the acceptance check of `T-050`, not as a
@@ -43,8 +40,7 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - **Values and types** ([machine](../../docs/behaviour/machine.md#values-and-types)). `_typeof` ids
   0–9 and `16 + e`; a string is a sequence of chars; `struct` is no value type, a field is a rule name →
   index. *Changes:* `T-050` may add a value form (a new id) or build lambdas from macros — its spec
-  decides; `T-061` decides what a user type is and how it meets `_typeof`, `_bindtype`, `==`,
-  `_string`.
+  decides.
 - **Namespaces and activation** ([machine](../../docs/behaviour/machine.md#state)). A namespace ends
   with its activation; resolution is dynamic, innermost-out; a macro keeps its first call site; a place
   into an ended namespace is read through. *Changes:* `T-050` decides capture — a lambda keeps its
@@ -81,6 +77,7 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - [0198](sprint-decisions.md#0198--proscript-writes-lambdas-as-a-b----and-applies-them-as-f) ProScript `(A, B) => { … }`, `F(…)`, trailing block (`T-050`)
 - [0199](sprint-decisions.md#0199--a-ruleset-is-on-or-off-_set-follows-it-a-grammar-is-an-off-ruleset) rulesets on or off, `_set` follows; `_activate`/`_deactivate H` (creates off), `_ruleset` yields the previous handle, `_rules`; ProScript `ruleset NAME with { … }`, `activate`/`deactivate`, `rule token|split|skip` (`T-111`, `T-112`)
 - [0200](sprint-decisions.md#0200--proscript-lambdas-start-with-the-keyword-fun) ProScript lambdas `fun (A, B) { … }`, `fun x { … }` instead of `=>` (`T-124`)
+- [0201](sprint-decisions.md#0201--user-types-get-a-sprint-of-their-own-decided-and-built) `T-061` leaves this sprint for one of its own that decides and builds user types (amends 0193)
 
 ## Pipeline
 
@@ -92,7 +89,6 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 | 4 | `T-111`, `T-112` | dynamic-workflow | core · no e2e | inline | done |
 | 5 | `T-122` | cowork-workflow | — | inline | done |
 | 5b | `T-124` | cowork-workflow | — | inline | done |
-| 6 | `T-061` | shape | — | — | — |
 
 ---
 
@@ -107,6 +103,5 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
 - [`T-114`](../../backlog/T-114-index-precedence.md) `S[I]` binds looser than a call — ProScript's `F(…)` is a led at 96, `S[I]` stays at 92 below `run`, so the two postfix forms bind differently in a `define` call's last slot; give indexing the call's precedence · ux · low · S · done · [spec](spec_lambdas.md)
 - [`T-111`](../../backlog/T-111-proscript-lexical-rules.md) ProScript syntax for lexical rules — ProScript's `rule` writes syntax rules only; a program that adds a literal, a token split or a comment drops to the core `_lexrule`/`_lexsplit`/`_lexskip`; give ProScript a surface form for all three · feature · medium · M · done · [spec](spec_grammar-sets.md)
 - [`T-112`](../../backlog/T-112-ruleset-builder.md) Open a ruleset and write rules into it without activating them — Let a program open a ruleset, write rules into it with the normal `rule` (and `T-111`'s lexical) forms without activating them, nest and reopen such sets, and use the result as a grammar for `_bindin` · feature · medium · L · done · [spec](spec_grammar-sets.md)
-- [`T-122`](../../backlog/T-122-examples-rework.md) Rework the example programs for the new ProScript — This sprint gave ProScript lambdas, `continue`, lexical `rule` forms and rulesets, but most programs in `examples/` predate them; rework the examples together so each shows one idea in today's idiom and the new features have a home · chore · medium · M · to test
-- [`T-124`](../../backlog/T-124-lambda-keyword.md) A keyword instead of `=>` for ProScript lambdas — `add = (a, b) => { a + b }` reads badly aloud and `=>` sits close to `>=`/`<=`; decide whether a lambda is introduced by a keyword, prefix `fun (a, b) { a + b }` or an infix word `(a, b) on { … }`, and which word · decision · medium · M · to test
-- [`T-061`](../../backlog/T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · open
+- [`T-122`](../../backlog/T-122-examples-rework.md) Rework the example programs for the new ProScript — This sprint gave ProScript lambdas, `continue`, lexical `rule` forms and rulesets, but most programs in `examples/` predate them; rework the examples together so each shows one idea in today's idiom and the new features have a home · chore · medium · M · done
+- [`T-124`](../../backlog/T-124-lambda-keyword.md) A keyword instead of `=>` for ProScript lambdas — `add = (a, b) => { a + b }` reads badly aloud and `=>` sits close to `>=`/`<=`; decide whether a lambda is introduced by a keyword, prefix `fun (a, b) { a + b }` or an infix word `(a, b) on { … }`, and which word · decision · medium · M · done

@@ -22,13 +22,15 @@ the kernel's layer model or calling convention comes after the layer it stands o
 | --- | --- | --- | --- | --- |
 | 10 | `docs-rewrite` | 0.1.0 | `T-071`, `T-049`, `T-101`, `T-102`, `T-104`–`T-108` | the efficient ProScript, clean programs and the docs on the workspace schema — rulebook, reference, tutorial, entry files (ADR 0184–0191); shipped, `artefacts/docs-rewrite/sprint.md` |
 | 11 | `compiled-bodies` | 0.2+ | `T-077`, `T-103` | the budget of ADR 0160 was missed after the kernel build; re-measured on the efficient ProScript, with the final kernel review beside it; shaped at its `open-sprint` |
-| 12 | `lambdas-types` | 0.2+ | `T-050`, `T-061`, `T-095`, `T-099`, `T-110`–`T-112` | lambdas, the type system settled (built later), lexical forms and rulesets in ProScript, the output path cleaned; runs before 11 (ADR 0193); active, `artefacts/lambdas-types/sprint.md` |
-| 13 | `libraries` | 0.2+ | `T-055` | ProScript libraries in the programs layer, on coreutils and lambdas |
+| 12 | `lambdas-types` | 0.2+ | `T-050`, `T-095`, `T-099`, `T-110`–`T-112`, `T-114`, `T-122`, `T-124` | lambdas, lexical forms and rulesets in ProScript, the output path cleaned, the examples reworked; runs before 11 (ADR 0193); active, `artefacts/lambdas-types/sprint.md` |
+| 13 | `user-types` | 0.2+ | `T-061` + the build tickets it cuts | a program's own types, structs and objects, decided and built on lambdas (ADR 0201) |
+| 14 | `libraries` | 0.2+ | `T-055` | ProScript libraries in the programs layer, on coreutils, lambdas and user types |
 
 Unscheduled (0.2+): `T-085` (`_glued` back?), once a surface need shows up; `T-096` (`_end` bootstrappable), a kernel refinement from `T-092`; `T-098` (benchmark in the test framework); `T-042` (diagnostics) placed once shaped; `T-100` (coreutils reload isolation).
 
 ## Draft
 
+- [`T-061`](T-061-configurable-type-system.md) A configurable type system: types, objects, structs — A program cannot declare its own types; decide how it defines types, objects and real structs, and how they meet `_typeof`, slot sorts, `==` and `_print` · decision · medium · L · depends on `T-036`, `T-050`
 - [`T-103`](T-103-final-kernel-review.md) A final review of the minimal kernel: what can shrink, what can be faster — once coreutils, the Protos tests and the efficient ProScript stand, review the OCaml kernel and prelude as a whole (`oracle.ml`, `--trace`, natives, aliases, hot paths) and cut the findings into tickets · refactor · medium · L · depends on `T-097`, `T-071`
 - [`T-042`](T-042-shadowing-warning.md) Diagnostics: warning channels and exception handling — The interpreter has no diagnostic channel: a younger rule silently shadows older ones (ADR 0093), and errors only abort; decide warning channels (shadowing their first user, others alongside) and how a program handles exceptions, then cut the build tickets · decision · medium · XL · depends on `T-053`
 - [`T-085`](T-085-glued-return.md) Does `_glued` come back? — `_glued` left the kernel for the build in one revertible commit (ADR 0165); once the kernel stands, decide whether a surface need (`a[i]` against `f [list]`) brings it back, as a kernel word or through the lexical layer · decision · low · S · depends on `T-038`
