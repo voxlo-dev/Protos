@@ -61,6 +61,8 @@ Slice of `docs/behaviour.md` this sprint touches; `close-sprint` folds the delta
   none), activated in the caller's scope only when that ruleset is on; a local helper is filed on each
   call. An error in `ruleset NAME with { … }` switches back to the previous ruleset and is thrown on
   unchanged.
+- **Shipped, on the spot:** ebnf has `cap X E` (`_cap` around the element E) and `not "x"` (`_notword`);
+  `cap` before a word and `not` before an element are reserved. The demo's `define` is a `rule ebnf` built on them.
 - **Lists** ([ProScript](../../docs/behaviour/proscript.md#lists)). `[a, b, …]`. *Changes:* `T-119` lets
   it span lines.
 

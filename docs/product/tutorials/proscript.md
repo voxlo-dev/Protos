@@ -401,9 +401,10 @@ protos> 0 until 4
 ## 15 — Functions: `define` and `run`
 
 `define double N = { … }` builds a rule from the text before `=`: an UPPERCASE word is a slot, any
-other a terminal, and the rule is led by `run`, so a call reads `run double 21`. ebnf has no element
-that captures text, so the rule itself is a raw `_pattern`; the work is ProScript, written with
-everything above.
+other a terminal, and the rule is led by `run`, so a call reads `run double 21`. In ebnf, `cap SHAPE`
+captures the text its element matched and `{ not "=" }` takes every token up to the `=`; the body is a
+raw `_macro`, so `_set` installs the call rule where `define` is written. The work is ProScript, written
+with everything above.
 
 ```text
 protos> SPACE = _SPACE[0]
@@ -433,8 +434,8 @@ protos> DEFINE_M = {
    ...>     _rule 95 _pattern ELEMENTS _end BODY
    ...> }
 => macro#439 cap=v396
-protos> _set _rule 100 _pattern _word define _cap SHAPE _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end _macro
-   ...>     _activate _exec DEFINE_M
+protos> rule ebnf "define" cap SHAPE { not "=" } "=" "{" body BODY "}" end prec 100 run _macro
+   ...>     _set _exec DEFINE_M
    ...> _end
 protos> define double N = { N * 2 }
 protos> run double 21
@@ -449,7 +450,7 @@ protos> run fact 5
 A function's body sees its own rule, so it may recurse. An argument with an operator needs parentheses:
 the call is a prefix form at 95, tighter than `-`.
 [`define`](../reference/4-proscript.md#rules-and-functions) ·
-[`_cap`, `_notword`](../reference/1-prelude.md#pattern-elements-lexical-rules-parsing)
+[`cap`, `not`](../reference/3-modules.md#ebnf)
 
 ## 16 — The whole demo
 

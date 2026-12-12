@@ -4,21 +4,43 @@ _store _EB_CMT _activate _lexskip _pattern _word ; _till EOL _end
 ; `ebnf <elements> end` yields a pattern and nests; its content is read under _EB_G (_bindin)
 ; a bare word is a _bind slot, "x" or ' x ' a terminal, eol the line end; ( ) group, [ ] option, { } repetition
 ; place/raw/macro/char/int/float/string/seq/defer/body/collect X is a slot of that sort; | separates alternatives
+; `cap X E` binds X to the source text the element E matched, `not "x"` matches one token other than x
 ; `in G X` (`collect in G X`) reads the slot X under the grammar in the key G, looked up when the pattern is built
 ; `_quote O C` yields a delimiter pair's pattern for a _lexrule
 
-; an `in` element lexes to the list [collect G X], since a lexical action is pure: the element sequence _EB_RL with
-; each such list turned into its _bindin slot, the grammar read from its key now
+; an `in` element lexes to the list [collect G X], `cap X` to [2 X], `not` to [3], since a lexical action is pure:
+; the element sequence _EB_RL with each `in` list turned into its _bindin slot, the grammar read from its key now,
+; and each `cap`/`not` marker applied to the element after it: `_cap X` around it, `_notword` of its terminal
 _store _EB_RES_M _scope _macro
     _local _EB_OUT EMPTY_LIST
     _local _EB_X NIL
+    _local _EB_K 0
+    _local _EB_CF 0
+    _local _EB_CN 0
+    _local _EB_NF 0
     _each _EB_X _EB_RL _macro
-        _if _sub _typeof _EB_X _T_SEQ _macro _store _EB_OUT _append _EB_OUT _EB_X _end _macro
-            _if _nth _EB_X 0 _macro
-                _store _EB_OUT _append _EB_OUT _collect _bindin _get _nth _EB_X 1 _get _nth _EB_X 2
+        _store _EB_K 9
+        _if _sub _typeof _EB_X _T_SEQ NIL _macro _store _EB_K _nth _EB_X 0 _end
+        _if _sub _EB_K 2 _macro _if _sub _EB_K 3 _macro
+            _if _EB_K _macro
+                _if _sub _EB_K 1 NIL _macro
+                    _store _EB_X _collect _bindin _get _nth _EB_X 1 _get _nth _EB_X 2
+                _end
             _end _macro
-                _store _EB_OUT _append _EB_OUT _bindin _get _nth _EB_X 1 _get _nth _EB_X 2
+                _store _EB_X _bindin _get _nth _EB_X 1 _get _nth _EB_X 2
             _end
+            _if _EB_NF _macro
+                _store _EB_X _notword _EB_X
+                _store _EB_NF 0
+            _end NIL
+            _if _EB_CF _macro
+                _store _EB_X _cap _get _EB_CN _EB_X
+                _store _EB_CF 0
+            _end NIL
+            _store _EB_OUT _append _EB_OUT _EB_X
+        _end _macro _store _EB_NF 1 _end _end _macro
+            _store _EB_CN _nth _EB_X 1
+            _store _EB_CF 1
         _end
     _end
     _EB_OUT
@@ -110,6 +132,8 @@ _EB_SORT _word char _macro _bindtype _T_CHAR _get _EB_W _end
 _EB_SORT _word defer _macro _binddefer _get _EB_W _end
 _EB_SORT _word body _macro _bindbody _get _EB_W _end
 _EB_SORT _word collect _macro _collect _bind _get _EB_W _end
+_EB_SORT _word cap _macro _append _append EMPTY_LIST 2 _EB_W _end
+_set _lexrule _pattern _word not _EB_SEP _end _macro _append EMPTY_LIST 3 _end
 _set _lexrule _pattern _word in _EB_SEP _cap _EB_GK _EB_WORD _EB_SEP _cap _EB_W _EB_WORD _end _macro
     _append _append _append EMPTY_LIST 0 _EB_GK _EB_W
 _end
