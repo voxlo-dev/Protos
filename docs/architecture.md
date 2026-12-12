@@ -68,7 +68,8 @@ carry as their source.
   unterminated one does not match at all. Otherwise the candidates are the default run (non-whitespace up to the first position a claiming
   rule owns) and every rule matching there; the longest match wins, the youngest breaks a tie, the
   default run is the oldest. A trivia start position also ends a default run. A claiming rule (`_lexsplit`) owns every position it matches against
-  older rules, memoised per (rule, position). The matcher is a position-set simulation without
+  older rules, memoised per (rule, position). Each rule carries the first-char set of its pattern,
+  so a rule that cannot start at the current char is skipped before any matching. The matcher is a position-set simulation without
   backtracking: per end position the first path wins (`_opt` takes, `_rep` is greedy, `_alt`
   prefers its first branch), and captures ride along as an assoc list. The source is decoded as
   UTF-8 to match, while `raw`/`sep` stay byte-exact. A token cut by a rule with an action carries
@@ -341,6 +342,14 @@ carry as their source.
   never re-parses; only a rule's self-seeing copy gets its own. `run` pulls units through
   `next_unit`, which parses under the cursor's grammar and uses the cache only while the frame's
   delta is empty (ADR 0112) — units after a grammar change parse fresh on every activation.
+  **Compiled units** (ADR 0207): a cache entry carries the unit compiled to a closure at its first
+  run (`next_code`, `compile`), which takes the per-node decisions — plain slots, operand sorts,
+  arity, a key's `Place` — once; units outside the cache (frame 0, a non-empty delta) and rare node
+  shapes run through `eval_unit` as parsed. Keys still resolve by name through `find_cell`.
+  **Frameless bodies** (ADR 0206): a rule or lambda whose unscoped body macro has exactly one unit
+  (its `shape`) runs that unit through `inline_body` in the caller's frame, its slot namespace in
+  front of the site or the caller's env, counted against the depth limit like a push; the
+  frame chain of a RunError shows no entry for it.
   **Places** (ADR 0128): a key value is `Place { key; path }`, a bare identifier the empty path.
   `read_place` derefs the key and indexes along the path — what `coerce` does for every non-place
   sort; `store_place` writes an empty path like `store` and carries a non-empty one down

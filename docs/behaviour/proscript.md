@@ -11,8 +11,8 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
   driven text and yields the same handle.
 - ProScript loads ebnf, regex and numbers itself; they stay loaded.
 - `_unload PROSCRIPT` (the handle) takes back every rule ProScript filed. Rules a program builds with
-  `rule … run …` are filed in the program's current ruleset and functions built with `define` in none,
-  so both stay.
+  `rule … run …` and functions built with `define` are filed in the program's current ruleset, so they
+  stay.
 - ProScript's own internal keys are UPPERCASE; a rule that writes a key its caller names keeps its own
   keys `_`-prefixed.
 
@@ -149,6 +149,9 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
 ## Lists
 
 - `[a, b, …]` is a list, `[]` the empty one; lists nest.
+- A comma list — `[…]`, `F(…)`, `fun (…)`, `( … )`, `run … with (…)` — may break across lines right after
+  its opener and after any comma, allows a comma after its last element and skips an empty element
+  between two commas.
 - `lengthof S` is the length, `S[I]` element I.
 
 ## Rules and functions
@@ -160,7 +163,8 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
   (`regex … end`, a key), the block the action. They file like syntax `rule`. `token`, `split` and `skip`
   are terminals only after `rule`.
 - `ruleset NAME with { … }` runs the block with NAME as the current ruleset — created off if missing, an
-  existing one keeping its state — switches back and yields `_rules NAME`, a grammar value.
+  existing one keeping its state — switches back and yields `_rules NAME`, a grammar value. An error
+  thrown in the block switches back too and is thrown on unchanged.
   `activate H` and `deactivate H` turn the ruleset H on and off.
 - `define PATTERN = { BODY }` builds a function: a nud rule led by `run`, at 95, whose UPPERCASE-initial
   words are its parameters (slots) and whose other words are terminals. The pattern runs up to the first
@@ -168,7 +172,8 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
   The pattern is cut into tokens as a call is chunked, so `define X plus(Y) = …` and `define a<b = …` are
   callable; a parameter glued to punctuation becomes terminal, slot, terminal. A pattern in which `(`
   follows a parameter directly (`define A(B)`) reads as an application.
-- `define` activates the rule in the caller's scope and yields it; it stores no key.
+- `define` installs its rule like `rule`, through `_set`: filed in the current ruleset, active in the
+  caller's scope when that ruleset is on; it yields the rule and stores no key.
 - A call is `run PATTERN-INSTANCE`, e.g. `run 3 max 7`.
 - The body sees the grammar of the `define` line plus its own rule, so it may call itself. Mutual
   recursion goes through stored blocks (`A_M = { … run B_M … }`), since `run KEY` reads the key at the
@@ -176,5 +181,5 @@ program loads it itself. Index: [`behaviour.md`](../behaviour.md).
 - `return V` leaves the innermost function with V, bare `return` with NIL; outside a function it is a
   RunError. A block another function runs returns from its own.
 - A `define` inside a function body is a local helper: the following lines of the body call it, it may
-  recurse, and it ends with the activation that defined it. A recursive outer function shadows its helper
-  on each level.
+  recurse, and it ends with the activation that defined it; it is filed in no ruleset. A recursive outer
+  function shadows its helper on each level.
