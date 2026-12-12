@@ -111,12 +111,25 @@ and macro = {
       (* captured grammar (§2, §7): re-parse uses it; cap.v is the dump/cache number. Mutable only
          so [Build.build_rule] can tie a rule's private copy to a grammar holding that rule
          (ADR 0113); nothing else writes it *)
-  cache : (int, node * int) Hashtbl.t;
-      (* position -> the unit parsed there under [cap] and its end position; shared by every copy
-         of the macro, filled only while a cursor's delta is empty (ADR 0112) *)
+  cache : (int, centry) Hashtbl.t;
+      (* position -> the unit parsed there under [cap]; shared by every copy of the macro, filled
+         only while a cursor's delta is empty (ADR 0112) *)
   site : ns list option;             (* call-site env the macro runs in (ADR 0101 point 4, 0104) *)
   scope : scope_kind;
+  shape : shape ref;
+      (* whether the body is one unit, decided at its first rule-body reduction; shared exactly
+         like [cache], whose unit 0 it reads (ADR 0206) *)
 }
+
+(* A cached unit: its node, its end position, and the code compiled from the node at its first run
+   (ADR 0207). The parse is final under the macro's capture, so the code is too, and it reads only
+   the node: every copy sharing the cache shares it. *)
+and centry = { unode : node; uend : int; mutable ucode : (unit -> value) option }
+
+(* A body of one unit parses under its capture alone, so its cached parse is final and it can run
+   in its caller's frame (ADR 0206); [Single] holds that unit's cache entry, [Multi] covers an
+   empty body too. *)
+and shape = Unknown | Single of centry | Multi
 
 (* What an activation of a macro opens: nothing, a fresh [Scope] (ADR 0105), or a scope that also
    declares the key with a fresh tag and catches throws to it, so the activation is their target
@@ -189,9 +202,12 @@ and rulev = Syntax of rule | Lexical of lexrule
 
 (* A lexical rule (ADR 0129/0132): [action] is a macro or [Nil] (none), [lkind] tells `_lexrule`
    ([Chunk]) from `_lexsplit` ([Split], claims its positions) and `_lexskip` ([Skip], trivia);
-   [lv] is its identity (the grammar version its install created). *)
+   [lv] is its identity (the grammar version its install created); [lfirst] is [Lex.first_of lpat],
+   the codepoints a non-empty match can start with, so the tokenizer skips the rule elsewhere.
+   [FAny] filters nothing. *)
 and lexkind = Chunk | Split | Skip
-and lexrule = { lpat : lexel list; action : value; lkind : lexkind; lv : gv }
+and lexrule = { lpat : lexel list; action : value; lkind : lexkind; lv : gv; lfirst : first }
+and first = FAny | FSet of int list
 
 (* The rule that chunked a token and the text of each capture ([None]: not taken). *)
 and lexhit = { lr : lexrule; caps : (string * string option) list }
@@ -241,27 +257,33 @@ and binding =
 
 (* Where a cursor's grammar comes from (ADR 0112): frame 0 reads [Grammar.current] ([Live]); a
    macro frame owns one, starting at its macro's [cap]. [added]/[removed] are the net delta
-   against [cap]: the rvs added, and the rvs of [cap] removed. *)
+   against [cap]: the rvs added, and the rvs of [cap] removed. [todo]: the changes handed down
+   from popped frames and not yet applied to [g], newest first (ADR 0204). *)
 and gsrc =
   | Live
-  | Own of { mutable g : grammar; mutable added : gv list; mutable removed : gv list }
+  | Own of { mutable g : grammar; mutable added : gv list; mutable removed : gv list;
+             mutable todo : (gchange * gv) list }
 
 (* The unit cursor over a frame's tokens, top level and macro body alike. [owner] is the macro
    whose cache serves it; [None] at frame 0. *)
 and body = { mutable btoks : tok array; mutable pos : int; gram : gsrc; owner : macro option }
 
-(* A grammar change as [Frame.propagate] applies it to the frames' grammars. *)
+(* A grammar change as [Frame.propagate] applies it to the frames' grammars; paired with the
+   version it was made at where it waits for a frame below. *)
 and gchange = GAdd of rule | GRemove of rule
 
 (* [dline]: the line the activated body was written on (0 = empty body or top level), read only
    by the §10 error context (ADR 0050). [src]: the stream frame 0 drives (ADR 0054); a macro frame
    carries "" — its tokens name their own source. [uline]: the line of frame 0's current unit,
-   which a kernel error reports as the user's line (ADR 0166); 0 on a macro frame. *)
+   which a kernel error reports as the user's line (ADR 0166); 0 on a macro frame. [pending]: the
+   net grammar changes made while this frame or a callee ran that the frames below have not seen,
+   newest first; a pop hands them to the frame below (ADR 0204). *)
 and frame = {
   fid : body_id; body : body; dline : int; fsrc : string;
   mutable uline : int;
-  env : ns list;                     (* namespaces in view, innermost first *)
+  mutable env : ns list;             (* namespaces in view, innermost first; a single-unit body swaps it (ADR 0206) *)
   mutable result : value;
+  mutable pending : (gchange * gv) list;
 }
 
 (* A non-local exit in flight (ADR 0154): the tag and the payload. Raised by `_throw` and by the

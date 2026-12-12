@@ -206,10 +206,14 @@ let arith_op = function
   | 9 -> ("_rshift", int_binop (shift ( asr )))
   | _ -> raise (RunError "__ARITH__: op must be one of _ARITH_ADD ... _ARITH_RSHIFT")
 
+(* [arith_op] built once: a call takes its entry instead of a fresh closure (ADR 0207). *)
+let arith_tbl = Array.init 10 arith_op
+
 let op_arith =
   op3 "_arith" (OValue, OValue, OValue) (fun op x y ->
       let word, f =
         match op with
+        | Val (Int i) when i >= 0 && i < Array.length arith_tbl -> arith_tbl.(i)
         | Val (Int i) -> arith_op i
         | Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _ ->
             raise (RunError "__ARITH__: op must be one of _ARITH_ADD ... _ARITH_RSHIFT")
@@ -764,7 +768,7 @@ let lexical_rule kind pat_v macro_v =
     | None | Some Nil -> Nil
     | Some v -> Eval.unsite_v (coerce TMacro v)
   in
-  RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick () })
+  RuleV (Lexical { lpat; action; lkind = kind; lv = Grammar.tick (); lfirst = Lex.first_of lpat })
 
 (* `__LEXRULE__ <kind> <pattern> <macro or NIL>`, the lexical family (ADR 0175): kind 0 is
    `_lexrule`, 1 `_lexsplit`, 2 `_lexskip`, which takes no action. *)

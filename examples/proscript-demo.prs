@@ -121,7 +121,7 @@ DEFINE_M = {
     }
     _rule 95 _pattern ELEMENTS _end BODY
 }
-// a raw pattern: the shape is captured as text, which ebnf has no element for
-_set _rule 100 _pattern _word define _cap SHAPE _rep _notword _word = _end _word = _word { _bindbody BODY _word } _end _macro
-    _activate _exec DEFINE_M
+// the shape is captured as text, every token up to `=`; a raw body, so `_set` installs in the caller's scope
+rule ebnf "define" cap SHAPE { not "=" } "=" "{" body BODY "}" end prec 100 run _macro
+    _set run DEFINE_M
 _end

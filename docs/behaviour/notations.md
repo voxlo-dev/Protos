@@ -18,6 +18,8 @@ Index: [`behaviour.md`](../behaviour.md).
     `defer X` a deferred slot, `body X` a body slot, `collect X` a collecting slot;
   - `in G X` a slot read under the grammar held by the key G (`_bindin`), `collect in G X` its collecting
     form; G is read when the pattern is built;
+  - `cap X E` binds X to the source text the element E matched (`_cap`), `not "x"` one token other
+    than x (`_notword`); `cap` before a word and `not` before an element are reserved;
   - `( … )` a group, `[ … ]` an option, `{ … }` a repetition; they nest.
 - `|` separates alternatives in a sequence, a group, an option or a repetition; a sequence binds tighter
   than `|`. An option with alternatives becomes an `_alt` with an empty branch.

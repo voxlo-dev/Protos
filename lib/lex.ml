@@ -41,6 +41,33 @@ let decode text i =
   let d = String.get_utf_8_uchar text i in
   (Uchar.to_int (Uchar.utf_decode_uchar d), Uchar.utf_decode_length d)
 
+(* The first-char set of a pattern (T-113): the codepoints a non-empty match can start with. A
+   nullable element ([LOpt], [LRep], an anchor, a nullable [LCap] or [LAlt]) unions with what follows;
+   [LTill] and a negated class are [FAny]. Sound by construction: the first char of a non-empty match is
+   consumed by the first element that consumes, and every element before it matched empty. *)
+let first_of (pat : lexel list) : first =
+  let union a b = match a, b with FAny, _ | _, FAny -> FAny | FSet x, FSet y -> FSet (x @ y) in
+  (* (set, nullable) of an element and of a sequence *)
+  let rec el = function
+    | LChars { cs; neg = false } -> (FSet cs, false)
+    | LChars { neg = true; _ } | LTill _ -> (FAny, false)
+    | LSeq "" -> (FSet [], true)
+    | LSeq s -> (FSet [ fst (decode s 0) ], false)
+    | LOpt l | LRep l -> (fst (seq l), true)
+    | LCap (_, l) -> seq l
+    | LAlt bs ->
+        List.fold_left
+          (fun (f, nl) b -> let f', nl' = seq b in (union f f', nl || nl'))
+          (FSet [], false) bs
+    | LBol | LEol -> (FSet [], true)
+  and seq = function
+    | [] -> (FSet [], true)
+    | e :: rest ->
+        let f, nl = el e in
+        if nl then let f', nl' = seq rest in (union f f', nl') else (f, false)
+  in
+  match fst (seq pat) with FAny -> FAny | FSet cs -> FSet (List.sort_uniq compare cs)
+
 let rec cap_names acc = function
   | LChars _ | LSeq _ | LBol | LEol -> acc
   | LTill l -> List.fold_left cap_names acc l
@@ -129,16 +156,31 @@ let matches ?(bol = true) (pat : lexel list) (text : string) (start : int) : (in
    chunk. Total. *)
 let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string) : tok array =
   let n = String.length text in
+  (* [can r p]: the char at [p] is in [r]'s first-char set — else [r] has no match at [p] *)
+  let can (r : lexrule) : int -> bool =
+    match r.lfirst with
+    | FAny -> fun _ -> true
+    | FSet cs ->
+        let ascii = Bytes.make 128 '\000' in
+        let wide = List.filter (fun u -> u >= 128) cs in
+        List.iter (fun u -> if u < 128 then Bytes.set ascii u '\001') cs;
+        fun p ->
+          let c = Char.code text.[p] in
+          if c < 128 then Bytes.get ascii c = '\001'
+          else wide <> [] && List.mem (fst (decode text p)) wide
+  in
   let trivia = List.filter (fun r -> r.lkind = Skip) rules in
   let rules = Array.of_list (List.filter (fun r -> r.lkind <> Skip) rules) in
   let nr = Array.length rules in
+  let cans = Array.map can rules in
+  let trivia = List.map (fun r -> (r, can r)) trivia in
   let claim_memo = Hashtbl.create 16 in
   (* whether claiming rule [j] matches at [p] *)
   let claims_at j p =
     match Hashtbl.find_opt claim_memo (j, p) with
     | Some b -> b
     | None ->
-        let b = rules.(j).lkind = Split && matches ~bol rules.(j).lpat text p <> [] in
+        let b = rules.(j).lkind = Split && cans.(j) p && matches ~bol rules.(j).lpat text p <> [] in
         Hashtbl.add claim_memo (j, p) b; b
   in
   let any_claim p = let rec go j = j < nr && (claims_at j p || go (j + 1)) in go 0 in
@@ -150,8 +192,8 @@ let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string)
     | None ->
         let e =
           List.fold_left
-            (fun acc r ->
-              match List.rev (matches ~bol r.lpat text p) with
+            (fun acc (r, can_r) ->
+              match if can_r p then List.rev (matches ~bol r.lpat text p) else [] with
               | (e, _) :: _ when (match acc with Some a -> e > a | None -> true) -> Some e
               | _ -> acc)
             None trivia
@@ -194,7 +236,7 @@ let tokenize ?(src = "") ?(line = 1) ?(bol = true) ?(rules = []) (text : string)
       (* best rule candidate: (end, index, caps); longest, then youngest *)
       let best = ref None in
       for r = 0 to nr - 1 do
-        let ms = matches ~bol rules.(r).lpat text s in
+        let ms = if cans.(r) s then matches ~bol rules.(r).lpat text s else [] in
         if ms <> [] then begin
           let maxe = fst (List.nth ms (List.length ms - 1)) in
           let cut =

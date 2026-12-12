@@ -53,7 +53,9 @@ grammar exists. Index: [`behaviour.md`](../behaviour.md).
     on over the line break;
   - nothing open → a complete parse ends at the line end; `foo` and `- 1` on two lines are two units.
 - A gate that may decline — a slot-led `_opt`, an adjacent `_rep` iteration — does not look across a
-  line break; a terminal-led gate does. An adjacent `_rep` that a terminal must follow may cross it.
+  line break; a terminal-led gate does. An adjacent `_rep` that a terminal must follow may cross it, and
+  so may a slot-led `_opt` with a FOLLOW of its own: a terminal must still come, so the construct is
+  open.
 - Inside an open construct the next line resolves in this order: a continuing operator that binds
   here; the terminal an enclosing pattern waits for; a led rule on the newline head.
 - The newline terminal of a pattern is the string `EOL`. The end of input counts as a line end: an
@@ -161,9 +163,13 @@ grammar exists. Index: [`behaviour.md`](../behaviour.md).
   environment.
 - A rule whose body is a native reduces without activation: its slots bind, then the native runs on
   their values — no frame, no namespace, no depth count. A native outside a rule body and `_apply` is a RunError.
+- A rule or lambda body of exactly one unit, without a scope, reduces without a frame: its slots bind in
+  a fresh namespace, then the unit runs in the caller's frame with that namespace in front of the body's
+  site or the caller's environment. Resolution, capture, places and the depth count are those of a frame
+  of its own; the frame chain of a RunError names none for it.
 - Frames carry no instruction pointer and no labels; nothing can be jumped to. Recursion is an ordinary
   call: a rule body sees its own rule, a stored macro calls itself through its key by `_exec`.
-- The depth limit counts frames; a RunError names the frame chain (`in macro#1 (line 197) <-
+- The depth limit counts activations, frameless single-unit ones included; a RunError names the frame chain (`in macro#1 (line 197) <-
   macro#2 <- top-level`).
 
 ## Control

@@ -57,7 +57,7 @@ let rec pattern_has_slot = function
    §7c). [toks] is the bare body [Parse] captured; it keeps its [TNL]s for the parse at first
    activation. *)
 let make_macro ~(cap : grammar) (toks : tok array) : value =
-  Macro { id = fresh_body_id (); toks; cap; cache = Hashtbl.create 8; site = None; scope = Unscoped }
+  Macro { id = fresh_body_id (); toks; cap; cache = Hashtbl.create 8; site = None; scope = Unscoped; shape = ref Unknown }
 
 (* LL(1) gating (spec_follow-gate.md): validate every `_opt`/`_rep` in a pattern has a decidable
    FOLLOW, and recurse into each sub-pattern with its inherited FOLLOW ([outer] for the whole
@@ -314,8 +314,8 @@ let build_rule ~right ~prec (pattern_val : value) (macro_val : value) : rule =
   | Macro m ->
       (* Self-sight (ADR 0113): the rule runs a private copy whose grammar is its cap plus the rule
          itself, so the body parses calls to its own rule. Like a `_scope` copy it keeps the
-         source's id; its cache is its own because its cap differs. *)
-      let own = { m with cache = Hashtbl.create 8 } in
+         source's id; its cache and shape are its own because its cap differs. *)
+      let own = { m with cache = Hashtbl.create 8; shape = ref Unknown } in
       let r = { prec; right; role; head; pattern; rv = Grammar.tick (); macro = Macro own } in
       own.cap <- Grammar.add_at own.cap r ~v:r.rv;
       r

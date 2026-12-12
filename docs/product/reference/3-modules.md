@@ -29,7 +29,7 @@ ebnf ELEMENTS end          (prec 95)
 - Yields a pattern, for `_rule`, `_set _rule` or anything else that takes one. It nests: `ebnf` may occur
   inside `ebnf … end`.
 - The content is read under ebnf's own grammar only, the off ruleset `ebnf`: no host rule folds into it, and `"x"` means the same
-  with or without a language loaded. `|` and the word `end` are reserved inside it.
+  with or without a language loaded. `|` and the word `end` are reserved inside it, `cap` before a word and `not` before an element.
 
 | Element | Means |
 | --- | --- |
@@ -43,6 +43,8 @@ ebnf ELEMENTS end          (prec 95)
 | `collect X` | a collecting slot: every match appended to the list X |
 | `in G X` | a body slot read under the grammar held by the key G (`_bindin`), as a macro; G is read when the pattern is built |
 | `collect in G X` | its collecting form |
+| `cap X E` | binds X to the source text the element E matched (`_cap`) |
+| `not "x"` | one token other than the terminal x (`_notword`) |
 | `( … )` | a group |
 | `[ … ]` | an option |
 | `{ … }` | a repetition, zero or more |

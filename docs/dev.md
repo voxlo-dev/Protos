@@ -151,10 +151,19 @@ as an undefined key; start such input with an empty line.
 
 - Run: `python bench/bench.py` (builds first; `--no-build`, `-r N` runs per case, `-c CASE`
   repeatable). Prints a Markdown table: median, min, max and band (max−min over median) per case.
-  A full run takes about 3 minutes.
-- Cases: `load` (ProScript alone), `bubblesort`, `quicksort`, `matrix_mul` (frozen copies of the
-  `examples/` bodies, so editing an example never moves the numbers) and `parse` (distinct
-  assignment lines, each parsed once: segmentation and rule matching rather than arithmetic).
+  A full run (10 runs per case, the largest sizes bubblesort n=400, quicksort n=1200,
+  matrix_mul n=200, parse n=10000) takes about a minute.
+- `--exe PATH` benches another binary (implies `--no-build`), run with `--prelude` on this tree's
+  `kernel/prelude.prs`: copy the build before a change to `.temp/bench-base.exe` and compare it
+  with the new build in one session. Both sides read this tree's `kernel/` and `examples/`, so
+  `--exe` isolates interpreter changes; a change to a `.prs` layer needs its base measured
+  before the edit.
+- Cases: `load` (ProScript alone), `bubblesort`, `quicksort`, `matrix_mul` with their lambda twins
+  `bubblesort_lambda`, `quicksort_lambda`, `matrix_mul_lambda` (frozen copies of the `examples/`
+  bodies, each in a pure `define` and a pure lambda form, so editing an example never moves the
+  numbers) and
+  `parse` (distinct assignment lines, each parsed once: segmentation and rule matching rather
+  than arithmetic).
   Data comes from seed 42; every run's output is checked against a Python reference, so a
   broken program shows `FAILED`, not a fast time.
 - Generated programs land in `.temp/bench/` and stay there for re-running one by hand.

@@ -15,8 +15,8 @@ _import _word examples/proscript.prs
 - The import yields the handle `proscript.prs`. `_eval _read P P` with P the path loads it as driven text
   and yields the same handle.
 - ProScript imports ebnf, regex and numbers ([page 3](3-modules.md)) itself; they stay loaded.
-- `_unload "proscript.prs"` takes back every rule ProScript filed. Rules a program builds with `rule` are
-  filed in the program's current ruleset and functions built with `define` in none, so both stay.
+- `_unload "proscript.prs"` takes back every rule ProScript filed. Rules a program builds with `rule` and
+  functions built with `define` are filed in the program's current ruleset, so both stay.
 - Every word below the language starts with `_` and stays usable under ProScript: `_print`, `_list`,
   `_each`, …
 
@@ -304,7 +304,7 @@ RunError
 
 | Form | Yields |
 | --- | --- |
-| `[A, B, …]`, `[]` | a list; lists nest |
+| `[A, B, …]`, `[]` | a list; lists nest; it may span lines and end in a comma, as may `F(…)` and `fun (…)` |
 | `lengthof S` | the length of S |
 | `S[I]` | element I, counting from 0 |
 

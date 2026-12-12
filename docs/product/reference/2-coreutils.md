@@ -185,7 +185,8 @@ current at a time.
 - A ruleset `_deactivate` creates belongs to the ruleset current then: unloading that one drops it too.
   Unloading a missing ruleset is a RunError.
 - A ruleset an unload dropped is created again, on, by the next `_set` into it.
-- `_set` inside a scope files a rule that ends with that scope.
+- `_set` inside a scope activates a rule that ends with that scope; it is not filed, so a function that
+  defines a helper per call leaves its ruleset as it was.
 
 ```protos
 _ruleset _word mine

@@ -84,6 +84,27 @@ _test _word ebnf_builds_patterns_that_install_as_rules _macro
     _expect NN_DF 1
 _end
 
+; --- `cap X E` binds X to the text E matched, a group included; `not "x"` takes one token other than x
+_ruleset _word ebc
+_store PCAP ebnf "def" cap CS { not "=" } "=" CV end
+_activate _rule 90 PCAP _macro
+    _store CAP_S CS
+    _store CAP_V CV
+_end
+def a B c = 5
+_store PCG ebnf "g" cap CG ( "x" Y ) end
+_activate _rule 90 PCG _macro
+    _store CAP_G CG
+_end
+g x 7
+_ruleset _word main
+_unload _word ebc
+_test _word ebnf_cap_and_not _macro
+    _expect CAP_S <<<a B c>>>
+    _expect CAP_V 5
+    _expect CAP_G <<<x 7>>>
+_end
+
 ; --- `ebnf … end` nests: the inner scope is read by the slot's own rule and its pattern
 ; splices into the outer one, terminals written unspaced
 _ruleset _word ebn

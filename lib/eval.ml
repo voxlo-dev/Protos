@@ -47,8 +47,20 @@ let resolve_path p =
 let log_parses = ref false
 let parse_log : (body_id * int * gv * node) list ref = ref []
 
+(* A key's value, innermost-out then the dict, as [lookup] finds it; walked without an option per
+   step, since every key read of a run passes here (ADR 0207). *)
 let deref1 k =
-  match lookup k with Some v -> v | None -> raise (RunError (Printf.sprintf "%s: undefined key" k))
+  let rec in_env = function
+    | [] -> (
+        match Hashtbl.find mem k with
+        | v -> v
+        | exception Not_found -> raise (RunError (Printf.sprintf "%s: undefined key" k)))
+    | n :: rest -> in_cells rest n.vars
+  and in_cells rest = function
+    | [] -> in_env rest
+    | c :: cs -> if String.equal c.cname k then c.cval else in_cells rest cs
+  in
+  in_env (Frame.env ())
 
 (* Text tokenized under the lexical rules in force now. *)
 let tokenize_live ?src ?line ?bol text =
@@ -348,6 +360,11 @@ let stamp_site sort v =
   | Sort _, Macro ({ site = None; _ } as m) -> Macro { m with site = Some (Frame.env ()) }
   | (Sort _ | Raw), _ -> v
 
+(* The value a slot binds: its coercion, then the site stamp. Every bind path shares it, the
+   interpreted and the compiled one alike. *)
+let slot_value (s : slot) v =
+  match s.sort with Raw -> v | Sort t -> stamp_site s.sort (coerce t v)
+
 (* --- non-local exit (ADR 0154, 0166) ---------------------------------------- *)
 
 (* Whether two tags name the same target: numbers, chars, strings, lists, `NIL` and keys by value, a
@@ -452,6 +469,10 @@ let coerce_operand o v =
 
 (* --- the evaluation cluster ------------------------------------------------ *)
 
+(* The collect table of a bind that collects nothing: never written, so one serves every such bind
+   and none allocates a table (ADR 0206). *)
+let no_collect : (string, ttag * value list) Hashtbl.t = Hashtbl.create 1
+
 let rec eval_node = function
   | NCore (op, args) -> eval_core op args
   | NLit v -> v
@@ -473,7 +494,7 @@ let rec eval_node = function
       p.run
         (coerce_operands ops
            (List.map2
-              (fun b v -> match b with BVal (s, _) -> stamp_site s.sort (coerce_slot s v) | BNil _ | BCollect _ -> v)
+              (fun b v -> match b with BVal (s, _) -> slot_value s v | BNil _ | BCollect _ -> v)
               bs vs))
   | NRule (r, bs) -> bind_rule r bs (List.map eval_binding bs)
   | NDispatch [] -> raise (RunError "internal: empty dispatch")
@@ -545,7 +566,7 @@ and bind_rule r bs resolved =
       p.run
         (coerce_operands ops
            (List.map
-              (function `Val (s, v) -> stamp_site s.sort (coerce_slot s v) | `Nil _ | `Collect _ -> Nil)
+              (function `Val (s, v) -> slot_value s v | `Nil _ | `Collect _ -> Nil)
               resolved))
   | Macro _ | Native _ | Lam _ | Nil | Val _ | Place _ | NT _ | Pat _ | RuleV _ | VSeq _ -> bind_generic r bs resolved
 
@@ -556,12 +577,15 @@ and bind_generic r bs resolved =
      `dst` concatenate in pattern order and are stored once, after the scalars
      ([Build.check_dst_sorts] keeps the two apart). The first such slot decides the element sort. *)
   let collect_order = ref [] in
-  let collect_tbl : (string, ttag * value list) Hashtbl.t = Hashtbl.create 4 in
+  let collect_tbl =
+    if List.exists (function `Collect _ -> true | `Val _ | `Nil _ -> false) resolved then Hashtbl.create 4
+    else no_collect
+  in
   let present = List.filter_map (function `Val (s, _) -> Some s.dst | `Nil _ | `Collect _ -> None) resolved in
   let scalars =
     List.filter_map
       (function
-        | `Val (s, v) -> Some (s.dst, stamp_site s.sort (coerce_slot s v))
+        | `Val (s, v) -> Some (s.dst, slot_value s v)
         (* an absent slot never overwrites a present one of the same dst *)
         | `Nil s -> if List.mem s.dst present then None else Some (s.dst, Nil)
         | `Collect (s, vs) ->
@@ -575,7 +599,7 @@ and bind_generic r bs resolved =
             in
             let sort = match s.sort with Raw -> Raw | Sort _ -> Sort typ in
             Hashtbl.replace collect_tbl s.dst
-              (typ, acc @ List.map (fun v -> stamp_site sort (coerce_slot { s with sort } v)) vs);
+              (typ, acc @ List.map (slot_value { s with sort }) vs);
             None)
       resolved
   in
@@ -588,7 +612,7 @@ and bind_generic r bs resolved =
            let typ, vs = Hashtbl.find collect_tbl dst in
            Frame.ns_set act dst (seq_of_list typ vs))
          (List.rev !collect_order);
-       activate ~mode:(Rule_body act) m
+       run_rule_body act m
    | Native p -> run_native p bs scalars collect_tbl
    | Nil | Val _ | Place _ | NT _ | Pat _ | Lam _ | RuleV _ | VSeq _ ->
        raise (RunError "attempt to activate a non-macro rule value"))
@@ -598,10 +622,14 @@ and bind_generic r bs resolved =
 and plain_slots bs =
   match bs with
   | [] -> true
-  | BVal ({ dst; _ }, _) :: rest ->
-      (not (List.exists (function BVal (s, _) | BNil s | BCollect (s, _) -> String.equal s.dst dst) rest))
-      && plain_slots rest
+  | BVal ({ dst; _ }, _) :: rest -> (not (dst_in dst rest)) && plain_slots rest
   | (BNil _ | BCollect _) :: _ -> false
+
+(* Whether a binding of [bs] writes [d]; a plain recursion, since this runs on every native
+   reduction and a closure per call shows in the allocation profile (ADR 0206). *)
+and dst_in d = function
+  | [] -> false
+  | (BVal (s, _) | BNil s | BCollect (s, _)) :: rest -> String.equal s.dst d || dst_in d rest
 
 (* A native body (ADR 0161): no namespace, no frame. The slot values, one per distinct dst in order
    of first appearance, meet the prim's operand sorts and the prim runs. Kept out of [eval_node]
@@ -639,8 +667,8 @@ and coerce_operands ops vals =
 
 and value_of n = coerce TNil (eval_node n)
 
-(* Take a rule out of the live grammar and every frame on the stack; false when it is not
-   installed. `_deactivate` and a scope's close share it (ADR 0163). *)
+(* Take a rule out of the live grammar and the running frame, pending for the frames below
+   (ADR 0204); false when it is not installed. `_deactivate` and a scope's close share it (ADR 0163). *)
 and withdraw (rv : rulev) : bool =
   match rv with
   | Syntax r -> (
@@ -660,6 +688,63 @@ and close_scope (n : ns) =
   let rules = n.rules in
   n.rules <- [];
   List.iter (fun rv -> ignore (withdraw rv)) rules
+
+(* A rule-body or lambda reduction (ADR 0206): an unscoped body of one unit runs in the running
+   frame, any other body activates. Without a frame on the stack (a bare [eval_node]) it activates. *)
+and run_rule_body act (m : macro) =
+  match m.scope, !Frame.stack with
+  | Unscoped, f :: _ -> (
+      let shape = match !(m.shape) with Unknown -> shape_of m | (Single _ | Multi) as s -> s in
+      match shape with
+      | Single e -> inline_body act m f (code_of e)
+      | Multi | Unknown -> activate ~mode:(Rule_body act) m)
+  | (Unscoped | Scoped | Catching _), _ -> activate ~mode:(Rule_body act) m
+
+(* Decide whether the body is one unit: parse unit 0 under the capture as [next_unit] would at an
+   activation's start (cached, logged), and look for anything but line breaks after it. A ParseError
+   leaves the shape open, so the activation raises it as it always has. *)
+and shape_of (m : macro) : shape =
+  let first =
+    match Hashtbl.find_opt m.cache 0 with
+    | Some e -> Ok (Some e)
+    | None -> (
+        match Parse.parse_unit m.cap m.toks 0 with
+        | exception ParseError _ -> Error ()
+        | None -> Ok None
+        | Some (unode, uend) ->
+            if !log_parses then parse_log := (m.id, 0, m.cap.v, unode) :: !parse_log;
+            let e = { unode; uend; ucode = None } in
+            Hashtbl.replace m.cache 0 e;
+            Ok (Some e))
+  in
+  let rec only_breaks i =
+    i >= Array.length m.toks || (match m.toks.(i).k with TNL -> only_breaks (i + 1) | TWord _ | TNum _ -> false)
+  in
+  let shape =
+    match first with
+    | Error () -> Unknown
+    | Ok None -> Multi
+    | Ok (Some e) -> if only_breaks e.uend then Single e else Multi
+  in
+  m.shape := shape;
+  shape
+
+(* A single-unit body's code in the running frame [f]: counted against the depth limit like a push,
+   its slot namespace in front of the body's site or [f]'s env while the unit runs, so every key
+   resolves and every capture sees what a frame of its own would show; [f]'s env is back on every
+   exit. A place into the slot namespace is read through while it is in view, as [activate] does. *)
+and inline_body act (m : macro) (f : frame) (c : unit -> value) =
+  Frame.enter ();
+  let outer = f.env in
+  f.env <- act :: (match m.site with Some e -> e | None -> outer);
+  match
+    match c () with
+    | Place ({ path = _ :: _; _ } as p) as v -> (
+        match Frame.find_ns p.key with Some ns when ns == act -> read_place p | Some _ | None -> v)
+    | (Nil | Val _ | Place _ | NT _ | Pat _ | Macro _ | Native _ | Lam _ | RuleV _ | VSeq _) as v -> v
+  with
+  | v -> f.env <- outer; Frame.leave (); v
+  | exception e -> f.env <- outer; Frame.leave (); raise e
 
 (* Activation (§5.3): push, run the body, pop, return the result register.
    A [Thrown] pops the frame on its way out (ADR 0166), so a `_catch` finds the stack as it left it.
@@ -684,12 +769,12 @@ and activate ?(mode = Exec_run) macro =
   in
   let body =
     { btoks = macro.toks; pos = 0; (* shared: a body array is never written, only replaced *)
-      gram = Own { g = macro.cap; added = []; removed = [] }; owner = Some macro }
+      gram = Own { g = macro.cap; added = []; removed = []; todo = [] }; owner = Some macro }
   in
   (* Where the body was written: its first token's line. An empty body has none and reports 0,
      which the formatter then omits. *)
   let dline = if Array.length macro.toks > 0 then macro.toks.(0).line else 0 in
-  let f = { fid = macro.id; body; dline; fsrc = ""; uline = 0; env; result = Nil } in
+  let f = { fid = macro.id; body; dline; fsrc = ""; uline = 0; env; result = Nil; pending = [] } in
   Frame.push f;
   (* the scope ends with the frame, also when an error unwinds through it (ADR 0163) *)
   let close () = match scope with Some n -> close_scope n | None -> () in
@@ -735,7 +820,7 @@ and apply_value (f : value) (args : value list) : value =
         raise (RunError (Printf.sprintf "_apply: lambda takes %d argument%s, got %d" want (plural want) got));
       let act = Frame.ns_make Act in
       List.iter2 (fun p v -> Frame.ns_set act p v) l.params args;
-      activate ~mode:(Rule_body act) l.lbody
+      run_rule_body act l.lbody
   | Macro m ->
       if got <> 0 then raise (RunError (Printf.sprintf "_apply: a macro takes no argument, got %d" got));
       activate m
@@ -757,10 +842,10 @@ and apply_value (f : value) (args : value list) : value =
    throw to `ERROR` (ADR 0166), with the stack still intact. *)
 and run f =
   let rec go idx =
-    match next_unit f idx with
+    match next_code f idx with
     | None -> ()
-    | Some u ->
-        let v = eval_unit u in
+    | Some c ->
+        let v = c () in
         if not (is_nil v) then f.result <- v;
         go (idx + 1)
   in
@@ -770,9 +855,10 @@ and run f =
 (* The next unit of the frame's cursor, parsed under the cursor's grammar and logged as unit [idx]
    when it is a real parse; [None] at the end (ADR 0108). Under an empty delta a macro's unit is
    served from and stored to its shared cache; under a non-empty one it is parsed fresh and not
-   stored (ADR 0112). *)
+   stored (ADR 0112). The changes handed down to the frame apply first (ADR 0204). *)
 and next_unit (f : frame) (idx : int) : node option =
   let b = f.body in
+  (match b.gram with Own { todo = _ :: _; _ } -> Frame.catch_up f | Own { todo = []; _ } | Live -> ());
   let parse g =
     match Parse.parse_unit g b.btoks b.pos with
     | None -> None
@@ -783,12 +869,14 @@ and next_unit (f : frame) (idx : int) : node option =
   let step =
     match b.gram, b.owner with
     | Live, _ -> parse !Grammar.current
-    | Own { g; added = []; removed = [] }, Some owner -> (
+    | Own { g; added = []; removed = []; todo = _ }, Some owner -> (
         match Hashtbl.find_opt owner.cache b.pos with
-        | Some hit -> Some hit
+        | Some e -> Some (e.unode, e.uend)
         | None ->
             let r = parse g in
-            (match r with Some hit -> Hashtbl.replace owner.cache b.pos hit | None -> ());
+            (match r with
+             | Some (unode, uend) -> Hashtbl.replace owner.cache b.pos { unode; uend; ucode = None }
+             | None -> ());
             r)
     | Own { g; _ }, _ -> parse g
   in
@@ -797,6 +885,116 @@ and next_unit (f : frame) (idx : int) : node option =
   | Some (node, endp) ->
       b.pos <- endp;
       Some node
+
+(* The next unit of the frame's cursor as code (ADR 0207): a unit served from its macro's cache runs
+   the entry's compiled code; any other (frame 0, a non-empty delta) is evaluated as parsed. A miss
+   goes through [next_unit], which parses, logs and stores the entry as before. *)
+and next_code (f : frame) (idx : int) : (unit -> value) option =
+  let b = f.body in
+  let interpreted = function None -> None | Some n -> Some (fun () -> eval_unit n) in
+  match b.gram, b.owner with
+  | Own { added = []; removed = []; todo = []; _ }, Some owner -> (
+      match Hashtbl.find_opt owner.cache b.pos with
+      | Some e -> b.pos <- e.uend; Some (code_of e)
+      | None -> (
+          let at = b.pos in
+          match next_unit f idx with
+          | None -> None
+          | Some n as unit -> (
+              match Hashtbl.find_opt owner.cache at with
+              | Some e when e.unode == n -> Some (code_of e)
+              | Some _ | None -> interpreted unit)))
+  | (Live | Own _), _ -> interpreted (next_unit f idx)
+
+(* A cache entry's code, compiled at its first run. *)
+and code_of (e : centry) =
+  match e.ucode with
+  | Some c -> c
+  | None -> let c = compile_unit e.unode in e.ucode <- Some c; c
+
+(* A unit's code: a bare key derefs, as [eval_unit] does. *)
+and compile_unit = function
+  | NKey k -> fun () -> deref1 k
+  | (NCore _ | NLit _ | NRule _ | NDispatch _ | NSeq _ | NBuild _) as n -> compile n
+
+(* A node's code, [eval_node] with every decision that depends only on the node taken here: a
+   key's place made once, operand sorts and arity, whether a rule's slots are plain. A shape not
+   worth specialising runs [eval_node], so a case left out costs speed, never meaning. *)
+and compile (n : node) : unit -> value =
+  match n with
+  | NLit v -> fun () -> v
+  | NKey k -> let p = Place { key = k; path = [] } in fun () -> p
+  | NCore (p, args) -> compile_core n p args
+  | NRule ({ macro = Native ({ operands = Some ops; _ } as p); _ }, bs) when plain_slots bs ->
+      compile_native n p ops bs
+  | NRule ({ macro = Macro m; _ }, bs) when plain_slots bs -> compile_rule n m bs
+  | NRule _ | NDispatch _ | NSeq _ | NBuild _ -> fun () -> eval_node n
+
+(* [resolve_operand] decided once; a key in a value position reads the key, no place between. *)
+and compile_operand o a =
+  match o, a with
+  | OValue, NKey k -> fun () -> deref1 k
+  | OValue, _ -> let c = compile a in fun () -> coerce TNil (c ())
+  | OPlace, _ -> let c = compile a in fun () -> coerce TPlace (c ())
+  | ORaw, _ -> compile a
+
+(* [eval_core] for the arities that dominate; operands resolved strictly left to right. *)
+and compile_core n p args =
+  match p.operands, args with
+  | Some [], [] -> fun () -> p.run []
+  | Some [ o ], [ a ] -> let c = compile_operand o a in fun () -> p.run [ c () ]
+  | Some [ o1; o2 ], [ a1; a2 ] ->
+      let c1 = compile_operand o1 a1 and c2 = compile_operand o2 a2 in
+      fun () -> let x = c1 () in let y = c2 () in p.run [ x; y ]
+  | (Some _ | None), _ -> fun () -> eval_node n
+
+(* [eval_node]'s native fast path in its three phases: every operand evaluated, then each slot's
+   value, then each operand's sort, so aliasing and the error raised are the interpreter's. *)
+and compile_native n p ops bs =
+  match bs, ops with
+  | [ BVal (s1, n1) ], [ o1 ] ->
+      let c1 = compile n1 in
+      fun () -> let v1 = slot_value s1 (c1 ()) in p.run [ coerce_operand o1 v1 ]
+  | [ BVal (s1, n1); BVal (s2, n2) ], [ o1; o2 ] ->
+      let c1 = compile n1 and c2 = compile n2 in
+      fun () ->
+        let v1 = c1 () in let v2 = c2 () in
+        let v1 = slot_value s1 v1 in let v2 = slot_value s2 v2 in
+        let v1 = coerce_operand o1 v1 in let v2 = coerce_operand o2 v2 in
+        p.run [ v1; v2 ]
+  | [ BVal (s1, n1); BVal (s2, n2); BVal (s3, n3) ], [ o1; o2; o3 ] ->
+      let c1 = compile n1 and c2 = compile n2 and c3 = compile n3 in
+      fun () ->
+        let v1 = c1 () in let v2 = c2 () in let v3 = c3 () in
+        let v1 = slot_value s1 v1 in let v2 = slot_value s2 v2 in let v3 = slot_value s3 v3 in
+        let v1 = coerce_operand o1 v1 in let v2 = coerce_operand o2 v2 in let v3 = coerce_operand o3 v3 in
+        p.run [ v1; v2; v3 ]
+  | _, _ -> fun () -> eval_node n
+
+(* [bind_generic] over plain slots of a macro body: every operand evaluated, then each slot's
+   value, then the slot namespace built as [Frame.ns_set] would (distinct dsts, youngest first)
+   and the body reduced by [run_rule_body]. *)
+and compile_rule n m bs =
+  let cell (s : slot) v = { cname = s.dst; cval = v } in
+  match bs with
+  | [ BVal (s1, n1) ] ->
+      let c1 = compile n1 in
+      fun () ->
+        let v1 = slot_value s1 (c1 ()) in
+        run_rule_body { kind = Act; vars = [ cell s1 v1 ]; rules = [] } m
+  | [ BVal (s1, n1); BVal (s2, n2) ] ->
+      let c1 = compile n1 and c2 = compile n2 in
+      fun () ->
+        let v1 = c1 () in let v2 = c2 () in
+        let v1 = slot_value s1 v1 in let v2 = slot_value s2 v2 in
+        run_rule_body { kind = Act; vars = [ cell s2 v2; cell s1 v1 ]; rules = [] } m
+  | [ BVal (s1, n1); BVal (s2, n2); BVal (s3, n3) ] ->
+      let c1 = compile n1 and c2 = compile n2 and c3 = compile n3 in
+      fun () ->
+        let v1 = c1 () in let v2 = c2 () in let v3 = c3 () in
+        let v1 = slot_value s1 v1 in let v2 = slot_value s2 v2 in let v3 = slot_value s3 v3 in
+        run_rule_body { kind = Act; vars = [ cell s3 v3; cell s2 v2; cell s1 v1 ]; rules = [] } m
+  | _ -> fun () -> eval_node n
 
 (* A unit that is nothing but a key derefs as an rvalue (§6.1); every other node evaluates.
    Spelled out per constructor so a new [node] case is a compile error here. *)
@@ -883,7 +1081,7 @@ and rechunk_rest (f0 : frame) : unit =
   end
 
 and drive_stream ~src (toks : tok array) : value =
-  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = src; uline = 0; env = []; result = Nil } in
+  let f0 = { fid = 0; body = { btoks = toks; pos = 0; gram = Live; owner = None }; dline = 0; fsrc = src; uline = 0; env = []; result = Nil; pending = [] } in
   Frame.push f0;
   let idx = ref 0 in
   (* the lexical rules the unread tokens were chunked under; a change means they are stale *)

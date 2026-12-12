@@ -136,7 +136,7 @@ let t_type_id_leaves () =
   let g = { Grammar.empty with v = 1 } in
   Alcotest.(check int) "nil" 0 (Eval.type_id Nil);
   Alcotest.(check int) "place" 1 (Eval.type_id (pk "K"));
-  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped }));
+  Alcotest.(check int) "macro" 2 (Eval.type_id (Macro { id = 1; toks = [||]; cap = g; cache = Hashtbl.create 1; site = None; scope = Unscoped; shape = ref Unknown }));
   Alcotest.(check int) "pattern" 3 (Eval.type_id (Pat { els = [] }));
   Alcotest.(check int) "nt" 4 (Eval.type_id (NT { sort = Sort TNil; dst = "X"; collect = false; mode = Plain }));
   Alcotest.(check int) "int" 5 (Eval.type_id (Val (Int 0)));
@@ -687,6 +687,28 @@ let t_opt_absent () =
   run_opt "mark 5";
   Alcotest.(check string) "leading slot bound" "int:5" (val_str (memv "GOT_A"));
   Alcotest.(check string) "opt absent ⇒ B is Nil" "nil" (val_str (memv "GOT_B"))
+
+(* A slot-led `_opt` with a FOLLOW of its own (`]`) looks past a newline: the terminal must still
+   come, so the construct is open and the line break is layout. Without one the newline ends the
+   unit, as before. *)
+
+let bracket_prelude =
+  String.concat "\n"
+    [ "_store BR_M _macro _store GOT_X X _end"
+    ; "_activate _rule 10 _pattern _word br _opt _bind X _end _word rb _end BR_M"
+    ; "_store TL_M _macro _store GOT_Y Y _end"
+    ; "_activate _rule 10 _pattern _word tl _opt _bind Y _end _end TL_M"
+    ; ""
+    ]
+
+let t_opt_gate_looks_past_a_newline_inside_brackets () =
+  let run src = Eval.reset (); boot (); Eval.run_toplevel (Lex.tokenize (bracket_prelude ^ src)) in
+  run "br\n\n5\nrb";
+  Alcotest.(check string) "the slot is read on a later line" "int:5" (val_str (memv "GOT_X"));
+  run "br\nrb";
+  Alcotest.(check string) "the FOLLOW on the next line leaves it absent" "nil" (val_str (memv "GOT_X"));
+  run "_store GOT_Y 0\ntl\n7";
+  Alcotest.(check string) "without a FOLLOW the newline still ends the unit" "nil" (val_str (memv "GOT_Y"))
 
 (* --- _alt and the binder's no-overwrite rule (T-044) ----------------------- *)
 
@@ -1829,6 +1851,40 @@ let t_deactivate_restores_the_cache () =
         "unit 1 runs under a non-empty delta and re-parses; unit 2, after the _deactivate, is cached"
         [ 0; 1; 2; 1 ] (body_parses (macro_id "M")))
 
+(* --- deferred propagation (ADR 0204): a suspended caller gets the net change on resume ---- *)
+
+(* the [gv] each real parse of a frame's units ran under, oldest first *)
+let body_parse_gvs id =
+  List.rev
+    (List.filter_map (fun (b, _, gv, _) -> if b = id then Some gv else None) !Eval.parse_log)
+
+let t_callee_scoped_rule_keeps_caller_cache () =
+  with_parse_log (fun () ->
+      run_core (String.concat "\n"
+        [ hash_m; "_store INNER _scope _macro"; hash_rule_line; "_store S 3 # 4"; "_end"
+        ; "_store OUTER _macro"; "_store A 1"; "_exec INNER"; "_store B 2"; "_end"
+        ; "_exec OUTER"; "_exec OUTER"; "" ]);
+      Alcotest.(check string) "the callee used its rule" "int:7" (val_str (memv "SUM"));
+      Alcotest.(check (list int)) "the caller parses each unit once over two activations" [ 0; 1; 2 ]
+        (body_parses (macro_id "OUTER"));
+      match body_parse_gvs (macro_id "OUTER") with
+      | [ g0; _; g2 ] ->
+          Alcotest.(check int) "the unit after the call parses under the caller's own grammar" g0 g2
+      | _ -> Alcotest.fail "expected three parses")
+
+let t_callee_rule_left_active_reaches_caller () =
+  run_core (String.concat "\n"
+    [ hash_m; "_store INNER _macro"; hash_rule_line; "_end"
+    ; "_store OUTER _macro"; "_exec INNER"; "3 # 4"; "_end"; "_exec OUTER"; "" ]);
+  Alcotest.(check string) "the caller parses under the callee's rule" "int:7" (val_str (memv "SUM"))
+
+let t_throw_hands_changes_down () =
+  run_core (String.concat "\n"
+    [ hash_m; "_store DEEP _macro"; hash_rule_line; "_throw 1 0"; "_end"
+    ; "_store MID _macro _exec DEEP _end"
+    ; "_store OUTER _macro"; "_store R _catch 1 MID"; "3 # 4"; "_end"; "_exec OUTER"; "" ]);
+  Alcotest.(check string) "the change unwinds to the catching caller" "int:7" (val_str (memv "SUM"))
+
 (* --- self-sight (ADR 0113): a rule's body sees the rule itself ------------------- *)
 
 let t_rule_body_calls_itself () =
@@ -2569,7 +2625,7 @@ let t_tag_equal_sorts_differ () =
 (* code is identity, not structure: two equal-looking blocks are never the same target *)
 let t_tag_equal_code () =
   let macro id =
-    Macro { id; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scope = Unscoped }
+    Macro { id; toks = [||]; cap = Grammar.empty; cache = Hashtbl.create 1; site = None; scope = Unscoped; shape = ref Unknown }
   in
   Alcotest.(check bool) "a macro by its body id" true (Eval.tag_equal (macro 4) (macro 4));
   Alcotest.(check bool) "another body id" false (Eval.tag_equal (macro 4) (macro 5));
@@ -2797,7 +2853,8 @@ let t_kernel_run_error_is_caught_as_a_triple () =
          (String.starts_with ~prefix:" (line 5 in t.prs) in macro#" where);
        Alcotest.(check bool) "and ends at frame 0" true
          (String.ends_with ~suffix:"<- top-level (t.prs)" where);
-       Alcotest.(check int) "both macro frames are named" 2 (count_sub where "macro#")
+       (* the catch's frame; `boom`'s body is one unit and has none (ADR 0206) *)
+       Alcotest.(check int) "the catch's frame is named" 1 (count_sub where "macro#")
    | _ -> Alcotest.fail "unreachable");
   Alcotest.(check string) "the run went on after the catch" "int:1" (val_str (memv "AFTER"));
   Alcotest.(check int) "with the stack back at frame 0" 0 !Frame.depth
@@ -2922,6 +2979,159 @@ let t_native_rule_no_frame () =
   (* frame 0 is one frame deep, the macro two: the native adds none *)
   Alcotest.(check (list int)) "depth at each call is the caller's" [ 1; 2 ]
     (List.rev_map fst !seen)
+
+(* --- single-unit bodies (ADR 0206): an unscoped body of one unit reduces in its caller's frame ---- *)
+
+(* Frames pushed by one top-level line beyond frame 0's own. *)
+let frames_of line =
+  let before = !Frame.pushed in
+  Eval.run_toplevel (Lex.tokenize (line ^ "\n"));
+  !Frame.pushed - before - 1
+
+let t_single_unit_body_pushes_no_frame () =
+  run_core
+    (lines
+       [ "_activate _rule 0 _pattern _word dbl _bind A _end _macro _add A A _end"
+       ; "_activate _rule 0 _pattern _word dbl2 _bind A _end _macro"
+       ; "    _store T A"
+       ; "    _add T T"
+       ; "_end"
+       ; "_activate _rule 0 _pattern _word dbl3 _bind A _end _scope _macro _add A A _end"
+       ; "_store F _lambda _append EMPTY_LIST _word A _macro _add A A _end" ]);
+  Alcotest.(check int) "single unit, first reduction: no frame" 0 (frames_of "_store R1 dbl 21");
+  Alcotest.(check int) "and every later one" 0 (frames_of "_store R1 dbl 21");
+  Alcotest.(check int) "a lambda of one unit: no frame" 0 (frames_of "_store R4 _apply F _append EMPTY_LIST 21");
+  Alcotest.(check int) "two units: one frame" 1 (frames_of "_store R2 dbl2 21");
+  Alcotest.(check int) "a scoped body: one frame" 1 (frames_of "_store R3 dbl3 21");
+  Alcotest.(check (list string)) "same results either way"
+    [ "int:42"; "int:42"; "int:42"; "int:42" ]
+    (List.map (fun k -> val_str (memv k)) [ "R1"; "R2"; "R3"; "R4" ])
+
+(* Resolution inside the body is that of a frame of its own: a computed key named like a slot hits
+   the slot, a lambda built there captures the slot namespace. *)
+let t_single_unit_body_resolves_its_slots () =
+  run_core
+    (lines
+       [ "_store A 100"
+       ; "_activate _rule 0 _pattern _word inc _bind A _end _macro _add _get _word A 1 _end"
+       ; "_activate _rule 0 _pattern _word mk _bind A _end _macro _lambda EMPTY_LIST _macro _add A 1 _end _end"
+       ; "_store R1 inc 5"
+       ; "_store F mk 41"
+       ; "_store R2 _apply F EMPTY_LIST" ]);
+  Alcotest.(check string) "the computed key hits the slot" "int:6" (val_str (memv "R1"));
+  Alcotest.(check string) "the lambda sees the slot" "int:42" (val_str (memv "R2"))
+
+(* A place into the slot namespace is read through before the namespace ends. *)
+let t_single_unit_body_reads_its_places_through () =
+  run_core
+    (lines
+       [ "_activate _rule 0 _pattern _word first _bind A _end _macro _nth A 0 _end"
+       ; "_store L _append _append EMPTY_LIST 7 8"
+       ; "_store R first L" ]);
+  Alcotest.(check string) "the element, not a place into A" "int:7" (val_str (memv "R"))
+
+let t_single_unit_recursion_hits_the_depth_limit () =
+  Frame.max_depth := 50;
+  Fun.protect ~finally:(fun () -> Frame.max_depth := 10000) (fun () ->
+      run_core
+        (lines
+           [ "_activate _rule 0 _pattern _word spin _bind A _end _macro spin A _end"
+           ; "_store R _catch ERROR _macro spin 1 _end" ]));
+  (match triple_of "R" with
+   | [ _; msg; _ ] ->
+       Alcotest.(check string) "MESSAGE" "stack depth limit 50 exceeded (runaway recursion?)" msg
+   | _ -> Alcotest.fail "unreachable");
+  Alcotest.(check int) "the depth is back" 0 !Frame.depth
+
+(* The frame chain of a RunError has no entry for a single-unit reduction; a multi-unit body keeps
+   its frame. *)
+let t_single_unit_body_has_no_chain_entry () =
+  let where body =
+    run_named
+      (lines
+         ([ "_store BOOM_M _macro" ] @ body
+          @ [ "_end"; "_activate _rule 90 _pattern _word boom _end BOOM_M"
+            ; "_store R _catch ERROR _macro"; "    boom"; "_end" ]));
+    match triple_of "R" with [ _; _; w ] -> w | _ -> Alcotest.fail "unreachable"
+  in
+  Alcotest.(check int) "single unit: only the catch's frame" 1
+    (count_sub (where [ "    _add 1 _word a" ]) "macro#");
+  Alcotest.(check int) "two units: the body's frame too" 2
+    (count_sub (where [ "    _store T 1"; "    _add T _word a" ]) "macro#")
+
+(* --- compiled units (ADR 0207): a unit served from its macro's cache runs as compiled code ------- *)
+
+let t_cached_units_run_compiled () =
+  let compiled m = Hashtbl.fold (fun _ e acc -> acc && Option.is_some e.ucode) m.cache true in
+  run_core
+    (lines
+       [ "_store M _macro"; "    _store X 1"; "    _add X 2"; "_end"; "_store R _exec M"
+       ; "_store D _macro"; "    _activate _rule 0 _pattern _word one _end _macro 1 _end"; "    _add one 2"; "_end"
+       ; "_store S _exec D" ]);
+  (match memv "M" with
+   | Macro m ->
+       Alcotest.(check int) "both units cached" 2 (Hashtbl.length m.cache);
+       Alcotest.(check bool) "and compiled" true (compiled m)
+   | _ -> Alcotest.fail "M is a macro");
+  (match memv "D" with
+   | Macro m ->
+       Alcotest.(check int) "a unit after a grammar change stays uncached" 1 (Hashtbl.length m.cache);
+       Alcotest.(check bool) "the cached one compiled" true (compiled m)
+   | _ -> Alcotest.fail "D is a macro");
+  Alcotest.(check (list string)) "results" [ "int:3"; "int:3" ] [ val_str (memv "R"); val_str (memv "S") ]
+
+(* [line] at frame 0, where it is interpreted, and from a macro's cache, where it is compiled, each
+   after [pre]: the two results. *)
+let interpreted_and_compiled ?(setup = []) ?(pre = []) line =
+  run_core
+    (lines
+       (setup @ pre @ [ "_store TOP " ^ line; "_store M _macro" ] @ pre @ [ "_store IN " ^ line; "_end"; "_exec M" ]));
+  (val_str (memv "TOP"), val_str (memv "IN"))
+
+let same what expect (top, compiled) =
+  Alcotest.(check string) (what ^ ", interpreted") expect top;
+  Alcotest.(check string) (what ^ ", compiled") expect compiled
+
+(* Every operand is evaluated before any slot is read: a later operand writing the key an earlier
+   one names is seen by the earlier slot. *)
+let t_compiled_operand_aliasing () =
+  let setup =
+    [ "_activate _rule 0 _pattern _word plus _bind a _bind b _end _fix __ARITH__ 0 _ARITH_ADD"
+    ; "_activate _rule 0 _pattern _word mplus _bind A _bind B _end _macro _add A B _end" ]
+  in
+  let pre = [ "_store X 1" ] in
+  same "native rule" "int:20" (interpreted_and_compiled ~setup ~pre "plus X _store X 10");
+  same "macro rule" "int:20" (interpreted_and_compiled ~setup ~pre "mplus X _store X 10")
+
+(* Every slot is coerced before any operand meets its sort: of a bad place in the first operand
+   and a bad type in the second, the type mismatch is raised. *)
+let t_compiled_coercion_error_order () =
+  let setup = [ "_activate _rule 0 _pattern _word put _bind a _bindtype 5 b _end __STORE__" ] in
+  expect_run_msg "type mismatch on bind" (fun () -> run_core (lines (setup @ [ "put 5 _word x" ])));
+  run_core (lines (setup @ [ "_store R _catch ERROR _macro"; "    put 5 _word x"; "_end" ]));
+  match triple_of "R" with
+  | [ _; msg; _ ] -> Alcotest.(check string) "compiled" "type mismatch on bind" msg
+  | _ -> Alcotest.fail "unreachable"
+
+(* A macro bound through a sorted slot runs where it was written; a raw slot binds a bare word as
+   its key. *)
+let t_compiled_site_and_raw_slots () =
+  let setup =
+    [ "_store Y 1"
+    ; "_activate _rule 0 _pattern _word call _bind M _bind Y _end _macro _exec M _end"
+    ; "_activate _rule 0 _pattern _word setv _bindraw K _bind V _end __STORE__" ]
+  in
+  same "the macro sees its site's Y" "int:1" (interpreted_and_compiled ~setup "call _macro Y _end 2");
+  same "the raw slot stores into the word" "int:5"
+    (interpreted_and_compiled ~setup ~pre:[ "setv FOO 5" ] "FOO")
+
+(* A place into a single-unit body's slot namespace is read through, called from either path. *)
+let t_compiled_single_unit_read_through () =
+  let setup =
+    [ "_activate _rule 0 _pattern _word first _bind A _end _macro _nth A 0 _end"
+    ; "_store L _append _append EMPTY_LIST 7 8" ]
+  in
+  same "the element" "int:7" (interpreted_and_compiled ~setup "first L")
 
 let t_native_rule_slot_order () =
   let p, seen = probe () in
@@ -3838,6 +4048,8 @@ let suite =
   ; Alcotest.test_case "coerce/tag codepoint (TChar)" `Quick t_coerce_char
   ; Alcotest.test_case "opt present binds slot" `Quick t_opt_present
   ; Alcotest.test_case "opt absent binds Nil" `Quick t_opt_absent
+  ; Alcotest.test_case "_opt gate looks past a newline inside brackets" `Quick
+      t_opt_gate_looks_past_a_newline_inside_brackets
   ; Alcotest.test_case "_alt: a shared dst binds the taken branch" `Quick t_alt_shared_dst
   ; Alcotest.test_case "an absent _opt slot does not overwrite a present one" `Quick
       t_absent_opt_does_not_overwrite
@@ -3971,6 +4183,11 @@ let suite =
       t_units_after_a_change_reparse
   ; Alcotest.test_case "body cache: _deactivate brings the cache back" `Quick
       t_deactivate_restores_the_cache
+  ; Alcotest.test_case "deferred: a callee's scoped rule keeps the caller's cache" `Quick
+      t_callee_scoped_rule_keeps_caller_cache
+  ; Alcotest.test_case "deferred: a rule left active reaches the caller" `Quick
+      t_callee_rule_left_active_reaches_caller
+  ; Alcotest.test_case "deferred: a throw hands changes down" `Quick t_throw_hands_changes_down
   ; Alcotest.test_case "self-sight: a rule body calls itself" `Quick t_rule_body_calls_itself
   ; Alcotest.test_case "self-sight: a later rule stays invisible" `Quick
       t_rule_body_misses_a_later_rule
@@ -4081,6 +4298,16 @@ let suite =
   ; Alcotest.test_case "fallback printer: any other value is named" `Quick t_fallback_names_any_other_value
   ; Alcotest.test_case "native rule: __ADD__ reduces" `Quick t_native_rule_adds
   ; Alcotest.test_case "native rule: no frame is pushed" `Quick t_native_rule_no_frame
+  ; Alcotest.test_case "single-unit body: no frame is pushed" `Quick t_single_unit_body_pushes_no_frame
+  ; Alcotest.test_case "single-unit body: slots resolve as in a frame" `Quick t_single_unit_body_resolves_its_slots
+  ; Alcotest.test_case "single-unit body: places into it read through" `Quick t_single_unit_body_reads_its_places_through
+  ; Alcotest.test_case "single-unit recursion: the depth limit" `Quick t_single_unit_recursion_hits_the_depth_limit
+  ; Alcotest.test_case "single-unit body: no frame-chain entry" `Quick t_single_unit_body_has_no_chain_entry
+  ; Alcotest.test_case "compiled units: cached units run compiled" `Quick t_cached_units_run_compiled
+  ; Alcotest.test_case "compiled units: operand aliasing" `Quick t_compiled_operand_aliasing
+  ; Alcotest.test_case "compiled units: coercion error order" `Quick t_compiled_coercion_error_order
+  ; Alcotest.test_case "compiled units: site stamp and raw slots" `Quick t_compiled_site_and_raw_slots
+  ; Alcotest.test_case "compiled units: single-unit read-through" `Quick t_compiled_single_unit_read_through
   ; Alcotest.test_case "native rule: values in pattern order" `Quick t_native_rule_slot_order
   ; Alcotest.test_case "native rule: coerced by the operand sort" `Quick
       t_native_rule_coerces_by_operand_sort

@@ -733,7 +733,18 @@ and walk_opt st r sub ~follow =
       match peek_nl st with
       | Some (TWord w) when String.equal w t -> enter_sub ()
       | Some (TWord _ | TNum _) | Some TNL | None -> absent_bindings sub)
-  | PSlot _ :: _ -> if slot_gate st ~follow then enter_sub () else absent_bindings sub
+  | PSlot _ :: _ ->
+      (* a FOLLOW of its own is a terminal that must still come, so the construct is open and a
+         newline ahead is layout: the gate looks past it *)
+      let past_nl = follow <> Grammar.tset_none && peek st = Some TNL && peek_nl st <> None in
+      if past_nl then begin
+        let save = st.pos in
+        skip_nl st;
+        if slot_gate st ~follow then walk st r sub ~rep:Outside ~outer:follow []
+        else (st.pos <- save; absent_bindings sub)
+      end
+      else if slot_gate st ~follow then enter_sub ()
+      else absent_bindings sub
   | PAlt _ :: _ -> raise (parse_error "an _opt sub-pattern led by _alt is out of scope")
   | (POpt _ | PRep _) :: _ ->
       raise (parse_error "an _opt sub-pattern led by _opt/_rep is out of scope")

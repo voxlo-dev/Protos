@@ -49,8 +49,9 @@ rulesets, modules, delimiter pairs and token groups, printing and dumps. Index:
   goes to the kernel's `_activate`/`_deactivate`.
 - `_unload HANDLE` deactivates what is active of that ruleset and drops it, on or off, together with the
   rulesets `_deactivate` created while it was current; a missing ruleset is a RunError.
-- Activations follow the scope rule of the kernel: `_set` inside a scope files a rule that ends with that
-  scope.
+- Activations follow the scope rule of the kernel: a rule `_set` activates inside a scope ends with that
+  scope and is filed nowhere, neither in the ruleset nor in the import order; only a permanent activation
+  is filed.
 
 ## Modules
 
